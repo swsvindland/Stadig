@@ -83,6 +83,28 @@ struct SharedContainerTests {
         #expect(model.lift == lift)
     }
 
+    /// Stadig Lift's deload week, read from its calendar, is a deload here: Plan has it coming, and
+    /// while it runs a lean bulk's targets come down to just under maintenance.
+    @Test func liftTracksDeloadIsADeloadHere() throws {
+        let environment = TestEnvironment()
+        let model = environment.model()
+        SampleData.seedIfEmpty(model)
+        SampleData.seedPhase(model, .leanBulk)
+        #expect(model.analysis?.phase?.kind == .leanBulk)
+        let bulk = try #require(model.analysis?.targets)
+        #expect(bulk.mode == .phase && model.analysis?.deload == nil)
+
+        SampleData.seedDeload(model, in: 3)
+        let coming = try #require(model.analysis?.deload)
+        #expect(coming.days == DayRange(model.today.adding(days: 3), model.today.adding(days: 9)))
+        #expect(coming.targets.mode == .bulkDeload && (coming.targets.kcal ?? .infinity) < (bulk.kcal ?? 0))
+        #expect(model.analysis?.targets == bulk, "today is still the bulk")
+
+        SampleData.seedDeload(model, in: 0)
+        #expect(model.analysis?.targets.mode == .bulkDeload)
+        #expect(model.analysis?.targets == model.analysis?.deload?.targets)
+    }
+
     @Test func onboardingReusesAProfileFromAnotherApp() throws {
         let environment = TestEnvironment()
         try environment.shared.write(SharedProfile.sample(createdBy: .liftTrack), to: .profile, by: .liftTrack)

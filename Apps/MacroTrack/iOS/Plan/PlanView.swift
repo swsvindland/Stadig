@@ -4,8 +4,8 @@ import SystemCore
 
 /// The assessment while it runs, then one recommendation with its reasons, then the plan in force:
 /// any change the week's check-in found (or what's next, once it's over), the phase and its weeks,
-/// today's targets and the trend against them, the year ahead, and the next weekly check-in (its
-/// history behind it). Meal prep, supplements and maintenance follow.
+/// today's targets and the trend against them, the year ahead, the next weekly check-in (its
+/// history behind it) and Stadig Lift's deload week. Meal prep, supplements and maintenance follow.
 struct PlanView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -80,6 +80,7 @@ extension PlanView {
             TargetsCard(plan: plan, analysis: analysis)
             YearCard(plan: plan, today: model.today)
             NextCheckInRow(analysis: analysis)
+            if let deload = analysis.deload { DeloadRow(deload: deload) }
             MealPrepCard()
             SupplementsCard()
             MaintenanceCard(estimate: analysis.maintenance)
@@ -118,6 +119,7 @@ extension PlanView {
     @ViewBuilder
     func side(_ analysis: MacroAnalysis) -> some View {
         if model.plan != nil { NextCheckInRow(analysis: analysis) }
+        if let deload = analysis.deload { DeloadRow(deload: deload) }
         MaintenanceCard(estimate: analysis.maintenance)
         MealPrepCard()
         SupplementsCard()
