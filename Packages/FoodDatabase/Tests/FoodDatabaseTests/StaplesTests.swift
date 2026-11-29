@@ -1445,7 +1445,7 @@ let otherNames: [(String, String)] = [
 /// with the food that comes first: what it's known for. And the names left as they were,
 /// which are a food's word or a brand's in shops.
 let chainsAlone: [(String, String)] = [
-    ("mcdonalds", "^McDONALD'S, BIG MAC"), ("burger king", "^Whopper"), ("wendys", "^WENDY'S, CLASSIC SINGLE"),
+    ("mcdonalds", "^McDONALD'S, BIG MAC"), ("burger king", "^BURGER KING, WHOPPER, no cheese"), ("wendys", "^WENDY'S, CLASSIC SINGLE"),
     ("taco bell", "^TACO BELL, Original Taco"), ("subway", "^SUBWAY, turkey breast sub"), ("starbucks", "^Coffee, Latte"),
     ("dunkin donuts", "^Doughnut"), ("dunkin", "^Doughnut"), ("dominos", "^DOMINO'S 14\" Pepperoni"),
     ("papa johns", "^PAPA JOHN'S 14\" Pepperoni"), ("pizza hut", "^PIZZA HUT 14\" Pepperoni"), ("chick-fil-a", "^CHICK-FIL-A, chicken sandwich"),
@@ -1516,7 +1516,7 @@ let moreChains: [(String, String)] = [
     ("potbelly italian sub", "^Italian sandwich or sub"), ("long john silvers hush puppies", "^Hush puppies"),
     ("slim chickens texas toast", "^Texas toast"), ("taco cabana quesadilla", "^Quesadilla"), ("pei wei fried rice", "^Rice, fried"),
     ("longhorn steakhouse baked potato", "^Potatoes, baked"), ("golden corral mashed potatoes", "^Potato, mashed, from restaurant"),
-    ("hooters french fries", "^Potato, french fries, restaurant"), ("carrabbas chicken parmesan", "^Chicken or turkey parmigiana"),
+    ("hooters french fries", "^Potato, french fries, restaurant"), ("carrabbas chicken parmesan", "^CARRABBA'S ITALIAN GRILL, chicken parmesan"),
     ("first watch omelet", "^Egg omelet or scrambled egg, from fast food"), ("benihana fried rice", "^Rice, fried"),
     ("chopt salad", "^Lettuce, salad"), ("menchies frozen yogurt", "^Frozen yogurt"), ("nandos chicken", "^Chicken"),
     ("churchs chicken biscuit", "^Biscuit, from fast food"), ("habit burger cheeseburger", "^Cheeseburger, from fast food"),
@@ -1526,6 +1526,45 @@ let moreChains: [(String, String)] = [
     ("tgi fridays mozzarella sticks", "\\[TGI.?Friday"), ("einstein bros bagel", "\\[Einstein Bros"), ("hooters wings", "\\[Hooters\\]"),
     ("pret a manger sandwich", "\\[Pret A Manger\\]"), ("crumbl cookies cookie", "^Cookie$"), ("kfc macaroni", "^Pasta, cooked"),
     ("sbarro spaghetti", "^Pasta, cooked"),
+]
+
+/// A chain's own item by the everyday word for it, where the chain calls it something else, USDA
+/// says it at length, or a label under the chain's name has the words too. The last few are what
+/// a chain has no item for, or what was left as it was.
+let chainItems: [(String, String)] = [
+    ("mcdonalds nuggets", "^McDONALD'S, Chicken McNUGGETS$"), ("mcdonalds chicken nuggets", "^McDONALD'S, Chicken McNUGGETS$"),
+    ("mcdonalds 10 piece nuggets", "^McDONALD'S, Chicken McNUGGETS$"), ("mcdonalds pancakes", "^McDONALD'S, Hotcakes"),
+    ("mcdonalds fish sandwich", "^McDONALD'S, FILET-O-FISH$"), ("mcdonalds chicken sandwich", "^McDONALD'S, McCHICKEN Sandwich$"),
+    ("mcdonalds ice cream cone", "^McDONALD'S, Vanilla Reduced Fat Ice Cream Cone$"),
+    ("mcdonalds soft serve", "^McDONALD'S, Vanilla Reduced Fat Ice Cream Cone$"), ("mcdonalds breakfast burrito", "^McDONALD'S, Sausage Burrito$"),
+    ("mcdonalds sundae", "^McDONALD'S, Hot Fudge Sundae$"), ("burger king whopper", "^BURGER KING, WHOPPER, no cheese$"),
+    ("burger king milkshake", "^BURGER KING, Vanilla Shake$"), ("burger king croissant sandwich", "^BURGER KING, CROISSAN'WICH"),
+    ("burger king chicken tenders", "^BURGER KING, Chicken Strips$"), ("wendys single", "^WENDY'S, CLASSIC SINGLE Hamburger, no cheese$"),
+    ("wendys double", "^WENDY'S, CLASSIC DOUBLE, with cheese$"), ("wendys chocolate frosty", "^WENDY'S, Frosty Dairy Dessert$"),
+    ("wendys grilled chicken sandwich", "^WENDY'S, Ultimate Chicken Grill Sandwich$"),
+    ("wendys junior cheeseburger", "^WENDY'S, Jr. Hamburger, with cheese$"), ("wendys crispy chicken sandwich", "^WENDY'S, Crispy Chicken Sandwich$"),
+    ("taco bell crunchy taco", "^TACO BELL, Original Taco"), ("taco bell soft taco", "^TACO BELL, Soft Taco with beef"),
+    ("kfc chicken", "^KFC, Fried Chicken, ORIGINAL RECIPE, Breast, meat and skin with breading$"),
+    ("kfc fried chicken", "^KFC, Fried Chicken, ORIGINAL RECIPE, Breast, meat and skin with breading$"),
+    ("kfc leg", "^KFC, Fried Chicken, ORIGINAL RECIPE, Drumstick, meat and skin with breading$"),
+    ("kfc thigh", "^KFC, Fried Chicken, ORIGINAL RECIPE, Thigh, meat and skin with breading$"),
+    ("kfc extra crispy", "^KFC, Fried Chicken, EXTRA CRISPY, Breast, meat and skin with breading$"), ("kfc tenders", "^KFC, Crispy Chicken Strips$"),
+    ("popeyes chicken", "^POPEYES, Fried Chicken, Mild, Breast, meat and skin with breading$"),
+    ("popeyes leg", "^POPEYES, Fried Chicken, Mild, Drumstick, meat and skin with breading$"), ("popeyes tenders", "^POPEYES, Mild Chicken Strips"),
+    ("subway turkey", "^SUBWAY, turkey breast sub"), ("subway sandwich", "^SUBWAY, turkey breast sub"), ("subway blt", "^SUBWAY, B.L.T. sub"),
+    ("subway ham", "^SUBWAY, black forest ham sub"), ("subway chicken teriyaki", "^SUBWAY, sweet onion chicken teriyaki sub"),
+    ("subway cold cut combo", "^SUBWAY, cold cut sub"), ("chick fil a tenders", "^CHICK-FIL-A, Chick-n-Strips$"),
+    ("arbys roast beef", "^ARBY'S, roast beef sandwich"), ("pizza hut supreme", "^PIZZA HUT 14\" Super Supreme Pizza"),
+    ("papa johns cheese pizza", "^PAPA JOHN'S 14\" Cheese Pizza, Original Crust$"), ("papa johns the works", "^PAPA JOHN'S 14\" The Works Pizza"),
+    ("little caesars pepperoni pizza", "^LITTLE CAESARS 14\" Original Round Pepperoni Pizza"),
+    ("little caesars hot n ready", "^LITTLE CAESARS 14\" Original Round Pepperoni Pizza"), ("dennys spaghetti", "^DENNY'S, spaghetti and meatballs$"),
+    ("olive garden chicken parm", "^OLIVE GARDEN, chicken parmigiana"), ("carrabbas lasagna", "^CARRABBA'S ITALIAN GRILL, lasagne$"),
+    ("tgi fridays steak", "^TGI FRIDAY'S, classic sirloin steak"), ("tgi fridays chicken fingers", "^TGI FRIDAY'S, chicken fingers$"),
+    ("nuggets from mcdonalds", "^McDONALD'S, Chicken McNUGGETS$"),
+    ("a leg from kfc", "^KFC, Fried Chicken, ORIGINAL RECIPE, Drumstick, meat and skin"),
+    ("taco bell quesadilla", "^Quesadilla$"), ("mcdonalds sweet tea", "^Tea, iced"), ("wendys burger", "^WENDY'S, Jr. Hamburger, without cheese$"),
+    ("wendys cheeseburger", "^WENDY'S, Jr. Hamburger, with cheese$"), ("kfc popcorn chicken", "^KFC, Popcorn Chicken$"),
+    ("mcdonalds mcnuggets", "^McDONALD'S, Chicken McNUGGETS$"), ("taco bell taco", "^TACO BELL, Original Taco"),
 ]
 
 /// A chain typed with two foods, or a food and what it comes with: the first food, and the
@@ -3694,6 +3733,18 @@ struct StaplesTests {
         #expect(FoodCompletions.suggest("five guys", from: []).first == "five guys cheeseburger")
         #expect(FoodCompletions.suggest("five guys f", from: []).first == "five guys french fries")
         #expect(FoodCompletions.suggest("five gu", from: []).first == "five guys")
+    }
+
+    @Test func aChainsItemIsFoundByTheEverydayWordForIt() {
+        let missed = chainItems.compactMap { query, pattern -> String? in
+            let first = catalog.top(query, 1).first
+            return first.map { matches(pattern, $0) } == true ? nil : "\(query): \(first ?? "nothing")"
+        }
+        #expect(missed.isEmpty, "\(missed.joined(separator: " | "))")
+        // Typed alone, a chain still leads with what it's known for, and Cracker Barrel with
+        // the cheese sold under its name.
+        #expect(catalog.top("popeyes", 1) == ["POPEYES, Fried Chicken, Mild, Breast, meat and skin with breading"])
+        #expect(Chains.serves("kfc") && Chains.serves("Taco Bell") && !Chains.serves("cracker barrel") && !Chains.serves("kraft"))
     }
 
     @Test("more chains are known, and a chain's label has its name word for word")
