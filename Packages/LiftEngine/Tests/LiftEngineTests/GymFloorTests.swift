@@ -140,6 +140,62 @@ struct GymFloorTests {
         #expect(steam.items.last?.exerciseID == "steam-room")
     }
 
+    @Test("the thermometer starts at 175 °F on a Fahrenheit one and 80 °C on a Celsius one, then where it was last read")
+    func heatDefaults() throws {
+        func f(_ celsius: Double) -> Int { Int((celsius * 9 / 5 + 32).rounded()) }
+        let fahrenheit = HeatDose.plan([], room: "sauna", fahrenheit: true)
+        #expect(f(fahrenheit.temperatureC) == 175 && fahrenheit.minutes(at: fahrenheit.temperatureC, room: "sauna") == 10)
+        let celsius = HeatDose.plan([], room: "sauna", fahrenheit: false)
+        #expect(celsius.temperatureC == 80 && celsius.minutes(at: 80, room: "sauna") == 10)
+        #expect(HeatDose.plan([], room: "steam-room", fahrenheit: true).temperatureC == 45)
+        let read = HeatLog(exerciseID: "sauna", date: Fixture.start.date(), minutes: 12, temperatureC: 88, rating: .orange)
+        #expect(HeatDose.plan([read], room: "sauna", fahrenheit: true).temperatureC == 88)
+        // Not read (or logged on the Watch, which has no thermometer): it was the usual heat.
+        var unread = read
+        unread.temperatureC = nil
+        let plan = HeatDose.plan([unread], room: "sauna", fahrenheit: true)
+        #expect(f(plan.temperatureC) == 175 && plan.minutes(at: plan.temperatureC, room: "sauna") == 12)
+    }
+
+    @Test("Today, the plan and the session offer the same room and minutes, in the person's degrees")
+    func heatOffer() throws {
+        var profile = Fixture.profile()
+        profile.units.weight = .lb
+        let m = ProgramGenerator.generate(Fixture.input(profile))
+        var gym = Gym.preset(.fullGym, unit: .lb)
+        #expect(HeatDose.offer(catalog: Fixture.catalog.all, availability: gym.availability, history: [], fahrenheit: true) == nil)
+        gym.apparatus.formUnion([.sauna, .steamRoom])
+        let ctx = context(profile, gym: gym)
+        #expect(ctx.fahrenheit)
+        let offer = try #require(HeatDose.offer(catalog: Fixture.catalog.all, availability: gym.availability, history: [], fahrenheit: true))
+        #expect(offer.room.id == "sauna" && offer.minutes == 10, "the sauna before the steam room, ten minutes at 175 °F")
+        let planned = try #require(SessionPlanner.plan(m.days[0], of: m, on: Fixture.start, context: ctx).items.last)
+        #expect(planned.exerciseID == offer.room.id && planned.seconds == offer.minutes * 60)
+    }
+
+    @Test("a gym set up before setup asked about a sauna is asked once, and the answer sticks")
+    func recoveryQuestion() throws {
+        var gym = Gym.preset(.fullGym, unit: .lb)
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(gym)) as? [String: Any])
+        #expect(json.keys.contains("recoveryAnswered"))
+        json.removeValue(forKey: "recoveryAnswered")
+        let older = try JSONDecoder().decode(Gym.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(older.asksAboutRecovery, "a gym from before the question was never asked")
+        let neither = older.answeringRecovery([])
+        #expect(!neither.asksAboutRecovery && neither.apparatus == older.apparatus, "neither is an answer")
+        let sauna = older.answeringRecovery([.sauna])
+        #expect(sauna.apparatus.contains(.sauna) && !sauna.asksAboutRecovery)
+        gym.apparatus.insert(.steamRoom)
+        #expect(!gym.asksAboutRecovery, "a room ticked in Settings already says")
+        #expect(neither.switched(to: .homeGym).recoveryAnswered && neither.converted(to: .kg).recoveryAnswered)
+        // Answered here while another device's settings screen was open on the old copy: its save keeps the answer.
+        var renamed = older
+        renamed.name = "Downtown"
+        let merged = neither.applying(renamed, from: older)
+        #expect(merged.recoveryAnswered && merged.name == "Downtown")
+        #expect(older.applying(neither, from: older).recoveryAnswered)
+    }
+
     @Test("minutes in each heart-rate zone come from the readings")
     func zones() {
         let profile = Fixture.profile()
