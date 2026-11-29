@@ -1105,13 +1105,18 @@ private func shouting(_ text: String) -> Bool {
 /// The brand's words, including a restaurant or brand USDA writes first in capitals: "McDONALD'S,
 /// BIG MAC", `PAPA JOHN'S 14" Pepperoni Pizza`, "SILK Chocolate, soymilk".
 func brandWords(name: String, brand: String) -> [String] {
-    if !brand.isEmpty { return words(brand) }
+    brand.isEmpty ? words(shoutedLead(name)) : words(brand)
+}
+
+/// The restaurant or brand USDA writes first in capitals, as it's written: the "McDONALD'S" of
+/// "McDONALD'S, BIG MAC". Empty where a name starts with none.
+func shoutedLead(_ name: String) -> String {
     var lead: [Substring] = []
     for word in name.prefix(while: { $0 != "," }).split(whereSeparator: \.isWhitespace) {
         guard shouting(dropMc(String(word))) else { break }
         lead.append(word)
     }
-    return words(lead.joined(separator: " "))
+    return lead.joined(separator: " ")
 }
 
 /// Restaurant and packaged foods, which suit a seen food only when its brand is known.

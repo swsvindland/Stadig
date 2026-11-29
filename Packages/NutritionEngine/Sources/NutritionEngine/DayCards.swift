@@ -205,6 +205,74 @@ public enum FoodLabel {
         return words
     }
 
+    /// The restaurant chains USDA writes first and in capitals, as they write themselves. Both
+    /// spellings of TGI Fridays and Wendy's: an entry logged before the catalog respelt them
+    /// keeps its name.
+    private static let chains: [(written: String, said: String)] = [
+        ("McDONALD'S", "McDonald's"), ("BURGER KING", "Burger King"), ("WENDY'S", "Wendy's"), ("WEND'YS", "Wendy's"), ("TACO BELL", "Taco Bell"),
+        ("KFC", "KFC"), ("POPEYES", "Popeyes"), ("SUBWAY", "Subway"), ("CHICK-FIL-A", "Chick-fil-A"), ("ARBY'S", "Arby's"),
+        ("PIZZA HUT", "Pizza Hut"), ("DOMINO'S", "Domino's"), ("PAPA JOHN'S", "Papa John's"), ("LITTLE CAESARS", "Little Caesars"),
+        ("DENNY'S", "Denny's"), ("APPLEBEE'S", "Applebee's"), ("OLIVE GARDEN", "Olive Garden"), ("CRACKER BARREL", "Cracker Barrel"),
+        ("TGI FRIDAY'S", "TGI Fridays"), ("T.G.I. FRIDAY'S", "TGI Fridays"), ("ON THE BORDER", "On The Border"),
+        ("CARRABBA'S ITALIAN GRILL", "Carrabba's Italian Grill"),
+    ]
+    /// The survey's few chain burgers, which say the chain last: "Big Mac (McDonalds)".
+    private static let chainsLast = [(" (McDonalds)", "McDonald's"), (" (Burger King)", "Burger King")]
+
+    /// A word USDA shouts, as a menu writes it: "BIG MAC" is Big Mac, "McNUGGETS" McNuggets and
+    /// "FILET-O-FISH" Filet-O-Fish. Initials and a single letter stay ("B.L.T.", "'N").
+    private static func cased(_ text: some StringProtocol) -> String {
+        text.split(separator: " ").map { word -> String in
+            if word.contains(".") || word.contains("&") { return word.hasSuffix("'S") ? word.dropLast() + "s" : String(word) }
+            if word.hasPrefix("Mc"), word.count > 3, word.dropFirst(2).filter(\.isLetter).allSatisfy(\.isUppercase) {
+                return "Mc" + word.dropFirst(2).prefix(1) + word.dropFirst(3).lowercased()
+            }
+            let letters = word.filter(\.isLetter)
+            guard letters.count > 1, letters.allSatisfy(\.isUppercase) else { return String(word) }
+            if word == "LB" { return "lb" }
+            return word.split(separator: "-", omittingEmptySubsequences: false).map { $0.prefix(1) + $0.dropFirst().lowercased() }
+                .joined(separator: "-")
+        }.joined(separator: " ")
+    }
+
+    /// A chain's item as it's ordered, with the chain and the rest as its detail: "McDONALD'S,
+    /// Chicken McNUGGETS" is Chicken McNuggets from McDonald's, where the row was titled
+    /// "McDONALD'S" and a logged one read so all day.
+    private static func chainItem(_ name: String) -> (title: String, detail: String?)? {
+        for (last, chain) in chainsLast where name.hasSuffix(last) { return (String(name.dropLast(last.count)), chain) }
+        guard let chain = chains.first(where: { name.hasPrefix($0.written + ",") || name.hasPrefix($0.written + " ") }) else { return nil }
+        var rest = name.dropFirst(chain.written.count).drop(while: { $0 == "," || $0 == " " })
+        var detail = [chain.said]
+        // A pizza's size comes before it: 14".
+        if let quote = rest.firstIndex(of: "\""), quote != rest.startIndex, rest[..<quote].allSatisfy(\.isNumber) {
+            detail.append(String(rest[...quote]))
+            rest = rest[rest.index(after: quote)...].drop(while: { $0 == " " })
+        }
+        // The item is the first part. A word alone before a part with "&" or "and" starts a
+        // list that is the item's name: "Sausage, Egg & Cheese McGRIDDLES".
+        var end = rest.firstIndex(of: ",") ?? rest.endIndex
+        if end != rest.endIndex, !rest[..<end].contains(" ") {
+            let after = rest[rest.index(after: end)...]
+            let next = after[..<(after.firstIndex(of: ",") ?? after.endIndex)]
+            if next.contains(" & ") || next.contains(" and ") { end = next.endIndex }
+        }
+        // As far as a note in brackets, what a sub is on, or what it comes with where that
+        // goes on as a list: "Original Taco with beef, cheese and lettuce".
+        let item = rest[..<end]
+        let cuts = [item.range(of: " ("), item.range(of: " on "), end != rest.endIndex ? item.range(of: " with ") : nil]
+        if let cut = cuts.compactMap({ $0?.lowerBound }).min() { end = cut }
+        var title = cased(rest[..<end])
+        guard !title.isEmpty else { return nil }
+        // The rest as written, a note without its brackets, and not when USDA analysed it.
+        var more = rest[end...].split(separator: ",").map { part -> String in
+            let part = part.trimmingCharacters(in: .whitespaces)
+            return cased(part.hasPrefix("(") && part.hasSuffix(")") ? String(part.dropFirst().dropLast()) : part)
+        }.filter { !$0.isEmpty && !$0.hasPrefix("analyzed") }
+        // A piece of fried chicken is filed recipe first: "Fried Chicken, ORIGINAL RECIPE, Drumstick".
+        if title.lowercased() == "fried chicken", more.count > 1 { title = "Fried chicken \(more.remove(at: 1).lowercased())" }
+        return (title.prefix(1).uppercased() + title.dropFirst(), (detail + more).joined(separator: ", "))
+    }
+
     /// USDA's notes in brackets, which say where a food came from or how it was measured rather
     /// than what it is: "(Includes foods for USDA's Food Distribution Program)".
     private static let notes = #"\s*\((?i:includes|for reference)[^)]*\)"#
@@ -212,8 +280,9 @@ public enum FoodLabel {
     public static func parts(of name: String) -> (title: String, detail: String?) {
         // Most names have no brackets, and a marker reads every row's name: skip the pattern for them.
         let name = name.contains("(") ? name.replacingOccurrences(of: notes, with: "", options: .regularExpression) : name
+        if let ordered = chainItem(name) { return ordered }
         var parts = name.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        // A restaurant's name is written first and in capitals: "McDONALD'S, BIG MAC" stays whole.
+        // Another maker's name written first and in capitals stays whole.
         guard parts.count > 1, parts[1] != parts[1].uppercased() else { return (name, nil) }
         var title = parts.removeFirst()
         let head = title.lowercased()
@@ -345,8 +414,10 @@ public enum FoodMarker {
     private static let table: [(words: [String], marker: String)] = [
         (["coffee", "espresso", "latte"], "☕️"), (["tea"], "🍵"), (["water"], "💧"), (["juice"], "🧃"), (["beer"], "🍺"), (["wine"], "🍷"),
         (["soda", "cola", "shake", "smoothie", "whey"], "🥤"),
-        (["burger", "hamburger", "cheeseburger"], "🍔"), (["pizza"], "🍕"), (["taco"], "🌮"), (["burrito"], "🌯"), (["sandwich"], "🥪"),
-        (["hot dog", "sausage", "frankfurter"], "🌭"), (["fries"], "🍟"), (["popcorn"], "🍿"), (["ice cream"], "🍨"),
+        // A chain's burgers by their own names.
+        (["burger", "hamburger", "cheeseburger", "big mac", "whopper", "quarter pounder", "mcdouble"], "🍔"), (["pizza"], "🍕"), (["taco"], "🌮"),
+        (["burrito"], "🌯"), (["sandwich"], "🥪"),
+        (["hot dog", "sausage", "frankfurter"], "🌭"), (["fries"], "🍟"), (["popcorn"], "🍿"), (["ice cream", "mcflurry", "frosty", "sundae"], "🍨"),
         (["sweet potato"], "🍠"), (["eggplant"], "🍆"), (["peanut"], "🥜"), (["pineapple"], "🍍"),
         (["chicken", "turkey"], "🍗"), (["bacon"], "🥓"), (["beef", "steak", "pork", "lamb"], "🥩"), (["ham"], "🍖"),
         (["salmon", "tuna", "cod", "tilapia", "trout", "fish"], "🐟"), (["shrimp", "prawn"], "🍤"), (["egg"], "🥚"),

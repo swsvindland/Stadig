@@ -86,9 +86,21 @@ public enum FoodCompletions {
         // A chain with a food begun after it goes on to the ones it's known for that start
         // so: "five guys f" is its fries.
         let place = typed.dropLast().joined(separator: " ")
+        // The chain's own items among the first foods found, said after the chain as typed.
+        let theirs = chainItems(typed, from: matches, label: label)
         if typed.count > 1, let last = typed.last, Chains.isName(place), let chain = Chains.alone(place) {
             let begun = Chains.begun(last, of: chain.foods).map { "\(place) \($0)" }
-            if !begun.isEmpty { return Array((begun + whole.filter { !begun.contains($0) }).prefix(limit)) }
+            if !begun.isEmpty {
+                // Then what goes on from the chain as typed, and its items the search found
+                // by another word; not whatever else the letters begin, nor the same again
+                // with the chain's apostrophe ("mcdonald's big mac").
+                var offered = begun
+                var keys = Set(begun.map { Tally.key(phraseWords($0)) })
+                for phrase in whole.filter({ goesOn($0, from: typed) }) + theirs where keys.insert(Tally.key(phraseWords(phrase))).inserted {
+                    offered.append(phrase)
+                }
+                return Array(offered.prefix(limit))
+            }
         } else if let chain = Chains.alone(query) {
             // Typed whole, the chain with each; most of the way there, the chain first.
             let name = Chains.isName(query) ? typed.joined(separator: " ") : chain.name
@@ -114,6 +126,10 @@ public enum FoodCompletions {
             }
         }
         let goes = whole.contains { goesOn($0, from: typed) }
+        // A chain with a food it calls something else: "mcdonalds pan" is on its way to its
+        // Hotcakes, which no phrase found says with "pan", and "mcdonalds fish" to its
+        // Filet-O-Fish.
+        if !goes, !theirs.isEmpty { return Array(theirs.prefix(afterLead)) }
         // Nothing typed yet after "no" or "without": what the food usually has, to leave off.
         // After "with", where the foods found offer nothing, what it usually comes with.
         if typed.count > 1, let last = typed.last, lacking.contains(last) || (last == "with" && !goes) {
@@ -190,6 +206,31 @@ public enum FoodCompletions {
 
     /// How many are offered after an amount or another food.
     private static let afterLead = 3
+
+    /// A chain typed with a food begun goes on to the chain's own items among the first foods
+    /// the search found, each said after the chain as it was typed: "mcdonalds nu" to
+    /// "mcdonalds chicken mcnuggets", which the search found by "nuggets". Nothing for a
+    /// search that starts with no chain, or whose first foods aren't the chain's.
+    private static func chainItems(_ typed: [String], from matches: [FoodMatch], label: (Food) -> String) -> [String] {
+        guard typed.count > 1, let count = (1..<typed.count).reversed().first(where: { Chains.isName(typed[..<$0].joined(separator: " ")) }),
+            let chain = Chains.named(by: typed[..<count].joined(separator: " "))
+        else { return [] }
+        let before = typed[..<count].joined(separator: " ")
+        var offered: [String] = []
+        for match in matches.prefix(shown) where match.food.source == .usda {
+            let maker = shoutedLead(match.food.name)
+            guard !maker.isEmpty, Chains.named(by: maker)?.name == chain.name else { continue }
+            // Without the chain, where the name as it's said still starts with it.
+            var words = phraseWords(label(match.food))
+            let own = phraseWords(maker).map(plain)
+            if words.map(plain).starts(with: own) { words.removeFirst(own.count) }
+            words = Array(words.prefix(4))
+            while let last = words.last, connectors.contains(last) { words.removeLast() }
+            let phrase = "\(before) \(words.joined(separator: " "))"
+            if !words.isEmpty, !offered.contains(phrase) { offered.append(phrase) }
+        }
+        return offered
+    }
 
     /// What a food most often comes with, the likeliest first.
     private static let comesWith: [String] = [
@@ -407,6 +448,11 @@ public enum FoodCompletions {
     /// The phrases one food offers: its name up to what's typed, and on a word, and whole if that's short.
     private static func cuts(for food: Food, typed: [String], label: (Food) -> String) -> [Cut] {
         var said = label(food)
+        // A chain's item may be said by the item alone ("Chicken McNuggets"). With the chain
+        // before it, as the catalog writes it, "mcdonalds nu" goes on to McDonald's nuggets,
+        // and what's offered still finds the chain's.
+        let maker = food.source == .usda ? shoutedLead(food.name) : ""
+        if !maker.isEmpty, said != food.name, !said.lowercased().hasPrefix(maker.lowercased()) { said = "\(maker), \(said)" }
         var words = phraseWords(said)
         var found = place(of: typed, in: words.map(plain))
         // What a chain calls its food can be in the catalog's name and not in how it's said:
@@ -417,7 +463,8 @@ public enum FoodCompletions {
         }
         // A name still written as a catalog files it ("McDONALD'S, BIG MAC", "Babyfood, GERBER,
         // banana with orange") is read a part at a time: "big m" is on its way to a Big Mac.
-        let chain = food.source == .usda && !brandWords(name: food.name, brand: "").isEmpty
+        let chain = !FoodDatabase.words(maker).isEmpty
+        let makerWords = phraseWords(maker).map(plain)
         if said.contains(",") {
             for part in said.split(separator: ",") {
                 let partWords = phraseWords(String(part))
@@ -455,8 +502,11 @@ public enum FoodCompletions {
             while end < words.count, connectors.contains(words[end - 1]) { end += 1 }
             var phrase = Array(words[..<max(min(end, longest), last + 1)])
             while let tail = phrase.last, connectors.contains(tail), phrase.count > last + 1 { phrase.removeLast() }
-            // A label that says a word twice ("Apple Apple") isn't a phrase.
-            guard !cuts.contains(where: { $0.words == phrase }), Set(phrase.map(plain)).count == phrase.count else { continue }
+            // A label that says a word twice ("Apple Apple") isn't a phrase. The chain's
+            // own words apart: "taco bell soft taco".
+            let compared = phrase.map(plain)
+            let itsOwn = compared.dropFirst(compared.starts(with: makerWords) ? makerWords.count : 0)
+            guard !cuts.contains(where: { $0.words == phrase }), Set(itsOwn).count == itsOwn.count else { continue }
             // A brand by itself is a whole thing to search for, as a whole name is, wherever
             // it was found: the "Wheat Thins" a name starts with are the brand's.
             let whole = phrase.count == words.count || phrase.count == chainWords || (!own.isEmpty && phrase.map(plain) == own)

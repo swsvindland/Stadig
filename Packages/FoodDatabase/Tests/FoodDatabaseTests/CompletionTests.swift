@@ -184,6 +184,39 @@ struct CompletionTests {
         #expect(FoodCompletions.suggest("big m", from: [mac]) == ["big mac"])
     }
 
+    @Test func aChainsItemSaidByTheItemIsOfferedAfterTheChain() {
+        let item = { (name: String) in
+            FoodMatch(
+                food: Food(
+                    id: name, name: name, brand: nil, basis: .g, nutrients: Nutrients(kcal: 1, protein: 0, carbs: 0, fat: 0), source: .usda),
+                score: 1, personal: false)
+        }
+        // As the app says them: the item, without the chain.
+        let said = [
+            "McDONALD'S, Chicken McNUGGETS": "Chicken McNuggets", "McDONALD'S, Hotcakes (plain)": "Hotcakes",
+            "McDONALD'S, FILET-O-FISH": "Filet-O-Fish",
+            "TACO BELL, Soft Taco with steak": "Soft Taco with steak", "KFC, Fried Chicken, ORIGINAL RECIPE, Drumstick": "Fried chicken drumstick",
+        ]
+        let label = { (food: Food) in said[food.name] ?? food.name }
+        let nuggets = [item("McDONALD'S, Chicken McNUGGETS"), item("Nuts, mixed nuts"), item("Nutella")]
+        // With the chain as typed, so what's offered still finds the chain's; and nothing
+        // else the letters begin.
+        #expect(FoodCompletions.suggest("mcdonalds nu", from: nuggets, label: label) == ["mcdonalds chicken mcnuggets"])
+        #expect(FoodCompletions.suggest("mcdonalds chicken nu", from: nuggets, label: label) == ["mcdonalds chicken mcnuggets"])
+        // An item the search found by another word for it, which no phrase says.
+        #expect(FoodCompletions.suggest("mcdonalds pan", from: [item("McDONALD'S, Hotcakes (plain)")], label: label) == ["mcdonalds hotcakes"])
+        #expect(FoodCompletions.suggest("mcdonalds fish", from: [item("McDONALD'S, FILET-O-FISH")], label: label) == ["mcdonalds filet-o-fish"])
+        #expect(
+            FoodCompletions.suggest("kfc leg", from: [item("KFC, Fried Chicken, ORIGINAL RECIPE, Drumstick")], label: label) == [
+                "kfc fried chicken drumstick"
+            ])
+        // The chain's own word again in the item is no word said twice.
+        #expect(FoodCompletions.suggest("taco bell so", from: [item("TACO BELL, Soft Taco with steak")], label: label).first == "taco bell soft taco")
+        // The item typed alone is still offered alone, and another chain's item isn't this one's.
+        #expect(FoodCompletions.suggest("mcnug", from: nuggets, label: label) == ["chicken mcnuggets"])
+        #expect(FoodCompletions.suggest("wendys nu", from: nuggets, label: label).allSatisfy { !$0.contains("mcnuggets") || !$0.hasPrefix("wendys") })
+    }
+
     @Test func aChainGoesOnToItsItems() {
         let chain = { (name: String) in
             FoodMatch(
