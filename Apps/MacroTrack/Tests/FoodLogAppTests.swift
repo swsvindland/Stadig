@@ -6,7 +6,8 @@ import Testing
 
 @testable import MacroTrack
 
-/// Food logged for later, in the app: on the day's rows from the start, counted from its time.
+/// Food logged for later, in the app: on the day's rows and in its macros from the start, and
+/// eaten (for Health, a fast, the check-ins) from its time.
 @MainActor
 struct FoodLogAppTests {
     func food(_ name: String, kcal: Double, at date: Date) -> FoodEntry {
@@ -18,7 +19,8 @@ struct FoodLogAppTests {
     /// Later today, or tomorrow when it's late enough that no later today is left.
     func laterDate(_ model: AppModel) -> Date { Date().addingTimeInterval(3 * 3600) }
 
-    @Test func laterFoodIsOnTheRowsButNotCounted() {
+    /// It's on the day's rows and counted in the day's macros, but it hasn't been eaten.
+    @Test func laterFoodIsOnTheRowsAndInTheDaysMacros() {
         let model = TestEnvironment().model()
         model.onboard()
         let date = laterDate(model)
@@ -30,6 +32,35 @@ struct FoodLogAppTests {
         #expect(model.entries(on: Day(date)).isEmpty)
         #expect((model.analysis?.intakeByDay[Day(date)]?.kcal ?? 0) == 0)
         #expect(model.dayIntake(on: Day(date)).later.kcal == 800)
+        #expect(model.dayIntake(on: Day(date)).counted.kcal == 800)
+    }
+
+    /// Dinner logged at breakfast comes off what's left on today, before its time and after it.
+    @Test func todaysLaterFoodCountsInTodaysMacros() {
+        let model = TestEnvironment().model()
+        model.onboard()
+        let today = model.today
+        model.log([food("Toast", kcal: 200, at: today.at(hour: 7, minute: 0)), food("Dinner", kcal: 800, at: today.at(hour: 19, minute: 0))])
+
+        for now in [today.at(hour: 8, minute: 0), today.at(hour: 20, minute: 0)] {
+            let intake = model.dayIntake(on: today, now: now)
+            #expect(intake.counted.kcal == 1000)
+            #expect(intake.counted.protein == 50)
+        }
+        #expect(model.dayIntake(on: today, now: today.at(hour: 8, minute: 0)).later.kcal == 800, "what's still to come, said beside it")
+    }
+
+    /// The widgets count it once: before its time, and once it's happened.
+    @Test func theWidgetsCountLaterFoodOnce() {
+        let environment = TestEnvironment()
+        let model = environment.model()
+        model.onboard()
+        let date = laterDate(model)
+        model.log([food("Dinner", kcal: 800, at: date)])
+
+        let snapshot = MacroSnapshot.load(from: environment.widgetURL)
+        #expect(snapshot.current(now: date).kcal == 800)
+        #expect(snapshot.current(now: Date()).kcal == (Day(date) == model.today ? 800 : 0))
     }
 
     @Test func aLaterFoodCanBeRemoved() throws {

@@ -23,8 +23,9 @@ nonisolated struct MacroSnapshot: Codable, Hashable, Sendable {
     var fastStart: Date?
     var fastGoalHours: Double?
     var lastMealEnd: Date?
-    /// Food logged for later, through tomorrow: each counts from its time on the widgets' timelines,
-    /// with the app closed. Older snapshots don't have it.
+    /// Food logged for later, through tomorrow, apart from the numbers above (what's been eaten):
+    /// each counts on its day, and a meal's time ends the fast on the widgets' timelines, with the
+    /// app closed. Older snapshots don't have it.
     var later: [LaterFood]?
     var updated = Date()
 
@@ -42,8 +43,9 @@ nonisolated struct MacroSnapshot: Codable, Hashable, Sendable {
         return sample
     }
 
-    /// Today's view of it: eaten resets to nothing once the day it was written for has passed, and
-    /// food logged for later counts from its time, a meal among it ending the fast.
+    /// Today's view of the snapshot as written: eaten resets to nothing once the day it was written
+    /// for has passed, all of the day's food logged for later counts, its time come or not, as the
+    /// app counts it, and a meal among what's happened ends the fast.
     func current(now: Date = Date()) -> MacroSnapshot {
         var fresh = self
         let today = Self.isoDay(now)
@@ -56,13 +58,13 @@ nonisolated struct MacroSnapshot: Codable, Hashable, Sendable {
             fresh.weighedToday = false
         }
         guard let later else { return fresh }
-        let happened = later.filter { $0.date <= now }
-        for food in happened where Self.isoDay(food.date) == today {
+        for food in later where Self.isoDay(food.date) == today {
             fresh.kcal += food.nutrients.kcal
             fresh.protein += food.nutrients.protein
             fresh.carbs += food.nutrients.carbs
             fresh.fat += food.nutrients.fat
         }
+        let happened = later.filter { $0.date <= now }
         if let meal = happened.filter(\.isMeal).map(\.date).max(), fastStart != nil || lastMealEnd != nil {
             fresh.fastStart = nil
             fresh.fastGoalHours = nil
@@ -72,7 +74,15 @@ nonisolated struct MacroSnapshot: Codable, Hashable, Sendable {
         return fresh
     }
 
-    /// When the numbers change next: a date for each food still to come, up to `end`.
+    /// Whether some of the day's numbers are food still to come, on a snapshot as `current(now:)`
+    /// gives it: then they're logged, not all eaten.
+    var hasPlanned: Bool { (later ?? []).contains { Self.isoDay($0.date) == day } }
+
+    /// The word for the day's numbers on their own: "eaten", or "logged" with some still to come.
+    var countedWord: String { hasPlanned ? "logged" : "eaten" }
+
+    /// When the widgets change next: a date for each food still to come, up to `end`. The numbers
+    /// count it already; its time can end a fast, and once the last is past the day reads as eaten.
     func laterDates(after now: Date, before end: Date) -> [Date] {
         (later ?? []).map(\.date).filter { $0 > now && $0 < end }
     }

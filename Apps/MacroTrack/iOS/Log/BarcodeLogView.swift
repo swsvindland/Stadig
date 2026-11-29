@@ -166,7 +166,7 @@ struct BarcodeLogView: View {
 
     func log(_ found: FoundFood) {
         guard model.log([model.entry(for: found.food, count: found.count, unit: found.unit, source: .barcode)]) else { return }
-        let left = model.analysis?.targets.kcal.map { $0 - model.dayIntake(on: model.selectedDay).eaten.kcal }
+        let left = model.analysis?.targets.kcal.map { $0 - model.dayIntake(on: model.selectedDay).counted.kcal }
         logged = left.map { $0 >= 0 ? "Logged. \(Format.whole($0)) kcal left" : "Logged. \(Format.whole(-$0)) kcal over" } ?? "Logged"
         self.found = nil
         scanID = UUID()

@@ -77,16 +77,21 @@ struct MacroSnapshotTests {
         LaterFood(date: date, nutrients: Nutrients(kcal: kcal, protein: kcal / 20, carbs: kcal / 10, fat: kcal / 40), isMeal: kcal >= 50)
     }
 
-    @Test func laterFoodCountsFromItsTime() {
+    @Test func laterFoodCountsOnItsDayBeforeItsTime() {
         let dinner = date(2027, 3, 14, 18, 30, in: .current)
         var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner), kcal: 1000, kcalTarget: 2300, protein: 60)
         snapshot.later = [later(dinner, kcal: 800)]
 
-        #expect(snapshot.current(now: dinner.addingTimeInterval(-60)).kcal == 1000)
+        let before = snapshot.current(now: dinner.addingTimeInterval(-3600))
+        #expect(before.kcal == 1800)
+        #expect(before.protein == 100)
+        #expect(before.kcalLeft == 500)
+        #expect(before.countedWord == "logged", "not all of it eaten yet")
         let after = snapshot.current(now: dinner.addingTimeInterval(60))
-        #expect(after.kcal == 1800)
-        #expect(after.protein == 100)
+        #expect(after.kcal == 1800, "counted once")
+        #expect(after.countedWord == "eaten")
         #expect(after.later?.isEmpty == true)
+        // Its time still ends a fast, so it's still on the timeline.
         #expect(snapshot.laterDates(after: dinner.addingTimeInterval(-60), before: dinner.addingTimeInterval(60)) == [dinner])
     }
 
@@ -104,12 +109,13 @@ struct MacroSnapshotTests {
         #expect(after.lastMealEnd == dinner)
     }
 
-    @Test func tomorrowsFoodCountsTomorrowFromNothing() {
+    @Test func tomorrowsFoodCountsTomorrowFromMidnight() {
         let dinner = date(2027, 3, 15, 18, 30, in: .current)
         var snapshot = MacroSnapshot(day: MacroSnapshot.isoDay(dinner.addingTimeInterval(-86_400)), kcal: 1000)
         snapshot.later = [later(dinner, kcal: 700)]
+        #expect(snapshot.current(now: date(2027, 3, 14, 23, 0, in: .current)).kcal == 1000, "it isn't today's")
+        #expect(snapshot.current(now: date(2027, 3, 15, 0, 5, in: .current)).kcal == 700)
         #expect(snapshot.current(now: dinner.addingTimeInterval(3600)).kcal == 700)
-        #expect(snapshot.current(now: dinner.addingTimeInterval(-3600)).kcal == 0)
     }
 
     @Test func aSnapshotFromBeforeLaterFoodStillReads() throws {

@@ -103,7 +103,10 @@ public struct MacroAnalysis: Sendable {
     public var plan: PhasePlan?
     public var phase: PlannedPhase?
     public var targets: DailyTargets
+    /// All of today's food: what's been eaten (with the doses taken) and what's logged for later.
+    /// What's left is counted from it, since food logged ahead is the plan for the rest of the day.
     public var todayIntake: Nutrients
+    /// What's been eaten each day, by now: what the check-ins, the estimate and the habit learn from.
     public var intakeByDay: [Day: Nutrients]
     public var discipline: DisciplineScore
     /// Logged days over expected days in the last four weeks: the habit, separate from targets.
@@ -380,7 +383,8 @@ public enum MacroAnalyst {
         var analysis = MacroAnalysis(
             trend: trend, weeklyChange: trend.weeklyChange(), maintenance: maintenance, assessment: assessment,
             plan: state.plan, phase: state.plan?.phase(on: today), targets: targets,
-            todayIntake: intakeByDay[today] ?? .zero, intakeByDay: intakeByDay, discipline: discipline,
+            todayIntake: (intakeByDay[today] ?? .zero) + Intake.total(state.upcoming.filter { $0.day == today }),
+            intakeByDay: intakeByDay, discipline: discipline,
             loggingRate: loggingRate, actions: [], life: life, plannerInput: input, usable: complete,
             dayTargets: dayTargets, checkIn: checkIn, dueCheckIn: dueCheckIn, referenceKg: referenceKg)
         if let plan = state.plan, (dueCheckIn ?? checkIn)?.planCheck != nil {

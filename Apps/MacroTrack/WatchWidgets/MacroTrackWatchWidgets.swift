@@ -151,9 +151,10 @@ struct SnapshotEntry: TimelineEntry {
     var snapshot: WristSnapshot
 }
 
-/// The app reloads the timelines whenever the snapshot changes. An entry for each food logged for
-/// later today counts it at its time, one at midnight starts the new day at nothing eaten, and the
-/// timeline is read again just after, for that day's food, all with the Watch app closed.
+/// The app reloads the timelines whenever the snapshot changes. Food logged for later counts on its
+/// day from the start, and an entry at each one's time ends a fast. One at midnight starts the new
+/// day with only what's logged for it, and the timeline is read again just after, for that day's
+/// food, all with the Watch app closed.
 struct SnapshotProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
         SnapshotEntry(date: Date(), snapshot: .sample(on: .today))

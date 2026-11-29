@@ -24,8 +24,8 @@ struct WeekInspector: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 DayHero(day: day, before: before, full: full)
-                // Today what's eaten, as the hero says; any other day all of it.
-                let macros = day.timing == .today && move == nil ? day.eaten : day.total
+                // All of the day, today's food still to come included, as the hero says.
+                let macros = day.total
                 HStack(alignment: .top, spacing: 14) {
                     // How far off only says something once there's food on the day.
                     let off = day.hasFood || day.timing == .today
@@ -104,9 +104,9 @@ struct WeekInspector: View {
     }
 }
 
-/// The day's calories as the hero: what's eaten today (with what's left and what's to come), what
-/// was eaten on a day gone, what's planned on one ahead; over a tall ruler in fifths to maintenance,
-/// the target marked.
+/// The day's calories as the hero: all of today, what's to come included (with what's left and how
+/// much is to come), what was eaten on a day gone, what's planned on one ahead; over a tall ruler in
+/// fifths to maintenance, the target marked, today's food to come lighter after what's eaten.
 private struct DayHero: View {
     let day: WeekDay
     let before: WeekDay?
@@ -145,15 +145,16 @@ private struct DayHero: View {
         }
     }
 
-    /// Today, what's eaten, unless a meal's held over it; any other day, all of it.
-    var hero: Double { day.timing == .today && before == nil ? day.eaten.kcal : day.total.kcal }
+    /// All of the day, today's food still to come included: what its "left" counts.
+    var hero: Double { day.total.kcal }
 
-    /// The ruler's full fill: what's eaten today, all of it on any other day.
-    var shownFill: Double { hero }
+    /// The ruler's full fill: what's eaten today, all of it on any other day. Today's food still to
+    /// come is the lighter span after it.
+    var shownFill: Double { day.timing == .today && before == nil ? day.eaten.kcal : day.total.kcal }
 
     var unit: String {
         if day.timing == .past { return "kcal eaten" }
-        if day.timing == .today && before == nil { return "kcal eaten" }
+        if day.timing == .today && before == nil && day.ahead.kcal < 0.5 { return "kcal eaten" }
         return "kcal planned"
     }
 

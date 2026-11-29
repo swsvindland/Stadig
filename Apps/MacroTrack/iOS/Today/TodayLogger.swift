@@ -250,10 +250,10 @@ struct TodayLogger: View {
     @ViewBuilder
     func header(entries: [FoodEntry], fresh: Set<UUID>) -> some View {
         let targets = model.analysis?.targets
-        let eaten = model.dayIntake(on: model.today).eaten
+        let intake = model.dayIntake(on: model.today)
         VStack(alignment: .leading, spacing: 10) {
             if typing {
-                TypingHeader(targets: targets, eaten: eaten, adding: composer.adding)
+                TypingHeader(targets: targets, counted: intake.counted, adding: composer.adding)
             } else {
                 // Beside the rest of the day, the page's header over both columns has these.
                 if !columns {
@@ -266,7 +266,7 @@ struct TodayLogger: View {
                     }
                 }
                 LeftHeader(
-                    targets: targets, eaten: eaten, showAllMacros: model.settings.showAllMacros,
+                    targets: targets, intake: intake, showAllMacros: model.settings.showAllMacros,
                     justLogged: fresh.isEmpty ? nil : entries.filter { fresh.contains($0.id) }.map(\.nutrients.kcal).reduce(0, +))
                 // The week's check-in under the numbers it moves, not folded under More today.
                 if let check = model.analysis?.weekCheckIn { WeekCheckInCard(check: check).padding(.top, 4) }
@@ -464,7 +464,7 @@ struct TodayLogger: View {
             if showsMatches {
                 ComposerMatches(composer: composer)
             } else if showsTiles, !composer.fits.isEmpty, composer.earlier.isEmpty {
-                WhatFitsRows(composer: composer, targets: model.analysis?.targets, eaten: model.dayIntake(on: model.today).eaten)
+                WhatFitsRows(composer: composer, targets: model.analysis?.targets, counted: model.dayIntake(on: model.today).counted)
             } else if showsTiles {
                 // Two while words are being worked out, as at the accessibility sizes: the thread
                 // needs the room for their row.
@@ -492,22 +492,25 @@ struct TodayLogger: View {
 // MARK: - Header
 
 /// What's left: calories as the hero numeral over a tall ruler, then protein, carbs and fat in grams.
-/// The phone's Today header, and the summary card of the wide one.
+/// The phone's Today header, and the summary card of the wide one. It counts all the day's food,
+/// what's logged for later included, and says how much of that is still to come under the ruler.
 struct LeftHeader: View {
     let targets: DailyTargets?
-    let eaten: Nutrients
+    let intake: DayIntake
     let showAllMacros: Bool
     /// What the meal just logged added, said beside the numeral while its Undo lasts.
     let justLogged: Double?
+
+    private var counted: Nutrients { intake.counted }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             calories
             if let kcal = targets?.kcal, kcal > 0 {
                 VStack(spacing: 5) {
-                    Ruler(value: eaten.kcal / kcal, height: 28).accessibilityLabel("Calories eaten")
+                    Ruler(value: counted.kcal / kcal, height: 28).accessibilityLabel("Calories logged")
                     HStack {
-                        Text("\(Format.whole(eaten.kcal)) eaten").eyebrow()
+                        Text(Self.eatenAndPlanned(intake)).eyebrow()
                         Spacer()
                         Text("\(Format.whole(kcal)) target").eyebrow()
                     }
@@ -516,10 +519,10 @@ struct LeftHeader: View {
                 }
             }
             HStack(alignment: .top, spacing: 14) {
-                MacroLeft(macro: .protein, eaten: eaten.protein, target: targets?.protein)
+                MacroLeft(macro: .protein, counted: counted.protein, target: targets?.protein)
                 if showAllMacros {
-                    MacroLeft(macro: .carbs, eaten: eaten.carbs, target: targets?.carbs)
-                    MacroLeft(macro: .fat, eaten: eaten.fat, target: targets?.fat)
+                    MacroLeft(macro: .carbs, counted: counted.carbs, target: targets?.carbs)
+                    MacroLeft(macro: .fat, counted: counted.fat, target: targets?.fat)
                 } else {
                     Spacer()
                     Spacer()
@@ -528,15 +531,24 @@ struct LeftHeader: View {
         }
     }
 
+    /// "1,240 eaten", or "1,240 eaten · 624 planned" with food logged for later: the ruler's parts.
+    static func eatenAndPlanned(_ intake: DayIntake) -> String {
+        let eaten = "\(Format.whole(intake.eaten.kcal)) eaten"
+        return intake.later.kcal >= 0.5 ? "\(eaten) · \(Format.whole(intake.later.kcal)) planned" : eaten
+    }
+
+    /// The day's calories where there's no calorie target: eaten, or logged once some are for later.
+    static func unit(_ intake: DayIntake) -> String { intake.later.kcal >= 0.5 ? "kcal logged" : "kcal eaten" }
+
     var calories: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let kcal = targets?.kcal {
-                let left = kcal - eaten.kcal
+                let left = kcal - counted.kcal
                 Text(Format.whole(abs(left))).numeral(70, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
                 Text(left >= 0 ? "kcal left" : "kcal over").font(.title3.weight(.semibold)).foregroundStyle(Ink.text2)
             } else {
-                Text(Format.whole(eaten.kcal)).numeral(70, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
-                Text("kcal eaten").font(.title3.weight(.semibold)).foregroundStyle(Ink.text2)
+                Text(Format.whole(counted.kcal)).numeral(70, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
+                Text(Self.unit(intake)).font(.title3.weight(.semibold)).foregroundStyle(Ink.text2)
             }
             Spacer(minLength: 0)
             if let justLogged, justLogged >= 1 {
@@ -544,7 +556,7 @@ struct LeftHeader: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
-        .animation(.snappy, value: eaten.kcal)
+        .animation(.snappy, value: counted.kcal)
         // One phrase, "1,601 kcal left", not the numeral and its unit read apart.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenCalories)
@@ -552,8 +564,9 @@ struct LeftHeader: View {
     }
 
     private var spokenCalories: String {
-        let left = targets?.kcal.map { $0 - eaten.kcal }
-        let number = left.map { "\(Format.whole(abs($0))) kcal \($0 >= 0 ? "left" : "over")" } ?? "\(Format.whole(eaten.kcal)) kcal eaten"
+        let left = targets?.kcal.map { $0 - counted.kcal }
+        let number =
+            left.map { "\(Format.whole(abs($0))) kcal \($0 >= 0 ? "left" : "over")" } ?? "\(Format.whole(counted.kcal)) \(Self.unit(intake))"
         guard let justLogged, justLogged >= 1 else { return number }
         return "\(number), \(Format.whole(justLogged)) just logged"
     }
@@ -562,25 +575,26 @@ struct LeftHeader: View {
 /// One macro's grams left over a thin ruler in its colour.
 private struct MacroLeft: View {
     let macro: Macro
-    let eaten: Double
+    /// The day's grams, what's logged for later included.
+    let counted: Double
     let target: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(macro.label).font(.caption).foregroundStyle(Ink.text3)
             if let target, target > 0 {
-                let left = target - eaten
+                let left = target - counted
                 Measure(value: Format.whole(abs(left)), unit: left >= 0 ? "g left" : "g over", size: 20)
-                Ruler.thin(eaten / target, color: macro.color)
+                Ruler.thin(counted / target, color: macro.color)
             } else {
-                Measure(value: Format.whole(eaten), unit: "g", size: 20)
+                Measure(value: Format.whole(counted), unit: "g", size: 20)
                 Ruler.thin(0, color: macro.color)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(macro.label)
-        .accessibilityValue(target.map { "\(Format.grams(max(0, $0 - eaten))) left of \(Format.grams($0))" } ?? "\(Format.grams(eaten)) eaten")
+        .accessibilityValue(target.map { "\(Format.grams(max(0, $0 - counted))) left of \(Format.grams($0))" } ?? "\(Format.grams(counted)) logged")
     }
 }
 
@@ -673,7 +687,8 @@ struct ThreadRow: View {
 private struct WhatFitsRows: View {
     let composer: TodayComposer
     let targets: DailyTargets?
-    let eaten: Nutrients
+    /// Today's food so far and logged for later, which what fits comes on top of.
+    let counted: Nutrients
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -705,10 +720,10 @@ private struct WhatFitsRows: View {
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 4) {
                 if let kcal = targets?.kcal, kcal > 0 {
-                    Ruler.thin((eaten.kcal + option.nutrients.kcal) / kcal).frame(width: 64)
+                    Ruler.thin((counted.kcal + option.nutrients.kcal) / kcal).frame(width: 64)
                 }
                 if let protein = targets?.protein, protein > 0 {
-                    Ruler.thin((eaten.protein + option.nutrients.protein) / protein, color: Ink.protein).frame(width: 64)
+                    Ruler.thin((counted.protein + option.nutrients.protein) / protein, color: Ink.protein).frame(width: 64)
                 }
                 if option.onTarget {
                     Label("On target", systemImage: "checkmark").font(.caption2.weight(.semibold)).foregroundStyle(Ink.words(Ink.good))
