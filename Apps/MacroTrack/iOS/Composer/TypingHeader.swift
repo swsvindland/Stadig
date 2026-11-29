@@ -6,23 +6,25 @@ import SystemCore
 /// same at the top of any tab or the logger while its composer has the keyboard.
 struct TypingHeader: View {
     let targets: DailyTargets?
-    let eaten: Nutrients
+    /// All the day's food, what's logged for later included (`DayIntake.counted`).
+    let counted: Nutrients
     let adding: Nutrients?
 
     var body: some View {
-        let after = eaten + (adding ?? .zero)
+        let after = counted + (adding ?? .zero)
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let kcal = targets?.kcal {
-                    Text(Format.whole(kcal - eaten.kcal)).numeral(30)
+                    Text(Format.whole(kcal - counted.kcal)).numeral(30)
                     if adding != nil {
                         Text("→ \(Format.whole(kcal - after.kcal))").numeral(30).foregroundStyle(Color.accentColor)
                     }
                     Text("kcal left").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text2)
                 } else {
-                    Text(Format.whole(eaten.kcal)).numeral(30)
+                    Text(Format.whole(counted.kcal)).numeral(30)
                     if adding != nil { Text("→ \(Format.whole(after.kcal))").numeral(30).foregroundStyle(Color.accentColor) }
-                    Text("kcal eaten").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text2)
+                    // Logged, not eaten: it can be a day ahead, or have food still to come.
+                    Text("kcal logged").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text2)
                 }
             }
             .contentTransition(.numericText())
@@ -40,9 +42,9 @@ struct TypingHeader: View {
         let kcal: String
         if let target = targets?.kcal {
             kcal =
-                "\(Format.whole(target - eaten.kcal)) kcal left" + (adding == nil ? "" : ", \(Format.whole(target - after.kcal)) after it")
+                "\(Format.whole(target - counted.kcal)) kcal left" + (adding == nil ? "" : ", \(Format.whole(target - after.kcal)) after it")
         } else {
-            kcal = "\(Format.whole(eaten.kcal)) kcal eaten" + (adding == nil ? "" : ", \(Format.whole(after.kcal)) with it")
+            kcal = "\(Format.whole(counted.kcal)) kcal logged" + (adding == nil ? "" : ", \(Format.whole(after.kcal)) with it")
         }
         let macros = line(after)
         return macros.isEmpty ? kcal : "\(kcal). \(macros)"

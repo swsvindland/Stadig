@@ -25,7 +25,8 @@ enum ComplicationMacro {
     func progress(_ snapshot: WristSnapshot) -> MacroProgress { self == .kcal ? snapshot.kcal : snapshot.protein }
 }
 
-/// What's left: "1,060" and "left", "120" and "over", or before targets, "1,240" and "eaten".
+/// What's left: "1,060" and "left", "120" and "over", or before targets, "1,240" and "eaten" (or
+/// "logged", with some of it still to come).
 struct ComplicationText {
     var value: String
     var word: String
@@ -33,7 +34,7 @@ struct ComplicationText {
     init(_ progress: MacroProgress) {
         let number = progress.left.map(abs) ?? progress.eaten
         value = Int(number.rounded()).formatted()
-        word = progress.left == nil ? "eaten" : progress.isOver ? "over" : "left"
+        word = progress.left == nil ? progress.countedWord : progress.isOver ? "over" : "left"
     }
 
     /// "1,060 kcal left", for VoiceOver and the inline family.

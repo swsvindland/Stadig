@@ -86,7 +86,7 @@ struct WeekDeskTests {
         #expect(day.eatenMeals == 1)
         #expect(day.eaten.kcal == 599)
         #expect(day.ahead.kcal == 1214)
-        #expect(day.standing == .left(1601), "today says what's left of what's eaten")
+        #expect(day.standing == .left(387), "today says what's left once what's still to come is counted")
         #expect(!day.meals[1].canMove && day.meals[2].canMove, "only the log's meals move")
     }
 

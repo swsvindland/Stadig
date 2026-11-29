@@ -12,10 +12,10 @@ struct MenuBarLabel: View {
 
     var body: some View {
         if let model, model.onboarded, let kcal = model.analysis?.targets.kcal, kcal > 0 {
-            let eaten = model.dayIntake(on: model.today).eaten.kcal
-            let left = kcal - eaten
+            let counted = model.dayIntake(on: model.today).counted.kcal
+            let left = kcal - counted
             let text = left >= 0 ? Format.whole(left) : "\(Format.whole(-left)) over"
-            Image(nsImage: MenuBarGauge.image(eaten / kcal))
+            Image(nsImage: MenuBarGauge.image(counted / kcal))
                 .accessibilityHidden(true)
             Text(text)
                 .accessibilityLabel(left >= 0 ? "Stadig Macro, \(text) kcal left" : "Stadig Macro, \(text) kcal over")

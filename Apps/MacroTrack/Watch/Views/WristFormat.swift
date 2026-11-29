@@ -43,9 +43,10 @@ enum WristFormat {
     /// "16 h", a fast's goal.
     static func hours(_ hours: Double) -> String { "\(Int(hours.rounded())) h" }
 
-    /// "1,060 left", "120 over" or, with no target, "1,240 eaten"; the unit goes beside it.
+    /// "1,060 left", "120 over" or, with no target, "1,240 eaten" ("logged" with some still to come);
+    /// the unit goes beside it.
     static func left(_ progress: MacroProgress) -> (value: String, label: String) {
-        guard let left = progress.left else { return (whole(progress.eaten), "eaten") }
+        guard let left = progress.left else { return (whole(progress.eaten), progress.countedWord) }
         return (whole(abs(left)), progress.isOver ? "over" : "left")
     }
 }

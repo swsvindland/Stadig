@@ -6,18 +6,26 @@ import SystemCore
 // it comes from the `MacroAnalysis` the phone runs, over the same records, so the wrist and the phone
 // can't disagree.
 
-/// One macro so far today against its target, when the day has one.
+/// One macro today against its target, when the day has one.
 public struct MacroProgress: Hashable, Codable, Sendable {
+    /// What counts toward the target: what's been eaten, and the day's food logged for later.
     public var eaten: Double
     public var target: Double?
+    /// How much of `eaten` is food logged for later, still to come; nil when none is. Older
+    /// snapshots don't have it.
+    public var planned: Double?
 
-    public init(eaten: Double, target: Double?) {
+    public init(eaten: Double, target: Double?, planned: Double? = nil) {
         self.eaten = eaten
         self.target = target
+        self.planned = planned.flatMap { $0 >= 0.5 ? $0 : nil }
     }
 
     /// What's left, negative once over; nil without a target.
     public var left: Double? { target.map { $0 - eaten } }
+
+    /// The word for `eaten` on its own: "eaten", or "logged" while some of it is still to come.
+    public var countedWord: String { planned == nil ? "eaten" : "logged" }
 
     /// How full the ring is, 0 to 1: past the target it stays full. Nil without a target.
     public var fraction: Double? {
@@ -102,6 +110,7 @@ public struct WristToday: Hashable, Sendable {
     /// "Day 5 of 21", "Diet break", "Cut": what the day is, as the widgets say it.
     public var badge: String?
     public var note: String
+    /// All the day's food against its targets, what's logged for later included, as the phone counts it.
     public var kcal: MacroProgress
     public var protein: MacroProgress
     public var carbs: MacroProgress
@@ -135,6 +144,9 @@ public struct WristToday: Hashable, Sendable {
     public var suggestedFastStart: Date
     /// Food logged for later, through tomorrow, for the complications.
     public var later: [LaterFood]
+    /// What's been eaten by now, without the food for later: what the complications' snapshot
+    /// keeps, since a complication adds each day's later food itself.
+    public var eatenByNow: Nutrients
 
     /// How many single foods to offer: what the phone's Log again row shows.
     public static let logAgainCount = 10
@@ -142,16 +154,18 @@ public struct WristToday: Hashable, Sendable {
     public init(state: MacroState, analysis: MacroAnalysis, calendar: Calendar = .current) {
         let today = state.today
         let targets = analysis.targets
-        let eaten = analysis.intakeByDay[today] ?? .zero
+        let counted = analysis.todayIntake
+        let planned = Intake.total(state.upcoming.filter { $0.day == today })
         day = today
         later = LaterFood.of(state.upcoming, after: state.entries, since: analysis.fast?.fast.start, through: today.adding(days: 1))
+        eatenByNow = analysis.intakeByDay[today] ?? .zero
         mode = targets.mode
         badge = Self.badge(targets, assessment: analysis.assessment, phase: analysis.phase)
         note = targets.note
-        kcal = MacroProgress(eaten: eaten.kcal, target: targets.kcal)
-        protein = MacroProgress(eaten: eaten.protein, target: targets.protein)
-        carbs = MacroProgress(eaten: eaten.carbs, target: targets.carbs)
-        fat = MacroProgress(eaten: eaten.fat, target: targets.fat)
+        kcal = MacroProgress(eaten: counted.kcal, target: targets.kcal, planned: planned.kcal)
+        protein = MacroProgress(eaten: counted.protein, target: targets.protein, planned: planned.protein)
+        carbs = MacroProgress(eaten: counted.carbs, target: targets.carbs, planned: planned.carbs)
+        fat = MacroProgress(eaten: counted.fat, target: targets.fat, planned: planned.fat)
         showsAllMacros = state.settings.showAllMacros
         sameAsUsual = LogAgain.usualNow(entries: state.entries, now: state.now, calendar: calendar)
         logAgain = LogAgain.rank(state.entries, now: state.now, calendar: calendar, limit: Self.logAgainCount)
@@ -192,9 +206,9 @@ public struct WristToday: Hashable, Sendable {
     }
 }
 
-/// What the Watch's complications show: calories and protein so far against today's targets.
-/// The Watch app writes it into its App Group whenever the numbers change, so they draw without
-/// opening the database.
+/// What the Watch's complications show: calories and protein against today's targets, the food
+/// logged for later included (`shown(at:)` adds it). The Watch app writes it into its App Group
+/// whenever the numbers change, so they draw without opening the database.
 public struct WristSnapshot: Codable, Hashable, Sendable {
     public var day: Day
     public var kcal: MacroProgress
@@ -206,8 +220,9 @@ public struct WristSnapshot: Codable, Hashable, Sendable {
     public var fastGoalHours: Double?
     /// When the last meal ended, while meal timing is on, for the time since it.
     public var lastMealEnd: Date?
-    /// Food logged for later, through tomorrow: each counts from its time on a complication's
-    /// timeline, with the Watch app closed. Older snapshots don't have it.
+    /// Food logged for later, through tomorrow, apart from `kcal` and `protein` (what's been eaten):
+    /// each counts on its day, and a meal's time ends the fast on a complication's timeline, with
+    /// the Watch app closed. Older snapshots don't have it.
     public var later: [LaterFood]?
     /// Water and drinks so far against the day's aim, in millilitres, for the water complication;
     /// nil while drinks aren't tracked, and in older snapshots.
@@ -239,10 +254,12 @@ public struct WristSnapshot: Codable, Hashable, Sendable {
     }
 
     /// Today's numbers, and the shape the stats board gives (`StatsBoard.lines`), which the phone's
-    /// analysis doesn't hold.
+    /// analysis doesn't hold. What's eaten and the later food are kept apart, so a complication can
+    /// count tomorrow's from midnight.
     public init(_ today: WristToday, shape: [StatKind: Int]? = nil, updated: Date = Date()) {
         self.init(
-            day: today.day, kcal: today.kcal, protein: today.protein, badge: today.badge,
+            day: today.day, kcal: MacroProgress(eaten: today.eatenByNow.kcal, target: today.kcal.target),
+            protein: MacroProgress(eaten: today.eatenByNow.protein, target: today.protein.target), badge: today.badge,
             fastStart: today.tracksMealTiming ? today.fast?.fast.start : nil,
             fastGoalHours: today.tracksMealTiming ? today.fast?.fast.goalHours : nil,
             lastMealEnd: today.tracksMealTiming ? today.lastMealEnd : nil, later: today.later.isEmpty ? nil : today.later,
@@ -305,16 +322,21 @@ public struct WristSnapshot: Codable, Hashable, Sendable {
         return fresh
     }
 
-    /// As it stands at a moment: `shown(on:)` for its day, with the later food that's happened by
-    /// then counted, on the day it was for, and a meal among it ending the fast.
+    /// As it stands at a moment, from the snapshot as written: `shown(on:)` for its day, with all of
+    /// that day's later food counted, its time come or not, as the phone counts it, and a meal among
+    /// what's happened ending the fast.
     public func shown(at date: Date, calendar: Calendar = .current) -> WristSnapshot {
         let day = Day(date, calendar: calendar)
         var fresh = shown(on: day)
-        let happened = (later ?? []).filter { $0.date <= date }
-        for food in happened where Day(food.date, calendar: calendar) == day {
+        var planned = Nutrients.zero
+        for food in later ?? [] where Day(food.date, calendar: calendar) == day {
             fresh.kcal.eaten += food.nutrients.kcal
             fresh.protein.eaten += food.nutrients.protein
+            if food.date > date { planned = planned + food.nutrients }
         }
+        fresh.kcal = MacroProgress(eaten: fresh.kcal.eaten, target: fresh.kcal.target, planned: planned.kcal)
+        fresh.protein = MacroProgress(eaten: fresh.protein.eaten, target: fresh.protein.target, planned: planned.protein)
+        let happened = (later ?? []).filter { $0.date <= date }
         if let meal = happened.filter(\.isMeal).map(\.date).max(), fastStart != nil || lastMealEnd != nil {
             fresh.fastStart = nil
             fresh.fastGoalHours = nil

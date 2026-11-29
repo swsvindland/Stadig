@@ -19,12 +19,10 @@ struct LogTabTests {
 
     var yesterdayIn: (AppModel) -> Day { { $0.today.adding(days: -1) } }
 
-    @Test func aDaysLineCountsWhatsEatenTodayAndAllOfAnyOtherDay() {
-        let today = Day(year: 2026, month: 11, day: 5)
+    /// Today too: food logged for later is the plan for the rest of the day, not room to spare.
+    @Test func aDaysLineCountsAllOfItsFoodOnAnyDay() {
         let intake = DayIntake(eaten: Nutrients(kcal: 500, protein: 0, carbs: 0, fat: 0), later: Nutrients(kcal: 300, protein: 0, carbs: 0, fat: 0))
-        #expect(intake.counted(on: today, today: today).kcal == 500)
-        #expect(intake.counted(on: today.adding(days: 1), today: today).kcal == 800)
-        #expect(intake.counted(on: today.adding(days: -1), today: today).kcal == 800)
+        #expect(intake.counted.kcal == 800)
     }
 
     @Test func leavingTheLogGoesBackToToday() {

@@ -84,8 +84,10 @@ public struct WeekDay: Hashable, Sendable, Identifiable {
 
     public var standing: Standing? {
         guard let kcal = target?.kcal, kcal > 0 else { return nil }
+        // Today's left counts what's still to come, as any other day's balance does: food logged
+        // ahead is the plan, and leaving it out would show room the day hasn't got.
         if timing == .today {
-            let left = kcal - eaten.kcal
+            let left = kcal - total.kcal
             return left >= 0 ? .left(left) : .over(-left)
         }
         guard hasFood else { return nil }
