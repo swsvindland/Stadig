@@ -1,8 +1,8 @@
 """The food catalogs: every source read into one `Food`, written to a file per licence and shipping.
 Python standard library only. Run by Scripts/build-catalogs.py.
 
-usda.db holds SR Legacy and FNDDS's fast-food and restaurant foods, and is bundled from
-Packages/FoodDatabase/Sources/FoodDatabase/Resources (in git). off.db holds Open Food Facts, under
+usda.db holds SR Legacy and FNDDS's fast-food and restaurant foods, drinks, dishes and the everyday
+foods SR Legacy lacks, and is bundled from Packages/FoodDatabase/Sources/FoodDatabase/Resources (in git). off.db holds Open Food Facts, under
 the ODbL, and is bundled from Apps/MacroTrack/Catalogs (not in git). The two stay apart so that the
 app works without off.db and so nothing else takes on its licence. Never processes user data.
 
@@ -83,7 +83,7 @@ COUNTRIES = dict(pair.split(":") for pair in """
 """.split())
 LICENSES = {
     "usda": ("CC0-1.0", "USDA FoodData Central: SR Legacy (April 2018), and the fast-food and restaurant "
-                        "foods of FNDDS 2021-2023 (October 2024). Public domain (CC0 1.0)."),
+                        "foods and the drinks of FNDDS 2021-2023 (October 2024). Public domain (CC0 1.0)."),
     "off": ("ODbL-1.0",
             "Contains information from Open Food Facts (https://world.openfoodfacts.org), which is "
             "made available here under the Open Database License (ODbL) 1.0 "
@@ -664,10 +664,102 @@ def fdc_nutrients(raw):
     return nutrients, micros
 
 
+# What an SR Legacy dish is called where its own name says where it's from first, and a plain
+# food where SR Legacy has a name of its own for it: black-eyed peas are its cowpeas, a snow
+# crab its queen crab.
+USDA_OTHER_NAMES = {
+    "Restaurant, family style, spaghetti and meatballs": ["Spaghetti and meatballs", "Spaghetti with meatballs"],
+    "Candies, truffles, prepared-from-recipe": ["Chocolate truffles", "Truffles"],
+    "Snacks, pork skins, plain": ["Pork rinds", "Chicharrones"],
+    "Cowpeas, common (blackeyes, crowder, southern), mature seeds, cooked, boiled, without salt": ["Black-eyed peas", "Blackeyed peas"],
+    "Fish, mahimahi, cooked, dry heat": ["Mahi mahi", "Mahi"],
+    "Tofu, fried": ["Crispy tofu"],
+    "Cheese, mozzarella, low moisture, part-skim": ["String cheese"],
+    # By the names they're bought by, here and in Britain.
+    "Cream, fluid, light (coffee cream or table cream)": ["Light cream", "Single cream", "Table cream"],
+    "Oil, olive, salad or cooking": ["Extra virgin olive oil"],
+    "Wheat flour, white, all-purpose, self-rising, enriched": ["Self rising flour"],
+    "Fat, beef tallow": ["Beef dripping", "Dripping"],
+    "Currants, zante, dried": ["Dried currants"],
+    "Onions, yellow, sauteed": ["Caramelized onions"],
+    "Corn, sweet, yellow, canned, cream style, regular pack": ["Creamed corn", "Cream style corn"],
+    "Sweet potato, cooked, candied, home-prepared": ["Candied yams", "Candied sweet potatoes"],
+    "Fish, tuna, yellowfin, fresh, cooked, dry heat": ["Ahi tuna", "Ahi"],
+    "Fish, tuna, white, canned in water, drained solids": ["Albacore tuna", "Albacore"],
+    "Fish, sea bass, mixed species, cooked, dry heat": ["Branzino"],
+    "Fish, salmon, chinook, cooked, dry heat": ["King salmon"],
+    "Fish, sablefish, cooked, dry heat": ["Black cod"],
+    "Crustaceans, crab, alaska king, cooked, moist heat": ["King crab", "King crab legs"],
+    "Crustaceans, crab, queen, cooked, moist heat": ["Snow crab", "Snow crab legs"],
+}
+# A chain's own item by the everyday word for it, where the chain calls it something else or
+# USDA says it at length: McNuggets are McDonald's chicken nuggets, Hotcakes its pancakes and a
+# Filet-O-Fish its fish sandwich; a Chick-n-Strip is a tender.
+USDA_OTHER_NAMES.update({
+    "McDONALD'S, Chicken McNUGGETS": ["Chicken nuggets", "Nuggets"],
+    "McDONALD'S, Hotcakes (with 2 pats margarine & syrup)": ["Pancakes"],
+    "McDONALD'S, Hotcakes (plain)": ["Pancakes, plain"],
+    "McDONALD'S, Hotcakes and Sausage": ["Pancakes and sausage"],
+    "McDONALD'S, FILET-O-FISH": ["Fish sandwich", "Fish fillet sandwich"],
+    "McDONALD'S, McCHICKEN Sandwich": ["Chicken sandwich"],
+    "McDONALD'S, Vanilla Reduced Fat Ice Cream Cone": ["Soft serve", "Soft serve cone", "Vanilla cone"],
+    "McDONALD'S, Sausage Burrito": ["Breakfast burrito"],
+    "McDONALD'S, Hot Fudge Sundae": ["Sundae"],
+    "McDONALD'S, Sausage McMUFFIN with Egg": ["Sausage and egg McMuffin"],
+    "BURGER KING, Vanilla Shake": ["Milkshake", "Vanilla milkshake"],
+    "BURGER KING, CROISSAN'WICH with Sausage, Egg and Cheese": ["Croissant sandwich", "Sausage, egg and cheese croissant"],
+    "BURGER KING, CROISSAN'WICH with Egg and Cheese": ["Egg and cheese croissant"],
+    "BURGER KING, Chicken Strips": ["Chicken tenders", "Tenders"],
+    "BURGER KING, WHOPPER, no cheese": ["Whopper"],
+    "BURGER KING, DOUBLE WHOPPER, no cheese": ["Double Whopper"],
+    "WENDY'S, CLASSIC SINGLE Hamburger, no cheese": ["Single", "Dave's Single"],
+    "WENDY'S, CLASSIC SINGLE Hamburger, with cheese": ["Single with cheese", "Dave's Single with cheese"],
+    "WENDY'S, CLASSIC DOUBLE, with cheese": ["Double", "Double cheeseburger", "Dave's Double"],
+    "WENDY'S, Jr. Hamburger, with cheese": ["Jr. Cheeseburger", "Junior cheeseburger"],
+    "WENDY'S, Jr. Hamburger, without cheese": ["Junior hamburger"],
+    "WENDY'S, Frosty Dairy Dessert": ["Chocolate Frosty"],
+    "WENDY'S, Ultimate Chicken Grill Sandwich": ["Grilled chicken sandwich"],
+    "TACO BELL, Original Taco with beef, cheese and lettuce": ["Crunchy taco", "Hard taco", "Hard shell taco"],
+    "KFC, Crispy Chicken Strips": ["Chicken tenders", "Tenders"],
+    "POPEYES, Mild Chicken Strips, analyzed 2006": ["Chicken tenders", "Tenders"],
+    "POPEYES, Spicy Chicken Strips, analyzed 2006": ["Spicy chicken tenders", "Spicy tenders"],
+    "SUBWAY, turkey breast sub on white bread with lettuce and tomato": ["Turkey", "Turkey sub", "Turkey sandwich", "Sub", "Sandwich"],
+    "SUBWAY, B.L.T. sub on white bread with bacon, lettuce and tomato": ["BLT sub", "BLT"],
+    "SUBWAY, cold cut sub on white bread with lettuce and tomato": ["Cold cut combo"],
+    "SUBWAY, black forest ham sub on white bread with lettuce and tomato": ["Ham sub"],
+    "SUBWAY, sweet onion chicken teriyaki sub on white bread with lettuce, tomato and sweet onion sauce": ["Chicken teriyaki sub"],
+    "CHICK-FIL-A, Chick-n-Strips": ["Chicken strips", "Chicken tenders", "Tenders"],
+    'LITTLE CAESARS 14" Original Round Pepperoni Pizza, Regular Crust': ["Pepperoni pizza", "Hot-N-Ready pepperoni pizza", "Hot N Ready"],
+    'LITTLE CAESARS 14" Original Round Cheese Pizza, Regular Crust': ["Cheese pizza", "Pizza", "Hot-N-Ready cheese pizza"],
+    "OLIVE GARDEN, chicken parmigiana without pasta": ["Chicken parmesan", "Chicken parm"],
+    "CARRABBA'S ITALIAN GRILL, chicken parmesan without cavatappi pasta": ["Chicken parm", "Chicken parmigiana"],
+    "CARRABBA'S ITALIAN GRILL, lasagne": ["Lasagna"],
+})
+# A piece of fried chicken by its plain name is the one with its skin and breading, as it's
+# eaten: "kfc leg" is the Original Recipe drumstick, which USDA also lists as meat only.
+CHICKEN_PIECES = {"Breast": ["Chicken breast", "Breast"], "Drumstick": ["Drumstick", "Chicken leg", "Leg"],
+                  "Thigh": ["Thigh", "Chicken thigh"], "Wing": ["Wing", "Chicken wing"]}
+# The breast stands for the chicken, and for the recipe said alone: "kfc chicken", "kfc extra crispy".
+CHICKEN_RECIPES = [("KFC", "ORIGINAL RECIPE", "", ["Chicken", "Fried chicken", "Original recipe"]),
+                   ("KFC", "EXTRA CRISPY", "Extra crispy ", ["Extra crispy", "Extra crispy chicken"]),
+                   ("POPEYES", "Mild", "", ["Chicken", "Fried chicken"])]
+for chain, recipe, said, whole in CHICKEN_RECIPES:
+    for piece, called in CHICKEN_PIECES.items():
+        names = [said + name.lower() if said else name for name in called]
+        USDA_OTHER_NAMES[f"{chain}, Fried Chicken, {recipe}, {piece}, meat and skin with breading"] = (
+            (whole if piece == "Breast" else []) + names)
+# Two chains as they're written everywhere else: a search of "tgi fridays" finds nothing in
+# "T.G.I.", and "WEND'YS" is SR Legacy's typo on one sandwich.
+USDA_RESPELT = {"T.G.I. FRIDAY'S": "TGI FRIDAY'S", "WEND'YS": "WENDY'S"}
+# SR Legacy's groups of dishes: a burger, a restaurant's lo mein, a frozen lasagna.
+USDA_DISHES = {"fast foods", "restaurant foods", "meals, entrees, and side dishes"}
+
+
 def usda_foods(path, stats):
     with zipfile.ZipFile(path) as archive:
         with archive.open(next(n for n in archive.namelist() if n.endswith(".json"))) as src:
             records = json.load(src)["SRLegacyFoods"]
+    named = set()
     for raw in records:
         stats["sourceRecords"] += 1
         category = (raw.get("foodCategory") or {}).get("description")
@@ -683,12 +775,23 @@ def usda_foods(path, stats):
             if grams and amount and label:
                 portions.append({"label": f"{amount:g} {label}", "amount": grams})
         name = raw["description"]
+        named.add(name)
+        also = USDA_OTHER_NAMES.get(name, [])
+        for written, respelt in USDA_RESPELT.items():
+            if name.startswith(written):
+                name = respelt + name[len(written):]
         fermented = (bool(USDA_FERMENTED.search(name)) and not NOT_LIVE.search(name)
                      and (category or "").lower() not in NOT_LIVE_GROUPS)
         yield Food(id=f"usda:{raw['fdcId']}", name=name, brand="", barcode=None, basis="g", nutrients=nutrients,
                    micros=checked_micros(nutrients, micros, {}, stats), portions=portions[:12], popularity=0,
                    markets="", nova=usda_processing(category, name),
-                   traits=(TRAIT_FERMENTED if fermented else 0) | usda_energy_trait(nutrients, name, stats))
+                   traits=((TRAIT_FERMENTED if fermented else 0) | (TRAIT_DISH if (category or "").lower() in USDA_DISHES else 0)
+                           | usda_energy_trait(nutrients, name, stats)),
+                   also=also)
+    # A name written here that SR Legacy doesn't have would go on being missed in silence.
+    missing = sorted(set(USDA_OTHER_NAMES) - named)
+    if missing:
+        raise SystemExit(f"USDA_OTHER_NAMES names foods SR Legacy lacks: {missing}")
 
 
 # SR Legacy's chain items are from 2006 to 2012; FNDDS, the survey database that replaced its
@@ -746,16 +849,556 @@ def fndds_portions(raw):
     return ([first] if first else []) + [p for p in portions if p is not first]
 
 
+# What FNDDS has that SR Legacy has little of: drinks as they're ordered and poured, at a bar or
+# a coffee shop (a latte, a margarita, a milkshake), by FNDDS's own (What We Eat in America)
+# categories. SR Legacy has brewed coffee, table wine and three spirits.
+FNDDS_DRINKS = {
+    "Coffee", "Tea", "Liquor and cocktails", "Wine", "Beer", "Smoothies and grain drinks", "Milk shakes and other dairy drinks",
+    "Flavored milk, whole", "Flavored milk, reduced fat", "Flavored milk, lowfat", "Flavored milk, nonfat",
+    # And what's poured from a can, a bottle or a fountain: a cola, an energy drink by its
+    # brand, a sports drink, sparkling water, a protein shake, lemonade and the juice drinks.
+    "Soft drinks", "Diet soft drinks", "Sport and energy drinks", "Diet sport and energy drinks", "Flavored or carbonated water",
+    "Nutritional beverages", "Fruit drinks", "Other diet drinks",
+    # And the milks poured in place of milk, by the names they're asked for: oat milk, which SR
+    # Legacy has none of, and "Almond milk, unsweetened" where it has "Beverages, almond milk,
+    # unsweetened, shelf stable".
+    "Plant-based milk",
+}
+
+
+# And dishes as they're eaten: a sandwich, a burrito, a plate of pad thai, a bowl of soup. SR
+# Legacy has their ingredients and a few frozen entrees.
+FNDDS_DISHES = {
+    "Deli and cured meat sandwiches", "Burgers", "Egg/breakfast sandwiches", "Frankfurter sandwiches", "Peanut butter and jelly sandwiches",
+    "Chicken fillet sandwiches", "Meat and BBQ sandwiches", "Seafood sandwiches", "Cheese sandwiches", "Vegetable sandwiches/burgers",
+    "Meat mixed dishes", "Pasta mixed dishes, excludes macaroni and cheese", "Poultry mixed dishes", "Rice mixed dishes",
+    "Seafood mixed dishes", "Stir-fry and soy-based sauce mixtures", "Other Mexican mixed dishes", "Burritos and tacos",
+    "Fried rice and lo/chow mein", "Egg rolls, dumplings, sushi", "Bean, pea, legume dishes", "Vegetable dishes", "Nachos",
+    "Macaroni and cheese", "Pizza", "Turnovers and other grain-based items", "Soups, broth-based", "Soups, cream-based",
+    "Ramen and Asian broth-based soups", "Coleslaw, non-lettuce salads", "Lettuce and lettuce salads",
+}
+# And what's cooked or baked from one food more than put together from several: eggs as an
+# omelet, potatoes mashed or fried, pancakes, a slice of cake, a scoop of ice cream, a dip.
+FNDDS_PREPARED = {
+    "Eggs and omelets", "Pancakes, waffles, French toast", "Cakes and pies", "Cookies and brownies", "Doughnuts, sweet rolls, pastries",
+    "Ice cream and frozen dairy desserts", "Pudding", "Gelatins, ices, sorbets", "French fries and other fried white potatoes",
+    "Mashed potatoes and white potato mixtures", "Fried vegetables", "Dips, gravies, other sauces", "Tomato-based condiments",
+    "Oatmeal", "Grits and other cooked cereals",
+    # Sweets and snacks by the names they're asked for: SR Legacy has a candy bar by each maker
+    # and "Snacks, corn-based, extruded, puffs or twists", where these are "Chocolate candy",
+    # "Candy, gummy" and "Popcorn, movie theater, with added butter".
+    "Candy containing chocolate", "Candy not containing chocolate", "Nutrition bars", "Cereal bars", "Popcorn", "Potato chips",
+    "Tortilla, corn, other chips",
+    # What's baked without yeast, by what it's baked with: a scone, a chocolate chip or a
+    # pumpkin muffin, zucchini bread and a hush puppy, where SR Legacy has blueberry, corn and
+    # bran muffins and no scone. And the yogurts made from soy, coconut and almond milk.
+    "Biscuits, muffins, quick breads", "Plant-based yogurt",
+}
+# The SR Legacy group each of those is read as for how processed it is: a bag of chips is a
+# snack, not a restaurant's dish.
+FNDDS_GROUPS = {
+    "Candy containing chocolate": "sweets", "Candy not containing chocolate": "sweets", "Nutrition bars": "snacks", "Cereal bars": "snacks",
+    "Popcorn": "snacks", "Potato chips": "snacks", "Tortilla, corn, other chips": "snacks",
+    "Biscuits, muffins, quick breads": "baked products", "Plant-based yogurt": "dairy and egg products",
+}
+# And single foods from the survey's other categories, which otherwise repeat SR Legacy: the
+# everyday ones it has no entry for, or none a search of the usual name finds (a coffee creamer
+# is its "Cream substitute", and it has no beet juice, dried mango, pickled okra, chutney,
+# buffalo sauce or paneer). By the survey's description, with the SR Legacy group each is read
+# as for how processed it is, or its NOVA group where the name alone would mislead: a honey
+# mustard dip isn't honey, and stuffed olives and a relish are cured like the rest.
+FNDDS_SINGLES = {
+    "Coffee creamer, NFS": "beverages", "Coffee creamer, liquid": "beverages", "Coffee creamer, liquid, flavored": "beverages",
+    "Coffee creamer, liquid, fat free": "beverages", "Coffee creamer, liquid, sugar free, flavored": "beverages",
+    "Coffee creamer, powder": "beverages", "Coffee creamer, powder, flavored": "beverages",
+    "Beet juice": "beverages", "Celery juice": "beverages", "Blueberry juice": "beverages", "Watermelon juice, 100%": "beverages",
+    "Papaya juice, 100%": "beverages", "Strawberry juice, 100%": "beverages", "Aloe vera juice drink": "beverages",
+    "Mango, dried": "fruits and fruit juices", "Papaya, dried": "fruits and fruit juices", "Pineapple, dried": "fruits and fruit juices",
+    "Apple, candied": "sweets",
+    "Okra, pickled": "vegetables and vegetable products", "Cauliflower, pickled": "vegetables and vegetable products",
+    "Mushrooms, pickled": "vegetables and vegetable products", "Green beans, pickled": "vegetables and vegetable products",
+    "Turnip, pickled": "vegetables and vegetable products", "Radishes, pickled": "vegetables and vegetable products",
+    "Celery, pickled": "vegetables and vegetable products", "Zucchini, pickled": "vegetables and vegetable products",
+    "Tomato, green, pickled": "vegetables and vegetable products", "Cabbage, red, pickled": "vegetables and vegetable products",
+    "Vegetables, pickled": "vegetables and vegetable products",
+    "Olives, stuffed": 3, "Olive tapenade": "soups, sauces, and gravies",
+    "Chutney": "soups, sauces, and gravies", "Buffalo sauce": "soups, sauces, and gravies", "Fry sauce": "soups, sauces, and gravies",
+    "Wasabi paste": "soups, sauces, and gravies", "Honey mustard dip": 4,
+    "Hot Thai sauce": "soups, sauces, and gravies", "Miso sauce": "soups, sauces, and gravies",
+    "Vodka sauce with tomatoes and cream": "soups, sauces, and gravies", "Poppy seed dressing": "soups, sauces, and gravies",
+    "Simple syrup": 2, "Caramel dip, regular": "sweets", "Caramel dip, light": "sweets", "Chocolate dip": "sweets",
+    "Guava paste": "sweets", "Bean paste, sweetened": "sweets", "Sugar, cinnamon": "sweets",
+    "Honey butter": "fats and oils", "Cheese ball": "dairy and egg products", "Cheese, paneer": "dairy and egg products",
+    "Cheese, Colby Jack": "dairy and egg products", "Soy nuts": "legumes and legume products", "Textured vegetable protein, dry": 4,
+    "French or Catalina dressing": "soups, sauces, and gravies", "Avocado dressing": "soups, sauces, and gravies",
+    # SR Legacy has almonds honey roasted and no other nut.
+    "Cashews, honey roasted": 4, "Peanuts, honey roasted": 4, "Pecans, honey roasted": 4, "Walnuts, honey roasted": 4,
+    "Mixed nuts, honey roasted": 4,
+    # By the one word they're asked for: SR Legacy's tahini is "Seeds, sesame butter, tahini",
+    # its snack mix an "oriental mix" and its caramel sauce a topping.
+    "Tahini": "nut and seed products", "Snack mix": "snacks", "Snack mix, plain (Chex Mix)": "snacks",
+    "Topping, butterscotch or caramel": "sweets",
+}
+# A dish whose short name answers for another's: the Dominican cornmeal cake isn't the arepa,
+# which SR Legacy has from a restaurant, and the boiled dough of chicken and dumplings, "no
+# meat", isn't a pot sticker without it.
+FNDDS_NAMESAKES = re.compile(r"^(Arepa Dominicana|Dumpling, no meat)$")
+# And the plain meats, poultry, fish and cereals, which the survey names as they're cooked and
+# eaten where SR Legacy names a cut, a grade and a trim: "Beef, steak", "Pork, chop", "Chicken
+# breast, grilled, without skin", "Fish, cod, fried", "Bratwurst" and "Cereal, corn flakes",
+# where SR has "Beef, flank, steak, separable lean only, trimmed to 0" fat, choice, cooked,
+# broiled" and a cereal by each maker. By the SR Legacy group each is read as for how
+# processed it is.
+FNDDS_PLAIN_FOODS = {
+    "Beef, excludes ground": "beef products", "Ground beef": "beef products", "Pork": "pork products",
+    "Lamb, goat, game": "lamb, veal, and game products", "Liver and organ meats": "beef products",
+    "Chicken, whole pieces": "poultry products", "Chicken patties, nuggets and tenders": "poultry products",
+    "Turkey, duck, other poultry": "poultry products", "Fish": "finfish and shellfish products",
+    "Shellfish": "finfish and shellfish products", "Bacon": "pork products", "Sausages": "sausages and luncheon meats",
+    "Frankfurters": "sausages and luncheon meats", "Cold cuts and cured meats": "sausages and luncheon meats",
+    "Ready-to-eat cereal, higher sugar (>21.2g/100g)": "breakfast cereals",
+    "Ready-to-eat cereal, lower sugar (=<21.2g/100g)": "breakfast cereals",
+    "Blueberries and other berries": "fruits and fruit juices", "Other fruits and fruit salads": "fruits and fruit juices",
+}
+# The ones of those the survey weighed cooked, as eaten, without always saying so: its "Beef,
+# steak" has a grilled steak's numbers. The name says "cooked" where it says no other way, so
+# no one logs a raw weight against it.
+FNDDS_COOKED = {
+    "Beef, excludes ground", "Ground beef", "Pork", "Lamb, goat, game", "Liver and organ meats", "Chicken, whole pieces",
+    "Turkey, duck, other poultry", "Fish", "Shellfish", "Sausages",
+}
+FNDDS_STATED = re.compile(r"cooked|raw|baked|broiled|roast|grilled|fried|stewed|sauteed|steamed|boiled|smoked|rotisserie|canned|dried|"
+                          r"pickled|cured|jerky|breaded|coated|barbecue|carnitas|\bstick|nugget|patty|peking|cocktail|scampi|sauce|"
+                          r"imitation|mock|caviar|rinds|cracklings|pate|bones|tail$|feet|ears|^chicken skin$|cow head|thuringer", re.I)
+# What says how much of it was eaten, which comes after how it was cooked.
+FNDDS_EATEN = re.compile(r"(, (?:with skin|without skin|lean and fat|lean only|skinless|skin and coating removed))?$")
+
+
+def fndds_cooked(name):
+    """A plain meat's name with "cooked" where it says no way of cooking: "Steak, cooked",
+    "Chicken breast, cooked, without skin"."""
+    if FNDDS_STATED.search(name) or FNDDS_RESTAURANT.search(name):
+        return name
+    return FNDDS_EATEN.sub(lambda m: ", cooked" + (m.group(1) or ""), name, count=1)
+
+
+# Of the fruit, only what SR Legacy has no entry for: berries or fruit of no one kind, a fruit
+# salad, a fruit cocktail. The rest repeats it ("Blueberries, raw").
+FNDDS_FRUIT = re.compile(r"^(Berries|Fruit)\b", re.I)
+# Where the survey's answer came from, which the same food cooked at home is entered without
+# ("from raw"), and which repeats it otherwise: bought cooked, frozen, or from a school lunch.
+# And two that the words of a search take for another food: fried chicken "prepared skinless"
+# for a skinless thigh, and the thin "sandwich steak" for a roast beef sandwich.
+FNDDS_SOURCED = re.compile(r", from (pre-?cooked|frozen|school lunch|other sources)$|, skinless$|^Beef, sandwich steak", re.I)
+# Game that SR Legacy has under "Game meat" and few log, whose one-word names would answer
+# other searches: "goat" is the cheese, "mocha" isn't mock chicken legs begun.
+FNDDS_RARE = re.compile(r"^(Goat|Bear|Beaver|Raccoon|Opossum|Squirrel|Groundhog|Armadillo|Turtle|Dove|Wild pig|Caribou|Moose|"
+                        r"Mock chicken legs)\b")
+# The survey's own distinctions, which no one logging a plate makes: which vegetables a mixture
+# had by the survey's classes, which fat it was cooked in where butter, oil or none says it,
+# which of nine dressings a salad was made with, and a pasta dish "ready-to-heat" beside the
+# same from a restaurant and from a home recipe.
+FNDDS_CODED = re.compile(r"excluding\s+carrots|excluding tomato|dark[- ]green vegetables|other than dark|and/or tomato-based|"
+                         r"margarine|animal fat|cooking spray|mayonnaise-type|creamy dressing|Italian dressing|"
+                         r"any type of fat free dressing|ready-to-heat|, other$", re.I)
+# The survey's wording for what an answer wasn't or might have been, as what it usually was:
+# a meat, a starch and vegetables is that whichever vegetables they were, a salad "made with
+# mayonnaise" is the salad, and scrambled eggs are made with butter.
+FNDDS_REWORDED = (
+    (re.compile(r"\s+including\s+carrots,? broccoli,? and/or dark[- ] ?green leafy"), ""),
+    (re.compile(r"; no potatoes, no sauce$|[;,] no sauce$|, excluding potatoes$"), ""),
+    (re.compile(r"; no potatoes, "), "; "),
+    (re.compile(r"; cream sauce, white sauce, or mushroom sauce$|; cream, white, or soup-based sauce$"), "; cream sauce"),
+    (re.compile(r"; (?:with )?(.+)$"), r", with \1"),
+    (re.compile(r"flavors other than chocolate"), "vanilla or other flavors"),
+    (re.compile(r"meat other than pepperoni"), "sausage or other meat"),
+    (re.compile(r"with icing or filling other than chocolate"), "with icing or filling"),
+    (re.compile(r"salad with assorted vegetables including tomatoes and/or carrots"), "salad with assorted vegetables"),
+    (re.compile(r"^(Chicken or turkey (?:caesar )?garden salad(?: with [a-z ]+)?), chicken and/or turkey.*(, no dressing)$"), r"\1\2"),
+    (re.compile(r",? tomato,? and/or carrots, with or without other vegetables"), ""),
+    (re.compile(r", made with mayonnaise$"), ""),
+    (re.compile(r"^((?:Oatmeal|Grits|Cream of wheat|Cornmeal mush).*), no added fat$"), r"\1"),
+    (re.compile(r"^(Egg omelet or scrambled egg.*), made with butter$"), r"\1"),
+    # What was eaten of a cut or a piece, as it's said: a chicken breast "without skin", a
+    # ribeye "lean only". Fried chicken is eaten with its coating unless it was taken off, and
+    # home is where a food is cooked unless it says where it's from.
+    (re.compile(r", prepared skinless, coating eaten"), ", skinless"),
+    (re.compile(r", skin / coating not eaten"), ", skin and coating removed"),
+    (re.compile(r", skin / coating eaten"), ""),
+    (re.compile(r", skin not eaten"), ", without skin"),
+    (re.compile(r", skin eaten"), ", with skin"),
+    (re.compile(r",\s+lean and fat eaten"), ", lean and fat"),
+    (re.compile(r", lean only eaten"), ", lean only"),
+    (re.compile(r"grilled without sauce"), "grilled"),
+    (re.compile(r", from raw$"), ""),
+    # Fish the survey files by a word that isn't a fish on its own.
+    (re.compile(r"^Fish, white, mixed species"), "Fish, white fish"),
+    (re.compile(r"^Fish, stick$"), "Fish sticks"),
+    (re.compile(r"^Fish, pickled$"), "Pickled fish"),
+    # Named as the dish they are: a potato with no more said is the plain baked one, not the
+    # one roasted in fat.
+    (re.compile(r"^Potato, roasted$"), "Roasted potatoes"),
+    (re.compile(r"^(Fruit salad), fresh or raw, (?:ex|in)cluding citrus fruits?, no dressing$"), r"\1"),
+    # A juice is all juice unless it says it's a drink or a cocktail.
+    (re.compile(r"^(\w+ juice), 100%$"), r"\1"),
+    (re.compile(r"^(Caramel dip), regular$"), r"\1"),
+    # Named by what they're made from first, as they're sold, so that yogurt with no more said
+    # stays the dairy one.
+    (re.compile(r"^Yogurt, (soy|coconut milk|almond milk)$"), lambda m: m.group(1).capitalize() + " yogurt"),
+    # The carton poured like milk, a seventh of the calories of the can a curry is made with,
+    # which the survey calls "Coconut milk, used in cooking".
+    (re.compile(r"^Coconut milk$"), "Coconut milk beverage"),
+    # And the single foods that are a food pickled, stuffed or honey roasted, by that first:
+    # filed under the food, "Olives, stuffed" answered for olives and "Cashews, honey roasted"
+    # for cashews.
+    (re.compile(r"^(Okra|Cauliflower|Mushrooms|Green beans|Turnip|Radishes|Celery|Zucchini|Vegetables), pickled$"),
+     lambda m: "Pickled " + m.group(1).lower()),
+    (re.compile(r"^Tomato, green, pickled$"), "Pickled green tomato"),
+    (re.compile(r"^Cabbage, red, pickled$"), "Pickled red cabbage"),
+    (re.compile(r"^Olives, stuffed$"), "Stuffed olives"),
+    (re.compile(r"^(Cashews|Peanuts|Pecans|Walnuts|Mixed nuts), honey roasted$"), lambda m: "Honey roasted " + m.group(1).lower()),
+    # As it's asked for and read in a list: the survey's "Cookie, batter or dough, raw".
+    (re.compile(r"^Cookie, batter or dough, raw$"), "Cookie dough, raw"),
+)
+# The dishes that are whole foods put together or cooked: a salad without its dressing, eggs as
+# an omelet or scrambled, oats and grits as they're cooked; not with what's added or sold made.
+FNDDS_WHOLE = re.compile(r"^Lettuce, salad\b|^Egg omelet or scrambled egg|^Egg white omelet|^Guacamole|^Oatmeal|^Grits|^Cream of (wheat|rice)|"
+                         r"^Cornmeal mush|^Whole wheat cereal, cooked|^Cereal, cooked", re.I)
+FNDDS_NOT_WHOLE = re.compile(r"cheese|meat|bacon|ham\b|sausage|dressing,|fast food|restaurant|flavored|reduced sugar|chocolate", re.I)
+# The plain foods filed with the dishes, which SR Legacy has.
+FNDDS_PLAIN = re.compile(r"^(Egg, (whole|white|yolk)|Egg substitute|Egg white, |Duck egg|Goose egg|Quail egg)|, raw$|^Lettuce, cooked$", re.I)
+
+
+# What a few of them are called where they're ordered, which their own words don't reach: FNDDS
+# files a vodka cranberry under "Cape Cod" and a chai latte under "Tea, hot, with milk". Read
+# like the chains' names for a food (`fndds_also`).
+FNDDS_OTHER_NAMES = {
+    "Cape Cod": ["Vodka cranberry"],
+    "Screwdriver": ["Vodka and orange juice"],
+    "Greyhound": ["Vodka and grapefruit juice"],
+    "Seven and Seven": ["7 and 7"],
+    "Whiskey and cola": ["Jack and Coke"],
+    "Fruit punch, alcoholic": ["Rum punch"],
+    "Martini, flavored": ["Espresso martini"],
+    "Alcoholic coffee drink": ["Irish coffee"],
+    "Hard seltzer": ["White Claw", "Spiked seltzer"],
+    "Wine, sparkling": ["Champagne", "Prosecco"],
+    "Beer, higher alcohol": ["IPA", "Craft beer"],
+    "Coffee, Latte": ["Flat white", "Caffe latte"],
+    "Coffee, Latte, flavored": ["Vanilla latte", "Caramel latte", "Hazelnut latte", "Pumpkin spice latte"],
+    "Coffee, Iced Latte, flavored": ["Iced vanilla latte", "Iced caramel latte"],
+    "Coffee, macchiato, sweetened": ["Caramel macchiato"],
+    "Coffee, Cafe Mocha": ["Mocha latte"],
+    "Coffee, Iced Cafe Mocha": ["Iced mocha latte"],
+    "Iced Coffee, brewed": ["Cold brew", "Cold brew coffee"],
+    "Coffee, brewed": ["Americano", "Long black"],
+    "Coffee, espresso": ["Short black"],
+    "Tea, hot, with milk": ["Chai latte", "Chai tea latte", "Masala chai", "Matcha latte", "Tea latte"],
+    "Tea, bubble": ["Boba", "Boba tea", "Milk tea"],
+    "Tea, hot, hibiscus": ["Agua de Jamaica"],
+    "Iced Tea / Lemonade juice drink": ["Arnold Palmer"],
+}
+# And the dishes, by the names they're cooked and ordered by, keyed by the name the catalog gives
+# each: the survey files a chicken parmesan under "Chicken or turkey parmigiana" and fettuccine
+# alfredo under "Pasta with cream sauce".
+FNDDS_DISH_NAMES = {
+    # Plain meats, fish and cereals by the names they're bought and ordered by: the survey
+    # files a sirloin steak under "Beef, steak, sirloin" and a kielbasa under "Polish sausage".
+    "Beef, steak, sirloin, cooked": ["Sirloin steak", "Sirloin"],
+    "Beef, steak, ribeye, cooked": ["Ribeye steak", "Rib eye steak", "Ribeye"],
+    "Beef, steak, T-bone, cooked": ["T-bone steak", "Porterhouse steak"],
+    "Beef, steak, strip, cooked": ["New York strip", "Strip steak", "NY strip steak"],
+    "Beef, steak, tenderloin, cooked": ["Filet mignon", "Beef tenderloin"],
+    "Beef, steak, round, cooked": ["Round steak"],
+    "Beef, steak, chuck, cooked": ["Chuck steak"],
+    "Beef, steak, cube, cooked": ["Cube steak"],
+    "Beef, shortribs, cooked": ["Short ribs", "Beef short ribs"],
+    "Beef, ground, patty": ["Hamburger patty", "Burger patty"],
+    "Pork, ribs, cooked": ["Pork ribs", "Spare ribs", "Spareribs", "Baby back ribs"],
+    "Barbecue pork": ["Pulled pork"],
+    "Pork sausage, cooked": ["Breakfast sausage", "Sausage patty", "Sausage link", "Sausage links"],
+    "Polish sausage, cooked": ["Kielbasa"],
+    "Turkey bacon, cooked": ["Turkey bacon"],
+    "Turkey, prepackaged or deli, luncheon meat": ["Deli turkey", "Sliced turkey", "Turkey lunch meat", "Turkey cold cuts"],
+    "Ham, prepackaged or deli, luncheon meat": ["Deli ham", "Sliced ham", "Ham lunch meat"],
+    "Chicken, prepackaged or deli, luncheon meat": ["Deli chicken", "Sliced chicken"],
+    "Beef, prepackaged or deli, luncheon meat": ["Deli roast beef", "Sliced roast beef"],
+    "Fish sticks": ["Fish fingers"],
+    "Chicken tenders or strips": ["Chicken fingers", "Chicken tenders", "Chicken strips"],
+    "Chicken leg, drumstick and thigh, cooked, without skin": ["Chicken leg quarter", "Leg quarter"],
+    "Crab, cooked": ["Crab legs", "Crab meat"],
+    "Lobster, cooked": ["Lobster tail"],
+    "Fish, snapper, cooked": ["Red snapper"],
+    # By how they're cooked or come, where the survey's name says it another way.
+    "Chicken, fried, coated": ["Crispy chicken", "Breaded chicken"],
+    "Chicken breast, fried, coated": ["Breaded chicken breast"],
+    "Potato, french fries, from frozen, baked": ["Oven fries", "Baked fries", "Baked french fries"],
+    "Chicken, cooked": ["Pulled chicken"],
+    "Bacon, cooked": ["Crispy bacon", "Bacon strips"],
+    "Fish, fried": ["Breaded fish", "Battered fish"],
+    "Shrimp, fried": ["Shrimp tempura", "Tempura shrimp"],
+    "Beef, pot roast": ["Shredded beef"],
+    "Ribs, cooked": ["BBQ ribs", "Barbecue ribs"],
+    "Beef, brisket, cooked": ["BBQ brisket", "Barbecue brisket"],
+    "Barbecue beef": ["Pulled beef"],
+    "Fried summer squash, yellow or green": ["Fried zucchini", "Fried squash"],
+    "Bao bun": ["Steamed bun", "Pork bun", "Steamed pork bun"],
+    # Three the survey files with foods the catalog takes from SR Legacy, which has none of
+    # them: the pressed juice sold as cider, potatoes roasted, and the popover a Yorkshire
+    # pudding is.
+    "Apple cider": ["Sweet cider"],
+    # The dried sheets sushi is rolled in, which SR Legacy has only as raw laver.
+    "Seaweed, dried": ["Nori", "Dried seaweed"],
+    "Roasted potatoes": ["Roast potatoes"],
+    "Popover": ["Yorkshire pudding"],
+    # The quick breads and the single foods by the other names they're asked for.
+    "Scone, with fruit": ["Blueberry scone", "Cranberry scone", "Raisin scone", "Fruit scone"],
+    "Muffin, fruit": ["Banana muffin", "Banana nut muffin", "Cranberry muffin", "Apple muffin"],
+    "Bread, nut": ["Banana nut bread", "Nut loaf"],
+    "Apple, candied": ["Caramel apple", "Candy apple", "Toffee apple"],
+    "Chutney": ["Mango chutney"],
+    "Buffalo sauce": ["Wing sauce", "Buffalo wing sauce"],
+    "Simple syrup": ["Sugar syrup"],
+    "Beet juice": ["Beetroot juice"],
+    "Oat milk": ["Oatmilk", "Oat drink"],
+    "Coconut milk beverage": ["Coconut milk drink", "Coconutmilk"],
+    "French or Catalina dressing": ["Catalina dressing"],
+    "Textured vegetable protein, dry": ["TVP"],
+    # The survey's gravy for either bird, where "turkey gravy" found its turkey with gravy.
+    "Gravy, poultry": ["Turkey gravy", "Chicken gravy"],
+    "Potato pancake": ["Latke", "Potato latke"],
+    "Layer dip": ["Seven layer dip", "7 layer dip", "Five layer dip", "5 layer dip"],
+    # The one of several a word alone asks for, where the first found was another: SR Legacy's
+    # composite of pork cuts, a gnocchi of cheese, a coffee cake filled with it, oatmeal cookie
+    # dough.
+    "Pork, cooked": ["Pork"],
+    "Gnocchi, potato": ["Gnocchi"],
+    "Coffee cake, crumb or quick-bread type": ["Coffee cake", "Crumb cake"],
+    "Cookie dough, raw": ["Cookie dough"],
+    "Tzatziki dip": ["Tzatziki", "Tzatziki sauce"],
+    "Topping, butterscotch or caramel": ["Caramel sauce", "Caramel topping", "Butterscotch sauce"],
+    # Rice and beans with nothing else said are the plain ones, not the ones with meat.
+    "Beans and white rice": ["Rice and beans", "Beans and rice"],
+    # Neither source has an Arctic char: it's the trout, the fish it's closest to.
+    "Fish, trout, cooked": ["Arctic char"],
+    "Cereal, shredded wheat, plain": ["Shredded wheat"],
+    "Berries": ["Mixed berries"],
+    "Berries, frozen": ["Frozen berries", "Frozen mixed berries"],
+    "Fruit mixture, frozen": ["Frozen fruit", "Frozen mixed fruit"],
+    "Fruit": ["Mixed fruit"],
+    # Sweets and snacks, which the survey files by kind: milk chocolate is its "Chocolate
+    # candy", gummy bears its "Candy, gummy" and a protein bar its nutrition bar.
+    "Chocolate candy": ["Milk chocolate", "Chocolate bar", "Milk chocolate bar", "Candy bar", "Chocolate"],
+    "Dark chocolate candy": ["Dark chocolate", "Dark chocolate bar"],
+    "White chocolate candy": ["White chocolate"],
+    "Chocolate candy, peanut butter filled": ["Peanut butter cup", "Peanut butter cups"],
+    "Chocolate candy, fudge": ["Fudge", "Chocolate fudge"],
+    "Almonds, chocolate covered candy": ["Chocolate covered almonds"],
+    "Peanuts, chocolate covered candy": ["Chocolate covered peanuts"],
+    "Candy, gummy": ["Gummy bears", "Gummies", "Gummy worms", "Gummy candy"],
+    "Candy, licorice": ["Licorice"],
+    "Candy, lollipop": ["Lollipop", "Sucker"],
+    "Candy, cotton": ["Cotton candy"],
+    "Candy, marshmallow": ["Marshmallows", "Marshmallow"],
+    "Candy, caramel": ["Caramels", "Caramel candy"],
+    "Candy, taffy": ["Taffy", "Salt water taffy"],
+    "Candy, mint": ["Mints", "Breath mints"],
+    "Candy, hard": ["Hard candy"],
+    "Candy, fruit snacks": ["Fruit snacks"],
+    "Candy, fruit leather": ["Fruit leather", "Fruit roll up"],
+    "Candy, peanut brittle": ["Peanut brittle"],
+    "Chewing gum": ["Gum"],
+    "Chewing gum, sugar free": ["Sugar free gum", "Sugarless gum"],
+    "Cheese flavored corn snacks": ["Cheese puffs", "Cheese curls", "Cheese doodles"],
+    "Popcorn, ready-to-eat, kettle": ["Kettle corn"],
+    "Popcorn, caramel coated": ["Caramel corn", "Caramel popcorn"],
+    "Popcorn, movie theater, with added butter": ["Movie theater popcorn", "Buttered popcorn"],
+    "Vegetable chips": ["Veggie chips", "Veggie straws"],
+    "Nutrition bar or meal replacement bar": ["Protein bar", "Energy bar", "Meal replacement bar", "Nutrition bar"],
+    "Cereal or Granola bar": ["Granola bar", "Cereal bar"],
+    "Cheese steak sandwich or sub on white": ["Philly cheesesteak", "Cheesesteak"],
+    "Chicken fillet sandwich, fried, from fast food": ["Fried chicken sandwich", "Crispy chicken sandwich"],
+    "Chicken fillet sandwich, grilled, from fast food": ["Grilled chicken sandwich"],
+    "Egg sandwich on English muffin, with sausage": ["Breakfast sandwich", "Sausage egg and cheese"],
+    "Egg sandwich on English muffin, with bacon": ["Bacon egg and cheese"],
+    "Tuna salad sandwich on white, with cheese": ["Tuna melt"],
+    "Pasta with cream sauce, restaurant": ["Fettuccine alfredo", "Alfredo pasta", "Pasta alfredo"],
+    "Pasta with cream sauce and poultry, restaurant": ["Chicken alfredo", "Chicken fettuccine alfredo"],
+    "Pasta with cream sauce and seafood, restaurant": ["Shrimp alfredo", "Seafood alfredo"],
+    "Pasta with cream sauce and meat, restaurant": ["Carbonara", "Spaghetti carbonara", "Pasta carbonara"],
+    "Pasta with tomato-based sauce and meat, restaurant": [
+        "Spaghetti bolognese", "Pasta bolognese", "Spaghetti with meat sauce", "Pasta with meat sauce"],
+    "Pasta with tomato-based sauce and poultry, restaurant": ["Chicken pasta", "Pasta with chicken"],
+    "Chili with meat and beans": ["Beef chili", "Chili con carne", "Chili with beans"],
+    "Chili with chicken and beans": ["Turkey chili", "Chicken chili"],
+    "Chili, white": ["White chicken chili"],
+    "Oatmeal, regular or quick, made with milk": ["Oatmeal with milk", "Oatmeal made with milk", "Porridge with milk"],
+    "Oatmeal, regular or quick, made with water": ["Oatmeal with water", "Oatmeal made with water", "Porridge"],
+    "Oatmeal, regular or quick, made with non-dairy milk": ["Oatmeal with almond milk", "Oatmeal with oat milk", "Oatmeal with soy milk"],
+    "Water, carbonated, plain": ["Sparkling water", "Seltzer", "Seltzer water", "Soda water"],
+    "Water, carbonated, flavored": ["Flavored sparkling water", "Flavored seltzer"],
+    "Soft drink, fruit flavored, caffeine free": ["Lemon lime soda", "Orange soda"],
+    "Nutritional drink or shake, high protein, ready-to-drink": ["Protein shake", "Protein drink"],
+    "Nutritional drink or shake, ready-to-drink": ["Meal replacement shake", "Nutrition shake"],
+    "Lemonade, fruit juice drink": ["Lemonade"],
+    "Pasta with tomato-based sauce, restaurant": [
+        "Spaghetti marinara", "Pasta marinara", "Pasta with marinara sauce", "Spaghetti with tomato sauce", "Pasta with tomato sauce"],
+    "Pasta with tomato-based sauce and cheese": ["Baked ziti"],
+    "Macaroni or noodles with cheese": ["Mac and cheese", "Macaroni and cheese"],
+    "Chicken or turkey parmigiana": ["Chicken parmesan", "Chicken parm"],
+    "Veal parmigiana": ["Veal parmesan"],
+    "Eggplant parmesan casserole, regular": ["Eggplant parmesan", "Eggplant parm", "Eggplant parmigiana"],
+    "Chicken curry": ["Chicken tikka masala", "Butter chicken", "Tikka masala"],
+    "Chicken or turkey caesar garden salad, no dressing": ["Chicken caesar salad"],
+    "Chicken or turkey garden salad, no dressing": ["Grilled chicken salad", "Chicken salad with lettuce"],
+    "Lettuce, salad with assorted vegetables, no dressing": [
+        "Garden salad", "Side salad", "House salad", "Tossed salad", "Green salad", "Lettuce salad"],
+    "Roll with meat and/or shrimp, vegetables and rice paper, not fried": ["Spring roll", "Summer roll", "Fresh spring roll"],
+    "Wonton, dumpling or pot sticker, steamed": ["Dumplings", "Steamed dumplings", "Gyoza", "Potstickers"],
+    "Wonton, dumpling or pot sticker, fried": ["Fried dumplings", "Fried wontons", "Fried potstickers"],
+    "Sushi roll, California": ["California roll"],
+    "Sushi roll, salmon": ["Salmon roll", "Salmon avocado roll"],
+    "Sushi roll tuna": ["Tuna roll", "Spicy tuna roll"],
+    "Sushi roll, shrimp": ["Shrimp tempura roll"],
+    "Sushi roll, avocado": ["Avocado roll"],
+    "Sushi roll, vegetable": ["Veggie roll", "Cucumber roll"],
+    "Sushi roll, eel": ["Eel roll", "Unagi roll"],
+    "Sushi, topped with salmon": ["Salmon nigiri", "Nigiri"],
+    "Sushi, topped with tuna": ["Tuna nigiri"],
+    "Soup, New England clam chowder": ["Clam chowder"],
+    "Soup, broccoli cheese": ["Broccoli cheddar soup"],
+    "Gelatin dessert": ["Jello", "Jell-O"],
+    "Potato tots": ["Tater tots"],
+    "Cheese dip": ["Queso", "Queso dip", "Nacho cheese"],
+    "Cheese dip with chili pepper": ["Chile con queso"],
+    "Shrimp in garlic sauce, Puerto Rican style": ["Shrimp scampi", "Garlic shrimp"],
+    "Palak Paneer": ["Saag paneer"],
+    "Stuffed cabbage rolls with beef and rice": ["Stuffed cabbage", "Cabbage rolls"],
+    "Stuffed shells, cheese-filled, with tomato sauce, meatless": ["Stuffed shells"],
+    "Manicotti, cheese-filled, with tomato sauce, meatless": ["Manicotti"],
+    "Doughnut, yeast type": ["Glazed donut", "Glazed doughnut"],
+    "Roll, sweet, cinnamon bun, frosted": ["Cinnamon roll"],
+    "Cake or cupcake, chocolate with chocolate icing, bakery": ["Chocolate cake", "Chocolate cupcake"],
+    "Cake or cupcake, white with white icing, bakery": ["Vanilla cake", "Vanilla cupcake", "Birthday cake", "White cake"],
+    "Chicken or turkey and vegetables, with soy-based sauce": ["Chicken stir fry", "Chicken and vegetable stir fry", "Stir fry chicken",
+                                                               "Stir fry"],
+    "Beef and vegetables, with soy-based sauce": ["Beef stir fry", "Beef and vegetable stir fry", "Stir fry beef"],
+    "Pork and vegetables, with soy-based sauce": ["Pork stir fry", "Stir fry pork"],
+    "Shrimp and vegetables, with soy-based sauce": ["Shrimp stir fry", "Stir fry shrimp"],
+    "Tofu and vegetables, with soy-based sauce": ["Tofu stir fry", "Vegetable stir fry", "Veggie stir fry", "Stir fry vegetables", "Stir fry tofu"],
+    "Egg, Benedict": ["Eggs Benedict"],
+    "Pizza with sausage or other meat, from restaurant or fast food": ["Sausage pizza", "Meat lovers pizza"],
+    "Pizza with meat and vegetables, from restaurant or fast food, thin crust": ["Supreme pizza"],
+    "Pizza with meat and fruit, thin crust": ["Hawaiian pizza"],
+    "Pizza, cheese, with vegetables, from restaurant or fast food, thin crust": ["Veggie pizza", "Vegetable pizza"],
+    "Pizza, cheese, from restaurant or fast food, thin crust": ["Margherita pizza"],
+    "Milk shake, fast food, vanilla or other flavors": ["Milkshake", "Vanilla milkshake", "Strawberry milkshake"],
+    "Milk shake, fast food, chocolate": ["Chocolate milkshake"],
+    "Gyro sandwich": ["Gyro"],
+    "Grilled cheese sandwich": ["Grilled cheese"],
+    "Peanut butter and jelly sandwich": ["Peanut butter and jelly", "PB&J"],
+    "Reuben sandwich": ["Reuben"],
+    "French dip sandwich": ["French dip"],
+    "Cuban sandwich": ["Cubano"],
+    "Sloppy joe sandwich, on white bun": ["Sloppy joe"],
+    "Chili hot dog sandwich, on white bun": ["Chili dog", "Chili cheese dog"],
+    "Bacon, lettuce, tomato sandwich on white": ["BLT", "BLT sandwich"],
+    "Barbecue pork sandwich, on white bun": ["Pulled pork sandwich"],
+    "Double cheeseburger, from fast food, 2 small patties": ["Double cheeseburger"],
+    "Beef shish kabob with vegetables": ["Beef kebab", "Shish kebab"],
+    "Chicken or turkey shish kabob with vegetables": ["Chicken kebab"],
+    "Lamb shish kabob with vegetables": ["Lamb kebab"],
+    # And a few the survey files with plain meat, fish and vegetables.
+    'Chicken "wings" with hot sauce, from fast food / restaurant': ["Buffalo wings", "Hot wings", "Buffalo chicken wings"],
+    'Chicken "wings", boneless, with hot sauce, from fast food / restaurant': ["Boneless wings", "Boneless buffalo wings"],
+    "Pork, carnitas": ["Carnitas"],
+    "Spinach, creamed": ["Creamed spinach"],
+    "Shrimp cocktail": ["Prawn cocktail"],
+}
+# The milks a coffee drink "with non-dairy milk" is ordered with.
+PLANT_MILKS = ("oat milk", "almond milk", "soy milk", "coconut milk", "oat", "almond", "soy")
+
+
+def fndds_other_names(description, name):
+    """A food's other names: the ones listed for it, by the survey's description or the name the
+    catalog gives it, and for a coffee drink "with non-dairy milk" the drink by each milk ("Oat
+    milk latte", "Iced soy latte")."""
+    names = list(FNDDS_OTHER_NAMES.get(description, [])) + FNDDS_DISH_NAMES.get(name, [])
+    parts = [part.strip() for part in description.split(",")]
+    if parts[0] == "Coffee" and parts[2:] == ["with non-dairy milk"]:
+        drink = parts[1].lower()
+        iced, rest = ("Iced ", drink[5:]) if drink.startswith("iced ") else ("", drink)
+        names += [f"{iced}{milk} {rest}".capitalize() for milk in PLANT_MILKS]
+    return names
+
+
+def fndds_drink_processing(category, name):
+    """An estimate of the NOVA group for one of FNDDS's drinks. Spirits and cocktails are 4, as
+    are soft, sports, energy and nutritional drinks, juice drinks, sweetened, flavoured, bottled
+    and instant drinks and anything made with ice cream or chocolate; beer, wine and cider are 3,
+    with the drinks cultured or cooked at home (kombucha, horchata, atole); coffee, tea, plain
+    sparkling water, unsweetened coconut water and a smoothie of whole fruit, with or without
+    milk, are 1."""
+    n = name.lower()
+    if re.search(r"^water, carbonated, plain|^coconut water, unsweetened", n):
+        return 1
+    if category == "Liquor and cocktails" or re.search(r"malt beverage|seltzer|wine cooler", n):
+        return 4
+    if category in ("Wine", "Beer"):
+        return 3
+    if category not in ("Coffee", "Tea", "Smoothies and grain drinks"):
+        return 4
+    if re.search(r"(?<!un)sweetened|flavored|mocha|frozen|bottled|canned|instant|lightened|juice drink|bubble|\blight\b|protein|"
+                 r"substitute|chicory|low calorie", n):
+        return 4
+    if re.search(r"kombucha|horchata|atole|licuado|frescavena|corn beverage|cafe con leche", n):
+        return 3
+    return 1
+
+
+def fndds_name(description):
+    """FNDDS's name without its coders' notes: "NFS" is "not further specified" and "NS as to
+    fat" "not specified as to", which say what a survey answer left out, not what the food is."""
+    parts = [part.strip() for part in " ".join(description.split()).split(",")]
+    kept = [part for part in parts if part != "NFS" and not part.startswith("NS as to")]
+    name = ", ".join(kept) or parts[0]
+    for coded, plain in FNDDS_REWORDED:
+        name = coded.sub(plain, name)
+    return name
+
+
 def fndds_foods(path, stats):
     with zipfile.ZipFile(path) as archive:
         with archive.open(next(n for n in archive.namelist() if n.endswith(".json"))) as src:
             records = json.load(src)["SurveyFoods"]
+    named = set()
+    singles = set()
     for raw in records:
         stats["fnddsRecords"] += 1
-        name = " ".join(raw["description"].split())
-        also = fndds_also(raw)
-        if not FNDDS_RESTAURANT.search(name) and not FNDDS_CHAIN.search(name) and not also:
+        name = fndds_name(raw["description"])
+        single = FNDDS_SINGLES.get(" ".join(raw["description"].split()))
+        category = (raw.get("wweiaFoodCategory") or {}).get("wweiaFoodCategoryDescription")
+        # Before "cooked" is added after it.
+        sourced = FNDDS_SOURCED.search(name)
+        if category in FNDDS_COOKED:
+            name = fndds_cooked(name)
+        chains = fndds_also(raw)
+        others = fndds_other_names(" ".join(raw["description"].split()), name)
+        also = chains + [other for other in others if other not in chains]
+        plated = ((category in FNDDS_DISHES or category in FNDDS_PREPARED) and not FNDDS_CODED.search(name)
+                  and not FNDDS_PLAIN.search(name) and not FNDDS_NAMESAKES.search(name))
+        plain = (category in FNDDS_PLAIN_FOODS and not sourced and not FNDDS_RARE.search(name)
+                 and (FNDDS_PLAIN_FOODS[category] != "fruits and fruit juices" or FNDDS_FRUIT.search(name)))
+        eaten = category in FNDDS_DRINKS or plated or plain or single is not None
+        if not FNDDS_RESTAURANT.search(name) and not FNDDS_CHAIN.search(name) and not also and not eaten:
             continue
+        # Two answers the coders tell apart can be one food once their notes are gone.
+        if name.lower() in named:
+            stats["fnddsSameName"] += 1
+            continue
+        named.add(name.lower())
+        if single is not None:
+            singles.add(" ".join(raw["description"].split()))
         nutrients, micros = fdc_nutrients(raw)
         if not valid_nutrients(nutrients):
             stats["fnddsExcludedNutrition"] += 1
@@ -763,17 +1406,50 @@ def fndds_foods(path, stats):
         # Read as SR Legacy's groups of the same name: fast food is ultra-processed, and a dish
         # from a restaurant, from either ("Black beans, from fast food / restaurant") or a chain's
         # item under a plain name ("Frozen coffee drink") is processed unless its name says
-        # otherwise (nuggets, pizza, cookies). None is a fermented food.
+        # otherwise (nuggets, pizza, cookies). A drink is read by what it is (see
+        # `fndds_drink_processing`).
         fast = FNDDS_CHAIN.search(name) or (re.search("fast food", name, re.I) and not re.search("restaurant", name, re.I))
         dish = re.sub(r"fast food|restaurant", "", name, flags=re.I)
         stats["fnddsIncluded"] += 1
-        stats["fnddsWithChainNames"] += bool(also)
-        stats["fnddsChainNames"] += len(also)
+        stats["fnddsDrinks"] += category in FNDDS_DRINKS
+        stats["fnddsDishes"] += category in FNDDS_DISHES or category in FNDDS_PREPARED
+        stats["fnddsPlain"] += bool(plain)
+        stats["fnddsSingles"] += single is not None
+        stats["fnddsWithChainNames"] += bool(chains)
+        stats["fnddsChainNames"] += len(chains)
+        stats["fnddsOtherNames"] += len(also) - len(chains)
+        if category in FNDDS_DRINKS and not fast and not FNDDS_RESTAURANT.search(name):
+            nova = fndds_drink_processing(category, name)
+        elif isinstance(single, int):
+            nova = single
+        elif category == "Plant-based yogurt":
+            # Made from the plant milks, which are read as ultra-processed like the other
+            # poured drinks (see `fndds_drink_processing`).
+            nova = 4
+        elif FNDDS_WHOLE.search(name) and not FNDDS_NOT_WHOLE.search(name):
+            # A dish is processed as a restaurant's is; a salad of raw vegetables, eggs
+            # scrambled or folded into an omelet and oats or grits cooked in water or milk are
+            # still whole foods.
+            nova = 1
+        else:
+            group = FNDDS_GROUPS.get(category) or single or (FNDDS_PLAIN_FOODS.get(category) if plain and not fast else None)
+            nova = usda_processing(group or ("fast foods" if fast else "restaurant foods"), dish)
+        # Kombucha is the one of them with live cultures.
+        fermented = TRAIT_FERMENTED if re.search(r"\bkombucha\b", name, re.I) else 0
         yield Food(id=f"usda:{raw['fdcId']}", name=name, brand="", barcode=None, basis="g", nutrients=nutrients,
                    micros=checked_micros(nutrients, micros, {}, stats), portions=fndds_portions(raw)[:12],
-                   popularity=0, markets="",
-                   nova=usda_processing("fast foods" if fast else "restaurant foods", dish),
-                   traits=usda_energy_trait(nutrients, name, stats), also=also)
+                   popularity=0, markets="", nova=nova,
+                   traits=fermented | (TRAIT_DISH if category in FNDDS_DISHES else 0) | usda_energy_trait(nutrients, name, stats),
+                   also=also)
+    # A dish's other names are listed by the name the catalog gives it, so one that no food has
+    # is a name that changed.
+    unnamed = [name for name in FNDDS_DISH_NAMES if name.lower() not in named]
+    if unnamed:
+        raise SystemExit(f"FNDDS_DISH_NAMES lists foods the catalog doesn't have: {unnamed}")
+    # And a single food is listed by the survey's description, so one it doesn't have changed too.
+    missing = sorted(set(FNDDS_SINGLES) - singles)
+    if missing:
+        raise SystemExit(f"FNDDS_SINGLES lists foods the survey doesn't have: {missing}")
 
 
 def assess_energy(nutrients, name, kj=None, serving=None):
@@ -902,6 +1578,9 @@ def off_foods(path, limits, stats):
 TRAIT_FERMENTED = 1
 # Calories too far from the macros to trust, with no way to tell which is wrong (food_energy.py).
 TRAIT_ENERGY_SUSPECT = 2
+# A dish of several foods (a sandwich, a casserole, a stir-fry), which the search doesn't take
+# for one of the foods in it.
+TRAIT_DISH = 4
 
 CORE = ("calories", "protein", "carbs", "fat", "fiber", "sodium")
 # A row's values by position, the commonest first so that most rows end early. The order is
@@ -1025,6 +1704,19 @@ def build(source, path, destination, limits=None, fndds=None):
             -- A misspelled word is checked against the words in many foods, not all of them.
             CREATE INDEX terms_foods ON terms(foods);
         """)
+        if also:
+            # A word that is the whole of a food's name, or of another name kept for it, is
+            # one people look for however few foods say it: a screwdriver, a manhattan, an
+            # americano, baklava. It counts as in ten foods, which is what a misspelled word
+            # is read as: "screwdrirer" found nothing. Of six letters or more: a shorter one
+            # is a letter from too many words.
+            whole = set()
+            for name, others in connection.execute("SELECT name, also FROM foods"):
+                for text in [name] + (others.split("\n") if others else []):
+                    if len(text) >= 6 and text.isascii() and text.isalpha():
+                        whole.add(text.lower())
+            connection.executemany("UPDATE terms SET foods = max(foods, 10) WHERE term = ?", [(word,) for word in sorted(whole)])
+            stats["wholeNameTerms"] = len(whole)
         license_id, notice = LICENSES[source]
         notice = notice.format(recipe=RECIPE_URL)
         url = source_url(source, path)

@@ -16,11 +16,24 @@ public final class FoodCatalog: Sendable {
     let rare: Double
     let uncommon: Double
     /// What a typed word probably meant, remembered for the launch since each keystroke asks again.
-    let spellings = Mutex<[String: [String]]>([:])
+    let spellings = Mutex<[String: Spelling]>([:])
     /// Whether words name a brand, by their full-text expression, remembered for the launch.
     let brandish = Mutex<[String: Bool]>([:])
+    /// How labels write two words they also write as one, by the two words; nil where few labels
+    /// have the one word. Remembered for the launch.
+    let compounds = Mutex<[String: Compound?]>([:])
     /// The chains and brands the generic catalog names, read on the first search that may name one.
     let chainNames = Mutex<[[String]]?>(nil)
+    /// The last few searches of the catalogs and what they found, the newest first. Each
+    /// keystroke of "grilled chicken and brown ri" searches "grilled chicken" again, and going
+    /// back a letter searches what was just searched.
+    let recent = Mutex<[RecentSearch]>([])
+    /// The plain food each everyday kind of a food names, nil where none does: what follows
+    /// the first result of a one-word search (see `Variety`). Remembered for the launch, so a
+    /// kind's own search runs once however often "milk" is typed.
+    let kindFoods = Mutex<[String: Ranked?]>([:])
+    /// The kinds being looked up ahead of their word, by the first of them (see `warmKinds`).
+    let warming = Mutex<Set<String>>([])
 
     /// Opens the catalogs at these URLs. `region` is the phone's ISO region ("us"), which ranks
     /// packaged foods sold here above those sold only elsewhere.
@@ -71,17 +84,31 @@ public final class FoodCatalog: Sendable {
     public func search(_ query: String, personal: [PersonalFood] = [], limit: Int = 50) -> [FoodMatch] {
         guard limit > 0 else { return [] }
         let known = Self.known(personal)
-        let found = searchCatalog(query, known: known)
+        // What's typed in place of words is read as the words first (see `Shorthand`).
+        let asked = Shorthand.spelledOut(query)
+        let found = searchCatalog(asked, known: known)
+        // The foods the word being typed will go on to are looked up ahead of it, so "milk"
+        // has its kinds when its last letter is typed.
+        if found.brand.isEmpty { warmKinds(kindsAhead(of: asked)) }
         // The person's own foods come first, ranked like the catalog below them, so rows already on
         // screen don't move when the catalog answers. A typo the catalog corrected finds them too.
-        let matcher = QueryMatcher(query, fixes: found.fixes)
+        let typed = found.typed ?? found.text
+        let matcher = QueryMatcher(typed, fixes: found.readings, doubted: found.doubted, respelt: found.respelt)
         let own = rankSearch(
-            query, personal.map(\.food).filter(matcher.matches), known: known,
-            hints: RankHints(fixes: found.fixes, brand: found.brand))
+            typed, personal.map(\.food).filter(matcher.matches), known: known,
+            hints: RankHints(
+                fixes: found.readings, brand: found.brand, doubted: found.doubted, respelt: found.respelt))
         var results = own.prefix(limit).map { FoodMatch(food: $0.food, score: $0.score, personal: true) }
         var listed = Set(results.map(\.food.id))
-        for row in found.ranked where results.count < limit && listed.insert(row.food.id).inserted {
-            results.append(FoodMatch(food: row.food, score: row.score, personal: known[row.food.id] != nil))
+        // After the first result, the kinds of the food people log and the foods that differ
+        // from it, before the ones that only differ in a note (see `Variety`). A brand's
+        // search is in the order its products were found.
+        let ranked = found.brand.isEmpty ? Variety.varied(found.ranked, typed: asked) { plainFoods(named: $0) } : found.ranked
+        for row in ranked where results.count < limit && listed.insert(row.food.id).inserted {
+            results.append(
+                FoodMatch(
+                    food: row.food, score: row.score, personal: known[row.food.id] != nil, away: found.elsewhere.contains(row.food.id),
+                    named: row.name >= 1))
         }
         return results
     }
@@ -91,7 +118,30 @@ public final class FoodCatalog: Sendable {
     /// from near-ties worth a second opinion. With a brand, two plain foods follow the brand's six
     /// best, so a misread brand is one tap from the plain food.
     public func candidates(name: String, brand: String?, personal: [PersonalFood] = [], limit: Int = 40) -> [FoodMatch] {
-        matchCandidates(name: name, brand: brand ?? "", personal: personal, limit: limit)
+        matchCandidates(name: brand?.isEmpty == false ? name : Shorthand.spelledOut(name), brand: brand ?? "", personal: personal, limit: limit)
+    }
+
+    /// The food a name with no brand is for, as `candidates` reads it: apart from what it says
+    /// comes with the food ("Whole wheat toast" for "Whole wheat toast with butter", "Cereal" for
+    /// "Cereal with milk") and from what it puts in brackets, with a word for the food's form
+    /// kept ("fresh Orange juice" for "Orange juice (fresh squeezed)"). Its last word names the
+    /// food, which the last word of the whole name needn't.
+    /// What people say for a food instead of its name is that name: "oj" is orange juice, and
+    /// "roasties" are roast potatoes, not something roasted.
+    public static func food(in name: String) -> String {
+        // Nor from what it's said to be without: "Salad" for "Salad without dressing".
+        let name = Shorthand.spelledOut(name)
+        let main = seenName(named(withoutSaid(name)?.main ?? name, in: nil)).main
+        let said = tokens(main)
+        let whole = said.joined(separator: " ")
+        return seenNames[whole] ?? shortNames[whole] ?? (said.count == 1 ? describingName(said[0]) : nil) ?? main
+    }
+
+    /// A name as it's read where the whole of it is what people say for a food instead of its
+    /// name, there or anywhere: "beans on toast" are baked beans on toast.
+    static func named(_ name: String, in region: String?) -> String {
+        let said = tokens(name)
+        return regionalName(said, in: region) ?? shortNames[said.joined(separator: " ")] ?? name
     }
 
     /// A food by id: "usda:171287", "off:00016000275287", and the earlier "off:" forms that leave out
@@ -131,6 +181,7 @@ public final class FoodCatalog: Sendable {
         for catalog in catalogs { catalog.releaseMemory() }
         spellings.withLock { $0.removeAll() }
         brandish.withLock { $0.removeAll() }
+        compounds.withLock { $0.removeAll() }
     }
 
     /// Reads that failed since the catalogs opened; each showed as nothing found.

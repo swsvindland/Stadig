@@ -169,6 +169,59 @@ struct LogHoursTests {
 struct FoodLabelTests {
     @Test(
         arguments: [
+            // The staples a catalog files by their head: a cheese, a bread, a sauce, a dressing.
+            ("Cheese, cheddar", "Cheddar cheese", nil),
+            ("Cheese, cottage, lowfat, 2% milkfat", "Cottage cheese", "lowfat, 2% milkfat"),
+            (
+                "Cheese, pasteurized process, American, without added vitamin D", "American cheese",
+                "pasteurized process, without added vitamin D"
+            ),
+            ("Bread, zucchini", "Zucchini bread", nil),
+            ("Bread, banana, prepared from recipe, made with margarine", "Banana bread", "prepared from recipe, made with margarine"),
+            ("Sauce, barbecue", "Barbecue sauce", nil),
+            ("Sauce, tomato chili sauce, bottled, with salt", "Tomato chili sauce", "bottled, with salt"),
+            ("Salad dressing, ranch dressing, regular", "Ranch dressing", "regular"),
+            ("Salad dressing, honey mustard, regular", "Honey mustard dressing", "regular"),
+            ("Milk, chocolate, lowfat, with added vitamin A and vitamin D", "Chocolate milk", "lowfat, with added vitamin A and vitamin D"),
+            ("Cream, sour, cultured", "Sour cream", "cultured"),
+            ("Butter, salted", "Salted butter", nil),
+            ("Oil, avocado", "Avocado oil", nil),
+            ("Sugars, brown", "Brown sugar", nil),
+            ("Syrups, maple", "Maple syrup", nil),
+            ("Seeds, chia seeds, dried", "Chia seeds", "dried"),
+            ("Rolls, dinner, plain", "Dinner rolls", "plain"),
+            ("Bagels, egg", "Egg bagels", nil),
+            ("Topping, butterscotch or caramel", "Butterscotch or caramel topping", nil),
+            ("Gnocchi, potato", "Potato gnocchi", nil),
+            ("Yogurt, vanilla, low fat", "Vanilla yogurt", "low fat"),
+            // A part that is the food's own name under that head.
+            ("Cheese, paneer", "Paneer", nil),
+            ("Cheese, fresh, queso fresco", "Queso fresco", "fresh"),
+            ("Bread, cornbread, prepared from recipe, made with low fat (2%) milk", "Cornbread", "prepared from recipe, made with low fat (2%) milk"),
+            ("Sauce, salsa, ready-to-serve", "Salsa", "ready-to-serve"),
+            ("Salad dressing, mayonnaise, regular", "Mayonnaise", "regular"),
+            ("Milk, buttermilk, fluid, whole", "Buttermilk", "fluid, whole"),
+            ("Cream, fluid, half and half", "Half and half", "fluid"),
+            // Not under another head, nor by how it comes or who makes it.
+            ("Pancakes, buttermilk, prepared from recipe", "Pancakes", "buttermilk, prepared from recipe"),
+            ("Bread, crumbs, dry, grated, plain", "Bread", "crumbs, dry, grated, plain"),
+            ("Oil, PAM cooking spray, original", "Oil", "PAM cooking spray, original"),
+            ("Oil, cocoa butter", "Oil", "cocoa butter"),
+            ("Cream, fluid, heavy whipping", "Cream", "fluid, heavy whipping"),
+            ("Milk, reduced fat, fluid, 2% milkfat", "Milk", "reduced fat, fluid, 2% milkfat"),
+            // As before.
+            ("Milk, whole, 3.25% milkfat, with added vitamin D", "Whole milk", "3.25% milkfat, with added vitamin D"),
+            ("Oil, olive, salad or cooking", "Olive oil", "salad or cooking"),
+            ("Cookie dough, raw", "Cookie dough", "raw"),
+        ] as [(String, String, String?)])
+    func aStapleFiledByItsHeadIsSaidTheOtherWayRound(name: String, title: String, detail: String?) {
+        let parts = FoodLabel.parts(of: name)
+        #expect(parts.title == title)
+        #expect(parts.detail == detail)
+    }
+
+    @Test(
+        arguments: [
             ("Cereals, oats, regular and quick, unenriched", "Oats", "regular and quick, unenriched"),
             ("Nuts, almonds", "Almonds", nil),
             ("Fish, salmon, Atlantic, farmed", "Salmon", "Atlantic, farmed"),
@@ -194,6 +247,71 @@ struct FoodLabelTests {
             ("Chicken, broilers or fryers, meat only, raw", "Chicken", "meat only, raw"),
             ("Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)", "Apples", "raw, with skin"),
             ("Oats (Includes foods for USDA's Food Distribution Program)", "Oats", nil),
+            // What's ordered at a coffee shop or a bar, as FNDDS files it.
+            ("Coffee, Latte, nonfat", "Latte", "nonfat"),
+            ("Coffee, Iced Latte, with non-dairy milk", "Iced Latte", "with non-dairy milk"),
+            ("Coffee, Cappuccino", "Cappuccino", nil),
+            ("Coffee, espresso", "Espresso", nil),
+            ("Tea, iced, brewed, black, unsweetened", "Iced tea", "brewed, black, unsweetened"),
+            ("Tea, bubble", "Bubble tea", nil),
+            ("Wine, sparkling", "Sparkling wine", nil),
+            ("Wine, red", "Red wine", nil),
+            ("Beer, light", "Light beer", nil),
+            ("Margarita", "Margarita", nil),
+            // A dish filed with its kind after it is said the other way round.
+            ("Soup, tomato", "Tomato soup", nil),
+            ("Soup, chicken noodle, canned", "Chicken noodle soup", "canned"),
+            (
+                "Soup, tomato, canned, prepared with equal volume water, commercial", "Tomato soup",
+                "canned, prepared with equal volume water, commercial"
+            ),
+            ("Soup, New England clam chowder", "New England clam chowder", nil),
+            // The survey's sweets: its kinds of candy, and the ones with names of their own.
+            ("Candy, gummy", "Gummy candy", nil),
+            ("Candy, cotton", "Cotton candy", nil),
+            ("Candy, lollipop", "Lollipop", nil),
+            ("Candy, fruit snacks", "Fruit snacks", nil),
+            ("Chocolate candy, peanut butter filled", "Chocolate candy", "peanut butter filled"),
+            // The survey's plain meats, fish and cereals: a steak by its cut, a fish of no one
+            // kind, sliced meat from the deli, a cereal by its kind.
+            ("Beef, steak, sirloin, cooked", "Sirloin steak", "cooked"),
+            ("Beef, steak, T-bone, cooked, lean only", "T-bone steak", "cooked, lean only"),
+            ("Beef, steak, cooked", "Beef steak", "cooked"),
+            ("Steak, cooked", "Steak", "cooked"),
+            ("Pork, chop, cooked", "Pork chop", "cooked"),
+            ("Chicken breast, cooked, without skin", "Chicken breast", "cooked, without skin"),
+            ("Fish, cooked", "Fish", "cooked"),
+            ("Fish, baked or broiled, coated", "Fish", "baked or broiled, coated"),
+            ("Fish, salmon, grilled", "Salmon", "grilled"),
+            ("Fish, white fish, grilled", "White fish", "grilled"),
+            ("Pork, steak, coated", "Pork steak", "coated"),
+            ("Turkey, prepackaged or deli, luncheon meat", "Deli turkey", nil),
+            ("Ham, prepackaged or deli, luncheon meat, reduced sodium", "Deli ham", "reduced sodium"),
+            ("Cereal, corn flakes, plain", "Corn flakes cereal", "plain"),
+            ("Cereal, ready-to-eat", "Cereal", "ready-to-eat"),
+            ("Soup, pho, with meat", "Pho", "with meat"),
+            ("Pie, apple", "Apple pie", nil),
+            ("Pizza, cheese, from restaurant or fast food", "Cheese pizza", "from restaurant or fast food"),
+            ("Taco, fish", "Fish taco", nil),
+            ("Burrito, chicken, cheese", "Chicken burrito", "cheese"),
+            ("Cookie, chocolate chip", "Chocolate chip cookie", nil),
+            (
+                "Cookies, chocolate chip, commercially prepared, regular, higher fat", "Chocolate chip cookies",
+                "commercially prepared, regular, higher fat"
+            ),
+            ("Ice creams, vanilla", "Vanilla ice cream", nil),
+            ("Sushi roll, California", "California roll", nil),
+            ("Rice, fried, with chicken", "Fried rice", "with chicken"),
+            ("Potato, mashed", "Mashed potato", nil),
+            ("Potato, french fries", "French fries", nil),
+            ("Cookie, brownie", "Brownie", nil),
+            // Not by how it comes, is made or is sold.
+            ("Pizza, no cheese, thin crust", "Pizza", "no cheese, thin crust"),
+            ("Burrito, with beans, cheese", "Burrito", "with beans, cheese"),
+            ("Taco, corn tortilla, beef, cheese", "Taco", "corn tortilla, beef, cheese"),
+            ("Pizza, cheese topping, regular crust, frozen, cooked", "Pizza", "cheese topping, regular crust, frozen, cooked"),
+            ("Pancakes, plain", "Pancakes", "plain"),
+            ("Chicken or turkey parmigiana", "Chicken or turkey parmigiana", nil),
         ] as [(String, String, String?)])
     func everydayCatalogNamesReadAsTheyreSaid(name: String, title: String, detail: String?) {
         let parts = FoodLabel.parts(of: name)
@@ -248,7 +366,7 @@ struct FoodLabelTests {
         #expect(FoodLabel.short(name) == short)
     }
 
-    @Test(arguments: ["Oats, dry", "Egg, raw", "Rice, cooked", "toast, buttered", "KIND bar", "McDONALD'S, BIG MAC", "Protein shake"])
+    @Test(arguments: ["Oats, dry", "Egg, raw", "Rice, cooked", "toast, buttered", "KIND bar", "Protein shake"])
     func aShortNameStaysAsWritten(name: String) {
         #expect(FoodLabel.short(name) == name)
     }
@@ -261,17 +379,68 @@ struct FoodLabelTests {
         #expect(FoodLabel.title(name) == title)
     }
 
-    @Test(arguments: ["KIND bar", "McDONALD'S, BIG MAC", "Protein shake"])
+    @Test(arguments: ["KIND bar", "Protein shake", "KRAFT, CHEEZ WHIZ"])
     func aNameWithNothingToCutStaysWhole(name: String) {
         #expect(FoodLabel.parts(of: name).title == name)
         #expect(FoodLabel.parts(of: name).detail == nil)
     }
 
     @Test(arguments: [
+        // The item as a menu writes it, and the chain under it.
+        ("McDONALD'S, BIG MAC", "Big Mac", "McDonald's"), ("McDONALD'S, Chicken McNUGGETS", "Chicken McNuggets", "McDonald's"),
+        ("McDONALD'S, FILET-O-FISH", "Filet-O-Fish", "McDonald's"), ("McDONALD'S, french fries", "French fries", "McDonald's"),
+        ("McDONALD'S, McFLURRY with M&M'S CANDIES", "McFlurry with M&M's Candies", "McDonald's"),
+        ("BURGER KING, CROISSAN'WICH with Egg and Cheese", "Croissan'wich with Egg and Cheese", "Burger King"),
+        ("CHICK-FIL-A, Chick-n-Strips", "Chick-n-Strips", "Chick-fil-A"), ("TGI FRIDAY'S, french fries", "French fries", "TGI Fridays"),
+        ("T.G.I. FRIDAY'S, french fries", "French fries", "TGI Fridays"), ("WEND'YS, Crispy Chicken Sandwich", "Crispy Chicken Sandwich", "Wendy's"),
+        // What it comes with or without, a note in brackets and what a sub is on follow the chain.
+        ("WENDY'S, Jr. Hamburger, with cheese", "Jr. Hamburger", "Wendy's, with cheese"),
+        ("BURGER KING, WHOPPER, no cheese", "Whopper", "Burger King, no cheese"),
+        ("McDONALD'S, BIG MAC (without Big Mac Sauce)", "Big Mac", "McDonald's, without Big Mac Sauce"),
+        ("McDONALD'S, Hotcakes (with 2 pats margarine & syrup)", "Hotcakes", "McDonald's, with 2 pats margarine & syrup"),
+        ("TACO BELL, Original Taco with beef, cheese and lettuce", "Original Taco", "Taco Bell, with beef, cheese and lettuce"),
+        ("TACO BELL, Soft Taco with steak", "Soft Taco with steak", "Taco Bell"),
+        (
+            "SUBWAY, turkey breast sub on white bread with lettuce and tomato", "Turkey breast sub",
+            "Subway, on white bread with lettuce and tomato"
+        ),
+        ("SUBWAY, meatball marinara sub on white bread (no toppings)", "Meatball marinara sub", "Subway, on white bread (no toppings)"),
+        ("POPEYES, Mild Chicken Strips, analyzed 2006", "Mild Chicken Strips", "Popeyes"),
+        // A list that is the item's name stays whole.
+        ("McDONALD'S, Sausage, Egg & Cheese McGRIDDLES", "Sausage, Egg & Cheese McGriddles", "McDonald's"),
+        // A piece of fried chicken by the piece, and a pizza with its size after the chain.
+        (
+            "KFC, Fried Chicken, ORIGINAL RECIPE, Drumstick, meat and skin with breading", "Fried chicken drumstick",
+            "KFC, Original Recipe, meat and skin with breading"
+        ),
+        ("KFC, Fried Chicken, EXTRA CRISPY, Skin and Breading", "Fried chicken skin and breading", "KFC, Extra Crispy"),
+        ("PIZZA HUT 14\" Pepperoni Pizza, THIN 'N CRISPY Crust", "Pepperoni Pizza", "Pizza Hut, 14\", Thin 'N Crispy Crust"),
+        ("PIZZA HUT, breadstick, parmesan garlic", "Breadstick", "Pizza Hut, parmesan garlic"),
+        // The survey's chain burgers say the chain last.
+        ("Big Mac (McDonalds)", "Big Mac", "McDonald's"), ("Whopper Jr with cheese (Burger King)", "Whopper Jr with cheese", "Burger King"),
+    ])
+    func aChainsItemReadsAsTheItemWithTheChainUnderIt(name: String, title: String, detail: String) {
+        let parts = FoodLabel.parts(of: name)
+        #expect(parts.title == title)
+        #expect(parts.detail == detail)
+        // A logged one is said by the item, where it read "McDONALD'S".
+        #expect(FoodLabel.short(name).hasPrefix(title))
+    }
+
+    @Test func anotherMakersNameInCapitalsIsLeftAsItWas() {
+        // Not a restaurant: the maker's name is part of what the food is called.
+        #expect(FoodLabel.parts(of: "SILK Plain, soymilk").title == "SILK Plain")
+        #expect(FoodLabel.parts(of: "Cheese, cheddar").title == "Cheddar cheese")
+        // And a chain's name inside another food's isn't its chain.
+        #expect(FoodLabel.parts(of: "Subway style sandwich, turkey").detail == "turkey")
+    }
+
+    @Test(arguments: [
         ("Cereals, oats, regular and quick", "🥣"), ("Yogurt, Greek, plain", "🥛"), ("Bananas, raw", "🍌"), ("Chicken, broilers or fryers, breast", "🍗"),
         ("Rice, white, long-grain", "🍚"), ("Broccoli, raw", "🥦"), ("Nuts, almonds", "🌰"), ("Fish, salmon, Atlantic", "🐟"), ("Eggplant, raw", "🍆"),
         ("Eggs, scrambled", "🥚"), ("Pineapple, raw", "🍍"), ("Apples, raw", "🍎"), ("Sweet potato, baked", "🍠"), ("Potatoes, roasted", "🥔"),
-        ("Goat curry", "🍽️"), ("Hamburger, single patty", "🍔"),
+        ("Goat curry", "🍽️"), ("Hamburger, single patty", "🍔"), ("McDONALD'S, BIG MAC", "🍔"), ("BURGER KING, WHOPPER, no cheese", "🍔"),
+        ("McDONALD'S, Chicken McNUGGETS", "🍗"), ("WENDY'S, Frosty Dairy Dessert", "🍨"), ("McDONALD'S, french fries", "🍟"),
     ])
     func aFoodsMarkerComesFromItsName(name: String, marker: String) {
         #expect(FoodMarker.of(name) == marker)
