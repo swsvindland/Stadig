@@ -273,6 +273,7 @@ extension DailyTargets.Mode {
         case .illness: "Ill"
         case .crunch: "Crunch"
         case .dietBreak: "Diet break"
+        case .bulkDeload: "Deload week"
         case .assessment, .phase, .own: nil
         }
     }
