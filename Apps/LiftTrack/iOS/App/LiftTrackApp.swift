@@ -33,18 +33,30 @@ struct LiftTrackApp: App {
         #endif
         // -sheet checkIn|logActivity|measurements|nextBlock opens that sheet over the tab.
         if let sheet = launch.value(after: "-sheet") { model.sheet = AppSheet(rawValue: sheet) }
-        // -gymSauna gives the gym a sauna, for the recovery screen.
+        // -gymSauna gives the gym a sauna, for the recovery screen. -askRecovery makes it a gym set
+        // up before setup asked about one, with neither room, so Today asks.
         if launch.has("-gymSauna") {
             var gym = model.gym
             gym.apparatus.insert(.sauna)
+            model.save(gym: gym)
+        }
+        if launch.has("-askRecovery") {
+            var gym = model.gym
+            gym.apparatus.subtract(Apparatus.allCases.filter(\.isRecovery))
+            gym.recoveryAnswered = false
             model.save(gym: gym)
         }
         if launch.has("-startSession"), model.live == nil, let plan = model.plan() { model.start(plan) }
         // -sessionAt lift|set|rest moves that session on to its first main lift, skipping what comes
         // before; then past its warm-ups to the first work set; or into the rest after that set.
         // -sessionAt summary does the whole session, as the sample lifter would, to its summary.
+        // -sessionAt heat skips everything before the sauna (with -gymSauna), for its thermometer.
         if launch.value(after: "-sessionAt") == "summary" {
             SampleData.finishToday(model)
+        } else if launch.value(after: "-sessionAt") == "heat" {
+            model.update { live in
+                while let current = live.current, live.items[current.item].plan.block != .recovery { live.skip(item: current.item) }
+            }
         } else if let at = launch.value(after: "-sessionAt"), let environment = model.environment {
             model.update { live in
                 while let current = live.current, live.items[current.item].plan.block != .main { live.skip(item: current.item) }

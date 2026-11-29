@@ -18,7 +18,8 @@ enum SampleData {
             recurring: [RecurringActivity(activity: .bjj, weekdays: [.tuesday, .thursday], minutes: 75, intensity: 7)],
             sex: .male, birthYear: 1991, heightCm: 180, units: UnitPreference(weight: .kg, length: .cm), createdBy: .liftTrack)
         var settings = LiftSettings(selfReportedPhase: .maintaining, saveToHealth: false)
-        let gym = Gym.preset(.fullGym, unit: .kg)
+        // Set up as setup does now, which asks about a sauna: neither, unless -gymSauna adds one.
+        let gym = Gym.preset(.fullGym, unit: .kg).answeringRecovery([])
         settings.gymID = gym.id
         // Two full check-ins, the left arm a little behind both times.
         model.completeOnboarding(
