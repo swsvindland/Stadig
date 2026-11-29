@@ -14,7 +14,11 @@ nonisolated final class LaunchAndOnboardingUITests: XCTestCase {
 
         app.openTab("Plan")
         app.element("plan.screen").waitToAppear()
-        XCTAssertTrue(app.element("plan.day").waitForExistence(timeout: 5), "The block's days are listed")
+        // The iPad lists the block's days. The phone lists this week's sessions, with the days a row
+        // away: late in the week the sample lifter (seeded back from today) has done every one, and
+        // none of the rows is a day of the program still to come.
+        let days = app.element(XCUIApplication.isPad ? "plan.day" : "plan.allDays")
+        XCTAssertTrue(days.waitForExistence(timeout: 5), "The block's days are listed")
 
         app.openTab("Progress")
         let progress = app.element("progress.screen").waitToAppear()
