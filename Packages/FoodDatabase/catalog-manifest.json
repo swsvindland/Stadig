@@ -1,11 +1,11 @@
 {
   "schemaVersion": 3,
   "usda": {
-    "version": "usda-v3-0fe8ae486a2c-dfb06ae7-80fb16d2",
+    "version": "usda-v3-0fe8ae486a2c-dfb06ae7-1b16b860",
     "sourceUrl": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip",
-    "recipeSha256": "80fb16d2381316b1a017fafe687f6d1688c01cf1f7edfc784a080a06b9bec9d9",
+    "recipeSha256": "1b16b8604eeba45ea669f1a565f2d5553506934a05768cda9625d0e6e35b1fdb",
     "sourceSha256": "0fe8ae486a2c8eb42cb96413f058deb51863a46c8fb8eeb4b1fb45006dd338ef",
-    "sha256": "b0177411425fad42beff34680765411c9af51dad29a71e509a6a5c66cb06aea4",
+    "sha256": "6b113aa8830f12fab09ff7ca6bfcc3c6d357463f6ac1fcb60a774548b3e9439a",
     "bytes": 4493312,
     "license": "CC0-1.0",
     "developmentSample": false,
@@ -41,11 +41,11 @@
     "fnddsSha256": "dfb06ae7ddc397ccd570b91c14b75438ab2ba39f64f22d321f61d4a52a77f3eb"
   },
   "off": {
-    "version": "off-v3-b23b1393887e-4b7ac824",
+    "version": "off-v3-b23b1393887e-af992f1b",
     "sourceUrl": "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz",
-    "recipeSha256": "4b7ac8249bbcc6894f8bff7a0b44692f1b832d6179d700cd555fa2c0529941c5",
+    "recipeSha256": "af992f1b48a69823ec1bd49fefd54d60189d60873074138b3739f979424c9895",
     "sourceSha256": "b23b1393887e2dc8ac152b6542644ad656ea6dce58284587ee3e3d93ffbec3db",
-    "sha256": "637a7fb32e3419758b71b5d9b4a8e603cdf73ba21c6eef363a23fca5458ff68a",
+    "sha256": "c864f7649b4096e73f0f83c07d6421fea31083bb44780ff30c48adf7f45703f1",
     "bytes": 601759744,
     "license": "ODbL-1.0",
     "developmentSample": false,
@@ -79,11 +79,11 @@
     "terms": 389937
   },
   "dsld": {
-    "version": "dsld-v1-058ce9867ad1-eb332b30",
+    "version": "dsld-v1-058ce9867ad1-c0259b60",
     "sourceUrl": "https://api.ods.od.nih.gov/dsld/s3/data/DSLD-full-database-CSV.zip",
-    "recipeSha256": "eb332b30181bb84c0d0d8daab41bf996a80d17b2ee5175164668ee117e2dcee1",
+    "recipeSha256": "c0259b600ad83cf017a05598dd7409e8c6f3f744908f371537b93761a56c7424",
     "sourceSha256": "058ce9867ad13c66d51a56fdaaa2015747cea2c27f55aaa6631e9d5e831fb05a",
-    "sha256": "f2145aaa1810627e95f57fc85911bf0c0fe7e8faffa0bf23aff99600099bb589",
+    "sha256": "8d9013b952d67739cd7b73e9c2b17f80d32fdc0734224f39431e2201cf1f4456",
     "bytes": 43081728,
     "license": "Public domain",
     "sourceRecords": 214780,
