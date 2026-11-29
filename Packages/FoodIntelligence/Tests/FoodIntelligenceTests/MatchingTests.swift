@@ -95,6 +95,82 @@ struct MatchingTests {
         #expect(Matching.fits("peanut butter", food("Peanut butter, smooth style")))
     }
 
+    @Test func theCatalogsReadingOfANameCounts() {
+        // The catalog matched "toast with butter" to toast and says the match names the food; the
+        // words alone would want butter in it.
+        let toast = food("Bread, whole-wheat, commercially prepared, toasted")
+        #expect(!Matching.covers("Whole wheat toast with butter", toast))
+        let read = FoodMatch(food: toast, score: 3.35, personal: false, named: true)
+        #expect(Matching.rank([read], branded: false, seen: "Whole wheat toast with butter").sure)
+        // By another name the catalog files the food under, which only it knows.
+        let frankfurter = food("Frankfurter, beef")
+        #expect(Matching.rank([FoodMatch(food: frankfurter, score: 3.75, personal: false, named: true)], branded: false, seen: "hot dog").sure)
+        #expect(!Matching.rank([match(frankfurter, 3.75)], branded: false, seen: "hot dog").sure)
+        // It is still judged as the kind of thing the food is, not what comes with it: cereal with
+        // milk is no drink, and rice isn't a match for a latte whatever a catalog says.
+        #expect(Matching.rank([match(food("Cereals ready-to-eat, granola"), 3.8)], branded: false, seen: "Cereal with milk").sure)
+        let rice = FoodMatch(food: food("Rice, white, cooked"), score: 3, personal: false, named: true)
+        #expect(!Matching.rank([rice], branded: false, seen: "Latte (whole milk)").sure)
+        // A brand's product keeps its whole name.
+        #expect(!Matching.rank([match(toast, 3.35)], branded: true, seen: "Toast with butter").sure)
+        // What kind of food a catalog's name says it is: not a note in brackets, what it comes in
+        // or may also be, or how it's sold.
+        #expect(Matching.fits("chickpeas", food("Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt")))
+        #expect(Matching.fits("pulled pork", food("Pulled pork in barbecue sauce")))
+        #expect(Matching.fits("ham sandwich", food("Ham sandwich or sub, restaurant")))
+        #expect(Matching.fits("cereal", food("Cereals ready-to-eat, granola")))
+        #expect(Matching.fits("jam", food("Jams and preserves")))
+        #expect(!Matching.fits("beans", food("Beans and rice, from fast food / restaurant")))
+        // Spirits are drinks, and over 200 kcal per 100 g as poured.
+        #expect(Matching.fits("vodka", food("Alcoholic beverage, distilled, vodka, 80 proof", kcal: 231)))
+        #expect(Drinks.isDrink(food("Soymilk, original and vanilla, unfortified")))
+        // A cocktail is a drink and baking soda isn't; a powder of a drink is a powder, which
+        // USDA files under "Beverages", and no match for the drink.
+        #expect(Matching.fits("pina colada", food("Alcoholic beverage, pina colada, prepared-from-recipe", kcal: 174)))
+        #expect(Matching.fits("baking soda", food("Leavening agents, baking soda", kcal: 0)))
+        #expect(Matching.fits("protein powder", food("Beverages, Whey protein powder isolate", kcal: 359)))
+        #expect(!Matching.fits("hot chocolate", food("Beverages, Cocoa mix, powder", kcal: 398)))
+        // How a food is made says no other food, and ginger root is ginger.
+        #expect(Matching.fits("soy sauce", food("Soy sauce made from soy and wheat (shoyu)")))
+        #expect(Matching.fits("ginger", food("Ginger root, raw")))
+        #expect(!Matching.fits("celery", food("Celery root, raw")))
+        #expect(Matching.fits("taco seasoning", food("Seasoning mix, dry, taco, original")))
+        #expect(!Matching.fits("pancakes", food("Pancake mix, dry")))
+        #expect(Matching.fits("buttermilk", food("Milk, buttermilk, fluid, whole", kcal: 62)))
+        // USDA's spirits and stronger cocktails are over 200 kcal per 100 g as poured, where a
+        // label's drink that dense is a powder; its own names say when one is.
+        #expect(Matching.fits("vodka", food("Vodka", kcal: 231)))
+        #expect(Matching.fits("martini", food("Martini", kcal: 222)))
+        #expect(!Matching.fits("cappuccino", food("Cappuccino", brand: "Nescafe", kcal: 429, source: .off)))
+        #expect(!Matching.fits("hot chocolate", food("Beverages, Cocoa mix, powder", kcal: 398)))
+        // A drink by the name it's ordered by.
+        #expect(Drinks.isDrink("cold brew") && Drinks.isDrink("boba") && Drinks.isDrink("cafe con leche"))
+        #expect(Matching.fits("frozen coffee", food("Frozen coffee drink", kcal: 70)))
+        // A second name after "or" is as long as the first, and what follows is said of both:
+        // a taco or tostada salad is a salad, a chicken or turkey salad no chicken, and a ham
+        // sandwich or sub still a ham sandwich.
+        #expect(Matching.kinds(of: food("Taco or tostada salad with meat")) == [["taco", "salad"], ["tostada", "salad"]])
+        #expect(Matching.qualifies("tostada", food("Taco or tostada salad with meat")))
+        #expect(Matching.qualifies("chicken", food("Chicken or turkey salad")))
+        #expect(!Matching.qualifies("turkey salad", food("Chicken or turkey salad")))
+        #expect(!Matching.qualifies("ham sandwich", food("Ham sandwich or sub, restaurant")))
+        // Two words for one food: a ramen bowl is ramen, a bao bun bao, mole sauce mole. A
+        // burrito bowl is no burrito.
+        #expect(!Matching.qualifies("ramen", food("Ramen bowl")) && !Matching.qualifies("bao", food("Bao bun")))
+        #expect(!Matching.qualifies("mole", food("Mole sauce")) && Matching.qualifies("burrito", food("Burrito bowl")))
+        #expect(!Matching.qualifies("danish", food("Danish pastry, plain or spice")))
+        #expect(Matching.fits("mac and cheese", FoodMatch(food: food("Macaroni or noodles with cheese"), score: 4, personal: false, named: true)))
+        // What the catalog also calls by exactly the name seen is that, though its own name
+        // says more: a grilled cheese sandwich is a grilled cheese, where a tuna salad
+        // sandwich isn't tuna salad.
+        let grilled = food("Grilled cheese sandwich")
+        #expect(!Matching.fits("grilled cheese", FoodMatch(food: grilled, score: 4, personal: false, named: true)))
+        #expect(Matching.fits("grilled cheese", FoodMatch(food: grilled, score: 4, personal: false, named: true, called: true)))
+        // A bowl named last is a dish, as the catalog reads it.
+        #expect(FoodText.nameWords("Poke bowl") == ["poke", "bowl"])
+        #expect(FoodText.nameWords("Bowl of rice") == ["rice"])
+    }
+
     @Test func aDishContainingTheFoodIsNoNearTie() {
         let raw = food("Blueberries, raw", kcal: 57)
         let wild = food("Blueberries, wild, raw", kcal: 57)

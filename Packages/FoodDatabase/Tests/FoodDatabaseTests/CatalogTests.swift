@@ -94,6 +94,21 @@ struct CatalogTests {
             _ = catalog.search(query)
             _ = catalog.candidates(name: query, brand: "Mc'Test")
         }
+        // And every keystroke of the ways a search is read while it's typed: a letter after a food,
+        // a name as one word, a chain's item, marks and other scripts' letters.
+        let typed = [
+            "McDONALD'S, Egg McMUFFIN", "trader joe’s organic ketchup", "hotdog bun 2 oz", "peanutbutter & jelly", "chicken b", "2% milk 1 cup",
+            "ｍｉｌｋ ١٢ ß ǅ ﬁ", "a b c d", "s ' ’s & - ( ) % : {brand} NEAR OR AND", "e\u{0301}clair\t\n", "   ",
+        ]
+        for query in typed {
+            let letters = Array(query)
+            for count in 0...letters.count {
+                let text = String(letters[..<count])
+                let found = catalog.search(text, limit: 60)
+                _ = FoodCompletions.suggest(text, from: found)
+                _ = catalog.candidates(name: text, brand: nil)
+            }
+        }
         #expect(catalog.failures == 0)
         // A bad one shows up as a failure, not just as nothing found.
         #expect(catalog.catalogs[0].match(#""unclosed"#, limit: 1).isEmpty)
@@ -139,7 +154,7 @@ struct CatalogTests {
         #expect(pool.failures.load(ordering: .relaxed) == 0)
         pool.trim()
         #expect(pool.idleCount == 1)
-        try pool.with { connection in try connection.query("SELECT count(*) FROM foods") { #expect($0.int(0) == 8031) } }
+        try pool.with { connection in try connection.query("SELECT count(*) FROM foods") { #expect($0.int(0) == 11246) } }
     }
 
     @Test("generic foods say how processed they are, and which are fermented")
@@ -179,7 +194,9 @@ struct CatalogTests {
         let info = try #require(catalog.sources.first)
         #expect(info.version.hasPrefix("usda-v3-0fe8ae486a2c-dfb06ae7-"), "SR Legacy and FNDDS, packed rows")
         #expect(info.license == "CC0-1.0")
-        #expect(info.foods == 8031, "SR Legacy's 7,793, FNDDS's 191 restaurant foods and 47 it files chains' items under")
+        #expect(
+            info.foods == 11246,
+            "SR Legacy's 7,793 and FNDDS's 3,453 restaurant foods, drinks, dishes, quick breads, sweets, snacks, plain meats and single foods")
         #expect(info.attribution.contains("USDA") && info.attribution.contains("FNDDS"))
         #expect(info.links.isEmpty, "public domain, and its notice names no address")
         let apples = try #require(catalog.search("apples").first)
@@ -249,7 +266,9 @@ struct CatalogTests {
         #expect(!Catalogs.usda.top("big mac", 5).contains("Thousand Island dressing"))
         #expect(found.first { $0.food.name == "Chicken nuggets, from restaurant" }?.entry.also.isEmpty == true)
         let shake = try #require(usda.match("shake", limit: 50).first { $0.food.id == "usda:2705508" })
-        #expect(shake.entry.also.count == 1, "Wendy's Frosty Shakes; Dairy Queen, Sonic and the rest alone are left out")
+        #expect(
+            shake.entry.also.map(\.text.titled) == [["wend", "frost", "shake"], ["chocolate", "milkshake"]],
+            "Wendy's Frosty Shakes and what it's ordered as; Dairy Queen, Sonic and the rest alone are left out")
         // The names are the catalog's, not the food's: nothing logged or synced carries them.
         #expect(fast.food == Catalogs.usda.food(id: fast.food.id))
         if let off = Catalogs.both.catalogs.last, off.kind == .branded {
