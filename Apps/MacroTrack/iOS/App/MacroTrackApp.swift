@@ -38,6 +38,8 @@ struct MacroTrackApp: App {
         if launch.has("-seedSampleData") { SampleData.seedIfEmpty(model) }
         if launch.has("-seedOwnTargets") { SampleData.seedOwnTargets(model) }
         if launch.has("-seedCheckIn") { SampleData.seedCheckIn(model) }
+        if let kind = launch.value(after: "-seedPhase").flatMap(PhaseKind.init(rawValue:)) { SampleData.seedPhase(model, kind) }
+        if launch.has("-seedDeload") { SampleData.seedDeload(model, in: launch.number(after: "-seedDeload") ?? 0) }
         if launch.has("-seedLongHistory") { SampleData.seedLongHistory(model, years: launch.number(after: "-seedLongHistory") ?? 5) }
         if launch.has("-seedSupplements") { SampleData.seedSupplements(model) }
         if launch.has("-seedUpcoming") { SampleData.seedUpcoming(model) }

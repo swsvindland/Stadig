@@ -10,6 +10,9 @@ public struct DailyTargets: Hashable, Codable, Sendable {
         case phase
         /// Calories back to maintenance during a system-wide deload in a cut.
         case dietBreak
+        /// Calories just under maintenance during a system-wide deload in a lean bulk: a week's rest
+        /// from the surplus for the gut, as the deload is for the joints.
+        case bulkDeload
         /// Crunch mode: protein first, maintenance calories, rough logging is fine.
         case crunch
         /// Ill: eat what you can, fluids, some protein. Nothing is flagged.
@@ -48,6 +51,10 @@ public struct DailyTargets: Hashable, Codable, Sendable {
 public enum Targets {
     /// The most a target moves from one week to the next.
     public static let weeklyStep = 150.0
+
+    /// A lean bulk's deload week: about 0.1% of body weight a week under maintenance. Coming off the
+    /// surplus is the rest; the small deficit only keeps the week from turning into a slower bulk.
+    public static let bulkDeloadRate = -0.001
 
     /// Weight protein is scaled to: actual weight, or a healthy weight for the height when
     /// waist-to-height is high, so targets stay sensible.
@@ -91,9 +98,13 @@ public enum Targets {
     public static let ownNote = "Your own targets. The weekly check-in keeps learning your maintenance and leaves them as they are."
 
     /// Today's targets from the plan, the latest check-in and what life is doing. A check-in of the
-    /// person's own targets is in force over the assessment, the phase and a deload's diet break,
-    /// but not over a life mode they turned on; with `keepsOwn` false it lends only the plan's
-    /// numbers carried under it, for what the plan would set.
+    /// person's own targets is in force over the assessment, the phase and a deload, but not over a
+    /// life mode they turned on; with `keepsOwn` false it lends only the plan's numbers carried
+    /// under it, for what the plan would set.
+    ///
+    /// Stadig Lift's deload week is a deload here too, and a deload is maintenance: a cut comes up to
+    /// it and a lean bulk down to just under it. The phases already at maintenance, and a reverse
+    /// diet climbing back to it, keep their numbers.
     public static func today(
         day: Day, assessing: Bool, plan: PhasePlan?, override: PhaseKind?, maintenance: MaintenanceEstimate,
         checkIn: CheckIn?, weightKg: Double, heightCm: Double?, waistToHeight: Double?,
@@ -133,13 +144,6 @@ public enum Targets {
                 mode: .assessment, kcal: nil, protein: m.protein, carbs: nil, fat: nil,
                 note: "Eat as you normally do and log everything. No deficit or surplus yet.")
         }
-        if deload, phase?.kind.energy == .deficit {
-            let kcal = ((checkIn?.expenditure ?? maintenance.kcal) / 10).rounded() * 10
-            let m = macros(kcal: kcal, referenceKg: reference, phase: .dietBreak)
-            return DailyTargets(
-                mode: .dietBreak, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
-                note: "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; the cut resumes next week.")
-        }
 
         // The weekly check-in sets the numbers. Without one, or with one from before this phase began
         // (a late check-in, or the day a diet break starts), they come from the phase and the
@@ -154,6 +158,32 @@ public enum Targets {
             kcal = calories(maintenance: checkIn?.expenditure ?? maintenance.kcal, phase: phase, weightKg: weightKg)
             m = macros(kcal: kcal, referenceKg: reference, phase: phase?.kind)
         }
+
+        if deload, let phase {
+            let maintenanceKcal = checkIn?.expenditure ?? maintenance.kcal
+            switch phase.kind {
+            case .cut, .miniCut:
+                let kcal = (maintenanceKcal / 10).rounded() * 10
+                let m = macros(kcal: kcal, referenceKg: reference, phase: .dietBreak)
+                return DailyTargets(
+                    mode: .dietBreak, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
+                    note: "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; the cut resumes next week.")
+            case .leanBulk:
+                // Never more than the bulk itself asks, which a capped check-in can hold under maintenance.
+                let under = ((maintenanceKcal + bulkDeloadRate * weightKg * Energy.kcalPerKg / 7) / 10).rounded() * 10
+                let kcal = min(under, kcal)
+                let m = macros(kcal: kcal, referenceKg: reference, phase: .dietBreak)
+                return DailyTargets(
+                    mode: .bulkDeload, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
+                    note:
+                        "Deload week, so calories come down to just under maintenance and your gut gets a rest. "
+                        + "A dip on the scale is food and water; the bulk resumes next week.")
+            case .maintenance, .dietBreak, .recomp, .reverseDiet:
+                // At maintenance already, or climbing back to it: the deload asks nothing more.
+                break
+            }
+        }
+
         let note: String =
             switch phase?.kind {
             case .cut, .miniCut: "In a cut. The scale is read as a trend across the block, not day to day."
