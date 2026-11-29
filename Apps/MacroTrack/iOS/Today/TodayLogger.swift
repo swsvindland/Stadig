@@ -315,6 +315,7 @@ struct TodayLogger: View {
             guard let phase = analysis.phase else { return day }
             return "\(day) · \(phase.kind.label), week \(phase.week(on: model.today)) of \(phase.weeks)"
         case .dietBreak: return "\(day) · Diet break"
+        case .bulkDeload: return "\(day) · Deload week"
         case .crunch: return "\(day) · Crunch"
         case .illness: return "\(day) · Ill"
         case .vacation: return "\(day) · Vacation"

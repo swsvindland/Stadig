@@ -142,6 +142,9 @@ public struct MacroAnalysis: Sendable {
     public var ownAim: Double?
     /// Body weight to scale targets by.
     public var referenceKg: Double
+    /// Stadig Lift's deload week, running or next, and what it does to the targets, once there's a
+    /// plan; nil with no deload on its calendar.
+    public var deload: DeloadWeek?
     /// Vitamins and minerals over the last week of complete days.
     public var micros: MicroReport = .empty
     /// Whole against ultra-processed, and fermented foods, over the same days.
@@ -387,6 +390,10 @@ public enum MacroAnalyst {
             state.checkIns + [dueCheckIn].compactMap { $0 }, planCheck: analysis.planCheck, putAway: state.settings.checkInPutAway, today: today)
         analysis.own = OwnTargets.inForce(state.checkIns, due: dueCheckIn, on: today)
         analysis.planNumbers = planNumbers
+        if !assessing, let days = DeloadWeek.days(in: state.calendar, today: today) {
+            let first = max(days.start, today)
+            analysis.deload = DeloadWeek(days: days, targets: targetsThen(on: first, checkIn: dueCheckIn ?? checkIn, assessing: false))
+        }
         analysis.planSource = planToday.kcal == nil ? .maintenance : .plan
         let paceKg = trend.latest?.trend ?? referenceKg
         if let own = analysis.own {
