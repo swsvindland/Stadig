@@ -366,7 +366,7 @@ struct FoodLabelTests {
         #expect(FoodLabel.short(name) == short)
     }
 
-    @Test(arguments: ["Oats, dry", "Egg, raw", "Rice, cooked", "toast, buttered", "KIND bar", "McDONALD'S, BIG MAC", "Protein shake"])
+    @Test(arguments: ["Oats, dry", "Egg, raw", "Rice, cooked", "toast, buttered", "KIND bar", "Protein shake"])
     func aShortNameStaysAsWritten(name: String) {
         #expect(FoodLabel.short(name) == name)
     }
@@ -379,17 +379,68 @@ struct FoodLabelTests {
         #expect(FoodLabel.title(name) == title)
     }
 
-    @Test(arguments: ["KIND bar", "McDONALD'S, BIG MAC", "Protein shake"])
+    @Test(arguments: ["KIND bar", "Protein shake", "KRAFT, CHEEZ WHIZ"])
     func aNameWithNothingToCutStaysWhole(name: String) {
         #expect(FoodLabel.parts(of: name).title == name)
         #expect(FoodLabel.parts(of: name).detail == nil)
     }
 
     @Test(arguments: [
+        // The item as a menu writes it, and the chain under it.
+        ("McDONALD'S, BIG MAC", "Big Mac", "McDonald's"), ("McDONALD'S, Chicken McNUGGETS", "Chicken McNuggets", "McDonald's"),
+        ("McDONALD'S, FILET-O-FISH", "Filet-O-Fish", "McDonald's"), ("McDONALD'S, french fries", "French fries", "McDonald's"),
+        ("McDONALD'S, McFLURRY with M&M'S CANDIES", "McFlurry with M&M's Candies", "McDonald's"),
+        ("BURGER KING, CROISSAN'WICH with Egg and Cheese", "Croissan'wich with Egg and Cheese", "Burger King"),
+        ("CHICK-FIL-A, Chick-n-Strips", "Chick-n-Strips", "Chick-fil-A"), ("TGI FRIDAY'S, french fries", "French fries", "TGI Fridays"),
+        ("T.G.I. FRIDAY'S, french fries", "French fries", "TGI Fridays"), ("WEND'YS, Crispy Chicken Sandwich", "Crispy Chicken Sandwich", "Wendy's"),
+        // What it comes with or without, a note in brackets and what a sub is on follow the chain.
+        ("WENDY'S, Jr. Hamburger, with cheese", "Jr. Hamburger", "Wendy's, with cheese"),
+        ("BURGER KING, WHOPPER, no cheese", "Whopper", "Burger King, no cheese"),
+        ("McDONALD'S, BIG MAC (without Big Mac Sauce)", "Big Mac", "McDonald's, without Big Mac Sauce"),
+        ("McDONALD'S, Hotcakes (with 2 pats margarine & syrup)", "Hotcakes", "McDonald's, with 2 pats margarine & syrup"),
+        ("TACO BELL, Original Taco with beef, cheese and lettuce", "Original Taco", "Taco Bell, with beef, cheese and lettuce"),
+        ("TACO BELL, Soft Taco with steak", "Soft Taco with steak", "Taco Bell"),
+        (
+            "SUBWAY, turkey breast sub on white bread with lettuce and tomato", "Turkey breast sub",
+            "Subway, on white bread with lettuce and tomato"
+        ),
+        ("SUBWAY, meatball marinara sub on white bread (no toppings)", "Meatball marinara sub", "Subway, on white bread (no toppings)"),
+        ("POPEYES, Mild Chicken Strips, analyzed 2006", "Mild Chicken Strips", "Popeyes"),
+        // A list that is the item's name stays whole.
+        ("McDONALD'S, Sausage, Egg & Cheese McGRIDDLES", "Sausage, Egg & Cheese McGriddles", "McDonald's"),
+        // A piece of fried chicken by the piece, and a pizza with its size after the chain.
+        (
+            "KFC, Fried Chicken, ORIGINAL RECIPE, Drumstick, meat and skin with breading", "Fried chicken drumstick",
+            "KFC, Original Recipe, meat and skin with breading"
+        ),
+        ("KFC, Fried Chicken, EXTRA CRISPY, Skin and Breading", "Fried chicken skin and breading", "KFC, Extra Crispy"),
+        ("PIZZA HUT 14\" Pepperoni Pizza, THIN 'N CRISPY Crust", "Pepperoni Pizza", "Pizza Hut, 14\", Thin 'N Crispy Crust"),
+        ("PIZZA HUT, breadstick, parmesan garlic", "Breadstick", "Pizza Hut, parmesan garlic"),
+        // The survey's chain burgers say the chain last.
+        ("Big Mac (McDonalds)", "Big Mac", "McDonald's"), ("Whopper Jr with cheese (Burger King)", "Whopper Jr with cheese", "Burger King"),
+    ])
+    func aChainsItemReadsAsTheItemWithTheChainUnderIt(name: String, title: String, detail: String) {
+        let parts = FoodLabel.parts(of: name)
+        #expect(parts.title == title)
+        #expect(parts.detail == detail)
+        // A logged one is said by the item, where it read "McDONALD'S".
+        #expect(FoodLabel.short(name).hasPrefix(title))
+    }
+
+    @Test func anotherMakersNameInCapitalsIsLeftAsItWas() {
+        // Not a restaurant: the maker's name is part of what the food is called.
+        #expect(FoodLabel.parts(of: "SILK Plain, soymilk").title == "SILK Plain")
+        #expect(FoodLabel.parts(of: "Cheese, cheddar").title == "Cheddar cheese")
+        // And a chain's name inside another food's isn't its chain.
+        #expect(FoodLabel.parts(of: "Subway style sandwich, turkey").detail == "turkey")
+    }
+
+    @Test(arguments: [
         ("Cereals, oats, regular and quick", "🥣"), ("Yogurt, Greek, plain", "🥛"), ("Bananas, raw", "🍌"), ("Chicken, broilers or fryers, breast", "🍗"),
         ("Rice, white, long-grain", "🍚"), ("Broccoli, raw", "🥦"), ("Nuts, almonds", "🌰"), ("Fish, salmon, Atlantic", "🐟"), ("Eggplant, raw", "🍆"),
         ("Eggs, scrambled", "🥚"), ("Pineapple, raw", "🍍"), ("Apples, raw", "🍎"), ("Sweet potato, baked", "🍠"), ("Potatoes, roasted", "🥔"),
-        ("Goat curry", "🍽️"), ("Hamburger, single patty", "🍔"),
+        ("Goat curry", "🍽️"), ("Hamburger, single patty", "🍔"), ("McDONALD'S, BIG MAC", "🍔"), ("BURGER KING, WHOPPER, no cheese", "🍔"),
+        ("McDONALD'S, Chicken McNUGGETS", "🍗"), ("WENDY'S, Frosty Dairy Dessert", "🍨"), ("McDONALD'S, french fries", "🍟"),
     ])
     func aFoodsMarkerComesFromItsName(name: String, marker: String) {
         #expect(FoodMarker.of(name) == marker)
