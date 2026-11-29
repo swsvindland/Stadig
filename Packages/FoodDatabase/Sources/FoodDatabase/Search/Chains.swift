@@ -306,6 +306,10 @@ enum Chains {
         }.map { ($0.name, place(of: $0)) }
     }
 
+    /// Whether a brand asked for is a chain whose food is what it serves. Not Cracker Barrel:
+    /// in shops the name is a cheese maker's, which is what most searches of it mean.
+    static func serves(_ brand: String) -> Bool { named(by: brand).map { $0.name != "cracker barrel" } ?? false }
+
     /// Chains that sell one menu under two names: a Whopper is Hungry Jack's too.
     private static let kin: [String: String] = ["hungry jacks": "burger king", "rallys": "checkers", "carls jr": "hardees"]
 

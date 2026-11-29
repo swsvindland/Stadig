@@ -1860,6 +1860,8 @@ func scoreFoods(
         } : target
     // A brand alone names none of its foods over another, so how often each is scanned orders them.
     let alone = asked && named.isEmpty
+    // The brand asked for is a restaurant chain.
+    let dines = asked && Chains.serves(brand.joined(separator: " "))
     // A typed search and a food a model saw both mean the cooked form of what's usually eaten
     // cooked; a model asked for raw salmon says so.
     // A word still being typed counts once it's most of one: "chick" for chicken.
@@ -2310,6 +2312,9 @@ func scoreFoods(
     // And as the word still being typed is most likely on its way to: "choc" is chocolate and
     // "por" pork, so the first result doesn't change when the word is finished.
     let begunStems = likely.map { word in Array(saidStems.dropLast()) + [stem(word)] }
+    // A chain's item is called by the words said after the chain: "kfc leg" is what the
+    // catalog also calls its "Leg".
+    let orderedStems = dines ? named.map(stem).filter { !labelWords.contains($0) } : nil
     let saidJoins = joining(seen.name)
     var rows: [Row] = []
     rows.reserveCapacity(keys.count)
@@ -2331,7 +2336,8 @@ func scoreFoods(
                 // Or as much, by the one that is exactly what was said: a "Stir fry chicken"
                 // listed after "Chicken stir fry".
                 let exactly =
-                    named.exact && (name.text.titled == saidStems || name.text.titled == correctedStems) && saidJoins.isSubset(of: name.joins)
+                    named.exact && (name.text.titled == saidStems || name.text.titled == correctedStems || name.text.titled == orderedStems)
+                    && saidJoins.isSubset(of: name.joins)
                 if named.name > match.name || (exactly && !called && named.name == match.name) {
                     // The food is cooked as its own name says, whichever name found it.
                     named.cooked = max(named.cooked, match.cooked)
@@ -2346,7 +2352,9 @@ func scoreFoods(
             // too: "manicotti" is the one the catalog also calls "Manicotti", among the four
             // it lists.
             for name in entry.also
-            where (name.text.titled == saidStems || name.text.titled == correctedStems || name.text.titled == begunStems)
+            where
+                (name.text.titled == saidStems || name.text.titled == correctedStems || name.text.titled == begunStems
+                || name.text.titled == orderedStems)
                 && saidJoins.isSubset(of: name.joins)
             {
                 var named = query.cover(name.text)
@@ -2524,7 +2532,10 @@ func scoreFoods(
             for word in match.forms where shelf.contains(word) && !match.filed.contains(word) { filedUnder += 0.8 }
             if filedWhole(match) { leads = true }
         }
-        let theirs = asked && row.mine && row.name == 1 && !makesKind
+        // A restaurant chain's own item with every word is the chain's food by those words,
+        // whatever else it sells like it: McDonald's ice cream cone is its "Vanilla Reduced Fat
+        // Ice Cream Cone", which read as a kind of cone came after every label's.
+        let theirs = asked && row.mine && row.name == 1 && (!makesKind || (dines && row.text.chain))
         let like = theirs ? max(0, row.like) : row.like
         // A plain food named by nothing but what was said is the usual one, before the kind
         // that usually stands for it: "Soup, tomato" before the canned one. Not where more
@@ -2555,7 +2566,9 @@ func scoreFoods(
             // So does one the catalog keeps exactly those words for as another name.
             // A name the catalog keeps that is exactly what was said counts a little more than
             // a food's own name read into it: a peanut butter cup before a peanut butter cupcake.
-            + (row.called && !row.text.branded ? 0.6 : match.named && !row.text.branded ? 0.5 : 0)
+            // And a chain's own item the catalog calls by exactly the words said after the
+            // chain: of KFC's pieces and Little Caesars' pizzas, the one meant by the plain name.
+            + (row.called && (!row.text.branded || (dines && row.text.chain)) ? 0.6 : match.named && !row.text.branded ? 0.5 : 0)
             // A food not usually cooked is the raw one, between two that match as well, and its
             // cooked form is a kind of its own: roasted walnuts, cooked apples.
             // A dish is cooked, whether its name says how: chicken and rice as much as fried
@@ -2637,7 +2650,12 @@ func scoreFoods(
             // The brand asked for; then other brands' products, among them the one the search is
             // usually named after ("Kellogg's Mini-Wheats"); then plain foods.
             if row.mine {
-                score += (theirs ? 3 : 1.5) + (row.exact ? 0.5 : 0)
+                // A chain's item as USDA analysed it comes before what's listed under the
+                // chain's name by whoever entered it: Subway's turkey sub before a label
+                // called "Oven Roasted Turkey Sub". With every word, that is: its other items
+                // don't come before the plain food that stands in for the one asked for. And
+                // with a food typed: the chain alone goes on to what shops sell under its name.
+                score += (theirs ? 3 : 1.5) + (row.exact ? 0.5 : 0) + (dines && !alone && row.text.chain && row.name == 1 ? 0.5 : 0)
             } else if !row.text.branded {
                 score -= 1
             }

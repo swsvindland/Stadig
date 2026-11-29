@@ -690,6 +690,65 @@ USDA_OTHER_NAMES = {
     "Crustaceans, crab, alaska king, cooked, moist heat": ["King crab", "King crab legs"],
     "Crustaceans, crab, queen, cooked, moist heat": ["Snow crab", "Snow crab legs"],
 }
+# A chain's own item by the everyday word for it, where the chain calls it something else or
+# USDA says it at length: McNuggets are McDonald's chicken nuggets, Hotcakes its pancakes and a
+# Filet-O-Fish its fish sandwich; a Chick-n-Strip is a tender.
+USDA_OTHER_NAMES.update({
+    "McDONALD'S, Chicken McNUGGETS": ["Chicken nuggets", "Nuggets"],
+    "McDONALD'S, Hotcakes (with 2 pats margarine & syrup)": ["Pancakes"],
+    "McDONALD'S, Hotcakes (plain)": ["Pancakes, plain"],
+    "McDONALD'S, Hotcakes and Sausage": ["Pancakes and sausage"],
+    "McDONALD'S, FILET-O-FISH": ["Fish sandwich", "Fish fillet sandwich"],
+    "McDONALD'S, McCHICKEN Sandwich": ["Chicken sandwich"],
+    "McDONALD'S, Vanilla Reduced Fat Ice Cream Cone": ["Soft serve", "Soft serve cone", "Vanilla cone"],
+    "McDONALD'S, Sausage Burrito": ["Breakfast burrito"],
+    "McDONALD'S, Hot Fudge Sundae": ["Sundae"],
+    "McDONALD'S, Sausage McMUFFIN with Egg": ["Sausage and egg McMuffin"],
+    "BURGER KING, Vanilla Shake": ["Milkshake", "Vanilla milkshake"],
+    "BURGER KING, CROISSAN'WICH with Sausage, Egg and Cheese": ["Croissant sandwich", "Sausage, egg and cheese croissant"],
+    "BURGER KING, CROISSAN'WICH with Egg and Cheese": ["Egg and cheese croissant"],
+    "BURGER KING, Chicken Strips": ["Chicken tenders", "Tenders"],
+    "BURGER KING, WHOPPER, no cheese": ["Whopper"],
+    "BURGER KING, DOUBLE WHOPPER, no cheese": ["Double Whopper"],
+    "WENDY'S, CLASSIC SINGLE Hamburger, no cheese": ["Single", "Dave's Single"],
+    "WENDY'S, CLASSIC SINGLE Hamburger, with cheese": ["Single with cheese", "Dave's Single with cheese"],
+    "WENDY'S, CLASSIC DOUBLE, with cheese": ["Double", "Double cheeseburger", "Dave's Double"],
+    "WENDY'S, Jr. Hamburger, with cheese": ["Jr. Cheeseburger", "Junior cheeseburger"],
+    "WENDY'S, Jr. Hamburger, without cheese": ["Junior hamburger"],
+    "WENDY'S, Frosty Dairy Dessert": ["Chocolate Frosty"],
+    "WENDY'S, Ultimate Chicken Grill Sandwich": ["Grilled chicken sandwich"],
+    "TACO BELL, Original Taco with beef, cheese and lettuce": ["Crunchy taco", "Hard taco", "Hard shell taco"],
+    "KFC, Crispy Chicken Strips": ["Chicken tenders", "Tenders"],
+    "POPEYES, Mild Chicken Strips, analyzed 2006": ["Chicken tenders", "Tenders"],
+    "POPEYES, Spicy Chicken Strips, analyzed 2006": ["Spicy chicken tenders", "Spicy tenders"],
+    "SUBWAY, turkey breast sub on white bread with lettuce and tomato": ["Turkey", "Turkey sub", "Turkey sandwich", "Sub", "Sandwich"],
+    "SUBWAY, B.L.T. sub on white bread with bacon, lettuce and tomato": ["BLT sub", "BLT"],
+    "SUBWAY, cold cut sub on white bread with lettuce and tomato": ["Cold cut combo"],
+    "SUBWAY, black forest ham sub on white bread with lettuce and tomato": ["Ham sub"],
+    "SUBWAY, sweet onion chicken teriyaki sub on white bread with lettuce, tomato and sweet onion sauce": ["Chicken teriyaki sub"],
+    "CHICK-FIL-A, Chick-n-Strips": ["Chicken strips", "Chicken tenders", "Tenders"],
+    'LITTLE CAESARS 14" Original Round Pepperoni Pizza, Regular Crust': ["Pepperoni pizza", "Hot-N-Ready pepperoni pizza", "Hot N Ready"],
+    'LITTLE CAESARS 14" Original Round Cheese Pizza, Regular Crust': ["Cheese pizza", "Pizza", "Hot-N-Ready cheese pizza"],
+    "OLIVE GARDEN, chicken parmigiana without pasta": ["Chicken parmesan", "Chicken parm"],
+    "CARRABBA'S ITALIAN GRILL, chicken parmesan without cavatappi pasta": ["Chicken parm", "Chicken parmigiana"],
+    "CARRABBA'S ITALIAN GRILL, lasagne": ["Lasagna"],
+})
+# A piece of fried chicken by its plain name is the one with its skin and breading, as it's
+# eaten: "kfc leg" is the Original Recipe drumstick, which USDA also lists as meat only.
+CHICKEN_PIECES = {"Breast": ["Chicken breast", "Breast"], "Drumstick": ["Drumstick", "Chicken leg", "Leg"],
+                  "Thigh": ["Thigh", "Chicken thigh"], "Wing": ["Wing", "Chicken wing"]}
+# The breast stands for the chicken, and for the recipe said alone: "kfc chicken", "kfc extra crispy".
+CHICKEN_RECIPES = [("KFC", "ORIGINAL RECIPE", "", ["Chicken", "Fried chicken", "Original recipe"]),
+                   ("KFC", "EXTRA CRISPY", "Extra crispy ", ["Extra crispy", "Extra crispy chicken"]),
+                   ("POPEYES", "Mild", "", ["Chicken", "Fried chicken"])]
+for chain, recipe, said, whole in CHICKEN_RECIPES:
+    for piece, called in CHICKEN_PIECES.items():
+        names = [said + name.lower() if said else name for name in called]
+        USDA_OTHER_NAMES[f"{chain}, Fried Chicken, {recipe}, {piece}, meat and skin with breading"] = (
+            (whole if piece == "Breast" else []) + names)
+# Two chains as they're written everywhere else: a search of "tgi fridays" finds nothing in
+# "T.G.I.", and "WEND'YS" is SR Legacy's typo on one sandwich.
+USDA_RESPELT = {"T.G.I. FRIDAY'S": "TGI FRIDAY'S", "WEND'YS": "WENDY'S"}
 # SR Legacy's groups of dishes: a burger, a restaurant's lo mein, a frozen lasagna.
 USDA_DISHES = {"fast foods", "restaurant foods", "meals, entrees, and side dishes"}
 
@@ -698,6 +757,7 @@ def usda_foods(path, stats):
     with zipfile.ZipFile(path) as archive:
         with archive.open(next(n for n in archive.namelist() if n.endswith(".json"))) as src:
             records = json.load(src)["SRLegacyFoods"]
+    named = set()
     for raw in records:
         stats["sourceRecords"] += 1
         category = (raw.get("foodCategory") or {}).get("description")
@@ -713,6 +773,11 @@ def usda_foods(path, stats):
             if grams and amount and label:
                 portions.append({"label": f"{amount:g} {label}", "amount": grams})
         name = raw["description"]
+        named.add(name)
+        also = USDA_OTHER_NAMES.get(name, [])
+        for written, respelt in USDA_RESPELT.items():
+            if name.startswith(written):
+                name = respelt + name[len(written):]
         fermented = (bool(USDA_FERMENTED.search(name)) and not NOT_LIVE.search(name)
                      and (category or "").lower() not in NOT_LIVE_GROUPS)
         yield Food(id=f"usda:{raw['fdcId']}", name=name, brand="", barcode=None, basis="g", nutrients=nutrients,
@@ -720,7 +785,11 @@ def usda_foods(path, stats):
                    markets="", nova=usda_processing(category, name),
                    traits=((TRAIT_FERMENTED if fermented else 0) | (TRAIT_DISH if (category or "").lower() in USDA_DISHES else 0)
                            | usda_energy_trait(nutrients, name, stats)),
-                   also=USDA_OTHER_NAMES.get(name, []))
+                   also=also)
+    # A name written here that SR Legacy doesn't have would go on being missed in silence.
+    missing = sorted(set(USDA_OTHER_NAMES) - named)
+    if missing:
+        raise SystemExit(f"USDA_OTHER_NAMES names foods SR Legacy lacks: {missing}")
 
 
 # SR Legacy's chain items are from 2006 to 2012; FNDDS, the survey database that replaced its
