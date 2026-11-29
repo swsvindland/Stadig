@@ -94,6 +94,100 @@ struct QueryTests {
         #expect(stem("pie") == "pie")
     }
 
+    @Test("a word is another only by an ending words take on")
+    func sameWord() {
+        // A plural the stem leaves, and a participle: "toast" finds toasted bread.
+        #expect(same("pies", "pie") && same("boxes", "box"))
+        #expect(same("toasted", "toast") && same("smoked", "smoke") && same("mixed", "mix"))
+        // Not any letter or two more.
+        for (word, form) in [("pear", "pea"), ("peach", "pea"), ("bunch", "bun"), ("mace", "mac"), ("tartar", "tart"), ("creamer", "cream")] {
+            #expect(!same(word, form), "\(form) isn't \(word)")
+        }
+        // Nor a "d" after a word that doesn't end in "e", nor anything after two letters.
+        #expect(!same("brand", "bran") && !same("cod", "co") && !same("loin", "lo"))
+    }
+
+    @Test("a word still being typed is read as the everyday word it's on its way to")
+    func likelyWords() {
+        #expect(EverydayPhrases.likely(["chees"]) == "cheese")
+        #expect(EverydayPhrases.likely(["mil"]) == "milk")
+        // By the words before it, where a food has them: the "bee" of ground beef, not beets.
+        #expect(EverydayPhrases.likely(["ground", "bee"]) == "beef")
+        #expect(EverydayPhrases.likely(["kirkland", "chees"]) == "cheese")
+        // A word that's already a food's isn't on its way to a longer one.
+        for word in ["milk", "pepper", "eggs", "toast"] { #expect(EverydayPhrases.likely([word]) == nil, "\(word)") }
+        // One letter is enough after a food's or a brand's first words, and only there.
+        #expect(EverydayPhrases.completing(["chicken", "b"]) == "breast")
+        #expect(EverydayPhrases.completing(["trader", "j"]) == "joe's")
+        #expect(EverydayPhrases.completing(["vitamin", "d"]) == nil)
+        #expect(EverydayPhrases.completing(["b"]) == nil)
+    }
+
+    @Test("a name being typed as one word is read as its words")
+    func typedAsOne() {
+        #expect(EverydayPhrases.apart("hotd") == "hot d")
+        #expect(EverydayPhrases.apart("icecr") == "ice cr")
+        #expect(EverydayPhrases.apart("redb") == "red b")
+        // Not a word that is one already, could be one, or stops inside the first.
+        #expect(EverydayPhrases.apart("eggs") == nil)
+        #expect(EverydayPhrases.apart("blackb") == nil)
+        #expect(EverydayPhrases.apart("hot") == nil)
+        // Nor one that is only the plural of a name's first word: "fruits" isn't fruit snacks
+        // begun, though a letter more is.
+        #expect(EverydayPhrases.apart("fruits") == nil)
+        #expect(EverydayPhrases.apart("fruitsn") == "fruit sn")
+    }
+
+    @Test("a number word or a container before a food is its amount, and part of a name isn't")
+    func amountsInWords() {
+        #expect(readQuery("two eggs").words == ["eggs"] && readQuery("one banana").words == ["banana"])
+        #expect(readQuery("three slices of pizza").words == ["pizza"] && readQuery("two cups of rice").words == ["rice"])
+        #expect(readQuery("two scrambled eggs").words == ["scrambled", "eggs"] && readQuery("two large eggs").words == ["eggs"])
+        // A name: it goes on in the singular, or is no everyday food.
+        #expect(readQuery("three cheese pizza").words == ["three", "cheese", "pizza"])
+        #expect(readQuery("two egg omelet").words == ["two", "egg", "omelet"] && readQuery("seven grain bread").words.first == "seven")
+        #expect(readQuery("five guys").words == ["five", "guys"] && readQuery("three musketeers").words == ["three", "musketeers"])
+        #expect(readQuery("two good yogurt").words.first == "two" && readQuery("seven up").words == ["seven", "up"])
+        #expect(readQuery("one bar").words == ["one", "bar"] && readQuery("one a day").words.first == "one")
+        // Nor before a unit of a letter or two, which follows a figure: "two g" is Two Good begun.
+        #expect(readQuery("two g").words == ["two", "g"] && readQuery("two tablespoons butter").words == ["butter"])
+        // Only first, and not alone.
+        #expect(readQuery("two").words == ["two"] && readQuery("eggs two").words == ["eggs", "two"])
+        // What a food comes in, before "of" or after a number.
+        #expect(readQuery("bag of chips").words == ["chips"] && readQuery("head of lettuce").words == ["lettuce"])
+        #expect(readQuery("12 pack coke").words == ["coke"] && readQuery("2 ears corn").words == ["corn"])
+        #expect(readQuery("small bag of chips").words == ["chips"] && readQuery("jar of peanut butter").words == ["peanut", "butter"])
+        // Named last it's part of the food.
+        #expect(readQuery("tea bag").words == ["tea", "bag"] && readQuery("cheese stick").words == ["cheese", "stick"])
+        #expect(readQuery("juice box").words == ["juice", "box"] && readQuery("head cheese").words == ["head", "cheese"])
+        #expect(readQuery("2 fish sticks").words == ["fish", "sticks"])
+    }
+
+    @Test("a search in Spanish, or a food's Hindi name, reads as its English")
+    func otherLanguages() {
+        #expect(inEnglish("pollo") == "chicken" && inEnglish("Frijoles") == "beans" && inEnglish("aloo") == "potato")
+        // Spanish says the food and then its kind; an amount stays first.
+        #expect(inEnglish("pechuga de pollo") == "chicken breast" && inEnglish("frijoles negros") == "black beans")
+        #expect(inEnglish("jugo de naranja") == "orange juice" && inEnglish("pechuga de pollo asada") == "grilled chicken breast")
+        #expect(inEnglish("tortillas de harina") == "flour tortillas" && inEnglish("2 huevos") == "2 egg")
+        // Each food of two, joined as it was.
+        #expect(inEnglish("huevos con chorizo") == "egg with chorizo" && inEnglish("arroz y frijoles") == "rice and beans")
+        // A name that isn't the sum of its words, and with accents.
+        #expect(
+            inEnglish("papas fritas") == "french fries" && inEnglish("jamón") == "ham" && inEnglish("piña y fresas") == "pineapple and strawberries")
+        // Not a word that is English alone, a colour with no food, or a name the catalogs have.
+        #expect(inEnglish("pan") == nil && inEnglish("queso") == nil && inEnglish("sal") == nil && inEnglish("verde") == nil)
+        #expect(inEnglish("carne asada") == nil && inEnglish("arroz con pollo") == nil && inEnglish("pan dulce") == nil)
+        #expect(inEnglish("carne asadas") == nil && inEnglish("cafe con leche") == nil)
+        // Nor the plural of such a word, which may be as far as another is typed: "sals" is salsa begun.
+        #expect(inEnglish("sals") == nil && inEnglish("pans") == nil && inEnglish("papas") == "potato")
+        // Nor English made of words Spanish has too, or a name with a word that isn't Spanish.
+        #expect(inEnglish("pan pizza") == nil && inEnglish("mango salsa") == nil && inEnglish("del taco") == nil)
+        #expect(inEnglish("carne asada fries") == nil && inEnglish("pollo loco") == nil && inEnglish("chicken") == nil)
+        // A Hindi name alone; with another word it's a dish.
+        #expect(inEnglish("dal") == "lentil curry" && inEnglish("moong dal") == "mung beans" && inEnglish("aloo gobi") == nil)
+    }
+
     @Test("typos count a swapped pair as one and read the start of a word")
     func typoDistance() {
         #expect(typos("protien", "protein", limit: 2) == 1)

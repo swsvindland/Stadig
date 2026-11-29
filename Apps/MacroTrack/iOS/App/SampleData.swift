@@ -4,6 +4,7 @@ import FoodDatabase
 import FoodIntelligence
 import MealPlanner
 import NutritionEngine
+import OSLog
 import SystemCore
 import SystemStore
 
@@ -148,6 +149,41 @@ enum SampleData {
                 referenceKg: analysis.referenceKg))
         // Starting the plan saw to today's check-in; this one hasn't been seen.
         model.updateSettings { $0.checkInPutAway = nil }
+    }
+
+    /// A plan of one phase from today, as choosing it on Plan starts one, in place of the
+    /// recommendation (-seedPhase leanBulk, or any `PhaseKind`; after -seedSampleData): for a phase
+    /// the sample person isn't recommended.
+    @MainActor
+    static func seedPhase(_ model: AppModel, _ kind: PhaseKind) {
+        guard model.onboarded else { return }
+        model.start(
+            PhasePlan(
+                phases: [PlannedPhase(kind: kind, weeks: 8, start: model.today)], headline: "\(kind.label), your choice.", reasons: [],
+                confidence: nil, arc: ""))
+    }
+
+    /// Stadig Lift's deload week on the shared calendar, as Stadig Lift publishes it, starting `days`
+    /// from today: Plan shows it coming, and once it runs Today and Plan have its targets (-seedDeload,
+    /// today, or -seedDeload 3; after -seedSampleData and -seedPlan or -seedPhase). Only with
+    /// -inMemoryStore, whose shared container is a temporary folder: a made-up calendar in the App
+    /// Group would be Stadig Lift's until it next publishes.
+    @MainActor
+    static func seedDeload(_ model: AppModel, in days: Int) {
+        guard !model.shared.isAppGroup else {
+            appLog.error("-seedDeload needs -inMemoryStore, so the real calendar is left alone")
+            return
+        }
+        let start = model.today.adding(days: days)
+        let end = start.adding(days: 6)
+        let calendar = SystemCalendar(
+            currentBlock: DayRange(start.adding(weeks: -5), end), deloads: [DayRange(start, end)], checkIns: [end], publishedBy: .liftTrack)
+        do {
+            try model.shared.write(calendar, to: .calendar, by: .liftTrack)
+        } catch {
+            appLog.error("Couldn't seed the deload: \(error.localizedDescription)")
+        }
+        model.readShared()
     }
 
     /// The scores each day from `start` to yesterday, as the person's store would have recorded them,

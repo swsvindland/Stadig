@@ -54,7 +54,7 @@ Everything the apps must agree on lives here, so scores are identical wherever t
   - Blocks are 5+1 weeks by default, 3–8 by context: shorter in a cut, longer in a bulk and for beginners.
   - Vacations reflow the block: near the deload they become it; early in a block they cut it short. A trip that starts during the deload keeps the deload's start and stretches its end through the trip.
   - Crunch mode (time, equipment, food dials), injury mode (joints and severity, with a re-entry ramp) and illness mode (above the neck vs systemic).
-  - Re-entry weeks, and the system-wide `SystemCalendar` of deloads.
+  - Re-entry weeks, and the system-wide `SystemCalendar` of deloads. Stadig Macro eats to the same weeks: a cut comes up to maintenance and a lean bulk down to just under it ([macro.md](macro.md)).
   - A deleted life mode is kept as a tombstone and shared like an edit. The newest edit or delete of each period wins, so a vacation deleted in one app stays deleted in the others and on the person's other devices.
   - A period must end on or after its start, an injury has to say where it is, and only an injury or illness can be open-ended.
 - **Discipline**: a rolling four-week adherence rate.
