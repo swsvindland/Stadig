@@ -471,9 +471,13 @@ struct DayCard: View {
                     Text("\(slot.sets(week: 0)) × \(slot.repRange.label)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.text2)
                 }
             }
-            let extras = day.blocks.filter { $0.kind != .main && $0.kind != .accessory }
+            // The sauna is no slot of the program's: each session adds it where the gym has one, so
+            // it's said here from the gym.
+            let extras =
+                day.blocks.filter { $0.kind != .main && $0.kind != .accessory }.map { "\($0.kind.label) \($0.minutes) min" }
+                + (model.heatOffer.map { ["\($0.room.name) after, \($0.minutes) min"] } ?? [])
             if !extras.isEmpty {
-                Text(extras.map { "\($0.kind.label) \($0.minutes) min" }.joined(separator: " · ")).font(.caption).foregroundStyle(Ink.text3)
+                Text(extras.joined(separator: " · ")).font(.caption).foregroundStyle(Ink.text3)
             }
         }
         .card()
@@ -508,6 +512,9 @@ struct DayDetail: View {
                             ForEach(block.slots) { slot in row(slot) }
                         }
                     }
+                    if let heat = model.heatOffer {
+                        RowCard(title: SessionBlockKind.recovery.label, detail: "Optional", minHeight: 48) { heatRow(heat) }
+                    }
                     if !day.overflow.isEmpty {
                         RowCard(title: "Didn't fit, offered as quests", minHeight: 44) {
                             ForEach(day.overflow, id: \.title) { item in
@@ -536,6 +543,27 @@ struct DayDetail: View {
             }
             #endif
         }
+    }
+
+    /// The sauna or steam room after the session, as a slot's row: it opens the room's page.
+    private func heatRow(_ heat: HeatDose.Offer) -> some View {
+        Button {
+            shownExercise = heat.room.id
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(heat.room.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                    Text("After the session, outside its time. Read the thermometer if there is one, and the minutes follow.")
+                        .font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Text("\(heat.minutes) min").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.text2)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverHighlight()
+        .accessibilityIdentifier("day.heat")
     }
 
     /// A slot: the exercise and what's asked of it, its sets each week at the right, and for a lift

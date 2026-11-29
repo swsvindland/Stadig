@@ -180,6 +180,9 @@ public struct PlanningContext: Sendable {
         self.sessionIndexInWeek = sessionIndexInWeek
     }
 
+    /// Thermometers read in Fahrenheit where weights are in pounds, as the apps show them.
+    public var fahrenheit: Bool { profile.units.weight == .lb }
+
     /// The gym for today: crunch mode turns the equipment down. The same every time it's asked for
     /// (its id and date come from the person's gym), so the Watch's copy only changes when it does.
     public var todaysGym: Gym {
@@ -325,10 +328,11 @@ public enum SessionPlanner {
         }
 
         // Heat afterwards where the gym has it: offered, never required, and not on a sick day.
-        if !light, let room = Drills.recovery(in: catalog.all, availability: availability).first {
-            // From the last session's heat and how it felt, at its temperature; today's reading adjusts it.
-            let heat = HeatDose.plan(context.heat, room: room.id)
-            let minutes = heat.minutes(at: heat.temperatureC, room: room.id)
+        // From the last session's heat and how it felt, at its temperature; today's reading adjusts it.
+        if !light, let offer = HeatDose.offer(catalog: catalog.all, availability: availability, history: context.heat, fahrenheit: context.fahrenheit)
+        {
+            let room = offer.room
+            let minutes = offer.minutes
             items.append(
                 PlannedItem(
                     id: UUID(day.id, salt: date.ordinal + 7_000_000), slotID: nil, block: .recovery, exerciseID: room.id,

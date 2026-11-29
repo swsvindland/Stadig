@@ -1,3 +1,4 @@
+import ExerciseLibrary
 import Foundation
 import SystemCore
 
@@ -8,6 +9,14 @@ import SystemCore
 public enum HeatDose {
     /// Doses count minutes at this temperature: 80 °C (176 °F) in a sauna, 45 °C (113 °F) in steam.
     public static func reference(_ room: String) -> Double { room == "steam-room" ? 45 : 80 }
+
+    /// The reading assumed until the room's thermometer is read, or when it never is: 175 °F on a
+    /// Fahrenheit thermometer and 80 °C on a Celsius one, about the same heat and each a round
+    /// number there. Steam rooms run at about 45 °C (113 °F).
+    public static func usualTemperatureC(_ room: String, fahrenheit: Bool) -> Double {
+        if room == "steam-room" { return reference(room) }
+        return fahrenheit ? (175 - 32) * 5 / 9 : reference(room)
+    }
 
     /// Degrees hotter for the same minutes to feel about twice as hard.
     public static let doublingC = 6.0
@@ -32,7 +41,7 @@ public enum HeatDose {
     }
 
     public static let minimumMinutes = 5.0
-    /// Where a first session starts: ten minutes at the reference temperature (eight in steam).
+    /// Where a first session starts: ten minutes at the usual heat (eight in steam).
     public static func firstDose(_ room: String) -> Double { room == "steam-room" ? 8 : 10 }
     /// The most a dose grows to: twenty minutes at the reference (fifteen in steam).
     public static func ceiling(_ room: String) -> Double { room == "steam-room" ? 15 : 20 }
@@ -55,13 +64,15 @@ public enum HeatDose {
     }
 
     /// Today's dose: the last session's, nudged by how it felt. Easy means a little more next time,
-    /// too much means less, just right holds (and creeps up after two in a row).
-    public static func plan(_ history: [HeatLog], room: String) -> Plan {
+    /// too much means less, just right holds (and creeps up after two in a row). The thermometer
+    /// starts at the last reading, or at the usual one for the person's thermometer.
+    public static func plan(_ history: [HeatLog], room: String, fahrenheit: Bool = false) -> Plan {
         let logs = history.filter { $0.exerciseID == room }.sorted { $0.date < $1.date }
+        let usual = usualTemperatureC(room, fahrenheit: fahrenheit)
         guard let last = logs.last else {
-            return Plan(dose: firstDose(room), change: .first, last: nil, temperatureC: reference(room))
+            return Plan(dose: dose(minutes: firstDose(room), temperatureC: usual, room: room), change: .first, last: nil, temperatureC: usual)
         }
-        let temperature = last.temperatureC ?? reference(room)
+        let temperature = last.temperatureC ?? usual
         let base = dose(minutes: last.minutes, temperatureC: temperature, room: room)
         let previous = logs.dropLast().last
         let (factor, change): (Double, Plan.Change) =
@@ -73,5 +84,20 @@ public enum HeatDose {
             }
         let target = min(base * factor, max(base, ceiling(room)))
         return Plan(dose: max(target, minimumMinutes * 0.5), change: change, last: last, temperatureC: temperature)
+    }
+
+    /// The sauna or steam room after a session where the gym has one (the sauna first), and its
+    /// minutes at the reading assumed until today's is read: Today, the plan and the session all
+    /// say the same thing from it.
+    public struct Offer: Hashable, Sendable {
+        public var room: Exercise
+        public var plan: Plan
+        public var minutes: Int
+    }
+
+    public static func offer(catalog: [Exercise], availability: Availability?, history: [HeatLog], fahrenheit: Bool) -> Offer? {
+        guard let room = Drills.recovery(in: catalog, availability: availability).first else { return nil }
+        let plan = plan(history, room: room.id, fahrenheit: fahrenheit)
+        return Offer(room: room, plan: plan, minutes: plan.minutes(at: plan.temperatureC, room: room.id))
     }
 }

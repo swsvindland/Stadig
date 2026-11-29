@@ -122,6 +122,9 @@ final class AppModel {
 
     // Derived.
     private(set) var analysis: LiftAnalysis?
+    /// The sauna or steam room sessions end with where the gym has one, and its minutes as things
+    /// stand: what the plan and the program say about it.
+    private(set) var heatOffer: HeatDose.Offer?
     /// The six scores as Your shape shows them: this app's, fresh, with Stadig Macro's once it's set
     /// up too (`StatsBoard`), so both apps give the same numbers.
     private(set) var stats: [StatLine] = []
@@ -369,10 +372,12 @@ final class AppModel {
         today = .today
         guard let state else {
             analysis = nil
+            heatOffer = nil
             return
         }
         let analysis = Analyst.analyse(state)
         self.analysis = analysis
+        heatOffer = HeatDose.offer(catalog: catalog.all, availability: gymForToday.availability, history: analysis.heat, fahrenheit: fahrenheit)
         publish(state, analysis)
     }
 
@@ -519,6 +524,11 @@ final class AppModel {
         settings.updatedAt = Date()
         store.save(settings)
         reload()
+    }
+
+    /// Today's question about the gym: a sauna, a steam room or neither, said once.
+    func answerRecovery(_ rooms: Set<Apparatus>) {
+        save(gym: gym.answeringRecovery(rooms))
     }
 
     func save(gym: Gym) {

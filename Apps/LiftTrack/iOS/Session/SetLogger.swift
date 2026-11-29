@@ -648,7 +648,8 @@ struct HeartRateLine: View {
 }
 
 /// The sauna or steam room: read the thermometer, and the time follows from the last session and
-/// how it felt; afterwards, how this one felt.
+/// how it felt; afterwards, how this one felt. The reading is optional: left alone, it's the last
+/// one, or 175 °F (80 °C) the first time, and that's what's kept.
 struct HeatControls: View {
     @Environment(AppModel.self) private var model
     @Environment(\.sessionScale) private var scale
@@ -658,8 +659,10 @@ struct HeatControls: View {
     @State private var started: Date?
     @State private var finished: Date?
 
+    private var plan: HeatDose.Plan { HeatDose.plan(model.environment?.heat ?? [], room: room, fahrenheit: model.fahrenheit) }
+
     var body: some View {
-        let plan = HeatDose.plan(model.environment?.heat ?? [], room: room)
+        let plan = plan
         let celsius = temperatureC ?? plan.temperatureC
         let minutes = plan.minutes(at: celsius, room: room)
         let fahrenheit = model.fahrenheit
@@ -714,10 +717,10 @@ struct HeatControls: View {
     func rating(_ value: SetRating, _ label: String, _ detail: String) -> some View {
         Button {
             let end = finished ?? Date()
-            let spent =
-                started.map { max(1, end.timeIntervalSince($0) / 60) }
-                ?? Double(HeatDose.plan(model.environment?.heat ?? [], room: room).minutes(at: temperatureC ?? HeatDose.reference(room), room: room))
-            let reading = temperatureC ?? HeatDose.plan(model.environment?.heat ?? [], room: room).temperatureC
+            // The thermometer as it shows, read or not, and without the timer the minutes it aimed for.
+            let plan = plan
+            let reading = temperatureC ?? plan.temperatureC
+            let spent = started.map { max(1, end.timeIntervalSince($0) / 60) } ?? Double(plan.minutes(at: reading, room: room))
             model.update { $0.logHeat(item: itemIndex, minutes: (spent * 2).rounded() / 2, temperatureC: reading, rating: value, now: end) }
         } label: {
             // As the set's ratings: a dot in its colour, Just right the filled accent.
@@ -744,10 +747,12 @@ struct HeatControls: View {
     /// Where today's minutes come from, in a line.
     func explanation(_ plan: HeatDose.Plan, today: Double, minutes: Int, fahrenheit: Bool) -> String {
         guard let last = plan.last else {
-            return "First time: about ten minutes at \(Format.temperature(HeatDose.reference(room), fahrenheit: fahrenheit)), less when it's hotter."
+            let usual = Format.temperature(plan.temperatureC, fahrenheit: fahrenheit)
+            return
+                "First time: about \(Int(HeatDose.firstDose(room))) minutes at \(usual), less when it's hotter. No thermometer? Leave it at \(usual)."
         }
         let then =
-            "\(Int(last.minutes.rounded())) min at \(last.temperatureC.map { Format.temperature($0, fahrenheit: fahrenheit) } ?? "an unknown heat")"
+            "\(Int(last.minutes.rounded())) min at \(last.temperatureC.map { Format.temperature($0, fahrenheit: fahrenheit) } ?? "the usual heat")"
         let felt =
             switch plan.change {
             case .more: "felt easy, so a little more"
@@ -771,7 +776,7 @@ struct Thermometer: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text("Thermometer").eyebrow()
+            Text("Thermometer · optional").eyebrow()
             HStack {
                 Button {
                     set(step(by: -1))
