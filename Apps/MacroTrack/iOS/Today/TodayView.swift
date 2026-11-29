@@ -47,6 +47,7 @@ struct ModeLine: View {
                 "Assessment", "magnifyingglass", .accentColor
             )
         case .dietBreak: ("Diet break", "pause.circle", .teal)
+        case .bulkDeload: ("Deload week", "pause.circle", .teal)
         case .crunch: ("Crunch", "briefcase.fill", .orange)
         case .illness: ("Ill", "thermometer.medium", .purple)
         case .vacation: ("Vacation", "airplane", .blue)

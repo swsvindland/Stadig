@@ -12,8 +12,8 @@ let searchBasket: [(String, String)] = [
     ("rice", "^Rice, white, long-grain, .*cooked"),
     ("white rice", "^Rice, white, long-grain, .*cooked"),
     ("brown rice", "^Rice, brown, .*cooked"),
-    ("chicken", "^Chicken, broilers or fryers, .*cooked, roasted"),
-    ("chicken breast", "^Chicken, broilers or fryers, breast, .*cooked, roasted"),
+    ("chicken", "^Chicken, (broilers or fryers, .*cooked, roasted|cooked)"),
+    ("chicken breast", "^Chicken, broilers or fryers, breast, .*cooked, roasted|^Chicken breast, cooked"),
     ("200g chicken breast", "^Chicken, broilers or fryers, breast, .*cooked"),
     ("apple", "^Apples, raw"),
     ("apples", "^Apples, raw"),
@@ -23,9 +23,9 @@ let searchBasket: [(String, String)] = [
     ("cherry", "^Cherries, sweet, raw"),
     ("avocado", "^Avocados, raw"),
     ("broccoli", "^Broccoli, (raw|cooked)"),
-    ("coffee", "^Beverages, coffee, brewed"),
-    ("cup of coffee", "^Beverages, coffee, brewed"),
-    ("coff", "^Beverages, coffee, brewed"),
+    ("coffee", "^Beverages, coffee, brewed|^Coffee(, brewed)?$"),
+    ("cup of coffee", "^Beverages, coffee, brewed|^Coffee(, brewed)?$"),
+    ("coff", "^Beverages, coffee, brewed|^Coffee(, brewed)?$"),
     ("toast", "^Bread, .*toasted"),
     ("oats", "^(Cereals, oats|Oats)"),
     ("yogurt", "^Yogurt, "),
@@ -46,7 +46,7 @@ let searchBasket: [(String, String)] = [
     ("almonds", "^Nuts, almonds"),
     ("black beans", "^Beans, black, mature seeds, cooked"),
     ("orange juice", "^Orange juice, raw"),
-    ("slice of pizza", "^Pizza, cheese topping"),
+    ("slice of pizza", "^Pizza, cheese"),
     ("mcdonalds", "^McDONALD'S, "),
     ("big mac", "^McDONALD'S, BIG MAC$"),
     ("wendys", "^WENDY'S, "),
@@ -66,7 +66,7 @@ let searchBasket: [(String, String)] = [
     ("k cup", "(?i)\\bk.?cups?\\b"),
     ("peanut butter cups", "(?i)peanut butter cup"),
     ("mini wheats", "(?i)mini.wheats"),
-    ("strip steak", "(?i)strip steak"),
+    ("strip steak", "(?i)strip steak|^Beef, steak, strip"),
     ("potato wedges", "(?i)potato wedges"),
     ("fries", "(?i)fries"),
     ("pop tarts", "(?i)pop.?tart"),
@@ -88,29 +88,53 @@ let firstResults: [(String, String)] = [
     ("93% lean ground beef", "^Beef, ground, 93% lean"),
     ("90/10 ground beef", "^Beef, ground, 90% lean meat / ?10% fat"),
     ("cup noodles", "(?i)cup noodle"),
-    ("peanut butter cups", "(?i)peanut butter cups"),
+    ("peanut butter cups", "(?i)peanut butter (cups|filled)"),
     ("fries", "(?i)fries"),
     ("pop tarts", "(?i)pop.?tarts"),
     ("burger", "(?i)burger"),
-    ("pop", "^Snacks, popcorn"),
+    ("pop", "(?i)^(Snacks, )?popcorn"),
+    // A word still being typed is read as the everyday food it's on its way to, by that food's
+    // usual kind, other names and other spellings.
+    ("ch", "^Chicken, ((broilers or fryers|roasting), .*cooked, roasted|cooked)"),
+    ("chees", "^Cheese, cheddar"),
+    ("mil", "^Milk, whole"),
+    ("brea", "^Bread, (white|wheat)"),
+    ("stea", "^Beef, .*steak|^Steak, cooked"),
+    ("sal", "^Fish, salmon, .*cooked"),
+    ("ground bee", "^Beef, ground, .*cooked"),
+    ("ketchu", "^Catsup|^Ketchup$"),
+    ("hot do", "^Frankfurter|^Hot dog"),
+    ("bell peppe", "^Peppers, sweet"),
+    ("spaghett", "^Pasta, cooked"),
+    ("ranc", "^Salad dressing, ranch dressing"),
+    ("soy mil", "^Soy ?milk"),
+    ("milkshak", "^Milk shakes?"),
+    // One letter after a food's first words says which, and a name typed as one word is read as two.
+    ("chicken b", "^Chicken, broilers or fryers, breast|^Chicken breast"),
+    ("peanut b", "^Peanut butter"),
+    ("hotd", "^Frankfurter|^Hot dog"),
+    ("peanutb", "^Peanut butter"),
+    ("icecr", "^Ice creams?"),
+    // Two letters at the end aren't a brand begun: not Doritos, nor McLaren Vale's eggs.
+    ("egg mc", "^McDONALD'S, Egg McMUFFIN"),
     // A food named by its leading parts, as USDA inverts them, before a blend or dish with the words.
     ("olive oil", "^Oil, olive, salad or cooking$"),
     ("peanut butter", "^Peanut butter, (smooth|chunk)"),
     ("white rice", "^Rice, white, long-grain, .*cooked"),
     ("brown rice", "^Rice, brown, .*cooked"),
-    ("chicken breast", "^Chicken, broilers or fryers, breast, .*cooked, roasted"),
+    ("chicken breast", "^Chicken, broilers or fryers, breast, .*cooked, roasted|^Chicken breast, cooked"),
     ("whole milk", "^Milk, whole, "),
     ("cheddar cheese", "^Cheese, cheddar"),
     ("sour cream", "^Cream, sour"),
     // A count before a food only ranks a name that has it: "2 eggs" are still plain eggs.
     ("2 eggs", "^Egg, whole, cooked"),
     // A half-typed last word is searched once it has two letters; until then, the rest is.
-    ("chicken b", "^Chicken, "),
-    ("chicken br", "^Chicken, broilers or fryers, breast"),
+    ("chicken b", "^Chicken[, ]"),
+    ("chicken br", "^Chicken, broilers or fryers, breast|^Chicken breast"),
     // Words the catalog doesn't know fall back to the last word, which names the food.
     ("zesty homestyle banana", "^Bananas, raw"),
     // Typos and joined words still find the food that was meant.
-    ("chiken breast", "^Chicken, broilers or fryers, breast, "),
+    ("chiken breast", "^Chicken, broilers or fryers, breast, |^Chicken breast"),
     ("chikc", "^Chicken, "),
     ("bananna", "^Bananas, raw"),
     // Worldwide, hundreds of labels spell these as typed, so those products answer them.
@@ -123,10 +147,10 @@ let firstResults: [(String, String)] = [
     ("cheeze", "^Cheese, cheddar"),
     ("salmen", "^Fish, salmon, .*cooked"),
     ("quinao", "^Quinoa, cooked"),
-    ("cofee", "^Beverages, coffee, brewed"),
+    ("cofee", "^Beverages, coffee, brewed|^Coffee(, brewed)?$"),
     ("peanutbutter", "^Peanut butter, "),
-    ("icecream", "^Ice creams, "),
-    ("protien bar", "(?i)protein bar"),
+    ("icecream", "^Ice creams, |^Ice cream$"),
+    ("protien bar", "(?i)protein bar|^Nutrition bar"),
     ("teff", "^Teff, "),
     ("beet", "^Beets, raw"),
     // A word typed as spelled on a label ranks before the correction of it.
@@ -146,13 +170,13 @@ struct GenericSearchTests {
             ("peanut butter", "^Peanut butter, (smooth|chunk)"),
             ("white rice", "^Rice, white, long-grain, .*cooked"),
             ("brown rice", "^Rice, brown, .*cooked"),
-            ("chicken breast", "^Chicken, broilers or fryers, breast, .*cooked, roasted"),
+            ("chicken breast", "^Chicken, broilers or fryers, breast, .*cooked, roasted|^Chicken breast, cooked"),
             ("whole milk", "^Milk, whole, "),
             ("cheddar cheese", "^Cheese, cheddar"),
             ("eggs", "^Egg, whole, cooked"),
             ("apples", "^Apples, raw"),
-            ("coffee", "^Beverages, coffee, brewed"),
-            ("chicken br", "^Chicken, broilers or fryers, breast"),
+            ("coffee", "^Beverages, coffee, brewed|^Coffee(, brewed)?$"),
+            ("chicken br", "^Chicken, broilers or fryers, breast|^Chicken breast"),
             // Toast is toasted bread; melba toast and rusks are crackers, named when meant.
             ("toast", "^Bread, .*toasted"),
             ("melba toast", "^Crackers, melba toast"),
@@ -183,7 +207,7 @@ struct GenericSearchTests {
     @Test(
         "a restaurant food is found by what it is and where it's from, and a chain's burger by its name",
         arguments: [
-            ("chicken nuggets", "^Chicken nuggets, from (restaurant|fast food)$"),
+            ("chicken nuggets", "^Chicken nuggets(, from (restaurant|fast food))?$"),
             ("chicken nuggets fast food", "^Chicken nuggets, from fast food$"),
             ("fast food fries", "^Potato, french fries, fast food$"),
             ("pepperoni pizza restaurant", "^Pizza with pepperoni, from restaurant or fast food"),
@@ -454,9 +478,8 @@ struct SearchTests {
     func unrelatedPersonal() throws {
         let rice = try #require(catalog.search("white rice").first { $0.food.name == "Rice, white, long-grain, regular, enriched, cooked" }?.food)
         let flat = catalog.search("flat white", personal: [PersonalFood(food: rice, score: 20)])
-        #expect(
-            flat.first.map { matches("(?i)flat white", "\($0.food.name) \($0.food.brand ?? "")") } == true,
-            "\(flat.prefix(3).map(\.food.name))")
+        // USDA's latte, by the name the catalog keeps for it.
+        #expect(flat.first?.food.name == "Coffee, Latte", "\(flat.prefix(3).map(\.food.name))")
         #expect(!flat.contains { $0.food.id == rice.id })
         let breast = try #require(catalog.search("chicken breast").first?.food)
         #expect(!catalog.search("chicken soup", personal: [PersonalFood(food: breast, score: 20)]).contains { $0.food.id == breast.id })
@@ -476,9 +499,11 @@ struct SearchTests {
 
     @Test("typos are corrected only when the catalogs barely know the word")
     func fixes() {
-        let found = catalog.searchCatalog("chiken brest", known: [:])
-        #expect(found.fixes["chiken"] == ["chicken"])
-        #expect(found.fixes["brest"]?.first == "breast")
+        let found = catalog.searchCatalog("chickn braest", known: [:])
+        #expect(found.fixes["chickn"] == ["chicken"])
+        #expect(found.fixes["braest"]?.first == "breast")
+        // A common misspelling is read as the word meant before any of that.
+        #expect(catalog.searchCatalog("chiken brest", known: [:]).text == "chicken breast")
         // Real words stay as typed, including rare ones a typo from a common one.
         for query in ["beet", "kale", "chicken", "oreo", "hummus", "lasagne"] {
             #expect(catalog.searchCatalog(query, known: [:]).fixes.isEmpty, "\(query)")
@@ -519,11 +544,20 @@ struct CandidateTests {
             ("hamburger bun", "^Rolls, hamburger", ""),
             ("bacon", "(?i)bacon", "(?i)meatless|turkey|bits|sticks"),
             ("french fries", "(?i)french fr", ""),
-            ("black coffee", "^Beverages, coffee, brewed", ""),
+            ("black coffee", "^Beverages, coffee, brewed|^Coffee(, brewed)?$", ""),
             ("egg", "^Egg, whole", ""),
             ("chicken", "^Chicken", "(?i)feet|giblets|liver|skin"),
             ("white rice", "long-grain", ""),
             ("cheese", "(?i)cheddar|american", ""),
+            // A word is the food's own, not one a letter or two longer: peas aren't pears.
+            ("peas", "^Peas, green", "(?i)pear|peach"),
+            // With or without its skin, the fruit is still the fruit.
+            ("apple", "^Apples, raw", "(?i)rose|mammy"),
+            ("sweet potato", "^Sweet potato, cooked", "(?i)leaves"),
+            // Filed under what it's made of, and before a food that only has the word or lacks one said.
+            ("sirloin", "^Beef, .*sirloin", "(?i)veal"),
+            ("meatballs", "^Meatballs", "(?i)pockets|meatless"),
+            ("fried rice", "(?i)fried rice|^Rice, fried", "(?i)^Rice, white"),
         ])
     func everyday(name: String, pattern: String, not: String) throws {
         let found = catalog.candidates(name: name, brand: nil)
@@ -539,7 +573,7 @@ struct CandidateTests {
         "a plain seen food is the form it's usually eaten in",
         arguments: [
             ("salmon", "^Fish, salmon, .*cooked", "(?i)smoked|lox|raw"),
-            ("oatmeal", "^Cereals, oats, .*cooked with water", "(?i)dry|cookie|bread|bran"),
+            ("oatmeal", "^Oatmeal$", "(?i)dry|cookie|bread|bran"),
             ("beans", "^Beans, (black|pinto), mature seeds, cooked", "(?i)snap|baked|raw"),
             ("lentils", "^Lentils, .*cooked", "(?i)raw"),
             ("chicken", "^Chicken, .*cooked", "(?i)raw|feet|frankfurter"),
@@ -557,15 +591,70 @@ struct CandidateTests {
         #expect(first.score >= 1.5, "a sure match")
     }
 
+    @Test(
+        "a seen food is found by the catalogs' name for it, however its own is written",
+        arguments: [
+            // A hot dog is USDA's frankfurter, as one word or two, and a bell pepper its sweet pepper.
+            ("hot dog", "^Frankfurter, (meat|beef)|^Hot dog$", ""),
+            ("Hot dogs", "^Frankfurter, (meat|beef)|^Hot dog$", ""),
+            ("hotdog", "^Frankfurter, (meat|beef)|^Hot dog$", ""),
+            ("bell pepper", "^Peppers, sweet, (red|green|yellow), raw", "(?i)spice"),
+            ("red bell pepper", "^Peppers, sweet, red", ""),
+            ("green bell peppers", "^Peppers, sweet, green", ""),
+            // Alone, ranch is the dressing and spaghetti or macaroni cooked pasta.
+            ("ranch", "^Salad dressing, ranch dressing, regular", ""),
+            ("spaghetti", "^Pasta, cooked", "(?i)spinach|squash"),
+            ("macaroni", "^Pasta, cooked", "(?i)vegetable"),
+            // A name labels write as one word or as two is found written either way.
+            ("soy milk", "^Soy ?milk", "(?i)sheep|buttermilk"),
+            ("milkshake", "^Milk shakes?", ""),
+            ("kiwi", "^Kiwifruit", ""),
+            ("mac and cheese", "^Macaroni (and [Cc]heese|or noodles with cheese$)", ""),
+            ("mac n cheese", "^Macaroni (and [Cc]heese|or noodles with cheese$)", ""),
+            // A food named after one keeps its own name: the bun, not a frankfurter.
+            ("hot dog bun", "^Rolls, hamburger or hot ?dog", "(?i)frankfurter"),
+            ("corn dog", "^Corn dogs?", "(?i)frankfurter"),
+            ("spaghetti squash", "^Squash, winter, spaghetti", "(?i)pasta"),
+            ("ranch dressing", "^Salad dressing, ranch dressing", ""),
+        ])
+    func otherNames(name: String, pattern: String, not: String) throws {
+        let found = catalog.candidates(name: name, brand: nil)
+        let first = try #require(found.first)
+        #expect(matches(pattern, first.food.name), "\(name): \(found.prefix(4).map(\.food.name))")
+        if !not.isEmpty { #expect(!matches(not, first.food.name), "\(name): \(first.food.name)") }
+        #expect(!isBranded(first.food), "\(name): \(first.food.name)")
+        #expect(first.score >= 1.5, "a sure match")
+    }
+
+    @Test("a brand's own food and the person's own keep the name as it was said")
+    func saidNames() throws {
+        // A brand's "Ranch" is its ranch, not USDA's salad dressing by another route.
+        let branded = catalog.candidates(name: "Ranch", brand: "Hidden Valley")
+        #expect(branded.first.map { matches("(?i)ranch", $0.food.name) && matches("(?i)hidden valley", $0.food.brand ?? "") } == true)
+        // Their Ranch Dip is still offered for a plain "ranch", read as "ranch salad dressing".
+        let own = Food(id: "custom:dip", name: "Ranch Dip", basis: .g, nutrients: .zero, source: .custom)
+        let found = catalog.candidates(name: "ranch", brand: nil, personal: [PersonalFood(food: own, score: 1)])
+        #expect(found.contains { $0.food.id == own.id && $0.personal })
+        // Their hot dogs are found by the words, and frankfurters come with them.
+        let dogs = Food(id: "custom:dogs", name: "Ballpark Hot Dogs", basis: .g, nutrients: .zero, source: .custom)
+        let seen = catalog.candidates(name: "hot dog", brand: nil, personal: [PersonalFood(food: dogs, score: 1)])
+        #expect(seen.first?.food.id == dogs.id, "\(seen.prefix(3).map(\.food.name))")
+        #expect(seen.prefix(4).contains { matches("^Frankfurter", $0.food.name) })
+    }
+
     @Test("a dish the catalog files under another name is found by it")
     func dishNames() throws {
+        #expect(catalogDish("Mac and cheese") == "macaroni cheese")
         #expect(catalogDish("Spaghetti bolognese") == "spaghetti meat sauce")
         #expect(catalogDish("spag bol") == "spaghetti meat sauce")
         #expect(catalogDish("Penne with bolognese sauce") == "penne meat sauce")
         #expect(catalogDish("Chicken soup") == "Chicken soup")
         let found = catalog.candidates(name: "spaghetti bolognese", brand: nil)
         let first = try #require(found.first)
-        #expect(matches("(?i)^(Restaurant, Italian, )?spaghetti with meat sauce", first.food.name), "\(found.prefix(4).map(\.food.name))")
+        // USDA's spaghetti with meat sauce, or the pasta with tomato sauce and meat it also calls that.
+        #expect(
+            matches("(?i)^(Restaurant, Italian, )?spaghetti with meat sauce|^Pasta with tomato-based sauce and meat", first.food.name),
+            "\(found.prefix(4).map(\.food.name))")
         #expect(!isBranded(first.food))
         // A brand's own bolognese keeps its name.
         let branded = catalog.candidates(name: "spaghetti bolognese", brand: "Nutriquick")

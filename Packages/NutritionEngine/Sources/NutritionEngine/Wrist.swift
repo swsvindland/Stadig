@@ -183,6 +183,7 @@ public struct WristToday: Hashable, Sendable {
         case .own: "Your targets"
         case .assessment: assessment.map { "Day \($0.day) of \($0.totalDays)" } ?? "Assessment"
         case .dietBreak: "Diet break"
+        case .bulkDeload: "Deload week"
         case .crunch: "Crunch"
         case .illness: "Ill"
         case .vacation: "Vacation"

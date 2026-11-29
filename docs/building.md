@@ -40,6 +40,7 @@ python3 Scripts/generate-project.py # rewrite the Xcode projects, schemes and te
 swift Scripts/make-icons.swift      # redraw Stadig Lift's icons (make-macro-icons for Stadig Macro's)
 python3 Scripts/build-catalogs.py update|build|validate   # Stadig Macro's catalogs: what's newer upstream, rebuild, check calories against macros
 Scripts/publish-catalogs.sh         # after rebuilding a catalog: upload them all as a new release, then commit the manifest
+python3 Scripts/popular-brands.py Apps/MacroTrack/Catalogs/off.db   # after rebuilding off.db: the brands search suggests, most scanned first
 ```
 
 Builds print only errors and warnings, into a DerivedData folder of the checkout's own, and simulator work runs on simulators of the checkout's own ("Stadig Tests", "Stadig iPad" and "Stadig Vision"), created the first time. The header of `Scripts/build.sh` has every command and option.
