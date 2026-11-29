@@ -2,6 +2,9 @@
 import Base from "../layouts/Base.astro";
 import Rule from "../components/Rule.astro";
 import { brand, faq } from "../content/site";
+// The answers are plain text (they're the JSON-LD too), so the repository's address in one is
+// turned into a link here.
+const sourceHost = brand.source.replace(/^https:\/\//, "");
 const jsonLd = [
   {
     "@context": "https://schema.org",
@@ -15,18 +18,15 @@ const jsonLd = [
     <Rule label="FAQ" aside={`${faq.length} questions`} />
     <div class="intro">
       <h1 class="h1" id="faq-title">Questions, answered plainly.</h1>
-      <p class="lede">
-        Something else, or something broken? Tell us on the <a class="inline-link" href="/support">support page</a>, or write to <a
-          class="inline-link"
-          href={`mailto:${brand.email}`}>{brand.email}</a
-        >.
-      </p>
+      <p class="lede">Something else, or something broken? Tell us on the <a class="inline-link" href="/support">support page</a>.</p>
     </div>
     <div class="qa">
       {faq.map((f, i) => (
         <details open={i < 4}>
           <summary>{f.q}</summary>
-          <p class="lede ans">{f.a}</p>
+          <p class="lede ans">
+            {f.a.split(sourceHost).map((part, j) => (j === 0 ? part : <><a class="inline-link" href={brand.source} rel="noopener">{sourceHost}</a>{part}</>))}
+          </p>
         </details>
       ))}
     </div>
