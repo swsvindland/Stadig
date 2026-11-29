@@ -25,6 +25,9 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
     /// usual: a leg press whose sled takes 20 lb at a time, a cable stack with 5 lb plates. The
     /// person sets these, from the session or the gym's settings.
     public var exerciseSteps: [String: Double]
+    /// The person has said whether there's a sauna or steam room here: setup asks, and so do Today
+    /// and Settings. A gym set up before setup asked hasn't, though "neither" looks the same.
+    public var recoveryAnswered = false
     public var updatedAt: Date
 
     public init(
@@ -69,6 +72,17 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
 
     public var hasSafeties: Bool { apparatus.contains(.rack) }
 
+    /// Whether to ask about a sauna or steam room: never asked, and neither is ticked.
+    public var asksAboutRecovery: Bool { !recoveryAnswered && !apparatus.contains(where: \.isRecovery) }
+
+    /// The gym with the person's answer: these rooms (none for neither), and asked.
+    public func answeringRecovery(_ rooms: Set<Apparatus>) -> Gym {
+        var gym = self
+        gym.apparatus.formUnion(rooms.filter(\.isRecovery))
+        gym.recoveryAnswered = true
+        return gym
+    }
+
     /// The loads this gym makes for one piece of equipment.
     public func increments(for equipment: Equipment) -> GymIncrements { GymIncrements(gym: self, equipment: equipment) }
 
@@ -107,6 +121,7 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
         gym.apparatus = apparatus
         gym.excluded = excluded
         gym.included = included
+        gym.recoveryAnswered = recoveryAnswered
         let heaviest = unit.fromKilograms(self.unit.toKilograms(dumbbellMax))
         gym.dumbbellMax = max(gym.dumbbellStep, (heaviest / gym.dumbbellStep).rounded() * gym.dumbbellStep)
         return gym
@@ -120,6 +135,7 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
         gym.id = id
         gym.name = name
         gym.apparatus.formUnion(apparatus.filter(\.isRecovery))
+        gym.recoveryAnswered = recoveryAnswered
         gym.excluded = excluded
         gym.included = included
         gym.exerciseSteps = exerciseSteps
@@ -141,6 +157,8 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
         gym.apparatus = Self.merge(gym.apparatus, edited.apparatus, from: original.apparatus)
         gym.excluded = Self.merge(gym.excluded, edited.excluded, from: original.excluded)
         gym.included = Self.merge(gym.included, edited.included, from: original.included)
+        // Once answered, on any device, it stays answered.
+        gym.recoveryAnswered = recoveryAnswered || edited.recoveryAnswered
         if edited.unit != original.unit {
             gym.exerciseSteps = edited.exerciseSteps
         } else {
@@ -200,6 +218,7 @@ extension Gym {
         excluded = try c.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? []
         included = try c.decodeIfPresent(Set<String>.self, forKey: .included) ?? []
         exerciseSteps = try c.decodeIfPresent([String: Double].self, forKey: .exerciseSteps) ?? [:]
+        recoveryAnswered = try c.decodeIfPresent(Bool.self, forKey: .recoveryAnswered) ?? false
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
     }
 }

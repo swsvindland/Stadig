@@ -169,7 +169,7 @@ struct DeskContent {
         let lifts: [Lift]
         /// Conditioning, with its minutes and zone the same every week.
         let conditioning: [ProgramRow]
-        /// Warm-ups, drills, stretches and the sauna, by their block: a quiet line each.
+        /// Warm-ups, drills and stretches, by their block: a quiet line each (the sauna has its own).
         let extras: [(kind: SessionBlockKind, rows: [ProgramRow])]
     }
 
@@ -350,6 +350,7 @@ private struct DaySection<Menu: View>: View {
             ForEach(day.extras, id: \.kind) { extra in
                 ExtrasLine(kind: extra.kind, rows: extra.rows, selection: $selection)
             }
+            if let heat = model.heatOffer { HeatLine(offer: heat) }
         }
         .padding(.horizontal, 6)
         .padding(.top, 3)
@@ -683,7 +684,30 @@ private struct QuietRow: View {
     }
 }
 
-/// The warm-ups, drills, stretches or sauna of a day, in a line: each name selects its slot.
+/// The sauna or steam room after every session where the gym has one. It's no slot of the
+/// program's (each session adds it), so it's said, with nothing to select.
+private struct HeatLine: View {
+    let offer: HeatDose.Offer
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(SessionBlockKind.recovery.label).eyebrow().frame(width: 92, alignment: .leading)
+            Text("\(offer.room.name) · \(offer.minutes) min, optional")
+                .font(.caption)
+                .foregroundStyle(Ink.text2)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Ink.raised, in: .capsule)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("program.heat")
+    }
+}
+
+/// The warm-ups, drills or stretches of a day, in a line: each name selects its slot.
 private struct ExtrasLine: View {
     let kind: SessionBlockKind
     let rows: [ProgramRow]

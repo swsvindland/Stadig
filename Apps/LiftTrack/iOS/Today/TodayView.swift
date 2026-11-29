@@ -176,10 +176,12 @@ struct TodayView: View {
                 .accessibilityIdentifier("today.resumeSession")
             }
         } else if let next = analysis.next, let plan {
+            // The sauna stays at the end of every length of the line: it's easy to miss otherwise.
+            let heat = HeroLine.heat(plan: plan, catalog: model.catalog).map { " · \($0)" } ?? ""
             SessionHero(
                 eyebrow: HeroLine.eyebrow(plan: plan, next: next), trailing: "~\(plan.estimatedMinutes) min", title: plan.title,
-                subtitle: HeroLine.contents(plan: plan, catalog: model.catalog),
-                shorter: [2, 1].map { HeroLine.contents(plan: plan, catalog: model.catalog, names: $0) }, progress: nil
+                subtitle: HeroLine.contents(plan: plan, catalog: model.catalog) + heat,
+                shorter: [2, 1].map { HeroLine.contents(plan: plan, catalog: model.catalog, names: $0) + heat }, progress: nil
             ) {
                 Button {
                     model.start(plan)
@@ -248,8 +250,8 @@ struct TodayView: View {
         return plan.notes.dropFirst(skipping).first
     }
 
-    /// The assessment, Do this next, later today, steps and what's outside the gym: each a row that
-    /// ends in an action, in one card, its caption saying which.
+    /// The assessment, Do this next, the gym's sauna question, later today, steps and what's outside
+    /// the gym: each a row that ends in an action, in one card, its caption saying which.
     private func next(_ analysis: LiftAnalysis, plan: SessionPlan?, assessmentNote: String?) -> some View {
         // Quests the plan moved out of today's session, when they aren't the day's own already.
         let moved = plan?.quests.filter { quest in !analysis.quests.contains { $0.id == quest.id } } ?? []
@@ -266,6 +268,7 @@ struct TodayView: View {
             ForEach(analysis.actions.prefix(3)) { action in
                 ActionRow(action: action, actionable: actionable(action)) { perform(action) }
             }
+            if model.gym.asksAboutRecovery { RecoveryQuestionRow() }
             ForEach(analysis.quests) { quest in QuestLine(quest: quest, kind: "Later today") }
             ForEach(moved) { quest in QuestLine(quest: quest, kind: "Moved out of today's session") }
             if let steps = analysis.steps {
@@ -500,6 +503,13 @@ enum HeroLine {
             line += " and \(lifts.count - names.count) more"
         }
         return sets > 0 ? "\(line) · \(sets) sets" : line
+    }
+
+    /// "10 min sauna": the room the session ends with, where the gym has one.
+    static func heat(plan: SessionPlan, catalog: ExerciseCatalog) -> String? {
+        guard let item = plan.items.first(where: { $0.block == .recovery }) else { return nil }
+        let name = catalog.resolve(item.exerciseID).name.lowercased()
+        return item.seconds.map { "\($0 / 60) min \(name)" } ?? name
     }
 }
 
@@ -772,14 +782,15 @@ extension AppModel {
 }
 
 /// Today's session, lift by lift, under the hero on a wide screen: what's in it and the first work
-/// set of each.
+/// set of each, and the sauna after it by name.
 struct SessionContents: View {
     @Environment(AppModel.self) private var model
     let plan: SessionPlan
 
     var body: some View {
         let lifts = plan.items.filter { $0.block == .main || $0.block == .accessory }
-        let rest = plan.items.filter { $0.block != .main && $0.block != .accessory }
+        let heat = plan.items.filter { $0.block == .recovery }
+        let rest = plan.items.filter { $0.block != .main && $0.block != .accessory && $0.block != .recovery }
         RowCard(title: "In today's session", detail: "\(plan.estimatedMinutes) min", minHeight: 44) {
             ForEach(lifts) { item in
                 let exercise = model.catalog.resolve(item.exerciseID)
@@ -795,6 +806,20 @@ struct SessionContents: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
+            }
+            ForEach(heat) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.catalog.resolve(item.exerciseID).name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                        Text("Optional, after").font(.caption).foregroundStyle(Ink.text3)
+                    }
+                    Spacer(minLength: 8)
+                    if let seconds = item.seconds {
+                        Text("\(seconds / 60) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("today.heat")
             }
             if !rest.isEmpty {
                 Text(Dictionary(grouping: rest, by: \.block).keys.sorted().map(\.label).joined(separator: " · "))

@@ -443,9 +443,8 @@ struct OnboardingView: View {
     }
 
     private func finish() {
-        var gym = Gym.preset(profile.equipment, unit: profile.units.weight)
+        var gym = Gym.preset(profile.equipment, unit: profile.units.weight).answeringRecovery(rooms)
         gym.name = profile.equipment.label
-        gym.apparatus.formUnion(rooms)
         var measurements: BodyMeasurements?
         if bodyweight != nil || waist != nil || shoulders != nil {
             measurements = BodyMeasurements(day: .today, weightKg: bodyweight, shouldersCm: shoulders, waistCm: waist)

@@ -614,6 +614,8 @@ struct GymEditor: View {
                     gym.apparatus.contains($0)
                 } toggle: {
                     if gym.apparatus.contains($0) { gym.apparatus.remove($0) } else { gym.apparatus.insert($0) }
+                    // Taken out here is an answer too: Today doesn't ask again.
+                    gym.recoveryAnswered = true
                 }
                 RowCard(title: "Loads") {
                     ValueRow(title: "Bar", value: "\(Format.number(gym.barWeight)) \(gym.unit.symbol)")
