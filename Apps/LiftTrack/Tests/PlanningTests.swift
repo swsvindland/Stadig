@@ -52,6 +52,32 @@ struct PlanningTests {
         #expect(model.mesocycles.first { $0.id == current.id }?.block.end == block.end)
     }
 
+    @Test("A next block follows Stadig Macro's plan, ending with its phase; only without one does Stadig Lift choose")
+    func nextBlockFollowsMacrosPlan() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        let start = model.nextBlockStart
+        // Maintaining, by the person's answer: the usual five weeks.
+        #expect(model.generate(kind: .standard, start: start).block.loadingWeeks == 5)
+
+        // Week 5 of Stadig Macro's six-week lean bulk: a week of loading and the deload, not the six
+        // weeks of loading a lean bulk gets on its own.
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 6, start: start.adding(weeks: -4), source: .macroTrack)
+        let cut = NutritionPhase(kind: .cut, plannedWeeks: 4, start: try #require(bulk.end).adding(days: 1), source: .macroTrack)
+        let summary = NutritionSummary(phase: bulk, upcoming: [cut], maintenanceKcal: 2_600, days: [])
+        try TestApp.container(in: app.folder).write(summary, to: .nutrition, by: .macroTrack)
+        model.readShared()
+        let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
+        let block = model.generate(kind: decision.kind, start: start, phase: decision.phase)
+        #expect(block.block.loadingWeeks == 1 && block.block.end == bulk.end)
+        #expect(block.phase.kind == .leanBulk)
+        #expect(block.rationale.reasons.contains { $0.hasPrefix("This block ends with Stadig Macro's lean bulk, 2 weeks") })
+
+        // The one after is planned for the cut, and ends with it.
+        let after = model.generate(kind: .standard, start: block.block.end.adding(days: 1), phase: decision.phase)
+        #expect(after.phase.kind == .cut && after.block.loadingWeeks == 3 && after.block.end == cut.end)
+    }
+
     @Test("An assessment finished early gives way today and ends yesterday")
     func assessmentFinishedEarly() throws {
         let model = TestApp().onboarded()

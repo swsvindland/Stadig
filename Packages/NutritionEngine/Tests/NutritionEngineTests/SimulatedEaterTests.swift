@@ -543,6 +543,29 @@ struct AnalysisTests {
         #expect(summary.maintenanceKcal != nil)
     }
 
+    @Test("The phases after today's are published with it, so Stadig Lift's blocks can end with each")
+    func thePlanAheadIsPublished() throws {
+        let eater = SimulatedEater(maintenance: 2600, startKg: 84)
+        let run = eater.run(days: 35) { _, _ in 2200 }
+        let today = eater.start.adding(days: 35)
+        let cut = PlannedPhase(kind: .cut, weeks: 8, start: today.adding(weeks: -2))
+        let dietBreak = PlannedPhase(kind: .dietBreak, weeks: 2, start: cut.end.adding(days: 1))
+        let after = PlannedPhase(kind: .cut, ratePerWeek: -0.004, weeks: 6, start: dietBreak.end.adding(days: 1))
+        var state = MacroState(
+            profile: profile(goals: [.leaner]), settings: MacroSettings(assessmentStart: eater.start), entries: run.entries,
+            weighIns: run.weighIns, dayStatus: run.statuses, today: today)
+        state.plan = PhasePlan(phases: [cut, dietBreak, after], headline: "", reasons: [], confidence: nil, arc: "")
+        let summary = MacroAnalyst.nutritionSummary(state, MacroAnalyst.analyse(state))
+        #expect(summary.phase == NutritionPhase(kind: .cut, plannedWeeks: 8, start: cut.start, source: .macroTrack))
+        #expect(summary.phase?.end == cut.end)
+        let upcoming = try #require(summary.upcoming)
+        #expect(upcoming.map(\.kind) == [.dietBreak, .cut] && upcoming.map(\.start) == [dietBreak.start, after.start])
+        #expect(upcoming.last?.ratePerWeek == -0.004 && upcoming.last?.end == after.end)
+        // Once the last phase is under way, nothing follows it.
+        state.today = after.start.adding(days: 3)
+        #expect(MacroAnalyst.nutritionSummary(state, MacroAnalyst.analyse(state)).upcoming == [])
+    }
+
     /// Five weeks of full days at 2,600 kcal and 140 g protein, weighed every morning at 84 kg:
     /// three weeks of a lean bulk, then a cut. Today has one entry so far.
     func bulkThenCut(lifeModes: [LifeModePeriod] = []) -> MacroState {

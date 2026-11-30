@@ -202,11 +202,15 @@ public struct NutritionDay: Hashable, Codable, Sendable {
 }
 
 public struct NutritionSummary: Hashable, Codable, Sendable {
-    /// Still 1 with `fast` added: it's optional, so a reader that doesn't know it skips it and one
-    /// that does reads older files as no fast. A bump would stop older apps reading the file at all.
+    /// Still 1 with `fast` and `upcoming` added: they're optional, so a reader that doesn't know them
+    /// skips them and one that does reads older files as neither. A bump would stop older apps
+    /// reading the file at all.
     public static let schemaVersion = 1
 
     public var phase: NutritionPhase?
+    /// The plan's phases after this one, in order: Stadig Lift fits its blocks to them. Nil in files
+    /// written before it, and empty once the plan's last phase is under way.
+    public var upcoming: [NutritionPhase]?
     public var maintenanceKcal: Double?
     public var days: [NutritionDay]
     /// The fast running in Stadig Macro, while meal timing is on; nil otherwise, and in files written
@@ -214,13 +218,20 @@ public struct NutritionSummary: Hashable, Codable, Sendable {
     public var fast: PublishedFast?
     public var updated: Date
 
-    public init(phase: NutritionPhase?, maintenanceKcal: Double?, days: [NutritionDay], fast: PublishedFast? = nil, updated: Date = Date()) {
+    public init(
+        phase: NutritionPhase?, upcoming: [NutritionPhase]? = nil, maintenanceKcal: Double?, days: [NutritionDay], fast: PublishedFast? = nil,
+        updated: Date = Date()
+    ) {
         self.phase = phase
+        self.upcoming = upcoming
         self.maintenanceKcal = maintenanceKcal
         self.days = days
         self.fast = fast
         self.updated = updated
     }
+
+    /// Stadig Macro's plan from the phase now on.
+    public var plan: [NutritionPhase] { (phase.map { [$0] } ?? []) + (upcoming ?? []) }
 
     /// Protein-target days among logged days in a window. Days not logged are unknown, not misses.
     public func proteinHits(in range: DayRange) -> (hit: Int, known: Int) {

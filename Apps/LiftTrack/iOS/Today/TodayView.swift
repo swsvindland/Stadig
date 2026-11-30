@@ -15,6 +15,7 @@ struct TodayView: View {
     @State private var logActivity: ActivityLogSheetItem?
     @State private var showCheckIn = false
     @State private var lifeMode: LifeModeKindChoice?
+    @State private var askRecovery = false
     #if DEBUG
     /// `-todayPage assessment|steps`: a page of Today's opened at launch.
     @State private var debugPage: String?
@@ -44,6 +45,19 @@ struct TodayView: View {
             .sheet(item: $logActivity) { item in ActivityLogSheet(declared: item.declared) }
             .sheet(isPresented: $showCheckIn) { CheckInView() }
             .sheet(item: $lifeMode) { choice in LifeModeEditor(period: choice.newPeriod) }
+            // The sauna question pops up once Today's in front, as well as being a row: a row alone
+            // sat under the scores, out of sight on a phone.
+            .alert("A sauna or steam room at your gym?", isPresented: $askRecovery) {
+                ForEach(Apparatus.allCases.filter(\.isRecovery), id: \.self) { room in
+                    Button(room.label) { model.answerRecovery([room]) }
+                        .accessibilityIdentifier("today.recoveryPrompt\(room.rawValue.identifierSuffix)")
+                }
+                Button("Neither") { model.answerRecovery([]) }
+                    .accessibilityIdentifier("today.recoveryPromptNeither")
+            } message: {
+                Text("Sessions can end with one, its minutes set by the thermometer. Settings → Gym changes it later.")
+            }
+            .task(id: asksAboutRecoveryNow) { if asksAboutRecoveryNow { askRecovery = true } }
             #if DEBUG
             .onAppear { debugPage = LaunchOptions.current.value(after: "-todayPage") }
             .navigationDestination(item: $debugPage) { page in
@@ -74,6 +88,9 @@ struct TodayView: View {
         Button("Illness", systemImage: "thermometer.medium") { lifeMode = .illness }
             .accessibilityIdentifier("today.addIllness")
     }
+
+    /// Whether to pop the sauna question up now: Today's ready, and no session or sheet is in front.
+    private var asksAboutRecoveryNow: Bool { model.asksAboutRecovery && model.analysis != nil && model.live == nil && model.sheet == nil }
 
     // MARK: The phone
 
@@ -268,7 +285,7 @@ struct TodayView: View {
             ForEach(analysis.actions.prefix(3)) { action in
                 ActionRow(action: action, actionable: actionable(action)) { perform(action) }
             }
-            if model.gym.asksAboutRecovery { RecoveryQuestionRow() }
+            if model.asksAboutRecovery { RecoveryQuestionRow() }
             ForEach(analysis.quests) { quest in QuestLine(quest: quest, kind: "Later today") }
             ForEach(moved) { quest in QuestLine(quest: quest, kind: "Moved out of today's session") }
             if let steps = analysis.steps {
