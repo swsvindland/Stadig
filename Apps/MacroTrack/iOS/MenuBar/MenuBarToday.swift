@@ -44,7 +44,7 @@ struct MenuBarToday: View {
         let typed = !composer.text.trimmingCharacters(in: .whitespaces).isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             MenuBarHeader(
-                eyebrow: TodayLogger.eyebrow(model), targets: model.analysis?.targets, eaten: model.dayIntake(on: model.today).eaten,
+                eyebrow: TodayLogger.eyebrow(model), targets: model.analysis?.targets, intake: model.dayIntake(on: model.today),
                 adding: composer.adding, showAllMacros: model.settings.showAllMacros, open: showWeek)
             Ink.hairline.frame(height: 1).padding(.top, 14).padding(.bottom, 6)
             MenuBarThread(fresh: fresh, estimates: model.estimates)
@@ -187,14 +187,17 @@ struct MenuBarToday: View {
 // MARK: - Header
 
 /// What's left, as on Today but a size down: calories as the numeral over its ruler, with what's
-/// typed shown as "→ 1,271" and a lighter span on the ruler, then protein, carbs and fat.
+/// typed shown as "→ 1,271" and a lighter span on the ruler, then protein, carbs and fat. Like
+/// Today, it counts all the day's food, what's logged for later included.
 private struct MenuBarHeader: View {
     let eyebrow: String
     let targets: DailyTargets?
-    let eaten: Nutrients
+    let intake: DayIntake
     let adding: Nutrients?
     let showAllMacros: Bool
     let open: () -> Void
+
+    private var counted: Nutrients { intake.counted }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -216,10 +219,10 @@ private struct MenuBarHeader: View {
             calories
             if let kcal = targets?.kcal, kcal > 0 { ruler(kcal) }
             HStack(alignment: .top, spacing: 16) {
-                MacroLine(macro: .protein, eaten: eaten.protein, adding: adding?.protein, target: targets?.protein)
+                MacroLine(macro: .protein, eaten: counted.protein, adding: adding?.protein, target: targets?.protein)
                 if showAllMacros {
-                    MacroLine(macro: .carbs, eaten: eaten.carbs, adding: adding?.carbs, target: targets?.carbs)
-                    MacroLine(macro: .fat, eaten: eaten.fat, adding: adding?.fat, target: targets?.fat)
+                    MacroLine(macro: .carbs, eaten: counted.carbs, adding: adding?.carbs, target: targets?.carbs)
+                    MacroLine(macro: .fat, eaten: counted.fat, adding: adding?.fat, target: targets?.fat)
                 } else {
                     Spacer()
                     Spacer()
@@ -233,20 +236,20 @@ private struct MenuBarHeader: View {
     private var calories: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if let kcal = targets?.kcal {
-                let left = kcal - eaten.kcal
+                let left = kcal - counted.kcal
                 Text(Format.whole(abs(left))).numeral(46)
                 if let adding { Text("→ \(Format.whole(left - adding.kcal))").numeral(46).foregroundStyle(Color.accentColor) }
                 Text(left >= 0 ? "kcal left" : "kcal over").font(.headline).foregroundStyle(Ink.text2)
             } else {
-                Text(Format.whole(eaten.kcal)).numeral(46)
-                if let adding { Text("→ \(Format.whole(eaten.kcal + adding.kcal))").numeral(46).foregroundStyle(Color.accentColor) }
-                Text("kcal eaten").font(.headline).foregroundStyle(Ink.text2)
+                Text(Format.whole(counted.kcal)).numeral(46)
+                if let adding { Text("→ \(Format.whole(counted.kcal + adding.kcal))").numeral(46).foregroundStyle(Color.accentColor) }
+                Text(LeftHeader.unit(intake)).font(.headline).foregroundStyle(Ink.text2)
             }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .contentTransition(.numericText())
-        .animation(.snappy, value: eaten.kcal)
+        .animation(.snappy, value: counted.kcal)
         .animation(.snappy, value: adding)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("menuBar.calories")
@@ -254,13 +257,13 @@ private struct MenuBarHeader: View {
 
     private func ruler(_ kcal: Double) -> some View {
         VStack(spacing: 5) {
-            Ruler(value: eaten.kcal / kcal, height: 14)
+            Ruler(value: counted.kcal / kcal, height: 14)
                 .overlay(alignment: .leading) {
-                    // What Return would add, lighter, after what's eaten.
+                    // What Return would add, lighter, after what's logged.
                     if let adding, adding.kcal > 0 {
                         GeometryReader { geometry in
-                            let start = min(1, max(0, eaten.kcal / kcal))
-                            let end = min(1, max(0, (eaten.kcal + adding.kcal) / kcal))
+                            let start = min(1, max(0, counted.kcal / kcal))
+                            let end = min(1, max(0, (counted.kcal + adding.kcal) / kcal))
                             Rectangle().fill(Color.accentColor.opacity(0.42))
                                 .frame(width: geometry.size.width * (end - start))
                                 .offset(x: geometry.size.width * start)
@@ -270,7 +273,7 @@ private struct MenuBarHeader: View {
                 }
             HStack {
                 let added = adding.map { Text(" + \(Format.whole($0.kcal))").foregroundStyle(Color.accentColor) } ?? Text("")
-                Text("\(Text("\(Format.whole(eaten.kcal)) eaten"))\(added)").eyebrow()
+                Text("\(Text(LeftHeader.eatenAndPlanned(intake)))\(added)").eyebrow()
                 Spacer()
                 Text("\(Format.whole(kcal)) target").eyebrow()
             }

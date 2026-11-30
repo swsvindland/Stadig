@@ -231,9 +231,9 @@ private struct WeekDayHeader: View {
         return day.timing == .today ? "Today · \(name)" : name
     }
 
-    /// What's eaten today; everything on any other day.
-    var shownKcal: Double { day.timing == .today && before == nil ? day.eaten.kcal : day.total.kcal }
-    var shownProtein: Double { day.timing == .today && before == nil ? day.eaten.protein : day.total.protein }
+    /// Everything on the day, today's food still to come included, as its "left" counts it.
+    var shownKcal: Double { day.total.kcal }
+    var shownProtein: Double { day.total.protein }
 
     var note: String {
         if let before { return "was \(Format.whole(before.total.kcal))" }
@@ -278,7 +278,8 @@ private struct WeekDayHeader: View {
     var accessibilityText: String {
         var parts = [Format.day(day.day, style: .dateTime.weekday(.wide).day().month(.wide))]
         if day.hasFood || day.timing == .today {
-            parts.append(day.timing == .today ? "\(Format.kcal(day.eaten.kcal)) eaten" : Format.kcal(day.total.kcal))
+            parts.append(
+                day.timing == .today && day.ahead.kcal < 0.5 ? "\(Format.kcal(day.eaten.kcal)) eaten" : Format.kcal(day.total.kcal))
         }
         if !note.isEmpty { parts.append(note) }
         if day.hasFood { parts.append("\(Format.grams(day.total.protein)) protein") }

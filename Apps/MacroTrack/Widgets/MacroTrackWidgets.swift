@@ -185,9 +185,9 @@ extension MacroSnapshot {
     /// Over by a whole kcal or more (`MacroProgress.isOver`'s rule), so a fraction over never reads "0 over".
     var kcalOver: Bool { (kcalLeft ?? 0) <= -1 }
 
-    /// "Left today", "Over today", "Eaten today".
+    /// "Left today", "Over today", "Eaten today" (or "Logged today", with some still to come).
     var kcalEyebrow: String {
-        guard kcalLeft != nil else { return "Eaten today" }
+        guard kcalLeft != nil else { return hasPlanned ? "Logged today" : "Eaten today" }
         return kcalOver ? "Over today" : "Left today"
     }
 
@@ -197,8 +197,8 @@ extension MacroSnapshot {
         return "kcal \(kcalOver ? "over" : "of") \(Int(target.rounded()).formatted())"
     }
 
-    /// "left", "over" or "eaten", after "kcal".
-    var kcalWord: String { kcalLeft == nil ? "eaten" : kcalOver ? "over" : "left" }
+    /// "left", "over" or "eaten" ("logged"), after "kcal".
+    var kcalWord: String { kcalLeft == nil ? countedWord : kcalOver ? "over" : "left" }
 
     /// "1,601 kcal left", for the inline family and VoiceOver.
     var kcalLine: String { "\(kcalNumber) kcal \(kcalWord)" }
@@ -209,9 +209,10 @@ extension MacroSnapshot {
     /// Each macro with a target (protein always, as before targets it's still eaten): its name, its
     /// letter, its colour, what's left (or eaten) and how much of the target is eaten.
     var macroLines: [MacroLine] {
-        var lines = [MacroLine(name: "Protein", letter: "P", color: Ink.protein, eaten: protein, target: proteinTarget)]
-        if let carbsTarget { lines.append(MacroLine(name: "Carbs", letter: "C", color: Ink.carbs, eaten: carbs, target: carbsTarget)) }
-        if let fatTarget { lines.append(MacroLine(name: "Fat", letter: "F", color: Ink.fat, eaten: fat, target: fatTarget)) }
+        let word = countedWord
+        var lines = [MacroLine(name: "Protein", letter: "P", color: Ink.protein, eaten: protein, target: proteinTarget, word: word)]
+        if let carbsTarget { lines.append(MacroLine(name: "Carbs", letter: "C", color: Ink.carbs, eaten: carbs, target: carbsTarget, word: word)) }
+        if let fatTarget { lines.append(MacroLine(name: "Fat", letter: "F", color: Ink.fat, eaten: fat, target: fatTarget, word: word)) }
         return lines
     }
 }
@@ -220,14 +221,17 @@ struct MacroLine: Identifiable {
     let name: String
     let letter: String
     let color: Color
+    /// The day's grams, what's logged for later included.
     let eaten: Double
     let target: Double?
+    /// "eaten", or "logged" with some still to come: said before a target.
+    var word = "eaten"
 
     var id: String { name }
     /// Grams left, never below nothing; before a target, grams eaten.
     var grams: Int { Int((target.map { max(0, $0 - eaten) } ?? eaten).rounded()) }
     var fraction: Double { target.map { $0 > 0 ? eaten / $0 : 0 } ?? 0 }
-    var sentence: String { target == nil ? "\(grams) g \(name.lowercased()) eaten" : "\(grams) g \(name.lowercased()) left" }
+    var sentence: String { target == nil ? "\(grams) g \(name.lowercased()) \(word)" : "\(grams) g \(name.lowercased()) left" }
 }
 
 /// Kcal left as the hero over its ruler: the small widget, and the medium one's left half. The
@@ -269,7 +273,7 @@ struct LeftToday: View {
             } else if let badge = snapshot.badge {
                 Text(badge).eyebrow(size: 10).ink(.tertiary).padding(.top, 6)
             } else if snapshot.kcalTarget != nil {
-                Text("\(Int(snapshot.kcal.rounded()).formatted()) eaten").eyebrow(size: 10).ink(.tertiary).padding(.top, 6)
+                Text("\(Int(snapshot.kcal.rounded()).formatted()) \(snapshot.countedWord)").eyebrow(size: 10).ink(.tertiary).padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

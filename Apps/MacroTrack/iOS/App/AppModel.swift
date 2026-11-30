@@ -71,15 +71,14 @@ struct LoggerRequest: Equatable {
     var mode: LogMode?
 }
 
-/// What a day adds up to so far, and what's logged for later.
+/// A day's food: what's been eaten by now, and what's logged for later.
 struct DayIntake: Equatable {
     var eaten: Nutrients
     var later: Nutrients
-    var all: Nutrients { eaten + later }
 
-    /// What's left is counted from what's been eaten today, with what's coming said beside it, and
-    /// from all of a day's food on any other: a planned day is planned against its whole target.
-    func counted(on day: Day, today: Day) -> Nutrients { day == today ? eaten : all }
+    /// What the day's macros count, on any day: all its food, the food for later included. Food
+    /// logged ahead is the plan for the day, and leaving it out would show room the day hasn't got.
+    var counted: Nutrients { eaten + later }
 }
 
 /// A short confirmation after logging, with Undo.

@@ -374,8 +374,9 @@ struct WeekStrip: View {
 }
 
 /// What's left against that day's targets in a line ("1,601 kcal · 102 g protein left") over a thin
-/// ruler of the day's calories, with what's logged for later beside it. With room, each macro under
-/// it when carbs and fat are shown. On a past day being caught up, the whole usual day a tap away.
+/// ruler of the day's calories, all of its food counted, with how much of that is logged for later
+/// beside it on today. With room, each macro under it when carbs and fat are shown. On a past day
+/// being caught up, the whole usual day a tap away.
 struct DaySummaryLine: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -386,7 +387,7 @@ struct DaySummaryLine: View {
         let intake = model.dayIntake(on: day)
         let targets = model.targets(on: day)
         let missing = model.catchUp
-        let counted = counted(intake)
+        let counted = intake.counted
         VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 7) {
                 line(intake, counted: counted, targets: targets)
@@ -424,16 +425,17 @@ struct DaySummaryLine: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Calories and protein left as numerals with their units, as the canvas has them; calories
-    /// eaten (or planned) where there's no calorie target.
+    /// Calories and protein left as numerals with their units, as the canvas has them; the day's
+    /// calories (eaten, logged or planned) where there's no calorie target. On today, what's logged
+    /// for later is said beside it ("· 624 planned"): counted already, not room to spare.
     func line(_ intake: DayIntake, counted: Nutrients, targets: DailyTargets?) -> some View {
-        let later = day == model.today && intake.later.kcal > 0 ? intake.later.kcal : nil
+        let later = day == model.today && intake.later.kcal >= 0.5 ? intake.later.kcal : nil
         let kcal: (value: Double, unit: String)
         if let target = targets?.kcal {
             let left = target - counted.kcal
             kcal = (abs(left), left >= 0 ? (targets?.protein == nil ? "kcal left" : "kcal") : "kcal over")
         } else {
-            kcal = (counted.kcal, day > model.today ? "kcal planned" : "kcal eaten")
+            kcal = (counted.kcal, day > model.today ? "kcal planned" : LeftHeader.unit(intake))
         }
         let calories = Measure(value: Format.whole(kcal.value), unit: kcal.unit, size: 20)
         let protein = targets?.protein.map { protein in
@@ -447,7 +449,7 @@ struct DaySummaryLine: View {
                 protein
             }
             if let later {
-                Text("· \(Format.whole(later)) later").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
+                Text("· \(Format.whole(later)) planned").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
             }
         }
         .lineLimit(1)
@@ -459,7 +461,7 @@ struct DaySummaryLine: View {
                     VStack(alignment: .leading, spacing: 2) {
                         calories
                         protein
-                        if let later { Text("\(Format.whole(later)) later").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3) }
+                        if let later { Text("\(Format.whole(later)) planned").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3) }
                     }
                 }
             } else {
@@ -468,8 +470,6 @@ struct DaySummaryLine: View {
         }
         .foregroundStyle(Ink.text)
     }
-
-    func counted(_ intake: DayIntake) -> Nutrients { intake.counted(on: day, today: model.today) }
 }
 
 /// Fixed macro columns, the same in the header and every row. A sort of the day is in the Sort menu:

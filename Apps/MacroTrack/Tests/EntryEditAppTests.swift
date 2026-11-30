@@ -94,6 +94,6 @@ struct EntryEditAppTests {
         let split = model.dayIntake(on: day, now: day.at(hour: 12, minute: 0))
         #expect(split.eaten.kcal == 300)
         #expect(split.later.kcal == 400)
-        #expect(split.all.kcal == 700)
+        #expect(split.counted.kcal == 700)
     }
 }

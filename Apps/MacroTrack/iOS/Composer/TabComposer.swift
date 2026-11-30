@@ -95,7 +95,7 @@ private struct TypingCover: View {
 
     var body: some View {
         let day = tab == .log ? model.selectedDay : model.today
-        TypingHeader(targets: model.targets(on: day), eaten: model.dayIntake(on: day).eaten, adding: composer.adding)
+        TypingHeader(targets: model.targets(on: day), counted: model.dayIntake(on: day).counted, adding: composer.adding)
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
