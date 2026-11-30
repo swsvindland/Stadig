@@ -85,6 +85,9 @@ final class AppModel {
     private(set) var profile: SharedProfile?
     private(set) var settings = LiftSettings(id: LiftSettings.singletonID)
     private(set) var gym = Gym.preset(.fullGym, unit: UnitPreference.regional.weight)
+    /// False while `gym` is a stand-in: nothing saved yet, or a second device still waiting for
+    /// iCloud to bring the person's gym.
+    private(set) var gymIsSaved = false
     private(set) var sessions: [SessionRecord] = []
     private(set) var activities: [ActivityLog] = []
     private(set) var measurements: [BodyMeasurements] = []
@@ -281,6 +284,7 @@ final class AppModel {
         if needsReading(Gym.self) || settingsChanged || profileChanged {
             let gyms = store.all(Gym.self)
             gym = gyms.first { $0.id == settings.gymID } ?? gyms.first ?? Gym.preset(profile?.equipment ?? .fullGym, unit: units.weight)
+            gymIsSaved = gyms.contains { $0.id == gym.id }
         }
         let sessionsChanged = needsReading(SessionRecord.self)
         if sessionsChanged { sessions = store.all(SessionRecord.self).sorted { $0.start < $1.start } }
@@ -526,6 +530,10 @@ final class AppModel {
         reload()
     }
 
+    /// Whether Today asks about a sauna or steam room: never for a stand-in gym, whose answer
+    /// would be saved as a new gym over the person's own still on its way from iCloud.
+    var asksAboutRecovery: Bool { gymIsSaved && gym.asksAboutRecovery }
+
     /// Today's question about the gym: a sauna, a steam room or neither, said once.
     func answerRecovery(_ rooms: Set<Apparatus>) {
         save(gym: gym.answeringRecovery(rooms))
@@ -707,15 +715,20 @@ final class AppModel {
 
     var currentMesocycle: Mesocycle? { analysis?.mesocycle }
 
-    /// Builds a mesocycle from everything known right now. Not saved until accepted.
+    /// Builds a mesocycle from everything known right now. Not saved until accepted. Where Stadig
+    /// Macro has a plan, the block follows it: it ends with the phase it runs in and is planned for
+    /// that phase (`BlockScheduler.fit`). Only without one does the phase set the length.
     func generate(kind: BlockKind, start: Day, phase: NutritionPhase? = nil) -> Mesocycle {
         guard let profile else { fatalError("generate before onboarding") }
-        let phase = phase ?? analysis?.phase ?? .assumedMaintenance
+        let fit = kind == .assessment ? nil : BlockScheduler.fit(start: start, phases: nutrition?.plan ?? [], experience: profile.experience)
+        let phase = fit?.phase ?? phase ?? analysis?.phase ?? .assumedMaintenance
         let weeks =
             kind == .assessment
             ? (profile.experience.assessmentWeeks)
-            : BlockScheduler.loadingWeeks(phase: phase.effects, experience: profile.experience)
-        return ProgramGenerator.generate(generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: weeks, phase: phase))
+            : fit?.loadingWeeks ?? BlockScheduler.loadingWeeks(phase: phase.effects, experience: profile.experience)
+        var input = generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: weeks, phase: phase)
+        input.fit = fit
+        return ProgramGenerator.generate(input)
     }
 
     /// Everything the generator weighs, from what's known now: a new block and a day refitted to

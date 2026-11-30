@@ -187,10 +187,9 @@ private struct NextBlockColumn: View {
                 Text(mesocycle.rationale.headline).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Pill(text: mesocycle.split.label, color: .secondary)
-                    Pill(
-                        text: mesocycle.block.deloadRange == nil
-                            ? "\(mesocycle.block.loadingWeeks) weeks" : "\(mesocycle.block.loadingWeeks) weeks + deload",
-                        color: .secondary)
+                    // A block fitted to the end of Stadig Macro's phase can have a single week.
+                    let weeks = "\(mesocycle.block.loadingWeeks) week\(mesocycle.block.loadingWeeks == 1 ? "" : "s")"
+                    Pill(text: mesocycle.block.deloadRange == nil ? weeks : "\(weeks) + deload", color: .secondary)
                 }
                 WhyDisclosure(rationale: mesocycle.rationale)
                 ForEach(mesocycle.days) { day in DayCard(day: day, isNext: false) }

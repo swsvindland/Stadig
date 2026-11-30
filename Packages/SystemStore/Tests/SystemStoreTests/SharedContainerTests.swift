@@ -190,6 +190,23 @@ struct SharedContainerTests {
         #expect(fast.goalEnd == t0.addingTimeInterval(36 * 3600) && fast.hours(at: t0.addingTimeInterval(5400)) == 1.5)
     }
 
+    @Test func theNutritionSummarysPlanAheadIsReadByNewAppsAndSkippedByOld() throws {
+        let shared = SharedContainer(directory: temporaryDirectory())
+        let start = Day(year: 2026, month: 10, day: 19)
+        let cut = NutritionPhase(kind: .cut, plannedWeeks: 8, start: start, source: .macroTrack)
+        // Written before the plan ahead was published (no "upcoming" key): read as none.
+        try shared.write(NutritionSummary(phase: cut, maintenanceKcal: 2600, days: []), to: .nutrition, by: .macroTrack)
+        let raw = try String(contentsOf: shared.directory.appending(path: "apps/macroTrack/nutrition.json"), encoding: .utf8)
+        #expect(!raw.contains("\"upcoming\""))
+        #expect(shared.read(.nutrition)?.upcoming == nil && shared.read(.nutrition)?.plan == [cut])
+        // With it: read back whole, and still readable by an app that doesn't know it.
+        let next = NutritionPhase(kind: .dietBreak, plannedWeeks: 2, start: start.adding(weeks: 8), source: .macroTrack)
+        try shared.write(NutritionSummary(phase: cut, upcoming: [next], maintenanceKcal: 2600, days: []), to: .nutrition, by: .macroTrack)
+        #expect(shared.read(.nutrition)?.plan == [cut, next])
+        let older = SharedKey<NutritionBeforeFasts>(path: "apps/macroTrack/nutrition.json", schemaVersion: 1)
+        #expect(shared.read(older) == NutritionBeforeFasts(phase: cut, maintenanceKcal: 2600, days: []))
+    }
+
     @Test func writeIfChangedSkipsTheSameContent() throws {
         let shared = temporarySharedContainer()
         let url = shared.directory.appending(path: "apps/liftTrack/summary.json")

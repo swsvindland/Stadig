@@ -82,6 +82,26 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
     public var weeksTotal: Int { (start.days(until: end) + 1 + 6) / 7 }
 }
 
+/// A block's length from Stadig Macro's plan (`BlockScheduler.fit`), and the phase it's planned for.
+public struct PhaseFit: Hashable, Sendable {
+    /// Before the one deload week: from 1, when the phase has only two weeks left, to 8.
+    public var loadingWeeks: Int
+    /// The phase the block runs in, whose effects shape it: the one after today's when today's ends
+    /// within days of the block's start.
+    public var phase: NutritionPhase
+    /// How many blocks the rest of the phase is split into, this one the first.
+    public var blocks: Int
+    /// Why it's this long, for the block's Why?.
+    public var reason: String
+
+    public init(loadingWeeks: Int, phase: NutritionPhase, blocks: Int, reason: String) {
+        self.loadingWeeks = loadingWeeks
+        self.phase = phase
+        self.blocks = blocks
+        self.reason = reason
+    }
+}
+
 public enum BlockScheduler {
     public static let defaultLoadingWeeks = 5
     public static let loadingRange = 3...8
@@ -94,6 +114,46 @@ public enum BlockScheduler {
         var weeks = defaultLoadingWeeks + phase.blockLengthAdjustment
         if experience == .novice { weeks += 1 }
         return clamp(weeks, loadingRange.lowerBound, loadingRange.upperBound)
+    }
+
+    /// Fewer days than this left in Stadig Macro's phase are too few for a block of their own: the
+    /// block runs on into the next phase and is planned for that one.
+    public static let shortestRemainder = 7
+
+    /// The block starting on `start` fitted to Stadig Macro's plan (`NutritionSummary.plan`): it ends
+    /// when the phase it runs in does, two weeks at the least, and a phase with longer to run than a
+    /// block is split into even blocks, each near the usual length for that phase. Nil when no phase
+    /// of Stadig Macro's runs that day, or the plan ends within days: Stadig Lift chooses.
+    public static func fit(start: Day, phases: [NutritionPhase], experience: TrainingExperience) -> PhaseFit? {
+        let planned = phases.compactMap { phase -> (phase: NutritionPhase, start: Day, end: Day)? in
+            guard phase.source == .macroTrack, let start = phase.start, let end = phase.end else { return nil }
+            return (phase, start, end)
+        }
+        .sorted { $0.start < $1.start }
+        // A phase ends where the next begins, if that's sooner: a review can end one early.
+        let ends = planned.indices.map { i in i + 1 < planned.count ? min(planned[i].end, planned[i + 1].start.adding(days: -1)) : planned[i].end }
+        guard var index = planned.indices.first(where: { planned[$0].start <= start && start <= ends[$0] }) else { return nil }
+        let left = start.days(until: ends[index]) + 1
+        var lead = ""
+        if left < shortestRemainder {
+            guard index + 1 < planned.count else { return nil }
+            index += 1
+            lead =
+                "Stadig Macro's \(planned[index - 1].phase.kind.label.lowercased()) ends \(left) day\(left == 1 ? "" : "s") after this block starts, so it's planned for the \(planned[index].phase.kind.label.lowercased()) after it. "
+        }
+        let phase = planned[index].phase
+        let name = phase.kind.label.lowercased()
+        let weeks = max(2, Int((Double(start.days(until: ends[index]) + 1) / 7).rounded()))
+        let usual = loadingWeeks(phase: phase.effects, experience: experience) + 1
+        let longest = loadingRange.upperBound + 1
+        let blocks = max(1, Int((Double(weeks) / Double(usual)).rounded()), (weeks + longest - 1) / longest)
+        let total = (weeks + blocks - 1) / blocks
+        let loading = total - 1
+        let reason =
+            blocks == 1
+            ? "This block ends with Stadig Macro's \(name), \(weeks) weeks from its start: \(loading) week\(loading == 1 ? "" : "s") of loading, then the deload."
+            : "Stadig Macro's \(name) runs \(weeks) weeks from this block's start, so it's split into \(blocks) blocks of about \(total) weeks, this one first, and the last ends with it."
+        return PhaseFit(loadingWeeks: loading, phase: phase, blocks: blocks, reason: lead + reason)
     }
 
     /// Fits a block around vacations. Near the planned deload, the vacation becomes the deload.

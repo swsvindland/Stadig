@@ -742,6 +742,96 @@ struct ScheduleTests {
         #expect(BlockScheduler.loadingWeeks(phase: NutritionPhase(kind: .leanBulk, source: .macroTrack).effects, experience: .novice) == 7)
     }
 
+    private func macro(_ kind: PhaseKind, weeks: Int, from start: Day) -> NutritionPhase {
+        NutritionPhase(kind: kind, plannedWeeks: weeks, start: start, source: .macroTrack)
+    }
+
+    @Test("A block that starts in week 5 of Stadig Macro's six-week phase is a week of loading and the deload")
+    func aBlockEndsWithMacrosPhase() throws {
+        let bulk = macro(.leanBulk, weeks: 6, from: start.adding(weeks: -4))
+        // On its own, a lean bulk's block is six weeks of loading.
+        #expect(BlockScheduler.loadingWeeks(phase: bulk.effects, experience: .intermediate) == 6)
+        let fit = try #require(BlockScheduler.fit(start: start, phases: [bulk], experience: .intermediate))
+        #expect(fit.loadingWeeks == 1 && fit.blocks == 1 && fit.phase == bulk)
+        #expect(fit.reason == "This block ends with Stadig Macro's lean bulk, 2 weeks from its start: 1 week of loading, then the deload.")
+        // Midway through week 5 too: two weeks is the shortest block.
+        #expect(BlockScheduler.fit(start: start.adding(days: 4), phases: [bulk], experience: .intermediate)?.loadingWeeks == 1)
+        // From the phase's start, the whole six weeks.
+        #expect(BlockScheduler.fit(start: start.adding(weeks: -4), phases: [bulk], experience: .intermediate)?.loadingWeeks == 5)
+    }
+
+    @Test("A long phase is split into even blocks near its usual length, the last ending with it")
+    func aLongPhaseIsSplit() throws {
+        let bulk = macro(.leanBulk, weeks: 16, from: start)
+        let first = try #require(BlockScheduler.fit(start: start, phases: [bulk], experience: .intermediate))
+        #expect(first.blocks == 2 && first.loadingWeeks == 7)
+        #expect(first.reason.contains("split into 2 blocks of about 8 weeks"))
+        let second = try #require(BlockScheduler.fit(start: start.adding(weeks: 8), phases: [bulk], experience: .intermediate))
+        #expect(second.blocks == 1 && second.loadingWeeks == 7)
+        // Never more than eight weeks of loading, however long the phase.
+        let year = macro(.maintenance, weeks: 52, from: start)
+        let long = try #require(BlockScheduler.fit(start: start, phases: [year], experience: .novice))
+        #expect(long.loadingWeeks <= BlockScheduler.loadingRange.upperBound)
+    }
+
+    @Test("Days left of a phase are planned with the next one, and a plan running out leaves it to Stadig Lift")
+    func aShortRemainderJoinsTheNextPhase() throws {
+        let bulk = macro(.leanBulk, weeks: 6, from: start.adding(days: -38))
+        let cut = macro(.cut, weeks: 8, from: start.adding(days: 4))
+        let fit = try #require(BlockScheduler.fit(start: start, phases: [bulk, cut], experience: .intermediate))
+        #expect(fit.phase == cut)
+        // 60 days to the cut's end, about 9 weeks, as two blocks of a cut's usual length or so.
+        #expect(fit.blocks == 2 && fit.loadingWeeks == 4)
+        #expect(fit.reason.hasPrefix("Stadig Macro's lean bulk ends 4 days after this block starts, so it's planned for the cut after it."))
+        #expect(BlockScheduler.fit(start: start, phases: [bulk], experience: .intermediate) == nil)
+    }
+
+    @Test("Only Stadig Macro's own plan is followed: no phase that day, an answer or an assumption leaves it to Stadig Lift")
+    func noPlanNoFit() {
+        #expect(BlockScheduler.fit(start: start, phases: [], experience: .intermediate) == nil)
+        #expect(BlockScheduler.fit(start: start, phases: [macro(.cut, weeks: 4, from: start.adding(days: 1))], experience: .intermediate) == nil)
+        #expect(BlockScheduler.fit(start: start, phases: [macro(.cut, weeks: 4, from: start.adding(weeks: -4))], experience: .intermediate) == nil)
+        let answered = NutritionPhase(kind: .cut, plannedWeeks: 8, start: start, source: .selfReported)
+        #expect(BlockScheduler.fit(start: start, phases: [answered, .assumedMaintenance], experience: .intermediate) == nil)
+        #expect(
+            BlockScheduler.fit(start: start, phases: [NutritionPhase(kind: .cut, start: start, source: .macroTrack)], experience: .intermediate)
+                == nil)
+    }
+
+    @Test("A phase a review ended early ends where the next begins")
+    func aPhaseEndedEarlyEndsAtTheNext() throws {
+        let cut = macro(.cut, weeks: 12, from: start.adding(weeks: -2))
+        let dietBreak = macro(.dietBreak, weeks: 2, from: start.adding(weeks: 2))
+        let fit = try #require(BlockScheduler.fit(start: start, phases: [dietBreak, cut], experience: .intermediate))
+        #expect(fit.phase == cut && fit.loadingWeeks == 1)
+    }
+
+    @Test("Over a year of Stadig Macro's phases, blocks back to back end with each phase")
+    func blocksFollowAYearOfPhases() throws {
+        let lengths: [(PhaseKind, Int)] = [(.cut, 12), (.dietBreak, 2), (.cut, 8), (.maintenance, 4), (.leanBulk, 20), (.miniCut, 4), (.leanBulk, 6)]
+        var phases: [NutritionPhase] = []
+        var day = start
+        for (kind, weeks) in lengths {
+            phases.append(macro(kind, weeks: weeks, from: day))
+            day = day.adding(weeks: weeks)
+        }
+        let phaseEnds = Set(phases.compactMap(\.end))
+        var block = start
+        var blocks = 0
+        while let fit = BlockScheduler.fit(start: block, phases: phases, experience: .intermediate) {
+            let length = TrainingBlock(kind: .standard, start: block, loadingWeeks: fit.loadingWeeks)
+            #expect((2...9).contains(length.weeksTotal))
+            #expect(fit.phase.start.map { $0 <= length.end } == true)
+            // A block that's the last of its phase ends with it.
+            if fit.blocks == 1 { #expect(phaseEnds.contains(length.end), "block from \(block) ends \(length.end)") }
+            block = length.end.adding(days: 1)
+            blocks += 1
+        }
+        #expect(block == day)
+        // The cut and the bulk split; the diet break, maintenance and mini-cut get a block each.
+        #expect(blocks == 11)
+    }
+
     @Test func vacationNearTheDeloadBecomesIt() {
         let block = TrainingBlock(kind: .standard, start: start, loadingWeeks: 5)
         let vacation = DayRange(start.adding(days: 30), start.adding(days: 38))
