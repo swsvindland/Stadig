@@ -110,7 +110,7 @@ struct LevelFace: View {
         let ink: Color = onLevel ? WristInk.onAccent : WristInk.text
         return ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(kcal.target == nil ? "kcal eaten today" : "kcal \(left.label) today")
+                Text(kcal.target == nil ? "kcal \(kcal.countedWord) today" : "kcal \(left.label) today")
                     .faceEyebrow(onLevel ? WristInk.onAccent : Color.accentColor)
                     .faceTopLine()
                 BigNumber(value: left.value, points: WristFace.numeralSize(64, fitting: [left.value], besides: WristFace.margin * 2 + 6))
@@ -123,7 +123,7 @@ struct LevelFace: View {
             if protein.target != nil { proteinLine(size, level: level, onLevel: onLevel) }
             if let target = kcal.target {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(WristFormat.whole(kcal.eaten)) eaten").faceFont(14, weight: .bold)
+                    Text("\(WristFormat.whole(kcal.eaten)) \(kcal.countedWord)").faceFont(14, weight: .bold)
                     Spacer(minLength: 4)
                     Text("of \(WristFormat.whole(target))").faceFont(13, weight: .semibold)
                 }
@@ -184,7 +184,7 @@ struct LevelFace: View {
 
     private static func sentence(_ progress: MacroProgress, unit: String) -> String {
         let left = WristFormat.left(progress)
-        guard let target = progress.target else { return "\(left.value) \(unit) eaten." }
+        guard let target = progress.target else { return "\(left.value) \(unit) \(progress.countedWord)." }
         return "\(left.value) \(unit) \(left.label) of \(WristFormat.whole(target))."
     }
 }

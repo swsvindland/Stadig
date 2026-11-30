@@ -39,17 +39,17 @@ extension AppModel {
         return "Logged \(names): \(Format.kcal(kcal)). \(remainingSentence)"
     }
 
-    /// "1,240 kcal and 62 g protein left today."
+    /// "1,240 kcal and 62 g protein left today", with what's logged for later counted.
     var remainingSentence: String {
         guard let analysis else { return "" }
         let t = analysis.targets
-        let eaten = analysis.todayIntake
+        let counted = analysis.todayIntake
         var parts: [String] = []
         if let kcal = t.kcal {
-            parts.append(kcal >= eaten.kcal ? "\(Format.kcal(kcal - eaten.kcal)) left" : "\(Format.kcal(eaten.kcal - kcal)) over")
+            parts.append(kcal >= counted.kcal ? "\(Format.kcal(kcal - counted.kcal)) left" : "\(Format.kcal(counted.kcal - kcal)) over")
         }
-        if let protein = t.protein, protein > eaten.protein { parts.append("\(Format.grams(protein - eaten.protein)) protein to go") }
-        if parts.isEmpty { return "\(Format.kcal(eaten.kcal)) and \(Format.grams(eaten.protein)) protein so far today." }
+        if let protein = t.protein, protein > counted.protein { parts.append("\(Format.grams(protein - counted.protein)) protein to go") }
+        if parts.isEmpty { return "\(Format.kcal(counted.kcal)) and \(Format.grams(counted.protein)) protein logged today." }
         let sentence = parts.joined(separator: ", ")
         return sentence.prefix(1).uppercased() + String(sentence.dropFirst()) + " today."
     }

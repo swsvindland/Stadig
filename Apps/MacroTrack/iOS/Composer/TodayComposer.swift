@@ -364,10 +364,11 @@ final class TodayComposer {
     /// What fits what's left tonight, from the foods usually eaten now.
     static func fits(model: AppModel, now: Date, offered: [LogAgainItem]) -> [WhatFits.Option] {
         guard WhatFits.isEvening(now), let targets = model.analysis?.targets, let kcal = targets.kcal else { return [] }
-        let eaten = model.dayIntake(on: model.today, now: now).eaten
+        // Dinner already logged for later is in tonight's plan, so it's off what's left to fit.
+        let counted = model.dayIntake(on: model.today, now: now).counted
         let left = Nutrients(
-            kcal: kcal - eaten.kcal, protein: max(0, (targets.protein ?? 0) - eaten.protein), carbs: max(0, (targets.carbs ?? 0) - eaten.carbs),
-            fat: max(0, (targets.fat ?? 0) - eaten.fat))
+            kcal: kcal - counted.kcal, protein: max(0, (targets.protein ?? 0) - counted.protein),
+            carbs: max(0, (targets.carbs ?? 0) - counted.carbs), fat: max(0, (targets.fat ?? 0) - counted.fat))
         guard left.kcal <= mostLeftToFit else { return [] }
         // Pairs from the last eight weeks: what's eaten together now, not years ago.
         let since = model.today.adding(days: -56)

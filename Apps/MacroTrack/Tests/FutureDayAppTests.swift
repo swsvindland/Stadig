@@ -23,12 +23,14 @@ struct FutureDayAppTests {
         return (model, tomorrow)
     }
 
-    @Test func foodGoesOnADayToComeAndCountsForNothingYet() {
+    /// It's in the day's macros, but nothing that learns from what's been eaten sees it yet.
+    @Test func foodGoesOnADayToComeAndIntoItsMacros() {
         let (model, tomorrow) = model()
         model.log([food("Pasta", kcal: 700, at: tomorrow.at(hour: 19, minute: 0))])
         #expect(model.allEntries(on: tomorrow).map(\.name) == ["Pasta"])
         #expect(model.entries(on: tomorrow).isEmpty)
         #expect(model.dayIntake(on: tomorrow).later.kcal == 700)
+        #expect(model.dayIntake(on: tomorrow).counted.kcal == 700)
         #expect(model.analysis?.intakeByDay[tomorrow] == nil)
     }
 

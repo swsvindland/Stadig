@@ -38,7 +38,7 @@ struct LoggerTop: View {
             }
             if searching {
                 let day = model.selectedDay
-                TypingHeader(targets: model.targets(on: day), eaten: model.dayIntake(on: day).eaten, adding: session.adding(model))
+                TypingHeader(targets: model.targets(on: day), counted: model.dayIntake(on: day).counted, adding: session.adding(model))
                 if session.review != nil { LoggerReviewBanner(session: session).padding(.top, 2) }
             } else {
                 PageTitle(session.mode.title, size: 28)

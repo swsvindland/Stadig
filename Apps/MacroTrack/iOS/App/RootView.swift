@@ -146,14 +146,14 @@ private struct SidebarHeader: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let eaten = model.dayIntake(on: model.today).eaten.kcal
+        let counted = model.dayIntake(on: model.today).counted.kcal
         VStack(alignment: .leading, spacing: 6) {
             Text("Stadig Macro").eyebrow()
             if let kcal = model.analysis?.targets.kcal, kcal > 0 {
-                let left = kcal - eaten
+                let left = kcal - counted
                 Measure(value: Format.whole(abs(left)), unit: left >= 0 ? "kcal left" : "kcal over", size: 24, weight: .heavy)
                     .foregroundStyle(Ink.text)
-                Ruler.thin(eaten / kcal)
+                Ruler.thin(counted / kcal)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

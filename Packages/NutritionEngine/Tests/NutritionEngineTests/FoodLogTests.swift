@@ -4,7 +4,8 @@ import Testing
 
 @testable import NutritionEngine
 
-/// Food with a date ahead of now is an ordinary entry that counts for nothing until its time.
+/// Food with a date ahead of now is an ordinary entry. It counts toward its day's macros from the
+/// start, and for what has to have happened (a fast, Health, the check-ins) only from its time.
 struct FoodLogTests {
     let calendar = Calendar.current
     let day = Day(year: 2026, month: 6, day: 15)
@@ -95,9 +96,15 @@ struct FoodLogTests {
         #expect(FoodLog([dinner, snack], now: at(13, 0)).nextChange == at(15, 0))
     }
 
-    @Test func theRingCountsDinnerAtItsTime() {
-        #expect(MacroAnalyst.analyse(state(now: at(18, 29))).todayIntake.kcal == 600)
+    /// Dinner logged at lunch is the plan for the evening: what's left has it taken off already, or
+    /// the day would seem to have room it hasn't.
+    @Test func theDayCountsDinnerBeforeItsTime() {
+        let before = MacroAnalyst.analyse(state(now: at(18, 29)))
+        #expect(before.todayIntake.kcal == 1400)
+        #expect(before.todayIntake.protein == 90)
+        #expect(before.intakeByDay[day]?.kcal == 600, "what's happened, for the check-ins, waits for its time")
         #expect(MacroAnalyst.analyse(state(now: at(18, 31))).todayIntake.kcal == 1400)
+        #expect(MacroAnalyst.analyse(state(now: at(18, 31))).intakeByDay[day]?.kcal == 1400)
     }
 
     @Test func aFastRunsUntilDinnersTime() {
@@ -108,13 +115,13 @@ struct FoodLogTests {
         #expect(after.fast == nil)
     }
 
-    @Test func theWristFollowsTheSameMinute() {
-        func eaten(_ now: Date) -> Double {
+    @Test func theWristCountsDinnerBeforeItsTime() {
+        func counted(_ now: Date) -> Double {
             let state = state(now: now)
             return WristToday(state: state, analysis: MacroAnalyst.analyse(state)).kcal.eaten
         }
-        #expect(eaten(at(18, 29)) == 600)
-        #expect(eaten(at(18, 31)) == 1400)
+        #expect(counted(at(13, 0)) == 1400)
+        #expect(counted(at(18, 31)) == 1400)
     }
 
     @Test func whatsPublishedWaitsForTheDayToHappen() {
@@ -301,15 +308,28 @@ struct FoodLogTests {
         return WristSnapshot(WristToday(state: state, analysis: MacroAnalyst.analyse(state)))
     }
 
-    @Test func aComplicationCountsLaterFoodAtItsTime() {
+    @Test func aComplicationCountsTheDaysLaterFoodBeforeItsTime() {
         let written = snapshot(now: at(13, 0))
         #expect(written.later?.count == 1)
-        #expect(written.shown(at: at(18, 29)).kcal.eaten == 600)
+        #expect(written.kcal.eaten == 600, "the snapshot keeps what's eaten, and the later food apart")
+        let before = written.shown(at: at(13, 0))
+        #expect(before.kcal.eaten == 1400)
+        #expect(before.protein.eaten == 90)
+        #expect(before.kcal.planned == 800 && before.kcal.countedWord == "logged", "not all of it eaten yet")
         let after = written.shown(at: at(18, 31))
-        #expect(after.kcal.eaten == 1400)
-        #expect(after.protein.eaten == 90)
+        #expect(after.kcal.eaten == 1400, "counted once")
+        #expect(after.kcal.planned == nil && after.kcal.countedWord == "eaten")
         #expect(after.later?.isEmpty == true)
+        // Dinner's time still changes the fast, so it's still on the timeline.
         #expect(written.laterDates(after: at(13, 0), before: at(23, 0)) == [at(18, 30)])
+    }
+
+    /// What the Watch app shows and what its complications show agree.
+    @Test func aComplicationShowsWhatTheWatchDoes() {
+        let state = state(now: at(13, 0))
+        let wrist = WristToday(state: state, analysis: MacroAnalyst.analyse(state))
+        let shown = WristSnapshot(wrist).shown(at: at(13, 0))
+        #expect(shown.kcal == wrist.kcal && shown.protein == wrist.protein)
     }
 
     @Test func aComplicationsNextDayStartsFromNothing() {
@@ -330,7 +350,8 @@ struct FoodLogTests {
 
         let next = written.timeline(from: tonight.reload)
         #expect(next.dates == [tonight.reload, meal, tomorrow.adding(days: 1).date()])
-        #expect(written.shown(at: tomorrow.at(hour: 12, minute: 29)).kcal.eaten == 0)
+        #expect(written.shown(at: at(23, 0)).kcal.eaten == 1400, "tomorrow's food isn't today's")
+        #expect(written.shown(at: tonight.reload).kcal.eaten == 700, "it's tomorrow's from midnight")
         #expect(written.shown(at: tomorrow.at(hour: 13, minute: 0)).kcal.eaten == 700)
     }
 

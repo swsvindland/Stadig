@@ -9,7 +9,8 @@ enum WidgetBridge {
     static func update(_ model: AppModel) {
         guard let analysis = model.analysis else { return }
         let t = analysis.targets
-        let eaten = analysis.todayIntake
+        // What's eaten, with the later food apart: a widget adds each day's, tomorrow's included.
+        let eaten = analysis.intakeByDay[model.today] ?? .zero
         var snapshot = MacroSnapshot(
             day: model.today.iso, kcal: eaten.kcal, kcalTarget: t.kcal, protein: eaten.protein,
             proteinTarget: t.protein, carbs: eaten.carbs, carbsTarget: t.carbs, fat: eaten.fat, fatTarget: t.fat)

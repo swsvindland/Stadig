@@ -2,8 +2,9 @@ import Foundation
 import SystemCore
 
 /// The log split at a moment. Food with a date ahead of that moment is an ordinary entry that
-/// hasn't happened yet: it counts for nothing until its time, and then it counts like any other,
-/// whether or not it was eaten, unless it's been removed.
+/// hasn't happened yet. Its day's macros count it from the start, since it's the plan for the day;
+/// what has to have happened (a fast, Health, the check-ins) counts it from its time, and then like
+/// any other, whether or not it was eaten, unless it's been removed.
 public struct FoodLog: Hashable, Sendable {
     /// Every entry, as given.
     public private(set) var all: [FoodEntry]
