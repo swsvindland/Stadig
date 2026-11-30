@@ -14,7 +14,7 @@ Stadig used to have two more apps: the hub (Stadig), which planned a day around 
 | `apps/liftTrack/summary.json` | Stadig Lift | Stadig Macro and its Watch app; the stats | `AppSummary`: stats, recent sessions, strength, fatigue, measurements, steps |
 | `apps/macroTrack/summary.json` | Stadig Macro | the stats | `AppSummary`: stats |
 | `apps/liftTrack/scores.json`, `apps/macroTrack/scores.json` | each app its own, from its store | both, for the stats | `ScoreHistory`: the app's scores day by day, for how each has moved (schema 1, new 2026-11-13) |
-| `apps/macroTrack/nutrition.json` | Stadig Macro | Stadig Lift | `NutritionSummary`: the phase, maintenance, day-by-day logging, a running fast |
+| `apps/macroTrack/nutrition.json` | Stadig Macro | Stadig Lift | `NutritionSummary`: the phase and the plan's phases after it (`upcoming`, which Stadig Lift fits its blocks to), maintenance, day-by-day logging, a running fast |
 | `apps/macroTrack/meals.json` | nothing now: Stadig Macro wrote it for the hub | nothing | When someone usually eats and what they'd eaten that day, by part of the day |
 | `hub/rhythm.json` | nothing now: the hub wrote it | nothing | The work pattern, wake and bed, clear evenings, the day's start, classes moved for good |
 | `hub/changes.json` | nothing now: the hub wrote it | nothing | Out tonight, lighter weeks and one-day moves, with tombstones |
@@ -44,7 +44,7 @@ The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) 
 
 The apps ship on their own schedules, so what one writes the other must still read, and so must the copy of either app someone hasn't updated.
 
-- An optional field with a default needs no bump: older readers skip it. That's how `NutritionSummary.fast` was added.
+- An optional field with a default needs no bump: older readers skip it. That's how `NutritionSummary.fast` and `NutritionSummary.upcoming` were added.
 - Anything else is a schema version bump on the key, a `migrate` step on the `SharedKey`, and a migration test. A reader never overwrites a file at a newer schema than it knows.
 - `ContractTests` in `SystemCore` hold each payload in the shape the apps write today.
 - Dates are whole milliseconds since 1970 (`SystemJSON`). Stamp in whole seconds: a date that doesn't come back the same looks like a change on every read.
