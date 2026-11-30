@@ -520,11 +520,15 @@ public enum MacroAnalyst {
 
     // MARK: Publishing
 
-    /// What Stadig Lift reads: the phase, maintenance, and day-by-day logging and targets.
+    /// What Stadig Lift reads: the phase and the plan's phases after it, maintenance, and day-by-day
+    /// logging and targets.
     public static func nutritionSummary(_ state: MacroState, _ a: MacroAnalysis) -> NutritionSummary {
-        let phase = a.phase.map {
-            NutritionPhase(kind: $0.kind, ratePerWeek: $0.ratePerWeek, plannedWeeks: $0.weeks, start: $0.start, source: .macroTrack)
+        func published(_ phase: PlannedPhase) -> NutritionPhase {
+            NutritionPhase(kind: phase.kind, ratePerWeek: phase.ratePerWeek, plannedWeeks: phase.weeks, start: phase.start, source: .macroTrack)
         }
+        let phase = a.phase.map(published)
+        // What's still to come, so Stadig Lift's blocks can end with each phase.
+        let upcoming = a.plan.map { plan in plan.phases.filter { $0.start > state.today }.map(published) }
         var days: [NutritionDay] = []
         for day in stride(from: state.today.adding(days: -27), through: state.today, by: 1) {
             guard let n = a.intakeByDay[day] else {
@@ -539,7 +543,7 @@ public enum MacroAnalyst {
         // Stadig Lift hears about a fast only while meal timing is on, as the person sees it here.
         let fast = state.settings.mealTiming ? a.fast.map { PublishedFast(start: $0.fast.start, goalHours: $0.fast.goalHours) } : nil
         return NutritionSummary(
-            phase: phase, maintenanceKcal: a.assessment == nil || a.maintenance.basis != .formula ? a.maintenance.kcal : nil,
+            phase: phase, upcoming: upcoming, maintenanceKcal: a.assessment == nil || a.maintenance.basis != .formula ? a.maintenance.kcal : nil,
             days: days, fast: fast)
     }
 

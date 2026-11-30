@@ -2,6 +2,7 @@ import ExerciseLibrary
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemStore
 import Testing
 
 @testable import LiftTrack
@@ -16,12 +17,12 @@ struct RecoveryQuestionTests {
         let app = TestApp()
         // Onboarded with a plain preset, as every gym was before setup asked.
         let model = app.onboarded()
-        #expect(model.gym.asksAboutRecovery)
+        #expect(model.asksAboutRecovery)
         #expect(model.heatOffer == nil)
         #expect(try #require(model.plan()).items.allSatisfy { $0.block != .recovery })
 
         model.answerRecovery([.sauna])
-        #expect(!model.gym.asksAboutRecovery && model.gym.apparatus.contains(.sauna))
+        #expect(!model.asksAboutRecovery && model.gym.apparatus.contains(.sauna))
         let offer = try #require(model.heatOffer)
         #expect(offer.room.id == "sauna" && offer.minutes == 10)
         let plan = try #require(model.plan())
@@ -40,6 +41,23 @@ struct RecoveryQuestionTests {
         let plan = try #require(model.plan())
         #expect(model.heatOffer == nil && HeroLine.heat(plan: plan, catalog: model.catalog) == nil)
         #expect(!app.model().gym.asksAboutRecovery)
+    }
+
+    @Test("A stand-in gym isn't asked about: the answer would be saved over the person's own, still syncing")
+    func notAStandIn() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        let saved = model.gym
+        // A second device: the settings are here and the gym they name isn't yet.
+        app.store.delete(Gym.self, id: saved.id)
+        model.reload()
+        #expect(model.gym.asksAboutRecovery && !model.asksAboutRecovery)
+        // Then it arrives, newer than the deletion that stood in for "not here yet".
+        var arrived = saved
+        arrived.updatedAt = Date().addingTimeInterval(60)
+        app.store.save(arrived)
+        model.reload()
+        #expect(model.gym.id == saved.id && model.asksAboutRecovery)
     }
 
     @Test("In pounds the thermometer starts at 175 °F and the first sauna is ten minutes")

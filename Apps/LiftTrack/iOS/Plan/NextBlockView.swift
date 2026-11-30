@@ -81,8 +81,10 @@ struct NextBlockView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("nextBlock.why")
                 }
-                Text("\(m.block.loadingWeeks) weeks + deload · \(m.days.count) days a week · \(m.minutesPerSession) min")
-                    .font(.subheadline).foregroundStyle(Ink.text2)
+                Text(
+                    "\(m.block.loadingWeeks) week\(m.block.loadingWeeks == 1 ? "" : "s") + deload · \(m.days.count) days a week · \(m.minutesPerSession) min"
+                )
+                .font(.subheadline).foregroundStyle(Ink.text2)
                 Text(m.rationale.headline).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
                 if showWhy {
                     VStack(alignment: .leading, spacing: 8) {

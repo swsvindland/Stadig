@@ -12,6 +12,9 @@ public struct GeneratorInput: Sendable {
     public var start: Day
     public var loadingWeeks: Int
     public var phase: NutritionPhase
+    /// Set when the length comes from Stadig Macro's plan (`BlockScheduler.fit`): its reason goes in
+    /// the Why?.
+    public var fit: PhaseFit?
     public var strength: StrengthProfile?
     public var physique: PhysiqueAnalysis?
     public var agility: AgilityAnalysis?
@@ -25,7 +28,7 @@ public struct GeneratorInput: Sendable {
 
     public init(
         profile: SharedProfile, settings: LiftSettings, gym: Gym, catalog: ExerciseCatalog, kind: BlockKind, start: Day,
-        loadingWeeks: Int, phase: NutritionPhase, strength: StrengthProfile? = nil, physique: PhysiqueAnalysis? = nil,
+        loadingWeeks: Int, phase: NutritionPhase, fit: PhaseFit? = nil, strength: StrengthProfile? = nil, physique: PhysiqueAnalysis? = nil,
         agility: AgilityAnalysis? = nil, endurance: EnduranceAnalysis? = nil, fatigue: FatigueAssessment? = nil,
         injuries: [Injury] = [], previous: Mesocycle? = nil, stalled: Set<String> = [],
         trust: TrustState
@@ -38,6 +41,7 @@ public struct GeneratorInput: Sendable {
         self.start = start
         self.loadingWeeks = loadingWeeks
         self.phase = phase
+        self.fit = fit
         self.strength = strength
         self.physique = physique
         self.agility = agility
@@ -1023,13 +1027,15 @@ struct Builder {
             let lead = priorities.filter { $0.emphasis > 0 && [.person, .strength, .physique].contains($0.source) }
             if let first = lead.first {
                 let plural = if case .physique(let p) = first.target { [.shoulders, .arms, .glutes, .thighs, .calves].contains(p) } else { false }
-                headline = "\(first.label) \(plural ? "come" : "comes") first this block. \(input.loadingWeeks) weeks of loading, then a deload."
+                let weeks = "\(input.loadingWeeks) week\(input.loadingWeeks == 1 ? "" : "s")"
+                headline = "\(first.label) \(plural ? "come" : "comes") first this block. \(weeks) of loading, then a deload."
             } else {
                 headline = "A balanced \(input.loadingWeeks)-week block across every lift, then a deload."
             }
         }
         list.append(
             "\(split.label), \(days.count) day\(days.count == 1 ? "" : "s") a week, about \(input.profile.schedule.minutesPerSession) minutes each.")
+        if input.kind != .assessment, let fit = input.fit { list.append(fit.reason) }
         if let reason = focusReason { list.append(reason) }
         for priority in priorities where priority.emphasis != 0 { list.append(priority.reason) }
         // Gaps the waist drives get no extra volume; say why.
@@ -1041,8 +1047,10 @@ struct Builder {
         if input.kind == .standard {
             switch input.phase.kind.energy {
             case .deficit:
+                // A block fitted to Stadig Macro's phase has the length that says, not a cut's.
+                let shorter = input.fit == nil ? " the block is shorter," : ""
                 list.append(
-                    "You're in a \(input.phase.kind.label.lowercased()), so the block is shorter, heavy compounds are protected, and a stall is expected rather than a problem."
+                    "You're in a \(input.phase.kind.label.lowercased()), so\(shorter) heavy compounds are protected, and a stall is expected rather than a problem."
                 )
             case .surplus: list.append("You're in a \(input.phase.kind.label.lowercased()), so volume and progression targets run a little higher.")
             case .maintenance: break
