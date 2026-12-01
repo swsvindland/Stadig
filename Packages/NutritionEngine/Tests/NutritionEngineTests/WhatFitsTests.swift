@@ -83,4 +83,39 @@ struct WhatFitsTests {
         #expect(!WhatFits.isEvening(today.at(hour: 16, minute: 59, calendar: Self.calendar), calendar: Self.calendar))
         #expect(WhatFits.isEvening(today.at(hour: 17, minute: 0, calendar: Self.calendar), calendar: Self.calendar))
     }
+
+    func at(_ hour: Int, _ minute: Int = 0) -> Date { today.at(hour: hour, minute: minute, calendar: Self.calendar) }
+
+    let someLeft = Nutrients(kcal: 412, protein: 46, carbs: 49, fat: 6)
+
+    @Test("tonight waits for the evening")
+    func tonightWaitsForTheEvening() {
+        // `usual` makes new entries (new IDs) on each read, so both sides get the same ones.
+        let usual = self.usual
+        let early = WhatFits.tonight(usual, left: someLeft, eatenToday: [], history: [], now: at(16, 59), calendar: Self.calendar)
+        #expect(early.isEmpty)
+        let evening = WhatFits.tonight(usual, left: someLeft, eatenToday: [], history: [], now: at(17), calendar: Self.calendar)
+        #expect(evening == WhatFits.options(usual, left: someLeft, history: []))
+        #expect(!evening.isEmpty)
+    }
+
+    @Test("tonight waits while a meal is open, and offers once it has ended")
+    func tonightWaitsWhileAMealIsOpen() {
+        var dinner = food("Chicken", kcal: 290, protein: 54)
+        dinner.date = at(19, 30)
+        let eaten = [dinner]
+        #expect(WhatFits.tonight(usual, left: someLeft, eatenToday: eaten, history: [], now: at(20), calendar: Self.calendar).isEmpty)
+        #expect(!WhatFits.tonight(usual, left: someLeft, eatenToday: eaten, history: [], now: at(20, 16), calendar: Self.calendar).isEmpty)
+    }
+
+    @Test("tonight is for a day nearly done: more than the most left is a meal or two to plan")
+    func tonightIsForADayNearlyDone() {
+        func tonight(_ kcal: Double) -> [WhatFits.Option] {
+            WhatFits.tonight(
+                usual, left: Nutrients(kcal: kcal, protein: 46, carbs: 49, fat: 6), eatenToday: [], history: [], now: at(20),
+                calendar: Self.calendar)
+        }
+        #expect(tonight(1_201).isEmpty)
+        #expect(!tonight(1_200).isEmpty)
+    }
 }
