@@ -233,7 +233,7 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
     public init(
         id: UUID = UUID(), onboardedAt: Date? = nil, assessmentStart: Day? = nil, dietHistory: DietHistory = .none,
         phaseOverride: PhaseKind? = nil, showAllMacros: Bool = true, allowCloudAI: Bool = true, saveToHealth: Bool = true,
-        updatedAt: Date = Date()
+        tracksSupplements: Bool? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.onboardedAt = onboardedAt
@@ -243,6 +243,7 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
         self.showAllMacros = showAllMacros
         self.allowCloudAI = allowCloudAI
         self.saveToHealth = saveToHealth
+        self.tracksSupplements = tracksSupplements
         self.updatedAt = updatedAt
     }
 
