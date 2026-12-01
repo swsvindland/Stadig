@@ -17,7 +17,6 @@
       <BuildableProductRunnable runnableDebuggingMode = "0">
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "4C1FDB510F80067E2686982F" BuildableName = "LiftTrack.app" BlueprintName = "LiftTrack" ReferencedContainer = "container:LiftTrack.xcodeproj"></BuildableReference>
       </BuildableProductRunnable>
-      <StoreKitConfigurationFileReference identifier = "../../LiftTrack.storekit"></StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">

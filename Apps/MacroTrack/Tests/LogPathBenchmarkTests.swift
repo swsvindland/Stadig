@@ -56,7 +56,7 @@ struct LogPathBenchmarkTests {
         #if os(iOS)
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return nil }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: TodayView().environment(model).environment(model.purchases))
+        window.rootViewController = UIHostingController(rootView: TodayView().environment(model))
         window.isHidden = false
         return window
         #else

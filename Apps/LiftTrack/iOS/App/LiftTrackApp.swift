@@ -3,7 +3,6 @@ import HealthBridge
 import LiftEngine
 import SwiftUI
 import SystemCore
-import SystemPurchases
 
 @main
 struct LiftTrackApp: App {
@@ -152,7 +151,6 @@ private struct AppRoot: View {
     var body: some View {
         RootView()
             .environment(model)
-            .environment(model.purchases)
             .onOpenURL { url in model.open(url) }
             // The Mac's forms look as they do on the other platforms, in sheets and panes alike.
             .formStyle(.grouped)

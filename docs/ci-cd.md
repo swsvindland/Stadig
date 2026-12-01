@@ -24,7 +24,7 @@ So nothing compiles the apps for a work branch: GitHub only lints and runs the p
   1. Branch `release/lift-1.1` (or `macro-…`) from `main`.
   2. On the release branch, set that app's entry in `VERSIONS` in `Scripts/generate-project.py` to the version you're shipping, run it, commit.
   3. On `main`, bump the same entry to the next version (1.2) straight away: TestFlight refuses builds of a version that's already been approved, so `main` must never build a shipped version.
-  4. Both apps are free (since 2026-11-11): purchases are off in each app's `Purchase/Purchases.swift` (`enabled: false`), and there are no products to set up. [app-store-connect.md](app-store-connect.md) has what's on the store, and what a price would take.
+  4. Both apps are free (since 2026-11-11), with no products to set up and no purchase code in them. [app-store-connect.md](app-store-connect.md) has what's on the store, and what a price would take.
   5. Push the release branch. A push to it starts nothing in Xcode Cloud: start a build of it by hand, or add a Release workflow (below). Then submit the build for review in App Store Connect. So far both apps have shipped `main`'s archives instead.
   6. Fixes for that release go on the release branch and are merged back to `main`. Tag what shipped (`lift-v1.1`).
 
@@ -53,8 +53,8 @@ The repo carries everything Xcode Cloud needs (shared schemes, test plans, `ci_s
 
 **The app's folders** (the file filter: start if any file here changes):
 
-- Stadig Lift: `Apps/LiftTrack`, `Packages/SystemCore`, `Packages/ExerciseLibrary`, `Packages/SystemStore`, `Packages/SystemPurchases`, `Packages/HealthBridge`, `Packages/LiftEngine`
-- Stadig Macro: `Apps/MacroTrack`, `Packages/SystemCore`, `Packages/SystemStore`, `Packages/SystemPurchases`, `Packages/HealthBridge`, `Packages/NutritionEngine`, `Packages/FoodDatabase`, `Packages/FoodIntelligence`, `Packages/MealPlanner`, `Scripts/catalogs.manifest`
+- Stadig Lift: `Apps/LiftTrack`, `Packages/SystemCore`, `Packages/ExerciseLibrary`, `Packages/SystemStore`, `Packages/HealthBridge`, `Packages/LiftEngine`
+- Stadig Macro: `Apps/MacroTrack`, `Packages/SystemCore`, `Packages/SystemStore`, `Packages/HealthBridge`, `Packages/NutritionEngine`, `Packages/FoodDatabase`, `Packages/FoodIntelligence`, `Packages/MealPlanner`, `Scripts/catalogs.manifest`
 
 (`python3 Scripts/generate-project.py --packages <App>` prints each app's packages; keep these lists in step when an app gains one.)
 

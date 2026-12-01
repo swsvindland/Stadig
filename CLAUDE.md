@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-Stadig ("The System"): two fitness apps (Stadig Lift and Stadig Macro), each one multiplatform SwiftUI target for iPhone, iPad, the Mac and Apple Vision Pro (each with a Watch app), as thin shells over ten local Swift packages, plus the marketing site in `Site/`. The design doc ("The System — Hub Design") is the source of truth for product behaviour; it isn't in the repo, so `docs/lift.md` and `docs/macro.md` are its record here. [docs/architecture.md](docs/architecture.md) has the layout and [docs/building.md](docs/building.md) the commands.
+Stadig ("The System"): two fitness apps (Stadig Lift and Stadig Macro), each one multiplatform SwiftUI target for iPhone, iPad, the Mac and Apple Vision Pro (each with a Watch app), as thin shells over nine local Swift packages, plus the marketing site in `Site/`. The design doc ("The System — Hub Design") is the source of truth for product behaviour; it isn't in the repo, so `docs/lift.md` and `docs/macro.md` are its record here. [docs/architecture.md](docs/architecture.md) has the layout and [docs/building.md](docs/building.md) the commands.
 
-Names: anything a person reads (app text, Info.plist, StoreKit, the site, docs) says Stadig Lift and Stadig Macro, never "Lift Track", "Macro Track" or "The System"; the family is Stadig. Code keeps its old names (`Apps/LiftTrack`, `LiftEngine`, `AppID.liftTrack`, `SystemCore`), and identifiers (bundle and product IDs, the App Group, CloudKit containers) never change.
+Names: anything a person reads (app text, Info.plist, the store listing, the site, docs) says Stadig Lift and Stadig Macro, never "Lift Track", "Macro Track" or "The System"; the family is Stadig. Code keeps its old names (`Apps/LiftTrack`, `LiftEngine`, `AppID.liftTrack`, `SystemCore`), and identifiers (bundle IDs, the App Group, CloudKit containers) never change.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Scripts/build.sh format                # fix formatting in place
 Scripts/build.sh test [Package]        # package tests (all, or one); STRICT=1 makes warnings errors
 cd Packages/X && swift test --filter Y # one suite or test
 Scripts/build.sh unit lift|macro [ipad|vision|mac]  # an app's unit and integration tests (this checkout's own simulator; iPhone by default)
-Scripts/build.sh ui lift|macro [ipad|vision]        # an app's few UI tests, for releases (ONLY=PurchaseUITests runs one class)
+Scripts/build.sh ui lift|macro [ipad|vision]        # an app's few UI tests, for releases (ONLY=AppUITests runs one class)
 Scripts/build.sh ios|watch|macro|macro-watch        # build an app for the iOS simulator (or a Watch app)
 Scripts/build.sh mac|vision lift|macro              # build an app for the Mac (runs on this Mac) or Vision Pro
 Scripts/leaks.sh lift|macro   # after a build: `leaks` on the app's seeded screens
@@ -20,7 +20,7 @@ Scripts/store-screenshots.sh [lift|macro]  # recapture App Store screenshots int
 python3 Scripts/generate-project.py    # after changing targets, settings, Info.plist keys or packages
 ```
 
-Before calling a change done: lint clean, zero warnings, and the tests for what you touched pass (the package's tests for engine changes; `unit` for the app you changed when its screens or model changed). A change to an app's screens builds for every platform it runs on (`mac` and `vision` too) and gets looked at in the running app (the `run-app` skill). UI tests are few on purpose: first run, the offer, a walk through the tabs and the store screenshots. They run before a release, on the iPhone and the iPad (the `release` skill), and with `ONLY=<TestClass> Scripts/build.sh ui <app>` after a change to onboarding or the offer. A new flow doesn't get a UI test: what it decides goes in a unit test. Say which you ran and which you didn't.
+Before calling a change done: lint clean, zero warnings, and the tests for what you touched pass (the package's tests for engine changes; `unit` for the app you changed when its screens or model changed). A change to an app's screens builds for every platform it runs on (`mac` and `vision` too) and gets looked at in the running app (the `run-app` skill). UI tests are few on purpose: first run, a walk through the tabs and the store screenshots. They run before a release, on the iPhone and the iPad (the `release` skill), and with `ONLY=<TestClass> Scripts/build.sh ui <app>` after a change to onboarding. A new flow doesn't get a UI test: what it decides goes in a unit test. Say which you ran and which you didn't.
 
 ## Where code goes
 
@@ -57,7 +57,7 @@ Two folders, for two readers. `docs/` is for people: how the apps work and how t
 - A product call made without the owner's sign-off: `agent-docs/decisions.md`. Don't bury decisions in code.
 - What was checked by hand on a simulator or device: `agent-docs/verification.md`.
 - New tests worth knowing about: `docs/package-tests.md`.
-- Build, CI or release changes: `docs/building.md`, `docs/ci-cd.md`, and this file. Both apps are free (purchases off); App Store Connect: `docs/app-store-connect.md`.
+- Build, CI or release changes: `docs/building.md`, `docs/ci-cd.md`, and this file. Both apps are free, with no purchase code; App Store Connect: `docs/app-store-connect.md`.
 - The look (palette, numerals, the ruler, Your shape, what each device is for): `docs/design.md`.
 - A package added, removed or given a new job: the table and diagram in `docs/architecture.md`, and the same diagram and the count in `README.md`.
 - A screen the README shows that changed: its image in `docs/images/` (the README there says where each came from). `docs/screenshots.md` shows the store captures in `Store/`, so it follows them.

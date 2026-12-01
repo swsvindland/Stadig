@@ -21,7 +21,7 @@ Stadig Lift 1.0 and Stadig Macro 1.0 were released on iOS on 2026-11-18. What Ap
 
 ## Both apps are free
 
-Since 2026-11-11. Purchases are off in the code (`enabled: false` in each app's `Purchase/Purchases.swift`): `SystemPurchases` then counts everything as owned and never shows an offer. On 2026-11-13 both apps' price was set to Free everywhere. Neither record had a purchase or subscription product, so there was nothing to remove from sale.
+Since 2026-11-11, when purchases were switched off in the code; the code itself was deleted on 2026-12-01. On 2026-11-13 both apps' price was set to Free everywhere. Neither record had a purchase or subscription product, so there was nothing to remove from sale.
 
 So a new version needs nothing from this page beyond the listing.
 
@@ -36,7 +36,7 @@ Each of these stops a build or a sync, and none of them shows up in a local buil
 
 ## If a price comes back
 
-The code for it is still linked: the `SystemPurchases` package, each app's `.storekit` file for local testing, and the product ids in [architecture.md](architecture.md#identifiers). The apps were built to sell as a free download with 21 free days, then a one-time purchase or a monthly subscription.
+The apps were built to sell as a free download with 21 free days, then a one-time purchase or a monthly subscription. That code, the `SystemPurchases` package and each app's `.storekit` file for local testing, was deleted on 2026-12-01; `git checkout 0249f28 -- Packages/SystemPurchases Apps/LiftTrack/LiftTrack.storekit Apps/MacroTrack/MacroTrack.storekit` brings it back, to be linked in the generator again. Its product ids were `dev.svindland.stadig.<lift|macro>.unlock` (non-consumable) and `.monthly` (subscription); none was ever made on the store.
 
 What that takes on the store's side:
 

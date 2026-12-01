@@ -5,7 +5,6 @@ import LiftEngine
 import OSLog
 import Observation
 import SystemCore
-import SystemPurchases
 import SystemStore
 
 let appLog = Logger(subsystem: "dev.svindland.stadig.lift", category: "app")
@@ -75,7 +74,6 @@ final class AppModel {
     let store: RecordStore
     let shared: SharedContainer
     let catalog = ExerciseCatalog()
-    let purchases: Purchases
     /// Where a session in progress is kept, so it survives the app being closed.
     let liveURL: URL
     /// Where the widgets' snapshot is written: the App Group, or a scratch folder when nothing is kept.
@@ -222,7 +220,6 @@ final class AppModel {
         self.shared = shared
         self.liveURL = liveURL
         self.widgetURL = widgetURL
-        purchases = Purchases(.lift, store: store)
         reload()
         // A second device or a reinstall: onboarding waits while the person's data comes down.
         if !onboarded { arrival = ICloudArrival.start(for: store) }

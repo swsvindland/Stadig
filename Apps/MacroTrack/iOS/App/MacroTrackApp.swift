@@ -4,7 +4,6 @@ import HealthBridge
 import NutritionEngine
 import SwiftUI
 import SystemCore
-import SystemPurchases
 
 #if canImport(UIKit)
 import UIKit
@@ -91,7 +90,7 @@ struct MacroTrackApp: App {
         .windowToolbarStyle(.unified)
         .commands { MacroCommands(model: model) }
         Settings {
-            if let model { MacSettingsView().environment(model).environment(model.purchases) }
+            if let model { MacSettingsView().environment(model) }
         }
         // Logging without the window: what's left in the menu bar, and a compact Today under it.
         // Not while XCTest hosts the tests, when there's no model.
@@ -121,7 +120,6 @@ struct MacroTrackApp: App {
             // column of their own, which reads badly in a sheet.
             .formStyle(.grouped)
             .environment(model)
-            .environment(model.purchases)
             .onOpenURL { url in DeepLink.open(url, model: model) }
             .task {
                 // Unless becoming active just did.

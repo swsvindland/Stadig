@@ -8,6 +8,8 @@ Each entry is dated, and the newest comes first.
 
 Since then, 2026-11-30 (Stadig Mind's and the hub's leftovers removed, `worktree-remove-mind-hub`): lint, every package with warnings as errors (SystemCore 155, SystemStore 92), both apps' unit tests on the iPhone (Stadig Lift 118, Stadig Macro 382), Stadig Lift built for the Mac and Vision Pro with no warnings, and the site's tests. Not run: the UI tests; nothing to look at by eye, as no screen changed.
 
+And 2026-12-01 (`SystemPurchases` deleted, `worktree-remove-purchases`): lint, no generator drift, both apps' unit tests on the iPhone (Stadig Lift 118, Stadig Macro 382), and both apps built for the Mac and Vision Pro with no warnings. Not run: the package tests (no package but the deleted one changed) and the UI tests (no screen changed).
+
 ## Verified by hand, still current
 
 - 2026-11-30, iPhone, Stadig Macro's `nutrition.json` put in the App Group by hand, `-sheet nextBlock`: Stadig Lift's next block takes Stadig Macro's phase ("Stadig Macro has set your phase: lean bulk.").

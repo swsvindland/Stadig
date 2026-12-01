@@ -142,7 +142,6 @@ struct SessionWindow: View {
         SessionScreen()
             .formStyle(.grouped)
             .environment(model)
-            .environment(model.purchases)
             .frame(minWidth: 820, minHeight: 600)
             .onAppear {
                 if model.live == nil { dismissWindow(id: Self.id) } else { model.showSession = true }
@@ -195,7 +194,6 @@ struct MacSettings: View {
             }
         }
         .environment(model)
-        .environment(model.purchases)
         .frame(width: 560, height: 600)
     }
 }

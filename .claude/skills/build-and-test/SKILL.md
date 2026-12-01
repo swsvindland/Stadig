@@ -15,7 +15,7 @@ Everything goes through `Scripts/build.sh` from the repo root. It prints only er
 | An app's model, platform glue or launch handling | `Scripts/build.sh unit <app>` |
 | An app's screens, navigation or identifiers | `Scripts/build.sh unit <app>`, `Scripts/build.sh mac <app>` and `vision <app>` (every platform builds), and a look at it in the running app (the `run-app` skill) |
 | An iPad, Mac or Vision Pro layout (regular width) | the above, looked at on that device |
-| Onboarding or the offer | the above, plus `ONLY=<TestClass> Scripts/build.sh ui <app>` and `… ipad` |
+| Onboarding | the above, plus `ONLY=<TestClass> Scripts/build.sh ui <app>` and `… ipad` |
 | The app model or anything platform-specific | `Scripts/build.sh unit <app>` and `Scripts/build.sh unit <app> mac` |
 | The generator | `python3 Scripts/generate-project.py`, then build every app it touched on every platform |
 | Widgets, Live Activity, the Watch apps | `Scripts/build.sh ios` / `watch` / `macro` / `macro-watch` |
@@ -25,7 +25,7 @@ Everything goes through `Scripts/build.sh` from the repo root. It prints only er
 
 One suite or test: `cd Packages/<Package> && swift test --filter <SuiteOrTestName>`.
 
-One UI test class: `ONLY=PurchaseUITests Scripts/build.sh ui macro` (or `ONLY=PurchaseUITests/testName`; separate several with commas). The whole UI run is for releases: the `release` skill runs it on the iPhone and the iPad.
+One UI test class: `ONLY=AppUITests Scripts/build.sh ui macro` (or `ONLY=AppUITests/testName`; separate several with commas). The whole UI run is for releases: the `release` skill runs it on the iPhone and the iPad.
 
 `STRICT=1` (what CI uses) turns warnings into errors. The code has zero warnings; keep it that way rather than relying on STRICT to catch them.
 
