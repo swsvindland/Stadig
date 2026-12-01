@@ -15,6 +15,25 @@ struct SupplementDrinkTests {
             ingredients: lines.map { SupplementIngredient(name: $0.0, amount: $0.1, unit: $0.2) }, source: .dsld)
     }
 
+    @Test("supplements follow the stack until they're turned on or off")
+    func supplementsFollowTheStack() {
+        var settings = MacroSettings()
+        #expect(settings.supplements(hasStack: true))
+        #expect(!settings.supplements(hasStack: false))
+        settings.tracksSupplements = false
+        #expect(!settings.supplements(hasStack: true))
+        settings.tracksSupplements = true
+        #expect(settings.supplements(hasStack: false))
+    }
+
+    @Test("settings saved before the setting existed read as never set")
+    func olderSettingsDecode() throws {
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(MacroSettings())) as? [String: Any])
+        json["tracksSupplements"] = nil
+        let decoded = try JSONDecoder().decode(MacroSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(decoded.tracksSupplements == nil)
+    }
+
     var fishOil: Supplement {
         Supplement(
             facts: facts(
