@@ -5,13 +5,20 @@ import SystemCore
 
 /// One recommendation by default, with "Why?". The person can override the phase answer, but the
 /// default needs no expertise. Drawn as Plan's block card is: the split large, what it's for and how
-/// long, its reasons a tap away, then each day as a row.
+/// long, its reasons a tap away, then each day as a row. With `replanning`, the same for a block
+/// already planned, rebuilt (`Replan`).
 struct NextBlockView: View {
+    /// The block Replan rebuilds, and from when; nil plans the next block.
+    var replanning: ReplanTarget?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var answer: SelfReportedPhase?
     @State private var preview: Mesocycle?
+    /// The target the preview was built for: what's shown and saved, should the model's move on.
+    @State private var previewTarget: ReplanTarget?
     @State private var showWhy = false
+
+    private var target: ReplanTarget? { previewTarget ?? replanning }
 
     var body: some View {
         NavigationStack {
@@ -21,7 +28,13 @@ struct NextBlockView: View {
                     if decision.askPhase && answer == nil {
                         phaseQuestion
                     } else {
-                        SheetHeading(eyebrow: "Plan", title: "The next block", detail: decision.reason)
+                        if let target {
+                            SheetHeading(
+                                eyebrow: "Replan", title: target.waiting ? "The next block, rebuilt" : "This block, rebuilt",
+                                detail: replanDetail(target))
+                        } else {
+                            SheetHeading(eyebrow: "Plan", title: "The next block", detail: decision.reason)
+                        }
                         if let preview {
                             summary(preview)
                         } else {
@@ -41,7 +54,7 @@ struct NextBlockView: View {
                         Button {
                             accept(preview)
                         } label: {
-                            Text("Start this block").frame(maxWidth: .infinity)
+                            Text(target == nil ? "Start this block" : "Use this plan").frame(maxWidth: .infinity)
                         }
                         .primaryAction()
                         .keyboardShortcut(.defaultAction)
@@ -56,7 +69,7 @@ struct NextBlockView: View {
     private var phaseQuestion: some View {
         VStack(alignment: .leading, spacing: 12) {
             SheetHeading(
-                eyebrow: "Plan the next block", title: "Right now, are you…",
+                eyebrow: target == nil ? "Plan the next block" : "Replan", title: "Right now, are you…",
                 detail: "One tap. With Stadig Macro this is decided from your data instead.")
             ForEach(SelfReportedPhase.allCases) { option in
                 ChoiceCard(title: option.label, selected: answer == option, identifier: "nextBlock.phase\(option.rawValue.identifierSuffix)") {
@@ -119,12 +132,27 @@ struct NextBlockView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// What a replan does to the plan: rebuilt for the waiting block's start, or from today (or
+    /// tomorrow, after today's session), the block running now stopping there.
+    private func replanDetail(_ target: ReplanTarget) -> String {
+        let basis = "from your settings and Stadig Macro's plan as they are now"
+        if target.waiting { return "Rebuilt for its start, \(Format.day(target.start)), \(basis)." }
+        if target.inPlace { return "Rebuilt from today, \(basis)." }
+        let from = target.start == model.today ? "today" : Format.day(target.start, style: .dateTime.weekday(.wide))
+        return "Rebuilt from \(from), \(basis). The block running now stops there, and what you've done in it stays in History."
+    }
+
     private func build(_ decision: NextBlockDecision) {
-        preview = model.generate(kind: decision.kind, start: model.nextBlockStart, phase: decision.phase)
+        previewTarget = replanning
+        preview = model.generate(kind: decision.kind, start: replanning?.start ?? model.nextBlockStart, phase: decision.phase, replanning: replanning)
     }
 
     private func accept(_ m: Mesocycle) {
-        model.accept(nextBlock: m)
+        if let previewTarget {
+            model.replan(previewTarget, with: m)
+        } else {
+            model.accept(nextBlock: m)
+        }
         dismiss()
     }
 }

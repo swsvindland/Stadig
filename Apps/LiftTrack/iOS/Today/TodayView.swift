@@ -267,8 +267,9 @@ struct TodayView: View {
         return plan.notes.dropFirst(skipping).first
     }
 
-    /// The assessment, Do this next, the gym's sauna question, later today, steps and what's outside
-    /// the gym: each a row that ends in an action, in one card, its caption saying which.
+    /// The assessment, Do this next, a plan out of step, the gym's sauna question, later today, steps
+    /// and what's outside the gym: each a row that ends in an action, in one card, its caption saying
+    /// which.
     private func next(_ analysis: LiftAnalysis, plan: SessionPlan?, assessmentNote: String?) -> some View {
         // Quests the plan moved out of today's session, when they aren't the day's own already.
         let moved = plan?.quests.filter { quest in !analysis.quests.contains { $0.id == quest.id } } ?? []
@@ -284,6 +285,17 @@ struct TodayView: View {
             }
             ForEach(analysis.actions.prefix(3)) { action in
                 ActionRow(action: action, actionable: actionable(action)) { perform(action) }
+            }
+            if let target = model.replanTarget, !target.drift.isEmpty {
+                // Plan says it all and rebuilds it; here, the first thing that moved.
+                Button {
+                    model.sheet = .replan
+                } label: {
+                    LinkRowLabel(
+                        title: target.waiting ? "The next block is out of step" : "Your plan is out of step", caption: target.drift.first?.text)
+                }
+                .rowButton()
+                .accessibilityIdentifier("today.replan")
             }
             if model.asksAboutRecovery { RecoveryQuestionRow() }
             ForEach(analysis.quests) { quest in QuestLine(quest: quest, kind: "Later today") }

@@ -78,6 +78,73 @@ struct PlanningTests {
         #expect(after.phase.kind == .cut && after.block.loadingWeeks == 3 && after.block.end == cut.end)
     }
 
+    /// A block planned a week ago for four days a week, the assessment long done.
+    private func blockRunningAWeek(_ app: TestApp, _ model: AppModel) -> Mesocycle {
+        let current = model.generate(kind: .standard, start: Day.today.adding(days: -7))
+        for assessment in model.mesocycles { app.store.delete(Mesocycle.self, id: assessment.id) }
+        model.save(current)
+        return current
+    }
+
+    @Test("Replan rebuilds the block running now from today, for the new schedule and to end with Stadig Macro's phase")
+    func replanTheBlockRunningNow() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        let current = blockRunningAWeek(app, model)
+        #expect(model.replanTarget?.mesocycle.id == current.id)
+        #expect(model.replanTarget?.drift == [], "nothing has moved yet")
+
+        // Stadig Macro's lean bulk has two weeks left, and the schedule goes to five days.
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 6, start: Day.today.adding(days: -28), source: .macroTrack)
+        try TestApp.container(in: app.folder).write(NutritionSummary(phase: bulk, maintenanceKcal: 2_600, days: []), to: .nutrition, by: .macroTrack)
+        model.readShared()
+        let profile = try #require(model.profile)
+        var edited = profile
+        edited.schedule.daysPerWeek = 5
+        model.save(profileEdits: edited, from: profile)
+
+        let target = try #require(model.replanTarget)
+        #expect(target.start == model.today && !target.waiting && !target.inPlace)
+        #expect(target.drift.contains(.days(planned: 4, now: 5)))
+        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: 3, weeks: 6)))
+
+        let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
+        let rebuilt = model.generate(kind: decision.kind, start: target.start, phase: decision.phase, replanning: target)
+        model.replan(target, with: rebuilt)
+        // What was done stays with the old block, which ended yesterday.
+        #expect(model.mesocycles.first { $0.id == current.id }?.block.end == model.today.adding(days: -1))
+        #expect(model.analysis?.mesocycle?.id == rebuilt.id && model.analysis?.upcoming == nil)
+        #expect(model.analysis?.block?.end == bulk.end && model.currentMesocycle?.days.count == 5)
+        #expect(model.currentMesocycle?.rationale.reasons.first == Replan.reason)
+        #expect(model.replanTarget?.drift == [])
+        #expect(model.plan()?.mesocycleID == rebuilt.id)
+    }
+
+    @Test("Replan rebuilds a block waiting for its start in its place, and leaves the block running now as it is")
+    func replanTheWaitingBlock() throws {
+        let app = TestApp()
+        let model = app.onboarded()
+        var current = blockRunningAWeek(app, model)
+        current.block.loadingWeeks = 1
+        model.save(current)
+        let end = try #require(model.analysis?.block?.end)
+        let next = model.generate(kind: .standard, start: model.nextBlockStart)
+        model.accept(nextBlock: next)
+
+        let profile = try #require(model.profile)
+        var edited = profile
+        edited.schedule.minutesPerSession = 45
+        model.save(profileEdits: edited, from: profile)
+        let target = try #require(model.replanTarget)
+        #expect(target.waiting && target.inPlace && target.mesocycle.id == next.id)
+        #expect(target.drift == [.minutes(planned: 60, now: 45)])
+
+        model.replan(target, with: model.generate(kind: .standard, start: target.start, replanning: target))
+        #expect(model.mesocycles.count == 2)
+        #expect(model.analysis?.upcoming?.id == next.id && model.analysis?.upcoming?.minutesPerSession == 45)
+        #expect(model.analysis?.mesocycle?.id == current.id && model.analysis?.block?.end == end)
+    }
+
     @Test("An assessment finished early gives way today and ends yesterday")
     func assessmentFinishedEarly() throws {
         let model = TestApp().onboarded()

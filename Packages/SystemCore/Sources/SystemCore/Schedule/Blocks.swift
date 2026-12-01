@@ -125,13 +125,8 @@ public enum BlockScheduler {
     /// block is split into even blocks, each near the usual length for that phase. Nil when no phase
     /// of Stadig Macro's runs that day, or the plan ends within days: Stadig Lift chooses.
     public static func fit(start: Day, phases: [NutritionPhase], experience: TrainingExperience) -> PhaseFit? {
-        let planned = phases.compactMap { phase -> (phase: NutritionPhase, start: Day, end: Day)? in
-            guard phase.source == .macroTrack, let start = phase.start, let end = phase.end else { return nil }
-            return (phase, start, end)
-        }
-        .sorted { $0.start < $1.start }
-        // A phase ends where the next begins, if that's sooner: a review can end one early.
-        let ends = planned.indices.map { i in i + 1 < planned.count ? min(planned[i].end, planned[i + 1].start.adding(days: -1)) : planned[i].end }
+        let planned = spans(phases)
+        let ends = planned.map(\.end)
         guard var index = planned.indices.first(where: { planned[$0].start <= start && start <= ends[$0] }) else { return nil }
         let left = start.days(until: ends[index]) + 1
         var lead = ""
@@ -154,6 +149,42 @@ public enum BlockScheduler {
             ? "This block ends with Stadig Macro's \(name), \(weeks) weeks from its start: \(loading) week\(loading == 1 ? "" : "s") of loading, then the deload."
             : "Stadig Macro's \(name) runs \(weeks) weeks from this block's start, so it's split into \(blocks) blocks of about \(total) weeks, this one first, and the last ends with it."
         return PhaseFit(loadingWeeks: loading, phase: phase, blocks: blocks, reason: lead + reason)
+    }
+
+    /// Stadig Macro's own phases with their days, in order. A phase ends where the next begins, if
+    /// that's sooner: a review can end one early.
+    static func spans(_ phases: [NutritionPhase]) -> [(phase: NutritionPhase, start: Day, end: Day)] {
+        let planned = phases.compactMap { phase -> (phase: NutritionPhase, start: Day, end: Day)? in
+            guard phase.source == .macroTrack, let start = phase.start, let end = phase.end else { return nil }
+            return (phase, start, end)
+        }
+        .sorted { $0.start < $1.start }
+        return planned.indices.map { i in
+            var span = planned[i]
+            if i + 1 < planned.count { span.end = min(span.end, planned[i + 1].start.adding(days: -1)) }
+            return span
+        }
+    }
+
+    /// Stadig Macro's phase on `day`, by its plan: nil on a day the plan doesn't reach.
+    public static func plannedPhase(on day: Day, phases: [NutritionPhase]) -> NutritionPhase? {
+        spans(phases).first { $0.start <= day && day <= $0.end }?.phase
+    }
+
+    /// Loading left after a phase ends that's too little to rebuild a block for: a phase ending in
+    /// the last week of loading or the deload barely changes the block.
+    public static let lateChangeDays = 7
+
+    /// The first phase of Stadig Macro's plan that ends partway through `block`, which was planned
+    /// before the plan said so: a week or more of loading is still to come after its last day. A
+    /// phase ending in the block's first six days isn't one, as `fit` plans such a block for the
+    /// phase after it; nor is one ending later than `lateChangeDays` before the deload. Nil while the
+    /// block still fits the plan.
+    public static func phaseChange(in block: TrainingBlock, phases: [NutritionPhase]) -> (phase: NutritionPhase, end: Day)? {
+        let joined = block.start.adding(days: shortestRemainder - 1)
+        let latest = block.effectiveDeloadStart.adding(days: -lateChangeDays - 1)
+        guard let span = spans(phases).first(where: { $0.end >= joined && $0.end <= latest }) else { return nil }
+        return (span.phase, span.end)
     }
 
     /// Fits a block around vacations. Near the planned deload, the vacation becomes the deload.

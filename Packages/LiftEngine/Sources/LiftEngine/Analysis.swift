@@ -339,9 +339,13 @@ public enum Analyst {
         let done = sessions.filter { $0.mesocycleID == mesocycle.id && $0.planned }
         let index = done.count % mesocycle.days.count
         let weekStart = today.startOfWeek
-        let doneThisWeek = done.filter { $0.day >= weekStart && $0.day <= today }.count
+        // The week's sessions and today's are the person's, whichever block they were in: a block
+        // starting midweek (replanned, or after an assessment finished early) doesn't ask for the
+        // whole week again.
+        let planned = sessions.filter(\.planned)
+        let doneThisWeek = planned.filter { $0.day >= weekStart && $0.day <= today }.count
         let trainingDays = profile.schedule.trainingDays
-        let doneToday = done.contains { $0.day == today }
+        let doneToday = planned.contains { $0.day == today }
         let scheduledToday = trainingDays.contains(today.weekday) && doneThisWeek < profile.schedule.daysPerWeek && !doneToday
         var nextDay: Day?
         if !scheduledToday {
