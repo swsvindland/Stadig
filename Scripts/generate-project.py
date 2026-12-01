@@ -239,7 +239,7 @@ lift_watch = watch_app("Stadig Lift", "dev.svindland.stadig.lift.watchkitapp", "
 
 lift_watch_widgets = watch_widgets("Stadig Lift", "dev.svindland.stadig.lift.watchkitapp.widgets")
 
-LIFT_PACKAGES = ["SystemCore", "ExerciseLibrary", "SystemStore", "SystemPurchases", "HealthBridge", "LiftEngine"]
+LIFT_PACKAGES = ["SystemCore", "ExerciseLibrary", "SystemStore", "HealthBridge", "LiftEngine"]
 lift_embeds = [
     # (host, embedded, phase name, dstSubfolderSpec, dstPath, platform filter or None for every platform)
     ("LiftTrack", "LiftTrackWidgets", "Embed Foundation Extensions", 13, "", None),
@@ -272,11 +272,11 @@ LIFT = {
                      "Widgets.entitlements", "Widgets-macOS.entitlements", "Watch.entitlements", "WatchWidgets.entitlements"],
     "groups": ["iOS", "Shared", "Widgets", "Watch", "WatchWidgets", "Tests", "UITests"],
     "exceptions": [],
-    "extra_files": ["LiftTrack.storekit", "LiftTrack.xctestplan", "LiftTrackUI.xctestplan"],
+    "extra_files": ["LiftTrack.xctestplan", "LiftTrackUI.xctestplan"],
     # Each scheme's test plans: unit and integration tests (the default), and UI tests. The packages'
     # own tests run with swift test (Scripts/build.sh test); an app project can't list them in a plan.
     "test_plans": [("LiftTrack", ["LiftTrackTests"]), ("LiftTrackUI", ["LiftTrackUITests"])],
-    "schemes": [("LiftTrack", "LiftTrack", "LiftTrack.app", True), ("LiftTrackWatch", "LiftTrackWatch", "LiftTrackWatch.app", False)],
+    "schemes": [("LiftTrack", "LiftTrack", "LiftTrack.app"), ("LiftTrackWatch", "LiftTrackWatch", "LiftTrackWatch.app")],
 }
 
 # MARK: - Stadig Macro
@@ -302,7 +302,7 @@ macro_widgets = dict(swift_common, **ios_widgets_common, **{
     "PRODUCT_BUNDLE_IDENTIFIER": "dev.svindland.stadig.macro.widgets",
 })
 
-MACRO_PACKAGES = ["SystemCore", "SystemStore", "SystemPurchases", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodIntelligence", "MealPlanner"]
+MACRO_PACKAGES = ["SystemCore", "SystemStore", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodIntelligence", "MealPlanner"]
 
 # The Watch app reads and writes the same CloudKit records as the phone (Records/), with no food
 # catalog: an entry carries its own numbers, and FoodIntelligence and MealPlanner don't build for
@@ -340,9 +340,9 @@ MACRO = {
     "groups": ["iOS", "Shared", "Records", "Widgets", "Watch", "WatchShared", "WatchWidgets", "Catalogs", "Tests", "UITests"],
     # The catalog folder holds off.db (installed by Scripts/install-food-catalogs.sh, not in git) and its README.
     "exceptions": [("Catalogs", "MacroTrack", [".gitignore", "README.md"])],
-    "extra_files": ["MacroTrack.storekit", "MacroTrack.xctestplan", "MacroTrackUI.xctestplan"],
+    "extra_files": ["MacroTrack.xctestplan", "MacroTrackUI.xctestplan"],
     "test_plans": [("MacroTrack", ["MacroTrackTests"]), ("MacroTrackUI", ["MacroTrackUITests"])],
-    "schemes": [("MacroTrack", "MacroTrack", "MacroTrack.app", True), ("MacroTrackWatch", "MacroTrackWatch", "MacroTrackWatch.app", False)],
+    "schemes": [("MacroTrack", "MacroTrack", "MacroTrack.app"), ("MacroTrackWatch", "MacroTrackWatch", "MacroTrackWatch.app")],
 }
 
 APPS = {"LiftTrack": LIFT, "MacroTrack": MACRO}
@@ -587,13 +587,11 @@ def generate(spec):
         with open(os.path.join(ROOT, "Apps", app_name, f"{plan}.xctestplan"), "w") as f:
             f.write(json.dumps(test_plan(plan, tests), indent=2, sort_keys=True) + "\n")
 
-    def scheme(target, buildable, launch_storekit=False):
+    def scheme(target, buildable):
         build_entries = f"""         <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES">
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{gid('target-' + target)}" BuildableName = "{buildable}" BlueprintName = "{target}" ReferencedContainer = "{container}"></BuildableReference>
          </BuildActionEntry>
 """
-        storekit = f"""      <StoreKitConfigurationFileReference identifier = "../../{app_name}.storekit"></StoreKitConfigurationFileReference>
-""" if launch_storekit else ""
         # The app's scheme tests through its plans, the first being the default.
         plans = test_plans if target == app_name else []
         plan_refs = "".join(
@@ -614,7 +612,7 @@ def generate(spec):
       <BuildableProductRunnable runnableDebuggingMode = "0">
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{gid('target-' + target)}" BuildableName = "{buildable}" BlueprintName = "{target}" ReferencedContainer = "{container}"></BuildableReference>
       </BuildableProductRunnable>
-{storekit}   </LaunchAction>
+   </LaunchAction>
    <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{gid('target-' + target)}" BuildableName = "{buildable}" BlueprintName = "{target}" ReferencedContainer = "{container}"></BuildableReference>
@@ -627,9 +625,9 @@ def generate(spec):
 
     schemes = os.path.join(out, "xcshareddata", "xcschemes")
     os.makedirs(schemes, exist_ok=True)
-    for scheme_name, target, buildable, storekit in spec["schemes"]:
+    for scheme_name, target, buildable in spec["schemes"]:
         with open(os.path.join(schemes, f"{scheme_name}.xcscheme"), "w") as f:
-            f.write(scheme(target, buildable, launch_storekit=storekit))
+            f.write(scheme(target, buildable))
     print("Wrote", out)
 
 

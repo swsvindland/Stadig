@@ -7,7 +7,6 @@ import NutritionEngine
 import OSLog
 import Observation
 import SystemCore
-import SystemPurchases
 import SystemStore
 
 let appLog = Logger(subsystem: "dev.svindland.stadig.macro", category: "app")
@@ -127,7 +126,6 @@ final class AppModel {
     /// Whether this model talks to the notification center and WidgetKit: not in tests or UI tests.
     let usesSystemServices: Bool
     let catalog: FoodCatalog
-    let purchases: Purchases
     let ai = MealAIService()
     /// The NIH supplement labels, when the build ships them.
     let supplementCatalog: SupplementCatalog?
@@ -395,7 +393,6 @@ final class AppModel {
         self.catalog = catalog
         self.supplementCatalog = supplementCatalog
         self.usesSystemServices = usesSystemServices
-        purchases = Purchases(.macro, store: store)
         weightAnchor = defaults?.data(forKey: Self.weightAnchorKey)
         tab = defaults?.string(forKey: Self.tabKey).flatMap(AppTab.init(rawValue:)) ?? .today
         foodClock = FoodClock { [weak self] in self?.refreshDay() }

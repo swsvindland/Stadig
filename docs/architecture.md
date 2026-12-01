@@ -25,7 +25,6 @@ flowchart TB
   subgraph shared["Both apps"]
     SystemStore
     HealthBridge
-    SystemPurchases --> SystemStore
   end
 
   Lift --> training
@@ -42,7 +41,6 @@ flowchart TB
 | `SystemCore` | Shared models and every rule that must give the same answer everywhere, the stats both apps show (`StatsBoard`) among them |
 | `ExerciseLibrary` | 332 tagged exercises, substitutions, injury filtering, drills |
 | `SystemStore` | Each app's CloudKit-synced database, the shared App Group container (and `FamilySync`, which carries it to the person's other devices), backups, CSV |
-| `SystemPurchases` | How each app was paid for (free days, StoreKit, the paywall); switched off, both apps are free |
 | `HealthBridge` | HealthKit read and write, and the Watch's live workout session |
 | `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
@@ -65,7 +63,7 @@ Apps/<App>/           LiftTrack, MacroTrack: thin SwiftUI shells over the packag
   iOS/                The app for iPhone, iPad, the Mac and Vision Pro (one multiplatform target), one folder
                       per feature; Platform/Adaptive.swift spells what differs between platforms
   Tests/              The app's unit and integration tests (Swift Testing, hosted in the app)
-  UITests/            UI tests of first run, the offer and the tabs, and the store screenshots
+  UITests/            UI tests of first run and the tabs, and the store screenshots
   Widgets/, Shared/   Widgets and Live Activities, and the snapshot they share with the app
   Watch/, WatchWidgets/   Stadig Lift's and Stadig Macro's Watch apps and their complications
   Records/            Stadig Macro's records that its iPhone and Watch apps both compile
@@ -98,7 +96,6 @@ The generator sets `DEVELOPMENT_TEAM` to `9HAG9PT8LJ` for every target.
 | Bundle ids | `dev.svindland.stadig.lift` (`.widgets`, `.watchkitapp`, `.watchkitapp.widgets`) | `dev.svindland.stadig.macro` (`.widgets`, `.watchkitapp`, `.watchkitapp.widgets`) |
 | iCloud containers | `iCloud.dev.svindland.stadig.lift`, and the family's `iCloud.dev.svindland.stadig` | `iCloud.dev.svindland.stadig.macro`, and the family's |
 | App Group | `group.dev.svindland.stadig`, shared by the whole family | same |
-| In-app purchases (off) | `dev.svindland.stadig.lift.unlock` (non-consumable), `dev.svindland.stadig.lift.monthly` (subscription) | `dev.svindland.stadig.macro.unlock` (non-consumable), `dev.svindland.stadig.macro.monthly` (subscription) |
 | URL scheme | `lifttrack://start` | `macrotrack://log`, `scan`, `camera`, `describe`, `quickadd`, `weigh`, `plan`, `supplements` |
 
 Each bundle id covers the iPhone, iPad, Mac and Vision Pro builds. The ids moved under `dev.svindland.stadig` on 2026-10-18, before anything reached App Store Connect. Before that they were `dev.svindland.lifttrack`, `macrotrack` and `group.dev.svindland.system`. Health still treats samples from the old ids as the app's own (`AppModel.ownBundlePrefixes`).

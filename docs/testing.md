@@ -1,13 +1,13 @@
 # Testing
 
-The logic is the product, so most tests live with the logic in the packages. The apps add tests of their own for what only they do (the app model over a real store, launch options, deep links, widget snapshots) and a few UI tests of first run, the offer and the tabs.
+The logic is the product, so most tests live with the logic in the packages. The apps add tests of their own for what only they do (the app model over a real store, launch options, deep links, widget snapshots) and a few UI tests of first run and the tabs.
 
 | Layer | Where | Framework | Runs with | Runs in CI |
 |---|---|---|---|---|
 | Unit: engines and models | `Packages/<Package>/Tests` | Swift Testing | `Scripts/build.sh test` or `swift test` in the package | GitHub on every push |
 | Simulation: simulated lifters and eaters through the real engines | the same | Swift Testing | the same | the same |
 | Integration: an app's model over an in-memory store, everything it publishes to the shared container, cross-app contracts | `Apps/<App>/Tests` | Swift Testing, hosted in the app | `Scripts/build.sh unit lift\|macro`, on the Mac with `… mac` | none: Xcode Cloud has no Test action (`docs/ci-cd.md`); GitHub's `CI` by hand with **apps** |
-| End to end: first run, the offer and the tabs, on a simulator | `Apps/<App>/UITests` | XCTest (XCUITest) | `Scripts/build.sh ui lift\|macro`, the iPad layout with `… ipad` | none: run before a release; GitHub's `CI` by hand with **apps** |
+| End to end: first run and the tabs, on a simulator | `Apps/<App>/UITests` | XCTest (XCUITest) | `Scripts/build.sh ui lift\|macro`, the iPad layout with `… ipad` | none: run before a release; GitHub's `CI` by hand with **apps** |
 | Sanitizers: the package tests under TSan and ASan | | | `SANITIZE=thread Scripts/build.sh test` | GitHub, Mondays |
 | Catalog build: real packaged foods' serving fields and the portion each must get | `SERVING_SAMPLES` in `Scripts/food_catalog.py` | | `python3 Scripts/build-catalogs.py check`, and before every catalog build | |
 | Leaks: `leaks` on each app's seeded screens, counting only leaks whose allocation runs through the app's own code | `Scripts/leaks.sh`, `Scripts/classify-leaks.py` | | `Scripts/leaks.sh lift\|macro` after `Scripts/build.sh ios\|macro` | by hand, before a release |
@@ -26,11 +26,11 @@ Scripts/build.sh unit lift                # Stadig Lift's app tests (lift or mac
 Scripts/build.sh unit lift mac            # the same tests, hosted in the Mac app
 Scripts/build.sh ui macro                 # Stadig Macro's UI tests
 Scripts/build.sh ui macro ipad            # on the iPad, where the desktop layout runs
-ONLY=PurchaseUITests Scripts/build.sh ui macro   # one class (or Class/testName; separate several with commas)
+ONLY=AppUITests Scripts/build.sh ui macro        # one class (or Class/testName; separate several with commas)
 SANITIZE=thread Scripts/build.sh test SystemStore
 ```
 
-The UI tests are few on purpose: first run, the offer, and a seeded launch through every tab, beside the App Store screenshots. On 2026-11-05 the suites went from 127 tests to 22: they took most of a full check, nothing ran them on a push, and most of the failures on record were the tests' own. What stayed is what the owner never sees in daily use, what costs a new user or a sale when it breaks, and a walk through each app's tabs, which catches one platform's layout work breaking another's navigation. They run before a release, on the iPhone and the iPad, and with `ONLY` after a change to onboarding or the offer. A new flow doesn't get a UI test: what it decides goes in a unit test, and the screen gets looked at in the running app (the `run-app` skill).
+The UI tests are few on purpose: first run and a seeded launch through every tab, beside the App Store screenshots. On 2026-11-05 the suites went from 127 tests to 22: they took most of a full check, nothing ran them on a push, and most of the failures on record were the tests' own. What stayed is what the owner never sees in daily use, what costs a new user when it breaks, and a walk through each app's tabs, which catches one platform's layout work breaking another's navigation. They run before a release, on the iPhone and the iPad, and with `ONLY` after a change to onboarding. A new flow doesn't get a UI test: what it decides goes in a unit test, and the screen gets looked at in the running app (the `run-app` skill).
 
 App tests run on a simulator of the checkout's own, "Stadig Tests <checkout>" (an iPhone Pro, created the first time; `Scripts/build.sh simulator` prints its UDID), with a DerivedData folder of its own, so they never take over a simulator or build another session is using. A device after the app picks another of the checkout's own: `ipad` ("Stadig iPad", a 13-inch iPad Pro, for the regular-width layouts), `vision` ("Stadig Vision") or `mac` (this Mac, with the app signed ad hoc; see [ci-cd.md](ci-cd.md)). `SIMULATOR=<udid>` and `DERIVED_DATA=<path>` override them. Every UI test runs on both. Failures print the path of the full log and leave an `.xcresult` next to it (open it in Xcode for screenshots of UI test failures).
 
