@@ -5,7 +5,7 @@ The logic is the product, so most tests live with the logic in the packages. The
 | Layer | Where | Framework | Runs with | Runs in CI |
 |---|---|---|---|---|
 | Unit: engines and models | `Packages/<Package>/Tests` | Swift Testing | `Scripts/build.sh test` or `swift test` in the package | GitHub on every push |
-| Simulation: simulated lifters, eaters, students, readers and writers through the real engines | the same | Swift Testing | the same | the same |
+| Simulation: simulated lifters and eaters through the real engines | the same | Swift Testing | the same | the same |
 | Integration: an app's model over an in-memory store, everything it publishes to the shared container, cross-app contracts | `Apps/<App>/Tests` | Swift Testing, hosted in the app | `Scripts/build.sh unit lift\|macro`, on the Mac with `… mac` | none: Xcode Cloud has no Test action (`docs/ci-cd.md`); GitHub's `CI` by hand with **apps** |
 | End to end: first run, the offer and the tabs, on a simulator | `Apps/<App>/UITests` | XCTest (XCUITest) | `Scripts/build.sh ui lift\|macro`, the iPad layout with `… ipad` | none: run before a release; GitHub's `CI` by hand with **apps** |
 | Sanitizers: the package tests under TSan and ASan | | | `SANITIZE=thread Scripts/build.sh test` | GitHub, Mondays |

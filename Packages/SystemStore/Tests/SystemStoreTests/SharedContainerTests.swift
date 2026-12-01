@@ -96,7 +96,7 @@ struct SharedContainerTests {
         let shared = temporarySharedContainer()
         try writeRaw(
             [
-                "schemaVersion": 1, "writtenBy": "hub", "writtenAt": t0.wholeMilliseconds,
+                "schemaVersion": 1, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds,
                 "payload": [["body": "Deload next week"], ["body": "Sleep"]],
             ],
             to: Self.notes.path, in: shared)
@@ -104,7 +104,7 @@ struct SharedContainerTests {
         #expect(shared.read(Self.notes) == [Note(text: "Deload next week", pinned: false), Note(text: "Sleep", pinned: false)])
         let envelope = try #require(shared.envelope(Self.notes))
         #expect(envelope.schemaVersion == 2)
-        #expect(envelope.writtenBy == .hub)
+        #expect(envelope.writtenBy == .macroTrack)
         #expect(envelope.writtenAt == t0)
     }
 
@@ -112,7 +112,7 @@ struct SharedContainerTests {
         let shared = temporarySharedContainer()
         try writeRaw(
             [
-                "schemaVersion": 3, "writtenBy": "hub", "writtenAt": t0.wholeMilliseconds,
+                "schemaVersion": 3, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds,
                 "payload": ["notes": [["text": "From the future", "pinned": true, "colour": "red"]]],
             ],
             to: Self.notes.path, in: shared)
@@ -133,14 +133,14 @@ struct SharedContainerTests {
         try source.write(profile, to: .profile, by: .liftTrack)
         try source.write(calendar, to: .calendar, by: .liftTrack)
         try source.write(AppSummary(app: .liftTrack, updated: t0), to: .summary(.liftTrack), by: .liftTrack)
-        // A file nothing has a key for any more (the hub's) goes along by its path.
+        // A file nothing here has a key for goes along by its path.
         try writeRaw(
-            ["schemaVersion": 1, "writtenBy": "hub", "writtenAt": t0.wholeMilliseconds, "payload": ["wake": 360, "bed": 1350]],
-            to: "hub/rhythm.json", in: source)
+            ["schemaVersion": 1, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds, "payload": ["note": "kept"]],
+            to: "apps/macroTrack/notes.json", in: source)
         try Data("ignored".utf8).write(to: source.directory.appending(path: ".DS_Store"))
 
         let files = source.allFiles()
-        #expect(Set(files.keys) == ["core/profile.json", "core/calendar.json", "hub/rhythm.json", "apps/liftTrack/summary.json"])
+        #expect(Set(files.keys) == ["core/profile.json", "core/calendar.json", "apps/macroTrack/notes.json", "apps/liftTrack/summary.json"])
 
         let target = temporarySharedContainer()
         try target.restore(files)
@@ -247,7 +247,7 @@ struct SharedContainerTests {
         let shared = temporarySharedContainer()
         try writeRaw(
             [
-                "schemaVersion": 1, "writtenBy": "hub", "writtenAt": t0.wholeMilliseconds,
+                "schemaVersion": 1, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds,
                 "payload": [["body": "Sleep"]],
             ],
             to: Self.notes.path, in: shared)

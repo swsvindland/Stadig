@@ -59,8 +59,7 @@ public struct EarlierShape: Hashable, Sendable {
 /// merged the same way in both so they give the same numbers. Reading them from the shared container
 /// is `SystemStore`'s `StatsBoard.lines(shared:today:timeZone:)`.
 public enum StatsBoard {
-    /// The stats shown: the ones Stadig Lift and Stadig Macro score. `StatKind` still has Intelligence
-    /// and Wisdom, so what Stadig Mind published goes on decoding, but they aren't shown.
+    /// The stats shown: the ones Stadig Lift and Stadig Macro score.
     public static let shown: [StatKind] = [.strength, .physique, .endurance, .vitality, .agility, .discipline]
     /// A summary older than this says nothing about now: the app may be gone.
     public static let staleDays = 28

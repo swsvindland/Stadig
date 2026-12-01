@@ -87,7 +87,7 @@ Store/                The App Store listing and screenshots: a storeassets proje
 
 Through the shared App Group container, which reaches the person's other devices through the family iCloud container (so Stadig Macro on the iPad sees what Stadig Lift wrote on the iPhone). Stadig Macro publishes the nutrition phase and day-by-day logging, and Stadig Lift publishes its training calendar, measurements and strength. Each publishes its stats, which either app can read merged with the other's.
 
-[shared-container.md](shared-container.md) has the contract, and what the hub app and Stadig Mind, which both left this repo, wrote that may still be on devices. Changing a published payload means a schema version bump and a migration test.
+[shared-container.md](shared-container.md) has the contract. Changing a published payload means a schema version bump and a migration test.
 
 ## Identifiers
 

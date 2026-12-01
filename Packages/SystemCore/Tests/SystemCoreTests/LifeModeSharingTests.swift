@@ -30,7 +30,7 @@ struct LifeModeSharingTests {
     @Test func aNewerEditBeatsAnOlderDelete() {
         let id = UUID()
         let deleted = vacation(id, updatedAt: t0).deleted(at: t0.addingTimeInterval(60))
-        var edited = vacation(id, updatedAt: t0.addingTimeInterval(120), by: .knowledge)
+        var edited = vacation(id, updatedAt: t0.addingTimeInterval(120), by: .macroTrack)
         edited.end = start.adding(days: 9)
         #expect(LifeModePeriod.merge([[deleted], [edited]]) == [edited])
         #expect(LifeModePeriod.merge([[edited], [deleted]]).live == [edited])
@@ -86,7 +86,7 @@ struct LifeModeSharingTests {
         #expect(!trip.isValid, "a vacation needs an end")
         #expect(trip.normalized() == trip)
         #expect(LifeModePeriod(kind: .illness(.systemic), start: start, createdBy: .macroTrack).isValid)
-        #expect(!LifeModePeriod(kind: .crunch(CrunchDials()), start: start, createdBy: .knowledge).isValid)
+        #expect(!LifeModePeriod(kind: .crunch(CrunchDials()), start: start, createdBy: .macroTrack).isValid)
         #expect(!LifeModePeriod(kind: .injury(Injury(parts: [], severity: .mild)), start: start, createdBy: .liftTrack).isValid)
         #expect(LifeModePeriod(kind: .injury(Injury(parts: [InjuredPart(.knee)], severity: .mild)), start: start, createdBy: .liftTrack).isValid)
         // A one-day period is fine.
@@ -95,7 +95,7 @@ struct LifeModeSharingTests {
 
     @Test func editorsSaveTheEndTheyShow() {
         // A trip or a crunch with no end yet gets a week, open-ended or not.
-        let crunch = LifeModePeriod(kind: .crunch(CrunchDials()), start: start, createdBy: .knowledge)
+        let crunch = LifeModePeriod(kind: .crunch(CrunchDials()), start: start, createdBy: .macroTrack)
         #expect(crunch.editorEnd == start.adding(days: 6))
         for openEnded in [false, true] {
             let saved = crunch.edited(openEnded: openEnded)

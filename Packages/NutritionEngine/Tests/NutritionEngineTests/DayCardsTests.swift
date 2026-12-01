@@ -101,18 +101,18 @@ struct LogHoursTests {
         #expect(LogHours.window() == 7...20)
     }
 
-    @Test func sleepSetsTheWindow() {
-        #expect(LogHours.window(wake: 6 * 60, bed: 22 * 60 + 30) == 6...22)
-        #expect(LogHours.window(wake: 6 * 60 + 45, bed: 22 * 60) == 6...21)
+    @Test func bedtimeEndsTheWindow() {
+        #expect(LogHours.window(bed: 22 * 60 + 30) == 7...22)
+        #expect(LogHours.window(bed: 22 * 60) == 7...21)
     }
 
     @Test func aBedtimeAfterMidnightRunsToTheEndOfTheDay() {
-        #expect(LogHours.window(wake: 9 * 60, bed: 25 * 60) == 9...23)
+        #expect(LogHours.window(bed: 25 * 60) == 7...23)
     }
 
-    @Test func thePersonsOwnHoursWinOverSleep() {
-        #expect(LogHours.window(first: 8, wake: 6 * 60, bed: 22 * 60) == 8...21)
-        #expect(LogHours.window(last: 19, wake: 6 * 60, bed: 22 * 60) == 6...19)
+    @Test func thePersonsOwnHoursWinOverBedtime() {
+        #expect(LogHours.window(first: 8, bed: 22 * 60) == 8...21)
+        #expect(LogHours.window(last: 19, bed: 22 * 60) == 7...19)
     }
 
     @Test func hoursSetTheWrongWayRoundAreSwapped() {

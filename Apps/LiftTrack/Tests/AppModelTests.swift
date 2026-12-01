@@ -12,36 +12,6 @@ import Testing
 @MainActor
 @Suite("App model")
 struct AppModelTests {
-    /// The hub left its last rhythm and changes on devices and in iCloud. A lighter week in them used
-    /// to shorten the session; nothing reads them now, and nothing rewrites or deletes them either.
-    @Test("What the hub left doesn't shorten a session, and stays as it was")
-    func hubFilesAreIgnored() throws {
-        let app = TestApp()
-        let model = app.onboarded()
-        let full = try #require(model.plan())
-        let written = [
-            "hub/changes.json": """
-            {"schemaVersion":1,"writtenBy":"hub","writtenAt":1793613600000,"payload":[{"id":"\(UUID().uuidString)","kind":"lighter",\
-            "day":"\(model.today.startOfWeek.iso)","parts":[],"updatedAt":1793613600000}]}
-            """,
-            "hub/rhythm.json": """
-            {"schemaVersion":1,"writtenBy":"hub","writtenAt":1793613600000,"payload":{"wake":360,"bed":1350,"clearEvenings":2,"dayStart":4,\
-            "placements":[{"title":"Lift","weekday":\(model.today.weekday.rawValue),"part":"early"}],"updated":1793613600000}}
-            """,
-        ]
-        for (path, json) in written {
-            let url = app.shared.directory.appending(path: path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(json.utf8).write(to: url)
-        }
-        model.readShared()
-        model.recompute()
-        #expect(try #require(model.plan()).estimatedMinutes == full.estimatedMinutes)
-        for (path, json) in written {
-            #expect(try Data(contentsOf: app.shared.directory.appending(path: path)) == Data(json.utf8), "\(path)")
-        }
-    }
-
     @Test("A fresh install isn't onboarded and has nothing to plan")
     func freshModel() {
         let model = TestApp().model()

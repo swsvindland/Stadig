@@ -105,23 +105,11 @@ struct MealCardsAppTests {
         #expect(after.first?.entries.map(\.name) == ["Soup", "Oats"])
     }
 
-    /// The hub's last rhythm stays on devices and in iCloud. Its sleep used to set the hours; now
-    /// they're 7 AM to 8 PM until set by hand, and the file is left as it was.
-    @Test func theLogsHoursLeaveTheHubsSleepAloneUntilSetByHand() throws {
+    @Test func theLogsHoursAreSevenToEightUntilSetByHand() {
         let model = model()
         #expect(model.logHours == 7...20)
-
-        let rhythm = Data(
-            #"{"schemaVersion":1,"writtenBy":"hub","writtenAt":1793613600000,"payload":{"wake":360,"bed":1350,"updated":1793613600000}}"#.utf8)
-        let url = model.shared.directory.appending(path: "hub/rhythm.json")
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try rhythm.write(to: url)
-        model.readShared()
-        #expect(model.logHours == 7...20)
-
         model.updateSettings { $0.logFirstHour = 8 }
         #expect(model.logHours == 8...20)
-        #expect(try Data(contentsOf: url) == rhythm)
     }
 
     @Test func theLogsHoursUseTheBedtimeSetHere() {

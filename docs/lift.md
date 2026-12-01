@@ -275,7 +275,3 @@ The rules are tested in the packages ([package-tests.md](package-tests.md)). The
 - **Launch and onboarding:** a seeded launch shows every tab; a first run goes through onboarding to Today; a second device waits for its training from iCloud rather than onboarding, until "Set up as new".
 
 Run them with `Scripts/build.sh unit lift` (the app's tests and its packages' tests) and `Scripts/build.sh ui lift`, on the checkout's own test simulator (see [testing.md](testing.md)). After a build, `Scripts/leaks.sh lift` runs `leaks` on the seeded app on Today, Plan, Progress, Body and a started session.
-
-## What the hub left
-
-The hub app left the repo on 2026-11-11, and Today's "Your day" strip, which opened it, went with it. Since 2026-11-12 Stadig Lift doesn't read what it left in the shared container either: a class shows at its own time of day, not the part the hub moved it to, a lighter week set there no longer shortens the session, and its recommendations no longer reach the next block's priorities. The files stay where they are, untouched. [shared-container.md](shared-container.md) has the contract.

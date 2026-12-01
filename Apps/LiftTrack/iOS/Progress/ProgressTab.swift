@@ -517,8 +517,6 @@ struct YourShape: View {
             if let line, line.score != nil, !macroSetUp { return "\(line.label). Nutrition joins with Stadig Macro" }
         case .physique:
             if line?.score == nil { return "Tape your waist on Body to measure it" }
-        default:
-            break
         }
         guard let line, line.isKnown else { return "Not measured yet" }
         return line.label
