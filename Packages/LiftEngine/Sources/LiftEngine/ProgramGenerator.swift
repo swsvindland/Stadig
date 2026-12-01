@@ -22,6 +22,9 @@ public struct GeneratorInput: Sendable {
     public var fatigue: FatigueAssessment?
     public var injuries: [Injury]
     public var previous: Mesocycle?
+    /// A replan's: the focus of the block it rebuilds, kept, so rebuilding a block doesn't move
+    /// size and strength on a turn (`Replan`).
+    public var keepFocus: BlockFocus?
     /// Exercises stalled long enough to rotate out.
     public var stalled: Set<String>
     public var trust: TrustState
@@ -185,6 +188,13 @@ public enum ProgramGenerator {
         return builder.build()
     }
 
+    /// How many different days a block planned for `schedule` has: one for each day a week, but
+    /// six at most, which seven days a week go round.
+    public static func dayCount(for schedule: TrainingSchedule) -> Int {
+        let days = max(1, schedule.daysPerWeek)
+        return min(days, Templates.days(Templates.split(days: days), count: days).count)
+    }
+
     /// The same day fitted to a different amount of time ("I've only got 30 minutes today").
     /// Lifting keeps its exercises in order of importance; warm-up, mobility and conditioning flex.
     public static func refit(_ day: PlannedDay, minutes: Int, input: GeneratorInput) -> PlannedDay {
@@ -216,16 +226,18 @@ struct Builder {
     init(input: GeneratorInput) {
         self.input = input
         emphasis = GoalEmphasis.combined(input.profile.goals)
-        focus = Self.focus(for: emphasis, kind: input.kind, after: input.previous?.focus)
+        focus = Self.focus(for: emphasis, kind: input.kind, after: input.previous?.focus, keeping: input.keepFocus)
         availability = input.gym.availability
     }
 
     /// Goals that lean one way get that focus every block. Goals that want both alternate, a size
     /// block and then a strength block, so each block trains one well and the next builds on it.
-    /// The assessment sits in between, so either can start from the weights it finds.
-    static func focus(for emphasis: GoalEmphasis, kind: BlockKind, after previous: BlockFocus?) -> BlockFocus {
+    /// The assessment sits in between, so either can start from the weights it finds. A replanned
+    /// block keeps the turn of the block it rebuilds.
+    static func focus(for emphasis: GoalEmphasis, kind: BlockKind, after previous: BlockFocus?, keeping kept: BlockFocus? = nil) -> BlockFocus {
         if let leaning = leaning(emphasis) { return leaning }
         if kind == .assessment { return .mixed }
+        if let kept, kept != .mixed { return kept }
         return previous == .hypertrophy ? .strength : .hypertrophy
     }
 

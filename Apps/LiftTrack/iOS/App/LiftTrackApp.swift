@@ -30,7 +30,15 @@ struct LiftTrackApp: App {
         // -openSettings opens Settings (on the Mac, its own window: AppRoot below).
         if launch.has("-openSettings") { model.showSettings = true }
         #endif
-        // -sheet checkIn|logActivity|measurements|nextBlock opens that sheet over the tab.
+        // -outOfStep puts a training block in the assessment's place from today, then moves the
+        // schedule on a day a week, so Plan and Today say the block is out of step (with -seedSampleData).
+        if launch.has("-outOfStep"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {
+            model.accept(nextBlock: model.generate(kind: .standard, start: model.today))
+            var edited = profile
+            edited.schedule.daysPerWeek = min(7, profile.schedule.daysPerWeek + 1)
+            model.save(profileEdits: edited, from: profile)
+        }
+        // -sheet checkIn|logActivity|measurements|nextBlock|replan opens that sheet over the tab.
         if let sheet = launch.value(after: "-sheet") { model.sheet = AppSheet(rawValue: sheet) }
         // -gymSauna gives the gym a sauna, for the recovery screen. -askRecovery makes it a gym set
         // up before setup asked about one, with neither room, so Today asks.
