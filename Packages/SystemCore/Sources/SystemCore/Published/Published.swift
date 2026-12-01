@@ -54,28 +54,6 @@ public enum Quests {
     }
 }
 
-/// A concrete target: "bench 100 kg by March".
-public struct TargetGoal: Hashable, Codable, Sendable, Identifiable {
-    public var id: UUID
-    public var stat: StatKind
-    public var title: String
-    /// What's measured, e.g. "e1rm:barbell-bench-press" or "category:horizontalPress".
-    public var metric: String
-    public var target: Double
-    public var start: Day
-    public var deadline: Day
-
-    public init(id: UUID = UUID(), stat: StatKind, title: String, metric: String, target: Double, start: Day, deadline: Day) {
-        self.id = id
-        self.stat = stat
-        self.title = title
-        self.metric = metric
-        self.target = target
-        self.start = start
-        self.deadline = deadline
-    }
-}
-
 public enum Trajectory: String, Codable, Sendable {
     case ahead, onPace, stalled, regressing, notEnoughData
 
@@ -90,31 +68,9 @@ public enum Trajectory: String, Codable, Sendable {
     }
 }
 
-public enum Trajectories {
-    /// On pace, stalled or regressing, from the recent trend against the straight line to target.
-    public static func assess(_ series: [(day: Day, value: Double)], goal: TargetGoal, today: Day) -> Trajectory {
-        let points = series.filter { $0.day >= goal.start && $0.day <= today }.sorted { $0.day < $1.day }
-        guard points.count >= 3, let first = points.first, let last = points.last, first.day != last.day else { return .notEnoughData }
-        let recent = points.suffix(4)
-        let span = Double(recent.first!.day.days(until: recent.last!.day))
-        let recentRate = span > 0 ? (recent.last!.value - recent.first!.value) / span : 0
-        let daysLeft = Double(max(1, today.days(until: goal.deadline)))
-        let neededRate = (goal.target - last.value) / daysLeft
-        if goal.target > first.value {
-            if recentRate < -abs(neededRate) * 0.25 { return .regressing }
-            if recentRate <= max(0.0001, neededRate * 0.2) { return last.value >= goal.target ? .ahead : .stalled }
-            return recentRate >= neededRate * 1.25 ? .ahead : (recentRate >= neededRate * 0.8 ? .onPace : .stalled)
-        } else {
-            if recentRate > abs(neededRate) * 0.25 { return .regressing }
-            if recentRate >= min(-0.0001, neededRate * 0.2) { return last.value <= goal.target ? .ahead : .stalled }
-            return recentRate <= neededRate * 1.25 ? .ahead : (recentRate <= neededRate * 0.8 ? .onPace : .stalled)
-        }
-    }
-}
-
 /// The shared format every app writes: a session happened, here are the metrics.
 public enum SessionKind: String, Codable, Sendable {
-    case strength, conditioning, mobility, benchmark, activity, study, nutrition
+    case strength, conditioning, mobility, benchmark, activity, nutrition
 }
 
 public struct SessionSummary: Hashable, Codable, Sendable, Identifiable {

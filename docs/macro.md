@@ -155,7 +155,3 @@ The UI tests launch with `-uiTesting` plus the arguments above and find elements
 - `AppUITests`: a seeded launch through each tab; first-run onboarding through the starting point to Today and its first weigh-in (on a phone, said on More today's line and under it); a second device waiting for its log from iCloud rather than onboarding, until "Set up as new".
 
 Not covered yet: the live scan's state machine and the food editor (its logic is still in the views, though a correction's scaling is `Food.correcting` in FoodDatabase), a reminder's tap scrolling Today to the supplements, and cancelling meal-plan setup while it plans.
-
-## What the hub left
-
-The hub app left the repo on 2026-11-11, and Today's "Your day" strip, which opened it, went with it. Since 2026-11-12 Stadig Macro doesn't read the hub's rhythm: the Log tab's automatic hours run from 7 AM to the hour before the caffeine bedtime set in Settings, or to 8 PM without one, whatever wake and bed the hub last published. It no longer writes when you usually eat (`apps/macroTrack/meals.json`) either, since only the hub read it. Both files stay where they are, untouched. [shared-container.md](shared-container.md) has the contract.

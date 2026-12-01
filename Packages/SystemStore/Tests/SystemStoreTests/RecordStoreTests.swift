@@ -677,7 +677,7 @@ struct RecordStoreCacheTests {
         let store = memoryStore()
         let shared = temporarySharedContainer()
         #expect(throws: SystemStoreError.backupFromOtherApp(.macroTrack)) {
-            try store.importBackup(macroBackup, app: .knowledge, shared: shared)
+            try store.importBackup(macroBackup, app: .liftTrack, shared: shared)
         }
         #expect(store.revision == 0)
         #expect(store.rows(kind: Lift.kind).isEmpty, "no foreign row reaches this app's database")
@@ -724,7 +724,7 @@ struct RecordStoreCacheTests {
         #expect(summary == BackupSummary(records: 40, kinds: ["lift": 40], sharedFiles: 1))
         #expect(restored.all(Lift.self) == store.all(Lift.self))
         await #expect(throws: SystemStoreError.backupFromOtherApp(.liftTrack)) {
-            try await restored.importBackup(backup, app: .knowledge, shared: nil)
+            try await restored.importBackup(backup, app: .macroTrack, shared: nil)
         }
     }
 

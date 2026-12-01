@@ -1,10 +1,9 @@
 import Foundation
 
 /// The stats of the System. Technique and Craft are shelved; Social is never scored. There is no
-/// overall level: each stat moves only on real-world outcomes. Intelligence and Wisdom were Stadig
-/// Mind's; they stay so that what it published still decodes, and `StatsBoard` doesn't show them.
+/// overall level: each stat moves only on real-world outcomes.
 public enum StatKind: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable, Identifiable {
-    case strength, physique, endurance, vitality, agility, discipline, intelligence, wisdom
+    case strength, physique, endurance, vitality, agility, discipline
 
     public var id: String { rawValue }
 
@@ -16,8 +15,6 @@ public enum StatKind: String, CaseIterable, Codable, CodingKeyRepresentable, Sen
         case .vitality: "Vitality"
         case .agility: "Agility"
         case .discipline: "Discipline"
-        case .intelligence: "Intelligence"
-        case .wisdom: "Wisdom"
         }
     }
 
@@ -29,8 +26,6 @@ public enum StatKind: String, CaseIterable, Codable, CodingKeyRepresentable, Sen
         case .vitality: "bed.double.fill"
         case .agility: "figure.flexibility"
         case .discipline: "calendar.badge.checkmark"
-        case .intelligence: "brain.head.profile"
-        case .wisdom: "book.closed.fill"
         }
     }
 }

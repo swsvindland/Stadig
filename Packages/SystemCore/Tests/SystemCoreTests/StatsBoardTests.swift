@@ -26,17 +26,6 @@ struct StatsBoardTests {
         #expect(lines.first { $0.stat == .vitality }?.label == "Nothing from Stadig Macro yet")
     }
 
-    /// Only fitness is scored. A summary that still carries Stadig Mind's stats (an old file, or a
-    /// stat credited by mistake) adds no line for them.
-    @Test func intelligenceAndWisdomAreNeverShown() {
-        let lift = AppSummary(
-            app: .liftTrack, updated: now,
-            stats: [reading(.strength, 62, "Intermediate"), reading(.wisdom, 60, "Reading"), reading(.intelligence, 58, "Maths")])
-        let lines = lines(lift: lift)
-        #expect(lines.filter(\.isKnown).map(\.stat) == [.strength])
-        #expect(!lines.contains { $0.stat == .wisdom || $0.stat == .intelligence })
-    }
-
     @Test func oneAppSpeaksForAStat() throws {
         let lift = AppSummary(app: .liftTrack, updated: now, stats: [reading(.strength, 62.4, "Intermediate")])
         let line = try #require(lines(lift: lift).first)

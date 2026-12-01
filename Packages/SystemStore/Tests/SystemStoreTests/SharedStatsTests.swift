@@ -95,12 +95,14 @@ struct SharedStatsTests {
         #expect(!StatsBoard.bothApps(shared: shared, today: monday, timeZone: utc))
     }
 
-    /// Only the two fitness apps count, whatever is handed in.
-    @Test func aSummaryFromAnotherAppIsIgnored() {
-        let mind = AppSummary(app: .knowledge, updated: now, stats: [reading(.discipline, 90, "Study 90%"), reading(.wisdom, 66, "Reading")])
-        let lines = StatsBoard.lines(lift: mind, macro: macro, today: monday, timeZone: utc)
+    /// Only the two fitness apps count, whatever is handed in: a summary from an app that left the
+    /// family (`LegacyDataTests`) adds nothing.
+    @Test(arguments: [AppID.knowledge, .hub])
+    func aSummaryFromAnotherAppIsIgnored(_ app: AppID) {
+        let other = AppSummary(app: app, updated: now, stats: [reading(.strength, 70, "Advanced"), reading(.discipline, 90, "90%")])
+        let lines = StatsBoard.lines(lift: other, macro: macro, today: monday, timeZone: utc)
         #expect(lines.first { $0.stat == .discipline }?.apps == [.macroTrack])
-        #expect(!lines.contains { $0.stat == .wisdom })
+        #expect(lines.first { $0.stat == .strength }?.isKnown == false)
     }
 
     // MARK: How each has moved

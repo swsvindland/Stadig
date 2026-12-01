@@ -44,7 +44,7 @@ struct FamilySyncTests {
         try write(profile(goals: [.stronger], at: t0), to: .profile, by: .liftTrack, at: t0, in: phone.shared)
         phone.push()
         // The Mac's own copy is newer: it stays, and it's the one that goes up.
-        try write(profile(goals: [.leaner], at: t0), to: .profile, by: .knowledge, at: t0 + 60, in: mac.shared)
+        try write(profile(goals: [.leaner], at: t0), to: .profile, by: .macroTrack, at: t0 + 60, in: mac.shared)
         #expect(mac.pull() == 0)
         #expect(mac.shared.read(.profile)?.goals == [.leaner])
         #expect(mac.push() == 1)
@@ -64,7 +64,7 @@ struct FamilySyncTests {
         phone.push()
         // The Mac runs a newer app version that wrote the profile at a schema this one doesn't know.
         let newer = SharedKey<SharedProfile>(path: "core/profile.json", schemaVersion: SharedProfile.schemaVersion + 1)
-        try write(profile(goals: [.leaner], at: t0), to: newer, by: .knowledge, at: t0, in: mac.shared)
+        try write(profile(goals: [.leaner], at: t0), to: newer, by: .macroTrack, at: t0, in: mac.shared)
         #expect(mac.pull() == 0)
         #expect(mac.shared.envelope(newer)?.schemaVersion == SharedProfile.schemaVersion + 1)
     }
@@ -94,11 +94,11 @@ struct FamilySyncTests {
 
     @Test func eachPathIsOneRecordWhoeverUploadsIt() throws {
         let lift = device()
-        let mind = device()
+        let macro = device()
         try write(profile(goals: [.stronger], at: t0), to: .profile, by: .liftTrack, at: t0, in: lift.shared)
-        try write(profile(goals: [.stronger], at: t0), to: .profile, by: .knowledge, at: t0 + 1, in: mind.shared)
+        try write(profile(goals: [.stronger], at: t0), to: .profile, by: .macroTrack, at: t0 + 1, in: macro.shared)
         lift.push()
-        mind.push()
+        macro.push()
         #expect(family.all(SharedFileRecord.self).count == 1)
         #expect(SharedFileRecord.id(for: "core/profile.json") == SharedFileRecord.id(for: "core/profile.json"))
         #expect(SharedFileRecord.id(for: "core/profile.json") != SharedFileRecord.id(for: "core/calendar.json"))

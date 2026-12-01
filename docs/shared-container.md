@@ -2,8 +2,6 @@
 
 Stadig Lift and Stadig Macro each own their own database and publish small files for each other into the App Group container, `group.dev.svindland.stadig` (`SystemStore`'s `SharedContainer`). Each file is a versioned envelope, `{schemaVersion, writtenBy, writtenAt, payload}`, written atomically under file coordination, with a change notification the other app hears. The keys are the `SharedKey` extensions in `Packages/SystemStore/Sources/SystemStore/SharedContainer.swift`; the payload types are in `SystemCore`.
 
-Stadig used to have two more apps: the hub (Stadig), which planned a day around work and showed the stats, and Stadig Mind. Both left this repo on 2026-11-11 (`agent-docs/decisions.md`). What they wrote may still be on people's devices and in iCloud, so it's listed here too. Nothing reads it now.
-
 ## The files
 
 | File | Written by | Read by | What it is |
@@ -15,30 +13,14 @@ Stadig used to have two more apps: the hub (Stadig), which planned a day around 
 | `apps/macroTrack/summary.json` | Stadig Macro | the stats | `AppSummary`: stats |
 | `apps/liftTrack/scores.json`, `apps/macroTrack/scores.json` | each app its own, from its store | both, for the stats | `ScoreHistory`: the app's scores day by day, for how each has moved (schema 1, new 2026-11-13) |
 | `apps/macroTrack/nutrition.json` | Stadig Macro | Stadig Lift | `NutritionSummary`: the phase and the plan's phases after it (`upcoming`, which Stadig Lift fits its blocks to), maintenance, day-by-day logging, a running fast |
-| `apps/macroTrack/meals.json` | nothing now: Stadig Macro wrote it for the hub | nothing | When someone usually eats and what they'd eaten that day, by part of the day |
-| `hub/rhythm.json` | nothing now: the hub wrote it | nothing | The work pattern, wake and bed, clear evenings, the day's start, classes moved for good |
-| `hub/changes.json` | nothing now: the hub wrote it | nothing | Out tonight, lighter weeks and one-day moves, with tombstones |
-| `hub/recommendations.json` | nothing, and the hub never did | nothing | Priorities for another app's plan |
-| `apps/knowledge/summary.json`, `apps/knowledge/blocks.json` | nothing here: Stadig Mind wrote them | nothing | Its stats and its week of study blocks |
 
-## What the hub left behind
+## Files from apps that left
 
-The `hub/` files are frozen at whatever the hub last wrote, and since 2026-11-12 neither app reads them: there are no keys for them in `SharedContainer` any more, and the types they held (`Rhythm`, `DayChange`, `Recommendation`) are gone from `SystemCore`. Stadig Macro's `meals.json`, which only the hub read, isn't written any more either. Nothing deletes or rewrites any of them: they stay on devices and in iCloud as they are, and `FamilySync` and backups carry them by path like any other file.
-
-For someone who had them, that changed two things:
-
-- **Stadig Lift** shows a class at its own time of day, not the part the hub moved it to, and a lighter week no longer shortens the session.
-- **Stadig Macro**'s automatic Log hours no longer follow the hub's wake and bed: they run from 7 AM to the hour before the caffeine bedtime set in Stadig Macro, or to 8 PM without one.
-
-`AppID.hub` stays a case, so a profile or an envelope the hub wrote still decodes, and so does `TrainingPriority.Source.hub` in a block saved with one of its priorities. `LegacyDataTests` in `SystemStore` covers it.
-
-## What Stadig Mind left behind
-
-Its files are left unread and untouched. `AppID.knowledge`, `StatKind.intelligence` and `.wisdom` and `SessionKind.study` are still cases, so a profile or a life mode it wrote decodes as before (`LegacyDataTests` in `SystemStore`).
+Stadig had two more apps until 2026-11-11, the hub and Stadig Mind. What they wrote (`hub/…`, `apps/knowledge/…`, and the `apps/macroTrack/meals.json` Stadig Macro wrote for the hub) can still be on devices and in iCloud. Nothing reads, rewrites or deletes those files. `AppID.knowledge` and `.hub` stay cases, and so does `TrainingPriority.Source.hub`, so a profile, a life mode or a saved block either one wrote still decodes (`LegacyDataTests` in `SystemStore`).
 
 ## Between devices
 
-The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) mirrors every file in the container into the family's CloudKit database, `iCloud.dev.svindland.stadig`, which both apps list beside their own, and writes newer copies from other devices back. Newest wins by the envelope's `writtenAt`, and a file on disk at a newer schema than the incoming copy is never replaced. It carries files by path, not by key, so the hub's and Stadig Mind's files travel like any other. Deletes aren't carried; the files that need them (life modes) keep tombstones inside.
+The App Group only reaches the apps on one device. `FamilySync` (`SystemStore`) mirrors every file in the container into the family's CloudKit database, `iCloud.dev.svindland.stadig`, which both apps list beside their own, and writes newer copies from other devices back. Newest wins by the envelope's `writtenAt`, and a file on disk at a newer schema than the incoming copy is never replaced. It carries files by path, not by key, so a file no app reads any more travels like any other. Deletes aren't carried; the files that need them (life modes) keep tombstones inside.
 
 ## Changing a payload
 
@@ -58,7 +40,7 @@ The rule is that each app shows its own stats, and once both apps are set up eac
 - `StatsBoard.lines(shared:today:timeZone:)` (`SystemStore`) reads both summaries from the container and returns a `StatLine` for each of `StatsBoard.shown`, in the same order every time. `StatsBoard.lines(lift:macro:today:timeZone:)` (`SystemCore`) is the same from summaries in hand, which is how Stadig Lift passes its own before it's written.
 - `StatLine.apps` says which app a stat comes from: Stadig Lift, Stadig Macro or both. `sources` has each app's own number and label. `app` is the one that would decide it before anything is published. A stat both publish (Discipline) is the average of their scores and the worse of their trends.
 - `StatsBoard.bothApps(shared:today:timeZone:)` (or `bothApps(lift:macro:…)`) says whether both are publishing.
-- A summary older than 28 days (`StatsBoard.staleDays`) counts as nothing, and a summary from any other app is ignored, so Intelligence and Wisdom never show.
+- A summary older than 28 days (`StatsBoard.staleDays`) counts as nothing, and a summary from any other app is ignored.
 
 ### How each has moved
 

@@ -95,7 +95,7 @@ test("a filled-in trap is told it worked and files nothing", async (t) => {
 test("anything the form wouldn't send is refused without reaching GitHub", async (t) => {
   const log = quiet(t);
   const bad: Record<string, string>[] = [
-    { ...report, app: "mind" },
+    { ...report, app: "other" },
     { ...report, kind: "" },
     { ...report, device: "android" },
     { ...report, version: "1.0; rm -rf" },

@@ -1295,8 +1295,8 @@ struct StatsTests {
     }
 }
 
-@Suite("Quests and trajectories")
-struct QuestAndTrajectoryTests {
+@Suite("Quests and trends")
+struct QuestAndTrendTests {
     @Test func questsAreCappedAndSpread() {
         let day = Day(year: 2026, month: 1, day: 1)
         let quests = [
@@ -1307,41 +1307,6 @@ struct QuestAndTrajectoryTests {
             Quest(id: "e", title: "E", stat: .strength, source: .liftTrack, day: day, priority: 1),
         ]
         #expect(Quests.forDay(day, from: quests).map(\.id) == ["a", "c", "d"])
-    }
-
-    @Test func trajectoryReadsTheTrend() {
-        let start = Day(year: 2026, month: 1, day: 1)
-        let goal = TargetGoal(
-            stat: .strength, title: "Bench 100", metric: "category:horizontalPress", target: 100, start: start,
-            deadline: start.adding(days: 120))
-        let onPace = (0..<6).map { (start.adding(days: $0 * 7), 80 + Double($0) * 1.3) }
-        #expect(Trajectories.assess(onPace, goal: goal, today: start.adding(days: 35)) == .onPace)
-        let flat = (0..<6).map { (start.adding(days: $0 * 7), 80.0) }
-        #expect(Trajectories.assess(flat, goal: goal, today: start.adding(days: 35)) == .stalled)
-        let down = (0..<6).map { (start.adding(days: $0 * 7), 85 - Double($0) * 1.5) }
-        #expect(Trajectories.assess(down, goal: goal, today: start.adding(days: 35)) == .regressing)
-    }
-
-    @Test func aGoalToGetSmallerReadsTheTrendTheOtherWay() {
-        let start = Day(year: 2026, month: 1, day: 1)
-        let waist = TargetGoal(stat: .vitality, title: "Waist 80", metric: "waist", target: 80, start: start, deadline: start.adding(days: 120))
-        func weekly(_ value: (Int) -> Double) -> [(day: Day, value: Double)] { (0..<6).map { (start.adding(days: $0 * 7), value($0)) } }
-        let today = start.adding(days: 35)
-        #expect(Trajectories.assess(weekly { 88 - 0.47 * Double($0) }, goal: waist, today: today) == .onPace)
-        #expect(Trajectories.assess(weekly { 88 - Double($0) }, goal: waist, today: today) == .ahead)
-        #expect(Trajectories.assess(weekly { _ in 88 }, goal: waist, today: today) == .stalled)
-        #expect(Trajectories.assess(weekly { 88 + 0.3 * Double($0) }, goal: waist, today: today) == .regressing)
-        #expect(Trajectories.assess(Array(weekly { 88 - Double($0) }.prefix(2)), goal: waist, today: today) == .notEnoughData)
-    }
-
-    @Test func pastTheDeadlineAReachedGoalIsAheadAndAMissedOneStalled() {
-        let start = Day(year: 2026, month: 1, day: 1)
-        let goal = TargetGoal(
-            stat: .strength, title: "Bench 100", metric: "category:horizontalPress", target: 100, start: start,
-            deadline: start.adding(days: 35))
-        let today = start.adding(days: 49)
-        #expect(Trajectories.assess((0..<8).map { (start.adding(days: $0 * 7), 90 + 2 * Double($0)) }, goal: goal, today: today) == .ahead)
-        #expect(Trajectories.assess((0..<8).map { (start.adding(days: $0 * 7), 80 + 0.5 * Double($0)) }, goal: goal, today: today) == .stalled)
     }
 
     @Test func heartRateRecoveryTrendsPerWeek() {
