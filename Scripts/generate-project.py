@@ -21,7 +21,7 @@ VERSIONS = {"LiftTrack": "1.1", "MacroTrack": "1.1"}
 # replaces it with its own on every archive it makes; an archive made by hand in Xcode uses this, so
 # bump it past the last build App Store Connect has before archiving. When Xcode Cloud builds again,
 # set its next build number (App Store Connect → Xcode Cloud → Settings) above these.
-BUILDS = {"LiftTrack": "204", "MacroTrack": "106"}
+BUILDS = {"LiftTrack": "206", "MacroTrack": "106"}
 
 
 def q(v):
