@@ -1,0 +1,103 @@
+import Foundation
+import SystemCore
+import Testing
+
+@testable import NutritionEngine
+
+/// Today's "Up next": at most two things waiting, in a fixed order of importance.
+@Suite("Up next")
+struct UpNextTests {
+    static let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return c
+    }()
+
+    let today = Day(year: 2026, month: 11, day: 11)
+
+    func at(_ hour: Int, _ minute: Int = 0) -> Date { today.at(hour: hour, minute: minute, calendar: Self.calendar) }
+
+    var reading: NutrientReading {
+        NutrientReading(
+            nutrient: NutrientInfo(key: "sodium", label: "Sodium", unit: .mg, goal: .atMost, watched: true, why: ""), daily: 3_200, measured: 3_200,
+            coverage: 1, target: 2_300, status: .high, sources: [])
+    }
+
+    // Stored, so each use is the same plan (it has an id of its own).
+    let plan = PhasePlan(
+        phases: [PlannedPhase(kind: .cut, weeks: 8, start: Day(year: 2026, month: 11, day: 11))], headline: "Hold the cut", reasons: [],
+        confidence: nil,
+        arc: "")
+
+    var checkIn: CheckIn {
+        CheckIn(
+            id: CheckIn.id(for: today), day: today, expenditure: 2_600, kcal: 2_150, protein: 170, carbs: 220, fat: 70, status: .updated,
+            reason: "Maintenance holding at about 2,600 kcal.", updatedAt: today.date())
+    }
+
+    func action(_ kind: MacroAction.Kind) -> MacroAction {
+        MacroAction(id: "action-\(kind.rawValue)", kind: kind, title: "", detail: "", action: "", priority: 0)
+    }
+
+    func meal(_ id: String, hour: Int, minute: Int = 0, logged: Bool = false) -> UpNext.PlanMeal {
+        UpNext.PlanMeal(id: id, name: id, time: at(hour, minute), nutrients: Nutrients(kcal: 600, protein: 40, carbs: 60, fat: 20), logged: logged)
+    }
+
+    func option(_ name: String) -> WhatFits.Option {
+        let food = FoodEntry(
+            date: at(20), day: today, name: name, foodID: "usda:\(name.lowercased())", amountLabel: "1 serving",
+            nutrients: Nutrients(kcal: 300, protein: 30, carbs: 30, fat: 8), source: .search, updatedAt: at(20))
+        return WhatFits.Option(items: [food], nutrients: food.nutrients, leaves: 20, onTarget: true)
+    }
+
+    func items(
+        overLimit: [NutrientReading] = [], weekCheckIn: WeekCheckIn? = nil, actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [],
+        whatFits: [WhatFits.Option] = [], now: Date? = nil
+    ) -> [UpNext.Item] {
+        UpNext.items(
+            overLimit: overLimit, weekCheckIn: weekCheckIn, actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18))
+    }
+
+    @Test("at most two, most important first")
+    func atMostTwoInTheirOrder() {
+        let everything = items(
+            overLimit: [reading], weekCheckIn: .planCheck(plan),
+            actions: [action(.protein), action(.planReady), action(.logYesterday)], planMeals: [meal("dinner", hour: 18, minute: 30)],
+            whatFits: [option("Chicken")])
+        #expect(everything.map(\.id) == [UpNext.Item.overLimit(reading).id, UpNext.Item.planCheck(plan).id])
+
+        let rest = items(
+            actions: [action(.protein), action(.planReady), action(.logYesterday)], planMeals: [meal("dinner", hour: 18, minute: 30)],
+            whatFits: [option("Chicken")])
+        #expect(rest == [.catchUp(action(.logYesterday)), .plan(action(.planReady))])
+    }
+
+    @Test("a planned meal is offered from an hour before its time, until it's logged")
+    func aPlannedMealFromAnHourBefore() {
+        let dinner = meal("dinner", hour: 18, minute: 30)
+        #expect(items(planMeals: [dinner], now: at(17, 29)).isEmpty)
+        #expect(items(planMeals: [dinner], now: at(17, 30)) == [.planMeal(dinner)])
+        #expect(items(planMeals: [meal("dinner", hour: 18, minute: 30, logged: true)], now: at(17, 30)).isEmpty)
+    }
+
+    @Test("with two meals due, the later one")
+    func theLatestPlannedMealThatsDue() {
+        let lunch = meal("lunch", hour: 12, minute: 30)
+        let dinner = meal("dinner", hour: 18, minute: 30)
+        #expect(items(planMeals: [lunch, dinner], now: at(18)) == [.planMeal(dinner)])
+        #expect(items(planMeals: [dinner, lunch], now: at(18)) == [.planMeal(dinner)])
+    }
+
+    @Test("tonight's options come before the check-in's note")
+    func tonightBeforeTheCheckInsNote() {
+        let first = option("Chicken")
+        let result = items(weekCheckIn: .targets(checkIn, previous: nil), whatFits: [first, option("Yogurt")])
+        #expect(result == [.whatFits(first), .checkIn(checkIn, previous: nil)])
+    }
+
+    @Test("weigh-ins, whooshes and fast water aren't things to do")
+    func theRestOfTheAnalysisIsntAsked() {
+        let rest = [action(.weighIn), action(.weighInSoon), action(.whoosh), action(.fastWater)]
+        #expect(items(actions: rest).isEmpty)
+    }
+}
