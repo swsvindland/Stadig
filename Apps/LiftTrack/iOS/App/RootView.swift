@@ -55,6 +55,17 @@ struct RootView: View {
             case .checkIn: CheckInView()
             case .measurements: MeasurementEditor(measurements: BodyMeasurements(day: .today))
             case .nextBlock: NextBlockView()
+            case .replan:
+                // Offered only while there's a block to replan; `-sheet replan` can ask regardless.
+                if let target = model.replanTarget {
+                    NextBlockView(replanning: target)
+                } else {
+                    EmptyCard(
+                        symbol: "calendar", title: "Nothing to replan",
+                        detail: "An assessment or a deload isn't replanned: the next block is planned from your settings when it comes."
+                    )
+                    .padding()
+                }
             }
         }
     }

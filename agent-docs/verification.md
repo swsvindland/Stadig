@@ -10,6 +10,8 @@ Since then, 2026-11-30 (Stadig Mind's and the hub's leftovers removed, `worktree
 
 And 2026-12-01 (`SystemPurchases` deleted, `worktree-remove-purchases`): lint, no generator drift, both apps' unit tests on the iPhone (Stadig Lift 118, Stadig Macro 382), and both apps built for the Mac and Vision Pro with no warnings. Not run: the package tests (no package but the deleted one changed) and the UI tests (no screen changed).
 
+And 2026-12-01 (Stadig Lift's Replan, `claude/wizardly-wright-6mtetm`), in a Linux cloud session with no Mac: swift-format 6.3's strict lint on every changed file; SystemCore's 157 tests and LiftEngine's 196 with warnings as errors, LiftEngine from a copy with the Watch link's zlib calls stubbed (Linux has no `NSData` compression), so its compressed-size test fails there and every other test passes. Not run: no build of Stadig Lift for any platform, its unit tests (two new in `PlanningTests`), the UI tests, and nothing looked at on a simulator. The app's changes were checked by reading only, so build them and look at Plan with `-seedSampleData -outOfStep -tab plan` first.
+
 ## Verified by hand, still current
 
 - 2026-11-30, iPhone, Stadig Macro's `nutrition.json` put in the App Group by hand, `-sheet nextBlock`: Stadig Lift's next block takes Stadig Macro's phase ("Stadig Macro has set your phase: lean bulk.").
