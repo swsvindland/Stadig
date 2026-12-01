@@ -88,6 +88,14 @@ struct UpNextTests {
         #expect(items(planMeals: [dinner, lunch], now: at(18)) == [.planMeal(dinner)])
     }
 
+    @Test("an earlier meal isn't offered once a later one's window has started")
+    func anEarlierMealIsntOfferedOnceALaterOnesDue() {
+        let lunch = meal("lunch", hour: 12, minute: 30)
+        let dinner = meal("dinner", hour: 18, minute: 30, logged: true)
+        #expect(items(planMeals: [lunch, dinner], now: at(21)).isEmpty)
+        #expect(items(planMeals: [lunch, dinner], now: at(15)) == [.planMeal(lunch)])
+    }
+
     @Test("tonight's options come before the check-in's note")
     func tonightBeforeTheCheckInsNote() {
         let first = option("Chicken")

@@ -53,7 +53,9 @@ public enum UpNext {
 
     /// The first `limit` things waiting, most important first. The rest of the analysis's actions
     /// (weigh-ins, whooshes, fast water) aren't asked of the person here. Of the plan's meals the
-    /// one offered is the latest unlogged one that's within `mealLead` of its time.
+    /// one in question is the latest whose window has started (`mealLead` before its time), logged
+    /// or not, and it's offered only while unlogged: an earlier meal isn't "next" once a later
+    /// one is due, so a skipped lunch isn't offered after dinner has been eaten.
     public static func items(
         overLimit: [NutrientReading], weekCheckIn: WeekCheckIn?, actions: [MacroAction],
         planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
@@ -63,7 +65,7 @@ public enum UpNext {
         if case .planCheck(let plan) = weekCheckIn { items.append(.planCheck(plan)) }
         if let action = actions.first(where: { $0.kind == .logYesterday }) { items.append(.catchUp(action)) }
         if let action = actions.first(where: { $0.kind == .planReady || $0.kind == .reviewPlan }) { items.append(.plan(action)) }
-        if let meal = planMeals.filter({ !$0.logged && $0.time.addingTimeInterval(-mealLead) <= now }).max(by: { $0.time < $1.time }) {
+        if let meal = planMeals.filter({ $0.time.addingTimeInterval(-mealLead) <= now }).max(by: { $0.time < $1.time }), !meal.logged {
             items.append(.planMeal(meal))
         }
         if let option = whatFits.first { items.append(.whatFits(option)) }
