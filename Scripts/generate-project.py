@@ -17,6 +17,11 @@ TEAM = "9HAG9PT8LJ"
 # Each app's version (CFBundleShortVersionString), shared by its extensions and Watch app as the App
 # Store requires. Bump it here when cutting a release branch, then run this script.
 VERSIONS = {"LiftTrack": "1.1", "MacroTrack": "1.1"}
+# Each app's build number (CFBundleVersion), shared by its extensions and Watch app. Xcode Cloud
+# replaces it with its own on every archive it makes; an archive made by hand in Xcode uses this, so
+# bump it past the last build App Store Connect has before archiving. When Xcode Cloud builds again,
+# set its next build number (App Store Connect → Xcode Cloud → Settings) above these.
+BUILDS = {"LiftTrack": "204", "MacroTrack": "106"}
 
 
 def q(v):
@@ -78,8 +83,6 @@ swift_common = {
     "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
     "SWIFT_VERSION": "6.0",
     "CODE_SIGN_STYLE": "Automatic",
-    # Xcode Cloud sets the build number of every archive it makes; this is only for local builds.
-    "CURRENT_PROJECT_VERSION": "1",
     "DEVELOPMENT_TEAM": TEAM,
     "PRODUCT_NAME": "$(TARGET_NAME)",
     "GENERATE_INFOPLIST_FILE": "YES",
@@ -527,7 +530,7 @@ def generate(spec):
     config("cfg-project-Debug", "Debug", project_debug)
     config("cfg-project-Release", "Release", project_release)
     for name, prod, ptype, ftype, settings, *_ in targets:
-        settings = dict(settings, MARKETING_VERSION=VERSIONS[app_name])
+        settings = dict(settings, MARKETING_VERSION=VERSIONS[app_name], CURRENT_PROJECT_VERSION=BUILDS[app_name])
         config(f"cfg-{name}-Debug", "Debug", settings)
         config(f"cfg-{name}-Release", "Release", settings)
     w("/* End XCBuildConfiguration section */\n")
