@@ -5,11 +5,11 @@ description: Cut a release of Stadig Lift or Stadig Macro to TestFlight and the 
 
 # Release an app
 
-Internal TestFlight builds need nothing: every push to `main` that touches an app archives it to TestFlight (Xcode Cloud's Main workflow). This is for a version going to external testers and the App Store. Full background: `docs/ci-cd.md`.
+Internal TestFlight builds need nothing: every push to `main` archives both apps to TestFlight (each app's Xcode Cloud `Default` workflow). This is for a version going to external testers and the App Store. Full background: `docs/ci-cd.md`.
 
 ## Before cutting the branch
 
-- `main` is green: GitHub `CI` passed on the commit, and the app's Xcode Cloud Main build passed (ask the owner if you can't see it).
+- `main` is green: GitHub `CI` passed on the commit, and the app's Xcode Cloud `Default` build of it passed (ask the owner if you can't see it).
 - `agent-docs/verification.md`: what's verified on a device, and what isn't. Raise anything unverified that the release depends on.
 - `agent-docs/decisions.md`: list the calls still waiting on sign-off that this release ships, for the owner to confirm.
 - A new target, or a change to what an app stores: the checks in `docs/app-store-connect.md` ("Before a build reaches people"). Both apps are free, so there are no products to attach.
@@ -32,7 +32,7 @@ Then on `main`, bump `VERSIONS["LiftTrack"]` to the next version ("1.2") and com
 
 Both apps are free: `enabled: false` in each app's `Purchase/Purchases.swift` is intended, and nothing in the release checks it any more.
 
-Push only when the owner says to. The push starts the app's Release workflow: package tests, both test plans, archive, upload to TestFlight for the external group. The owner submits it for review in App Store Connect.
+Push only when the owner says to. The push starts nothing in Xcode Cloud: it builds `main` only (`docs/ci-cd.md`). The owner starts a build of the release branch by hand in App Store Connect (Stadig Lift's manual start is limited to `main`, so its workflow needs that widened first), or adds a Release workflow, then submits the build for review.
 
 ## After
 

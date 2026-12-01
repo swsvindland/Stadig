@@ -73,7 +73,7 @@ Several Claude Code sessions often work in this repo at once, sharing one checko
 
 ## CI/CD
 
-GitHub Actions lints and runs every package's tests on every push; Xcode Cloud archives `main` to TestFlight and release branches (`release/<app>-<version>`) to the App Store; its Test actions aren't showing on `main`, so nothing runs the app tests for you. Versions live in `VERSIONS` in the generator; build numbers are Xcode Cloud's. [docs/ci-cd.md](docs/ci-cd.md).
+GitHub Actions lints and runs every package's tests on every push; Xcode Cloud archives `main` to TestFlight and builds nothing else (worktree, work and release branches start no build; a release branch is built by hand); it runs no Test actions, so nothing runs the app tests for you. Versions live in `VERSIONS` in the generator; build numbers are Xcode Cloud's. [docs/ci-cd.md](docs/ci-cd.md).
 
 ## Skills
 
