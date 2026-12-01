@@ -57,7 +57,7 @@ enum SessionRequest: Hashable {
 
 /// A sheet the menu bar (or a shortcut) asks for, shown over whichever destination is open.
 enum AppSheet: String, Identifiable {
-    case logActivity, checkIn, measurements, nextBlock
+    case logActivity, checkIn, measurements, nextBlock, replan
 
     var id: String { rawValue }
 }
@@ -123,6 +123,12 @@ final class AppModel {
 
     // Derived.
     private(set) var analysis: LiftAnalysis?
+    /// What Replan would rebuild now, and what no longer fits it (`Replan.target`): the block waiting
+    /// for its start, or else the one running now while it's loading. Nil while a session is under
+    /// way: it's saved to the block it started in, and a replan after it starts tomorrow.
+    var replanTarget: ReplanTarget? { live == nil ? replanFound : nil }
+    /// `replanTarget` as the last analysis found it, whether a session is under way or not.
+    private var replanFound: ReplanTarget?
     /// The sauna or steam room sessions end with where the gym has one, and its minutes as things
     /// stand: what the plan and the program say about it.
     private(set) var heatOffer: HeatDose.Offer?
@@ -373,11 +379,15 @@ final class AppModel {
         today = .today
         guard let state else {
             analysis = nil
+            replanFound = nil
             heatOffer = nil
             return
         }
         let analysis = Analyst.analyse(state)
         self.analysis = analysis
+        replanFound = Replan.target(
+            current: analysis.mesocycle, block: analysis.block, upcoming: analysis.upcoming, sessions: state.sessions,
+            schedule: state.profile.schedule, phases: nutrition?.plan ?? [], today: today)
         heatOffer = HeatDose.offer(catalog: catalog.all, availability: gymForToday.availability, history: analysis.heat, fahrenheit: fahrenheit)
         publish(state, analysis)
     }
@@ -714,8 +724,9 @@ final class AppModel {
 
     /// Builds a mesocycle from everything known right now. Not saved until accepted. Where Stadig
     /// Macro has a plan, the block follows it: it ends with the phase it runs in and is planned for
-    /// that phase (`BlockScheduler.fit`). Only without one does the phase set the length.
-    func generate(kind: BlockKind, start: Day, phase: NutritionPhase? = nil) -> Mesocycle {
+    /// that phase (`BlockScheduler.fit`). Only without one does the phase set the length. A replan of
+    /// the block running now keeps its turn of size and strength.
+    func generate(kind: BlockKind, start: Day, phase: NutritionPhase? = nil, replanning target: ReplanTarget? = nil) -> Mesocycle {
         guard let profile else { fatalError("generate before onboarding") }
         let fit = kind == .assessment ? nil : BlockScheduler.fit(start: start, phases: nutrition?.plan ?? [], experience: profile.experience)
         let phase = fit?.phase ?? phase ?? analysis?.phase ?? .assumedMaintenance
@@ -725,6 +736,7 @@ final class AppModel {
             : fit?.loadingWeeks ?? BlockScheduler.loadingWeeks(phase: phase.effects, experience: profile.experience)
         var input = generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: weeks, phase: phase)
         input.fit = fit
+        if let target, !target.waiting { input.keepFocus = target.mesocycle.focus }
         return ProgramGenerator.generate(input)
     }
 
@@ -852,6 +864,19 @@ final class AppModel {
     /// The person's own history with an exercise.
     func record(for exercise: Exercise) -> ExerciseRecord {
         ExerciseRecord.of(analysis?.history[exercise.id] ?? [], exercise: exercise, trust: analysis?.trust ?? TrustState(prior: 0.5))
+    }
+
+    /// Saves a block rebuilt by Replan (`Replan.records`): in the old block's place, or after it,
+    /// cut short the day before with what was done in it.
+    func replan(_ target: ReplanTarget, with rebuilt: Mesocycle) {
+        let now = Date()
+        store.save(
+            Replan.records(replacing: target, with: rebuilt).map { m in
+                var m = m
+                m.updatedAt = now
+                return m
+            })
+        reload()
     }
 
     /// Saves the next block. An assessment finished early ends the day before it starts.

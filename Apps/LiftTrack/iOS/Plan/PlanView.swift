@@ -73,6 +73,7 @@ struct PlanView: View {
             if let analysis = model.analysis, let mesocycle = analysis.mesocycle, let block = analysis.block {
                 blockCard(mesocycle, block: block, analysis: analysis)
                 nextBlockPrompt(analysis, block: block)
+                replanPrompt
                 if !mesocycle.priorities.isEmpty || mesocycle.block.kind == .standard { priorityRows(mesocycle, analysis: analysis) }
                 thisWeek(analysis, mesocycle: mesocycle)
             } else {
@@ -123,6 +124,12 @@ struct PlanView: View {
     private var planMenu: some View {
         if model.nextBlockOffered {
             Button("Plan the next block", systemImage: "sparkles") { planning = true }
+        }
+        if let target = model.replanTarget {
+            Button(target.waiting ? "Replan the next block" : "Replan this block", systemImage: "arrow.triangle.2.circlepath") {
+                model.sheet = .replan
+            }
+            .accessibilityIdentifier("plan.replanMenu")
         }
         Section {
             Button("Vacation", systemImage: "airplane") { lifeMode = .vacation }.accessibilityIdentifier("plan.addVacation")
@@ -279,6 +286,7 @@ struct PlanView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         blockCard(mesocycle, block: block, analysis: analysis)
                         nextBlockPrompt(analysis, block: block)
+                        replanPrompt
                         if !mesocycle.priorities.isEmpty || mesocycle.block.kind == .standard { priorityRows(mesocycle, analysis: analysis) }
                         lifeRows
                     }
@@ -327,6 +335,37 @@ struct PlanView: View {
             if case .vacation = period.kind { return period.range(openUntil: model.today) }
             return nil
         }
+    }
+
+    /// What no longer fits the plan since it was made (`ReplanTarget.drift`): the schedule changed,
+    /// or Stadig Macro's plan moved. Each said, with the way to rebuild it.
+    @ViewBuilder
+    private var replanPrompt: some View {
+        if let target = model.replanTarget, !target.drift.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(target.waiting ? "The next block is out of step" : "This block is out of step").font(.headline).foregroundStyle(Ink.text)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(target.drift, id: \.self) { drift in
+                        Label(drift.text, systemImage: "circle.fill").labelStyle(BulletLabelStyle())
+                            .font(.subheadline).foregroundStyle(Ink.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Button {
+                    model.sheet = .replan
+                } label: {
+                    Label(replanLabel(target), systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+                }
+                .primaryAction()
+                .accessibilityIdentifier("plan.replan")
+            }
+            .card()
+        }
+    }
+
+    private func replanLabel(_ target: ReplanTarget) -> String {
+        if target.waiting { return "Replan the next block" }
+        return target.start == model.today ? "Replan from today" : "Replan from tomorrow"
     }
 
     @ViewBuilder

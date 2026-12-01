@@ -65,6 +65,8 @@ struct LiftCommands: Commands {
             Button("Plan Next Block…") { present(.nextBlock) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(!canPresent || model?.nextBlockOffered != true)
+            Button(model?.replanTarget?.waiting == true ? "Replan Next Block…" : "Replan This Block…") { present(.replan) }
+                .disabled(!canPresent || model?.replanTarget == nil)
             Divider()
             // In a narrow window these open Plan, the tab that reaches them (`AppTab.tabBarFallback`).
             Button("Show Program") { go(.program) }
