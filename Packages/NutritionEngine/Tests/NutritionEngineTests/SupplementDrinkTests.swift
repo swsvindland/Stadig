@@ -24,6 +24,7 @@ struct SupplementDrinkTests {
         #expect(!settings.supplements(hasStack: true))
         settings.tracksSupplements = true
         #expect(settings.supplements(hasStack: false))
+        #expect(MacroSettings(tracksSupplements: false).tracksSupplements == false)
     }
 
     @Test("settings saved before the setting existed read as never set")
