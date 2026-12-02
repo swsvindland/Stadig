@@ -3,8 +3,8 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-// The composer's pieces, the same on a phone's every tab: Today's foot (`TodayLogger`) and the foot
-// of Log, Plan and Progress (`TabComposer`). `prefix` names where it is for the UI tests: "today" on
+// The composer's pieces, the same on a phone's every tab: the foot of Today, Log, Plan
+// and Progress (`TabComposer`). `prefix` names where it is for the UI tests: "today" on
 // Today, "tab" on the others.
 
 /// What the food being typed could be, rising above the field: the best one nearest it, marked

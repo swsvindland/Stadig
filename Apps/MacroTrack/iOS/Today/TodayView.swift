@@ -245,7 +245,7 @@ struct ModeLine: View {
 
 /// The prescriptive cards: what was seen, and the one thing to do. Above the food: the plan's
 /// actions, and a nutrient over its safe upper limit, which is about safety, not food quality. The
-/// week's check-in is over the day, under the numbers (`WeekCheckInCard`), and the rest of what the
+/// week's check-in is over the day, in Up next, and the rest of what the
 /// week's food calls for is `FoodSuggestionsSection`, below the log.
 struct ActionsSection: View {
     @Environment(AppModel.self) private var model
@@ -352,95 +352,6 @@ struct FoodActionRow: View {
     }
 }
 
-/// The day's weight, always one tap away: a field to weigh in, or the reading and the trend.
-struct WeightSection: View {
-    @Environment(AppModel.self) private var model
-    let day: Day
-    @State private var weight = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        let unit = model.units.weight
-        let reading = model.weighIns.last { $0.day == day && !$0.excluded }
-        let away = day == model.today && (model.analysis.map { $0.targets.mode == .vacation || $0.targets.mode == .illness } ?? false)
-        if reading != nil || !away {
-            Section {
-                if let reading {
-                    Button {
-                        model.showWeighIn = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "scalemass").foregroundStyle(Color.accentColor).frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Format.weight(reading.kg, unit: unit)).font(.subheadline.weight(.semibold).monospacedDigit())
-                                if let trend = model.analysis?.trend[day] {
-                                    Text("Trend \(Format.weight(trend, unit: unit))\(change.map { " · \($0)" } ?? "")")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            if case .health = reading.source { Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink) }
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .hoverHighlight()
-                    .accessibilityLabel("Weight \(Format.weight(reading.kg, unit: unit)). Edit weigh-ins")
-                    .accessibilityIdentifier("today.weight")
-                } else {
-                    field(unit)
-                }
-            }
-        }
-    }
-
-    var change: String? {
-        guard day == model.today, let weekly = model.analysis?.weeklyChange else { return nil }
-        return Format.weeklyChange(weekly, unit: model.units.weight)
-    }
-
-    /// A weigh-in in one field and one tap.
-    func field(_ unit: WeightUnit) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "scalemass").foregroundStyle(Color.accentColor).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Weigh in").font(.subheadline.weight(.semibold))
-                Text(day == model.today ? "First thing, after the bathroom" : Format.day(day)).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            TextField(model.latestWeighIn.map { Format.number(unit.fromKilograms($0.kg)) } ?? "0.0", text: $weight)
-                .fieldKeyboard(.decimal)
-                .multilineTextAlignment(.trailing)
-                .font(.body.monospacedDigit())
-                .frame(width: 70)
-                .focused($focused)
-                .accessibilityIdentifier("today.weightField")
-            Text(unit.symbol).foregroundStyle(.secondary)
-            Button("Save") { save(unit) }
-                .accessibilityIdentifier("today.weightSave")
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                // Never "Sav / e": in Vision Pro's narrow summary column the words beside it wrap instead.
-                .fixedSize()
-                .disabled(parsed(unit) == nil)
-        }
-    }
-
-    func parsed(_ unit: WeightUnit) -> Double? {
-        guard let value = Double(weight.replacingOccurrences(of: ",", with: ".")) else { return nil }
-        let kg = unit.toKilograms(value)
-        return Weight.isPlausible(kg: kg) ? kg : nil
-    }
-
-    func save(_ unit: WeightUnit) {
-        guard let kg = parsed(unit) else { return }
-        focused = false
-        weight = ""
-        model.weighIn(kg: kg, date: day == model.today ? Date() : day.at(hour: 7, minute: 0))
-    }
-}
-
 struct ActionRow: View {
     @Environment(AppModel.self) private var model
     let action: MacroAction
@@ -480,74 +391,6 @@ struct ActionRow: View {
         case .protein: ("Log", { model.openLogger(.search) })
         default: nil
         }
-    }
-}
-
-/// What's worth logging again right now, one tap each: what was eaten around now yesterday, saved
-/// meals eaten around now, then single foods by how often and how recently they're eaten at this
-/// time of day.
-struct LogAgainSection: View {
-    @Environment(AppModel.self) private var model
-    /// Single foods too; the phone's Today has its own tiles for them.
-    var foods = true
-
-    var body: some View {
-        let meals = model.usualMeals
-        Section {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    // Yesterday's lunch that is a saved meal is offered by its name, below.
-                    if let usual = model.usualNow, SavedMeals.meal(for: usual.entries, in: meals) == nil {
-                        chip(
-                            title: "Same as \(Format.relative(Day(usual.start), today: model.today))",
-                            detail:
-                                "\(Format.time(usual.start)) · \(usual.entries.map { FoodLabel.title($0.name) }.prefix(2).joined(separator: ", "))\(usual.entries.count > 2 ? " +\(usual.entries.count - 2)" : "")",
-                            kcal: usual.nutrients.kcal, highlight: true
-                        ) {
-                            model.logAgain(usual)
-                        }
-                        .accessibilityIdentifier("today.sameAsUsual")
-                        .accessibilityLabel(
-                            "Log the same as \(Format.relative(Day(usual.start), today: model.today)): \(usual.entries.map(\.name).joined(separator: ", ")), \(Format.kcal(usual.nutrients.kcal))"
-                        )
-                    }
-                    ForEach(meals) { meal in
-                        chip(title: meal.name, detail: "\(meal.foods.count) foods", kcal: meal.nutrients.kcal, highlight: true) {
-                            model.log(meal)
-                        }
-                        .accessibilityIdentifier("today.logMeal")
-                        .accessibilityLabel("Log \(meal.name), \(meal.foods.count) foods, \(Format.kcal(meal.nutrients.kcal))")
-                    }
-                    ForEach(model.logAgain.prefix(foods ? 10 : 0)) { item in
-                        chip(title: FoodLabel.short(item.template.name), detail: item.template.amountLabel, kcal: item.template.nutrients.kcal) {
-                            model.logAgain(item)
-                        }
-                        .accessibilityIdentifier("today.logAgain")
-                        .accessibilityLabel("Log \(item.template.name), \(item.template.amountLabel), \(Format.kcal(item.template.nutrients.kcal))")
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .scrollIndicators(.hidden)
-            .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-        } header: {
-            Text("Log again")
-        }
-    }
-
-    func chip(title: String, detail: String, kcal: Double, highlight: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("\(detail) · \(Format.whole(kcal))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: 180, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(highlight ? AnyShapeStyle(Color.accentColor.opacity(0.14)) : AnyShapeStyle(.insetBackground), in: .rect(cornerRadius: 14))
-        }
-        .buttonStyle(.plain)
-        .hoverHighlight()
     }
 }
 
