@@ -36,6 +36,36 @@ struct GlanceTiles: View {
     static func rows(_ glances: [Glance], columns: Int) -> [[Glance]] {
         stride(from: 0, to: glances.count, by: columns).map { Array(glances[$0..<min($0 + columns, glances.count)]) }
     }
+
+    /// The Weight tile's line under the reading: "−0.45 a week, slower than planned", or `short`,
+    /// "−0.45 a week, slower", where the rest doesn't fit beside the other tile.
+    static func pace(_ weekly: String, _ verdict: PhasePace.Verdict?, short: Bool = false) -> String {
+        "\(weekly) a week\(verdict.map { ", \(short ? shortWords($0) : words($0))" } ?? "")"
+    }
+
+    /// "on pace", "slower than planned": the verdict as the end of a line.
+    static func words(_ pace: PhasePace.Verdict) -> String {
+        let label = pace.label.hasSuffix(".") ? String(pace.label.dropLast()) : pace.label
+        return label.prefix(1).lowercased() + label.dropFirst()
+    }
+
+    /// The verdict in a word or two: "slower", "off course".
+    static func shortWords(_ pace: PhasePace.Verdict) -> String {
+        switch pace {
+        case .faster: "faster"
+        case .slower: "slower"
+        default: words(pace)
+        }
+    }
+
+    /// "Since lunch", or "Since your snack": the meal by its name on the Log tab's cards.
+    static func since(_ meal: Moment) -> String {
+        let name = MealName.of(meal)
+        switch name {
+        case "Breakfast", "Lunch", "Dinner": return "Since \(name.lowercased())"
+        default: return "Since your \(name.lowercased())"
+        }
+    }
 }
 
 /// A tile: what it measures as the eyebrow, its number, and a line or a thin ruler under it, a tap
@@ -112,16 +142,20 @@ private struct WeightGlanceView: View {
             Measure(value: Format.number(unit.fromKilograms(reading.kg)), unit: unit.symbol).foregroundStyle(Ink.text)
             if let weekly {
                 let pace = model.analysis?.pace
-                Text("\(Format.signed(unit.fromKilograms(weekly))) a week\(pace.map { ", \(Self.words($0))" } ?? "")")
-                    .font(.caption).foregroundStyle(pace.map { Ink.words($0.color) } ?? Ink.text3).lineLimit(2)
+                let amount = Format.signed(unit.fromKilograms(weekly))
+                let line = GlanceTiles.pace(amount, pace)
+                // A line, as the tile beside it has: on two, the second row of tiles went under the
+                // composer's fade on a 6.1-inch phone. The verdict's first word where the whole
+                // doesn't fit, and wrapped only where neither does (the larger text sizes).
+                ViewThatFits(in: .horizontal) {
+                    Text(line).lineLimit(1)
+                    Text(GlanceTiles.pace(amount, pace, short: true)).lineLimit(1)
+                    Text(line)
+                }
+                .font(.caption).foregroundStyle(pace.map { Ink.words($0.color) } ?? Ink.text3)
+                .accessibilityLabel(line)
             }
         }
-    }
-
-    /// "on pace", "slower than planned": the verdict as the end of a line.
-    static func words(_ pace: PhasePace.Verdict) -> String {
-        let label = pace.label.hasSuffix(".") ? String(pace.label.dropLast()) : pace.label
-        return label.prefix(1).lowercased() + label.dropFirst()
     }
 }
 
@@ -216,7 +250,7 @@ private struct LastMealGlanceView: View {
                     Text(status.goalReached ? "Goal reached" : "of \(Format.goal(fast.goalHours))")
                         .font(.caption).foregroundStyle(status.goalReached ? Ink.words(Ink.good) : Ink.text3)
                 } else if let last = analysis?.lastMeal {
-                    Text(Self.since(last)).eyebrow()
+                    Text(GlanceTiles.since(last)).eyebrow()
                     Spacer(minLength: 0)
                     DurationMeasure(interval: context.date.timeIntervalSince(last.end))
                     if let overnight = analysis?.eatingToday?.overnight {
@@ -230,15 +264,6 @@ private struct LastMealGlanceView: View {
                 }
             }
             .frame(maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-
-    /// "Since lunch", or "Since a snack": the meal by its name on the Log tab's cards.
-    static func since(_ meal: Moment) -> String {
-        let name = MealName.of(meal)
-        switch name {
-        case "Breakfast", "Lunch", "Dinner": return "Since \(name.lowercased())"
-        default: return "Since a \(name.lowercased())"
         }
     }
 }
