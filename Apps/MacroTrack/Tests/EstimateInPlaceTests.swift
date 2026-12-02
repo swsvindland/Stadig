@@ -7,9 +7,9 @@ import Testing
 
 @testable import MacroTrack
 
-/// Words Today's composer matched to no food, worked out on the thread by the model (a stand-in
-/// here, held until the test lets it answer): the row at once, the foods logged in its place as
-/// estimates with Undo, "Looks right", and what's said when there's nothing.
+/// Words a composer matched to no food, worked out in place by the model (a stand-in here, held
+/// until the test lets it answer): the row at once, the foods logged as estimates with Undo,
+/// confirming them (Looks right, or their amount saved), and what's said when there's nothing.
 @MainActor
 struct EstimateInPlaceTests {
     /// Holds the stand-in model's answer until the test opens it.
@@ -66,14 +66,14 @@ struct EstimateInPlaceTests {
         for _ in 0..<1000 where model.estimates.contains(where: { $0.state == .working }) { await Task.yield() }
     }
 
-    @Test func wordsNothingMatchesLandOnTheThreadAsEstimates() async throws {
+    @Test func wordsNothingMatchesLandAsEstimates() async throws {
         let setup = try setup()
         let model = setup.model
         setup.composer.text = "banana 100, qqxzv"
 
         await setup.composer.submit()
 
-        // The banana typed is logged at once; the words are a row on the thread, not the logger.
+        // The banana typed is logged at once; the words are a row over the composer, not the logger.
         #expect(model.entries(on: model.today).count == 1)
         #expect(model.logger == nil)
         let row = try #require(model.estimates.first)
@@ -96,7 +96,7 @@ struct EstimateInPlaceTests {
         let typed = try #require(model.entries(on: model.today).first { !ids.contains($0.id) })
         #expect(landed.allSatisfy { $0.date > typed.date && $0.date.timeIntervalSince(typed.date) < 5 })
         #expect(Set(model.toast?.undo ?? []) == Set(ids), "the fresh meal's Undo")
-        // What the catalog hasn't got stays on the thread, a tap from the logger.
+        // What the catalog hasn't got stays a row, a tap from the logger.
         let missed = try #require(model.estimates.first { $0.words == "Mystery sauce" })
         #expect(missed.state == .failed("Not in the catalog. Part of “qqxzv”."))
     }
@@ -163,8 +163,8 @@ struct EstimateInPlaceTests {
         #expect(ThreadEstimates.unconfirmed(model.estimates).isEmpty, "nothing left to say Looks right about")
     }
 
-    /// Another tab's composer has no thread: it shows the rows it asked for over its field, the one
-    /// split off for what the catalog hasn't got included.
+    /// A composer shows the rows it asked for over its field, the one split off for what the
+    /// catalog hasn't got included, and not another's.
     @Test func aComposerKnowsTheRowsItAskedFor() async throws {
         let setup = try setup()
         let model = setup.model
@@ -181,7 +181,7 @@ struct EstimateInPlaceTests {
         #expect(rows.map(\.words) == ["Mystery sauce"], "its own split-off row, not the one asked from elsewhere")
     }
 
-    /// The Log tab's composer on another day: the thread's estimates are today's, so the words go to
+    /// The Log tab's composer on another day: estimates in place log to today, so the words go to
     /// the logger, which logs to that day.
     @Test func wordsForAnotherDayGoToTheLogger() async throws {
         let setup = try setup()

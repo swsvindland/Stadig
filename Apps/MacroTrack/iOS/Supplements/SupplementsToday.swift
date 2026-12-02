@@ -14,9 +14,9 @@ extension SupplementForm {
     }
 }
 
-/// The day's doses on Today, the Supplements tab, or under a past day's hours on the Log tab, by time
-/// of day: a tap marks one taken, "Take all" a time's worth. Once everything's marked it folds to
-/// one line.
+/// The day's doses on the Supplements tab, or under a past day's hours on the Log tab, by time of
+/// day: a tap marks one taken, "Take all" a time's worth. Once everything's marked it folds to one
+/// line.
 struct SupplementsSection: View {
     @Environment(AppModel.self) private var model
     let day: Day
@@ -26,14 +26,11 @@ struct SupplementsSection: View {
     @State private var expanded = false
     @State private var editing: Supplement?
 
-    /// Where Today scrolls to when a reminder is tapped.
-    static let scrollID = "today.supplements"
-
     var body: some View {
         let doses = model.doses(on: day)
         let extras = SupplementPlan.extras(on: day, logs: model.supplementLogs)
         // On the tab the heading stays on a day with nothing due (a rest day's training-day doses),
-        // for the extra-dose menu; on Today and Log the section goes.
+        // for the extra-dose menu; on Log the section goes.
         if onTab || !doses.isEmpty || !extras.isEmpty {
             Section {
                 if doses.isEmpty, extras.isEmpty {

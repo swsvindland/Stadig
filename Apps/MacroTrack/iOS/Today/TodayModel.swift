@@ -41,8 +41,9 @@ extension AppModel {
 
     // MARK: Up next
 
-    /// The few things waiting on Today at `now`, most important first: a nutrient over its safe
-    /// upper limit, the week's check-in, the plan's asks, today's planned meal and what fits tonight.
+    /// The few things waiting on Today at `now`, most important first, as `UpNext` orders them: a
+    /// nutrient over its safe upper limit, Plan check, Catch up, the plan ready or wanting a look,
+    /// the meal plan's meal, What fits tonight, the check-in's note, and protein behind.
     func upNext(now: Date) -> [UpNext.Item] {
         let overLimit = analysis?.micros.flagged.filter { $0.overUpper && !isNutrientHidden($0.nutrient.key, now: now) } ?? []
         return UpNext.items(

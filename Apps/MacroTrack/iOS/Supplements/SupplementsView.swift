@@ -173,6 +173,7 @@ struct SupplementRow: View {
                 }
             }
         }
+        .accessibilityIdentifier("supplements.row")
     }
 }
 

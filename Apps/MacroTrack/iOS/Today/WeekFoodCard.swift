@@ -5,8 +5,8 @@ import SystemCore
 
 /// This week's food on Today: the ultra-processed share against its 20% aim, the days with
 /// something fermented, and fiber a day, as thin rulers (the numbers Progress's food quality
-/// reads), then the one fix the week calls for (`ActionsSection.foodActions`, past what's urgent,
-/// which Up next has), with Log where it has a food to log. Not there until the week has the
+/// reads), then the one fix the week calls for (`FoodAction.week`, past what's urgent, which Up
+/// next has), with Log where it has a food to log. Not there until the week has the
 /// complete days those numbers need, unless there's a fix.
 struct WeekFoodCard: View {
     @Environment(AppModel.self) private var model
@@ -17,7 +17,7 @@ struct WeekFoodCard: View {
             let enough = report.days.count >= QualityAnalyst.minimumDays
             let fiber = analysis.micros.reading("fiber")
             // Up next has the day's own asks, so the week's food has a place of its own here.
-            let fix = ActionsSection.foodActions(analysis, model: model, room: 3).first { !$0.isUrgent }
+            let fix = FoodAction.week(analysis, model: model).first { !$0.isUrgent }
             if enough || fix != nil {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionEyebrow("This week's food", detail: enough ? "Last \(report.days.count) complete days" : nil)
@@ -107,7 +107,7 @@ private struct FoodGauge: View {
 /// shortest nutrient's food, a fermented food, or the swap for what made it ultra-processed.
 private struct FoodFixRow: View {
     @Environment(AppModel.self) private var model
-    let action: ActionsSection.FoodAction
+    let action: FoodAction
 
     var body: some View {
         let words = words
@@ -139,7 +139,7 @@ private struct FoodFixRow: View {
     var hideKey: String {
         switch action {
         case .nutrient(let reading): reading.nutrient.key
-        case .quality(let kind): QualityActionRow.hideKey(kind)
+        case .quality(let kind): kind.hideKey
         }
     }
 
@@ -194,5 +194,56 @@ private struct FoodFixRow: View {
 
     func microFix(_ reading: NutrientReading) -> MicroFix? {
         model.microFix.flatMap { $0.nutrient.key == reading.nutrient.key ? $0 : nil }
+    }
+}
+
+/// A food-quality action of the week's: too much ultra-processed food, or too little fermented.
+enum QualityAction: String {
+    case ultra, fermented
+
+    /// The key "Not now" puts it away under, beside the nutrients'.
+    var hideKey: String { "quality.\(rawValue)" }
+}
+
+/// One thing the week's food calls for: a nutrient off its target (over a safe upper limit it's
+/// urgent, and Up next's), or a food-quality action.
+enum FoodAction: Identifiable {
+    case nutrient(NutrientReading)
+    case quality(QualityAction)
+
+    var id: String {
+        switch self {
+        case .nutrient(let reading): reading.nutrient.key
+        case .quality(let kind): kind.hideKey
+        }
+    }
+
+    /// Over a safe upper limit: about safety, not food quality, so Up next says it.
+    var isUrgent: Bool {
+        if case .nutrient(let reading) = self { return reading.overUpper }
+        return false
+    }
+
+    /// What the week's food calls for, in order: a lot of ultra-processed food, then the most
+    /// pressing nutrient, then fermented foods. Each is left out while put away ("Not now"), the
+    /// nutrient once today has its food, and fermented foods once today has one.
+    static func week(_ analysis: MacroAnalysis, model: AppModel) -> [FoodAction] {
+        let todays = model.entries(on: model.today)
+        var list: [FoodAction] = []
+        if analysis.quality.ultraStatus == .off, !model.isNutrientHidden(QualityAction.ultra.hideKey) {
+            list.append(.quality(.ultra))
+        }
+        if let nutrient = analysis.micros.flagged.first(where: { !model.isNutrientHidden($0.nutrient.key) }) {
+            // Done for today once its food is logged; the week's numbers catch up tomorrow.
+            let fixed =
+                model.microFix.map { fix in fix.nutrient.key == nutrient.nutrient.key && todays.contains { $0.foodID == fix.food.id } } ?? false
+            if !fixed { list.append(.nutrient(nutrient)) }
+        }
+        if analysis.quality.fermentedStatus == .off, !model.isNutrientHidden(QualityAction.fermented.hideKey),
+            !todays.contains(where: Fermented.isFermented)
+        {
+            list.append(.quality(.fermented))
+        }
+        return list
     }
 }

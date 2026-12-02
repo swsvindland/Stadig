@@ -229,7 +229,7 @@ struct LogTabTests {
         let model = model()
         model.tab = .log
         model.showDoses()
-        #expect(model.tab == .today, "supplements are off here: Today has them")
+        #expect(model.tab == .today, "supplements are off here, so there's no tab of theirs")
     }
 
     /// Monday's reminder, tapped on Tuesday with the app already on Today: the tab doesn't change, so

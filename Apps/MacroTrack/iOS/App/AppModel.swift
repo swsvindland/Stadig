@@ -287,10 +287,11 @@ final class AppModel {
     var toastTime: Duration = .seconds(4)
     /// A photo dropped on the window, waiting for the photo logger to read it.
     @ObservationIgnored private var droppedPhoto: Data?
-    /// What was typed on Today that no food matched, for the logger that opens with it to take.
+    /// What was typed in a composer that no food matched, for the logger that opens with it to take.
     @ObservationIgnored private var loggerText: String?
-    /// Words typed on Today that matched no food, on today's thread while Apple's model works them
-    /// out, and their foods until "Looks right".
+    /// Words typed in a composer that matched no food, a row over that composer (and on the menu
+    /// bar's Today) while Apple's model works them out, and their foods until they're confirmed
+    /// (Looks right on the menu bar, or their amount saved).
     private(set) var estimates: [ThreadEstimate] = []
     /// The model's read of each estimate still working, to stop when its row is dismissed.
     @ObservationIgnored private var estimateReads: [UUID: Task<Void, Never>] = [:]
@@ -1084,10 +1085,10 @@ final class AppModel {
     // MARK: Estimates in place
 
     /// Words a composer matched to no food. Where Apple's model can read a description, each is a
-    /// row on the thread at once, worked out off to the side and logged in its place as estimates,
-    /// at `date` (when Return was pressed), with the usual Undo. Without the model they go on to the
-    /// logger as before. Returns when each row was asked, which a row split off it shares: a tab
-    /// without the thread shows them over its composer.
+    /// row at once, worked out off to the side and logged as estimates at `date` (when Return was
+    /// pressed), with the usual Undo. Without the model they go on to the logger as before. Returns
+    /// when each row was asked, which a row split off it shares: the composer that asked shows its
+    /// own rows over its field.
     @discardableResult
     func estimate(_ words: [String], at date: Date) -> Set<Date> {
         let words = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -1143,7 +1144,7 @@ final class AppModel {
                 }
                 estimates[index].state = .logged(entries.map(\.id))
             }
-            // What the catalog has nothing for stays on the thread, a tap from the logger.
+            // What the catalog has nothing for stays a row over the composer, a tap from the logger.
             if !missed.isEmpty {
                 estimates.append(
                     ThreadEstimate(

@@ -3,7 +3,8 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-// The thread's rows, still drawn by Log's meals and the menu bar's Today.
+// The menu bar's Today is the one thread left: its meals' headers are these, and its rows and Log's
+// meal cards word a food the way `ThreadRow` does.
 
 /// A meal's time, its calories, and Undo while it's fresh.
 struct ThreadHeader: View {
@@ -33,42 +34,8 @@ struct ThreadHeader: View {
     }
 }
 
-/// A food on the thread: its marker, name and amount, and its calories with the macro it's most of.
-struct ThreadRow: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let entry: FoodEntry
-    var later = false
-    /// Estimated from words typed, and not yet confirmed: said in words rather than with a ≈.
-    var estimate = false
-
-    var body: some View {
-        let lead = Self.lead(entry.nutrients)
-        HStack(spacing: 12) {
-            if later { LaterMark() }
-            FoodTile(name: entry.name, size: 40, fill: Ink.surface)
-            VStack(alignment: .leading, spacing: 2) {
-                // How someone would say it ("Chicken breast, roasted"); the full name is on its amount.
-                // A line each, until the accessibility sizes leave a line a word or two.
-                Text(FoodLabel.short(entry.name)).font(.body.weight(.medium)).foregroundStyle(Ink.text)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                Text(Self.caption(entry, estimate: estimate))
-                    .font(.caption).foregroundStyle(Ink.text3).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(entry.isEstimate ? "≈" : "")\(Format.whole(entry.nutrients.kcal))").font(.body.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Ink.text)
-                if let lead {
-                    Text("\(Format.whole(lead.grams)) \(lead.letter)").font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(
-                        Ink.words(lead.color))
-                }
-            }
-        }
-        .setBack(later, opacity: 0.55)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
-    }
-
+/// How a food's row words it: its amount, and the macro it's most of.
+enum ThreadRow {
     /// "Chobani · 170 g", or for an estimate waiting to be confirmed "1 cup · 158 g · estimate".
     static func caption(_ entry: FoodEntry, estimate: Bool) -> String {
         let amount = estimate && entry.amountLabel.hasPrefix("≈ ") ? String(entry.amountLabel.dropFirst(2)) : entry.amountLabel

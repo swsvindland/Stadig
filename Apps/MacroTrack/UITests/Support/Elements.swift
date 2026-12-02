@@ -7,7 +7,8 @@ extension XCUIApplication {
         descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    /// Where Today logs: the composer at the foot of Today's thread, on a phone and an iPad alike.
+    /// Where Today logs: the composer at its foot (the first column's, with room), on a phone and an
+    /// iPad alike.
     @MainActor
     var todayLogging: XCUIElement { element("today.composer") }
 

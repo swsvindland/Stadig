@@ -32,7 +32,7 @@ final class MealAIService {
     var canSeePhotos: Bool { availability.photos }
 
     /// Whether a description is read on this device rather than by Private Cloud Compute, for what
-    /// the thread says while it works one out.
+    /// an estimate's row says while it works one out.
     var describesOnDevice: Bool {
         #if DEBUG
         if describeStub != nil { return true }
