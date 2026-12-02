@@ -164,10 +164,10 @@ struct SettingsView: View {
     /// sheet; in the Mac's Settings window, the main window's Supplements.
     @ViewBuilder
     var supplementsRow: some View {
-        let count = model.activeSupplements.isEmpty ? "None" : "\(model.activeSupplements.count)"
+        let count = model.stackCount
         #if os(macOS)
         LabeledContent("Your stack") {
-            Button("Show \(count == "None" ? "Supplements" : "\(count) Supplements")") {
+            Button(model.supplements.isEmpty ? "Show Supplements" : "Show \(model.supplements.count) Supplements") {
                 model.tab = .supplements
                 openWindow(id: MacroTrackApp.mainWindow)
             }
