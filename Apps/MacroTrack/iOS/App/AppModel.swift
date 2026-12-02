@@ -461,7 +461,7 @@ final class AppModel {
             LogPath.end(reading)
         }
         recompute()
-        // Paused or deleted here, or synced from another device: the tab goes with the last of them.
+        // The last one deleted here, or on another device, or the setting synced in off: the tab goes.
         if !tracksSupplements { leaveSupplementsTab() }
         if entriesChanged || customChanged || favoritesChanged || correctionsChanged { refreshPersonal() }
         if customChanged || correctionsChanged { foodsChanged &+= 1 }

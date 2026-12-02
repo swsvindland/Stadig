@@ -250,8 +250,8 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
     public var drinks: Bool { tracksDrinks ?? false }
     public var mealTiming: Bool { tracksMealTiming ?? false }
 
-    /// Whether supplements are on: the person's choice, or else whether they have a stack (at least
-    /// one supplement that isn't paused).
+    /// Whether supplements are on: the person's choice, or else whether they have a stack (any
+    /// supplement, paused or not: a pause is a break, not stopping).
     public func supplements(hasStack: Bool) -> Bool { tracksSupplements ?? hasStack }
 
     /// Minutes after midnight for a time of day.

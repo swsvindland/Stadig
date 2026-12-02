@@ -95,7 +95,9 @@ struct SupplementsTabTests {
         #expect(other.tab == .today)
     }
 
-    @Test func pausingTheLastOneLeavesTheirTab() throws {
+    /// A paused supplement is still in the stack: someone pausing the last one is taking a break,
+    /// not stopping, and their tab stays with the stack in it.
+    @Test func pausingTheLastOneKeepsTheirTab() throws {
         let model = model()
         model.store.save(supplement())
         model.reload()
@@ -103,7 +105,9 @@ struct SupplementsTabTests {
         #expect(model.settings.tracksSupplements == nil)
         model.tab = .supplements
         model.setPaused(true, supplement: only)
-        #expect(model.tab == .today)
+        #expect(model.tracksSupplements)
+        #expect(model.tab == .supplements)
+        #expect(model.settings.tracksSupplements == nil, "a pause isn't a choice")
     }
 
     @Test func aRemindersTapOpensTheSupplementsTab() {
