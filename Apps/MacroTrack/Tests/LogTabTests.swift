@@ -286,4 +286,56 @@ struct LogTabTests {
         #expect(model.targets(on: old)?.kcal == nil)
         #expect(model.targets(on: old)?.protein != nil)
     }
+
+    /// Yesterday's banana and coffee at this time of day: the meal the now line offers again.
+    func yesterdaysBreakfast(_ model: AppModel) throws -> [FoodEntry] {
+        let at = model.today.adding(days: -1).at(sameTimeAs: Date())
+        let foods = [
+            try model.entry(foodID: Foods.bananaID, grams: 120, date: at),
+            try model.entry(foodID: Foods.coffeeID, grams: 237, date: at.addingTimeInterval(1)),
+        ]
+        model.log(foods)
+        return foods
+    }
+
+    /// "sameAs" or "saved Name", so a list reads in one line.
+    func described(_ chips: [NowLineMeal]) -> [String] {
+        chips.map {
+            switch $0 {
+            case .sameAs: "sameAs"
+            case .saved(let meal): "saved \(meal.name)"
+            }
+        }
+    }
+
+    @Test func theNowLineLeadsWithTheMealsOfNow() throws {
+        let model = model()
+        let foods = try yesterdaysBreakfast(model)
+        // Not the whole of yesterday's meal, so no match for it, but eaten at this hour all the same.
+        model.saveMeal(named: "Banana", from: [foods[0]])
+
+        #expect(described(model.nowLineMeals) == ["sameAs", "saved Banana"])
+    }
+
+    @Test func aSavedMealIsOfferedOnceByName() throws {
+        let model = model()
+        let foods = try yesterdaysBreakfast(model)
+        model.saveMeal(named: "Breakfast", from: foods)
+
+        #expect(described(model.nowLineMeals) == ["saved Breakfast"])
+    }
+
+    @Test func aMealChipLogsTheMeal() throws {
+        let model = model()
+        _ = try yesterdaysBreakfast(model)
+        let before = model.entries.count
+        let chip = try #require(model.nowLineMeals.first)
+
+        model.log(chip)
+
+        #expect(model.entries.count == before + 2)
+        #expect(model.toast?.message.hasPrefix("Logged 2 foods again") == true)
+        model.undo(try #require(model.toast))
+        #expect(model.entries.count == before)
+    }
 }

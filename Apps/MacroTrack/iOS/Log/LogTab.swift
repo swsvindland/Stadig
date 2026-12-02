@@ -544,7 +544,7 @@ struct HourRows: View {
             ForEach(group.entries) { entry in
                 LogEntryRow(entry: entry, wide: wide, editing: $editing)
             }
-            if isNow, !model.logAgainChips.isEmpty { LogAgainChips() }
+            if isNow, !model.logAgainChips.isEmpty || !model.nowLineMeals.isEmpty { LogAgainChips() }
         }
         .logColumnRow()
     }
@@ -736,6 +736,24 @@ struct LogAgainChips: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                ForEach(model.nowLineMeals) { chip in
+                    Button {
+                        model.log(chip)
+                    } label: {
+                        Text(title(chip))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Ink.text)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 34)
+                            .background(Ink.raised, in: .capsule)
+                            .overlay(Capsule().strokeBorder(Ink.text.opacity(0.25)))
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(spoken(chip))
+                    .accessibilityIdentifier("log.againMeal")
+                }
                 ForEach(model.logAgainChips) { item in
                     Button {
                         model.logAgain(item)
@@ -757,6 +775,22 @@ struct LogAgainChips: View {
         }
         .scrollIndicators(.hidden)
         .listRowSeparator(.hidden)
+    }
+
+    /// "Same as yesterday · 650", or the saved meal's name and calories.
+    func title(_ chip: NowLineMeal) -> String {
+        switch chip {
+        case .sameAs(let usual): "Same as \(Format.relative(Day(usual.start), today: model.today)) · \(Format.whole(usual.nutrients.kcal))"
+        case .saved(let meal): "\(meal.name) · \(Format.whole(meal.nutrients.kcal))"
+        }
+    }
+
+    func spoken(_ chip: NowLineMeal) -> String {
+        switch chip {
+        case .sameAs(let usual):
+            "Log the same as \(Format.relative(Day(usual.start), today: model.today)): \(usual.entries.map(\.name).joined(separator: ", ")), \(Format.kcal(usual.nutrients.kcal))"
+        case .saved(let meal): "Log \(meal.name), \(meal.foods.count) foods, \(Format.kcal(meal.nutrients.kcal))"
+        }
     }
 }
 

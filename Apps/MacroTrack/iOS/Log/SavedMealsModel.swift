@@ -11,6 +11,19 @@ enum MealSaveState: Equatable {
     case changed(SavedMeal)
 }
 
+/// A meal on the Log tab's now line: yesterday's, as it was, or a saved one.
+enum NowLineMeal: Identifiable {
+    case sameAs(Moment)
+    case saved(SavedMeal)
+
+    var id: String {
+        switch self {
+        case .sameAs(let moment): "same-\(moment.start.timeIntervalSince1970)"
+        case .saved(let meal): meal.id.uuidString
+        }
+    }
+}
+
 extension AppModel {
     func savedMeal(_ id: UUID) -> SavedMeal? { savedMeals.first { $0.id == id } }
 
@@ -23,6 +36,23 @@ extension AppModel {
 
     /// Saved meals worth a chip on Today: eaten around this time of day in the last month.
     var usualMeals: [SavedMeal] { mealSuggestions.filter(\.usualNow).prefix(3).map(\.meal) }
+
+    /// The meals worth a tap on the Log tab's now line: what was eaten around now yesterday, then the
+    /// saved meals eaten around now. Yesterday's, when it is one of the saved meals, is offered once,
+    /// by that name.
+    var nowLineMeals: [NowLineMeal] {
+        let meals = usualMeals
+        var chips: [NowLineMeal] = []
+        if let usual = usualNow, SavedMeals.meal(for: usual.entries, in: meals) == nil { chips.append(.sameAs(usual)) }
+        return chips + meals.map { .saved($0) }
+    }
+
+    func log(_ chip: NowLineMeal) {
+        switch chip {
+        case .sameAs(let moment): logAgain(moment)
+        case .saved(let meal): log(meal)
+        }
+    }
 
     func saveState(of entries: [FoodEntry]) -> MealSaveState {
         guard let meal = SavedMeals.meal(for: entries, in: savedMeals) else { return .new }
