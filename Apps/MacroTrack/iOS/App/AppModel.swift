@@ -666,7 +666,6 @@ final class AppModel {
     }
 
     private func takeLogAgainOrder(now: Date = Date()) {
-        chipsAreStale = false
         logAgainChips = Array(logAgain.prefix(10))
         nowLineMeals = workOutNowLineMeals(now: now)
     }
@@ -687,7 +686,10 @@ final class AppModel {
         mealSuggestions = derived.meals
         // A launch restored to Log never changes tab, and the first food ever logged has no order yet.
         // After a new visit or a new day the order taken on leaving is for a time that has passed.
+        // Only here is the flag cleared: a tab change in the gap before this lands takes the chips
+        // from the old data, and they're still due.
         if chipsAreStale || (logAgainChips.isEmpty && nowLineMeals.isEmpty) { takeLogAgainOrder(now: derived.now) }
+        chipsAreStale = false
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
         // The weekly check-in applies itself: small, capped steps, explained on Today.
@@ -1034,8 +1036,13 @@ final class AppModel {
     /// that's mid-way through a day.
     func cameToFront(at date: Date = Date()) {
         defer { wentAway = nil }
-        if let wentAway, date.timeIntervalSince(wentAway) >= Self.awayLimit { chipsAreStale = true }
-        guard let wentAway, date.timeIntervalSince(wentAway) >= Self.awayLimit, logger == nil, selection.isEmpty else { return }
+        guard let wentAway, date.timeIntervalSince(wentAway) >= Self.awayLimit else { return }
+        // A new visit: the chips taken on leaving are for an hour that's gone. This recomputes itself
+        // because not every way back runs `refreshDay` after (the Mac's activation, an iPad's
+        // `appearsActive`), and a flag left set would retake them under the thumb at the next recompute.
+        chipsAreStale = true
+        refreshDay(now: date)
+        guard logger == nil, selection.isEmpty else { return }
         showToday()
     }
 

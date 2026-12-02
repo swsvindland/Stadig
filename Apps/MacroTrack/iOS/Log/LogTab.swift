@@ -749,14 +749,13 @@ struct LogEntryRow: View {
 /// it was and doesn't move the next one out from under a thumb, and the row scrolling away and back
 /// doesn't either.
 struct LogAgainChips: View {
-    /// The chip stays a 34-point capsule; the 5 points above and below it are tapped too, for 44 in
-    /// all, and taken back from the layout so the row doesn't grow.
+    /// The chip stays a 34-point capsule drawn in a 44-point button. The scroll view has the 44 too,
+    /// since it clips touches to its own bounds (see the padding below).
     private struct ChipHitArea: ViewModifier {
         func body(content: Content) -> some View {
             content
-                .padding(.vertical, 5)
+                .frame(minHeight: 44)
                 .contentShape(.rect)
-                .padding(.vertical, -5)
         }
     }
 
@@ -805,6 +804,11 @@ struct LogAgainChips: View {
             }
         }
         .scrollIndicators(.hidden)
+        // The capsule stays where it was: 5 points of its 44 are above it (over the gap and the dead
+        // margin of the + beside), and below it only what the row's own inset holds, which is 2 on the
+        // phone, so the row is 3 points taller and no more.
+        .padding(.top, -5)
+        .padding(.bottom, -2)
         .listRowSeparator(.hidden)
     }
 
