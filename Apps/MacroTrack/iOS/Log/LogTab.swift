@@ -205,7 +205,7 @@ struct LogTab: View {
     var foot: some View {
         if day < model.today {
             DayStateSection(day: day).textCase(nil)
-            TodayMore(day: day).textCase(nil)
+            PastDayTrackers(day: day).textCase(nil)
         }
     }
 
@@ -519,6 +519,20 @@ extension View {
     /// A row of the hours, on the page like the header over it, to the gutter they share.
     func logColumnRow(vertical: CGFloat = 6) -> some View {
         listRowInsets(LogColumns.rowInsets(vertical: vertical)).listRowBackground(Color.clear)
+    }
+}
+
+/// What's tracked beside the food, under a past day's hours: meal timing, the day's doses and
+/// drinks, each only while it's turned on. Meal timing and drinks check their own setting; the
+/// doses' section is the Supplements tab's too, which is there only while they're on.
+private struct PastDayTrackers: View {
+    @Environment(AppModel.self) private var model
+    let day: Day
+
+    var body: some View {
+        MealTimingSection(day: day)
+        if model.tracksSupplements { SupplementsSection(day: day) }
+        DrinksSection(day: day)
     }
 }
 
