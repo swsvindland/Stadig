@@ -44,7 +44,7 @@ struct MenuBarToday: View {
         let typed = !composer.text.trimmingCharacters(in: .whitespaces).isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             MenuBarHeader(
-                eyebrow: TodayLogger.eyebrow(model), targets: model.analysis?.targets, intake: model.dayIntake(on: model.today),
+                eyebrow: model.todayEyebrow, targets: model.analysis?.targets, intake: model.dayIntake(on: model.today),
                 adding: composer.adding, showAllMacros: model.settings.showAllMacros, open: showWeek)
             Ink.hairline.frame(height: 1).padding(.top, 14).padding(.bottom, 6)
             MenuBarThread(fresh: fresh, estimates: model.estimates)
