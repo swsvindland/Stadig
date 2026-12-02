@@ -177,9 +177,13 @@ final class AppModel {
     private(set) var analysisVersion = 0
     private(set) var logAgain: [LogAgainItem] = []
     /// Log Again as the Log tab's chips show it, the order taken once a visit: on changing tab and
-    /// on going away, or when there's none yet. It holds still while they're being tapped, however
-    /// the row comes and goes.
+    /// on going away, or when the row has nothing yet. It holds still while they're being tapped,
+    /// however the row comes and goes.
     private(set) var logAgainChips: [LogAgainItem] = []
+    /// The meals leading the Log tab's now line, taken with `logAgainChips` and held the same way:
+    /// one logged stays where it was until the next visit, so the next chip doesn't slide under the
+    /// thumb.
+    private(set) var nowLineMeals: [NowLineMeal] = []
     /// Every saved meal, best first for now.
     private(set) var mealSuggestions: [MealSuggestion] = []
     /// Log Again, saved meals and "Same as" for the time the open logger logs at, when that isn't
@@ -654,7 +658,10 @@ final class AppModel {
         return Derived(state: state, analysis: state.map(MacroAnalyst.analyse), logAgain: logAgain, meals: ranked)
     }
 
-    private func takeLogAgainOrder() { logAgainChips = Array(logAgain.prefix(10)) }
+    private func takeLogAgainOrder() {
+        logAgainChips = Array(logAgain.prefix(10))
+        nowLineMeals = workOutNowLineMeals(now: Date())
+    }
 
     /// All the log on a day and those beside it, food for later included: a time ranked for reaches
     /// across midnight either way.
@@ -669,9 +676,9 @@ final class AppModel {
 
     private func show(_ derived: Derived) {
         logAgain = derived.logAgain
-        // A launch restored to Log never changes tab, and the first food ever logged has no order yet.
-        if logAgainChips.isEmpty { takeLogAgainOrder() }
         mealSuggestions = derived.meals
+        // A launch restored to Log never changes tab, and the first food ever logged has no order yet.
+        if logAgainChips.isEmpty && nowLineMeals.isEmpty { takeLogAgainOrder() }
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
         // The weekly check-in applies itself: small, capped steps, explained on Today.
@@ -1383,9 +1390,10 @@ final class AppModel {
     }
 
     /// What was eaten around now on a recent day, while nothing's logged near now today.
-    var usualNow: Moment? {
-        guard selectedDay == today else { return nil }
-        let now = Date()
+    var usualNow: Moment? { selectedDay == today ? usualMoment(at: Date()) : nil }
+
+    /// What was eaten around `now` on a recent day, while nothing's logged near it today.
+    func usualMoment(at now: Date) -> Moment? {
         let nearby = Timeline.moments(allEntries(on: today)).contains { abs($0.end.timeIntervalSince(now)) < 90 * 60 }
         return nearby ? nil : LogAgain.usualMoment(near: now, entries: suggestionEntries)
     }
