@@ -32,11 +32,11 @@ enum AppTab: String, Hashable, CaseIterable {
     }
 
     /// Only in the sidebar: in a compact width (an iPhone, a narrow iPad window) they're reached
-    /// another way (the logger, the Plan tab, the supplements sheet).
+    /// another way (the logger, the Plan tab). Supplements have a tab of their own while they're on.
     var isSidebarOnly: Bool {
         switch self {
-        case .foods, .mealPlan, .supplements, .history, .week: true
-        case .today, .log, .plan, .progress: false
+        case .foods, .mealPlan, .history, .week: true
+        case .today, .log, .supplements, .plan, .progress: false
         }
     }
 
@@ -46,9 +46,8 @@ enum AppTab: String, Hashable, CaseIterable {
         case .mealPlan: .plan
         case .history: .progress
         case .foods: .log
-        case .supplements: .today
         case .week: .log
-        case .today, .log, .plan, .progress: self
+        case .today, .log, .supplements, .plan, .progress: self
         }
     }
 
@@ -249,7 +248,8 @@ final class AppModel {
     var showSupplements: Bool {
         get { supplementsSheet }
         set {
-            if newValue && usesSidebar {
+            // Off, there is no tab to go to: the sheet.
+            if newValue && usesSidebar && tracksSupplements {
                 supplementsSheet = false
                 tab = .supplements
             } else {
@@ -268,9 +268,6 @@ final class AppModel {
     var selection = LogSelection()
     /// Asks the Log tab to go to the hour a day opens on: back from a while away, or a tap on today.
     private(set) var logAnchorRequest = 0
-    /// Today is to scroll to the day's supplements (a tap on a reminder), once it's there to: they're
-    /// a long way down, and a reminder can open an app that hasn't built Today yet.
-    var pendingSupplementsScroll = false
     var toast: Toast?
     /// What screens have open that only they can see (`notesWork`), and whether each covers the toast.
     private var openWork: [UUID: Bool] = [:]
@@ -463,6 +460,8 @@ final class AppModel {
             LogPath.end(reading)
         }
         recompute()
+        // Paused or deleted here, or synced from another device: the tab goes with the last of them.
+        if !tracksSupplements { leaveSupplementsTab() }
         if entriesChanged || customChanged || favoritesChanged || correctionsChanged { refreshPersonal() }
         if customChanged || correctionsChanged { foodsChanged &+= 1 }
         lastRevision = store.revision
@@ -1025,13 +1024,17 @@ final class AppModel {
     /// A destination by name (the Go menu, ⌘1…⌘8). One only the sidebar has, asked for without one
     /// (an iPhone with a keyboard), opens its nearest equivalent instead.
     func go(to destination: AppTab) {
+        // Off, supplements have no tab: their screen is the sheet.
+        if destination == .supplements && !tracksSupplements {
+            showSupplements = true
+            return
+        }
         guard destination.isSidebarOnly, !usesSidebar else {
             if destination == .foods { showFoods() } else { tab = destination }
             return
         }
         switch destination {
         case .foods: openLogger(.search)
-        case .supplements: showSupplements = true
         default: tab = destination.compactFallback
         }
     }

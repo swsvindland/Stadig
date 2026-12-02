@@ -199,22 +199,6 @@ struct TodayLogger: View {
         }
         .onChange(of: model.personalVersion) { _, _ in composer.attach(model) }
         .onChange(of: model.analysisVersion) { _, _ in composer.refreshTiles() }
-        // A reminder can be tapped with Today not built yet: the request waits for it. The
-        // supplements are under More today, which opens for them.
-        .onChange(of: model.pendingSupplementsScroll, initial: true) { _, pending in
-            guard pending else { return }
-            model.pendingSupplementsScroll = false
-            // Beside the rest of the day the supplements are in sight already.
-            guard !columns else {
-                withAnimation { proxy.scrollTo(SupplementsSection.scrollID, anchor: .top) }
-                return
-            }
-            moreOpen = true
-            Task {
-                await Task.yield()
-                withAnimation { proxy.scrollTo(SupplementsSection.scrollID, anchor: .top) }
-            }
-        }
     }
 
     /// The logger or a sheet is over Today, where a toast's seconds would run out unseen.

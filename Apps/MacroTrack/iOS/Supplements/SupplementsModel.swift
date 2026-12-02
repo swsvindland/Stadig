@@ -39,10 +39,11 @@ extension AppModel {
     func delete(supplement id: UUID) {
         store.delete(Supplement.self, id: id)
         reload()
-        if !tracksSupplements { leaveSupplementsTab() }
     }
 
-    private func leaveSupplementsTab() {
+    /// Off, there's no Supplements tab to be on: Today. `reload` does this too, for a stack that
+    /// empties by a pause or a sync.
+    func leaveSupplementsTab() {
         if tab == .supplements { tab = .today }
     }
 
@@ -72,14 +73,13 @@ extension AppModel {
 
     // MARK: Doses
 
-    /// A tap on a reminder: Today, in place of any sheet that's up, scrolled to the supplements. It
+    /// A tap on a reminder: the Supplements tab (Today while they're off), in place of any sheet that's up. It
     /// comes from outside the app, so it's for today like any other, whichever day it was for: Today
     /// only shows today, and a day left behind it would take the next one-tap log.
     func showDoses() {
         dismissSheets()
         selectedDay = today
-        tab = .today
-        pendingSupplementsScroll = true
+        tab = tracksSupplements ? .supplements : .today
     }
 
     /// The doses due on a day, with whether each was taken.

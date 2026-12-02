@@ -87,9 +87,11 @@ struct RootView: View {
                     Tab("Meal Plan", systemImage: "takeoutbag.and.cup.and.straw", value: AppTab.mealPlan) { MealPlanTab() }
                         .tabPlacement(.sidebarOnly)
                         .accessibilityIdentifier("sidebar.mealPlan")
-                    Tab("Supplements", systemImage: "pills", value: AppTab.supplements) { SupplementsTab() }
-                        .tabPlacement(.sidebarOnly)
-                        .accessibilityIdentifier("sidebar.supplements")
+                    if model.tracksSupplements {
+                        Tab("Supplements", systemImage: "pills", value: AppTab.supplements) { SupplementsTab() }
+                            .tabPlacement(.sidebarOnly)
+                            .accessibilityIdentifier("sidebar.supplements")
+                    }
                 } header: {
                     TabSectionTitle("Food", systemImage: "basket")
                 }
@@ -103,6 +105,12 @@ struct RootView: View {
                     TabSectionTitle("Review", systemImage: "chart.bar.xaxis")
                 }
             } else {
+                if model.tracksSupplements {
+                    // Until the tab's own page is drawn, the stack's list.
+                    Tab("Supplements", systemImage: "pills", value: AppTab.supplements) {
+                        NavigationStack { SupplementsList() }.tabComposer(.supplements, isEnabled: !model.pageCoversComposer)
+                    }
+                }
                 // A page pushed from them has the screen to itself (`pushedPage()`).
                 Tab("Plan", systemImage: "flag", value: AppTab.plan) { PlanView().tabComposer(.plan, isEnabled: !model.pageCoversComposer) }
                 Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
