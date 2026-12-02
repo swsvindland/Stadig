@@ -1,6 +1,7 @@
 import Foundation
 import MealPlanner
 import NutritionEngine
+import SwiftUI
 import SystemCore
 import SystemStore
 import Testing
@@ -174,6 +175,15 @@ struct TodayDashboardTests {
         #expect(GlanceTiles.pace("+0.20", .offCourse, short: true) == "+0.20 a week, off course")
         #expect(GlanceTiles.pace("−0.40", .onPace, short: true) == "−0.40 a week, on pace")
         #expect(GlanceTiles.pace("−0.40", nil, short: true) == "−0.40 a week", "no verdict without a phase")
+    }
+
+    /// Two columns from 750 points: every Mac window (its smallest gives Today 756), not an iPad mini
+    /// in portrait (744), and never a compact width.
+    @Test func twoColumnsFitTheMacsSmallestWindow() {
+        #expect(TodayView.columns(width: 756, sizeClass: nil), "the Mac reports no size class")
+        #expect(TodayView.columns(width: 1_133, sizeClass: .regular), "an iPad mini in landscape")
+        #expect(!TodayView.columns(width: 744, sizeClass: .regular), "an iPad mini in portrait")
+        #expect(!TodayView.columns(width: 1_000, sizeClass: .compact))
     }
 }
 
