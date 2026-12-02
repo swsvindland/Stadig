@@ -11,17 +11,39 @@ extension AppModel {
     /// Supplements being taken, by name.
     var activeSupplements: [Supplement] { supplements.filter { !$0.paused } }
 
+    /// Whether supplements are on: the person's choice, or until they've made one, whether there's a
+    /// stack. A device that hasn't synced its stack yet reads as off, never as a choice.
+    var tracksSupplements: Bool { settings.supplements(hasStack: !activeSupplements.isEmpty) }
+
+    /// Off takes the tab and the reminders away; the stack and its doses are kept.
+    func setTracksSupplements(_ on: Bool) {
+        updateSettings { $0.tracksSupplements = on }
+        if !on { leaveSupplementsTab() }
+    }
+
     func save(supplement: Supplement) {
         var supplement = supplement
         supplement.updatedAt = Date()
+        let isNew = !supplements.contains { $0.id == supplement.id }
         store.save(supplement)
-        reload()
+        // Adding one is a sign they want them, even after turning them off. Only here, not for a
+        // record that syncs in, so a new device keeps following the stack.
+        if isNew && settings.tracksSupplements != true {
+            updateSettings { $0.tracksSupplements = true }
+        } else {
+            reload()
+        }
     }
 
     /// Takes a supplement out of the stack. Doses already taken keep counting on their days.
     func delete(supplement id: UUID) {
         store.delete(Supplement.self, id: id)
         reload()
+        if !tracksSupplements { leaveSupplementsTab() }
+    }
+
+    private func leaveSupplementsTab() {
+        if tab == .supplements { tab = .today }
     }
 
     func setPaused(_ paused: Bool, supplement: Supplement) {
