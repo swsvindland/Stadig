@@ -94,4 +94,47 @@ struct SupplementsTabTests {
         other.delete(supplement: only.id)
         #expect(other.tab == .today)
     }
+
+    @Test func pausingTheLastOneLeavesTheirTab() throws {
+        let model = model()
+        model.store.save(supplement())
+        model.reload()
+        let only = try #require(model.supplements.first)
+        #expect(model.settings.tracksSupplements == nil)
+        model.tab = .supplements
+        model.setPaused(true, supplement: only)
+        #expect(model.tab == .today)
+    }
+
+    @Test func aRemindersTapOpensTheSupplementsTab() {
+        let model = model()
+        model.save(supplement: supplement())
+        model.tab = .log
+        model.showDoses()
+        #expect(model.tab == .supplements)
+
+        model.setTracksSupplements(false)
+        model.tab = .log
+        model.showDoses()
+        #expect(model.tab == .today)
+    }
+
+    @Test func theSupplementsLinkOpensTheTabOrTheStack() throws {
+        let url = try #require(URL(string: "macrotrack://supplements"))
+        let model = model()
+        model.save(supplement: supplement())
+        DeepLink.open(url, model: model)
+        #expect(model.tab == .supplements)
+        #expect(!model.showSupplements)
+
+        model.setTracksSupplements(false)
+        DeepLink.open(url, model: model)
+        #expect(model.showSupplements)
+        #expect(model.tab != .supplements)
+    }
+
+    @Test func theTabIsForPhonesToo() {
+        #expect(!AppTab.supplements.isSidebarOnly)
+        #expect(AppTab.supplements.compactFallback == .supplements)
+    }
 }

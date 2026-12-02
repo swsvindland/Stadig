@@ -221,17 +221,15 @@ struct LogTabTests {
         #expect(AppTab.foods.compactFallback == .log)
         #expect(AppTab.mealPlan.compactFallback == .plan)
         #expect(AppTab.history.compactFallback == .progress)
-        #expect(AppTab.supplements.compactFallback == .today)
         #expect(AppTab.log.compactFallback == .log)
         #expect(!AppTab.log.isSidebarOnly)
     }
 
-    @Test func aReminderWaitsForTodayToBeThere() {
+    @Test func aReminderLeavesTheLogTab() {
         let model = model()
         model.tab = .log
         model.showDoses()
-        #expect(model.tab == .today)
-        #expect(model.pendingSupplementsScroll, "Today may not exist yet: it takes this up when it does")
+        #expect(model.tab == .today, "supplements are off here: Today has them")
     }
 
     /// Monday's reminder, tapped on Tuesday with the app already on Today: the tab doesn't change, so

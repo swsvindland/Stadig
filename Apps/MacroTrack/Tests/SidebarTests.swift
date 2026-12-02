@@ -173,6 +173,7 @@ struct SidebarTests {
     @Test func theSupplementsAreADestinationWithTheSidebar() {
         let model = TestEnvironment().model()
         model.onboard()
+        model.setTracksSupplements(true)
         model.usesSidebar = true
         model.showSupplements = true
         #expect(model.tab == .supplements)
@@ -187,6 +188,7 @@ struct SidebarTests {
     func goingToADestination(_ destination: AppTab) {
         let model = TestEnvironment().model()
         model.onboard()
+        model.setTracksSupplements(true)
         model.usesSidebar = true
         model.go(to: destination)
         #expect(model.tab == destination)
@@ -209,7 +211,7 @@ struct SidebarTests {
         #expect(model.tab == .progress)
         model.go(to: .today)
         #expect(model.tab == .today)
-        #expect(AppTab.allCases.filter(\.isSidebarOnly) == [.foods, .mealPlan, .supplements, .history, .week])
+        #expect(AppTab.allCases.filter(\.isSidebarOnly) == [.foods, .mealPlan, .history, .week])
     }
 
     @Test func aDroppedPhotoOpensThePhotoLoggerOnce() {
