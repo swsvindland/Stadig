@@ -112,7 +112,9 @@ struct SettingsView: View {
         }
 
         Section {
-            supplementsRow
+            Toggle("Supplements", isOn: Binding(get: { model.tracksSupplements }, set: { model.setTracksSupplements($0) }))
+                .accessibilityIdentifier("settings.supplementsTracking")
+            if model.tracksSupplements { supplementsRow }
             Toggle("Drinks and caffeine", isOn: Binding(get: { model.tracksDrinks }, set: { model.setTracksDrinks($0) }))
                 .accessibilityIdentifier("settings.drinks")
             if model.tracksDrinks {
@@ -152,7 +154,7 @@ struct SettingsView: View {
             Text("Tracking").eyebrow()
         } footer: {
             Text(
-                "Drinks puts water and caffeine on Today: a glass or a coffee is one tap, and caffeine is counted against a limit, with what's still active at bedtime. Off, drinks are simply food. Water a day is what to drink; food covers the rest. Meal timing shows the time since your last meal, the gaps between meals and the overnight fast, all from what you log, and lets you run a fast toward a goal."
+                "Supplements gives your stack a tab of its own, with today's doses a tap each and reminders when they're due. Drinks puts water and caffeine on Today: a glass or a coffee is one tap, and caffeine is counted against a limit, with what's still active at bedtime. Off, drinks are simply food. Water a day is what to drink; food covers the rest. Meal timing shows the time since your last meal, the gaps between meals and the overnight fast, all from what you log, and lets you run a fast toward a goal."
             )
         }
 

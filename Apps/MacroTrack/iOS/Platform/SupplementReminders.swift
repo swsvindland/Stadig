@@ -44,11 +44,11 @@ enum SupplementReminders {
     }
 
     /// The reminders wanted, by identifier: each time of day with doses still open, today and the
-    /// next two days, from now on. None while reminders are off.
+    /// next two days, from now on. None while reminders or supplements are off.
     @MainActor
     static func wanted(_ model: AppModel, now: Date = Date(), timeZone: TimeZone = .current) -> [String: Reminder] {
         var wanted: [String: Reminder] = [:]
-        guard model.settings.supplementReminders == true else { return wanted }
+        guard model.tracksSupplements, model.settings.supplementReminders == true else { return wanted }
         for offset in 0..<3 {
             let day = model.today.adding(days: offset)
             let doses = model.doses(on: day)
