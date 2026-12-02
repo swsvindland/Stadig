@@ -6,8 +6,8 @@ import SystemCore
 /// Up next on Today: the few things waiting (`UpNext`, two at most), each a sentence with its one
 /// action, in a card under the eyebrow. Not there at all while nothing is. The first row's action is
 /// the screen's one accent, the second's a ghost. Each action is the one the screen that offered it
-/// before had: the check-in card's Review and Got it, the meal plan's Log, the plan's asks, and the
-/// nutrient's and What fits tonight's Log.
+/// before had: the check-in card's Review and Got it, the meal plan's Log, the plan's asks, What
+/// fits tonight's Log, and Not now for a nutrient over its limit.
 struct UpNextSection: View {
     let items: [UpNext.Item]
 
@@ -116,13 +116,8 @@ private struct UpNextRow: View {
     var action: Action? {
         switch item {
         case .overLimit(let reading):
-            // A food that covers it is the nutrient row's Log; over a limit there's rarely one, and
-            // the row's other way is to put it away for a few days.
-            if let fix = model.microFix, fix.nutrient.key == reading.nutrient.key {
-                return Action(title: "Log", spoken: "Log \(fix.portion) of \(Format.shortName(fix.food))") {
-                    model.log([model.entry(for: fix.food, count: fix.count, unit: fix.unit, source: .search)])
-                }
-            }
+            // Nothing to log for a nutrient over its limit (`microFix` is only ever for one that's
+            // short): the row's one way is to put it away for a few days.
             return Action(title: "Not now", spoken: "Not now: put \(reading.nutrient.label) away for a few days") {
                 model.hideNutrient(reading.nutrient.key)
             }

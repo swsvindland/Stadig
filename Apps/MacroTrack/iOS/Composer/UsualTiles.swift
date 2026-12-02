@@ -2,11 +2,11 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-/// The usual foods for now, or what goes with the meal being eaten, one tap each: over Today's field,
-/// and over any tab's while it's empty and has the keyboard.
+/// The usual foods for now, or what goes with the meal being eaten, one tap each: over a tab's
+/// composer while it's empty and has the keyboard.
 struct UsualTiles: View {
     let composer: TodayComposer
-    /// Four, or a row of two at the accessibility sizes, where the thread needs the room.
+    /// Four, or a row of two under rows of words being worked out, where the screen needs the room.
     let most: Int
     /// Where it is, for the UI tests: "today" on Today, "tab" on the others.
     var prefix = "today"

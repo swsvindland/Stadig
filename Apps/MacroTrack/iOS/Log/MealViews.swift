@@ -55,8 +55,8 @@ struct MealTray: View {
     }
 }
 
-/// A food of a meal as Today's thread sets it, on a card: its marker on the raised grey, its name
-/// and amount, and its calories over the macro it's most of.
+/// A food of a meal on a card, as the Log tab's meal cards set one: its marker on the raised grey,
+/// its name and amount, and its calories over the macro it's most of.
 struct MealEntryRow: View {
     let entry: FoodEntry
 

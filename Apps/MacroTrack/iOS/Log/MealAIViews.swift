@@ -241,8 +241,8 @@ struct AnalyzingView: View {
     let image: CGImage?
     let engine: String
 
-    /// The photo being read, and under it the row its foods will take the place of, as Today's
-    /// thread shows words being worked out.
+    /// The photo being read, and under it the row its foods will take the place of, as a composer
+    /// shows words being worked out.
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let image {
@@ -285,7 +285,7 @@ struct MealReviewView: View {
         let total = Nutrients.sum(chosen.map(\.nutrients))
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                // As the foods will land on Today's thread: under where they came from, with their total.
+                // As the foods will land in the day's log: under where they came from, with their total.
                 SectionEyebrow(session.review?.source == .photo ? "From your photo" : "From your words", detail: Format.kcal(total.kcal))
                     .padding(.horizontal, 4)
                     .padding(.bottom, 4)
@@ -331,8 +331,9 @@ private struct ReviewRow: View {
     @Binding var item: MealReview.Item
     let session: LoggerSession
 
-    /// A row of Today's thread: the food's marker, its name and amount (± a step, or a tap to
-    /// type one), its calories over the macro it's most of, and the foods it might be instead.
+    /// A food's row as the day's log sets it: the food's marker, its name and amount (± a step, or
+    /// a tap to type one), its calories over the macro it's most of, and the foods it might be
+    /// instead.
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Button {

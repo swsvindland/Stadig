@@ -32,7 +32,7 @@ struct ComposerMatches: View {
     func row(_ match: TodayComposer.Candidate, best: Bool, count: Int) -> some View {
         MatchRow(title: title(match), detail: detail(match), best: best, key: count > 1 ? "return · logs \(count)" : "return") {
             switch match.kind {
-            // Each match's marker on the surface, as the thread's are; the best one's is on its card.
+            // Each match's marker on the surface, as the log's are; the best one's is on its card.
             case .food: FoodTile(name: match.entry.name, size: 40, fill: best ? Ink.raised : Ink.surface)
             case .quickAdd, .unmatched: RoughTile(best: best)
             }

@@ -299,67 +299,6 @@ private struct NutrientDetailRow: View {
     }
 }
 
-/// The week's shortest nutrient (or one over its limit) and the one thing to do about it.
-struct NutrientActionRow: View {
-    @Environment(AppModel.self) private var model
-    let reading: NutrientReading
-
-    var body: some View {
-        let low = reading.status == .low
-        let fix = model.microFix.flatMap { $0.nutrient.key == reading.nutrient.key ? $0 : nil }
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: low ? "leaf" : "exclamationmark.circle").foregroundStyle(reading.overUpper ? Ink.ok : Color.accentColor).frame(
-                width: 24)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(
-                    reading.overUpper
-                        ? "\(reading.nutrient.label) is over the safe upper limit"
-                        : "\(reading.nutrient.label) has run \(low ? "low" : "high") this week"
-                )
-                .font(.subheadline.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let fix {
-                    Text(
-                        "\(fix.yours ? "Your " : "")\(Format.shortName(fix.food)), \(fix.portion), adds \(Format.nutrient(fix.amount, fix.nutrient.unit))."
-                    )
-                    .font(.caption.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                } else if reading.overUpper, let source = reading.sources.first {
-                    Text("Most is from \(source): take it every other day, or a lower strength.")
-                        .font(.caption.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                } else if !low, !reading.sources.isEmpty {
-                    Text("Most came from \(reading.sources.prefix(2).joined(separator: " and ")); a swap there does the most.")
-                        .font(.caption.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
-            if let fix {
-                Button("Log") {
-                    model.log([model.entry(for: fix.food, count: fix.count, unit: fix.unit, source: .search)])
-                }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).font(.subheadline)
-                .accessibilityLabel("Log \(fix.portion) of \(Format.shortName(fix.food))")
-                .accessibilityIdentifier("nutrientAction.log")
-            }
-        }
-        .contextMenu {
-            Button("Not now", systemImage: "eye.slash") { model.hideNutrient(reading.nutrient.key) }
-                .accessibilityIdentifier("nutrientAction.notNow")
-        }
-    }
-
-    var detail: String {
-        let unit = reading.nutrient.unit
-        let amount = reading.daily ?? reading.measured
-        if reading.overUpper, let upper = reading.upper {
-            return
-                "About \(Format.nutrient(amount, unit)) a day, \(Format.nutrient(reading.supplemented, unit)) of it from supplements. The safe upper limit is \(Format.nutrient(upper, unit))."
-        }
-        let target = reading.target.map { Format.nutrient($0, unit) } ?? "?"
-        return
-            "About \(Format.nutrient(amount, unit)) a day of \(reading.nutrient.goal == .atLeast ? "" : "at most ")\(target). \(reading.nutrient.why)"
-    }
-}
-
 /// A portion's vitamins and minerals, as a share of the day's targets.
 struct PortionNutrients: View {
     @Environment(AppModel.self) private var model

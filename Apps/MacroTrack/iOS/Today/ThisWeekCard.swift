@@ -17,7 +17,7 @@ struct ThisWeekCard: View {
         VStack(alignment: .leading, spacing: 10) {
             CardTitle("This week", detail: Self.lineNote(board))
             HStack(alignment: .top, spacing: 0) {
-                ForEach(board.days) { day in
+                ForEach(Array(board.days.enumerated()), id: \.element.id) { index, day in
                     Button {
                         model.show(day: day.day)
                     } label: {
@@ -30,7 +30,7 @@ struct ThisWeekCard: View {
                     .hoverHighlight()
                     .accessibilityLabel(Self.spoken(day))
                     .accessibilityHint("Opens the day on Log")
-                    .accessibilityIdentifier("today.thisWeek.day")
+                    .accessibilityIdentifier("today.thisWeek.day.\(index)")
                 }
             }
             .padding(.horizontal, -4)

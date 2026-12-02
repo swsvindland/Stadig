@@ -6,8 +6,8 @@ import SystemCore
 
 /// The composer: what's typed, read into foods (`AddFoodText`), the best match for each, and
 /// Return logging all of them at once. The person's own foods answer at once; the catalogs answer a
-/// beat later, off the main actor, and each query's answer is kept while it's typed. A phone has one
-/// at the foot of every tab (Today's, and `TabComposer` on the others), and the Mac's menu bar one.
+/// beat later, off the main actor, and each query's answer is kept while it's typed. Every tab has
+/// one at its foot (`TabComposer`), and the Mac's menu bar has one.
 @MainActor @Observable
 final class TodayComposer {
     var text = "" {
@@ -17,7 +17,7 @@ final class TodayComposer {
     /// composer, so a food typed while Tuesday is open lands on Tuesday, as the bar's logger did.
     var logsToSelectedDay = false
     /// When Return asked for the estimates this composer started, which a row split off one shares:
-    /// a tab with no thread shows them over its field while they're rows.
+    /// the tab shows them over its field while they're rows.
     private(set) var asked: Set<Date> = []
     /// The parts of what's typed, in order.
     private(set) var parts: [AddFoodPart] = []
@@ -160,7 +160,7 @@ final class TodayComposer {
 
     /// Return: every part typed, each as its best food at the amount typed, logged together. The
     /// field clears for the next food, and keeps the keyboard. Words nothing matched are worked out
-    /// on the thread by Apple's model (`AppModel.estimate`), or without it go on to the logger.
+    /// in place by Apple's model (`AppModel.estimate`), or without it go on to the logger.
     func submit() async {
         guard let model, !submitting else { return }
         let submitted = text
@@ -256,7 +256,7 @@ final class TodayComposer {
             let rows = Set(model.estimates.filter(\.isRow).map(\.asked))
             asked = asked.intersection(rows).union(model.estimate(unmatched, at: start.addingTimeInterval(Double(timed.count))))
         } else {
-            // Estimates in place are today's thread's: words for another day are found in the
+            // Estimates in place log to today at now: words for another day are found in the
             // logger, which logs to that day.
             model.openLogger(with: unmatched.joined(separator: ", "))
         }
@@ -364,7 +364,7 @@ extension TodayComposer.Candidate {
         switch kind {
         case .food: FoodLabel.spoken(entry.name)
         case .quickAdd: ("Quick add \(Format.kcal(entry.nutrients.kcal))", nil)
-        // Worked out on the thread where Apple's model can read it; found in the logger where not.
+        // Worked out in place where Apple's model can read it; found in the logger where not.
         case .unmatched(let words): (canDescribe ? "Estimate “\(words)”" : "Find “\(words)”", nil)
         }
     }

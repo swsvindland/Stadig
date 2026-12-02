@@ -3,12 +3,12 @@ import SwiftUI
 import SystemCore
 import SystemStore
 
-/// Today for the day at a glance, Log for its food hour by hour, Plan for the phase and targets,
-/// Progress for the trend. On a phone every tab has the same composer at its foot, above the tabs:
-/// Today's own, and `TabComposer` on the others, logging where it is. With room for a sidebar (iPad,
-/// the Mac, Vision Pro) the sidebar adds the Week desk, Foods to find and compare, the Meal Plan,
-/// Supplements and History; logging is Today's and Log's composer, Log's pane, the Foods screen and
-/// the menu bar.
+/// Today for the day at a glance, Log for its food hour by hour, Supplements (while they're on) for
+/// the day's doses, Plan for the phase and targets, Progress for the trend. On a phone every tab has
+/// the same composer at its foot, above the tabs (`TabComposer`), logging where it is. With room for
+/// a sidebar (iPad, the Mac, Vision Pro) the sidebar adds the Week desk, Foods to find and compare,
+/// the Meal Plan and History, with Supplements among them; logging is Today's and Log's composer,
+/// Log's pane, the Foods screen and the menu bar.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass

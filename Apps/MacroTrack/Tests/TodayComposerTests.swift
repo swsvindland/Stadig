@@ -134,7 +134,7 @@ struct TodayComposerTests {
         #expect(far.hasPrefix("Add food to ") && far.contains("3"), "\(far)")
     }
 
-    /// Without Apple's model; with it, they're worked out on the thread (`EstimateInPlaceTests`).
+    /// Without Apple's model; with it, they're worked out in place (`EstimateInPlaceTests`).
     @Test func wordsNothingMatchesGoOnToTheLoggerWithoutTheModel() async throws {
         let model = TestEnvironment().model()
         model.onboard()

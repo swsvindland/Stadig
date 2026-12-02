@@ -65,9 +65,9 @@ nonisolated final class StoreScreenshots: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The script took no screenshot for \(file.lastPathComponent)")
     }
 
-    /// Today with food in it: the day so far as yesterday went (`-seedToday`: breakfast and lunch at
-    /// the script's 1 PM) under what's left, with Up next once it's worked out what's waiting, if
-    /// anything is, and the tiles.
+    /// Today with food in it (`-seedToday`: breakfast and lunch as yesterday went, at the script's
+    /// 1 PM): what's left, Up next once it's worked out what's waiting, if anything is, and the
+    /// tiles.
     @MainActor
     func testToday() throws {
         let app = launched(Self.seed + ["-seedToday"])
