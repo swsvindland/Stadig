@@ -14,6 +14,20 @@ extension AppModel {
     /// Supplements kept with their history but not being taken.
     var pausedSupplements: [Supplement] { supplements.filter(\.paused) }
 
+    /// How big the stack is, for the Settings row: "None", "3", or "3, all paused". The stack is
+    /// everything kept, paused included, as `tracksSupplements` counts it, so a paused stack is
+    /// never "None".
+    var stackCount: String {
+        guard !supplements.isEmpty else { return "None" }
+        return activeSupplements.isEmpty ? "\(supplements.count), all paused" : "\(supplements.count)"
+    }
+
+    /// The same for the Plan card's header, or nil when there's no stack.
+    var stackSummary: String? {
+        guard !supplements.isEmpty else { return nil }
+        return "\(supplements.count) in your stack" + (activeSupplements.isEmpty ? ", all paused" : "")
+    }
+
     /// The times of day the stack's doses are at, morning first: the ones a reminder can be for.
     var doseTimesInUse: [DoseTime] {
         DoseTime.allCases.filter { time in activeSupplements.contains { $0.doses.contains { $0.time == time } } }
