@@ -377,6 +377,25 @@ struct LogTabTests {
         #expect(model.nowLineMeals.isEmpty, "five hours on, breakfast isn't the meal of now")
     }
 
+    /// The Mac's activation and an iPad's `appearsActive` call `cameToFront` and nothing else, so it
+    /// takes the chips itself, and a later recompute (a food logged) leaves them be.
+    @Test func comingBackAloneTakesTheChipsOnceAndThenTheyHold() throws {
+        let model = model()
+        _ = try yesterdaysBreakfast(model)
+        model.tab = .log
+        let left = Date()
+        model.wentToBackground(at: left)
+        let back = left.addingTimeInterval(5 * 3600)
+
+        model.cameToFront(at: back)
+        #expect(model.nowLineMeals.isEmpty, "retaken for five hours on, with no refreshDay after")
+
+        // An unrelated recompute (a food logged runs one), at the real clock, which is breakfast's
+        // hour: it would bring the chip back if the flag were still set.
+        model.recompute()
+        #expect(model.nowLineMeals.isEmpty, "held for the visit")
+    }
+
     @Test func aGlanceAwayKeepsTheMealChips() throws {
         let model = model()
         _ = try yesterdaysBreakfast(model)
@@ -401,7 +420,8 @@ struct LogTabTests {
         model.log(chip)
         #expect(model.nowLineMeals.map(\.id) == [chip.id], "held for the visit")
 
-        // `today` is behind the real date, as it is when the app's been open past midnight.
+        // `Day.today` reads the real clock, so a rollover is made by putting `today` a day behind, as it
+        // is when the app's been open past midnight.
         model.today = model.today.adding(days: -1)
         model.refreshDay()
 
