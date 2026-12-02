@@ -24,6 +24,9 @@ struct TodayView: View {
     static let drinksID = "today.drinks"
     /// Room for two columns side by side, each about a phone's width.
     static let columnsWidth = 760.0
+    /// Between the sections, as between the tiles: at 12 the second row of tiles went under the
+    /// composer's fade on a 6.1-inch phone.
+    static let spacing = 10.0
 
     /// The Mac reports no size class: it always has room, for as wide as its window is.
     var columns: Bool { sizeClass != .compact && width >= Self.columnsWidth }
@@ -68,13 +71,15 @@ struct TodayView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date() } }
+        // Midnight: the new day's Up next and week at once, not up to a minute on.
+        .onChange(of: model.today) { now = Date() }
     }
 
     /// The phone's one column, and a wide screen's where two don't fit: the first screen ends about
     /// where the composer starts, with the week and the rest of the day under it.
     func oneColumn(upNext: [UpNext.Item], glances: [Glance], showDrinks: @escaping () -> Void) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Self.spacing) {
                 header
                 firstColumn(upNext: upNext, glances: glances, showDrinks: showDrinks)
                 // The first screen ends about here, at the composer.
@@ -89,14 +94,14 @@ struct TodayView: View {
         .refreshable { await model.refreshHealth() }
     }
 
-    /// The page header over two columns that scroll on their own: the day, with the composer at its
-    /// foot as the thread's column had it, and beside it the week and the rest of the day.
+    /// The page header over two columns that scroll on their own: the day, with the composer at the
+    /// foot of its column, and beside it the week and the rest of the day.
     func twoColumns(upNext: [UpNext.Item], glances: [Glance], showDrinks: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, 16)
             HStack(alignment: .top, spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: Self.spacing) {
                         firstColumn(upNext: upNext, glances: glances, showDrinks: showDrinks)
                     }
                     .padding(.leading, 16)
@@ -112,7 +117,7 @@ struct TodayView: View {
                 .tabComposer(.today, isEnabled: true)
                 .frame(minWidth: 340, maxWidth: 520)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) { secondColumn }
+                    VStack(alignment: .leading, spacing: Self.spacing) { secondColumn }
                         .padding(.leading, 8)
                         .padding(.trailing, 16)
                         .padding(.top, 12)
@@ -147,7 +152,6 @@ struct TodayView: View {
             note: TodayHero.note(targets)
         )
         .padding(.horizontal, 4)
-        .padding(.bottom, 4)
         UpNextSection(items: upNext)
         GlanceTiles(glances: glances, showDrinks: showDrinks)
     }
@@ -178,11 +182,9 @@ private struct GroundSection<Content: View>: View {
         ForEach(sections: content) { section in
             VStack(alignment: .leading, spacing: 8) {
                 if !section.header.isEmpty {
+                    // A button in the header (Drinks' Cut back) sets its own words and colour.
                     section.header
-                        .font(.caption2.weight(.semibold))
-                        .textCase(.uppercase)
-                        .tracking(0.9)
-                        .foregroundStyle(Ink.text3)
+                        .eyebrow()
                         .padding(.horizontal, 4)
                         .accessibilityAddTraits(.isHeader)
                 }

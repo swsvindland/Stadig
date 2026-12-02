@@ -12,6 +12,10 @@ struct GlanceTiles: View {
     /// The water tile's tap past its +: the Drinks card further down Today.
     let showDrinks: () -> Void
 
+    /// Between a tile's lines: the number 6 points under the eyebrow (the spacer between them takes
+    /// it twice), and the line close under the number, whose own line leaves room under its digits.
+    static let lineSpacing: CGFloat = 3
+
     var body: some View {
         if !glances.isEmpty {
             let columns = typeSize.isAccessibilitySize ? 1 : 2
@@ -43,7 +47,7 @@ private struct GlanceTile: View {
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: GlanceTiles.lineSpacing) {
                 switch glance {
                 case .weight: WeightGlanceView()
                 case .water: WaterGlanceView()
@@ -52,8 +56,8 @@ private struct GlanceTile: View {
                 }
             }
             // The board's 88 points at the least, and as tall as the other tile in its row.
-            .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 68, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.vertical, 8)
             .tightCard()
             .contentShape(.rect(cornerRadius: 18))
         }
@@ -182,8 +186,9 @@ private struct SupplementsGlanceView: View {
         Text("Supplements").eyebrow()
         Spacer(minLength: 0)
         Measure(value: summary.heroCount.formatted(), unit: summary.heroUnit).foregroundStyle(Ink.text)
+        // A line, as the board has it: the Supplements tab has the rest of the names.
         Text(summary.allMarked ? summary.progressLabel : Self.names(doses))
-            .font(.caption).foregroundStyle(Ink.text3).lineLimit(2)
+            .font(.caption).foregroundStyle(Ink.text3).lineLimit(1)
     }
 
     /// The supplements still to take, each once: "Fish oil, Magnesium".
@@ -201,7 +206,7 @@ private struct LastMealGlanceView: View {
     var body: some View {
         let analysis = model.analysis
         TimelineView(.everyMinute) { context in
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: GlanceTiles.lineSpacing) {
                 if let fast = analysis?.fast?.fast {
                     let status = Fasting.status(fast, now: context.date)
                     Text("Fasting").eyebrow()
