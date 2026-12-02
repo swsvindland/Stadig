@@ -32,9 +32,15 @@ struct SupplementsSection: View {
     var body: some View {
         let doses = model.doses(on: day)
         let extras = SupplementPlan.extras(on: day, logs: model.supplementLogs)
-        if !doses.isEmpty || !extras.isEmpty {
+        // On the tab the heading stays on a day with nothing due (a rest day's training-day doses),
+        // for the extra-dose menu; on Today and Log the section goes.
+        if onTab || !doses.isEmpty || !extras.isEmpty {
             Section {
-                if !doses.isEmpty, !doses.contains(where: \.open), !expanded {
+                if doses.isEmpty, extras.isEmpty {
+                    Text(day == model.today ? "Nothing due today" : "Nothing due")
+                        .font(.subheadline).foregroundStyle(Ink.text3)
+                        .accessibilityIdentifier("supplements.noneDue")
+                } else if !doses.isEmpty, !doses.contains(where: \.open), !expanded {
                     Button {
                         withAnimation(.snappy) { expanded = true }
                     } label: {
@@ -75,21 +81,26 @@ struct SupplementsSection: View {
             } header: {
                 HStack {
                     if onTab {
-                        SectionEyebrow("Today", detail: "A tap marks it taken")
+                        SectionEyebrow("Today", detail: doses.isEmpty ? nil : "A tap marks it taken")
                     } else {
                         Text("Supplements")
                         Spacer()
                     }
-                    Menu {
-                        ForEach(model.activeSupplements) { supplement in
-                            Button(supplement.name, systemImage: supplement.facts.form.symbol) { model.takeExtra(supplement) }
+                    // Nothing to take an extra of with every supplement paused: no empty menu.
+                    if !model.activeSupplements.isEmpty {
+                        Menu {
+                            ForEach(model.activeSupplements) { supplement in
+                                Button(supplement.name, systemImage: supplement.facts.form.symbol) { model.takeExtra(supplement) }
+                            }
+                        } label: {
+                            // On the tab the composer's microphone is the accent: this is one of the rest.
+                            Image(systemName: "plus.circle").font(.title3).foregroundStyle(onTab ? Ink.text2 : Color.accentColor)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(.rect)
                         }
-                    } label: {
-                        // On the tab the composer's microphone is the accent: this is one of the rest.
-                        Image(systemName: "plus.circle").font(.title3).foregroundStyle(onTab ? Ink.text2 : Color.accentColor)
+                        .accessibilityLabel("Take an extra dose")
+                        .accessibilityIdentifier("supplements.takeExtra")
                     }
-                    .accessibilityLabel("Take an extra dose")
-                    .accessibilityIdentifier("supplements.takeExtra")
                     if !onTab {
                         Button {
                             model.showSupplements = true

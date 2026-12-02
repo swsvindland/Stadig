@@ -144,16 +144,35 @@ struct SupplementsTabTests {
         let fishOil = try #require(model.doses(on: today).first { $0.supplement.name == "Fish oil" })
         model.take([fishOil], on: today)
         var summary = SupplementPlan.summary(model.doses(on: today))
+        #expect(summary.heroCount == 2 && summary.heroUnit == "to take")
         #expect(summary.progressLabel == "1 of 3 taken")
         #expect(summary.timesLabel == "Morning 1 of 2 done, Bedtime to take")
 
+        // All marked, one skipped: the number is what was taken, and beside it what was skipped.
+        // Not "0 to take", and not Today's folded "2 taken, 1 skipped" said twice.
         let bedtime = try #require(model.doses(on: today).first { $0.dose.time == .bedtime })
         model.skip(bedtime, on: today)
         model.take(model.doses(on: today).filter(\.open), on: today)
         summary = SupplementPlan.summary(model.doses(on: today))
         #expect(summary.open == 0)
-        #expect(summary.progressLabel == "2 taken, 1 skipped")
+        #expect(summary.heroCount == 2 && summary.heroUnit == "taken")
+        #expect(summary.progressLabel == "1 skipped")
+        #expect(summary.markedLabel == "2 taken, 1 skipped")
         #expect(summary.timesLabel == "Morning done, Bedtime done")
+
+        // The skip taken after all: all done.
+        let skipped = try #require(model.doses(on: today).first { $0.skipped })
+        model.take([skipped], on: today)
+        summary = SupplementPlan.summary(model.doses(on: today))
+        #expect(summary.heroCount == 3 && summary.heroUnit == "taken")
+        #expect(summary.progressLabel == "All done")
+        #expect(summary.markedLabel == "All 3 taken")
+
+        // Nothing due: none to take, and no rulers.
+        let none = SupplementPlan.summary([])
+        #expect(none.heroCount == 0 && none.heroUnit == "to take")
+        #expect(none.progressLabel == "None due")
+        #expect(none.times.isEmpty)
     }
 
     @Test func theRemindersRowSaysWhen() {
