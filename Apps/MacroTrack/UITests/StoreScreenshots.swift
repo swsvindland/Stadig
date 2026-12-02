@@ -66,28 +66,13 @@ nonisolated final class StoreScreenshots: XCTestCase {
     }
 
     /// Today with food in it: the day so far as yesterday went (`-seedToday`: breakfast and lunch at
-    /// the script's 1 PM), the usual foods for now under it. Run at an hour with nothing behind it yet,
-    /// on the iPhone a usual food is logged with one tap, its Undo gone, and on the iPad a saved meal
-    /// from Log Again, beside the thread.
+    /// the script's 1 PM) under what's left, with Up next once it's worked out what's waiting, if
+    /// anything is, and the tiles.
     @MainActor
     func testToday() throws {
         let app = launched(Self.seed + ["-seedToday"])
         app.element("today.calories").waitToAppear()
-        if app.element("today.entry").waitForExistence(timeout: 3) {
-            // The morning's there already.
-        } else if Self.wide {
-            let meal = app.buttons.matching(identifier: "today.logMeal").firstMatch
-            if meal.waitForExistence(timeout: 5) {
-                meal.tap()
-                app.element("today.undo").waitToAppear().waitToDisappear()
-            }
-        } else {
-            let usual = app.element("today.usual.0")
-            if usual.waitForExistence(timeout: 5) {
-                usual.tap()
-                app.element("today.undo").waitToAppear().waitToDisappear()
-            }
-        }
+        _ = app.element("today.upNext.0").waitForExistence(timeout: 5)
         try save("today")
     }
 
