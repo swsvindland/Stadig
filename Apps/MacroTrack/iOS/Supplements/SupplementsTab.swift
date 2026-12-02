@@ -36,6 +36,9 @@ struct SupplementsTab: View {
             }
             .inkGround()
             .navigationTitle("Supplements")
+            // Inline, as the other wide pages have it: with nothing in the bar (an empty stack) a
+            // large title said "Supplements" again over the header.
+            .inlineTitle()
             // The bar stays for the editor's Save, which goes up into it.
             .widePage()
         }
@@ -54,7 +57,7 @@ struct SupplementsTab: View {
         List(selection: $selection) {
             if model.supplements.isEmpty {
                 Section {
-                    Text("Nothing in your stack yet. Add one with + to tick it off on Today and count it toward your vitamins and minerals.")
+                    Text("Nothing in your stack yet. Add one with + to tick it off here and count it toward your vitamins and minerals.")
                         .font(.subheadline).foregroundStyle(Ink.text2)
                         .inkRows()
                 }

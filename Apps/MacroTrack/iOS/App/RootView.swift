@@ -18,6 +18,12 @@ struct RootView: View {
 
     /// Room for the sidebar's destinations. The Mac reports no size class: it always has room.
     private var wide: Bool { sizeClass != .compact }
+    /// Supplements as they were on the last look: their tab stays one update after they go off.
+    /// The model has left it for Today by then, and a tab that goes in the same update as it's left
+    /// is still the sidebar's selection when it goes, so iPadOS picks its neighbour (Foods) over
+    /// Today. Gone a look later, it's no longer the one selected.
+    @State private var hadSupplements = false
+    private var showsSupplements: Bool { model.tracksSupplements || hadSupplements }
 
     var body: some View {
         @Bindable var model = model
@@ -63,6 +69,7 @@ struct RootView: View {
             guard !wide else { return }
             model.tab = model.tab.compactFallback
         }
+        .onChange(of: model.tracksSupplements, initial: true) { _, on in hadSupplements = on }
         #if os(macOS)
         .onChange(of: model.showSettings, initial: true) { _, show in
             guard show else { return }
@@ -87,7 +94,7 @@ struct RootView: View {
                     Tab("Meal Plan", systemImage: "takeoutbag.and.cup.and.straw", value: AppTab.mealPlan) { MealPlanTab() }
                         .tabPlacement(.sidebarOnly)
                         .accessibilityIdentifier("sidebar.mealPlan")
-                    if model.tracksSupplements {
+                    if showsSupplements {
                         Tab("Supplements", systemImage: "pills", value: AppTab.supplements) { SupplementsTab() }
                             .tabPlacement(.sidebarOnly)
                             .accessibilityIdentifier("sidebar.supplements")
@@ -105,7 +112,7 @@ struct RootView: View {
                     TabSectionTitle("Review", systemImage: "chart.bar.xaxis")
                 }
             } else {
-                if model.tracksSupplements {
+                if showsSupplements {
                     Tab("Supplements", systemImage: "pills", value: AppTab.supplements) {
                         SupplementsPage().tabComposer(.supplements, isEnabled: !model.pageCoversComposer)
                     }

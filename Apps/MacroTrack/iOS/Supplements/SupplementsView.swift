@@ -84,7 +84,7 @@ struct SupplementsList: View {
                 ForEach(model.activeSupplements) { SupplementRow(supplement: $0) }
             } footer: {
                 Text(
-                    "Doses you tick off on Today add their vitamins, minerals and caffeine to your day. Skipped or unmarked doses count for nothing."
+                    "Doses you tick off on the Supplements tab add their vitamins, minerals and caffeine to your day. Skipped or unmarked doses count for nothing."
                 )
             }
             PausedSupplements()

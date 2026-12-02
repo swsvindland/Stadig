@@ -171,7 +171,7 @@ struct SupplementEditor: View {
                     Button("Remove from my supplements", role: .destructive) { confirmingDelete = true }
                 }
             } footer: {
-                Text("Paused supplements stay here with their history but aren't due on Today.")
+                Text("Paused supplements stay here with their history but have no doses due.")
             }
         }
     }
