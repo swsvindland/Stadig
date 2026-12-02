@@ -1158,9 +1158,8 @@ final class AppModel {
         let waiting = ThreadEstimates.unconfirmed(estimates).intersection(ids)
         guard !waiting.isEmpty else { return }
         let now = Date()
-        let confirmed = foodLog.all.filter { waiting.contains($0.id) }.map { $0.confirmed(at: now) }
-        estimates = ThreadEstimates.confirming(waiting, in: estimates)
-        update(confirmed)
+        // `update` takes them off the estimates waiting, as it does for any estimate confirmed.
+        update(foodLog.all.filter { waiting.contains($0.id) }.map { $0.confirmed(at: now) })
     }
 
     /// "Log" on what the model made of vague words: its foods logged as they were shown, at the time
@@ -1304,6 +1303,9 @@ final class AppModel {
         guard !edits.isEmpty else { return }
         let before = entriesBefore(edits)
         let saved = edited(edits, from: before)
+        // An estimate confirmed (Looks right, or its amount saved) waits for Looks right no longer.
+        let settled = ThreadEstimates.unconfirmed(estimates).intersection(saved.lazy.filter { !$0.isEstimate }.map(\.id))
+        if !settled.isEmpty { estimates = ThreadEstimates.confirming(settled, in: estimates) }
         store.save(saved)
         reload()
         syncHealth(saved)

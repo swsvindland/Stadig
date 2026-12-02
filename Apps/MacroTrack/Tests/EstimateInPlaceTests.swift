@@ -121,6 +121,33 @@ struct EstimateInPlaceTests {
         #expect(ThreadEstimates.unconfirmed(model.estimates).isEmpty)
     }
 
+    /// A phone has no Looks right: saving an estimate's amount in the amount sheet is saying what it
+    /// was, so it confirms it as Looks right does, at the amount saved.
+    @Test func savingAnEstimatesAmountConfirmsIt() async throws {
+        let setup = try setup()
+        let model = setup.model
+        setup.composer.text = "qqxzv"
+        await setup.composer.submit()
+        setup.gate.open()
+        await settle(model)
+        let id = try #require(ThreadEstimates.unconfirmed(model.estimates).first)
+        let estimate = try #require(model.entries(on: model.today).first { $0.id == id })
+        #expect(estimate.isEstimate && estimate.amountLabel.hasPrefix("≈"))
+
+        // As the amount panel saves: its draft, a new amount, Save.
+        var draft = model.draft(for: .edit(estimate))
+        let count = try #require(draft.amount.count)
+        draft.amount.choose(count * 2)
+        let saved = try #require(model.edited(draft, at: estimate.date))
+        model.update(saved)
+
+        let after = try #require(model.entries(on: model.today).first { $0.id == id })
+        #expect(!after.isEstimate)
+        #expect(!after.amountLabel.hasPrefix("≈"))
+        #expect(abs(after.nutrients.kcal - estimate.nutrients.kcal * 2) < 1)
+        #expect(ThreadEstimates.unconfirmed(model.estimates).isEmpty, "no Looks right left waiting on the menu bar")
+    }
+
     @Test func undoTakesTheEstimateWithItsFoods() async throws {
         let setup = try setup()
         let model = setup.model
