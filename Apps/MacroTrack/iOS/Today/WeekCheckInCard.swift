@@ -38,10 +38,11 @@ struct WeekCheckInCard: View {
     }
 
     func targets(_ checkIn: CheckIn, previous: CheckIn?) -> some View {
-        let change = Self.change(checkIn, previous: previous)
+        let change = checkIn.change(from: previous)
+        let eyebrow = checkIn.eyebrow(today: model.today)
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(eyebrow(checkIn)).eyebrow(Color.accentColor)
+                Text(eyebrow).eyebrow(Color.accentColor)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Format.whole(checkIn.kcal)).numeral(24, weight: .heavy).foregroundStyle(Ink.text)
                     Text("kcal a day").font(.subheadline).foregroundStyle(Ink.text2)
@@ -51,7 +52,7 @@ struct WeekCheckInCard: View {
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(eyebrow(checkIn)): \(Format.kcal(checkIn.kcal)) a day, \(change.spoken). \(checkIn.reason)")
+            .accessibilityLabel("\(eyebrow): \(Format.kcal(checkIn.kcal)) a day, \(change.spoken). \(checkIn.reason)")
             .accessibilityIdentifier("today.checkIn")
             Spacer(minLength: 4)
             Button("Got it") { withAnimation(.snappy) { model.putAwayCheckIn() } }
@@ -59,18 +60,5 @@ struct WeekCheckInCard: View {
                 .accessibilityLabel("Put the check-in away")
                 .accessibilityIdentifier("today.checkInPutAway")
         }
-    }
-
-    /// "Weekly check-in", and its day once it's not today's.
-    func eyebrow(_ checkIn: CheckIn) -> String {
-        checkIn.day == model.today ? "Weekly check-in" : "Weekly check-in · \(Format.day(checkIn.day, style: .dateTime.weekday(.wide)))"
-    }
-
-    /// What the check-in did to the calories: "−100" ("100 less"), or "holds".
-    static func change(_ checkIn: CheckIn, previous: CheckIn?) -> (shown: String, spoken: String) {
-        let delta = checkIn.kcal - (previous?.kcal ?? checkIn.kcal)
-        guard abs(delta) >= 5 else { return ("holds", "holding") }
-        let amount = Format.whole(abs(delta))
-        return ("\(delta > 0 ? "+" : "−")\(amount)", "\(amount) \(delta > 0 ? "more" : "less")")
     }
 }

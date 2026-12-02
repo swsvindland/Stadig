@@ -243,7 +243,7 @@ private struct MenuBarHeader: View {
             } else {
                 Text(Format.whole(counted.kcal)).numeral(46)
                 if let adding { Text("→ \(Format.whole(counted.kcal + adding.kcal))").numeral(46).foregroundStyle(Color.accentColor) }
-                Text(LeftHeader.unit(intake)).font(.headline).foregroundStyle(Ink.text2)
+                Text(TodayHero.unit(intake)).font(.headline).foregroundStyle(Ink.text2)
             }
         }
         .lineLimit(1)
@@ -273,7 +273,7 @@ private struct MenuBarHeader: View {
                 }
             HStack {
                 let added = adding.map { Text(" + \(Format.whole($0.kcal))").foregroundStyle(Color.accentColor) } ?? Text("")
-                Text("\(Text(LeftHeader.eatenAndPlanned(intake)))\(added)").eyebrow()
+                Text("\(Text(TodayHero.eatenAndPlanned(intake)))\(added)").eyebrow()
                 Spacer()
                 Text("\(Format.whole(kcal)) target").eyebrow()
             }
