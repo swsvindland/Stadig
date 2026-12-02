@@ -285,26 +285,7 @@ struct TodayLogger: View {
         .onTapGesture { if typing { typing = false } }
     }
 
-    var eyebrow: String { Self.eyebrow(model) }
-
-    /// "Wed, Nov 11 · Cut, week 1 of 4": the day, and where the plan is, or whose targets these are.
-    static func eyebrow(_ model: AppModel) -> String {
-        let day = Format.day(model.today)
-        guard let analysis = model.analysis else { return day }
-        switch analysis.targets.mode {
-        case .own: return "\(day) · Your targets"
-        case .assessment:
-            return analysis.assessment.map { "\(day) · Assessment, day \($0.day) of \($0.totalDays)" } ?? "\(day) · Assessment"
-        case .phase:
-            guard let phase = analysis.phase else { return day }
-            return "\(day) · \(phase.kind.label), week \(phase.week(on: model.today)) of \(phase.weeks)"
-        case .dietBreak: return "\(day) · Diet break"
-        case .bulkDeload: return "\(day) · Deload week"
-        case .crunch: return "\(day) · Crunch"
-        case .illness: return "\(day) · Ill"
-        case .vacation: return "\(day) · Vacation"
-        }
-    }
+    var eyebrow: String { model.todayEyebrow }
 
     // MARK: Thread
 
