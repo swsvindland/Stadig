@@ -384,7 +384,7 @@ struct NowRow: View {
                         model.logOrPlace(at: time)
                     }
                 }
-                if !model.logAgainChips.isEmpty { LogAgainChips() }
+                if !model.logAgainChips.isEmpty || !model.nowLineMeals.isEmpty { LogAgainChips() }
             }
             .modifier(OnThePage())
         }
