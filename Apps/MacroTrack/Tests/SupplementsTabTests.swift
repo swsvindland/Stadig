@@ -123,6 +123,7 @@ struct SupplementsTabTests {
         #expect(model.stackSummary == "2 in your stack")
         model.setPaused(true, supplement: try #require(model.supplements.first))
         #expect(model.stackCount == "2", "one paused is still two in the stack")
+        #expect(model.stackSummary == "2 in your stack, 1 paused", "the card lists only the one being taken")
         for supplement in model.supplements where !supplement.paused { model.setPaused(true, supplement: supplement) }
         #expect(model.activeSupplements.isEmpty)
         #expect(model.stackCount == "2, all paused")

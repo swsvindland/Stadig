@@ -234,7 +234,7 @@ struct SupplementsCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.activeSupplements.isEmpty {
-                        Text("Everything in your stack is paused. Resume one to see its doses again.")
+                        Text("Everything in your stack is paused. Edit supplements to resume one.")
                             .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(model.activeSupplements) { supplement in

@@ -164,7 +164,6 @@ struct SettingsView: View {
     /// sheet; in the Mac's Settings window, the main window's Supplements.
     @ViewBuilder
     var supplementsRow: some View {
-        let count = model.stackCount
         #if os(macOS)
         LabeledContent("Your stack") {
             Button(model.supplements.isEmpty ? "Show Supplements" : "Show \(model.supplements.count) Supplements") {
@@ -177,7 +176,7 @@ struct SettingsView: View {
         NavigationLink {
             SupplementsList()
         } label: {
-            LabeledContent("Your stack", value: count)
+            LabeledContent("Your stack", value: model.stackCount)
         }
         .accessibilityIdentifier("settings.supplements")
         #endif
