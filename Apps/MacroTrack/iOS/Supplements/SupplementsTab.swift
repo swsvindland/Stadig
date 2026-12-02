@@ -3,9 +3,9 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-/// The supplements as a sidebar destination: the stack in a list, and the selected one's label and
-/// doses beside it, edited in place. Adding one (by barcode, name, a photo of the label or typed in)
-/// happens in the same pane.
+/// The supplements as a sidebar destination: what's left to take today and today's doses over the
+/// stack in a list, and the selected one's label and doses beside it, edited in place. Adding one
+/// (by barcode, name, a photo of the label or typed in) happens in the same pane.
 struct SupplementsTab: View {
     @Environment(AppModel.self) private var model
     @State private var selection: UUID?
@@ -59,6 +59,13 @@ struct SupplementsTab: View {
                         .inkRows()
                 }
             } else {
+                // Today's doses at the head, as a phone's tab has them: where there's room, this is
+                // where they're ticked off once Today is the dashboard.
+                Section {
+                } header: {
+                    SupplementsHero(day: model.today).textCase(nil).padding(.bottom, 4)
+                }
+                SupplementsSection(day: model.today, onTab: true).inkRows()
                 Section {
                     ForEach(model.activeSupplements) { row($0) }
                 } header: {

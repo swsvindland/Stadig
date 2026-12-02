@@ -244,12 +244,13 @@ final class AppModel {
     var prepRun: PrepRun?
     /// Counter mode over everything, for the prep run.
     var showPrepCounter = false
-    /// The supplements screen: a sheet, or where the sidebar has it, that destination.
+    /// The supplements screen: their tab while they're on (Plan's card and Today's Edit go there, on a
+    /// phone as beside the sidebar), so they have one home; off, the sheet.
     var showSupplements: Bool {
         get { supplementsSheet }
         set {
             // Off, there is no tab to go to: the sheet.
-            if newValue && usesSidebar && tracksSupplements {
+            if newValue && tracksSupplements {
                 supplementsSheet = false
                 tab = .supplements
             } else {

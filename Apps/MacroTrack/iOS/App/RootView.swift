@@ -106,9 +106,8 @@ struct RootView: View {
                 }
             } else {
                 if model.tracksSupplements {
-                    // Until the tab's own page is drawn, the stack's list.
                     Tab("Supplements", systemImage: "pills", value: AppTab.supplements) {
-                        NavigationStack { SupplementsList() }.tabComposer(.supplements, isEnabled: !model.pageCoversComposer)
+                        SupplementsPage().tabComposer(.supplements, isEnabled: !model.pageCoversComposer)
                     }
                 }
                 // A page pushed from them has the screen to itself (`pushedPage()`).

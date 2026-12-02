@@ -108,6 +108,30 @@ struct SupplementDrinkTests {
         #expect(SupplementPlan.extras(on: today, logs: [fish, log]).map(\.name) == ["Fish Oil"])
     }
 
+    @Test("a day's doses add up to what's left to take, and each time of day's share done")
+    func aDaysDosesInSummary() throws {
+        let multi = multi
+        let fishOil = fishOil
+        let sleep = sleep
+        let morning = try #require(fishOil.doses.first)
+        let bedtime = try #require(sleep.doses.first)
+        let logs = [
+            SupplementLog(supplement: fishOil, doseID: morning.id, date: today.date().addingTimeInterval(8 * 3600), count: 2),
+            SupplementLog(supplement: sleep, doseID: bedtime.id, date: today.date().addingTimeInterval(22 * 3600), count: 2, taken: false),
+        ]
+        // Morning: the fish oil taken, the multivitamin open; evening: the multivitamin open; bedtime:
+        // the sleep gummies skipped.
+        let doses = SupplementPlan.due(on: today, stack: [multi, fishOil, sleep], logs: logs, training: false)
+        let summary = SupplementPlan.summary(doses)
+        #expect(summary.open == 2)
+        #expect(summary.taken == 1)
+        #expect(summary.skipped == 1)
+        #expect(summary.times.map(\.time) == [.morning, .evening, .bedtime])
+        #expect(summary.times.map(\.done) == [1, 0, 1])
+        #expect(summary.times.map(\.total) == [2, 1, 1])
+        #expect(SupplementPlan.summary([]).times.isEmpty)
+    }
+
     func entry(
         _ day: Day, _ name: String, kcal: Double, hour: Double = 12, grams: Double? = nil, micros: [String: Double]? = nil,
         fluid: Double? = nil

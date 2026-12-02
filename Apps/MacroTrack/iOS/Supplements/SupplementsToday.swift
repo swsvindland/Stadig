@@ -14,11 +14,15 @@ extension SupplementForm {
     }
 }
 
-/// The day's doses on Today, or under a past day's hours on the Log tab, by time of day: a tap marks
-/// one taken, "Take all" a time's worth. Once everything's marked it folds to one line.
+/// The day's doses on Today, the Supplements tab, or under a past day's hours on the Log tab, by time
+/// of day: a tap marks one taken, "Take all" a time's worth. Once everything's marked it folds to
+/// one line.
 struct SupplementsSection: View {
     @Environment(AppModel.self) private var model
     let day: Day
+    /// On the Supplements tab, under its hero: headed "Today", with no Edit, since the stack is the
+    /// next thing down the page.
+    var onTab = false
     @State private var expanded = false
     @State private var editing: Supplement?
 
@@ -70,24 +74,32 @@ struct SupplementsSection: View {
                 }
             } header: {
                 HStack {
-                    Text("Supplements")
-                    Spacer()
+                    if onTab {
+                        SectionEyebrow("Today", detail: "A tap marks it taken")
+                    } else {
+                        Text("Supplements")
+                        Spacer()
+                    }
                     Menu {
                         ForEach(model.activeSupplements) { supplement in
                             Button(supplement.name, systemImage: supplement.facts.form.symbol) { model.takeExtra(supplement) }
                         }
                     } label: {
-                        Image(systemName: "plus.circle").font(.title3)
+                        // On the tab the composer's microphone is the accent: this is one of the rest.
+                        Image(systemName: "plus.circle").font(.title3).foregroundStyle(onTab ? Ink.text2 : Color.accentColor)
                     }
                     .accessibilityLabel("Take an extra dose")
                     .accessibilityIdentifier("supplements.takeExtra")
-                    Button {
-                        model.showSupplements = true
-                    } label: {
-                        Text("Edit").font(.subheadline)
+                    if !onTab {
+                        Button {
+                            model.showSupplements = true
+                        } label: {
+                            Text("Edit").font(.subheadline)
+                        }
+                        .accessibilityIdentifier("supplements.edit")
                     }
-                    .accessibilityIdentifier("supplements.edit")
                 }
+                .tabEyebrow(onTab)
                 .sheet(item: $editing) { supplement in
                     NavigationStack { SupplementEditor(supplement: supplement, isNew: false, place: .sheet) }.macSheetSize(width: 520, height: 640)
                 }
@@ -97,12 +109,10 @@ struct SupplementsSection: View {
     }
 
     func summary(_ doses: [DueDose]) -> some View {
-        let taken = doses.filter(\.taken).count
-        let skipped = doses.count - taken
-        return HStack(spacing: 12) {
+        HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).font(.title3).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(skipped == 0 ? "All \(taken) taken" : "\(taken) taken, \(skipped) skipped").font(.subheadline.weight(.semibold))
+                Text(SupplementPlan.summary(doses).markedLabel).font(.subheadline.weight(.semibold))
                 Text(Set(doses.map(\.supplement.name)).sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
