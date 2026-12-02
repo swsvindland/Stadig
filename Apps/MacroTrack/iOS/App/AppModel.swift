@@ -184,6 +184,10 @@ final class AppModel {
     /// one logged stays where it was until the next visit, so the next chip doesn't slide under the
     /// thumb.
     private(set) var nowLineMeals: [NowLineMeal] = []
+    /// Set when the chips were taken for a time that has passed (a new visit, a new day): the next
+    /// recompute takes them again, for the hour it is then. Within a visit it stays false, so they
+    /// hold still.
+    private var chipsAreStale = false
     /// Every saved meal, best first for now.
     private(set) var mealSuggestions: [MealSuggestion] = []
     /// Log Again, saved meals and "Same as" for the time the open logger logs at, when that isn't
@@ -502,7 +506,7 @@ final class AppModel {
     func refreshDay(now: Date = Date()) {
         reloadIfChanged()
         readShared()
-        if today != .today || foodLog.isStale(at: now) {
+        if today != .today || foodLog.isStale(at: now) || chipsAreStale {
             recompute(now: now)
         } else {
             // The timer counts seconds, not the clock: after a clock change it would wake at the wrong
@@ -606,6 +610,7 @@ final class AppModel {
         if today != .today {
             selectedDay = .today
             today = .today
+            chipsAreStale = true
         }
         // An Undo or a delete takes an estimate's foods, and midnight its rows.
         if !estimates.isEmpty {
@@ -645,6 +650,7 @@ final class AppModel {
         var analysis: MacroAnalysis?
         var logAgain: [LogAgainItem]
         var meals: [MealSuggestion]
+        var now: Date
     }
 
     private nonisolated static func worked(
@@ -656,12 +662,13 @@ final class AppModel {
         LogPath.end(rankings)
         let interval = LogPath.begin("analyse")
         defer { LogPath.end(interval) }
-        return Derived(state: state, analysis: state.map(MacroAnalyst.analyse), logAgain: logAgain, meals: ranked)
+        return Derived(state: state, analysis: state.map(MacroAnalyst.analyse), logAgain: logAgain, meals: ranked, now: now)
     }
 
-    private func takeLogAgainOrder() {
+    private func takeLogAgainOrder(now: Date = Date()) {
+        chipsAreStale = false
         logAgainChips = Array(logAgain.prefix(10))
-        nowLineMeals = workOutNowLineMeals(now: Date())
+        nowLineMeals = workOutNowLineMeals(now: now)
     }
 
     /// All the log on a day and those beside it, food for later included: a time ranked for reaches
@@ -679,7 +686,8 @@ final class AppModel {
         logAgain = derived.logAgain
         mealSuggestions = derived.meals
         // A launch restored to Log never changes tab, and the first food ever logged has no order yet.
-        if logAgainChips.isEmpty && nowLineMeals.isEmpty { takeLogAgainOrder() }
+        // After a new visit or a new day the order taken on leaving is for a time that has passed.
+        if chipsAreStale || (logAgainChips.isEmpty && nowLineMeals.isEmpty) { takeLogAgainOrder(now: derived.now) }
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
         // The weekly check-in applies itself: small, capped steps, explained on Today.
@@ -1026,6 +1034,7 @@ final class AppModel {
     /// that's mid-way through a day.
     func cameToFront(at date: Date = Date()) {
         defer { wentAway = nil }
+        if let wentAway, date.timeIntervalSince(wentAway) >= Self.awayLimit { chipsAreStale = true }
         guard let wentAway, date.timeIntervalSince(wentAway) >= Self.awayLimit, logger == nil, selection.isEmpty else { return }
         showToday()
     }

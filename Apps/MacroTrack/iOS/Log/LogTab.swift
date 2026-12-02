@@ -749,6 +749,17 @@ struct LogEntryRow: View {
 /// it was and doesn't move the next one out from under a thumb, and the row scrolling away and back
 /// doesn't either.
 struct LogAgainChips: View {
+    /// The chip stays a 34-point capsule; the 5 points above and below it are tapped too, for 44 in
+    /// all, and taken back from the layout so the row doesn't grow.
+    private struct ChipHitArea: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .padding(.vertical, 5)
+                .contentShape(.rect)
+                .padding(.vertical, -5)
+        }
+    }
+
     @Environment(AppModel.self) private var model
     let meals: [NowLineMeal]
     let foods: [LogAgainItem]
@@ -768,7 +779,7 @@ struct LogAgainChips: View {
                             .frame(minHeight: 34)
                             .background(Ink.raised, in: .capsule)
                             .overlay(Capsule().strokeBorder(Ink.text.opacity(0.25)))
-                            .contentShape(.capsule)
+                            .modifier(ChipHitArea())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(spoken(chip))
@@ -785,7 +796,7 @@ struct LogAgainChips: View {
                             .padding(.horizontal, 12)
                             .frame(minHeight: 34)
                             .background(Ink.raised, in: .capsule)
-                            .contentShape(.capsule)
+                            .modifier(ChipHitArea())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Log \(item.template.name) again")
