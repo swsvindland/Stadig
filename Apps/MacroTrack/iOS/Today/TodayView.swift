@@ -3,11 +3,12 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-/// Today, always today. On a phone (a compact width) it's a dashboard that answers "am I on track,
-/// and what's next?": what's left as the hero, at most two things waiting (Up next), a tile for each
-/// number tracked, and below the first screen the week, its food, drinks, Your shape and whether
-/// the day's logging is done, with the composer at the foot as every tab has it. With room it's the
-/// logger and the rest of the day beside it (`TodayLogger`).
+/// Today, always today: a dashboard that answers "am I on track, and what's next?". What's left as
+/// the hero, at most two things waiting (Up next) and a tile for each number tracked; then the week,
+/// its food, drinks, Your shape and whether the day's logging is done. On a phone (and wherever two
+/// columns don't fit) that's one column, the first screen ending at the composer at the foot as on
+/// every tab. With room (iPad, the Mac, Vision Pro) it's two columns under the page header: the day
+/// with the composer at its foot, and the week and the rest of the day beside it.
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -15,64 +16,49 @@ struct TodayView: View {
     /// The minute it is: what's waiting moves with the clock as well as the log (a planned meal's
     /// hour coming up, What fits tonight from five), and so does the week's today.
     @State private var now = Date()
+    /// The width Today has, which decides whether it's two columns: room for them until measured,
+    /// as there mostly is, so a wide Today doesn't open on one column first.
+    @State private var width = Double.infinity
 
     /// Where the water tile's tap scrolls to.
     static let drinksID = "today.drinks"
+    /// Room for two columns side by side, each about a phone's width.
+    static let columnsWidth = 760.0
+
+    /// The Mac reports no size class: it always has room, for as wide as its window is.
+    var columns: Bool { sizeClass != .compact && width >= Self.columnsWidth }
 
     var body: some View {
-        // The Mac reports no size class: it always has room.
-        if sizeClass == .compact {
-            dashboard
-        } else {
-            TodayLogger(wide: true)
-        }
-    }
-
-    var dashboard: some View {
         // Each worked out once a look: the screen's parts are handed what they show.
-        let targets = model.analysis?.targets
         let upNext = model.upNext(now: now)
         let glances = model.glances
-        return NavigationStack {
+        NavigationStack {
             ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        PageHeader(eyebrow: model.todayEyebrow, title: "Today") {
-                            if !Platform.isMac {
-                                CircleIconButton(symbol: "gearshape", label: "Settings", identifier: "today.settings") { model.showSettings = true }
-                            }
-                        }
-                        TodayHero(
-                            targets: targets, intake: model.dayIntake(on: model.today), showAllMacros: model.settings.showAllMacros,
-                            note: TodayHero.note(targets)
-                        )
-                        .padding(.horizontal, 4)
-                        .padding(.bottom, 4)
-                        UpNextSection(items: upNext)
-                        GlanceTiles(glances: glances) {
-                            withAnimation(.snappy) { proxy.scrollTo(Self.drinksID, anchor: .top) }
-                        }
-                        // The first screen ends about here, at the composer.
-                        ThisWeekCard(now: now)
-                        WeekFoodCard()
-                        GroundSection(scrollID: Self.drinksID) { DrinksSection(day: model.today) }
-                        YourShapeRow(tab: .today)
-                        GroundSection(onCard: false) { DayStateSection(day: model.today) }
+                // In either layout the water tile finds Drinks: the reader scrolls whichever of its
+                // scroll views has it, the second column's beside the tiles.
+                let showDrinks = { withAnimation(.snappy) { proxy.scrollTo(Self.drinksID, anchor: .top) } }
+                Group {
+                    if columns {
+                        twoColumns(upNext: upNext, glances: glances, showDrinks: showDrinks)
+                    } else {
+                        oneColumn(upNext: upNext, glances: glances, showDrinks: showDrinks)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
-                    .readableWidth()
                 }
-                .roomForComposer()
-                .background(.pageBackground)
-                .refreshable { await model.refreshHealth() }
+                .onGeometryChange(for: Double.self) {
+                    $0.size.width
+                } action: {
+                    width = $0
+                }
             }
             .navigationTitle("Today")
+            // The header says it: the Mac's window doesn't again.
+            .widePage(sizeClass != .compact)
             .hidesNavigationBar()
             .windowTopRoom()
         }
-        // A page pushed from here (Your shape) has the screen to itself, as on the other tabs.
-        .tabComposer(.today, isEnabled: !model.pageCoversComposer)
+        // One column's composer is the page's, as on the other tabs, and a page pushed from here
+        // (Your shape) has the screen to itself. Two columns' is the first column's own.
+        .tabComposer(.today, isEnabled: !columns && !model.pageCoversComposer)
         .task {
             // Back on Today the time is now's at once, not a minute on.
             now = Date()
@@ -82,6 +68,99 @@ struct TodayView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date() } }
+    }
+
+    /// The phone's one column, and a wide screen's where two don't fit: the first screen ends about
+    /// where the composer starts, with the week and the rest of the day under it.
+    func oneColumn(upNext: [UpNext.Item], glances: [Glance], showDrinks: @escaping () -> Void) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                firstColumn(upNext: upNext, glances: glances, showDrinks: showDrinks)
+                // The first screen ends about here, at the composer.
+                secondColumn
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+            .readableWidth()
+        }
+        .roomForComposer()
+        .background(.pageBackground)
+        .refreshable { await model.refreshHealth() }
+    }
+
+    /// The page header over two columns that scroll on their own: the day, with the composer at its
+    /// foot as the thread's column had it, and beside it the week and the rest of the day.
+    func twoColumns(upNext: [UpNext.Item], glances: [Glance], showDrinks: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.horizontal, 16)
+            HStack(alignment: .top, spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        firstColumn(upNext: upNext, glances: glances, showDrinks: showDrinks)
+                    }
+                    .padding(.leading, 16)
+                    .padding(.trailing, 8)
+                    .padding(.top, 12)
+                    // Clear of the composer's fade over the end (`composerGround()`). Vision Pro's
+                    // page stops at the field, with no fade.
+                    .padding(.bottom, Platform.isVision ? 24 : 64)
+                }
+                .refreshable { await model.refreshHealth() }
+                // The column's width. Its inset reaches this scroll view itself, inside the
+                // navigation stack, so it needs no `roomForComposer()`.
+                .tabComposer(.today, isEnabled: true)
+                .frame(minWidth: 340, maxWidth: 520)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) { secondColumn }
+                        .padding(.leading, 8)
+                        .padding(.trailing, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 24)
+                }
+                .refreshable { await model.refreshHealth() }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        // Wider, the cards would only stretch: the page keeps to the middle, as Progress does.
+        .frame(maxWidth: 1180)
+        .frame(maxWidth: .infinity)
+        .inkGround()
+    }
+
+    /// The day and where the plan is, as the eyebrow over the title (over both columns, with room).
+    var header: some View {
+        PageHeader(eyebrow: model.todayEyebrow, title: "Today") {
+            if !Platform.isMac {
+                CircleIconButton(symbol: "gearshape", label: "Settings", identifier: "today.settings") { model.showSettings = true }
+            }
+        }
+    }
+
+    /// What's left, what's waiting and the numbers tracked: the first screen on a phone, the first
+    /// column with room.
+    @ViewBuilder
+    func firstColumn(upNext: [UpNext.Item], glances: [Glance], showDrinks: @escaping () -> Void) -> some View {
+        let targets = model.analysis?.targets
+        TodayHero(
+            targets: targets, intake: model.dayIntake(on: model.today), showAllMacros: model.settings.showAllMacros,
+            note: TodayHero.note(targets)
+        )
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+        UpNextSection(items: upNext)
+        GlanceTiles(glances: glances, showDrinks: showDrinks)
+    }
+
+    /// The week, its food, drinks, Your shape and whether the day's logging is done: under the first
+    /// screen on a phone, the second column with room.
+    @ViewBuilder
+    var secondColumn: some View {
+        ThisWeekCard(now: now)
+        WeekFoodCard()
+        GroundSection(scrollID: Self.drinksID) { DrinksSection(day: model.today) }
+        YourShapeRow(tab: .today)
+        GroundSection(onCard: false) { DayStateSection(day: model.today) }
     }
 }
 
