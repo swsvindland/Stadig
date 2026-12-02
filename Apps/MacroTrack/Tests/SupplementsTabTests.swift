@@ -133,6 +133,43 @@ struct SupplementsTabTests {
         #expect(model.tab != .supplements)
     }
 
+    /// The hero's words beside the number, and its rulers read out, as the day's doses are marked.
+    @Test func theHeroSaysWhatsLeft() throws {
+        let model = model()
+        model.save(supplement: supplement("Fish oil", doses: [Dose(time: .morning, count: 1)]))
+        model.save(supplement: supplement("Magnesium", doses: [Dose(time: .morning, count: 1), Dose(time: .bedtime, count: 1)]))
+        let today = model.today
+        #expect(SupplementPlan.summary(model.doses(on: today)).progressLabel == "0 of 3 taken")
+
+        let fishOil = try #require(model.doses(on: today).first { $0.supplement.name == "Fish oil" })
+        model.take([fishOil], on: today)
+        var summary = SupplementPlan.summary(model.doses(on: today))
+        #expect(summary.progressLabel == "1 of 3 taken")
+        #expect(summary.timesLabel == "Morning 1 of 2 done, Bedtime to take")
+
+        let bedtime = try #require(model.doses(on: today).first { $0.dose.time == .bedtime })
+        model.skip(bedtime, on: today)
+        model.take(model.doses(on: today).filter(\.open), on: today)
+        summary = SupplementPlan.summary(model.doses(on: today))
+        #expect(summary.open == 0)
+        #expect(summary.progressLabel == "2 taken, 1 skipped")
+        #expect(summary.timesLabel == "Morning done, Bedtime done")
+    }
+
+    @Test func theRemindersRowSaysWhen() {
+        let model = model()
+        model.save(supplement: supplement(doses: [Dose(time: .morning, count: 1), Dose(time: .evening, count: 1), Dose(time: .bedtime, count: 1)]))
+        #expect(model.doseTimesInUse == [.morning, .evening, .bedtime])
+        #expect(model.remindersLabel == "Off")
+
+        model.updateSettings {
+            $0.supplementReminders = true
+            $0.doseTimes = [.morning: 7 * 60 + 30, .evening: 18 * 60 + 30, .bedtime: 22 * 60]
+        }
+        let times = [7 * 60 + 30, 18 * 60 + 30, 22 * 60].map { Format.time(model.today.at(minutes: $0)) }
+        #expect(model.remindersLabel == "\(times[0]), \(times[1]) and \(times[2])")
+    }
+
     @Test func theTabIsForPhonesToo() {
         #expect(!AppTab.supplements.isSidebarOnly)
         #expect(AppTab.supplements.compactFallback == .supplements)

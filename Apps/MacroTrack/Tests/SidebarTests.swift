@@ -170,7 +170,7 @@ struct SidebarTests {
         #expect(model.tab == .today)
     }
 
-    @Test func theSupplementsAreADestinationWithTheSidebar() {
+    @Test func theSupplementsAreADestinationWhileOn() {
         let model = TestEnvironment().model()
         model.onboard()
         model.setTracksSupplements(true)
@@ -179,9 +179,22 @@ struct SidebarTests {
         #expect(model.tab == .supplements)
         #expect(!model.showSupplements, "no sheet as well")
 
+        // A phone has the tab too while they're on: Plan's card and Today's Edit go there.
         model.usesSidebar = false
+        model.tab = .plan
         model.showSupplements = true
-        #expect(model.showSupplements)
+        #expect(model.tab == .supplements)
+        #expect(!model.showSupplements)
+
+        // Off, there's no tab: the sheet, on either.
+        model.setTracksSupplements(false)
+        for sidebar in [false, true] {
+            model.usesSidebar = sidebar
+            model.showSupplements = true
+            #expect(model.showSupplements)
+            #expect(model.tab != .supplements)
+            model.showSupplements = false
+        }
     }
 
     @Test(arguments: AppTab.allCases)

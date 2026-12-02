@@ -50,7 +50,8 @@ struct SupplementEditor: View {
                     foot
                 }
             case .pushed:
-                form.formPage(title).safeAreaInset(edge: .bottom, spacing: 0) { foot }
+                // Save is the foot: pushed from the Supplements tab, the tab's composer makes way for it.
+                form.formPage(title).safeAreaInset(edge: .bottom, spacing: 0) { foot }.pushedPage()
             case .pane:
                 form.inlineTitle()
                     .toolbar {
