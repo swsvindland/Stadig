@@ -544,7 +544,9 @@ struct HourRows: View {
             ForEach(group.entries) { entry in
                 LogEntryRow(entry: entry, wide: wide, editing: $editing)
             }
-            if isNow, !model.logAgainChips.isEmpty || !model.nowLineMeals.isEmpty { LogAgainChips() }
+            if isNow, !model.logAgainChips.isEmpty || !model.nowLineMeals.isEmpty {
+                LogAgainChips(meals: model.nowLineMeals, foods: model.logAgainChips)
+            }
         }
         .logColumnRow()
     }
@@ -727,16 +729,20 @@ struct LogEntryRow: View {
     }
 }
 
-/// Log again, under the hour it is, in one tap each. The order holds still while they're being
-/// tapped: the model takes it once a visit (`logAgainChips`), so a food logged doesn't move the next
-/// one out from under a thumb, and the row scrolling away and back doesn't either.
+/// Log again, under the hour it is, in one tap each: the meals of now (Same as yesterday, the usual
+/// saved meals), then the single foods. The row holds still while they're being tapped: the model
+/// takes both once a visit (`nowLineMeals`, `logAgainChips`), so a meal or food logged stays where
+/// it was and doesn't move the next one out from under a thumb, and the row scrolling away and back
+/// doesn't either.
 struct LogAgainChips: View {
     @Environment(AppModel.self) private var model
+    let meals: [NowLineMeal]
+    let foods: [LogAgainItem]
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(model.nowLineMeals) { chip in
+                ForEach(meals) { chip in
                     Button {
                         model.log(chip)
                     } label: {
@@ -754,7 +760,7 @@ struct LogAgainChips: View {
                     .accessibilityLabel(spoken(chip))
                     .accessibilityIdentifier("log.againMeal")
                 }
-                ForEach(model.logAgainChips) { item in
+                ForEach(foods) { item in
                     Button {
                         model.logAgain(item)
                     } label: {

@@ -313,6 +313,7 @@ struct LogTabTests {
         let foods = try yesterdaysBreakfast(model)
         // Not the whole of yesterday's meal, so no match for it, but eaten at this hour all the same.
         model.saveMeal(named: "Banana", from: [foods[0]])
+        model.tab = .log
 
         #expect(described(model.nowLineMeals) == ["sameAs", "saved Banana"])
     }
@@ -321,6 +322,7 @@ struct LogTabTests {
         let model = model()
         let foods = try yesterdaysBreakfast(model)
         model.saveMeal(named: "Breakfast", from: foods)
+        model.tab = .log
 
         #expect(described(model.nowLineMeals) == ["saved Breakfast"])
     }
@@ -328,6 +330,7 @@ struct LogTabTests {
     @Test func aMealChipLogsTheMeal() throws {
         let model = model()
         _ = try yesterdaysBreakfast(model)
+        model.tab = .log
         let before = model.entries.count
         let chip = try #require(model.nowLineMeals.first)
 
@@ -337,5 +340,21 @@ struct LogTabTests {
         #expect(model.toast?.message.hasPrefix("Logged 2 foods again") == true)
         model.undo(try #require(model.toast))
         #expect(model.entries.count == before)
+    }
+
+    /// The meal chips hold still for the visit as the food chips do: one logged stays where it was,
+    /// for another tap or for the next chip not to slide under the thumb, though breakfast is now
+    /// logged near now. The next visit has nothing to offer again.
+    @Test func theMealChipsHoldStillUntilTheNextVisit() throws {
+        let model = model()
+        _ = try yesterdaysBreakfast(model)
+        model.tab = .log
+        let chip = try #require(model.nowLineMeals.first)
+
+        model.log(chip)
+
+        #expect(model.nowLineMeals.map(\.id) == [chip.id])
+        model.wentToBackground()
+        #expect(model.nowLineMeals.isEmpty, "today's breakfast is logged: nothing of yesterday's to offer")
     }
 }
