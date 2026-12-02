@@ -33,7 +33,8 @@ extension XCUIApplication {
     /// tap on one of them lands outside the sheet. (With the pad up nothing behind it is hittable,
     /// so that can't tell them apart.) It lands at the spot nearest the bar's middle that's clear of
     /// its buttons and the pad: a sheet's bar can have a menu where the title goes, as the logger's
-    /// time does.
+    /// time does. A page that draws its own header with no bar (onboarding's) takes the tap on the
+    /// highest words above the field instead, its title or its step.
     @MainActor
     func closeNumberPad(file: StaticString = #filePath, line: UInt = #line) {
         let pad = popovers.containing(.key, identifier: nil).firstMatch
@@ -43,7 +44,12 @@ extension XCUIApplication {
             frame.minX <= field.midX && field.midX <= frame.maxX && frame.maxY <= field.minY
         }
         guard let (bar, frame) = bars.max(by: { $0.1.maxY < $1.1.maxY }) else {
-            return XCTFail("No navigation bar above the field being typed in, to close the number pad", file: file, line: line)
+            let words = staticTexts.allElementsBoundByIndex.filter { $0.frame.maxY <= field.minY && !$0.frame.intersects(pad.frame) }
+            guard let top = words.min(by: { $0.frame.minY < $1.frame.minY }) else {
+                return XCTFail("Nothing above the field being typed in to tap, to close the number pad", file: file, line: line)
+            }
+            top.tap()
+            return pad.waitToDisappear(timeout: 5, file: file, line: line)
         }
         let taken = bar.buttons.allElementsBoundByIndex.map { $0.frame.insetBy(dx: -8, dy: 0) } + [pad.frame]
         // From the middle out, a twentieth of the bar at a time: 0.5, 0.45, 0.55, … 0.1, 0.9.

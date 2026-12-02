@@ -5,13 +5,17 @@ nonisolated final class AppUITests: XCTestCase {
     @MainActor
     func testSeededLaunchShowsEachTab() {
         continueAfterFailure = false
-        let app = XCUIApplication.launched(["-seedSampleData"])
+        // With a stack of supplements, which gives them their tab.
+        let app = XCUIApplication.launched(["-seedSampleData", "-seedSupplements"])
 
         app.element("today.calories").waitToAppear()
         XCTAssertTrue(app.todayLogging.exists, "logging is one tap away on Today")
 
         app.openTab("Log")
         app.element("log.list").waitToAppear()
+
+        app.openTab("Supplements")
+        app.element("supplements.hero").waitToAppear()
 
         app.openTab("Plan")
         // Three and a half weeks: the assessment is done and a phase is recommended.
@@ -74,13 +78,8 @@ nonisolated final class AppUITests: XCTestCase {
 
         app.element("today.calories").waitToAppear()
         XCTAssertTrue(app.todayLogging.exists)
-        // On a phone the weigh-in is under More today, whose line says the day's weight.
-        if !app.element("today.weight").waitForExistence(timeout: 2) {
-            let more = app.element("today.more").waitToAppear()
-            XCTAssertTrue((more.value as? String)?.contains("181.4 lb") ?? false, "More today says it: \(String(describing: more.value))")
-            more.tap()
-        }
-        let weight = app.element("today.weight").waitToAppear()
+        // The Weight tile says today's reading once there is one.
+        let weight = app.element("today.glance.weight").waitToAppear()
         XCTAssertTrue(weight.label.contains("181.4 lb"), "the first weigh-in is today's: \(weight.label)")
     }
 }
