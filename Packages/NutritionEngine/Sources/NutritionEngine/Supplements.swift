@@ -196,6 +196,25 @@ public struct DueDose: Hashable, Sendable, Identifiable {
     public var open: Bool { log == nil }
 }
 
+/// A day's doses added up: how many are left to take, taken and skipped, and each time of day's
+/// share marked either way.
+public struct DoseSummary: Hashable, Sendable {
+    public struct Time: Hashable, Sendable, Identifiable {
+        public var time: DoseTime
+        /// Taken or skipped: marked, so no longer asking.
+        public var done: Int
+        public var total: Int
+
+        public var id: DoseTime { time }
+    }
+
+    public var open: Int
+    public var taken: Int
+    public var skipped: Int
+    /// The times of day that have doses, morning first.
+    public var times: [Time]
+}
+
 public enum SupplementPlan {
     /// The doses due on a day, by time of day then name, each with its log when marked.
     public static func due(on day: Day, stack: [Supplement], logs: [SupplementLog], training: Bool) -> [DueDose] {
@@ -215,6 +234,17 @@ public enum SupplementPlan {
             due.append(DueDose(supplement: supplement, dose: Dose(id: log.doseID!, time: time, count: log.count, days: .everyDay), log: log))
         }
         return due.sorted { a, b in a.dose.time != b.dose.time ? a.dose.time < b.dose.time : a.supplement.name < b.supplement.name }
+    }
+
+    /// The day's doses (`due`) added up, for the Supplements tab's hero.
+    public static func summary(_ doses: [DueDose]) -> DoseSummary {
+        let times = DoseTime.allCases.compactMap { time -> DoseSummary.Time? in
+            let group = doses.filter { $0.dose.time == time }
+            guard !group.isEmpty else { return nil }
+            return DoseSummary.Time(time: time, done: group.count { !$0.open }, total: group.count)
+        }
+        return DoseSummary(
+            open: doses.count(where: \.open), taken: doses.count(where: \.taken), skipped: doses.count(where: \.skipped), times: times)
     }
 
     /// Doses taken outside the plan on a day.

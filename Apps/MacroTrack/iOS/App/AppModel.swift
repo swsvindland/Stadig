@@ -32,11 +32,11 @@ enum AppTab: String, Hashable, CaseIterable {
     }
 
     /// Only in the sidebar: in a compact width (an iPhone, a narrow iPad window) they're reached
-    /// another way (the logger, the Plan tab, the supplements sheet).
+    /// another way (the logger, the Plan tab). Supplements have a tab of their own while they're on.
     var isSidebarOnly: Bool {
         switch self {
-        case .foods, .mealPlan, .supplements, .history, .week: true
-        case .today, .log, .plan, .progress: false
+        case .foods, .mealPlan, .history, .week: true
+        case .today, .log, .supplements, .plan, .progress: false
         }
     }
 
@@ -46,9 +46,8 @@ enum AppTab: String, Hashable, CaseIterable {
         case .mealPlan: .plan
         case .history: .progress
         case .foods: .log
-        case .supplements: .today
         case .week: .log
-        case .today, .log, .plan, .progress: self
+        case .today, .log, .supplements, .plan, .progress: self
         }
     }
 
@@ -178,9 +177,13 @@ final class AppModel {
     private(set) var analysisVersion = 0
     private(set) var logAgain: [LogAgainItem] = []
     /// Log Again as the Log tab's chips show it, the order taken once a visit: on changing tab and
-    /// on going away, or when there's none yet. It holds still while they're being tapped, however
-    /// the row comes and goes.
+    /// on going away, or when the row has nothing yet. It holds still while they're being tapped,
+    /// however the row comes and goes.
     private(set) var logAgainChips: [LogAgainItem] = []
+    /// The meals leading the Log tab's now line, taken with `logAgainChips` and held the same way:
+    /// one logged stays where it was until the next visit, so the next chip doesn't slide under the
+    /// thumb.
+    private(set) var nowLineMeals: [NowLineMeal] = []
     /// Every saved meal, best first for now.
     private(set) var mealSuggestions: [MealSuggestion] = []
     /// Log Again, saved meals and "Same as" for the time the open logger logs at, when that isn't
@@ -245,11 +248,13 @@ final class AppModel {
     var prepRun: PrepRun?
     /// Counter mode over everything, for the prep run.
     var showPrepCounter = false
-    /// The supplements screen: a sheet, or where the sidebar has it, that destination.
+    /// The supplements screen: their tab while they're on (Plan's card and Today's Edit go there, on a
+    /// phone as beside the sidebar), so they have one home; off, the sheet.
     var showSupplements: Bool {
         get { supplementsSheet }
         set {
-            if newValue && usesSidebar {
+            // Off, there is no tab to go to: the sheet.
+            if newValue && tracksSupplements {
                 supplementsSheet = false
                 tab = .supplements
             } else {
@@ -268,9 +273,6 @@ final class AppModel {
     var selection = LogSelection()
     /// Asks the Log tab to go to the hour a day opens on: back from a while away, or a tap on today.
     private(set) var logAnchorRequest = 0
-    /// Today is to scroll to the day's supplements (a tap on a reminder), once it's there to: they're
-    /// a long way down, and a reminder can open an app that hasn't built Today yet.
-    var pendingSupplementsScroll = false
     var toast: Toast?
     /// What screens have open that only they can see (`notesWork`), and whether each covers the toast.
     private var openWork: [UUID: Bool] = [:]
@@ -285,10 +287,11 @@ final class AppModel {
     var toastTime: Duration = .seconds(4)
     /// A photo dropped on the window, waiting for the photo logger to read it.
     @ObservationIgnored private var droppedPhoto: Data?
-    /// What was typed on Today that no food matched, for the logger that opens with it to take.
+    /// What was typed in a composer that no food matched, for the logger that opens with it to take.
     @ObservationIgnored private var loggerText: String?
-    /// Words typed on Today that matched no food, on today's thread while Apple's model works them
-    /// out, and their foods until "Looks right".
+    /// Words typed in a composer that matched no food, a row over that composer (and on the menu
+    /// bar's Today) while Apple's model works them out, and their foods until they're confirmed
+    /// (Looks right on the menu bar, or their amount saved).
     private(set) var estimates: [ThreadEstimate] = []
     /// The model's read of each estimate still working, to stop when its row is dismissed.
     @ObservationIgnored private var estimateReads: [UUID: Task<Void, Never>] = [:]
@@ -463,6 +466,8 @@ final class AppModel {
             LogPath.end(reading)
         }
         recompute()
+        // The last one deleted here, or on another device, or the setting synced in off: the tab goes.
+        if !tracksSupplements { leaveSupplementsTab() }
         if entriesChanged || customChanged || favoritesChanged || correctionsChanged { refreshPersonal() }
         if customChanged || correctionsChanged { foodsChanged &+= 1 }
         lastRevision = store.revision
@@ -654,7 +659,10 @@ final class AppModel {
         return Derived(state: state, analysis: state.map(MacroAnalyst.analyse), logAgain: logAgain, meals: ranked)
     }
 
-    private func takeLogAgainOrder() { logAgainChips = Array(logAgain.prefix(10)) }
+    private func takeLogAgainOrder() {
+        logAgainChips = Array(logAgain.prefix(10))
+        nowLineMeals = workOutNowLineMeals(now: Date())
+    }
 
     /// All the log on a day and those beside it, food for later included: a time ranked for reaches
     /// across midnight either way.
@@ -669,9 +677,9 @@ final class AppModel {
 
     private func show(_ derived: Derived) {
         logAgain = derived.logAgain
-        // A launch restored to Log never changes tab, and the first food ever logged has no order yet.
-        if logAgainChips.isEmpty { takeLogAgainOrder() }
         mealSuggestions = derived.meals
+        // A launch restored to Log never changes tab, and the first food ever logged has no order yet.
+        if logAgainChips.isEmpty && nowLineMeals.isEmpty { takeLogAgainOrder() }
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
         // The weekly check-in applies itself: small, capped steps, explained on Today.
@@ -1025,13 +1033,17 @@ final class AppModel {
     /// A destination by name (the Go menu, ⌘1…⌘8). One only the sidebar has, asked for without one
     /// (an iPhone with a keyboard), opens its nearest equivalent instead.
     func go(to destination: AppTab) {
+        // Off, supplements have no tab: their screen is the sheet.
+        if destination == .supplements && !tracksSupplements {
+            showSupplements = true
+            return
+        }
         guard destination.isSidebarOnly, !usesSidebar else {
             if destination == .foods { showFoods() } else { tab = destination }
             return
         }
         switch destination {
         case .foods: openLogger(.search)
-        case .supplements: showSupplements = true
         default: tab = destination.compactFallback
         }
     }
@@ -1073,10 +1085,10 @@ final class AppModel {
     // MARK: Estimates in place
 
     /// Words a composer matched to no food. Where Apple's model can read a description, each is a
-    /// row on the thread at once, worked out off to the side and logged in its place as estimates,
-    /// at `date` (when Return was pressed), with the usual Undo. Without the model they go on to the
-    /// logger as before. Returns when each row was asked, which a row split off it shares: a tab
-    /// without the thread shows them over its composer.
+    /// row at once, worked out off to the side and logged as estimates at `date` (when Return was
+    /// pressed), with the usual Undo. Without the model they go on to the logger as before. Returns
+    /// when each row was asked, which a row split off it shares: the composer that asked shows its
+    /// own rows over its field.
     @discardableResult
     func estimate(_ words: [String], at date: Date) -> Set<Date> {
         let words = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -1132,7 +1144,7 @@ final class AppModel {
                 }
                 estimates[index].state = .logged(entries.map(\.id))
             }
-            // What the catalog has nothing for stays on the thread, a tap from the logger.
+            // What the catalog has nothing for stays a row over the composer, a tap from the logger.
             if !missed.isEmpty {
                 estimates.append(
                     ThreadEstimate(
@@ -1147,9 +1159,8 @@ final class AppModel {
         let waiting = ThreadEstimates.unconfirmed(estimates).intersection(ids)
         guard !waiting.isEmpty else { return }
         let now = Date()
-        let confirmed = foodLog.all.filter { waiting.contains($0.id) }.map { $0.confirmed(at: now) }
-        estimates = ThreadEstimates.confirming(waiting, in: estimates)
-        update(confirmed)
+        // `update` takes them off the estimates waiting, as it does for any estimate confirmed.
+        update(foodLog.all.filter { waiting.contains($0.id) }.map { $0.confirmed(at: now) })
     }
 
     /// "Log" on what the model made of vague words: its foods logged as they were shown, at the time
@@ -1293,6 +1304,9 @@ final class AppModel {
         guard !edits.isEmpty else { return }
         let before = entriesBefore(edits)
         let saved = edited(edits, from: before)
+        // An estimate confirmed (Looks right, or its amount saved) waits for Looks right no longer.
+        let settled = ThreadEstimates.unconfirmed(estimates).intersection(saved.lazy.filter { !$0.isEstimate }.map(\.id))
+        if !settled.isEmpty { estimates = ThreadEstimates.confirming(settled, in: estimates) }
         store.save(saved)
         reload()
         syncHealth(saved)
@@ -1379,9 +1393,10 @@ final class AppModel {
     }
 
     /// What was eaten around now on a recent day, while nothing's logged near now today.
-    var usualNow: Moment? {
-        guard selectedDay == today else { return nil }
-        let now = Date()
+    var usualNow: Moment? { selectedDay == today ? usualMoment(at: Date()) : nil }
+
+    /// What was eaten around `now` on a recent day, while nothing's logged near it today.
+    func usualMoment(at now: Date) -> Moment? {
         let nearby = Timeline.moments(allEntries(on: today)).contains { abs($0.end.timeIntervalSince(now)) < 90 * 60 }
         return nearby ? nil : LogAgain.usualMoment(near: now, entries: suggestionEntries)
     }

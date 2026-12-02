@@ -48,8 +48,6 @@ struct MacroTrackApp: App {
         if launch.has("-seedMealTiming") || launch.has("-seedFast") { SampleData.seedMealTiming(model, fast: launch.has("-seedFast")) }
         if launch.has("-showFast") { model.showFast = true }
         if launch.value(after: "-sheet") == "weighIn" { model.showWeighIn = true }
-        // Today's supplements and drinks are down the list: scrolled to, so their sheets have a screen.
-        if ["supplement", "caffeine"].contains(launch.value(after: "-sheet")) { model.pendingSupplementsScroll = true }
         if let tab = launch.value(after: "-tab") {
             model.tab = AppTab.allCases.first { $0.rawValue.lowercased() == tab.lowercased() } ?? .today
         }
@@ -184,7 +182,11 @@ enum DeepLink {
             model.showWeighIn = true
         case "supplements":
             model.dismissSheets()
-            model.showSupplements = true
+            if model.tracksSupplements {
+                model.tab = .supplements
+            } else {
+                model.showSupplements = true
+            }
         case "fast":
             model.dismissSheets()
             model.tab = .today

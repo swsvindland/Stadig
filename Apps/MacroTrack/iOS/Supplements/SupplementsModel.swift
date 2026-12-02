@@ -11,17 +11,57 @@ extension AppModel {
     /// Supplements being taken, by name.
     var activeSupplements: [Supplement] { supplements.filter { !$0.paused } }
 
+    /// Supplements kept with their history but not being taken.
+    var pausedSupplements: [Supplement] { supplements.filter(\.paused) }
+
+    /// The times of day the stack's doses are at, morning first: the ones a reminder can be for.
+    var doseTimesInUse: [DoseTime] {
+        DoseTime.allCases.filter { time in activeSupplements.contains { $0.doses.contains { $0.time == time } } }
+    }
+
+    /// The reminders in a line, for the row that opens them: "7:30 AM, 6:30 PM and 10:00 PM", or "Off".
+    var remindersLabel: String {
+        guard settings.supplementReminders == true else { return "Off" }
+        let times = doseTimesInUse.map { Format.time(today.at(minutes: settings.minutes($0))) }
+        guard let last = times.last else { return "On" }
+        return times.count == 1 ? last : times.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// Whether supplements are on: the person's choice, or until they've made one, whether there's a
+    /// stack, paused ones included (a pause is a break, not stopping). A device that hasn't synced
+    /// its stack yet reads as off, never as a choice.
+    var tracksSupplements: Bool { settings.supplements(hasStack: !supplements.isEmpty) }
+
+    /// Off takes the tab and the reminders away; the stack and its doses are kept.
+    func setTracksSupplements(_ on: Bool) {
+        updateSettings { $0.tracksSupplements = on }
+        if !on { leaveSupplementsTab() }
+    }
+
     func save(supplement: Supplement) {
         var supplement = supplement
         supplement.updatedAt = Date()
+        let isNew = !supplements.contains { $0.id == supplement.id }
         store.save(supplement)
-        reload()
+        // Adding one is a sign they want them, even after turning them off. Only here, not for a
+        // record that syncs in, so a new device keeps following the stack.
+        if isNew && settings.tracksSupplements != true {
+            updateSettings { $0.tracksSupplements = true }
+        } else {
+            reload()
+        }
     }
 
     /// Takes a supplement out of the stack. Doses already taken keep counting on their days.
     func delete(supplement id: UUID) {
         store.delete(Supplement.self, id: id)
         reload()
+    }
+
+    /// Off, there's no Supplements tab to be on: Today. `reload` does this too, for a stack that
+    /// empties by a delete or a sync.
+    func leaveSupplementsTab() {
+        if tab == .supplements { tab = .today }
     }
 
     func setPaused(_ paused: Bool, supplement: Supplement) {
@@ -50,14 +90,13 @@ extension AppModel {
 
     // MARK: Doses
 
-    /// A tap on a reminder: Today, in place of any sheet that's up, scrolled to the supplements. It
+    /// A tap on a reminder: the Supplements tab (Today while they're off), in place of any sheet that's up. It
     /// comes from outside the app, so it's for today like any other, whichever day it was for: Today
     /// only shows today, and a day left behind it would take the next one-tap log.
     func showDoses() {
         dismissSheets()
         selectedDay = today
-        tab = .today
-        pendingSupplementsScroll = true
+        tab = tracksSupplements ? .supplements : .today
     }
 
     /// The doses due on a day, with whether each was taken.

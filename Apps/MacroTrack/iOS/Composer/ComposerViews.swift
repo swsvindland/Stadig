@@ -3,8 +3,8 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-// The composer's pieces, the same on a phone's every tab: Today's foot (`TodayLogger`) and the foot
-// of Log, Plan and Progress (`TabComposer`). `prefix` names where it is for the UI tests: "today" on
+// The composer's pieces, the same on a phone's every tab: the foot of Today, Log, Plan
+// and Progress (`TabComposer`). `prefix` names where it is for the UI tests: "today" on
 // Today, "tab" on the others.
 
 /// What the food being typed could be, rising above the field: the best one nearest it, marked
@@ -32,7 +32,7 @@ struct ComposerMatches: View {
     func row(_ match: TodayComposer.Candidate, best: Bool, count: Int) -> some View {
         MatchRow(title: title(match), detail: detail(match), best: best, key: count > 1 ? "return · logs \(count)" : "return") {
             switch match.kind {
-            // Each match's marker on the surface, as the thread's are; the best one's is on its card.
+            // Each match's marker on the surface, as the log's are; the best one's is on its card.
             case .food: FoodTile(name: match.entry.name, size: 40, fill: best ? Ink.raised : Ink.surface)
             case .quickAdd, .unmatched: RoughTile(best: best)
             }

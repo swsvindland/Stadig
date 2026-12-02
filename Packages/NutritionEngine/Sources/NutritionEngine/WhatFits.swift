@@ -23,6 +23,9 @@ public enum WhatFits {
     /// Food smaller than this isn't a meal to suggest (black coffee, a pinch of salt).
     public static let smallest = 40.0
 
+    /// The most left that "What fits tonight" finishes: more than this is a meal or two to plan.
+    public static let mostLeft = 1200.0
+
     /// Whether it's the evening at `now`, when the last meal is the one left.
     public static func isEvening(_ now: Date, calendar: Calendar = .current) -> Bool {
         calendar.component(.hour, from: now) >= eveningHour
@@ -64,6 +67,17 @@ public enum WhatFits {
             chosen.append(option)
         }
         return chosen
+    }
+
+    /// What to offer at `now`: the options for what's `left`, but only in the evening, with the day
+    /// nearly done, and not while a meal is being eaten (the last one ended under `Timeline.gap`
+    /// ago), when what goes with it is the better suggestion. `eatenToday` is every entry of the day.
+    public static func tonight(
+        _ usual: [FoodEntry], left: Nutrients, eatenToday: [FoodEntry], history: [FoodEntry], now: Date, calendar: Calendar = .current
+    ) -> [Option] {
+        guard isEvening(now, calendar: calendar), left.kcal <= mostLeft else { return [] }
+        if let last = Timeline.moments(eatenToday.filter { $0.date <= now }).last, now.timeIntervalSince(last.end) < Timeline.gap { return [] }
+        return options(usual, left: left, history: history)
     }
 
     /// Every two foods eaten in the same moment, by `LogAgain`'s keys.

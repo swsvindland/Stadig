@@ -36,7 +36,7 @@ struct DeepLinkTests {
         let model = TestEnvironment().model()
         model.onboard()
         DeepLink.open(try #require(URL(string: "macrotrack://supplements")), model: model)
-        #expect(model.showSupplements)
+        #expect(model.showSupplements, "off: the stack opens as a sheet")
         model.showSupplements = false
         DeepLink.open(try #require(URL(string: "macrotrack://plan")), model: model)
         #expect(model.tab == .plan)

@@ -1,0 +1,76 @@
+import Foundation
+import SystemCore
+
+/// "Up next": the few things waiting for the person on Today, in a fixed order of importance. The
+/// app model feeds it what the analysis found; this only chooses and orders.
+public enum UpNext {
+    public static let limit = 2
+    /// How long before a planned meal's time it's offered.
+    public static let mealLead: TimeInterval = 3600
+
+    /// One of the meal plan's meals today, as Up next needs it.
+    public struct PlanMeal: Hashable, Sendable, Identifiable {
+        public var id: String
+        public var name: String
+        public var time: Date
+        public var nutrients: Nutrients
+        public var logged: Bool
+
+        public init(id: String, name: String, time: Date, nutrients: Nutrients, logged: Bool) {
+            self.id = id
+            self.name = name
+            self.time = time
+            self.nutrients = nutrients
+            self.logged = logged
+        }
+    }
+
+    public enum Item: Hashable, Sendable, Identifiable {
+        case overLimit(NutrientReading)
+        case planCheck(PhasePlan)
+        case catchUp(MacroAction)
+        /// `.planReady` or `.reviewPlan`.
+        case plan(MacroAction)
+        case planMeal(PlanMeal)
+        case whatFits(WhatFits.Option)
+        case checkIn(CheckIn, previous: CheckIn?)
+        case protein(MacroAction)
+
+        /// The case name joined to its payload's id, steady across recomputes.
+        public var id: String {
+            switch self {
+            case .overLimit(let reading): "overLimit.\(reading.id)"
+            case .planCheck(let plan): "planCheck.\(plan.id)"
+            case .catchUp(let action): "catchUp.\(action.id)"
+            case .plan(let action): "plan.\(action.id)"
+            case .planMeal(let meal): "planMeal.\(meal.id)"
+            case .whatFits(let option): "whatFits.\(option.id)"
+            case .checkIn(let checkIn, _): "checkIn.\(checkIn.id)"
+            case .protein(let action): "protein.\(action.id)"
+            }
+        }
+    }
+
+    /// The first `limit` things waiting, most important first. The rest of the analysis's actions
+    /// (weigh-ins, whooshes, fast water) aren't asked of the person here. Of the plan's meals the
+    /// one in question is the latest whose window has started (`mealLead` before its time), logged
+    /// or not, and it's offered only while unlogged: an earlier meal isn't "next" once a later
+    /// one is due, so a skipped lunch isn't offered after dinner has been eaten.
+    public static func items(
+        overLimit: [NutrientReading], weekCheckIn: WeekCheckIn?, actions: [MacroAction],
+        planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
+    ) -> [Item] {
+        var items: [Item] = []
+        if let reading = overLimit.first { items.append(.overLimit(reading)) }
+        if case .planCheck(let plan) = weekCheckIn { items.append(.planCheck(plan)) }
+        if let action = actions.first(where: { $0.kind == .logYesterday }) { items.append(.catchUp(action)) }
+        if let action = actions.first(where: { $0.kind == .planReady || $0.kind == .reviewPlan }) { items.append(.plan(action)) }
+        if let meal = planMeals.filter({ $0.time.addingTimeInterval(-mealLead) <= now }).max(by: { $0.time < $1.time }), !meal.logged {
+            items.append(.planMeal(meal))
+        }
+        if let option = whatFits.first { items.append(.whatFits(option)) }
+        if case .targets(let checkIn, let previous) = weekCheckIn { items.append(.checkIn(checkIn, previous: previous)) }
+        if let action = actions.first(where: { $0.kind == .protein }) { items.append(.protein(action)) }
+        return Array(items.prefix(limit))
+    }
+}
