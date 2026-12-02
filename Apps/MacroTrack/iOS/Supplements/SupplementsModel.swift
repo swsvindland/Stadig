@@ -28,8 +28,9 @@ extension AppModel {
     }
 
     /// Whether supplements are on: the person's choice, or until they've made one, whether there's a
-    /// stack. A device that hasn't synced its stack yet reads as off, never as a choice.
-    var tracksSupplements: Bool { settings.supplements(hasStack: !activeSupplements.isEmpty) }
+    /// stack, paused ones included (a pause is a break, not stopping). A device that hasn't synced
+    /// its stack yet reads as off, never as a choice.
+    var tracksSupplements: Bool { settings.supplements(hasStack: !supplements.isEmpty) }
 
     /// Off takes the tab and the reminders away; the stack and its doses are kept.
     func setTracksSupplements(_ on: Bool) {
@@ -58,7 +59,7 @@ extension AppModel {
     }
 
     /// Off, there's no Supplements tab to be on: Today. `reload` does this too, for a stack that
-    /// empties by a pause or a sync.
+    /// empties by a delete or a sync.
     func leaveSupplementsTab() {
         if tab == .supplements { tab = .today }
     }
