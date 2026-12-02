@@ -7,7 +7,25 @@ extension View {
     /// for the toolbar's ways to log (a compact width). A tap on the screen or a drag down it puts the
     /// keyboard away, as on Today.
     func tabComposer(_ tab: AppTab, isEnabled: Bool) -> some View {
-        modifier(TabComposerFoot(tab: tab, isEnabled: isEnabled))
+        modifier(OwnTabComposer(tab: tab, isEnabled: isEnabled))
+    }
+
+    /// The same, with the words typed held by the screen: Today's one column and two put the
+    /// composer in different places, and what's typed goes across when a window widens or narrows
+    /// past them.
+    func tabComposer(_ tab: AppTab, isEnabled: Bool, composer: TodayComposer) -> some View {
+        modifier(TabComposerFoot(tab: tab, isEnabled: isEnabled, composer: composer))
+    }
+}
+
+/// A tab's composer that holds its own words.
+private struct OwnTabComposer: ViewModifier {
+    let tab: AppTab
+    let isEnabled: Bool
+    @State private var composer = TodayComposer()
+
+    func body(content: Content) -> some View {
+        content.modifier(TabComposerFoot(tab: tab, isEnabled: isEnabled, composer: composer))
     }
 }
 
@@ -15,8 +33,8 @@ private struct TabComposerFoot: ViewModifier {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let tab: AppTab
     let isEnabled: Bool
+    let composer: TodayComposer
     @FocusState private var typing: Bool
-    @State private var composer = TodayComposer()
     /// The composer's height at the foot, for the page's room under its end.
     @State private var footHeight: CGFloat = 0
 
