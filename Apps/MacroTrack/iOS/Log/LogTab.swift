@@ -435,7 +435,7 @@ struct DaySummaryLine: View {
             let left = target - counted.kcal
             kcal = (abs(left), left >= 0 ? (targets?.protein == nil ? "kcal left" : "kcal") : "kcal over")
         } else {
-            kcal = (counted.kcal, day > model.today ? "kcal planned" : LeftHeader.unit(intake))
+            kcal = (counted.kcal, day > model.today ? "kcal planned" : TodayHero.unit(intake))
         }
         let calories = Measure(value: Format.whole(kcal.value), unit: kcal.unit, size: 20)
         let protein = targets?.protein.map { protein in

@@ -65,6 +65,9 @@ extension AppModel {
     /// What fits what's left tonight, from the foods usually eaten now. Nothing without a calorie
     /// target (the assessment, eating as usual): there's no "left" to fit.
     func whatFitsTonight(now: Date) -> [WhatFits.Option] {
+        // The engine's own test, asked first: before five there's nothing to fit, and eight weeks of
+        // history aren't gathered on every look at Today to find that out.
+        guard WhatFits.isEvening(now, calendar: .current) else { return [] }
         guard let targets = analysis?.targets, let kcal = targets.kcal else { return [] }
         // Dinner already logged for later is in tonight's plan, so it's off what's left to fit.
         let counted = dayIntake(on: today, now: now).counted

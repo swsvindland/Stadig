@@ -3,14 +3,116 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-/// Today, always today: the logger (`TodayLogger`). On a phone (a compact width) it's the one
-/// column; with room, the rest of the day is a column beside it.
+/// Today, always today. On a phone (a compact width) it's a dashboard that answers "am I on track,
+/// and what's next?": what's left as the hero, at most two things waiting (Up next), a tile for each
+/// number tracked, and below the first screen the week, its food, drinks, Your shape and whether
+/// the day's logging is done, with the composer at the foot as every tab has it. With room it's the
+/// logger and the rest of the day beside it (`TodayLogger`).
 struct TodayView: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
+    /// The minute it is: what's waiting moves with the clock as well as the log (a planned meal's
+    /// hour coming up, What fits tonight from five), and so does the week's today.
+    @State private var now = Date()
+
+    /// Where the water tile's tap scrolls to.
+    static let drinksID = "today.drinks"
 
     var body: some View {
         // The Mac reports no size class: it always has room.
-        TodayLogger(wide: sizeClass != .compact)
+        if sizeClass == .compact {
+            dashboard
+        } else {
+            TodayLogger(wide: true)
+        }
+    }
+
+    var dashboard: some View {
+        // Each worked out once a look: the screen's parts are handed what they show.
+        let targets = model.analysis?.targets
+        let upNext = model.upNext(now: now)
+        let glances = model.glances
+        return NavigationStack {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PageHeader(eyebrow: model.todayEyebrow, title: "Today") {
+                            if !Platform.isMac {
+                                CircleIconButton(symbol: "gearshape", label: "Settings", identifier: "today.settings") { model.showSettings = true }
+                            }
+                        }
+                        TodayHero(
+                            targets: targets, intake: model.dayIntake(on: model.today), showAllMacros: model.settings.showAllMacros,
+                            note: TodayHero.note(targets)
+                        )
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 4)
+                        UpNextSection(items: upNext)
+                        GlanceTiles(glances: glances) {
+                            withAnimation(.snappy) { proxy.scrollTo(Self.drinksID, anchor: .top) }
+                        }
+                        // The first screen ends about here, at the composer.
+                        ThisWeekCard(now: now)
+                        WeekFoodCard()
+                        GroundSection { DrinksSection(day: model.today) }
+                            .id(Self.drinksID)
+                        YourShapeRow(tab: .today)
+                        GroundSection(onCard: false) { DayStateSection(day: model.today) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                    .readableWidth()
+                }
+                .roomForComposer()
+                .background(.pageBackground)
+                .refreshable { await model.refreshHealth() }
+            }
+            .navigationTitle("Today")
+            .hidesNavigationBar()
+            .windowTopRoom()
+        }
+        // A page pushed from here (Your shape) has the screen to itself, as on the other tabs.
+        .tabComposer(.today, isEnabled: !model.pageCoversComposer)
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                now = Date()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date() } }
+    }
+}
+
+/// A list's section (`DrinksSection`, `DayStateSection`, as the Log tab's list has them) on the
+/// dashboard's ground, as the design's groups are: its header as an eyebrow, its rows on a card (or
+/// on the ground, for buttons), and its footer under them.
+private struct GroundSection<Content: View>: View {
+    var onCard = true
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ForEach(sections: content) { section in
+            VStack(alignment: .leading, spacing: 8) {
+                if !section.header.isEmpty {
+                    section.header
+                        .font(.caption2.weight(.semibold))
+                        .textCase(.uppercase)
+                        .tracking(0.9)
+                        .foregroundStyle(Ink.text3)
+                        .padding(.horizontal, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                if onCard {
+                    VStack(alignment: .leading, spacing: 12) { section.content }.card()
+                } else {
+                    VStack(alignment: .leading, spacing: 8) { section.content }
+                }
+                if !section.footer.isEmpty {
+                    section.footer.font(.caption).padding(.horizontal, 4)
+                }
+            }
+        }
     }
 }
 
@@ -106,10 +208,11 @@ struct ActionsSection: View {
 
     /// What the week's food calls for, while there's room among the day's actions (two things
     /// worth doing at most, wherever on Today they sit): a lot of ultra-processed food first, then
-    /// the shortest nutrient, then fermented foods.
-    static func foodActions(_ analysis: MacroAnalysis, model: AppModel) -> [FoodAction] {
+    /// the shortest nutrient, then fermented foods. `room` says how many where the day's actions
+    /// have a place of their own (Today's Up next).
+    static func foodActions(_ analysis: MacroAnalysis, model: AppModel, room: Int? = nil) -> [FoodAction] {
         let taken = actions(analysis).count
-        let room = taken == 0 ? 2 : (taken < 2 ? 1 : 0)
+        let room = room ?? (taken == 0 ? 2 : (taken < 2 ? 1 : 0))
         guard room > 0 else { return [] }
         let todays = model.entries(on: model.today)
         var list: [FoodAction] = []

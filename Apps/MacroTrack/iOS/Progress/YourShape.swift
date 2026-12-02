@@ -179,10 +179,12 @@ struct YourShapeCard: View {
     }
 }
 
-/// The way into Your shape at the top of a phone's Progress: the figure small, and the scores this
-/// app has in a line.
+/// The way into Your shape at the top of a phone's Progress, and down Today: the figure small, and
+/// the scores this app has in a line. The page opens on the tab's own stack.
 struct YourShapeRow: View {
     @Environment(AppModel.self) private var model
+    /// The tab it's on, which the page's eyebrow names.
+    var tab: AppTab = .progress
     @State private var scores = ShapeScores()
     @State private var opened = false
     /// Once a launch: back on Progress, the page isn't opened again.
@@ -212,13 +214,13 @@ struct YourShapeRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Your shape. \(line)")
-        .accessibilityIdentifier("progress.shape")
-        .navigationDestination(isPresented: $opened) { YourShapeScreen() }
+        .accessibilityIdentifier("\(tab.rawValue).shape")
+        .navigationDestination(isPresented: $opened) { YourShapeScreen(eyebrow: tab.title) }
         .task(id: model.analysisVersion) { scores.read(model) }
         .task {
             #if DEBUG
             // -showShape, with -tab progress: a phone's Your shape page, for checking it.
-            guard !Self.openedOnLaunch, LaunchOptions.current.has("-showShape") else { return }
+            guard tab == .progress, !Self.openedOnLaunch, LaunchOptions.current.has("-showShape") else { return }
             Self.openedOnLaunch = true
             opened = true
             #endif
@@ -233,10 +235,12 @@ struct YourShapeRow: View {
     }
 }
 
-/// The six scores on a page of their own, opened from Progress.
+/// The six scores on a page of their own, opened from Progress or Today.
 struct YourShapeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Where it was opened from.
+    var eyebrow = "Progress"
     @State private var scores = ShapeScores()
 
     var body: some View {
@@ -244,7 +248,7 @@ struct YourShapeScreen: View {
         let wide = sizeClass != .compact
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if !wide { DetailHeader(eyebrow: "Progress", title: "Your shape") }
+                if !wide { DetailHeader(eyebrow: eyebrow, title: "Your shape") }
                 ShapeBody(scores: scores)
             }
             .padding(.horizontal, 16)

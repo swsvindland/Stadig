@@ -29,7 +29,8 @@ struct DrinksSection: View {
                     Button {
                         cuttingBack = true
                     } label: {
-                        Text(analysis.caffeine?.cutBack == nil ? "Cut back" : "Cutting back").font(.subheadline)
+                        // A button, not a label: set as its own words under a header in capitals.
+                        Text(analysis.caffeine?.cutBack == nil ? "Cut back" : "Cutting back").font(.subheadline).textCase(nil).tracking(0)
                     }
                     .accessibilityIdentifier("drinks.cutBack")
                 }
