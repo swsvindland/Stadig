@@ -12,13 +12,19 @@ struct TodayHero: View {
     let targets: DailyTargets?
     let intake: DayIntake
     let showAllMacros: Bool
-    /// What the meal just logged added, said beside the numeral while its Undo lasts: the thread's,
-    /// where the fresh meal's Undo is in its header rather than a toast.
-    var justLogged: Double?
     /// The targets' note, where it has something to say.
     var note: String?
 
+    /// What the board's line, 0.9 of the numeral's size, leaves off each end of the system's taller
+    /// one. Digits have no descenders and nothing goes over them, so it's only empty room.
+    /// It grows with the numeral, which stops at half again its size.
+    @ScaledMetric(relativeTo: .largeTitle) private var lineTrim = Self.numeralSize * 0.14
+
     private var counted: Nutrients { intake.counted }
+
+    /// The board's hero size. At 70, and on the system's line, the second row of tiles went under
+    /// the composer's fade on a 6.1-inch phone.
+    static let numeralSize: CGFloat = 64
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -72,18 +78,15 @@ struct TodayHero: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let kcal = targets?.kcal {
                 let left = kcal - counted.kcal
-                Text(Format.whole(abs(left))).numeral(70, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
+                Text(Format.whole(abs(left))).numeral(Self.numeralSize, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
                 Text(left >= 0 ? "kcal left" : "kcal over").font(.title3.weight(.semibold)).foregroundStyle(Ink.text2)
             } else {
-                Text(Format.whole(counted.kcal)).numeral(70, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
+                Text(Format.whole(counted.kcal)).numeral(Self.numeralSize, weight: .heavy).foregroundStyle(Ink.text).contentTransition(.numericText())
                 Text(Self.unit(intake)).font(.title3.weight(.semibold)).foregroundStyle(Ink.text2)
             }
             Spacer(minLength: 0)
-            if let justLogged, justLogged >= 1 {
-                Text("−\(Format.whole(justLogged))").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Ink.words(.accentColor))
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            }
         }
+        .padding(.vertical, -min(lineTrim, Self.numeralSize * 1.5 * 0.14))
         .animation(.snappy, value: counted.kcal)
         // One phrase, "1,601 kcal left", not the numeral and its unit read apart.
         .accessibilityElement(children: .ignore)
@@ -93,10 +96,7 @@ struct TodayHero: View {
 
     private var spokenCalories: String {
         let left = targets?.kcal.map { $0 - counted.kcal }
-        let number =
-            left.map { "\(Format.whole(abs($0))) kcal \($0 >= 0 ? "left" : "over")" } ?? "\(Format.whole(counted.kcal)) \(Self.unit(intake))"
-        guard let justLogged, justLogged >= 1 else { return number }
-        return "\(number), \(Format.whole(justLogged)) just logged"
+        return left.map { "\(Format.whole(abs($0))) kcal \($0 >= 0 ? "left" : "over")" } ?? "\(Format.whole(counted.kcal)) \(Self.unit(intake))"
     }
 }
 

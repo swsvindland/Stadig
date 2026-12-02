@@ -25,6 +25,14 @@ struct RootView: View {
     @State private var hadSupplements = false
     private var showsSupplements: Bool { model.tracksSupplements || hadSupplements }
 
+    /// Whether the toast is the root's to show, where no composer has it: a page pushed over a tab
+    /// (Your shape over Today, say) has the screen to itself, and with room only Today and Log have
+    /// composers. On a phone every tab shows it over its composer, and Log never pushes a page.
+    private var showsToast: Bool {
+        guard model.logger == nil, !model.toastCovered, model.tab != .log else { return false }
+        return model.pageCoversComposer || (wide && model.tab != .today)
+    }
+
     var body: some View {
         @Bindable var model = model
         Group {
@@ -138,15 +146,8 @@ struct RootView: View {
         #endif
         // Clear of the selection bar where it's at the foot of the screen. The logger shows its own,
         // in with the meal: one behind it would be a second Undo nobody can reach. It takes over when
-        // the logger closes, with its few seconds starting again. On a phone each tab shows it over
-        // its composer, and Today an Undo in the meal just logged too. Today and Log, wide as well,
-        // show theirs over their composers. A page pushed over a phone's tab, with no composer at
-        // its foot, shows it here.
-        .toastOverlay(
-            bottomPadding: model.selection.isEmpty ? 24 : 92,
-            showing: model.logger == nil && !model.toastCovered && model.tab != .today && model.tab != .log
-                && (wide || model.pageCoversComposer)
-        )
+        // the logger closes, with its few seconds starting again.
+        .toastOverlay(bottomPadding: model.selection.isEmpty ? 24 : 92, showing: showsToast)
         // A meal photo dragged onto the window from Photos or Finder is read like one chosen.
         .dropDestination(for: DroppedImage.self) { images, _ in
             if let photo = images.first?.data { model.logDroppedPhoto(photo) }

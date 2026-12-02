@@ -160,12 +160,13 @@ struct SettingsView: View {
 
     }
 
-    /// The stack: pushed in the sheet; in the Mac's Settings window, the main window's Supplements.
+    /// The stack, under the Supplements toggle (so not called Supplements twice): pushed in the
+    /// sheet; in the Mac's Settings window, the main window's Supplements.
     @ViewBuilder
     var supplementsRow: some View {
         let count = model.activeSupplements.isEmpty ? "None" : "\(model.activeSupplements.count)"
         #if os(macOS)
-        LabeledContent("Supplements") {
+        LabeledContent("Your stack") {
             Button("Show \(count == "None" ? "Supplements" : "\(count) Supplements")") {
                 model.tab = .supplements
                 openWindow(id: MacroTrackApp.mainWindow)
@@ -176,7 +177,7 @@ struct SettingsView: View {
         NavigationLink {
             SupplementsList()
         } label: {
-            LabeledContent("Supplements", value: count)
+            LabeledContent("Your stack", value: count)
         }
         .accessibilityIdentifier("settings.supplements")
         #endif
