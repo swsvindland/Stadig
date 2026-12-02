@@ -55,8 +55,7 @@ struct TodayView: View {
                         // The first screen ends about here, at the composer.
                         ThisWeekCard(now: now)
                         WeekFoodCard()
-                        GroundSection { DrinksSection(day: model.today) }
-                            .id(Self.drinksID)
+                        GroundSection(scrollID: Self.drinksID) { DrinksSection(day: model.today) }
                         YourShapeRow(tab: .today)
                         GroundSection(onCard: false) { DayStateSection(day: model.today) }
                     }
@@ -75,6 +74,8 @@ struct TodayView: View {
         // A page pushed from here (Your shape) has the screen to itself, as on the other tabs.
         .tabComposer(.today, isEnabled: !model.pageCoversComposer)
         .task {
+            // Back on Today the time is now's at once, not a minute on.
+            now = Date()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 now = Date()
@@ -89,6 +90,9 @@ struct TodayView: View {
 /// on the ground, for buttons), and its footer under them.
 private struct GroundSection<Content: View>: View {
     var onCard = true
+    /// Where a scroll to it lands, set on the stack each section is drawn in: a `ForEach` of
+    /// sections has no one view of its own to find.
+    var scrollID: String?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -112,6 +116,7 @@ private struct GroundSection<Content: View>: View {
                     section.footer.font(.caption).padding(.horizontal, 4)
                 }
             }
+            .id(scrollID)
         }
     }
 }
