@@ -3,9 +3,9 @@ import SwiftUI
 import SystemCore
 
 /// The Supplements tab's hero: what's left to take as the number ("2 to take today", "1 of 3 taken"
-/// beside it, or how the day went once nothing's left: "All 3 taken"), over a short ruler for each
-/// time of day that has doses, filling as they're marked, the time of day it is now lit under its
-/// ruler.
+/// beside it), and once nothing's left, what was taken ("3 taken today", "All done" or "1 skipped"
+/// beside it), over a short ruler for each time of day that has doses, filling as they're marked,
+/// the time of day it is now lit under its ruler.
 struct SupplementsHero: View {
     @Environment(AppModel.self) private var model
     let day: Day
@@ -14,7 +14,8 @@ struct SupplementsHero: View {
         let summary = SupplementPlan.summary(model.doses(on: day))
         let now = day == model.today ? model.currentDoseTime : nil
         let number = Measure(
-            value: summary.open.formatted(), unit: day == model.today ? "to take today" : "to take", size: 48, weight: .heavy
+            value: summary.heroCount.formatted(), unit: day == model.today ? "\(summary.heroUnit) today" : summary.heroUnit, size: 48,
+            weight: .heavy
         )
         .foregroundStyle(Ink.text)
         let beside = Text(summary.progressLabel).font(.caption).foregroundStyle(Ink.text3)
@@ -59,13 +60,24 @@ struct SupplementsHero: View {
 extension DoseSummary {
     var total: Int { open + taken + skipped }
 
-    /// With nothing left to take: "All 3 taken", or "3 taken, 1 skipped".
+    /// With nothing left to take, folded into a line: "All 3 taken", or "3 taken, 1 skipped".
     var markedLabel: String { skipped == 0 ? "All \(taken) taken" : "\(taken) taken, \(skipped) skipped" }
 
-    /// Beside the number: "1 of 3 taken" while some are left, then how the day went.
+    /// Whether the day's doses are all marked, so the hero counts what was taken rather than a 0 left.
+    var allMarked: Bool { total > 0 && open == 0 }
+
+    /// The hero's number: what's left to take, and once that's none, what was taken.
+    var heroCount: Int { allMarked ? taken : open }
+
+    /// What the hero's number counts, before "today".
+    var heroUnit: String { allMarked ? "taken" : "to take" }
+
+    /// Beside the number: "1 of 3 taken" while some are left; then "All done", or what was skipped,
+    /// since the number says what was taken (and Today's line under it says both).
     var progressLabel: String {
         if total == 0 { return "None due" }
-        return open > 0 ? "\(taken) of \(total) taken" : markedLabel
+        if open > 0 { return "\(taken) of \(total) taken" }
+        return skipped == 0 ? "All done" : "\(skipped) skipped"
     }
 
     /// The rulers for VoiceOver: "Morning done, Evening 1 of 2 done, Bedtime to take".
