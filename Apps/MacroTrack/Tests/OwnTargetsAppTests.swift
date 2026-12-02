@@ -37,7 +37,7 @@ struct OwnTargetsAppTests {
         #expect(analysis.targets.mode == .own && analysis.targets.kcal == 2_100 && analysis.targets.protein == 180)
         #expect(analysis.own?.since == model.today)
         #expect(analysis.planNumbers == plans, "Plan still says what the plan would set")
-        #expect(TodayLogger.eyebrow(model).hasSuffix("· Your targets"))
+        #expect(model.todayEyebrow.hasSuffix("· Your targets"))
         // The widgets and the Watch say whose targets these are; Stadig Lift keeps the plan's phase.
         let snapshot = MacroSnapshot.load(from: environment.widgetURL)
         #expect(snapshot.kcalTarget == 2_100 && snapshot.proteinTarget == 180 && snapshot.badge == "Your targets")

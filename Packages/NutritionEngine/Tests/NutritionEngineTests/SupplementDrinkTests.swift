@@ -15,6 +15,26 @@ struct SupplementDrinkTests {
             ingredients: lines.map { SupplementIngredient(name: $0.0, amount: $0.1, unit: $0.2) }, source: .dsld)
     }
 
+    @Test("supplements follow the stack until they're turned on or off")
+    func supplementsFollowTheStack() {
+        var settings = MacroSettings()
+        #expect(settings.supplements(hasStack: true))
+        #expect(!settings.supplements(hasStack: false))
+        settings.tracksSupplements = false
+        #expect(!settings.supplements(hasStack: true))
+        settings.tracksSupplements = true
+        #expect(settings.supplements(hasStack: false))
+        #expect(MacroSettings(tracksSupplements: false).tracksSupplements == false)
+    }
+
+    @Test("settings saved before the setting existed read as never set")
+    func olderSettingsDecode() throws {
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(MacroSettings())) as? [String: Any])
+        json["tracksSupplements"] = nil
+        let decoded = try JSONDecoder().decode(MacroSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(decoded.tracksSupplements == nil)
+    }
+
     var fishOil: Supplement {
         Supplement(
             facts: facts(
@@ -86,6 +106,30 @@ struct SupplementDrinkTests {
         let skipped = SupplementLog(supplement: multi, doseID: morning.id, date: Date(), day: today, count: 1, taken: false)
         #expect(skipped.amounts.isEmpty && SupplementPlan.amounts([skipped]).isEmpty)
         #expect(SupplementPlan.extras(on: today, logs: [fish, log]).map(\.name) == ["Fish Oil"])
+    }
+
+    @Test("a day's doses add up to what's left to take, and each time of day's share done")
+    func aDaysDosesInSummary() throws {
+        let multi = multi
+        let fishOil = fishOil
+        let sleep = sleep
+        let morning = try #require(fishOil.doses.first)
+        let bedtime = try #require(sleep.doses.first)
+        let logs = [
+            SupplementLog(supplement: fishOil, doseID: morning.id, date: today.date().addingTimeInterval(8 * 3600), count: 2),
+            SupplementLog(supplement: sleep, doseID: bedtime.id, date: today.date().addingTimeInterval(22 * 3600), count: 2, taken: false),
+        ]
+        // Morning: the fish oil taken, the multivitamin open; evening: the multivitamin open; bedtime:
+        // the sleep gummies skipped.
+        let doses = SupplementPlan.due(on: today, stack: [multi, fishOil, sleep], logs: logs, training: false)
+        let summary = SupplementPlan.summary(doses)
+        #expect(summary.open == 2)
+        #expect(summary.taken == 1)
+        #expect(summary.skipped == 1)
+        #expect(summary.times.map(\.time) == [.morning, .evening, .bedtime])
+        #expect(summary.times.map(\.done) == [1, 0, 1])
+        #expect(summary.times.map(\.total) == [2, 1, 1])
+        #expect(SupplementPlan.summary([]).times.isEmpty)
     }
 
     func entry(

@@ -29,8 +29,14 @@ struct DrinksSection: View {
                     Button {
                         cuttingBack = true
                     } label: {
-                        Text(analysis.caffeine?.cutBack == nil ? "Cut back" : "Cutting back").font(.subheadline)
+                        // A button, not a label: its own words and accent under a header in grey
+                        // capitals, and a fingertip's room to hit in the header's height.
+                        Text(analysis.caffeine?.cutBack == nil ? "Cut back" : "Cutting back").font(.subheadline).textCase(nil).tracking(0)
+                            .foregroundStyle(Ink.words(.accentColor))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
                     }
+                    .padding(.vertical, -12)
                     .accessibilityIdentifier("drinks.cutBack")
                 }
                 .sheet(isPresented: $cuttingBack) { CaffeineCutBackSheet().macSheetSize(width: 460, height: 600) }

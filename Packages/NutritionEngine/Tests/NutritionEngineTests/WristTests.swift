@@ -142,6 +142,19 @@ struct WristTests {
         #expect(wrist(state(settings: settings, units: .lb)).glasses.map(\.label) == ["8 oz", "16.9 oz"])
     }
 
+    @Test("the wrist leaves doses out while supplements are off")
+    func theWristLeavesDosesOutWhileSupplementsAreOff() {
+        let facts = SupplementFacts(id: "custom:Fish oil", name: "Fish oil", servingCount: 1, unit: "capsule", ingredients: [], source: .custom)
+        let stack = [Supplement(facts: facts, doses: [Dose(time: .morning)])]
+        var settings = MacroSettings(assessmentStart: start)
+        settings.tracksSupplements = true
+        let on = wrist(state(hour: 7, settings: settings, supplements: stack))
+        #expect(on.doses.map(\.supplement.name) == ["Fish oil"] && on.dosesToday == 1)
+        settings.tracksSupplements = false
+        let off = wrist(state(hour: 7, settings: settings, supplements: stack))
+        #expect(off.doses.isEmpty && off.dosesToday == 0)
+    }
+
     @Test("the doses due by now, and how many are still to come")
     func doses() {
         func facts(_ name: String) -> SupplementFacts {

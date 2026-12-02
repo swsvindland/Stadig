@@ -107,13 +107,13 @@ private struct TypingCover: View {
     }
 }
 
-/// The composer at the foot of a phone's Log, Plan and Progress: Today's field, logging where it
-/// is. What's typed raises the same matches over it and Return logs the best of each part (a list
-/// with commas, a quick add, words worked out in place, whose rows sit over the field while they're
-/// worked out or asked about); with the keyboard up and nothing typed, today's usual foods are a tap
-/// each over it, as on Today; the camera opens the scanner and the microphone describe; the toast,
-/// with Undo, shows over it. The Log tab's logs to the day it shows, and while foods are picked out
-/// there the selection's bar takes the field's place.
+/// The composer at the foot of a phone's every tab: one field, logging where it is. What's typed
+/// raises the matches over it and Return logs the best of each part (a list with commas, a quick
+/// add, words worked out in place, whose rows sit over the field while they're worked out or asked
+/// about); with the keyboard up and nothing typed, today's usual foods are a tap each over it; the
+/// camera opens the scanner and the microphone describe; the toast, with Undo, shows over it. The
+/// Log tab's logs to the day it shows, and while foods are picked out there the selection's bar
+/// takes the field's place.
 struct TabComposer: View {
     @Environment(AppModel.self) private var model
     let tab: AppTab
@@ -135,13 +135,13 @@ struct TabComposer: View {
             }
             if model.selection.isEmpty {
                 if typed, !composer.matches.isEmpty {
-                    ComposerMatches(composer: composer, prefix: "tab")
+                    ComposerMatches(composer: composer, prefix: prefix)
                 } else if showsTiles(typed: typed) {
-                    UsualTiles(composer: composer, most: rows.isEmpty ? 4 : 2, prefix: "tab")
+                    UsualTiles(composer: composer, most: rows.isEmpty ? 4 : 2, prefix: prefix)
                         .transition(.opacity)
                 }
                 if !composer.earlier.isEmpty { ComposerChips(parts: composer.earlier, typed: composer.parts) }
-                ComposerField(composer: composer, typing: typing, placeholder: placeholder, prefix: "tab")
+                ComposerField(composer: composer, typing: typing, placeholder: placeholder, prefix: prefix)
             } else {
                 SelectionBar().frame(height: ComposerField.height).composerCapsule()
             }
@@ -173,6 +173,10 @@ struct TabComposer: View {
     func showsTiles(typed: Bool) -> Bool {
         compact && typing.wrappedValue && !typed && !composer.tiles.isEmpty && (tab != .log || model.selectedDay == model.today)
     }
+
+    /// What the UI tests know it by: "today" on Today, whose field and tiles they find as
+    /// "today.composer" and "today.usual.0", and "tab" on the others.
+    var prefix: String { tab == .today ? "today" : "tab" }
 
     /// Where Return logs, said where it isn't today: the Log tab on another day.
     var placeholder: String {

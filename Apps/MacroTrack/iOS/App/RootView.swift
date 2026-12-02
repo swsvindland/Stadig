@@ -3,12 +3,12 @@ import SwiftUI
 import SystemCore
 import SystemStore
 
-/// Today for the day at a glance, Log for its food hour by hour, Plan for the phase and targets,
-/// Progress for the trend. On a phone every tab has the same composer at its foot, above the tabs:
-/// Today's own, and `TabComposer` on the others, logging where it is. With room for a sidebar (iPad,
-/// the Mac, Vision Pro) the sidebar adds the Week desk, Foods to find and compare, the Meal Plan,
-/// Supplements and History; logging is Today's and Log's composer, Log's pane, the Foods screen and
-/// the menu bar.
+/// Today for the day at a glance, Log for its food hour by hour, Supplements (while they're on) for
+/// the day's doses, Plan for the phase and targets, Progress for the trend. On a phone every tab has
+/// the same composer at its foot, above the tabs (`TabComposer`), logging where it is. With room for
+/// a sidebar (iPad, the Mac, Vision Pro) the sidebar adds the Week desk, Foods to find and compare,
+/// the Meal Plan and History, with Supplements among them; logging is Today's and Log's composer,
+/// Log's pane, the Foods screen and the menu bar.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -18,6 +18,20 @@ struct RootView: View {
 
     /// Room for the sidebar's destinations. The Mac reports no size class: it always has room.
     private var wide: Bool { sizeClass != .compact }
+    /// Supplements as they were on the last look: their tab stays one update after they go off.
+    /// The model has left it for Today by then, and a tab that goes in the same update as it's left
+    /// is still the sidebar's selection when it goes, so iPadOS picks its neighbour (Foods) over
+    /// Today. Gone a look later, it's no longer the one selected.
+    @State private var hadSupplements = false
+    private var showsSupplements: Bool { model.tracksSupplements || hadSupplements }
+
+    /// Whether the toast is the root's to show, where no composer has it: a page pushed over a tab
+    /// (Your shape over Today, say) has the screen to itself, and with room only Today and Log have
+    /// composers. On a phone every tab shows it over its composer, and Log never pushes a page.
+    private var showsToast: Bool {
+        guard model.logger == nil, !model.toastCovered, model.tab != .log else { return false }
+        return model.pageCoversComposer || (wide && model.tab != .today)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -63,6 +77,7 @@ struct RootView: View {
             guard !wide else { return }
             model.tab = model.tab.compactFallback
         }
+        .onChange(of: model.tracksSupplements, initial: true) { _, on in hadSupplements = on }
         #if os(macOS)
         .onChange(of: model.showSettings, initial: true) { _, show in
             guard show else { return }
@@ -87,9 +102,11 @@ struct RootView: View {
                     Tab("Meal Plan", systemImage: "takeoutbag.and.cup.and.straw", value: AppTab.mealPlan) { MealPlanTab() }
                         .tabPlacement(.sidebarOnly)
                         .accessibilityIdentifier("sidebar.mealPlan")
-                    Tab("Supplements", systemImage: "pills", value: AppTab.supplements) { SupplementsTab() }
-                        .tabPlacement(.sidebarOnly)
-                        .accessibilityIdentifier("sidebar.supplements")
+                    if showsSupplements {
+                        Tab("Supplements", systemImage: "pills", value: AppTab.supplements) { SupplementsTab() }
+                            .tabPlacement(.sidebarOnly)
+                            .accessibilityIdentifier("sidebar.supplements")
+                    }
                 } header: {
                     TabSectionTitle("Food", systemImage: "basket")
                 }
@@ -103,6 +120,11 @@ struct RootView: View {
                     TabSectionTitle("Review", systemImage: "chart.bar.xaxis")
                 }
             } else {
+                if showsSupplements {
+                    Tab("Supplements", systemImage: "pills", value: AppTab.supplements) {
+                        SupplementsPage().tabComposer(.supplements, isEnabled: !model.pageCoversComposer)
+                    }
+                }
                 // A page pushed from them has the screen to itself (`pushedPage()`).
                 Tab("Plan", systemImage: "flag", value: AppTab.plan) { PlanView().tabComposer(.plan, isEnabled: !model.pageCoversComposer) }
                 Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
@@ -124,15 +146,8 @@ struct RootView: View {
         #endif
         // Clear of the selection bar where it's at the foot of the screen. The logger shows its own,
         // in with the meal: one behind it would be a second Undo nobody can reach. It takes over when
-        // the logger closes, with its few seconds starting again. On a phone each tab shows it over
-        // its composer, and Today an Undo in the meal just logged too. Today and Log, wide as well,
-        // show theirs over their composers. A page pushed over a phone's tab, with no composer at
-        // its foot, shows it here.
-        .toastOverlay(
-            bottomPadding: model.selection.isEmpty ? 24 : 92,
-            showing: model.logger == nil && !model.toastCovered && model.tab != .today && model.tab != .log
-                && (wide || model.pageCoversComposer)
-        )
+        // the logger closes, with its few seconds starting again.
+        .toastOverlay(bottomPadding: model.selection.isEmpty ? 24 : 92, showing: showsToast)
         // A meal photo dragged onto the window from Photos or Finder is read like one chosen.
         .dropDestination(for: DroppedImage.self) { images, _ in
             if let photo = images.first?.data { model.logDroppedPhoto(photo) }

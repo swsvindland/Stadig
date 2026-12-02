@@ -2,10 +2,10 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-/// Words being worked out on the thread, in the place their foods will land, or why they couldn't
-/// be, with the logger a tap away. Today's thread, the Mac's menu bar and, over their composer, a
-/// phone's other tabs show it. Words too vague to log a guess at show what the model made of them
-/// and ask (`EstimateProposalRow`).
+/// Words being worked out by Apple's model, or why they couldn't be, with the logger a tap away.
+/// Shown over the composer that asked (every phone tab's, and Today's and Log's with room), and on
+/// the menu bar's Today where their foods will land. Words too vague to log a guess at show what
+/// the model made of them and ask (`EstimateProposalRow`).
 struct EstimateRow: View {
     @Environment(AppModel.self) private var model
     let estimate: ThreadEstimate

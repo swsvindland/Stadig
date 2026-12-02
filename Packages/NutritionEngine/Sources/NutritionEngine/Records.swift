@@ -214,6 +214,9 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
     /// Show meal timing and fasting: time since the last meal, gaps, the overnight fast, fasts with a
     /// goal. Off until turned on.
     public var tracksMealTiming: Bool?
+    /// Show the Supplements tab and the doses due; nil follows whether the person has a stack, so
+    /// people who already take supplements keep them and everyone else isn't shown an empty tab.
+    public var tracksSupplements: Bool?
     /// Notify at each phase of a fast and at its goal; nil is on.
     public var fastAlerts: Bool?
     /// When the person read who shouldn't fast for more than a day; nil until they have.
@@ -230,7 +233,7 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
     public init(
         id: UUID = UUID(), onboardedAt: Date? = nil, assessmentStart: Day? = nil, dietHistory: DietHistory = .none,
         phaseOverride: PhaseKind? = nil, showAllMacros: Bool = true, allowCloudAI: Bool = true, saveToHealth: Bool = true,
-        updatedAt: Date = Date()
+        tracksSupplements: Bool? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.onboardedAt = onboardedAt
@@ -240,11 +243,16 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
         self.showAllMacros = showAllMacros
         self.allowCloudAI = allowCloudAI
         self.saveToHealth = saveToHealth
+        self.tracksSupplements = tracksSupplements
         self.updatedAt = updatedAt
     }
 
     public var drinks: Bool { tracksDrinks ?? false }
     public var mealTiming: Bool { tracksMealTiming ?? false }
+
+    /// Whether supplements are on: the person's choice, or else whether they have a stack (any
+    /// supplement, paused or not: a pause is a break, not stopping).
+    public func supplements(hasStack: Bool) -> Bool { tracksSupplements ?? hasStack }
 
     /// Minutes after midnight for a time of day.
     public func minutes(_ time: DoseTime) -> Int { doseTimes?[time] ?? time.defaultMinutes }

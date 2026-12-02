@@ -14,23 +14,30 @@ extension SupplementForm {
     }
 }
 
-/// The day's doses on Today, or under a past day's hours on the Log tab, by time of day: a tap marks
-/// one taken, "Take all" a time's worth. Once everything's marked it folds to one line.
+/// The day's doses on the Supplements tab, or under a past day's hours on the Log tab, by time of
+/// day: a tap marks one taken, "Take all" a time's worth. Once everything's marked it folds to one
+/// line.
 struct SupplementsSection: View {
     @Environment(AppModel.self) private var model
     let day: Day
+    /// On the Supplements tab, under its hero: headed "Today", with no Edit, since the stack is the
+    /// next thing down the page.
+    var onTab = false
     @State private var expanded = false
     @State private var editing: Supplement?
-
-    /// Where Today scrolls to when a reminder is tapped.
-    static let scrollID = "today.supplements"
 
     var body: some View {
         let doses = model.doses(on: day)
         let extras = SupplementPlan.extras(on: day, logs: model.supplementLogs)
-        if !doses.isEmpty || !extras.isEmpty {
+        // On the tab the heading stays on a day with nothing due (a rest day's training-day doses),
+        // for the extra-dose menu; on Log the section goes.
+        if onTab || !doses.isEmpty || !extras.isEmpty {
             Section {
-                if !doses.isEmpty, !doses.contains(where: \.open), !expanded {
+                if doses.isEmpty, extras.isEmpty {
+                    Text(day == model.today ? "Nothing due today" : "Nothing due")
+                        .font(.subheadline).foregroundStyle(Ink.text3)
+                        .accessibilityIdentifier("supplements.noneDue")
+                } else if !doses.isEmpty, !doses.contains(where: \.open), !expanded {
                     Button {
                         withAnimation(.snappy) { expanded = true }
                     } label: {
@@ -70,24 +77,37 @@ struct SupplementsSection: View {
                 }
             } header: {
                 HStack {
-                    Text("Supplements")
-                    Spacer()
-                    Menu {
-                        ForEach(model.activeSupplements) { supplement in
-                            Button(supplement.name, systemImage: supplement.facts.form.symbol) { model.takeExtra(supplement) }
+                    if onTab {
+                        SectionEyebrow("Today", detail: doses.isEmpty ? nil : "A tap marks it taken")
+                    } else {
+                        Text("Supplements")
+                        Spacer()
+                    }
+                    // Nothing to take an extra of with every supplement paused: no empty menu.
+                    if !model.activeSupplements.isEmpty {
+                        Menu {
+                            ForEach(model.activeSupplements) { supplement in
+                                Button(supplement.name, systemImage: supplement.facts.form.symbol) { model.takeExtra(supplement) }
+                            }
+                        } label: {
+                            // On the tab the composer's microphone is the accent: this is one of the rest.
+                            Image(systemName: "plus.circle").font(.title3).foregroundStyle(onTab ? Ink.text2 : Color.accentColor)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(.rect)
                         }
-                    } label: {
-                        Image(systemName: "plus.circle").font(.title3)
+                        .accessibilityLabel("Take an extra dose")
+                        .accessibilityIdentifier("supplements.takeExtra")
                     }
-                    .accessibilityLabel("Take an extra dose")
-                    .accessibilityIdentifier("supplements.takeExtra")
-                    Button {
-                        model.showSupplements = true
-                    } label: {
-                        Text("Edit").font(.subheadline)
+                    if !onTab {
+                        Button {
+                            model.showSupplements = true
+                        } label: {
+                            Text("Edit").font(.subheadline)
+                        }
+                        .accessibilityIdentifier("supplements.edit")
                     }
-                    .accessibilityIdentifier("supplements.edit")
                 }
+                .tabEyebrow(onTab)
                 .sheet(item: $editing) { supplement in
                     NavigationStack { SupplementEditor(supplement: supplement, isNew: false, place: .sheet) }.macSheetSize(width: 520, height: 640)
                 }
@@ -97,12 +117,10 @@ struct SupplementsSection: View {
     }
 
     func summary(_ doses: [DueDose]) -> some View {
-        let taken = doses.filter(\.taken).count
-        let skipped = doses.count - taken
-        return HStack(spacing: 12) {
+        HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).font(.title3).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(skipped == 0 ? "All \(taken) taken" : "\(taken) taken, \(skipped) skipped").font(.subheadline.weight(.semibold))
+                Text(SupplementPlan.summary(doses).markedLabel).font(.subheadline.weight(.semibold))
                 Text(Set(doses.map(\.supplement.name)).sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -209,7 +227,7 @@ struct SupplementsCard: View {
             }
             if model.activeSupplements.isEmpty {
                 Text(
-                    "\(LiveScan.isAvailable ? "Scan the bottle" : "Add a bottle by its barcode or a photo of the label"), say when you take it, and tick it off on Today. What you take counts toward your vitamins and minerals, and anything over a safe upper limit is flagged."
+                    "\(LiveScan.isAvailable ? "Scan the bottle" : "Add a bottle by its barcode or a photo of the label"), say when you take it, and tick it off on the Supplements tab. What you take counts toward your vitamins and minerals, and anything over a safe upper limit is flagged."
                 )
                 .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Add supplements") { model.showSupplements = true }.primaryAction()

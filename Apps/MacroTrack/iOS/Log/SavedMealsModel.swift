@@ -11,6 +11,19 @@ enum MealSaveState: Equatable {
     case changed(SavedMeal)
 }
 
+/// A meal on the Log tab's now line: yesterday's, as it was, or a saved one.
+enum NowLineMeal: Identifiable {
+    case sameAs(Moment)
+    case saved(SavedMeal)
+
+    var id: String {
+        switch self {
+        case .sameAs(let moment): "same-\(moment.start.timeIntervalSince1970)"
+        case .saved(let meal): meal.id.uuidString
+        }
+    }
+}
+
 extension AppModel {
     func savedMeal(_ id: UUID) -> SavedMeal? { savedMeals.first { $0.id == id } }
 
@@ -21,8 +34,29 @@ extension AppModel {
         return Timeline.moment(joining: date, in: allEntries(on: Day(date)))
     }
 
-    /// Saved meals worth a chip on Today: eaten around this time of day in the last month.
+    /// Saved meals worth a chip on the Log tab's now line: eaten around this time of day in the last
+    /// month.
     var usualMeals: [SavedMeal] { mealSuggestions.filter(\.usualNow).prefix(3).map(\.meal) }
+
+    /// The meals worth a tap on the Log tab's now line at `now`: what was eaten around then on a
+    /// recent day, then the saved meals eaten around then. The recent day's, when it is one of the
+    /// saved meals, is offered once, by that name. For today whichever day the Log tab is on, since
+    /// only today's now line shows them; the model takes them once a visit (`nowLineMeals`).
+    func workOutNowLineMeals(now: Date) -> [NowLineMeal] {
+        let meals = usualMeals
+        var chips: [NowLineMeal] = []
+        if let usual = usualMoment(at: now), SavedMeals.meal(for: usual.entries, in: meals) == nil { chips.append(.sameAs(usual)) }
+        return chips + meals.map { .saved($0) }
+    }
+
+    /// A meal chip's tap: the meal logged now, with the toast's Undo. The chip stays for the visit,
+    /// as a food chip does, so another tap logs it again.
+    func log(_ chip: NowLineMeal) {
+        switch chip {
+        case .sameAs(let moment): logAgain(moment)
+        case .saved(let meal): log(meal)
+        }
+    }
 
     func saveState(of entries: [FoodEntry]) -> MealSaveState {
         guard let meal = SavedMeals.meal(for: entries, in: savedMeals) else { return .new }

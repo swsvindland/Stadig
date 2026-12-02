@@ -135,9 +135,14 @@ extension AppModel {
         return AmountDraft(entry: nil, food: food, amount: AmountEntry(count: suggestion.count, unit: suggestion.unit))
     }
 
-    /// The entry as the panel has it. A change of time alone keeps the entry's own numbers.
+    /// The entry as the panel has it. A change of time alone keeps the entry's own numbers. An
+    /// estimate saved here is confirmed, as Looks right confirms one on the Mac's menu bar: its amount
+    /// saved is the person saying what it was, and a phone has no Looks right now Today isn't the
+    /// thread.
     func edited(_ draft: AmountDraft, at date: Date) -> FoodEntry? {
         guard var entry = draft.entry, let count = draft.amount.count else { return nil }
+        // Before the rescale, so the new amount's label has no ≈.
+        if entry.isEstimate { entry = entry.confirmed(at: Date()) }
         if draft.amountChanged { entry = rescaled(entry, food: draft.food, unit: draft.amount.unit, count: count) }
         entry.date = date
         return entry

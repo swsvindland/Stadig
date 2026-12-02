@@ -205,7 +205,7 @@ struct LogTab: View {
     var foot: some View {
         if day < model.today {
             DayStateSection(day: day).textCase(nil)
-            TodayMore(day: day).textCase(nil)
+            PastDayTrackers(day: day).textCase(nil)
         }
     }
 
@@ -435,7 +435,7 @@ struct DaySummaryLine: View {
             let left = target - counted.kcal
             kcal = (abs(left), left >= 0 ? (targets?.protein == nil ? "kcal left" : "kcal") : "kcal over")
         } else {
-            kcal = (counted.kcal, day > model.today ? "kcal planned" : LeftHeader.unit(intake))
+            kcal = (counted.kcal, day > model.today ? "kcal planned" : TodayHero.unit(intake))
         }
         let calories = Measure(value: Format.whole(kcal.value), unit: kcal.unit, size: 20)
         let protein = targets?.protein.map { protein in
@@ -522,6 +522,20 @@ extension View {
     }
 }
 
+/// What's tracked beside the food, under a past day's hours: meal timing, the day's doses and
+/// drinks, each only while it's turned on. Meal timing and drinks check their own setting; the
+/// doses' section is the Supplements tab's too, which is there only while they're on.
+private struct PastDayTrackers: View {
+    @Environment(AppModel.self) private var model
+    let day: Day
+
+    var body: some View {
+        MealTimingSection(day: day)
+        if model.tracksSupplements { SupplementsSection(day: day) }
+        DrinksSection(day: day)
+    }
+}
+
 /// One hour of the day: its label and +, what's usual or planned then, its foods, and the foods to
 /// log again if it's the hour it is.
 struct HourRows: View {
@@ -544,7 +558,9 @@ struct HourRows: View {
             ForEach(group.entries) { entry in
                 LogEntryRow(entry: entry, wide: wide, editing: $editing)
             }
-            if isNow, !model.logAgainChips.isEmpty { LogAgainChips() }
+            if isNow, !model.logAgainChips.isEmpty || !model.nowLineMeals.isEmpty {
+                LogAgainChips(meals: model.nowLineMeals, foods: model.logAgainChips)
+            }
         }
         .logColumnRow()
     }
@@ -727,16 +743,38 @@ struct LogEntryRow: View {
     }
 }
 
-/// Log again, under the hour it is, in one tap each. The order holds still while they're being
-/// tapped: the model takes it once a visit (`logAgainChips`), so a food logged doesn't move the next
-/// one out from under a thumb, and the row scrolling away and back doesn't either.
+/// Log again, under the hour it is, in one tap each: the meals of now (Same as yesterday, the usual
+/// saved meals), then the single foods. The row holds still while they're being tapped: the model
+/// takes both once a visit (`nowLineMeals`, `logAgainChips`), so a meal or food logged stays where
+/// it was and doesn't move the next one out from under a thumb, and the row scrolling away and back
+/// doesn't either.
 struct LogAgainChips: View {
     @Environment(AppModel.self) private var model
+    let meals: [NowLineMeal]
+    let foods: [LogAgainItem]
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(model.logAgainChips) { item in
+                ForEach(meals) { chip in
+                    Button {
+                        model.log(chip)
+                    } label: {
+                        Text(title(chip))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Ink.text)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 34)
+                            .background(Ink.raised, in: .capsule)
+                            .overlay(Capsule().strokeBorder(Ink.text.opacity(0.25)))
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(spoken(chip))
+                    .accessibilityIdentifier("log.againMeal")
+                }
+                ForEach(foods) { item in
                     Button {
                         model.logAgain(item)
                     } label: {
@@ -757,6 +795,22 @@ struct LogAgainChips: View {
         }
         .scrollIndicators(.hidden)
         .listRowSeparator(.hidden)
+    }
+
+    /// "Same as yesterday · 650", or the saved meal's name and calories.
+    func title(_ chip: NowLineMeal) -> String {
+        switch chip {
+        case .sameAs(let usual): "Same as \(Format.relative(Day(usual.start), today: model.today)) · \(Format.whole(usual.nutrients.kcal))"
+        case .saved(let meal): "\(meal.name) · \(Format.whole(meal.nutrients.kcal))"
+        }
+    }
+
+    func spoken(_ chip: NowLineMeal) -> String {
+        switch chip {
+        case .sameAs(let usual):
+            "Log the same as \(Format.relative(Day(usual.start), today: model.today)): \(usual.entries.map(\.name).joined(separator: ", ")), \(Format.kcal(usual.nutrients.kcal))"
+        case .saved(let meal): "Log \(meal.name), \(meal.foods.count) foods, \(Format.kcal(meal.nutrients.kcal))"
+        }
     }
 }
 

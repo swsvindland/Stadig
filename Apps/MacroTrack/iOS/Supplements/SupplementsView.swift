@@ -67,7 +67,7 @@ struct SupplementsList: View {
 
     private func addButton(@ViewBuilder label: () -> some View) -> some View {
         Menu {
-            menuItems
+            SupplementAddItems(adding: $adding)
         } label: {
             label()
         }
@@ -78,39 +78,73 @@ struct SupplementsList: View {
     @ViewBuilder
     private var content: some View {
         if model.supplements.isEmpty {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Your supplements").font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                    Text(
-                        "Scan a bottle's barcode and its label comes from the NIH's database of US supplement labels. Not there? Keep the camera on the Supplement Facts and it's read as you move. Then say when you take it."
-                    )
-                    .font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 4)
-                addButtons.actionRows()
-            }
+            SupplementsStart(adding: $adding)
         } else {
             Section {
-                ForEach(model.activeSupplements) { row($0) }
+                ForEach(model.activeSupplements) { SupplementRow(supplement: $0) }
             } footer: {
                 Text(
-                    "Doses you tick off on Today add their vitamins, minerals and caffeine to your day. Skipped or unmarked doses count for nothing."
+                    "Doses you tick off on the Supplements tab add their vitamins, minerals and caffeine to your day. Skipped or unmarked doses count for nothing."
                 )
             }
-            let paused = model.supplements.filter(\.paused)
-            if !paused.isEmpty {
-                Section {
-                    ForEach(paused) { row($0) }
-                } header: {
-                    Text("Paused").eyebrow()
-                }
-            }
+            PausedSupplements()
             RemindersSection()
         }
     }
+}
 
-    @ViewBuilder
-    var menuItems: some View {
+/// An empty stack: what supplements are for, and the ways to add one as rows, where the words say a
+/// little more than the + menu's.
+struct SupplementsStart: View {
+    @Binding var adding: AddSupplementView.Mode?
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your supplements").font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                Text(
+                    "Scan a bottle's barcode and its label comes from the NIH's database of US supplement labels. Not there? Keep the camera on the Supplement Facts and it's read as you move. Then say when you take it."
+                )
+                .font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 4)
+            Group {
+                Button {
+                    adding = .scan
+                } label: {
+                    Label(
+                        LiveScan.isAvailable ? "Scan the bottle: barcode or label" : "Type the bottle's barcode", systemImage: "barcode.viewfinder")
+                }
+                .accessibilityIdentifier("supplements.addScan")
+                Button {
+                    adding = .search
+                } label: {
+                    Label("Search by name", systemImage: "magnifyingglass")
+                }
+                .accessibilityIdentifier("supplements.addSearch")
+                Button {
+                    adding = .label
+                } label: {
+                    Label("Choose a photo of the label", systemImage: "photo")
+                }
+                .accessibilityIdentifier("supplements.addPhoto")
+                Button {
+                    adding = .manual
+                } label: {
+                    Label("Type it in", systemImage: "square.and.pencil")
+                }
+                .accessibilityIdentifier("supplements.addManual")
+            }
+            .actionRows()
+        }
+    }
+}
+
+/// A + menu's ways to add a supplement: by barcode, by name, from a photo of the label, or typed in.
+struct SupplementAddItems: View {
+    @Binding var adding: AddSupplementView.Mode?
+
+    var body: some View {
         Button(LiveScan.isAvailable ? "Scan the bottle" : "Type the barcode", systemImage: "barcode.viewfinder") { adding = .scan }
             .accessibilityIdentifier("supplements.menu.scan")
         Button("Search", systemImage: "magnifyingglass") { adding = .search }
@@ -120,36 +154,13 @@ struct SupplementsList: View {
         Button("Type it in", systemImage: "square.and.pencil") { adding = .manual }
             .accessibilityIdentifier("supplements.menu.manual")
     }
+}
 
-    @ViewBuilder
-    var addButtons: some View {
-        Button {
-            adding = .scan
-        } label: {
-            Label(LiveScan.isAvailable ? "Scan the bottle: barcode or label" : "Type the bottle's barcode", systemImage: "barcode.viewfinder")
-        }
-        .accessibilityIdentifier("supplements.addScan")
-        Button {
-            adding = .search
-        } label: {
-            Label("Search by name", systemImage: "magnifyingglass")
-        }
-        .accessibilityIdentifier("supplements.addSearch")
-        Button {
-            adding = .label
-        } label: {
-            Label("Choose a photo of the label", systemImage: "photo")
-        }
-        .accessibilityIdentifier("supplements.addPhoto")
-        Button {
-            adding = .manual
-        } label: {
-            Label("Type it in", systemImage: "square.and.pencil")
-        }
-        .accessibilityIdentifier("supplements.addManual")
-    }
+/// A supplement in the stack, opening its editor: its name, then its brand and when it's taken.
+struct SupplementRow: View {
+    let supplement: Supplement
 
-    func row(_ supplement: Supplement) -> some View {
+    var body: some View {
         NavigationLink {
             SupplementEditor(supplement: supplement, isNew: false, place: .pushed)
         } label: {
@@ -162,6 +173,25 @@ struct SupplementsList: View {
                 }
             }
         }
+        .accessibilityIdentifier("supplements.row")
+    }
+}
+
+/// The supplements kept but not being taken, each opening its editor, where it's resumed.
+struct PausedSupplements: View {
+    @Environment(AppModel.self) private var model
+    /// On the Supplements tab, with the tab's eyebrows (`tabEyebrow`).
+    var onTab = false
+
+    var body: some View {
+        let paused = model.pausedSupplements
+        if !paused.isEmpty {
+            Section {
+                ForEach(paused) { SupplementRow(supplement: $0) }
+            } header: {
+                Text("Paused").eyebrow().tabEyebrow(onTab)
+            }
+        }
     }
 }
 
@@ -171,7 +201,6 @@ struct RemindersSection: View {
     @State private var denied = false
 
     var body: some View {
-        let used = DoseTime.allCases.filter { time in model.activeSupplements.contains { $0.doses.contains { $0.time == time } } }
         Section {
             Toggle(
                 "Remind me",
@@ -187,8 +216,8 @@ struct RemindersSection: View {
                         }
                     })
             )
-            .accessibilityIdentifier("supplements.reminders")
-            ForEach(used) { time in
+            .accessibilityIdentifier("supplements.remindMe")
+            ForEach(model.doseTimesInUse) { time in
                 DatePicker(
                     selection: Binding(
                         get: { Day.today.at(minutes: model.settings.minutes(time)) },
@@ -261,6 +290,10 @@ struct AddSupplementView: View {
         .cameraCapture(isPresented: $capturing) { photo in
             if let photo { read { await photo.prepared(maxDimension: 2000) } }
         }
+        // Pushed from the Supplements tab it has the screen to itself, as its steps' pages already
+        // do (`addStep`): the scanner too, with no tab bar or composer under the camera.
+        .hidesTabBar(place == .pushed)
+        .pushedPage(place == .pushed)
     }
 
     func blank(barcode: String? = nil) -> SupplementFacts {
