@@ -111,6 +111,7 @@ extension AppModel {
         if todaysWeighIn == nil {
             showWeighIn = true
         } else {
+            askForWeightCard()
             tab = .progress
         }
     }

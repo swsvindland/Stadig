@@ -273,6 +273,9 @@ final class AppModel {
     var selection = LogSelection()
     /// Asks the Log tab to go to the hour a day opens on: back from a while away, or a tap on today.
     private(set) var logAnchorRequest = 0
+    /// Progress is asked to scroll to its weight card (the Weight tile's tap): set here, cleared by
+    /// Progress once it has, so a later visit by the tab bar keeps the place the person left it.
+    private(set) var weightCardRequested = false
     var toast: Toast?
     /// What screens have open that only they can see (`notesWork`), and whether each covers the toast.
     private var openWork: [UUID: Bool] = [:]
@@ -1184,6 +1187,9 @@ final class AppModel {
         dismissEstimate(id)
         openLogger(with: estimate.words)
     }
+
+    func askForWeightCard() { weightCardRequested = true }
+    func weightCardShown() { weightCardRequested = false }
 
     func noteWork(_ id: UUID, open: Bool, covering: Bool) { openWork[id] = open ? covering : nil }
 
