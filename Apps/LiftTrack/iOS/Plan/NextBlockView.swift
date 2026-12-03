@@ -119,12 +119,14 @@ struct NextBlockView: View {
         }
     }
 
-    private func dayRow(_ day: PlannedDay) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func dayRow(_ stored: PlannedDay) -> some View {
+        // As its sessions will run, with the same time Plan's cards give it.
+        let day = model.inSessionOrder(stored)
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text(day.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
                 Spacer(minLength: 8)
-                Text("\(day.minutes) min").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
+                Text("\(day.minutes) min\(Format.mobilityNote(day))").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
             }
             Text(day.strengthSlots.map { model.catalog.resolve($0.exerciseID).name }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)

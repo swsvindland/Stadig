@@ -193,12 +193,13 @@ struct TodayView: View {
                 .accessibilityIdentifier("today.resumeSession")
             }
         } else if let next = analysis.next, let plan {
-            // The sauna stays at the end of every length of the line: it's easy to miss otherwise.
-            let heat = HeroLine.heat(plan: plan, catalog: model.catalog).map { " · \($0)" } ?? ""
+            // What's offered after the hour, mobility then the sauna as the session runs them, stays at the
+            // end of every length of the line: it's easy to miss otherwise, and it isn't in the time.
+            let after = HeroLine.after(plan: plan, catalog: model.catalog).map { " · \($0)" }.joined()
             SessionHero(
                 eyebrow: HeroLine.eyebrow(plan: plan, next: next), trailing: "~\(plan.estimatedMinutes) min", title: plan.title,
-                subtitle: HeroLine.contents(plan: plan, catalog: model.catalog) + heat,
-                shorter: [2, 1].map { HeroLine.contents(plan: plan, catalog: model.catalog, names: $0) + heat }, progress: nil
+                subtitle: HeroLine.contents(plan: plan, catalog: model.catalog) + after,
+                shorter: [2, 1].map { HeroLine.contents(plan: plan, catalog: model.catalog, names: $0) + after }, progress: nil
             ) {
                 Button {
                     model.start(plan)
@@ -534,6 +535,16 @@ enum HeroLine {
         return sets > 0 ? "\(line) · \(sets) sets" : line
     }
 
+    /// ["+9 min mobility", "10 min sauna"]: the optional extras after the hour, in the session's order.
+    static func after(plan: SessionPlan, catalog: ExerciseCatalog) -> [String] {
+        [mobility(plan: plan), heat(plan: plan, catalog: catalog)].compactMap { $0 }
+    }
+
+    /// "+9 min mobility", where the session offers the block.
+    static func mobility(plan: SessionPlan) -> String? {
+        Format.mobilityExtra(minutes: plan.mobilityMinutes)
+    }
+
     /// "10 min sauna": the room the session ends with, where the gym has one.
     static func heat(plan: SessionPlan, catalog: ExerciseCatalog) -> String? {
         guard let item = plan.items.first(where: { $0.block == .recovery }) else { return nil }
@@ -837,6 +848,20 @@ struct SessionContents: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            // One row for the whole block, and none when it's off: mobility is offered after the hour, not part of it,
+            // and comes before the sauna as the session runs them.
+            if !mobility.isEmpty, plan.mobilityMinutes > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(SessionBlockKind.cooldown.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                        Text("Optional, after").font(.caption).foregroundStyle(Ink.text3)
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(plan.mobilityMinutes) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("today.mobility")
+            }
             ForEach(heat) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -850,19 +875,6 @@ struct SessionContents: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("today.heat")
-            }
-            // One row for the whole block, and none when it's off: mobility is offered after the hour, not part of it.
-            if !mobility.isEmpty, plan.mobilityMinutes > 0 {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(SessionBlockKind.cooldown.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                        Text("Optional, after").font(.caption).foregroundStyle(Ink.text3)
-                    }
-                    Spacer(minLength: 8)
-                    Text("\(plan.mobilityMinutes) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("today.mobility")
             }
             if !rest.isEmpty {
                 Text(Dictionary(grouping: rest, by: \.block).keys.sorted().map(\.label).joined(separator: " · "))

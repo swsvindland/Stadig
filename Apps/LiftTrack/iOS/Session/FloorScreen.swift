@@ -27,20 +27,15 @@ struct FloorScreen: View {
                 if live.items.indices.contains(item), live.items[item].sets.indices.contains(set) {
                     // The question stands in for the set, so the whole-screen tap has nothing to log: a chalky
                     // hand can't answer it by accident. Only its two buttons do.
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        if live.mobilityAsks(now: context.date), !model.mobilityAccepted.contains(live.id) {
-                            MobilityPrompt(
-                                text: live.mobilityPromptText(now: context.date), large: true,
-                                onDoIt: { model.acceptMobility() }, onSkip: { model.skipMobility() }
-                            )
+                    if model.asksMobility {
+                        MobilityAsk(large: true)
                             .padding(24)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Ink.ground.ignoresSafeArea())
                             .accessibilityAddTraits(.isModal)
-                        } else {
-                            FloorSetView(live: live, item: item, set: set, kind: kind, floor: floor, missed: missed)
-                                .id(live.items[item].sets[set].id)
-                        }
+                    } else {
+                        FloorSetView(live: live, item: item, set: set, kind: kind, floor: floor, missed: missed)
+                            .id(live.items[item].sets[set].id)
                     }
                 }
             }

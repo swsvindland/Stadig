@@ -146,6 +146,7 @@ final class AppModel {
     // Live session and presentation.
     var live: LiveSession? {
         didSet {
+            noteMobilityReached()
             persistLive()
             watchRestTime()
             // The Watch logging into this session gets a copy after every change, but not for each heart-rate reading.
@@ -154,6 +155,9 @@ final class AppModel {
     }
     /// Live sessions whose mobility prompt was answered "Do it" on this device. Not persisted.
     private(set) var mobilityAccepted: Set<UUID> = []
+    /// When the session running reached its mobility block, by its id (`LiveSession.mobilityReached(since:)`):
+    /// the moment the question before it is settled. Kept on this device alone, like the answer, and not persisted.
+    private(set) var mobilityReached: [UUID: Date] = [:]
     /// The latest reading from the Watch during a session led from here, and when it came.
     private(set) var heartRate: Double?
     private(set) var heartRateAt: Date?
@@ -1260,6 +1264,34 @@ final class AppModel {
     func acceptMobility() {
         guard let id = live?.id else { return }
         mobilityAccepted.insert(id)
+    }
+
+    /// Whether the session screens ask before mobility: asked as of the moment the session reached it,
+    /// so a block reached with time for it runs like any other, and the hour passing partway through a
+    /// drill never interrupts it. Not once answered "Do it" here.
+    var asksMobility: Bool {
+        guard let live, let reached = mobilityReached[live.id], !mobilityAccepted.contains(live.id) else { return false }
+        return live.mobilityAsks(now: reached)
+    }
+
+    /// The question's words, the time in them as of `now` ("You're at 0:55"); nil when it isn't asked.
+    func mobilityPromptText(now: Date) -> String? {
+        asksMobility ? live?.mobilityPromptText(now: now) : nil
+    }
+
+    /// Notes when the session reached mobility, on the change that brought it there (a set logged or
+    /// skipped, Skip, a copy from the Watch, the session started or picked up after a relaunch), and
+    /// forgets it once the session moves on. Never from a view: what a screen shows mustn't decide it.
+    private func noteMobilityReached() {
+        var reached: [UUID: Date] = [:]
+        if let live, let at = live.mobilityReached(since: mobilityReached[live.id]) { reached[live.id] = at }
+        if reached != mobilityReached { mobilityReached = reached }
+    }
+
+    /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,
+    /// then mobility while it's offered (`PlannedDay.inSessionOrder(offeringMobility:)`). Slot ids are kept.
+    func inSessionOrder(_ day: PlannedDay) -> PlannedDay {
+        day.inSessionOrder(offeringMobility: settings.offersMobility)
     }
 
     func finish(feedback: SessionFeedback?) {
