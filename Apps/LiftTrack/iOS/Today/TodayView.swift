@@ -811,7 +811,7 @@ extension AppModel {
 }
 
 /// Today's session, lift by lift, under the hero on a wide screen: what's in it and the first work
-/// set of each, and the sauna after it by name.
+/// set of each, and the mobility and the sauna after it by name.
 struct SessionContents: View {
     @Environment(AppModel.self) private var model
     let plan: SessionPlan
@@ -819,7 +819,8 @@ struct SessionContents: View {
     var body: some View {
         let lifts = plan.items.filter { $0.block == .main || $0.block == .accessory }
         let heat = plan.items.filter { $0.block == .recovery }
-        let rest = plan.items.filter { $0.block != .main && $0.block != .accessory && $0.block != .recovery }
+        let mobility = plan.items.filter { $0.block == .cooldown }
+        let rest = plan.items.filter { $0.block != .main && $0.block != .accessory && $0.block != .recovery && $0.block != .cooldown }
         RowCard(title: "In today's session", detail: "\(plan.estimatedMinutes) min", minHeight: 44) {
             ForEach(lifts) { item in
                 let exercise = model.catalog.resolve(item.exerciseID)
@@ -849,6 +850,19 @@ struct SessionContents: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("today.heat")
+            }
+            // One row for the whole block, and none when it's off: mobility is offered after the hour, not part of it.
+            if !mobility.isEmpty, plan.mobilityMinutes > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(SessionBlockKind.cooldown.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                        Text("Optional, after").font(.caption).foregroundStyle(Ink.text3)
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(plan.mobilityMinutes) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("today.mobility")
             }
             if !rest.isEmpty {
                 Text(Dictionary(grouping: rest, by: \.block).keys.sorted().map(\.label).joined(separator: " · "))

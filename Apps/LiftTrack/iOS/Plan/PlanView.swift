@@ -492,13 +492,19 @@ struct DayCard: View {
     let day: PlannedDay
     let isNext: Bool
 
+    /// " · +10 min mobility" after a day's time, or nothing when it offers none.
+    static func mobilityNote(_ day: PlannedDay) -> String {
+        let minutes = day.mobilityMinutes
+        return minutes > 0 ? " · +\(minutes) min mobility" : ""
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(day.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
                 if isNext { Text("Next").eyebrow(.accentColor) }
                 Spacer()
-                Text("\(day.minutes) min").font(.caption).foregroundStyle(Ink.text3)
+                Text("\(day.minutes) min\(Self.mobilityNote(day))").font(.caption).foregroundStyle(Ink.text3)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
             }
             ForEach(day.strengthSlots) { slot in
@@ -511,9 +517,9 @@ struct DayCard: View {
                 }
             }
             // The sauna is no slot of the program's: each session adds it where the gym has one, so
-            // it's said here from the gym.
+            // it's said here from the gym. Mobility is said beside the time, as an extra after the hour.
             let extras =
-                day.blocks.filter { $0.kind != .main && $0.kind != .accessory }.map { "\($0.kind.label) \($0.minutes) min" }
+                day.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }.map { "\($0.kind.label) \($0.minutes) min" }
                 + (model.heatOffer.map { ["\($0.room.name) after, \($0.minutes) min"] } ?? [])
             if !extras.isEmpty {
                 Text(extras.joined(separator: " · ")).font(.caption).foregroundStyle(Ink.text3)
@@ -544,10 +550,15 @@ struct DayDetail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !sizeClass.isWide {
-                        DetailHeader(eyebrow: "Plan · \(day.minutes) min · \(day.strengthSlots.count) lifts", title: day.name)
+                        DetailHeader(
+                            eyebrow: "Plan · \(day.minutes) min\(DayCard.mobilityNote(day)) · \(day.strengthSlots.count) lifts", title: day.name)
                     }
-                    ForEach(day.blocks) { block in
-                        RowCard(title: block.kind.label, detail: "\(block.minutes) min", minHeight: 48) {
+                    // Mobility is optional and after the hour, so it reads as the sauna's card does; with no minutes there's no card.
+                    ForEach(day.blocks.filter { $0.kind != .cooldown || $0.minutes > 0 }) { block in
+                        RowCard(
+                            title: block.kind.label, detail: block.kind == .cooldown ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
+                            minHeight: 48
+                        ) {
                             ForEach(block.slots) { slot in row(slot) }
                         }
                     }
