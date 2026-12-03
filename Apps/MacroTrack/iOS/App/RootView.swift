@@ -24,6 +24,11 @@ struct RootView: View {
     /// Today. Gone a look later, it's no longer the one selected.
     @State private var hadSupplements = false
     private var showsSupplements: Bool { model.tracksSupplements || hadSupplements }
+    /// The Log tab's composer's words, matches and estimates, held here for both of its places: the
+    /// tab's foot at a compact width, and the foot of the day beside the pane with room (`LogTab`).
+    /// Each held its own, so what was typed before an iPad window narrowed or widened past them
+    /// wasn't in the field after.
+    @State private var logComposer = TodayComposer()
 
     /// Whether the toast is the root's to show, where no composer has it: a page pushed over a tab
     /// (Your shape over Today, say) has the screen to itself, and with room only Today and Log have
@@ -91,7 +96,9 @@ struct RootView: View {
         @Bindable var model = model
         return TabView(selection: $model.tab) {
             Tab("Today", systemImage: "fork.knife", value: AppTab.today) { TodayView() }
-            Tab("Log", systemImage: "list.bullet", value: AppTab.log) { LogTab().tabComposer(.log, isEnabled: !wide) }
+            Tab("Log", systemImage: "list.bullet", value: AppTab.log) {
+                LogTab(composer: logComposer).tabComposer(.log, isEnabled: !wide, composer: logComposer)
+            }
             if wide {
                 Tab("Week", systemImage: "rectangle.split.3x1", value: AppTab.week) { WeekDeskView() }
                     .accessibilityIdentifier("sidebar.week")
