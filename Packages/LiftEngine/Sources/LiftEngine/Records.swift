@@ -246,13 +246,16 @@ public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
     /// This day in the order a session runs: lifts, cardio, then mobility. Days planned before that
     /// start with a warm-up and a mobility-drills limiter; those go, and the limiter's drills lead
     /// the one mobility block, ahead of the old cool-down's stretches (slot ids kept). Without
-    /// `offeringMobility` the mobility block goes too.
+    /// `offeringMobility` the mobility block goes too. Everything that shows a stored day shows it
+    /// this way, so it says what the session will do.
     public func inSessionOrder(offeringMobility: Bool) -> PlannedDay {
         var day = self
         let drills = blocks.filter { $0.kind == .limiter || $0.kind == .cooldown }
         day.blocks = blocks.filter { $0.kind != .warmup && $0.kind != .limiter && $0.kind != .cooldown }
         if offeringMobility, !drills.isEmpty {
-            let mobility = SessionBlockPlan(kind: .cooldown, minutes: drills.map(\.minutes).reduce(0, +), slots: drills.flatMap(\.slots))
+            // Its minutes as the session will give them (`MobilityBlock`), not the old blocks' own estimates.
+            let slots = drills.flatMap(\.slots)
+            let mobility = SessionBlockPlan(kind: .cooldown, minutes: MobilityBlock.minutes(of: slots), slots: slots)
             // Recovery (sauna) stays last, after the mobility it follows.
             let at = day.blocks.firstIndex { $0.kind == .recovery } ?? day.blocks.endIndex
             day.blocks.insert(mobility, at: at)

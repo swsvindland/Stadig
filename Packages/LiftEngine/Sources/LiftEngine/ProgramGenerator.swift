@@ -213,7 +213,7 @@ public enum ProgramGenerator {
     /// Cardio's minutes in a session this long: at least the bottom, and the top is its slice of the
     /// time. Fitter, or a lagging aerobic base, raises the slice five minutes. In 35 minutes or less
     /// there's no room after the lifts, so cardio is a quest for a free block.
-    static func cardioWindow(minutes: Int, raised: Bool) -> ClosedRange<Int>? {
+    public static func cardioWindow(minutes: Int, raised: Bool) -> ClosedRange<Int>? {
         let window: ClosedRange<Int>
         switch minutes {
         case ...35: return nil
@@ -280,20 +280,25 @@ struct Builder {
             }
         }
         if let limiter = input.agility?.limiter {
+            // With mobility after training off, no block after the session works on it.
             list.append(
                 TrainingPriority(
                     target: .mobility(limiter), emphasis: 0.5,
-                    reason: "\(limiter.label) is your weakest mobility test, so every session ends with a few minutes there.",
+                    reason: input.settings.offersMobility
+                        ? "\(limiter.label) is your weakest mobility test, so every session ends with a few minutes there."
+                        : "\(limiter.label) is your weakest mobility test. Turn on Mobility after training to work on it after each session.",
                     source: .agility))
         }
         if let endurance = input.endurance, endurance.engineLagging || endurance.benchmarkLagging {
-            list.append(
-                TrainingPriority(
-                    target: .conditioning, emphasis: 0.5,
-                    reason: endurance.benchmarkLagging
-                        ? "Your conditioning benchmark hasn't moved, so the post-lift block uses intervals."
-                        : "Your aerobic base is light, so cardio gets five more minutes.",
-                    source: .endurance))
+            // A lagging base raises cardio's slice (`fitTime`); a stalled benchmark only changes its style.
+            let reason =
+                switch (endurance.benchmarkLagging, endurance.engineLagging) {
+                case (true, true):
+                    "Your conditioning benchmark hasn't moved and your aerobic base is light, so cardio uses intervals and gets five more minutes."
+                case (true, false): "Your conditioning benchmark hasn't moved, so the post-lift block uses intervals."
+                default: "Your aerobic base is light, so cardio gets five more minutes."
+                }
+            list.append(TrainingPriority(target: .conditioning, emphasis: 0.5, reason: reason, source: .endurance))
         }
         // Should one source name a target twice, it's one priority, so lists keyed by id never
         // repeat one.
@@ -749,8 +754,9 @@ struct Builder {
         let lowerBody = day.focus.lowerBody
         let limiterTarget = input.agility?.limiter ?? (lowerBody ? .hips : .shoulders)
         let moreMobile = input.profile.goals.contains(.moreMobile)
+        // Built whatever the setting says: it's the session plan that leaves it out when mobility is off
+        // (`PlannedDay.inSessionOrder(offeringMobility:)`), so turning it back on brings it back mid-block.
         let mobilitySlots = { (lifts: [SlotPlan]) -> [SlotPlan] in
-            guard input.settings.offersMobility else { return [] }
             // The lifts' muscles in order: through a Set the three stretches kept would change from one
             // launch to the next.
             var seen = Set<Muscle>()
@@ -760,7 +766,6 @@ struct Builder {
                 catalog: input.catalog.all, availability: availability,
                 drillReason: input.agility?.limiter.map { "Your weakest mobility test: \($0.label.lowercased())." })
         }
-        let wholeMinutes = { (slots: [SlotPlan]) in (MobilityBlock.seconds(of: slots) + 59) / 60 }
 
         // The ramp-up sets are the warm-up, so the lifts start the session. Cardio's slice comes
         // ahead of accessories, from the bottom of its window up to its top.
@@ -768,17 +773,21 @@ struct Builder {
             BlockSpec(kind: .main, minimum: 15, desired: mainSeconds / 60, priority: 10),
             BlockSpec(kind: .accessory, minimum: 8, desired: accessorySeconds / 60, priority: 6 + emphasis.hypertrophy - 0.5),
         ]
-        let raised = input.profile.goals.contains(.fitter) || priorities.contains { $0.target == .conditioning }
+        // Fitter, or a lagging aerobic base. A stalled benchmark gets intervals (below), not more minutes.
+        let raised = input.profile.goals.contains(.fitter) || input.endurance?.engineLagging == true
         let window = ProgramGenerator.cardioWindow(minutes: minutes, raised: raised)
         if input.settings.includeConditioning, input.kind != .minimumEffective, let window {
             specs.append(BlockSpec(kind: .conditioning, minimum: window.lowerBound, desired: window.upperBound, priority: 9))
         }
         // Someone more mobile has the mobility block's time kept inside the session, sized from the day
         // as planned, before the fit. A session too short for cardio keeps none: lifting would lose
-        // half its time, so the block is offered after it, as everyone's is.
-        let planned = moreMobile && window != nil ? mobilitySlots(main + accessory) : []
+        // half its time, so the block is offered after it, as everyone's is. Nor does one with mobility
+        // off. At about 36 minutes a long block (hips drills on an upper day) can find no room and none
+        // is kept either; no length on offer (30, 45, 60, 75 or 90) is that tight.
+        let planned = moreMobile && window != nil && input.settings.offersMobility ? mobilitySlots(main + accessory) : []
         if !planned.isEmpty {
-            specs.append(BlockSpec(kind: .cooldown, minimum: wholeMinutes(planned), desired: wholeMinutes(planned), priority: 8.5))
+            let kept = MobilityBlock.minutes(of: planned)
+            specs.append(BlockSpec(kind: .cooldown, minimum: kept, desired: kept, priority: 8.5))
         }
 
         var allocation: [SessionBlockKind: Int] = [:]
@@ -867,11 +876,6 @@ struct Builder {
         // still left leaves the session short, with room for the mobility block inside it.
         let otherMinutes = allocation.filter { $0.key != .main && $0.key != .accessory }.values.reduce(0, +)
         var spareSeconds = minutes * 60 - otherMinutes * 60 - seconds(main + accessory)
-        // Conditioning keeps the extra it was meant to have; only time beyond that is spare.
-        if let wanted = specs.first(where: { $0.kind == .conditioning }), let given = allocation[.conditioning] {
-            spareSeconds += max(0, given - wanted.desired) * 60
-            if given > wanted.desired { allocation[.conditioning] = wanted.desired }
-        }
         var growing = true
         var recovery = allowance
         while growing, spareSeconds > 0, !short {
@@ -921,13 +925,12 @@ struct Builder {
                     OverflowItem(kind: .conditioning, title: style == .steady ? "20 min Zone 2" : "15 min intervals", minutes: 20, stat: .endurance))
             }
         }
-        // Stretches for what the fit kept. A time kept for the block is never overrun: should the kept
-        // lifts' block run longer than the one it was sized from, that one stays.
-        var mobility = mobilitySlots(main + accessory)
-        if let reserved = allocation[.cooldown], wholeMinutes(mobility) > reserved { mobility = planned }
+        // Stretches for what the fit kept, within any time kept for the block.
+        let mobility = MobilityBlock.fitted(mobilitySlots(main + accessory), reserved: allocation[.cooldown], sizedFrom: planned)
         if !mobility.isEmpty {
             blocks.append(
-                SessionBlockPlan(kind: .cooldown, minutes: wholeMinutes(mobility), slots: Self.stableIDs(mobility, in: day, block: .cooldown)))
+                SessionBlockPlan(
+                    kind: .cooldown, minutes: MobilityBlock.minutes(of: mobility), slots: Self.stableIDs(mobility, in: day, block: .cooldown)))
         }
         day.blocks = blocks.sorted { $0.kind < $1.kind }
         day.overflow = overflow
