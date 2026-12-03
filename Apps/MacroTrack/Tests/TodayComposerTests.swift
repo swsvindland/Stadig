@@ -123,6 +123,28 @@ struct TodayComposerTests {
         #expect(model.entries(on: model.today).count == 1)
     }
 
+    /// One composer serves both of a tab's places across a resize (Log's foot at a compact width and
+    /// beside the pane with room, Today's one column and two), and the place it lands in attaches it
+    /// again on appearing: that keeps what's typed, where it logs and, searched again, its matches.
+    @Test func attachingAgainKeepsWhatsTyped() async throws {
+        let model = TestEnvironment().model()
+        model.onboard()
+        let composer = TodayComposer()
+        composer.logsToSelectedDay = true
+        composer.attach(model)
+        composer.text = "banana"
+        await composer.search()
+        // The foods, in order: each read makes its entries anew, with their own ids and times.
+        let foods = composer.matches.map(\.id)
+        #expect(!foods.isEmpty)
+
+        composer.attach(model)
+        #expect(composer.text == "banana")
+        #expect(composer.logsToSelectedDay)
+        await composer.search()
+        #expect(composer.matches.map(\.id) == foods)
+    }
+
     @Test func theFieldSaysWhereReturnLogs() {
         let today = Day(year: 2026, month: 11, day: 12)
         #expect(TodayComposer.placeholder(for: today, today: today) == "Add food, or say what you ate")
