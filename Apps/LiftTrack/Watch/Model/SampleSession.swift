@@ -5,7 +5,7 @@ import LiftEngine
 import SystemCore
 
 /// Debug launch arguments for trying the app without a phone:
-/// `-sampleContext` seeds a small context; `-sampleScreen set|rating|rest|go|last|timed|conditioning|finish`
+/// `-sampleContext` seeds a small context; `-sampleScreen set|rating|rest|go|last|timed|conditioning|mobility|finish`
 /// also starts a fresh sample session (without HealthKit) and moves it to that screen (`go` is the set
 /// face in the accent as a rest running out leaves it, `last` the bench's last set, `controls` the
 /// session's controls left of the set), and
@@ -32,18 +32,17 @@ extension WatchModel {
         }
         switch screen {
         case "set", "rating", "rest", "go", "last", "controls":
-            skip(item: 0)
-            log(item: 1, set: 0, reps: 10, loadKg: nil, rating: nil)
-            log(item: 1, set: 1, reps: 5, loadKg: nil, rating: nil)
+            log(item: 0, set: 0, reps: 10, loadKg: nil, rating: nil)
+            log(item: 0, set: 1, reps: 5, loadKg: nil, rating: nil)
             endRest()
             if screen == "rating" {
                 debugRoute = "rating"
             } else {
                 // An easy first set, so the next one shows the adjustment.
-                log(item: 1, set: 2, reps: 8, loadKg: nil, rating: .green)
+                log(item: 0, set: 2, reps: 8, loadKg: nil, rating: .green)
                 if screen == "last" || screen == "go" {
                     endRest()
-                    log(item: 1, set: 3, reps: 8, loadKg: nil, rating: .orange)
+                    log(item: 0, set: 3, reps: 8, loadKg: nil, rating: .orange)
                 }
                 if screen != "rest" { endRest() }
                 if screen == "go" { showSampleGo() }
@@ -53,17 +52,23 @@ extension WatchModel {
                 }
             }
         case "conditioning":
+            for item in 0..<3 { skip(item: item) }
+            startTimer(item: 3, set: 0)
+        case "timed":
+            // The mobility drill, under budget so it isn't asked about first.
             for item in 0..<4 { skip(item: item) }
-            startTimer(item: 4, set: 0)
+        case "mobility":
+            // Lifts and conditioning done or skipped; the clock is past the plan's budget when the drills come up.
+            for item in 0..<4 { skip(item: item) }
+            ageSampleSession(by: 55 * 60)
         case "finish", "saving":
-            skip(item: 0)
-            log(item: 1, set: 0, reps: 10, loadKg: nil, rating: nil)
+            log(item: 0, set: 0, reps: 10, loadKg: nil, rating: nil)
             endRest()
             if screen == "saving" {
                 // Heavier than last week's 77.5 × 8, so the summary has a lift that moved.
-                log(item: 1, set: 1, reps: 5, loadKg: nil, rating: nil)
+                log(item: 0, set: 1, reps: 5, loadKg: nil, rating: nil)
                 endRest()
-                log(item: 1, set: 2, reps: 8, loadKg: 82.5, rating: .orange)
+                log(item: 0, set: 2, reps: 8, loadKg: 82.5, rating: .orange)
                 endRest()
             }
             wrapUp()
@@ -74,8 +79,8 @@ extension WatchModel {
     }
 }
 
-/// A context like the phone's: an upper-body day with a drill, a main lift with ramp-up sets,
-/// a finding-weight accessory, a bodyweight lift with a rep-out, intervals and a stretch.
+/// A context like the phone's: an upper-body day with a main lift with ramp-up sets,
+/// a finding-weight accessory, a bodyweight lift with a rep-out, intervals, then mobility (the drill and a stretch).
 enum SampleContext {
     static func make() -> PhoneContext {
         let gym = Gym.preset(.fullGym, unit: .kg)
@@ -85,10 +90,6 @@ enum SampleContext {
         let work = { (load: Double?, reps: Int) in SetPrescription(kind: .working, loadKg: load, targetReps: reps, targetRIR: 2) }
         let intervals = ConditioningPlan(minutes: 10, zones: 4...5, style: .intervals, workSeconds: 30, restSeconds: 30)
         let items = [
-            PlannedItem(
-                slotID: nil, block: .limiter, exerciseID: "couch-stretch", role: .mobility,
-                sets: Array(repeating: SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 5, seconds: 45), count: 2),
-                repRange: RepRange(1, 1), rest: RestPlan(target: 15, minimum: 0, heartRateGuided: false), seconds: 45),
             PlannedItem(
                 slotID: nil, block: .main, exerciseID: "barbell-bench-press", role: .main,
                 sets: [
@@ -113,6 +114,10 @@ enum SampleContext {
                 repRange: RepRange(1, 1), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false), seconds: 600,
                 conditioning: intervals),
             PlannedItem(
+                slotID: nil, block: .cooldown, exerciseID: "couch-stretch", role: .mobility,
+                sets: Array(repeating: SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 5, seconds: 45), count: 2),
+                repRange: RepRange(1, 1), rest: RestPlan(target: 15, minimum: 0, heartRateGuided: false), seconds: 45),
+            PlannedItem(
                 slotID: nil, block: .cooldown, exerciseID: "doorway-chest-stretch", role: .stretch,
                 sets: [SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 5, seconds: 30)],
                 repRange: RepRange(1, 1), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false), seconds: 30),
@@ -120,7 +125,7 @@ enum SampleContext {
         let plan = SessionPlan(
             day: .today, title: "Upper A", mesocycleID: nil, dayID: nil, week: 1, deload: false, checkIn: false,
             assessment: false, minimumEffectiveDose: false, items: items,
-            notes: ["Week 2: leave about two reps in the tank on every set."], quests: [])
+            notes: ["Week 2: leave about two reps in the tank on every set."], quests: [], minutesBudget: 50)
         let lastWeek = Date().addingTimeInterval(-7 * 86400)
         let bench = (0..<3).map { _ in
             LoggedSet(exerciseID: "barbell-bench-press", date: lastWeek, kind: .working, loadKg: 77.5, reps: 8, targetReps: 8, rating: .orange)

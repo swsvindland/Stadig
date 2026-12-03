@@ -18,6 +18,8 @@ enum SessionStep: Equatable {
     case conditioning(item: Int)
     /// The sauna or steam room, in a session the iPhone runs: the thermometer is logged there.
     case heat(item: Int)
+    /// Mobility is next and would run past the time the person set aside: ask before starting it.
+    case mobilityAsk
     /// Everything is done, or the person chose to end: feedback, then save.
     case finish
 }
@@ -120,6 +122,9 @@ final class WatchModel {
     /// Moves when a rest in the phone's session runs out, so the screen moves on: the phone keeps the
     /// rest until the next set is logged (that set's rest is timed from it), as the Watch's copy does.
     private(set) var restsRunOut = 0
+    /// Live sessions whose mobility the person said yes to, so the question isn't asked again. Not
+    /// saved: a session picked up after a restart asks once more, which is harmless.
+    private(set) var mobilityAccepted: Set<UUID> = []
     /// False skips HealthKit (sample sessions in the simulator).
     var healthEnabled = true
     #if DEBUG
@@ -274,6 +279,7 @@ final class WatchModel {
         if let rest = stored.live.rest, mirrored == nil || rest.endsAt > Date() { return .rest }
         guard let (item, set) = position else { return .finish }
         let planned = stored.live.items[item].plan
+        if planned.block == .cooldown, !mobilityAccepted.contains(stored.live.id), stored.live.mobilityAsks(now: Date()) { return .mobilityAsk }
         if planned.role == .conditioning || planned.conditioning != nil { return .conditioning(item: item) }
         if planned.role == .recovery, mirrored != nil { return .heat(item: item) }
         let exercise = catalog.resolve(stored.live.items[item].exerciseID)
@@ -391,6 +397,25 @@ final class WatchModel {
         guard let id = itemID(item) else { return }
         perform(.skip(item: id)) { stored in
             if stored.timer?.item == id { stored.timer = nil }
+        }
+    }
+
+    /// "Do it": mobility goes ahead, and the question isn't asked again in this session.
+    func acceptMobility() {
+        guard let id = session?.live.id else { return }
+        mobilityAccepted.insert(id)
+    }
+
+    /// "Skip": skips what's left of mobility, one `.skip` per drill so each is applied and sent once. The
+    /// ids come from a scratch copy; the real session changes only through `perform`.
+    func skipMobility() {
+        guard let stored = session else { return }
+        var scratch = stored.live
+        let ids = scratch.skipMobility(now: Date())
+        for id in ids {
+            perform(.skip(item: id)) { stored in
+                if stored.timer?.item == id { stored.timer = nil }
+            }
         }
     }
 
@@ -783,6 +808,13 @@ final class WatchModel {
         stored.live.rest = rest
         session = stored
         scheduleAlarm()
+    }
+
+    /// `-sampleScreen mobility`: the session as if it began that long ago, so mobility runs past its budget.
+    func ageSampleSession(by seconds: TimeInterval) {
+        guard var stored = session else { return }
+        stored.live.startedAt.addTimeInterval(-seconds)
+        session = stored
     }
 
     /// `-sampleScreen go`: the go face, as heart rate ending a rest early leaves it.
