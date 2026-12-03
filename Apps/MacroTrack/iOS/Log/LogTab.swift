@@ -24,6 +24,9 @@ struct LogTab: View {
     /// A phone's composer at the foot of the tab (RootView's), read here, outside the wide page's
     /// own: that one sits on the list itself, so its inset already reaches the rows.
     @Environment(\.composerRoom) private var composerRoom
+    /// The words in the composer, RootView's: the same at the foot of the day with room as at the
+    /// tab's foot at a compact width.
+    let composer: TodayComposer
     @State private var editing: FoodEntry?
     @State private var choosingDay = false
     /// Whether the first layout has gone to the opening hour. Coming back from another tab leaves
@@ -86,8 +89,8 @@ struct LogTab: View {
             // With room, the phone's composer at the foot of the day, beside the pane rather than
             // under it, logging to the day on screen; the selection's bar takes its place while foods
             // are picked out. Not while the pane has the logger, which is the composer opened bigger.
-            // A phone's is the tab's (RootView).
-            .tabComposer(.log, isEnabled: wide && (model.logger == nil || !model.selection.isEmpty))
+            // A phone's is the tab's (RootView), with the same words.
+            .tabComposer(.log, isEnabled: wide && (model.logger == nil || !model.selection.isEmpty), composer: composer)
             .sheet(item: Binding(get: { wide ? nil : editing }, set: { editing = $0 })) { entry in EntryEditor(entry: entry) }
             .sheet(isPresented: $choosingDay) { DayChooser().macSheetSize(width: 360, height: 500) }
             .debugSheet("day") { choosingDay = true }
