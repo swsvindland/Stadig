@@ -98,7 +98,8 @@ struct PlanningTests {
     @Test("Mobility reached at the end of the time is asked, until Do it; Skip moves past it")
     func mobilityReachedLateIsAsked() throws {
         let model = TestApp().onboarded()
-        let budget = try #require(try #require(model.plan()).minutesBudget)
+        let plan = try #require(model.plan())
+        let budget = try #require(plan.minutesBudget)
         let live = try atMobility(model, reachedAfter: Double(budget))
         #expect(model.asksMobility)
         let later = live.startedAt + Double(budget + 2) * 60
@@ -117,7 +118,8 @@ struct PlanningTests {
     @Test("A drill logged, here or on the Watch, settles the question")
     func aLoggedDrillSettlesTheQuestion() throws {
         let model = TestApp().onboarded()
-        let budget = try #require(try #require(model.plan()).minutesBudget)
+        let plan = try #require(model.plan())
+        let budget = try #require(plan.minutesBudget)
         let live = try atMobility(model, reachedAfter: Double(budget))
         try #require(model.asksMobility)
         model.logNext(1, now: live.startedAt + Double(budget + 1) * 60)
