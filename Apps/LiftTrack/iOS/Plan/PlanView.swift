@@ -496,10 +496,21 @@ struct DayCard: View {
     var body: some View {
         // A handful of blocks: cheap enough to put in order here, for every caller alike.
         let shown = model.inSessionOrder(day)
+        let name = Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
-                if isNext { Text("Next").eyebrow(.accentColor) }
+                // "Next" beside the name where both fit, and over it where they don't: in an iPad's narrow
+                // card, beside the time and the mobility after it, the next day's name was cut to "Lo…".
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        name
+                        if isNext { Text("Next").eyebrow(.accentColor) }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if isNext { Text("Next").eyebrow(.accentColor) }
+                        name
+                    }
+                }
                 Spacer()
                 // The time over the mobility after it, each kept whole: on one line, an iPad's narrow card
                 // broke "+10 min mobility" in two. The name takes the lines it needs instead.
