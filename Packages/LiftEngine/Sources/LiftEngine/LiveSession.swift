@@ -306,7 +306,8 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public var isComplete: Bool { items.allSatisfy(\.isDone) }
 
     public var progress: Double {
-        let all = items.flatMap(\.sets).filter { $0.prescription.kind != .warmup }
+        // Mobility and the sauna are offered after the session's time, so they don't hold the bar back.
+        let all = items.filter { !$0.plan.block.isOptionalExtra }.flatMap(\.sets).filter { $0.prescription.kind != .warmup }
         guard !all.isEmpty else { return 1 }
         return Double(all.filter { !$0.isOpen }.count) / Double(all.count)
     }
@@ -525,6 +526,42 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         if rest?.itemID == items[index].id { rest = nil }
         undo = nil
         updatedAt = now
+    }
+
+    /// Whether to stop and ask before mobility: it's next, none of it is started, and doing it would
+    /// run past the time the person set aside. Plans saved before the budget was kept never ask.
+    public func mobilityAsks(now: Date) -> Bool {
+        guard let budget = plan.minutesBudget, let current, items[current.item].plan.block == .cooldown else { return false }
+        let mobility = items.filter { $0.plan.block == .cooldown }
+        // Once started it isn't interrupted, and a skipped drill counts as started.
+        guard mobility.allSatisfy({ !$0.skipped && $0.sets.allSatisfy { $0.logged == nil && !$0.skipped } }) else { return false }
+        return now.timeIntervalSince(startedAt) + mobilitySeconds > Double(budget * 60)
+    }
+
+    /// "You're at 0:55. Mobility is about 10 more minutes."
+    public func mobilityPromptText(now: Date) -> String {
+        let elapsed = max(0, Int(now.timeIntervalSince(startedAt) / 60))
+        let more = Int((mobilitySeconds / 60).rounded())
+        return "You're at \(elapsed / 60):\(String(format: "%02d", elapsed % 60)). Mobility is about \(more) more minutes."
+    }
+
+    /// Skips what's left of mobility, each drill through `skip(item:now:)` so the other device gets the
+    /// same per-item changes. Returns the ids it skipped.
+    @discardableResult
+    public mutating func skipMobility(now: Date = Date()) -> [UUID] {
+        var skipped: [UUID] = []
+        for index in items.indices where items[index].plan.block == .cooldown && !items[index].isDone {
+            skipped.append(items[index].id)
+            skip(item: index, now: now)
+        }
+        return skipped
+    }
+
+    private var mobilitySeconds: TimeInterval {
+        let open = items.filter { $0.plan.block == .cooldown && !$0.isDone }
+        return TimeInterval(
+            open.flatMap { item in item.sets.filter(\.isOpen).map { item.plan.estimatedSeconds(of: $0.prescription) } }
+                .reduce(0) { $0 + $1.work + $1.rest })
     }
 
     public mutating func addSet(item index: Int, now: Date = Date()) {
