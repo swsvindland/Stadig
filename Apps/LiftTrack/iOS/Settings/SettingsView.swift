@@ -134,7 +134,7 @@ struct TrainingSections: View {
         Section {
             toggle("Heart-rate guided rest", \.heartRateGuidedRest)
             toggle("Conditioning after lifting", \.includeConditioning)
-            toggle("Stretching cool-down", \.includeCooldown)
+            toggle("Mobility after training", \.offersMobility)
             toggle("Prioritise automatically", \.autoPrioritise)
             Picker("Benchmark", selection: model.setting(\.benchmark)) {
                 ForEach(EnduranceBenchmark.allCases) { Text($0.label).tag($0) }

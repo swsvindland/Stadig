@@ -32,6 +32,41 @@ struct PlanningTests {
         #expect(short.title == full.title)
     }
 
+    @Test("Today's plan carries the time it was planned for, whether chosen or the program's")
+    func planCarriesItsBudget() throws {
+        let model = TestApp().onboarded()
+        let short = try #require(model.plan(minutes: 45))
+        #expect(short.minutesBudget == 45)
+        let next = try #require(model.analysis?.next)
+        #expect(try #require(model.plan()).minutesBudget == next.mesocycle.minutesPerSession)
+    }
+
+    @Test("Mobility after training off plans no mobility")
+    func mobilityOffPlansNone() throws {
+        let model = TestApp().onboarded()
+        var settings = model.settings
+        settings.offersMobility = false
+        model.save(settings: settings)
+        let plan = try #require(model.plan())
+        #expect(plan.items.allSatisfy { $0.block != .cooldown })
+        #expect(plan.mobilityMinutes == 0)
+    }
+
+    @Test("Skipping mobility leaves the session complete but for the sauna")
+    func skippingMobilityLeavesTheSauna() throws {
+        let model = TestApp().onboarded()
+        model.answerRecovery([.sauna])
+        var live = LiveSession(plan: try #require(model.plan()), device: "iPhone")
+        try #require(live.items.contains { $0.plan.block == .cooldown }, "the default plan offers mobility")
+        try #require(live.items.contains { $0.plan.block == .recovery })
+        for index in live.items.indices where ![.cooldown, .recovery].contains(live.items[index].plan.block) { live.skip(item: index) }
+        let skipped = live.skipMobility()
+        #expect(skipped.count == live.items.filter { $0.plan.block == .cooldown }.count)
+        #expect(live.items.filter { !$0.isDone }.allSatisfy { $0.plan.block == .recovery })
+        #expect(live.current.map { live.items[$0.item].plan.block } == .recovery)
+        #expect(!live.isComplete)
+    }
+
     @Test("A next block planned while the current one runs starts after it, so its deload and check-in stay")
     func nextBlockWaitsForTheCurrentOne() throws {
         let app = TestApp()

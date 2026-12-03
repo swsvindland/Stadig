@@ -54,15 +54,22 @@ struct LiftTrackApp: App {
             model.save(gym: gym)
         }
         if launch.has("-startSession"), model.live == nil, let plan = model.plan() { model.start(plan) }
-        // -sessionAt lift|set|rest moves that session on to its first main lift, skipping what comes
-        // before; then past its warm-ups to the first work set; or into the rest after that set.
+        // -sessionAt lift|set|rest moves that session on to its first main lift (main comes first, so
+        // there's nothing to skip); then past its warm-ups to the first work set; or into the rest after that set.
         // -sessionAt summary does the whole session, as the sample lifter would, to its summary.
         // -sessionAt heat skips everything before the sauna (with -gymSauna), for its thermometer.
+        // -sessionAt mobility skips everything before the mobility block and starts the clock 55 minutes
+        // back, so the prompt shows.
         if launch.value(after: "-sessionAt") == "summary" {
             SampleData.finishToday(model)
         } else if launch.value(after: "-sessionAt") == "heat" {
             model.update { live in
                 while let current = live.current, live.items[current.item].plan.block != .recovery { live.skip(item: current.item) }
+            }
+        } else if launch.value(after: "-sessionAt") == "mobility" {
+            model.update { live in
+                while let current = live.current, live.items[current.item].plan.block != .cooldown { live.skip(item: current.item) }
+                live.startedAt = Date().addingTimeInterval(-55 * 60)
             }
         } else if let at = launch.value(after: "-sessionAt"), let environment = model.environment {
             model.update { live in
