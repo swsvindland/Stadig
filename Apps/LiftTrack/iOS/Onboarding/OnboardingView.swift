@@ -257,15 +257,16 @@ struct OnboardingView: View {
         }
     }
 
-    /// A session of this length in the order it runs: lifts, cardio's slice (the generator's own
-    /// minutes), then mobility, inside the time for someone more mobile and after it for everyone else.
+    /// A session of this length in the order it runs: lifts, cardio's slice (the top of the generator's
+    /// window: a short session tops the lifts up first, so cardio can get less), then mobility, inside
+    /// the time for someone more mobile and after it for everyone else.
     private var minutesHint: String {
         let goals = profile.goals
         guard let cardio = ProgramGenerator.cardioWindow(minutes: profile.schedule.minutesPerSession, raised: goals.contains(.fitter)) else {
             return "Two big lifts, with a mobility drill in their rests. Cardio is a quest for a free block, and mobility is offered after."
         }
         let mobility = goals.contains(.moreMobile) ? "then mobility, all inside the time" : "and mobility after, if there's time"
-        return "Lifts first, then \(cardio.upperBound) minutes of cardio, \(mobility)."
+        return "Lifts first, then up to \(cardio.upperBound) minutes of cardio, \(mobility)."
     }
 
     private var equipment: some View {
