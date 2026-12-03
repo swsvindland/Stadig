@@ -744,22 +744,23 @@ struct Builder {
         let mainSeconds = main.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
         let accessorySeconds = accessory.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
 
-        // The mobility block is built before the time is shared out: someone more mobile has its
-        // minutes kept inside the session.
+        // The mobility block after the session: the weakest area's drills, stretches for the lifts
+        // given, and band work on an upper-body day.
         let lowerBody = day.focus.lowerBody
         let limiterTarget = input.agility?.limiter ?? (lowerBody ? .hips : .shoulders)
         let moreMobile = input.profile.goals.contains(.moreMobile)
-        var mobility: [SlotPlan] = []
-        if input.settings.offersMobility {
+        let mobilitySlots = { (lifts: [SlotPlan]) -> [SlotPlan] in
+            guard input.settings.offersMobility else { return [] }
             // The lifts' muscles in order: through a Set the three stretches kept would change from one
             // launch to the next.
             var seen = Set<Muscle>()
-            let muscles = (main + accessory).flatMap { resolve($0).primaryMuscles }.filter { seen.insert($0).inserted }
-            mobility = MobilityBlock.slots(
+            let muscles = lifts.flatMap { resolve($0).primaryMuscles }.filter { seen.insert($0).inserted }
+            return MobilityBlock.slots(
                 limiter: limiterTarget, drills: moreMobile ? 3 : 2, trainedMuscles: muscles, upperBody: !lowerBody,
-                catalog: input.catalog.all, availability: availability)
+                catalog: input.catalog.all, availability: availability,
+                drillReason: input.agility?.limiter.map { "Your weakest mobility test: \($0.label.lowercased())." })
         }
-        let mobilityMinutes = (MobilityBlock.seconds(of: mobility) + 59) / 60
+        let wholeMinutes = { (slots: [SlotPlan]) in (MobilityBlock.seconds(of: slots) + 59) / 60 }
 
         // The ramp-up sets are the warm-up, so the lifts start the session. Cardio's slice comes
         // ahead of accessories, from the bottom of its window up to its top.
@@ -768,13 +769,16 @@ struct Builder {
             BlockSpec(kind: .accessory, minimum: 8, desired: accessorySeconds / 60, priority: 6 + emphasis.hypertrophy - 0.5),
         ]
         let raised = input.profile.goals.contains(.fitter) || priorities.contains { $0.target == .conditioning }
-        if input.settings.includeConditioning, input.kind != .minimumEffective,
-            let window = ProgramGenerator.cardioWindow(minutes: minutes, raised: raised)
-        {
+        let window = ProgramGenerator.cardioWindow(minutes: minutes, raised: raised)
+        if input.settings.includeConditioning, input.kind != .minimumEffective, let window {
             specs.append(BlockSpec(kind: .conditioning, minimum: window.lowerBound, desired: window.upperBound, priority: 9))
         }
-        if moreMobile, input.settings.offersMobility {
-            specs.append(BlockSpec(kind: .cooldown, minimum: mobilityMinutes, desired: mobilityMinutes, priority: 8.5))
+        // Someone more mobile has the mobility block's time kept inside the session, sized from the day
+        // as planned, before the fit. A session too short for cardio keeps none: lifting would lose
+        // half its time, so the block is offered after it, as everyone's is.
+        let planned = moreMobile && window != nil ? mobilitySlots(main + accessory) : []
+        if !planned.isEmpty {
+            specs.append(BlockSpec(kind: .cooldown, minimum: wholeMinutes(planned), desired: wholeMinutes(planned), priority: 8.5))
         }
 
         var allocation: [SessionBlockKind: Int] = [:]
@@ -917,8 +921,13 @@ struct Builder {
                     OverflowItem(kind: .conditioning, title: style == .steady ? "20 min Zone 2" : "15 min intervals", minutes: 20, stat: .endurance))
             }
         }
+        // Stretches for what the fit kept. A time kept for the block is never overrun: should the kept
+        // lifts' block run longer than the one it was sized from, that one stays.
+        var mobility = mobilitySlots(main + accessory)
+        if let reserved = allocation[.cooldown], wholeMinutes(mobility) > reserved { mobility = planned }
         if !mobility.isEmpty {
-            blocks.append(SessionBlockPlan(kind: .cooldown, minutes: mobilityMinutes, slots: Self.stableIDs(mobility, in: day, block: .cooldown)))
+            blocks.append(
+                SessionBlockPlan(kind: .cooldown, minutes: wholeMinutes(mobility), slots: Self.stableIDs(mobility, in: day, block: .cooldown)))
         }
         day.blocks = blocks.sorted { $0.kind < $1.kind }
         day.overflow = overflow

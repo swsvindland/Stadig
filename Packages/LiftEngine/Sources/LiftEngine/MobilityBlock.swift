@@ -5,13 +5,15 @@ import SystemCore
 /// and on an upper-body day a little shoulder band work.
 public enum MobilityBlock {
     /// The block's slots in order: drills, stretches, then band work. A list with fewer items than asked for gives what it has.
+    /// `drillReason` goes on the drills alone: why the limiter's drills are there, when a test found it.
     public static func slots(
-        limiter: MobilityTarget, drills: Int, trainedMuscles: [Muscle], upperBody: Bool, catalog: [Exercise], availability: Availability?
+        limiter: MobilityTarget, drills: Int, trainedMuscles: [Muscle], upperBody: Bool, catalog: [Exercise], availability: Availability?,
+        drillReason: String? = nil
     ) -> [SlotPlan] {
         let drillSlots = Drills.mobility(for: limiter, in: catalog, availability: availability).prefix(drills).map {
             SlotPlan(
                 exerciseID: $0.id, role: .mobility, sets: [2], repRange: RepRange(8, 8), restSeconds: 15,
-                seconds: $0.timed ? ($0.seconds ?? 45) : nil)
+                seconds: $0.timed ? ($0.seconds ?? 45) : nil, reason: drillReason)
         }
         let stretchSlots = Drills.stretches(for: trainedMuscles, in: catalog).prefix(3).map {
             SlotPlan(exerciseID: $0.id, role: .stretch, sets: [1], repRange: RepRange(1, 1), restSeconds: 10, seconds: $0.seconds ?? 45)
