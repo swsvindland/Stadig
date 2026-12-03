@@ -24,6 +24,9 @@ struct LogTab: View {
     /// A phone's composer at the foot of the tab (RootView's), read here, outside the wide page's
     /// own: that one sits on the list itself, so its inset already reaches the rows.
     @Environment(\.composerRoom) private var composerRoom
+    /// The words in the composer, RootView's: the same at the foot of the day with room as at the
+    /// tab's foot at a compact width.
+    let composer: TodayComposer
     @State private var editing: FoodEntry?
     @State private var choosingDay = false
     /// Whether the first layout has gone to the opening hour. Coming back from another tab leaves
@@ -86,8 +89,8 @@ struct LogTab: View {
             // With room, the phone's composer at the foot of the day, beside the pane rather than
             // under it, logging to the day on screen; the selection's bar takes its place while foods
             // are picked out. Not while the pane has the logger, which is the composer opened bigger.
-            // A phone's is the tab's (RootView).
-            .tabComposer(.log, isEnabled: wide && (model.logger == nil || !model.selection.isEmpty))
+            // A phone's is the tab's (RootView), with the same words.
+            .tabComposer(.log, isEnabled: wide && (model.logger == nil || !model.selection.isEmpty), composer: composer)
             .sheet(item: Binding(get: { wide ? nil : editing }, set: { editing = $0 })) { entry in EntryEditor(entry: entry) }
             .sheet(isPresented: $choosingDay) { DayChooser().macSheetSize(width: 360, height: 500) }
             .debugSheet("day") { choosingDay = true }
@@ -749,6 +752,16 @@ struct LogEntryRow: View {
 /// it was and doesn't move the next one out from under a thumb, and the row scrolling away and back
 /// doesn't either.
 struct LogAgainChips: View {
+    /// The chip stays a 34-point capsule drawn in a 44-point button. The scroll view has the 44 too,
+    /// since it clips touches to its own bounds (see the padding below).
+    private struct ChipHitArea: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+    }
+
     @Environment(AppModel.self) private var model
     let meals: [NowLineMeal]
     let foods: [LogAgainItem]
@@ -768,7 +781,7 @@ struct LogAgainChips: View {
                             .frame(minHeight: 34)
                             .background(Ink.raised, in: .capsule)
                             .overlay(Capsule().strokeBorder(Ink.text.opacity(0.25)))
-                            .contentShape(.capsule)
+                            .modifier(ChipHitArea())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(spoken(chip))
@@ -785,7 +798,7 @@ struct LogAgainChips: View {
                             .padding(.horizontal, 12)
                             .frame(minHeight: 34)
                             .background(Ink.raised, in: .capsule)
-                            .contentShape(.capsule)
+                            .modifier(ChipHitArea())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Log \(item.template.name) again")
@@ -794,6 +807,11 @@ struct LogAgainChips: View {
             }
         }
         .scrollIndicators(.hidden)
+        // The capsule stays where it was: 5 points of its 44 are above it (over the gap and the dead
+        // margin of the + beside), and below it only what the row's own inset holds, which is 2 on the
+        // phone, so the row is 3 points taller and no more.
+        .padding(.top, -5)
+        .padding(.bottom, -2)
         .listRowSeparator(.hidden)
     }
 

@@ -110,6 +110,26 @@ struct SupplementsTabTests {
         #expect(model.settings.tracksSupplements == nil, "a pause isn't a choice")
     }
 
+    /// The stack is what's kept, paused or not: Settings and the Plan card say how many there are, and
+    /// when every one is paused, say so rather than "None" or an offer to add the first.
+    @Test func theStackIsDescribedPausedOrNot() throws {
+        let model = model()
+        #expect(model.stackCount == "None")
+        #expect(model.stackSummary == nil)
+        model.store.save(supplement("Fish oil"))
+        model.store.save(supplement("Vitamin D"))
+        model.reload()
+        #expect(model.stackCount == "2")
+        #expect(model.stackSummary == "2 in your stack")
+        model.setPaused(true, supplement: try #require(model.supplements.first))
+        #expect(model.stackCount == "2", "one paused is still two in the stack")
+        #expect(model.stackSummary == "2 in your stack, 1 paused", "the card lists only the one being taken")
+        for supplement in model.supplements where !supplement.paused { model.setPaused(true, supplement: supplement) }
+        #expect(model.activeSupplements.isEmpty)
+        #expect(model.stackCount == "2, all paused")
+        #expect(model.stackSummary == "2 in your stack, all paused")
+    }
+
     @Test func aRemindersTapOpensTheSupplementsTab() {
         let model = model()
         model.save(supplement: supplement())
