@@ -81,25 +81,46 @@ Mobility has its own problems. The library has 26 drills and 15 stretches, but e
 
 ### Fitting the time (`ProgramGenerator.fitTime`)
 
+**Cardio gets a fixed slice of each day, reserved when the block is planned.** `fitTime` runs once a block (and on "Short on time?"), so the slice sits beside the lifts it was fitted with. That keeps the sets the program desk and the Watch show stable from session to session. The day's target (Part 2) is chosen when the session is planned (`SessionPlanner`), inside the slice. Minutes the target doesn't use go to the mobility block, inside the hour. *My call.*
+
 The hour is filled in this order of priority:
 
 1. Main lifts.
 2. The existing "every scored lift each week" rule (agent-docs/decisions.md, 2026-10-28), unchanged. A scored lift the week would otherwise miss still outranks cardio.
-3. Accessories at their minimum sets.
-4. **Cardio at its target's estimated minutes** (Part 2).
-5. Accessories' extra sets and the main lifts' extra sets, within the recovery budget, as now.
+3. **OPEN, waiting on the owner:** the size of cardio's slice, and where it ranks against accessories.
+4. Accessories' extra sets and the main lifts' extra sets, within the recovery budget, as now.
 
-The warm-up, limiter and cool-down blocks no longer take time from the hour. Time left over after all of that leaves the session short of the hour, which simply means the mobility block fits inside it. Today's leftover time goes to conditioning. It no longer does, because cardio's length now comes from its target. The existing "About 45 minutes today, under your 60…" message stays.
+The warm-up, limiter and cool-down blocks no longer take time from the hour. Time left over after all of that leaves the session short of the hour, which simply means the mobility block fits inside it. Today's leftover time goes to conditioning. It no longer does, because cardio's length now comes from its slice and target. The existing "About 45 minutes today, under your 60…" message stays.
 
-**If even the cardio target doesn't fit** after accessories' extra sets are gone, cardio is planned at the same level for the minutes there are, and that piece doesn't count for or against the progression.
+**When a day's target would run past its slice,** cardio is planned at the same level for the slice's minutes, and that piece doesn't count for or against the progression. Part 2's rules keep this rare: the level goes up before the amount outgrows the window, and the window's top is the slice.
+
+### Goals
+
+*My calls, in the spirit of the owner's.*
+
+- **Fitter, or a lagging aerobic base,** raises cardio's slice and window a step (5 minutes at an hour), where it used to add Zone 2 minutes. The reason line drops "Zone 2".
+- **More mobile** plans the mobility block inside the hour, after cardio, with its time reserved by `fitTime`. It stays skippable, but it isn't an extra past the hour, and the weak-area drill gets the longer block (two drills becomes three).
+- Other goals change nothing here.
+
+### Blocks already running when this ships
+
+*My call.* `SessionPlanner` translates a stored day as it plans it:
+- The warm-up and limiter blocks are dropped.
+- The cool-down becomes the mobility block.
+- Cardio is planned the new way.
+
+Nothing is refit or synced on its own. A running block keeps the accessories it was fitted with around the old warm-up, so its sessions may come in a few minutes short. That just means the mobility block fits inside the hour. The next block (or "Short on time?") fits the new way.
+
+Part 1 ships before Part 2 has targets, so until then cardio is planned as its slice's minutes, as it is now.
 
 **Short sessions (35 minutes or less):** the ramp-up sets are the warm-up, as now. The weak-area drill still happens in a lift's rests (`restFiller`), as now. Cardio stays a quest. The mobility block is still offered at the end.
 
 ### The mobility block in the live session
 
 - It's planned like the sauna: after the session's time, never counted in the hour.
-- When you reach it **before your hour is up**, it runs like any other block, each item skippable.
-- When you reach it **at or past your hour**, the app asks first: "You're at 1:04. Mobility is about 10 more minutes." **Do it** or **Skip**. Skip goes to the sauna offer if there is one, otherwise to finishing.
+- When you reach it and **it will finish inside your hour**, it runs like any other block, each item skippable.
+- When you reach it and **it would run past your hour**, the app asks first: "You're at 0:55. Mobility is about 10 more minutes." **Do it** or **Skip**. Skip goes to the sauna offer if there is one, otherwise to finishing.
+- **Once started, it isn't interrupted** if the hour passes partway through. *My call.*
 - **The same on every session screen:** phone, floor mode, the iPad scoreboard, the Mac and the Watch.
 - **Skipping it counts against nothing:** not Discipline, not adherence, not the summary's skipped list, not `SessionLessons`. The builder checks each place that counts skipped items.
 - **Today, the program desk, the widgets and the Live Activity** show the session's minutes as lifts plus cardio, with mobility as an optional extra like the sauna ("+10 min mobility").
@@ -132,7 +153,7 @@ The builder settles steps and ranges per entry. *My call:* StairMaster floors st
 
 - **Each entry has its own progression.** It runs across sessions and days for that exercise id. A swap to another machine uses that machine's progression.
 - **The first time on a machine** there's no target: "StairMaster · 12 minutes at a level you can hold". Then you log the level and the amount, and that sets the baseline.
-- **A cardio window per session length**, in minutes: 36–55 min sessions get 8–12; 56–75 get 10–20; 76–95 get 15–25; 96+ get 20–30. This matches the owner's 10–20 at an hour.
+- **A cardio window per session length**, in minutes. Its top is cardio's slice (Part 1, OPEN). Its bottom: 8 for 36–55 min sessions, 10 for 56–75, 15 for 76–95, 20 for 96+.
 - **Your rate at each level** (amount per minute, from your own logs at that level) turns a target into minutes for the time budget, and minutes into a starting amount at a new level. A level you've never done is estimated from the nearest one you have.
 - **After each piece you rate it with the same three ratings as a set:**
   - **Easy and target met:** the amount goes up two steps.
