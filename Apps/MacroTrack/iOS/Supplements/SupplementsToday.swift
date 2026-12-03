@@ -221,11 +221,11 @@ struct SupplementsCard: View {
             HStack {
                 Text("Supplements").font(.callout.weight(.semibold))
                 Spacer()
-                if !model.activeSupplements.isEmpty {
-                    Text("\(model.activeSupplements.count) in your stack").font(.caption).foregroundStyle(.secondary)
+                if let summary = model.stackSummary {
+                    Text(summary).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            if model.activeSupplements.isEmpty {
+            if model.supplements.isEmpty {
                 Text(
                     "\(LiveScan.isAvailable ? "Scan the bottle" : "Add a bottle by its barcode or a photo of the label"), say when you take it, and tick it off on the Supplements tab. What you take counts toward your vitamins and minerals, and anything over a safe upper limit is flagged."
                 )
@@ -233,6 +233,10 @@ struct SupplementsCard: View {
                 Button("Add supplements") { model.showSupplements = true }.primaryAction()
             } else {
                 VStack(alignment: .leading, spacing: 6) {
+                    if model.activeSupplements.isEmpty {
+                        Text("Everything in your stack is paused. Edit supplements to resume one.")
+                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(model.activeSupplements) { supplement in
                         VStack(alignment: .leading, spacing: 1) {
                             Label(supplement.name, systemImage: supplement.facts.form.symbol).font(.subheadline).lineLimit(1)
