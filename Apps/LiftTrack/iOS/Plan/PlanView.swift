@@ -501,7 +501,14 @@ struct DayCard: View {
                 Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
                 if isNext { Text("Next").eyebrow(.accentColor) }
                 Spacer()
-                Text("\(shown.minutes) min\(Format.mobilityNote(shown))").font(.caption).foregroundStyle(Ink.text3)
+                // The time over the mobility after it, each kept whole: on one line, an iPad's narrow card
+                // broke "+10 min mobility" in two. The name takes the lines it needs instead.
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(shown.minutes) min")
+                    if let mobility = Format.mobilityExtra(minutes: shown.mobilityMinutes) { Text(mobility) }
+                }
+                .font(.caption).foregroundStyle(Ink.text3)
+                .fixedSize()
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
             }
             ForEach(shown.strengthSlots) { slot in
