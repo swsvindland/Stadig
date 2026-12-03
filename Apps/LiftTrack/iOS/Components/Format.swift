@@ -86,6 +86,13 @@ enum Format {
         }
     }
 
+    /// Mobility as the extra it is after a session's time, like the sauna: "+10 min mobility"; nil with none.
+    static func mobilityExtra(minutes: Int) -> String? { minutes > 0 ? "+\(minutes) min mobility" : nil }
+
+    /// " · +10 min mobility" after a day's minutes, or nothing when the day (shown in session order,
+    /// `AppModel.inSessionOrder(_:)`) offers none.
+    static func mobilityNote(_ day: PlannedDay) -> String { mobilityExtra(minutes: day.mobilityMinutes).map { " · \($0)" } ?? "" }
+
     static func mobility(_ value: Double, _ test: MobilityTest) -> String {
         switch test.measure {
         case .quality: MobilityTest.qualityLabels[clamp(Int(value), 0, 3)]

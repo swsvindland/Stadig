@@ -108,7 +108,9 @@ final class WatchModel {
 
     private(set) var context: PhoneContext?
     /// The session on screen: this Watch's own, or its copy of the phone's.
-    private(set) var session: StoredSession?
+    private(set) var session: StoredSession? {
+        didSet { noteMobilityReached() }
+    }
     /// The session the iPhone runs, while this Watch logs into it; nil when the session on screen
     /// (if any) is this Watch's own.
     private(set) var mirrored: MirroredSession?
@@ -125,6 +127,9 @@ final class WatchModel {
     /// Live sessions whose mobility the person said yes to, so the question isn't asked again. Not
     /// saved: a session picked up after a restart asks once more, which is harmless.
     private(set) var mobilityAccepted: Set<UUID> = []
+    /// When the session on screen reached its mobility block, by its id (`LiveSession.mobilityReached(since:)`):
+    /// the moment the question before it is settled. This Watch's own, like the answer, and not saved.
+    private(set) var mobilityReached: [UUID: Date] = [:]
     /// False skips HealthKit (sample sessions in the simulator).
     var healthEnabled = true
     #if DEBUG
@@ -155,6 +160,8 @@ final class WatchModel {
         if let stored = WatchStorage.load(StoredSession.self, from: WatchStorage.session) {
             if Date().timeIntervalSince(stored.live.updatedAt) < Self.restoreWindow {
                 session = stored
+                // An initializer's own assignment needn't run `session`'s didSet; noting it twice changes nothing.
+                noteMobilityReached()
             } else {
                 Self.finishLeftOver(stored)
             }
@@ -279,7 +286,7 @@ final class WatchModel {
         if let rest = stored.live.rest, mirrored == nil || rest.endsAt > Date() { return .rest }
         guard let (item, set) = position else { return .finish }
         let planned = stored.live.items[item].plan
-        if planned.block == .cooldown, !mobilityAccepted.contains(stored.live.id), stored.live.mobilityAsks(now: Date()) { return .mobilityAsk }
+        if planned.block == .cooldown, asksMobility { return .mobilityAsk }
         if planned.role == .conditioning || planned.conditioning != nil { return .conditioning(item: item) }
         if planned.role == .recovery, mirrored != nil { return .heat(item: item) }
         let exercise = catalog.resolve(stored.live.items[item].exerciseID)
@@ -406,11 +413,33 @@ final class WatchModel {
         mobilityAccepted.insert(id)
     }
 
+    /// Whether to ask before mobility (`MobilityAskView`): asked as of the moment the session reached it,
+    /// so the hour passing partway through a drill never takes the drill's screen away. Not once answered
+    /// "Do it" here.
+    var asksMobility: Bool {
+        guard let live, let reached = mobilityReached[live.id], !mobilityAccepted.contains(live.id) else { return false }
+        return live.mobilityAsks(now: reached)
+    }
+
+    /// The question's words, the time in them as of `now`; nil when it isn't asked.
+    func mobilityPromptText(now: Date) -> String? {
+        asksMobility ? live?.mobilityPromptText(now: now) : nil
+    }
+
+    /// Notes when the session reached mobility, on the change that brought it there (a set logged or
+    /// skipped here, a copy from the phone, a session picked up after a restart), and forgets it once the
+    /// session moves on. Heart-rate readings set `session` too, but they don't move it, so nothing changes.
+    private func noteMobilityReached() {
+        var reached: [UUID: Date] = [:]
+        if let live, let at = live.mobilityReached(since: mobilityReached[live.id]) { reached[live.id] = at }
+        if reached != mobilityReached { mobilityReached = reached }
+    }
+
     /// "Skip": skips what's left of mobility, one `.skip` per drill so each is applied and sent once. The
     /// ids come from a scratch copy; the real session changes only through `perform`.
     func skipMobility() {
-        guard let stored = session else { return }
-        var scratch = stored.live
+        guard let held = session else { return }
+        var scratch = held.live
         let ids = scratch.skipMobility(now: Date())
         for id in ids {
             perform(.skip(item: id)) { stored in

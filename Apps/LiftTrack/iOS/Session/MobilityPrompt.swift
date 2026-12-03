@@ -1,5 +1,23 @@
 import SwiftUI
 
+/// The question before mobility as the session screens ask it, from the model: whether to ask was settled
+/// when the session reached mobility (`AppModel.asksMobility`), so only the clock in the words moves, a
+/// minute at a time from the session's start.
+struct MobilityAsk: View {
+    @Environment(AppModel.self) private var model
+    let large: Bool
+
+    var body: some View {
+        if let live = model.live {
+            TimelineView(.periodic(from: live.startedAt, by: 60)) { context in
+                if let text = model.mobilityPromptText(now: context.date) {
+                    MobilityPrompt(text: text, large: large, onDoIt: { model.acceptMobility() }, onSkip: { model.skipMobility() })
+                }
+            }
+        }
+    }
+}
+
 /// The question before mobility, when doing it would run past the time the person set aside. It takes
 /// the engine's wording as it is (`LiveSession.mobilityPromptText(now:)`) and two answers, so it
 /// stands in the phone's dock, the iPad scoreboard and the floor alike. `large` is for the two a
@@ -18,6 +36,9 @@ struct MobilityPrompt: View {
         }
     }
 
+    /// The buttons' words: the button style sets its own font on the label, so the large size goes on the text.
+    private var buttonFont: Font? { large ? .title2.weight(.bold) : nil }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: large ? 28 : 14) {
             VStack(alignment: .leading, spacing: large ? 12 : 6) {
@@ -30,18 +51,19 @@ struct MobilityPrompt: View {
             }
             HStack(spacing: large ? 20 : 10) {
                 Button(action: onDoIt) {
-                    Text("Do it").frame(maxWidth: .infinity, minHeight: large ? 72 : 0)
+                    Text("Do it").font(buttonFont).frame(maxWidth: .infinity, minHeight: large ? 72 : 0)
                 }
                 .primaryAction()
+                // Return, as the iPad board and the Mac take the main action elsewhere.
+                .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("session.mobilityDoIt")
                 Button(action: onSkip) {
-                    Text("Skip").frame(maxWidth: .infinity, minHeight: large ? 72 : 0)
+                    Text("Skip").font(buttonFont).frame(maxWidth: .infinity, minHeight: large ? 72 : 0)
                 }
                 .secondaryAction()
                 .accessibilityIdentifier("session.mobilitySkip")
             }
             .controlSize(large ? .extraLarge : .large)
-            .font(large ? .title2.weight(.bold) : nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

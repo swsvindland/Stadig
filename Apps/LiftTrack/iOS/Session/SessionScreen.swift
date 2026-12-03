@@ -701,16 +701,11 @@ struct BottomPanel: View {
     @ViewBuilder
     private func current(_ live: LiveSession) -> some View {
         if let position = live.current {
-            // The clock moving past the time set aside is what raises the question, so it's checked on a timer.
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                if live.mobilityAsks(now: context.date), !model.mobilityAccepted.contains(live.id) {
-                    MobilityPrompt(
-                        text: live.mobilityPromptText(now: context.date), large: false,
-                        onDoIt: { model.acceptMobility() }, onSkip: { model.skipMobility() })
-                } else {
-                    SetLogger(itemIndex: position.item, setIndex: position.set)
-                        .id(live.items[position.item].sets[position.set].id)
-                }
+            if model.asksMobility {
+                MobilityAsk(large: false)
+            } else {
+                SetLogger(itemIndex: position.item, setIndex: position.set)
+                    .id(live.items[position.item].sets[position.set].id)
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {

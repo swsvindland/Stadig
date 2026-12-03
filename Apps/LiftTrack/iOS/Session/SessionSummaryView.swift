@@ -386,9 +386,8 @@ struct SummaryBaseline: Equatable {
     init(record: SessionRecord, session: LiveSession, strength: Double?) {
         let plan = session.plan
         sessionID = record.id
-        // Mobility is outside the plan's minutes; it counts only when it was done, as a skipped block took no time.
-        let mobilityDone = session.items.contains { $0.plan.block == .cooldown && $0.isDone && !$0.skipped }
-        plannedMinutes = plan.estimatedMinutes + (mobilityDone ? plan.mobilityMinutes : 0)
+        // Mobility is outside the plan's minutes; it counts only when some was done, as a skipped block took no time.
+        plannedMinutes = plan.estimatedMinutes + (session.loggedMobility ? plan.mobilityMinutes : 0)
         // The lifting's, as the session's own count is: not the warm-up's drills or the conditioning.
         plannedSets = plan.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.count }
         self.strength = strength

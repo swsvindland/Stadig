@@ -224,11 +224,15 @@ struct DeskContent {
         let next = current ? model.plan() : nil
         let records = current ? model.sessions : []
         let strength = model.analysis?.strength
+        // Each day as its session will run, as Plan shows it. The ids are kept, so the ledgers below
+        // still find each day's sessions and each slot's sets.
+        let ordered = mesocycle.days.map { model.inSessionOrder($0) }
         let rows = ProgramRows.days(
-            of: mesocycle, nextDayID: current ? model.analysis?.next?.day.id : nil, catalog: model.catalog, avoid: model.settings.avoid)
+            ordered, of: mesocycle, nextDayID: current ? model.analysis?.next?.day.id : nil, catalog: model.catalog,
+            avoid: model.settings.avoid)
         var numbers: [String: (score: Double?, estimate: Double?)] = [:]
         var order: [UUID] = []
-        days = zip(mesocycle.days, rows).map { day, laidOut in
+        days = zip(ordered, rows).map { day, laidOut in
             let slots = Dictionary(uniqueKeysWithValues: day.slots.map { ($0.id, $0) })
             let lifts: [Lift] = laidOut.rows.filter(\.isStrength).compactMap { row in
                 guard let slot = slots[row.id] else { return nil }
@@ -259,10 +263,9 @@ struct DeskContent {
             order += lifts.map(\.id) + conditioning.map(\.id) + extras.compactMap(\.rows.first?.id)
             let workSets = day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +)
             let isNext = next?.dayID == day.id
-            let mobility = day.mobilityMinutes > 0 ? " · +\(day.mobilityMinutes) min mobility" : ""
             return DeskDay(
                 id: day.id, name: day.name,
-                caption: "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min\(mobility)",
+                caption: "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min\(Format.mobilityNote(day))",
                 weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, today: today),
                 nextMinutes: isNext ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
         }

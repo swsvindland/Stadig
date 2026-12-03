@@ -44,7 +44,8 @@ enum WidgetBridge {
             snapshot.exercises = exercises.prefix(5).map { model.catalog.resolve($0).name }
             snapshot.doneThisWeek = next.doneThisWeek
             snapshot.plannedThisWeek = next.plannedThisWeek
-            snapshot.minutes = plan?.estimatedMinutes ?? next.day.minutes
+            // With no plan, the day's time as Plan shows it: lifts and cardio, mobility left out.
+            snapshot.minutes = plan?.estimatedMinutes ?? model.inSessionOrder(next.day).minutes
         }
         return snapshot
     }

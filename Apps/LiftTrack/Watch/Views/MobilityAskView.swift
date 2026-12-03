@@ -2,7 +2,7 @@ import LiftEngine
 import SwiftUI
 
 /// The question before mobility, when doing it would run past the time the person set aside. The
-/// words are the engine's (`LiveSession.mobilityPromptText(now:)`), the same the phone shows.
+/// words are the model's (`WatchModel.mobilityPromptText(now:)`, the engine's), the same the phone shows.
 struct MobilityAskView: View {
     @Environment(WatchModel.self) private var model
 
@@ -13,12 +13,16 @@ struct MobilityAskView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(WatchInk.text3)
                 if let live = model.live {
-                    let text = live.mobilityPromptText(now: Date())
-                    Text(text)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(text)
+                    // Only the session's clock in the words moves, a minute at a time from its start.
+                    TimelineView(.periodic(from: live.startedAt, by: 60)) { context in
+                        if let text = model.mobilityPromptText(now: context.date) {
+                            Text(text)
+                                .font(.headline)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityLabel(text)
+                        }
+                    }
                 }
                 Button {
                     model.acceptMobility()

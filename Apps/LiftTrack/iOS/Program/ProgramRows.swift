@@ -34,9 +34,12 @@ struct ProgramDay: Identifiable, Hashable {
 }
 
 enum ProgramRows {
-    /// Every day of a block and its slots, in the plan's order.
-    static func days(of mesocycle: Mesocycle, nextDayID: UUID?, catalog: ExerciseCatalog, avoid: Set<String>) -> [ProgramDay] {
-        mesocycle.days.map { day in
+    /// Every day of a block and its slots, in the order each session runs them: `days` are the
+    /// block's days as `AppModel.inSessionOrder(_:)` gives them, which keeps every day's and slot's id.
+    static func days(
+        _ days: [PlannedDay], of mesocycle: Mesocycle, nextDayID: UUID?, catalog: ExerciseCatalog, avoid: Set<String>
+    ) -> [ProgramDay] {
+        days.map { day in
             let groups = Array(Set(day.slots.compactMap(\.supersetGroup))).sorted()
             let rows = day.blocks.flatMap { block in
                 block.slots.map { slot in

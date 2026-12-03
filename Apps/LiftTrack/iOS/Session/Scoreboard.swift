@@ -39,20 +39,14 @@ struct Scoreboard: View {
     private var left: some View {
         if let rest = model.activeRest {
             BoardRest(live: live, rest: rest)
+        } else if model.asksMobility {
+            // In place of the first drill's board, as on the floor.
+            MobilityAsk(large: true)
+                .padding(40)
+                .frame(maxHeight: .infinity)
         } else if let (item, set) = live.current, let kind = FloorSet(current: live, catalog: model.catalog) {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                if live.mobilityAsks(now: context.date), !model.mobilityAccepted.contains(live.id) {
-                    MobilityPrompt(
-                        text: live.mobilityPromptText(now: context.date), large: true,
-                        onDoIt: { model.acceptMobility() }, onSkip: { model.skipMobility() }
-                    )
-                    .padding(40)
-                    .frame(maxHeight: .infinity)
-                } else {
-                    BoardSet(live: live, item: item, set: set, kind: kind)
-                        .id(live.items[item].sets[set].id)
-                }
-            }
+            BoardSet(live: live, item: item, set: set, kind: kind)
+                .id(live.items[item].sets[set].id)
         } else {
             // A conditioning piece, the sauna, or every set done: the logger as the two panes have it.
             VStack(alignment: .leading, spacing: 16) {

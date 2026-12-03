@@ -586,7 +586,8 @@ struct EnduranceCard: View {
             }
             .font(.subheadline)
             if analysis.engineLagging {
-                Label("Under an hour of easy cardio a week: the post-lift block leans Zone 2.", systemImage: "arrow.right.circle").font(.footnote)
+                Label("Under an hour of easy cardio a week: cardio after lifting gets five more minutes.", systemImage: "arrow.right.circle")
+                    .font(.footnote)
             }
         }
         .card()
