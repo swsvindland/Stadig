@@ -69,6 +69,24 @@ struct SessionTimelineTests {
         #expect(skipped.doneBy == start.addingTimeInterval(150 + 387 - 60))
     }
 
+    @Test("mobility keeps its place on the clock, but Done by leaves it out until it's begun")
+    func mobilityIsOutsideDoneByUntilBegun() {
+        // Two 45 s holds, each with 15 s to get into it.
+        let stretch = PlannedItem(
+            slotID: UUID(), block: .cooldown, exerciseID: "couch-stretch", role: .stretch,
+            sets: (0..<2).map { _ in SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 5, seconds: 45) },
+            repRange: RepRange(1, 1), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false), seconds: 45)
+        var live = session([item("barbell-bench-press", load: 60, range: RepRange(6, 10), rest: 120), stretch])
+        let timeline = live.timeline(now: start)
+        #expect(timeline.starts[live.items[1].id] == start.addingTimeInterval(522))
+        // Done with the bench's last set, as Today's minutes leave mobility out too.
+        #expect(timeline.doneBy == start.addingTimeInterval(522 - 120))
+        #expect(live.plan.estimatedMinutes == Int((522.0 / 60).rounded()))
+        // A hold logged: mobility has begun, and the one left counts.
+        live.log(item: 1, set: 0, reps: 1, loadKg: nil, rating: nil, seconds: 45, environment: environment, now: start.addingTimeInterval(60))
+        #expect(live.timeline(now: start.addingTimeInterval(60)).doneBy == start.addingTimeInterval(60 + 522 + 60))
+    }
+
     @Test("a superset's partner starts with the exercise it's paired with")
     func superset() {
         let live = session([

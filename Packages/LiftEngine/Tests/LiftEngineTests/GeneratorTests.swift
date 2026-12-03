@@ -518,12 +518,14 @@ struct GeneratorTests {
         let longer = ProgramGenerator.refit(day, minutes: 60, input: input)
         #expect(longer.strengthSlots.allSatisfy { $0.supersetGroup == nil && $0.restFiller == nil })
         #expect(ProgramGenerator.refit(day, minutes: 60, input: input) == longer, "ids and mobility included")
-        // The mobility block comes after the hour: without it the lifts and cardio are just the same.
+        // The mobility block comes after the hour, and it's built with mobility off too: only the session
+        // leaves it out, so the lifts and cardio are just the same either way.
         #expect(longer.blocks.last?.kind == .cooldown && longer.mobilityMinutes > 0)
         var off = LiftSettings()
         off.offersMobility = false
         let without = ProgramGenerator.refit(day, minutes: 60, input: Fixture.input(Fixture.profile(days: 3, minutes: 60), settings: off))
-        #expect(without.blocks == longer.blocks.filter { $0.kind != .cooldown })
+        #expect(without == longer)
+        #expect(without.inSessionOrder(offeringMobility: false).blocks == longer.blocks.filter { $0.kind != .cooldown })
         // Its stretches start with the main lifts' muscles.
         let stretch = try #require(longer.blocks.last?.slots.first { $0.role == .stretch })
         let lift = try #require(longer.blocks.first { $0.kind == .main }?.slots.first)

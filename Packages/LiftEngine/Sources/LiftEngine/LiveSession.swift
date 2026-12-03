@@ -528,21 +528,45 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         updatedAt = now
     }
 
-    /// Whether to stop and ask before mobility: it's next, none of it is started, and doing it would
-    /// run past the time the person set aside. Plans saved before the budget was kept never ask.
+    /// Whether to stop and ask before mobility: it's next, none of it is begun, and doing it would run
+    /// past the time the person set aside. Plans saved before the budget was kept never ask. Asked at
+    /// the moment mobility was reached (`mobilityReached(since:)`), so it's settled once: reached with
+    /// time for it, it runs like any other block however long the rest before it, and the hour passing
+    /// partway through a drill never interrupts it.
     public func mobilityAsks(now: Date) -> Bool {
         guard let budget = plan.minutesBudget, let current, items[current.item].plan.block == .cooldown else { return false }
-        let mobility = items.filter { $0.plan.block == .cooldown }
-        // Once started it isn't interrupted, and a skipped drill counts as started.
-        guard mobility.allSatisfy({ !$0.skipped && $0.sets.allSatisfy { $0.logged == nil && !$0.skipped } }) else { return false }
+        // Once begun it isn't interrupted.
+        guard !mobilityBegun else { return false }
         return now.timeIntervalSince(startedAt) + mobilitySeconds > Double(budget * 60)
     }
 
-    /// "You're at 0:55. Mobility is about 10 more minutes."
+    /// When the person reached the mobility block, the moment `mobilityAsks(now:)` is asked at: `earlier`
+    /// while they're still there, else the time of the change that brought them (`updatedAt`); nil
+    /// anywhere else, so coming back to it later (an undo, then the set again) is a new arrival. It isn't
+    /// part of the session's record: each device keeps its own, as it does the answer.
+    public func mobilityReached(since earlier: Date?) -> Date? {
+        guard let current, items[current.item].plan.block == .cooldown else { return nil }
+        return earlier ?? updatedAt
+    }
+
+    /// Whether mobility has begun: a drill logged or skipped, a set of one or the whole of it. Begun, it
+    /// isn't interrupted by the question, and it counts in the timeline's Done by.
+    public var mobilityBegun: Bool {
+        items.contains { $0.plan.block == .cooldown && ($0.skipped || $0.sets.contains { $0.logged != nil || $0.skipped }) }
+    }
+
+    /// Whether any mobility was done: a set of it logged. A drill skipped, one set at a time or whole,
+    /// took no time, so it doesn't count.
+    public var loggedMobility: Bool {
+        items.contains { $0.plan.block == .cooldown && $0.sets.contains { $0.logged != nil } }
+    }
+
+    /// "You're at 0:55. Mobility is about 10 more minutes." Never "0 more": a drill left is a minute at least.
     public func mobilityPromptText(now: Date) -> String {
         let elapsed = max(0, Int(now.timeIntervalSince(startedAt) / 60))
-        let more = Int((mobilitySeconds / 60).rounded())
-        return "You're at \(elapsed / 60):\(String(format: "%02d", elapsed % 60)). Mobility is about \(more) more minutes."
+        let clock = "\(elapsed / 60):\(String(format: "%02d", elapsed % 60))"
+        let more = max(1, MobilityBlock.minutes(Int(mobilitySeconds)))
+        return "You're at \(clock). Mobility is about \(more) more \(more == 1 ? "minute" : "minutes")."
     }
 
     /// Skips what's left of mobility, each drill through `skip(item:now:)` so the other device gets the
@@ -557,11 +581,13 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         return skipped
     }
 
+    /// What's left of mobility, by the block's one estimate (`MobilityBlock`).
     private var mobilitySeconds: TimeInterval {
         let open = items.filter { $0.plan.block == .cooldown && !$0.isDone }
         return TimeInterval(
-            open.flatMap { item in item.sets.filter(\.isOpen).map { item.plan.estimatedSeconds(of: $0.prescription) } }
-                .reduce(0) { $0 + $1.work + $1.rest })
+            open.reduce(0) { total, item in
+                total + MobilityBlock.seconds(sets: item.sets.filter(\.isOpen).count, hold: item.plan.seconds, reps: item.plan.repRange.middle)
+            })
     }
 
     public mutating func addSet(item index: Int, now: Date = Date()) {

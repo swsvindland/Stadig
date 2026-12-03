@@ -120,10 +120,13 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
         Self.minutes(of: items.filter { !$0.block.isOptionalExtra })
     }
 
-    /// The mobility block's rough length: what's offered once the session's time is up.
+    /// The mobility block's rough length: what's offered once the session's time is up. The block's one
+    /// estimate (`MobilityBlock`), so it's the minutes the Plan shows for the same day.
     public var mobilityMinutes: Int {
-        let items = items.filter { $0.block == .cooldown }
-        return items.isEmpty ? 0 : Self.minutes(of: items)
+        MobilityBlock.minutes(
+            items.filter { $0.block == .cooldown }.reduce(0) {
+                $0 + MobilityBlock.seconds(sets: $1.sets.count, hold: $1.seconds, reps: $1.repRange.middle)
+            })
     }
 
     private static func minutes(of items: [PlannedItem]) -> Int {
