@@ -37,6 +37,12 @@ enum Fixture {
             .map { $0.sets(week: 0) }.reduce(0, +)
     }
 
+    /// A day's cardio minutes: none when it's a quest.
+    static func conditioning(_ day: PlannedDay) -> Int { day.blocks.first { $0.kind == .conditioning }?.minutes ?? 0 }
+
+    /// A day that made room for a scored lift the week would otherwise miss, which can take cardio's minutes.
+    static func borrowed(_ day: PlannedDay) -> Bool { day.strengthSlots.contains { ($0.reason ?? "").contains("every scored lift") } }
+
     static func describe(_ m: Mesocycle) -> String {
         var lines = ["\(m.block.kind.label) · \(m.split.label) · \(m.block.loadingWeeks) weeks", "Why: \(m.rationale.headline)"]
         lines += m.rationale.reasons.map { "  - \($0)" }
@@ -125,24 +131,25 @@ struct GeneratorTests {
             #expect(day.minutes <= 30)
             #expect(!day.blocks.contains { $0.kind == .conditioning })
             #expect(day.overflow.contains { $0.kind == .conditioning })
+            #expect(day.blocks.last?.kind == .cooldown)
         }
         if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil { print(Fixture.describe(m)) }
     }
 
-    @Test func ninetyMinutesGetsTheFullWarmupAndAFinisher() {
+    @Test func ninetyMinutesGivesCardioTwentyFiveAndNoWarmup() {
         let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 90)))
         for day in m.days {
-            #expect((day.blocks.first { $0.kind == .warmup }?.minutes ?? 0) >= 12)
-            #expect((day.blocks.first { $0.kind == .conditioning }?.minutes ?? 0) >= 20)
-            #expect(day.blocks.contains { $0.kind == .limiter })
-            #expect(day.minutes <= 90)
+            #expect(!day.blocks.contains { $0.kind == .warmup || $0.kind == .limiter })
+            #expect(day.minutes <= 90, "\(day.name) is \(day.minutes) min")
         }
+        #expect(m.days.contains { !Fixture.borrowed($0) })
+        for day in m.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 25, "\(day.name)") }
         if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil { print(Fixture.describe(m)) }
     }
 
     @Test func enduranceGoalsRankConditioningHigher() {
-        let fitter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 30, goals: [.fitter])))
-        let stronger = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 30, goals: [.stronger])))
+        let fitter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 60, goals: [.fitter])))
+        let stronger = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 60, goals: [.stronger])))
         let fit = fitter.days.map { $0.blocks.first { $0.kind == .conditioning }?.minutes ?? 0 }.reduce(0, +)
         let str = stronger.days.map { $0.blocks.first { $0.kind == .conditioning }?.minutes ?? 0 }.reduce(0, +)
         #expect(fit > str)
@@ -395,13 +402,18 @@ struct GeneratorTests {
                     let label = "\(goals) \(days) days, \(minutes) min, \(String(describing: m.focus))"
                     let trained = Set(m.days.flatMap(\.strengthSlots).compactMap { Fixture.catalog.resolve($0.exerciseID).strength?.category })
                     #expect(trained == Set(StrengthCategory.allCases), "\(label) misses \(Set(StrengthCategory.allCases).subtracting(trained))")
-                    for day in m.days { #expect(day.minutes <= minutes, "\(label): \(day.name) is \(day.minutes) min") }
+                    // Leftover time never goes to cardio.
+                    let slice = ProgramGenerator.cardioWindow(minutes: minutes, raised: goals.contains(.fitter))?.upperBound ?? 0
+                    for day in m.days {
+                        #expect(day.minutes <= minutes, "\(label): \(day.name) is \(day.minutes) min")
+                        #expect(Fixture.conditioning(day) <= slice, "\(label): \(day.name) has \(Fixture.conditioning(day)) min of cardio")
+                    }
                 }
             }
         }
     }
 
-    @Test("a lift the week would go without: its sets with Zone 2's spare minutes, else two sets, else Zone 2 is a quest")
+    @Test("a lift the week would go without: its sets with cardio's spare minutes, else two sets, else cardio is a quest")
     func theDroppedLiftsLadder() throws {
         func upperA(_ m: Mesocycle) throws -> PlannedDay { try #require(m.days.first { $0.name == "Upper A" }) }
         func press(_ day: PlannedDay) -> SlotPlan? {
@@ -409,41 +421,47 @@ struct GeneratorTests {
         }
         func quest(_ day: PlannedDay) -> Bool { day.overflow.contains { $0.kind == .conditioning } }
 
-        // An hour of a strength block: the press at two sets, Zone 2 untouched.
-        let hour = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 60, goals: [.stronger])))
-        let hourPress = try #require(press(try upperA(hour)))
-        #expect(hourPress.sets(week: 0) == 2)
-        #expect(hourPress.reason == "Two sets, so every scored lift is trained each week.")
-        #expect(try upperA(hour).blocks.contains { $0.kind == .conditioning } && !quest(try upperA(hour)))
-        #expect(hour.rationale.reasons.contains("Overhead Press has two sets on Upper A, so every scored lift is trained each week."))
+        // Fitter, an hour: cardio's minutes above the bottom of its window make room for all three sets.
+        let fitter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 60, goals: [.fitter])))
+        let fitterPress = try #require(press(try upperA(fitter)))
+        #expect(fitterPress.sets(week: 0) == 3)
+        #expect(fitterPress.reason == "Kept so every scored lift is trained each week.")
+        #expect((10..<25).contains(Fixture.conditioning(try upperA(fitter))))
 
-        // 45 minutes: Zone 2 leaves the day for a quest, and the main lifts keep their three sets.
+        // 45 minutes of a strength block: the press at two sets, cardio kept.
         let short = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 45, goals: [.stronger])))
-        let shortDay = try upperA(short)
-        #expect(press(shortDay)?.sets(week: 0) == 2)
-        #expect(quest(shortDay) && !shortDay.blocks.contains { $0.kind == .conditioning })
-        #expect(shortDay.blocks.first { $0.kind == .main }?.slots.allSatisfy { $0.sets(week: 0) == 3 } == true)
+        let shortPress = try #require(press(try upperA(short)))
+        #expect(shortPress.sets(week: 0) == 2)
+        #expect(shortPress.reason == "Two sets, so every scored lift is trained each week.")
+        #expect(try upperA(short).blocks.contains { $0.kind == .conditioning } && !quest(try upperA(short)))
+        #expect(short.rationale.reasons.contains("Overhead Press has two sets on Upper A, so every scored lift is trained each week."))
+
+        // 40 minutes: cardio leaves the day for a quest, and the main lifts keep their three sets (the
+        // time it frees can buy a fourth).
+        let shorter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 40, goals: [.stronger])))
+        let shorterDay = try upperA(shorter)
+        #expect(press(shorterDay)?.sets(week: 0) == 2)
+        #expect(quest(shorterDay) && !shorterDay.blocks.contains { $0.kind == .conditioning })
+        #expect(shorterDay.blocks.first { $0.kind == .main }?.slots.allSatisfy { $0.sets(week: 0) >= 3 } == true)
         #expect(
-            short.rationale.reasons.contains { $0.hasPrefix("Upper A's conditioning is a quest for a free block, to make room for Overhead Press") })
-        // Only that day: the others keep their Zone 2.
-        #expect(short.days.filter(quest).count == 1)
+            shorter.rationale.reasons.contains { $0.hasPrefix("Upper A's conditioning is a quest for a free block, to make room for Overhead Press") }
+        )
+        // Only that day: the others keep their cardio.
+        #expect(shorter.days.filter(quest).count == 1)
+        if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil {
+            for m in [fitter, short, shorter] { print(Fixture.describe(m)) }
+        }
 
-        // Fitter at 90 minutes: Zone 2's minutes above its minimum make room for all three sets.
-        let long = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 90, goals: [.fitter])))
-        let longPress = try #require(press(try upperA(long)))
-        #expect(longPress.sets(week: 0) == 3)
-        #expect(longPress.reason == "Kept so every scored lift is trained each week.")
-        #expect((try upperA(long).blocks.first { $0.kind == .conditioning }?.minutes ?? 0) >= 20)
-
-        // A plan that already trains every scored lift doesn't change.
-        for m in [ProgramGenerator.generate(Fixture.input(Fixture.profile())), ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 6)))] {
+        // A plan that already trains every scored lift doesn't change, an hour of a strength block among them.
+        for profile in [Fixture.profile(), Fixture.profile(days: 6), Fixture.profile(days: 4, minutes: 60, goals: [.stronger])] {
+            let m = ProgramGenerator.generate(Fixture.input(profile))
             #expect(!m.days.flatMap(\.strengthSlots).contains { ($0.reason ?? "").contains("every scored lift") })
             #expect(!m.rationale.reasons.contains { $0.contains("every scored lift") })
         }
 
-        // "Short on time?" for one day doesn't move its Zone 2 to keep a lift: one day isn't the week.
+        // "Short on time?" for one day doesn't move its cardio to keep a lift: one day isn't the week.
         let refit = ProgramGenerator.refit(
-            try upperA(hour), minutes: 45, input: Fixture.input(Fixture.profile(days: 4, minutes: 45, goals: [.stronger])))
+            try upperA(short), minutes: 40, input: Fixture.input(Fixture.profile(days: 4, minutes: 40, goals: [.stronger])))
         #expect(!quest(refit) && refit.blocks.contains { $0.kind == .conditioning })
     }
 
@@ -489,23 +507,26 @@ struct GeneratorTests {
 
     @Test("a 30-minute day given an hour today gets its rests back, and refits the same way every time")
     func refitLongerUndoesTheShortCuts() throws {
-        var settings = LiftSettings()
-        settings.includeCooldown = true
-        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 30), settings: settings))
+        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 30)))
         let day = m.days[0]
         #expect(day.strengthSlots.contains { $0.supersetGroup != nil || $0.restFiller != nil })
-        let input = Fixture.input(Fixture.profile(days: 3, minutes: 60), settings: settings)
+        let input = Fixture.input(Fixture.profile(days: 3, minutes: 60))
         let longer = ProgramGenerator.refit(day, minutes: 60, input: input)
         #expect(longer.strengthSlots.allSatisfy { $0.supersetGroup == nil && $0.restFiller == nil })
-        #expect(longer.blocks.contains { $0.kind == .limiter })
-        #expect(ProgramGenerator.refit(day, minutes: 60, input: input) == longer, "ids and cool-down included")
-        // The cool-down starts with the main lifts' muscles.
-        let cooldown = try #require(longer.blocks.first { $0.kind == .cooldown }?.slots.first)
+        #expect(ProgramGenerator.refit(day, minutes: 60, input: input) == longer, "ids and mobility included")
+        // The mobility block comes after the hour: without it the lifts and cardio are just the same.
+        #expect(longer.blocks.last?.kind == .cooldown && longer.mobilityMinutes > 0)
+        var off = LiftSettings()
+        off.offersMobility = false
+        let without = ProgramGenerator.refit(day, minutes: 60, input: Fixture.input(Fixture.profile(days: 3, minutes: 60), settings: off))
+        #expect(without.blocks == longer.blocks.filter { $0.kind != .cooldown })
+        // Its stretches start with the main lifts' muscles.
+        let stretch = try #require(longer.blocks.last?.slots.first { $0.role == .stretch })
         let lift = try #require(longer.blocks.first { $0.kind == .main }?.slots.first)
         let trained = Fixture.catalog.resolve(lift.exerciseID).primaryMuscles
-        #expect(trained.contains { Fixture.catalog.resolve(cooldown.exerciseID).weight(of: $0) > 0 })
+        #expect(trained.contains { Fixture.catalog.resolve(stretch.exerciseID).weight(of: $0) > 0 })
         // Shorter again, the pairing comes back.
-        let shorter = ProgramGenerator.refit(longer, minutes: 30, input: Fixture.input(Fixture.profile(days: 3, minutes: 30), settings: settings))
+        let shorter = ProgramGenerator.refit(longer, minutes: 30, input: Fixture.input(Fixture.profile(days: 3, minutes: 30)))
         #expect(shorter.strengthSlots.contains { $0.supersetGroup != nil || $0.restFiller != nil })
     }
 }

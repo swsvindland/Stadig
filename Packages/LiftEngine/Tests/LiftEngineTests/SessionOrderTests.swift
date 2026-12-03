@@ -94,4 +94,56 @@ struct SessionOrderTests {
         #expect(MobilityBlock.seconds(of: []) == 0)
         #expect(MobilityBlock.seconds(of: [timed, reps]) == (45 + 10) + 2 * (8 * 3 + 15) + 15)
     }
+
+    @Test func cardioWindows() {
+        #expect(ProgramGenerator.cardioWindow(minutes: 30, raised: false) == nil)
+        #expect(ProgramGenerator.cardioWindow(minutes: 45, raised: false) == 8...12)
+        #expect(ProgramGenerator.cardioWindow(minutes: 60, raised: false) == 10...20)
+        #expect(ProgramGenerator.cardioWindow(minutes: 60, raised: true) == 10...25)
+        #expect(ProgramGenerator.cardioWindow(minutes: 90, raised: false) == 15...25)
+        #expect(ProgramGenerator.cardioWindow(minutes: 120, raised: false) == 20...30)
+    }
+
+    @Test func anHourIsLiftsThenTwentyMinutesOfCardioThenMobility() {
+        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 60)))
+        for day in m.days {
+            #expect(!day.blocks.contains { $0.kind == .warmup || $0.kind == .limiter })
+            #expect(day.blocks.map(\.kind) == day.blocks.map(\.kind).sorted())
+            #expect(day.blocks.last?.kind == .cooldown && (5...14).contains(day.mobilityMinutes), "\(day.name): \(day.mobilityMinutes) min")
+            #expect(day.minutes <= 60, "\(day.name) is \(day.minutes) min")
+            #expect((10...20).contains(Fixture.conditioning(day)), "\(day.name): \(Fixture.conditioning(day)) min of cardio")
+        }
+        #expect(m.days.contains { !Fixture.borrowed($0) })
+        for day in m.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 20, "\(day.name)") }
+    }
+
+    @Test func fitterAndALaggingBaseGetFiveMoreMinutes() {
+        let fitter = ProgramGenerator.generate(Fixture.input(Fixture.profile(minutes: 60, goals: [.fitter])))
+        #expect(fitter.days.contains { !Fixture.borrowed($0) })
+        for day in fitter.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 25, "\(day.name)") }
+        // Under an hour of cardio a week: the engine is lagging, the benchmark isn't.
+        let lagging = Endurance.analyse(
+            vo2Max: nil, restingHeartRate: nil, benchmarks: [], hrrTrend: nil,
+            weeklyConditioningMinutes: 20, sex: .male, age: 34)
+        let base = ProgramGenerator.generate(Fixture.input(Fixture.profile(minutes: 60, goals: [.stronger]), endurance: lagging))
+        #expect(base.days.contains { !Fixture.borrowed($0) })
+        for day in base.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 25, "\(day.name)") }
+        #expect(base.priorities.contains { $0.reason == "Your aerobic base is light, so cardio gets five more minutes." })
+    }
+
+    @Test func moreMobilePutsMobilityInsideTheHour() {
+        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(minutes: 60, goals: [.moreMobile])))
+        for day in m.days {
+            #expect(day.minutes + day.mobilityMinutes <= 60, "\(day.name): \(day.minutes) + \(day.mobilityMinutes) min")
+            let drills = day.blocks.last?.slots.filter { Fixture.catalog.resolve($0.exerciseID).kind == .mobility }
+            #expect(drills?.count == 3, "\(day.name)")
+        }
+    }
+
+    @Test func mobilityOffPlansNone() {
+        var settings = LiftSettings()
+        settings.offersMobility = false
+        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(), settings: settings))
+        #expect(m.days.allSatisfy { !$0.blocks.contains { $0.kind == .cooldown } })
+    }
 }

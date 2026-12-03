@@ -22,30 +22,28 @@ struct GymFloorTests {
             history: [:], enduranceScore: 50, heartRateGuidedRest: false)
     }
 
-    @Test("the easy bike gets its five minutes, and the drills fit the rest")
+    @Test("a session starts with its first main lift's ramp-up sets")
     func warmup() throws {
-        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 60)))
+        let profile = Fixture.profile(days: 4, minutes: 60)
+        let m = ProgramGenerator.generate(Fixture.input(profile))
         for day in m.days {
-            let block = try #require(day.blocks.first { $0.kind == .warmup })
-            let opener = try #require(block.slots.first)
-            #expect(Fixture.catalog.resolve(opener.exerciseID).equipment.isCardio)
-            #expect(opener.seconds == 300, "\(opener.seconds ?? 0) s")
-            #expect(block.slots.count == 4)
-            // What's in the block takes about the time it was given.
-            let content = 300 + (block.slots.count - 1) * 60
-            #expect(abs(content - block.minutes * 60) <= 60, "\(content) s in \(block.minutes) min")
+            let plan = SessionPlanner.plan(day, of: m, on: Fixture.start, context: context(profile))
+            let first = try #require(plan.items.first)
+            #expect(first.block == .main, "\(day.name) starts with \(first.block)")
+            #expect(first.sets.first?.kind == .warmup, "\(day.name)")
         }
-        #expect(Fixture.catalog.resolve("easy-bike-warmup").name == "Easy Bike")
     }
 
-    @Test("no lift gets a single set, and spare time goes to more sets before more cardio")
+    @Test("no lift gets a single set, spare time goes to more sets, and cardio never grows past its slice")
     func fillsTheHour() {
         for minutes in [45, 60, 75, 90] {
             for days in [3, 4] {
                 let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: days, minutes: minutes), kind: .assessment))
+                let slice = ProgramGenerator.cardioWindow(minutes: minutes, raised: false)?.upperBound ?? 0
                 for day in m.days {
                     #expect(day.strengthSlots.allSatisfy { $0.sets(week: 0) >= 2 }, "\(minutes) min \(day.name)")
                     #expect(day.minutes <= minutes, "\(day.name) is \(day.minutes) of \(minutes) min")
+                    #expect(Fixture.conditioning(day) <= slice, "\(minutes) min \(day.name)")
                 }
             }
         }
