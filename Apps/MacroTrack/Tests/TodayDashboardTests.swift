@@ -1,6 +1,7 @@
 import Foundation
 import MealPlanner
 import NutritionEngine
+import SwiftUI
 import SystemCore
 import SystemStore
 import Testing
@@ -150,6 +151,44 @@ struct TodayDashboardTests {
 
         model.undo(toast)
         #expect(model.allEntries(on: model.today).count == before)
+    }
+
+    /// The Last meal tile names a meal with a mealtime by it, and the rest as yours: "Since your
+    /// snack", not "Since a snack".
+    @Test func theLastMealTileSaysWhichMeal() {
+        let day = Day(year: 2026, month: 3, day: 10)
+        func meal(hour: Int, kcal: Double, fluid: Bool = false) -> Moment {
+            var entry = FoodEntry(
+                date: day.at(hour: hour, minute: 30), name: "Food", amountLabel: "1 serving",
+                nutrients: Nutrients(kcal: kcal, protein: 10, carbs: 30, fat: 10), source: .quickAdd)
+            entry.fluid = fluid ? 250 : nil
+            return Moment(entries: [entry])
+        }
+        #expect(GlanceTiles.since(meal(hour: 12, kcal: 650)) == "Since lunch")
+        #expect(GlanceTiles.since(meal(hour: 19, kcal: 800)) == "Since dinner")
+        #expect(GlanceTiles.since(meal(hour: 12, kcal: 150)) == "Since your snack", "under 200 kcal, at any hour")
+        #expect(GlanceTiles.since(meal(hour: 23, kcal: 600)) == "Since your snack", "past dinner's hours")
+        #expect(GlanceTiles.since(meal(hour: 8, kcal: 220, fluid: true)) == "Since your drink")
+    }
+
+    /// The Weight tile's pace in full where it fits, and cut to the verdict's first word where it
+    /// doesn't, so the tile keeps to a line beside the other on a phone.
+    @Test func theWeightTilesPaceHasAShortForm() {
+        #expect(GlanceTiles.pace("−0.45", .slower) == "−0.45 a week, slower than planned")
+        #expect(GlanceTiles.pace("−0.45", .slower, short: true) == "−0.45 a week, slower")
+        #expect(GlanceTiles.pace("−0.90", .faster, short: true) == "−0.90 a week, faster")
+        #expect(GlanceTiles.pace("+0.20", .offCourse, short: true) == "+0.20 a week, off course")
+        #expect(GlanceTiles.pace("−0.40", .onPace, short: true) == "−0.40 a week, on pace")
+        #expect(GlanceTiles.pace("−0.40", nil, short: true) == "−0.40 a week", "no verdict without a phase")
+    }
+
+    /// Two columns from 750 points: every Mac window (its smallest gives Today 756), not an iPad mini
+    /// in portrait (744), and never a compact width.
+    @Test func twoColumnsFitTheMacsSmallestWindow() {
+        #expect(TodayView.columns(width: 756, sizeClass: nil), "the Mac reports no size class")
+        #expect(TodayView.columns(width: 1_133, sizeClass: .regular), "an iPad mini in landscape")
+        #expect(!TodayView.columns(width: 744, sizeClass: .regular), "an iPad mini in portrait")
+        #expect(!TodayView.columns(width: 1_000, sizeClass: .compact))
     }
 }
 

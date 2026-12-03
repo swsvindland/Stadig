@@ -136,7 +136,8 @@ struct MenuBarToday: View {
 
     // MARK: Actions
 
-    /// What was just logged, while its Undo lasts: only food on today's thread, as on Today.
+    /// What was just logged, while its Undo lasts: only food logged to today, the day the panel's
+    /// thread shows, not to another day on the Log tab.
     private var freshIDs: Set<UUID> {
         guard let toast = model.toast, !toast.failed, !toast.undo.isEmpty else { return [] }
         let ids = Set(toast.undo)

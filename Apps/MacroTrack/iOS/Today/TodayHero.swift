@@ -9,6 +9,7 @@ import SystemCore
 /// usual) the numeral is what's eaten. While the targets aren't the phase's (a diet break, a deload,
 /// illness, vacation, the person's own), their note is a line under the ruler.
 struct TodayHero: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let targets: DailyTargets?
     let intake: DayIntake
     let showAllMacros: Bool
@@ -45,12 +46,15 @@ struct TodayHero: View {
                 Text(note).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("today.targetsNote")
             }
-            HStack(alignment: .top, spacing: 14) {
+            // One under the other at the accessibility sizes: three across, their names broke
+            // mid-word and their grams were cut.
+            let large = typeSize.isAccessibilitySize
+            (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))) {
                 MacroLeft(macro: .protein, counted: counted.protein, target: targets?.protein)
                 if showAllMacros {
                     MacroLeft(macro: .carbs, counted: counted.carbs, target: targets?.carbs)
                     MacroLeft(macro: .fat, counted: counted.fat, target: targets?.fat)
-                } else {
+                } else if !large {
                     Spacer()
                     Spacer()
                 }
