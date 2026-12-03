@@ -407,6 +407,10 @@ struct GeneratorTests {
                     for day in m.days {
                         #expect(day.minutes <= minutes, "\(label): \(day.name) is \(day.minutes) min")
                         #expect(Fixture.conditioning(day) <= slice, "\(label): \(day.name) has \(Fixture.conditioning(day)) min of cardio")
+                        // More mobile keeps the mobility block's time inside the session.
+                        if goals.contains(.moreMobile) {
+                            #expect(day.minutes + day.mobilityMinutes <= minutes, "\(label): \(day.name) with mobility")
+                        }
                     }
                 }
             }

@@ -146,4 +146,62 @@ struct SessionOrderTests {
         let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(), settings: settings))
         #expect(m.days.allSatisfy { !$0.blocks.contains { $0.kind == .cooldown } })
     }
+
+    @Test("the mobility block stretches what the fit kept, not the accessories it cut")
+    func mobilityStretchesWhatTheFitKept() throws {
+        func stretches(for lifts: [SlotPlan]) -> [String] {
+            var seen = Set<Muscle>()
+            let muscles = lifts.flatMap { Fixture.catalog.resolve($0.exerciseID).primaryMuscles }.filter { seen.insert($0).inserted }
+            return Drills.stretches(for: muscles, in: Fixture.catalog.all).prefix(3).map(\.id)
+        }
+        func blockStretches(_ day: PlannedDay) -> [String]? { day.blocks.last?.slots.filter { $0.role == .stretch }.map(\.exerciseID) }
+        for day in ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 45, goals: [.stronger]))).days {
+            #expect(blockStretches(day) == stretches(for: day.strengthSlots), "\(day.name)")
+        }
+        // A full day cut to 45 minutes stretches what's left of it.
+        let full = try #require(ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 90))).days.first)
+        let cut = ProgramGenerator.refit(full, minutes: 45, input: Fixture.input(Fixture.profile(days: 4, minutes: 45)))
+        #expect(cut.strengthSlots.count < full.strengthSlots.count)
+        #expect(blockStretches(cut) == stretches(for: cut.strengthSlots))
+        #expect(blockStretches(cut) != stretches(for: full.strengthSlots))
+    }
+
+    @Test("more mobile's time is never overrun by the mobility block the fit's lifts would make")
+    func moreMobilesTimeIsNeverOverrun() {
+        // An assessment block of 45 minutes: on one day the kept lifts' stretches run longer than the
+        // block the time was kept for, so that block stays.
+        let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 45, goals: [.moreMobile]), kind: .assessment))
+        for day in m.days { #expect(day.minutes + day.mobilityMinutes <= 45, "\(day.name): \(day.minutes) + \(day.mobilityMinutes) min") }
+    }
+
+    @Test func theWeakestAreasDrillsSayWhy() throws {
+        let plain = ProgramGenerator.generate(Fixture.input(Fixture.profile()))
+        #expect(!plain.days.flatMap(\.slots).contains { ($0.reason ?? "").hasPrefix("Your weakest mobility test") })
+        var input = Fixture.input(Fixture.profile())
+        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)])
+        let limiter = try #require(input.agility?.limiter)
+        for day in ProgramGenerator.generate(input).days {
+            let slots = try #require(day.blocks.last { $0.kind == .cooldown }?.slots)
+            let drills = Drills.mobility(for: limiter, in: Fixture.catalog.all, availability: nil).prefix(2).map(\.id)
+            #expect(slots.prefix(2).map(\.exerciseID) == drills, "\(day.name)")
+            #expect(slots.prefix(2).allSatisfy { $0.reason == "Your weakest mobility test: \(limiter.label.lowercased())." })
+            #expect(slots.dropFirst(2).allSatisfy { $0.reason == nil }, "stretches and band work don't say it")
+        }
+    }
+
+    @Test("more mobile in 30 minutes keeps its time for lifting and gets the block after it")
+    func moreMobileInAShortSessionReservesNothing() {
+        let profile = Fixture.profile(days: 3, minutes: 30, goals: [.moreMobile])
+        let m = ProgramGenerator.generate(Fixture.input(profile))
+        var off = LiftSettings()
+        off.offersMobility = false
+        let without = ProgramGenerator.generate(Fixture.input(profile, settings: off))
+        for (day, plain) in zip(m.days, without.days) {
+            let drills = day.blocks.last?.slots.filter { Fixture.catalog.resolve($0.exerciseID).kind == .mobility }
+            #expect(day.blocks.last?.kind == .cooldown && drills?.count == 3, "\(day.name)")
+            // The lifting is what it would be with no mobility at all.
+            #expect(day.minutes == plain.minutes, "\(day.name)")
+            #expect(day.strengthSlots.map { "\($0.exerciseID) \($0.sets)" } == plain.strengthSlots.map { "\($0.exerciseID) \($0.sets)" })
+        }
+    }
 }
