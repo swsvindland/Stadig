@@ -30,7 +30,7 @@ git commit -am "Stadig Lift 1.1"              # in a worktree; in the shared che
 
 Then on `main`, bump `VERSIONS["LiftTrack"]` to the next version ("1.2") and commit: TestFlight rejects builds of an already-approved version, so `main`'s internal builds must always be ahead of what shipped.
 
-Push only when the owner says to. The push starts nothing in Xcode Cloud: it builds `main` only (`docs/ci-cd.md`). The owner starts a build of the release branch by hand in App Store Connect (Stadig Lift's manual start is limited to `main`, so its workflow needs that widened first), or adds a Release workflow, then submits the build for review.
+Push the release branch when it's cut; the version bump on `main` waits for the owner, like any push to `main`. The release branch's push starts nothing in Xcode Cloud: it builds `main` only (`docs/ci-cd.md`). The owner starts a build of the release branch by hand in App Store Connect (Stadig Lift's manual start is limited to `main`, so its workflow needs that widened first), or adds a Release workflow, then submits the build for review.
 
 ## After
 

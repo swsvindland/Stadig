@@ -239,7 +239,8 @@ private struct RefitCard: View {
             SectionEyebrow("\(day.name) at other lengths")
             InkSegmented(options: [(0, "Planned")] + [30, 45, 60, 90].map { ($0, "\($0) min") }, selection: $minutes)
                 .accessibilityIdentifier("program.refitMinutes")
-            let shown = minutes == 0 ? day : refit
+            // In the order the session runs, as Plan shows the day.
+            let shown = (minutes == 0 ? day : refit).map { model.inSessionOrder($0) }
             if let shown {
                 ForEach(shown.blocks) { block in
                     VStack(alignment: .leading, spacing: 4) {

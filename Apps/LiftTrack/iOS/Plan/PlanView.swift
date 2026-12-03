@@ -489,19 +489,29 @@ struct DayCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .body) private var nameSize: CGFloat = 17
+    /// The day as stored: the card shows it as the session will run it.
     let day: PlannedDay
     let isNext: Bool
 
     var body: some View {
+        // A handful of blocks: cheap enough to put in order here, for every caller alike.
+        let shown = model.inSessionOrder(day)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(day.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
+                Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
                 if isNext { Text("Next").eyebrow(.accentColor) }
                 Spacer()
-                Text("\(day.minutes) min").font(.caption).foregroundStyle(Ink.text3)
+                // The time over the mobility after it, each kept whole: on one line, an iPad's narrow card
+                // broke "+10 min mobility" in two. The name takes the lines it needs instead.
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(shown.minutes) min")
+                    if let mobility = Format.mobilityExtra(minutes: shown.mobilityMinutes) { Text(mobility) }
+                }
+                .font(.caption).foregroundStyle(Ink.text3)
+                .fixedSize()
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
             }
-            ForEach(day.strengthSlots) { slot in
+            ForEach(shown.strengthSlots) { slot in
                 let exercise = model.catalog.resolve(slot.exerciseID)
                 // Two lines in a wide window's grid of days, where the cards are narrower than a phone.
                 HStack(alignment: .firstTextBaseline) {
@@ -511,9 +521,9 @@ struct DayCard: View {
                 }
             }
             // The sauna is no slot of the program's: each session adds it where the gym has one, so
-            // it's said here from the gym.
+            // it's said here from the gym. Mobility is said beside the time, as an extra after the hour.
             let extras =
-                day.blocks.filter { $0.kind != .main && $0.kind != .accessory }.map { "\($0.kind.label) \($0.minutes) min" }
+                shown.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }.map { "\($0.kind.label) \($0.minutes) min" }
                 + (model.heatOffer.map { ["\($0.room.name) after, \($0.minutes) min"] } ?? [])
             if !extras.isEmpty {
                 Text(extras.joined(separator: " · ")).font(.caption).foregroundStyle(Ink.text3)
@@ -539,15 +549,22 @@ struct DayDetail: View {
 
     var body: some View {
         if let mesocycle = model.mesocycles.first(where: { $0.id == route.mesocycleID }),
-            let day = mesocycle.days.first(where: { $0.id == route.dayID })
+            let stored = mesocycle.days.first(where: { $0.id == route.dayID })
         {
+            // As the session will run it: a day stored before the new order loses its warm-up here too.
+            let day = model.inSessionOrder(stored)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !sizeClass.isWide {
-                        DetailHeader(eyebrow: "Plan · \(day.minutes) min · \(day.strengthSlots.count) lifts", title: day.name)
+                        DetailHeader(
+                            eyebrow: "Plan · \(day.minutes) min\(Format.mobilityNote(day)) · \(day.strengthSlots.count) lifts", title: day.name)
                     }
-                    ForEach(day.blocks) { block in
-                        RowCard(title: block.kind.label, detail: "\(block.minutes) min", minHeight: 48) {
+                    // Mobility is optional and after the hour, so it reads as the sauna's card does; with no minutes there's no card.
+                    ForEach(day.blocks.filter { $0.kind != .cooldown || $0.minutes > 0 }) { block in
+                        RowCard(
+                            title: block.kind.label, detail: block.kind == .cooldown ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
+                            minHeight: 48
+                        ) {
                             ForEach(block.slots) { slot in row(slot) }
                         }
                     }

@@ -92,10 +92,12 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
     public var items: [PlannedItem]
     public var notes: [String]
     public var quests: [Quest]
+    /// The minutes this session was planned to fit, before its optional mobility; nil for plans saved before it was kept.
+    public var minutesBudget: Int?
 
     public init(
         id: UUID = UUID(), day: Day, title: String, mesocycleID: UUID?, dayID: UUID?, week: Int?, deload: Bool, checkIn: Bool,
-        assessment: Bool, minimumEffectiveDose: Bool, items: [PlannedItem], notes: [String], quests: [Quest]
+        assessment: Bool, minimumEffectiveDose: Bool, items: [PlannedItem], notes: [String], quests: [Quest], minutesBudget: Int? = nil
     ) {
         self.id = id
         self.day = day
@@ -110,11 +112,25 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
         self.items = items
         self.notes = notes
         self.quests = quests
+        self.minutesBudget = minutesBudget
     }
 
-    /// A rough length in minutes, without the optional sauna or steam room.
+    /// A rough length in minutes, without the optional mobility block or sauna or steam room.
     public var estimatedMinutes: Int {
-        let seconds = items.filter { $0.block != .recovery }.map { item -> Int in
+        Self.minutes(of: items.filter { !$0.block.isOptionalExtra })
+    }
+
+    /// The mobility block's rough length: what's offered once the session's time is up. The block's one
+    /// estimate (`MobilityBlock`), so it's the minutes the Plan shows for the same day.
+    public var mobilityMinutes: Int {
+        MobilityBlock.minutes(
+            items.filter { $0.block == .cooldown }.reduce(0) {
+                $0 + MobilityBlock.seconds(sets: $1.sets.count, hold: $1.seconds, reps: $1.repRange.middle)
+            })
+    }
+
+    private static func minutes(of items: [PlannedItem]) -> Int {
+        let seconds = items.map { item -> Int in
             if let c = item.conditioning { return c.minutes * 60 }
             let sets = item.sets.map { set in
                 let (work, rest) = item.estimatedSeconds(of: set)
@@ -142,6 +158,7 @@ extension SessionPlan {
         items = try c.decodeIfPresent([PlannedItem].self, forKey: .items) ?? []
         notes = try c.decodeIfPresent([String].self, forKey: .notes) ?? []
         quests = try c.decodeIfPresent([Quest].self, forKey: .quests) ?? []
+        minutesBudget = try c.decodeIfPresent(Int.self, forKey: .minutesBudget)
     }
 }
 
@@ -197,7 +214,12 @@ public struct PlanningContext: Sendable {
 }
 
 public enum SessionPlanner {
-    public static func plan(_ day: PlannedDay, of mesocycle: Mesocycle, on date: Day, context: PlanningContext) -> SessionPlan {
+    /// `budgetMinutes` is the time this session is meant to fit when it isn't the block's usual (a shorter day).
+    public static func plan(
+        _ day: PlannedDay, of mesocycle: Mesocycle, on date: Day, context: PlanningContext, budgetMinutes: Int? = nil
+    ) -> SessionPlan {
+        // Days stored before the new order still carry a warm-up and limiter; they run lifts first now.
+        let day = day.inSessionOrder(offeringMobility: context.settings.offersMobility)
         let block = mesocycle.block
         let blockWeek = block.week(of: date)
         let assessment = block.kind == .assessment
@@ -361,15 +383,17 @@ public enum SessionPlanner {
         }
 
         // Shorter than the time set aside on purpose: say why, rather than leave an hour feeling short.
-        let planned = SessionPlan(
+        let plannedSoFar = SessionPlan(
             id: UUID(), day: date, title: "", mesocycleID: nil, dayID: nil, week: nil, deload: deload, checkIn: false,
             assessment: assessment, minimumEffectiveDose: med, items: items, notes: [], quests: []
-        ).estimatedMinutes
-        let budgetMinutes = mesocycle.minutesPerSession
-        if !med, !light, !deload, planned <= budgetMinutes - 10 {
+        )
+        let minutesBudget = budgetMinutes ?? mesocycle.minutesPerSession
+        // The mobility block comes after the hour, but it fills the time left over, so it counts here.
+        let planned = plannedSoFar.estimatedMinutes
+        if !med, !light, !deload, planned + plannedSoFar.mobilityMinutes <= minutesBudget - 10 {
             let outside = context.profile.recurring.isEmpty ? "" : " Your training outside the gym spends the same recovery."
             notes.append(
-                "About \(planned) minutes today, under your \(budgetMinutes): the lifting is what you can recover from this week.\(outside) Spare time is good for an easy walk, stretching or the sauna."
+                "About \(planned) minutes today, under your \(minutesBudget): the lifting is what you can recover from this week.\(outside) Spare time is good for an easy walk, stretching or the sauna."
             )
         }
 
@@ -378,7 +402,8 @@ public enum SessionPlanner {
         return SessionPlan(
             id: UUID(day.id, salt: date.ordinal), day: date, title: title, mesocycleID: mesocycle.id, dayID: day.id,
             week: blockWeek == .deload ? nil : week,
-            deload: deload, checkIn: checkIn, assessment: assessment, minimumEffectiveDose: med, items: items, notes: notes, quests: quests)
+            deload: deload, checkIn: checkIn, assessment: assessment, minimumEffectiveDose: med, items: items, notes: notes, quests: quests,
+            minutesBudget: minutesBudget)
     }
 
     /// A slot and the exercise it gets today.

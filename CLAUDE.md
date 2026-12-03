@@ -70,6 +70,7 @@ Several Claude Code sessions often work in this repo at once, sharing one checko
 - Prefer a worktree for multi-file work (`.claude/worktrees/`).
 - Drive simulators by UDID, never `booted`. `Scripts/build.sh` gives each checkout its own DerivedData and its own simulators ("Stadig Tests", "Stadig iPad" and "Stadig Vision <checkout>"; `Scripts/build.sh simulator [ipad|vision]` prints the UDID), so sessions in different worktrees never collide. The Mac app launched for a check is yours to quit when done; `swift Scripts/window-shot.swift "<App>" out.png` captures just its window.
 - Don't reset, amend or rebase another session's commits.
+- Push your own branches and their pull requests without asking. Push to `main` only when the owner asks.
 
 ## CI/CD
 

@@ -30,7 +30,11 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     /// Rest can end early on a recovered heart rate (Watch) for accessories.
     public var heartRateGuidedRest: Bool
     public var includeConditioning: Bool
+    /// Unused since mobility moved after training (see `mobilityAfterTraining`); kept so older builds
+    /// still read the record.
     public var includeCooldown: Bool
+    /// Offer a mobility block after the session's time. nil (every record saved before this) reads as on.
+    public var mobilityAfterTraining: Bool?
     public var benchmark: EnduranceBenchmark
     /// Exercises the person never wants programmed.
     public var avoid: Set<String>
@@ -44,7 +48,7 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         focus: Set<PhysiqueRegion> = [], proportionTargets: ProportionTargets? = nil, heartRateGuidedRest: Bool = true,
         includeConditioning: Bool = true, includeCooldown: Bool = false, benchmark: EnduranceBenchmark = .stairs10min,
         avoid: Set<String> = [], saveToHealth: Bool = true, onboardedAt: Date? = nil, assessmentStart: Day? = nil,
-        selfReportedPhaseSince: Day? = nil, updatedAt: Date = Date()
+        selfReportedPhaseSince: Day? = nil, mobilityAfterTraining: Bool? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.gymID = gymID
@@ -56,6 +60,7 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         self.heartRateGuidedRest = heartRateGuidedRest
         self.includeConditioning = includeConditioning
         self.includeCooldown = includeCooldown
+        self.mobilityAfterTraining = mobilityAfterTraining
         self.benchmark = benchmark
         self.avoid = avoid
         self.saveToHealth = saveToHealth
@@ -63,23 +68,33 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         self.assessmentStart = assessmentStart
         self.updatedAt = updatedAt
     }
+
+    /// Whether to offer the mobility block after training: on unless the person turned it off.
+    public var offersMobility: Bool {
+        get { mobilityAfterTraining ?? true }
+        set { mobilityAfterTraining = newValue }
+    }
 }
 
 // MARK: - Programs
 
 public enum SessionBlockKind: String, Codable, Sendable, CaseIterable, Comparable {
-    case warmup, limiter, main, accessory, conditioning, cooldown
+    case warmup, limiter, main, accessory, conditioning
+    /// The mobility block after training. It keeps the old cool-down's case so saved programs and
+    /// older builds still read it; it's optional and outside the session's time.
+    case cooldown
     /// Sauna or steam room after training, where the gym has one: optional, outside the session's time.
     case recovery
 
     public var label: String {
         switch self {
         case .warmup: "Warm-up"
-        case .limiter: "Mobility"
+        // Legacy: new plans fold the limiter's drills into the mobility block; old saved items still say this.
+        case .limiter: "Mobility drills"
         case .main: "Main lifts"
         case .accessory: "Accessories"
         case .conditioning: "Conditioning"
-        case .cooldown: "Cool-down"
+        case .cooldown: "Mobility"
         case .recovery: "Recovery"
         }
     }
@@ -91,10 +106,13 @@ public enum SessionBlockKind: String, Codable, Sendable, CaseIterable, Comparabl
         case .main: "figure.strengthtraining.traditional"
         case .accessory: "dumbbell"
         case .conditioning: "heart.circle"
-        case .cooldown: "wind"
+        case .cooldown: "figure.flexibility"
         case .recovery: "heat.waves"
         }
     }
+
+    /// Offered after the session and not part of its time: mobility, and the sauna or steam room.
+    public var isOptionalExtra: Bool { self == .cooldown || self == .recovery }
 
     public static func < (a: SessionBlockKind, b: SessionBlockKind) -> Bool {
         allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
@@ -219,9 +237,31 @@ public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
         self.overflow = overflow
     }
 
-    public var minutes: Int { blocks.map(\.minutes).reduce(0, +) }
+    /// The session's time. The mobility block is offered after it, so it isn't counted.
+    public var minutes: Int { blocks.filter { $0.kind != .cooldown }.map(\.minutes).reduce(0, +) }
+    public var mobilityMinutes: Int { blocks.filter { $0.kind == .cooldown }.map(\.minutes).reduce(0, +) }
     public var slots: [SlotPlan] { blocks.flatMap(\.slots) }
     public var strengthSlots: [SlotPlan] { blocks.filter { $0.kind == .main || $0.kind == .accessory }.flatMap(\.slots) }
+
+    /// This day in the order a session runs: lifts, cardio, then mobility. Days planned before that
+    /// start with a warm-up and a mobility-drills limiter; those go, and the limiter's drills lead
+    /// the one mobility block, ahead of the old cool-down's stretches (slot ids kept). Without
+    /// `offeringMobility` the mobility block goes too. Everything that shows a stored day shows it
+    /// this way, so it says what the session will do.
+    public func inSessionOrder(offeringMobility: Bool) -> PlannedDay {
+        var day = self
+        let drills = blocks.filter { $0.kind == .limiter || $0.kind == .cooldown }
+        day.blocks = blocks.filter { $0.kind != .warmup && $0.kind != .limiter && $0.kind != .cooldown }
+        if offeringMobility, !drills.isEmpty {
+            // Its minutes as the session will give them (`MobilityBlock`), not the old blocks' own estimates.
+            let slots = drills.flatMap(\.slots)
+            let mobility = SessionBlockPlan(kind: .cooldown, minutes: MobilityBlock.minutes(of: slots), slots: slots)
+            // Recovery (sauna) stays last, after the mobility it follows.
+            let at = day.blocks.firstIndex { $0.kind == .recovery } ?? day.blocks.endIndex
+            day.blocks.insert(mobility, at: at)
+        }
+        return day
+    }
 }
 
 public enum SplitKind: String, Codable, Sendable {

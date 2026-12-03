@@ -39,6 +39,11 @@ struct Scoreboard: View {
     private var left: some View {
         if let rest = model.activeRest {
             BoardRest(live: live, rest: rest)
+        } else if model.asksMobility {
+            // In place of the first drill's board, as on the floor.
+            MobilityAsk(large: true)
+                .padding(40)
+                .frame(maxHeight: .infinity)
         } else if let (item, set) = live.current, let kind = FloorSet(current: live, catalog: model.catalog) {
             BoardSet(live: live, item: item, set: set, kind: kind)
                 .id(live.items[item].sets[set].id)

@@ -1,7 +1,7 @@
 import Foundation
 import SystemCore
 
-/// The non-strength parts of a session: mobility drills, warm-ups, stretches and conditioning.
+/// The non-strength parts of a session: mobility drills and band work, stretches, conditioning and heat.
 public enum Drills {
     /// Mobility drills for a target, those aimed mainly at it first, in library order otherwise.
     public static func mobility(for target: MobilityTarget, in catalog: [Exercise], availability: Availability?) -> [Exercise] {
@@ -9,13 +9,13 @@ public enum Drills {
         return drills.filter { $0.mobilityTargets.first == target } + drills.filter { $0.mobilityTargets.first != target }
     }
 
-    /// A warm-up routine for an upper or lower day, in order: one general cardio opener when the
-    /// place has the equipment, then that day's moves.
-    public static func warmup(lowerBody: Bool, in catalog: [Exercise], availability: Availability?) -> [Exercise] {
-        let available = catalog.filter { $0.kind == .warmup && allows(availability, $0) }
-        let opener = available.first(where: \.isCardio)
-        let moves = available.filter { !$0.isCardio && $0.preparesLowerBody == lowerBody }
-        return (opener.map { [$0] } ?? []) + moves
+    /// The shoulder band and cable moves from the warm-ups, in library order: what an upper-body day's mobility
+    /// block borrows to open the shoulders after pressing.
+    public static func bandWork(in catalog: [Exercise], availability: Availability?) -> [Exercise] {
+        catalog.filter {
+            $0.kind == .warmup && $0.mobilityTargets.contains(.shoulders) && ($0.equipment == .band || $0.equipment == .cable)
+                && allows(availability, $0)
+        }
     }
 
     /// Static stretches for the muscles trained, in the order the muscles are given: stretches that

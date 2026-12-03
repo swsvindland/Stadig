@@ -18,6 +18,8 @@ enum SessionStep: Equatable {
     case conditioning(item: Int)
     /// The sauna or steam room, in a session the iPhone runs: the thermometer is logged there.
     case heat(item: Int)
+    /// Mobility is next and would run past the time the person set aside: ask before starting it.
+    case mobilityAsk
     /// Everything is done, or the person chose to end: feedback, then save.
     case finish
 }
@@ -106,7 +108,9 @@ final class WatchModel {
 
     private(set) var context: PhoneContext?
     /// The session on screen: this Watch's own, or its copy of the phone's.
-    private(set) var session: StoredSession?
+    private(set) var session: StoredSession? {
+        didSet { noteMobilityReached() }
+    }
     /// The session the iPhone runs, while this Watch logs into it; nil when the session on screen
     /// (if any) is this Watch's own.
     private(set) var mirrored: MirroredSession?
@@ -120,6 +124,12 @@ final class WatchModel {
     /// Moves when a rest in the phone's session runs out, so the screen moves on: the phone keeps the
     /// rest until the next set is logged (that set's rest is timed from it), as the Watch's copy does.
     private(set) var restsRunOut = 0
+    /// Live sessions whose mobility the person said yes to, so the question isn't asked again. Not
+    /// saved: a session picked up after a restart asks once more, which is harmless.
+    private(set) var mobilityAccepted: Set<UUID> = []
+    /// When the session on screen reached its mobility block, by its id (`LiveSession.mobilityReached(since:)`):
+    /// the moment the question before it is settled. This Watch's own, like the answer, and not saved.
+    private(set) var mobilityReached: [UUID: Date] = [:]
     /// False skips HealthKit (sample sessions in the simulator).
     var healthEnabled = true
     #if DEBUG
@@ -150,6 +160,8 @@ final class WatchModel {
         if let stored = WatchStorage.load(StoredSession.self, from: WatchStorage.session) {
             if Date().timeIntervalSince(stored.live.updatedAt) < Self.restoreWindow {
                 session = stored
+                // An initializer's own assignment needn't run `session`'s didSet; noting it twice changes nothing.
+                noteMobilityReached()
             } else {
                 Self.finishLeftOver(stored)
             }
@@ -274,6 +286,7 @@ final class WatchModel {
         if let rest = stored.live.rest, mirrored == nil || rest.endsAt > Date() { return .rest }
         guard let (item, set) = position else { return .finish }
         let planned = stored.live.items[item].plan
+        if planned.block == .cooldown, asksMobility { return .mobilityAsk }
         if planned.role == .conditioning || planned.conditioning != nil { return .conditioning(item: item) }
         if planned.role == .recovery, mirrored != nil { return .heat(item: item) }
         let exercise = catalog.resolve(stored.live.items[item].exerciseID)
@@ -391,6 +404,47 @@ final class WatchModel {
         guard let id = itemID(item) else { return }
         perform(.skip(item: id)) { stored in
             if stored.timer?.item == id { stored.timer = nil }
+        }
+    }
+
+    /// "Do it": mobility goes ahead, and the question isn't asked again in this session.
+    func acceptMobility() {
+        guard let id = session?.live.id else { return }
+        mobilityAccepted.insert(id)
+    }
+
+    /// Whether to ask before mobility (`MobilityAskView`): asked as of the moment the session reached it,
+    /// so the hour passing partway through a drill never takes the drill's screen away. Not once answered
+    /// "Do it" here.
+    var asksMobility: Bool {
+        guard let live, let reached = mobilityReached[live.id], !mobilityAccepted.contains(live.id) else { return false }
+        return live.mobilityAsks(now: reached)
+    }
+
+    /// The question's words, the time in them as of `now`; nil when it isn't asked.
+    func mobilityPromptText(now: Date) -> String? {
+        asksMobility ? live?.mobilityPromptText(now: now) : nil
+    }
+
+    /// Notes when the session reached mobility, on the change that brought it there (a set logged or
+    /// skipped here, a copy from the phone, a session picked up after a restart), and forgets it once the
+    /// session moves on. Heart-rate readings set `session` too, but they don't move it, so nothing changes.
+    private func noteMobilityReached() {
+        var reached: [UUID: Date] = [:]
+        if let live, let at = live.mobilityReached(since: mobilityReached[live.id]) { reached[live.id] = at }
+        if reached != mobilityReached { mobilityReached = reached }
+    }
+
+    /// "Skip": skips what's left of mobility, one `.skip` per drill so each is applied and sent once. The
+    /// ids come from a scratch copy; the real session changes only through `perform`.
+    func skipMobility() {
+        guard let held = session else { return }
+        var scratch = held.live
+        let ids = scratch.skipMobility(now: Date())
+        for id in ids {
+            perform(.skip(item: id)) { stored in
+                if stored.timer?.item == id { stored.timer = nil }
+            }
         }
     }
 
@@ -783,6 +837,13 @@ final class WatchModel {
         stored.live.rest = rest
         session = stored
         scheduleAlarm()
+    }
+
+    /// `-sampleScreen mobility`: the session as if it began that long ago, so mobility runs past its budget.
+    func ageSampleSession(by seconds: TimeInterval) {
+        guard var stored = session else { return }
+        stored.live.startedAt.addTimeInterval(-seconds)
+        session = stored
     }
 
     /// `-sampleScreen go`: the go face, as heart rate ending a rest early leaves it.

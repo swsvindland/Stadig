@@ -83,6 +83,8 @@ struct SessionView: View {
         case .timed(let item, let set):
             TimedView(item: item, set: set)
                 .id(stepID(item, set))
+        case .mobilityAsk:
+            MobilityAskView()
         case .conditioning(let item):
             ConditioningView(item: item)
                 .id(stepID(item, 0))

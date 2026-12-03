@@ -32,6 +32,120 @@ struct PlanningTests {
         #expect(short.title == full.title)
     }
 
+    @Test("Today's plan carries the time it was planned for, whether chosen or the program's")
+    func planCarriesItsBudget() throws {
+        let model = TestApp().onboarded()
+        let short = try #require(model.plan(minutes: 45))
+        #expect(short.minutesBudget == 45)
+        let next = try #require(model.analysis?.next)
+        #expect(try #require(model.plan()).minutesBudget == next.mesocycle.minutesPerSession)
+    }
+
+    @Test("Mobility after training off plans no mobility")
+    func mobilityOffPlansNone() throws {
+        let model = TestApp().onboarded()
+        var settings = model.settings
+        settings.offersMobility = false
+        model.save(settings: settings)
+        let plan = try #require(model.plan())
+        #expect(plan.items.allSatisfy { $0.block != .cooldown })
+        #expect(plan.mobilityMinutes == 0)
+    }
+
+    @Test("Skipping mobility leaves the session complete but for the sauna")
+    func skippingMobilityLeavesTheSauna() throws {
+        let model = TestApp().onboarded()
+        model.answerRecovery([.sauna])
+        var live = LiveSession(plan: try #require(model.plan()), device: "iPhone")
+        try #require(live.items.contains { $0.plan.block == .cooldown }, "the default plan offers mobility")
+        try #require(live.items.contains { $0.plan.block == .recovery })
+        for index in live.items.indices where ![.cooldown, .recovery].contains(live.items[index].plan.block) { live.skip(item: index) }
+        let skipped = live.skipMobility()
+        #expect(skipped.count == live.items.filter { $0.plan.block == .cooldown }.count)
+        #expect(live.items.filter { !$0.isDone }.allSatisfy { $0.plan.block == .recovery })
+        #expect(live.current.map { live.items[$0.item].plan.block } == .recovery)
+        #expect(!live.isComplete)
+    }
+
+    /// Today's session started, and every lift and cardio skipped `minutes` in: the session at its mobility block.
+    private func atMobility(_ model: AppModel, reachedAfter minutes: Double) throws -> LiveSession {
+        model.start(try #require(model.plan()))
+        let live = try #require(model.live)
+        try #require(live.items.contains { $0.plan.block == .cooldown }, "the default plan offers mobility")
+        for index in live.items.indices where !live.items[index].plan.block.isOptionalExtra {
+            model.update { $0.skip(item: index, now: live.startedAt + minutes * 60) }
+        }
+        return try #require(model.live)
+    }
+
+    @Test("Mobility reached with time for it isn't asked, however late it then gets")
+    func mobilityReachedInTimeIsntAsked() throws {
+        let model = TestApp().onboarded()
+        model.answerRecovery([.sauna])
+        let live = try atMobility(model, reachedAfter: 1)
+        let budget = try #require(live.plan.minutesBudget)
+        #expect(model.mobilityReached[live.id] == live.startedAt + 60)
+        #expect(!model.asksMobility)
+        // A change past the hour that leaves the session at mobility: the sauna skipped first.
+        let late = live.startedAt + Double(budget + 10) * 60
+        let sauna = try #require(live.items.firstIndex { $0.plan.block == .recovery })
+        model.update { $0.skip(item: sauna, now: late) }
+        #expect(model.mobilityReached[live.id] == live.startedAt + 60)
+        #expect(!model.asksMobility)
+        #expect(model.mobilityPromptText(now: late) == nil)
+    }
+
+    @Test("Mobility reached at the end of the time is asked, until Do it; Skip moves past it")
+    func mobilityReachedLateIsAsked() throws {
+        let model = TestApp().onboarded()
+        let plan = try #require(model.plan())
+        let budget = try #require(plan.minutesBudget)
+        let live = try atMobility(model, reachedAfter: Double(budget))
+        #expect(model.asksMobility)
+        let later = live.startedAt + Double(budget + 2) * 60
+        #expect(model.mobilityPromptText(now: later) == live.mobilityPromptText(now: later))
+        model.acceptMobility()
+        #expect(!model.asksMobility)
+
+        let again = TestApp().onboarded()
+        _ = try atMobility(again, reachedAfter: Double(budget))
+        try #require(again.asksMobility)
+        again.skipMobility()
+        #expect(!again.asksMobility)
+        #expect(again.mobilityReached.isEmpty)
+    }
+
+    @Test("A drill logged, here or on the Watch, settles the question")
+    func aLoggedDrillSettlesTheQuestion() throws {
+        let model = TestApp().onboarded()
+        let plan = try #require(model.plan())
+        let budget = try #require(plan.minutesBudget)
+        let live = try atMobility(model, reachedAfter: Double(budget))
+        try #require(model.asksMobility)
+        model.logNext(1, now: live.startedAt + Double(budget + 1) * 60)
+        #expect(model.live?.loggedMobility == true)
+        #expect(!model.asksMobility)
+    }
+
+    @Test("Plan shows a stored day as its session runs, and no mobility while it's off")
+    func planShowsTheSessionsOrder() throws {
+        let model = TestApp().onboarded()
+        let day = try #require(model.analysis?.next?.day)
+        let shown = model.inSessionOrder(day)
+        #expect(shown.blocks.allSatisfy { $0.kind != .warmup && $0.kind != .limiter })
+        #expect(shown.mobilityMinutes > 0)
+        #expect(Format.mobilityNote(shown) == " · +\(shown.mobilityMinutes) min mobility")
+        #expect(Set(shown.slots.map(\.id)).isSubset(of: Set(day.slots.map(\.id))), "the ledger and selection match slots by id")
+
+        var settings = model.settings
+        settings.offersMobility = false
+        model.save(settings: settings)
+        let off = model.inSessionOrder(day)
+        #expect(off.blocks.allSatisfy { $0.kind != .cooldown })
+        #expect(off.minutes == shown.minutes, "mobility is outside the time either way")
+        #expect(Format.mobilityNote(off).isEmpty)
+    }
+
     @Test("A next block planned while the current one runs starts after it, so its deload and check-in stay")
     func nextBlockWaitsForTheCurrentOne() throws {
         let app = TestApp()
