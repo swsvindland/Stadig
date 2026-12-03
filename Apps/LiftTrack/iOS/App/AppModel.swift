@@ -152,6 +152,8 @@ final class AppModel {
             if let live, live.id != oldValue?.id || live.updatedAt != oldValue?.updatedAt { shareWithWatch() }
         }
     }
+    /// Live sessions whose mobility prompt was answered "Do it" on this device. Not persisted.
+    private(set) var mobilityAccepted: Set<UUID> = []
     /// The latest reading from the Watch during a session led from here, and when it came.
     private(set) var heartRate: Double?
     private(set) var heartRateAt: Date?
@@ -944,7 +946,9 @@ final class AppModel {
             bodyweightKg: state?.effectiveBodyweight, enduranceScore: analysis.endurance.score,
             sessionIndexInWeek: sessionIndexInWeek)
         context.heat = analysis.heat
-        return SessionPlanner.plan(day, of: next.mesocycle, on: today, context: context)
+        // The day's minutes, as asked or as the program sets them, so mobility is offered against the time set aside.
+        return SessionPlanner.plan(
+            day, of: next.mesocycle, on: today, context: context, budgetMinutes: minutesAvailable ?? next.mesocycle.minutesPerSession)
     }
 
     /// Whether the menu's "Start Today's Session" can: no session running and a block to plan from.
@@ -1246,6 +1250,18 @@ final class AppModel {
         LiveActivityBridge.update(session, catalog: catalog, unit: gym.unit)
     }
 
+    /// Skips the open mobility drills, each as its own change, so the Watch hears of them as it does of any skip.
+    func skipMobility() {
+        update { _ = $0.skipMobility() }
+    }
+
+    /// "Do it" on the mobility prompt, remembered for this session so it isn't asked again. Not saved:
+    /// after a relaunch it may ask once more.
+    func acceptMobility() {
+        guard let id = live?.id else { return }
+        mobilityAccepted.insert(id)
+    }
+
     func finish(feedback: SessionFeedback?) {
         guard let live else { return }
         let record = live.record(feedback: feedback)
@@ -1259,7 +1275,7 @@ final class AppModel {
         showSession = false
         RestAlerts.shared.cancel()
         LiveActivityBridge.end()
-        finishedBaseline = SummaryBaseline(record: record, plan: live.plan, strength: analysis?.strength.overall)
+        finishedBaseline = SummaryBaseline(record: record, session: live, strength: analysis?.strength.overall)
         keep(record, savedByWatch: watchSaves)
         finishedBaseline?.lessons = lessons(for: record, session: live)
         if watchSaves { handWorkoutToWatch(record) }
@@ -1370,7 +1386,7 @@ final class AppModel {
         }
         let record = session.record(feedback: nil, now: session.updatedAt)
         try? FileManager.default.removeItem(at: liveURL)
-        finishedBaseline = SummaryBaseline(record: record, plan: session.plan, strength: analysis?.strength.overall)
+        finishedBaseline = SummaryBaseline(record: record, session: session, strength: analysis?.strength.overall)
         keep(record)
         finishedBaseline?.lessons = lessons(for: record, session: session)
         if record.hasContent { finished = record }

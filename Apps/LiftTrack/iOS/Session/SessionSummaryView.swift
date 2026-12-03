@@ -383,9 +383,12 @@ struct SummaryBaseline: Equatable {
     /// What it taught, once it's saved (`AppModel.lessons(for:session:)`).
     var lessons: [SessionLesson] = []
 
-    init(record: SessionRecord, plan: SessionPlan, strength: Double?) {
+    init(record: SessionRecord, session: LiveSession, strength: Double?) {
+        let plan = session.plan
         sessionID = record.id
-        plannedMinutes = plan.estimatedMinutes
+        // Mobility is outside the plan's minutes; it counts only when it was done, as a skipped block took no time.
+        let mobilityDone = session.items.contains { $0.plan.block == .cooldown && $0.isDone && !$0.skipped }
+        plannedMinutes = plan.estimatedMinutes + (mobilityDone ? plan.mobilityMinutes : 0)
         // The lifting's, as the session's own count is: not the warm-up's drills or the conditioning.
         plannedSets = plan.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.count }
         self.strength = strength
