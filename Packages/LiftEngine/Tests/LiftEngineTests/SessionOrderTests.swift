@@ -1,3 +1,4 @@
+import ExerciseLibrary
 import Foundation
 import SystemCore
 import Testing
@@ -57,5 +58,40 @@ struct SessionOrderTests {
         #expect(SessionBlockKind.limiter.label == "Mobility drills")
         #expect(
             SessionBlockKind.cooldown.isOptionalExtra && SessionBlockKind.recovery.isOptionalExtra && !SessionBlockKind.conditioning.isOptionalExtra)
+    }
+
+    static let catalog = ExerciseCatalog()
+
+    @Test func anUpperDaysMobilityIsDrillsStretchesAndBandWork() {
+        let slots = MobilityBlock.slots(
+            limiter: .shoulders, drills: 2, trainedMuscles: [.chest, .frontDelts, .triceps],
+            upperBody: true, catalog: Self.catalog.all, availability: nil)
+        #expect(slots.filter { $0.role == .mobility }.count == 2 + 2)  // two drills, two band moves
+        #expect(slots.filter { $0.role == .stretch }.count == 3)
+        #expect((8 * 60...12 * 60).contains(MobilityBlock.seconds(of: slots)))
+    }
+
+    @Test func aLowerDayHasNoBandWork() {
+        let slots = MobilityBlock.slots(
+            limiter: .hips, drills: 2, trainedMuscles: [.quads, .glutes],
+            upperBody: false, catalog: Self.catalog.all, availability: nil)
+        let bandIDs = Set(Drills.bandWork(in: Self.catalog.all, availability: nil).map(\.id))
+        #expect(!slots.isEmpty && slots.allSatisfy { !bandIDs.contains($0.exerciseID) })
+    }
+
+    @Test func moreMobileGetsThreeDrills() {
+        let slots = MobilityBlock.slots(
+            limiter: .shoulders, drills: 3, trainedMuscles: [.chest],
+            upperBody: false, catalog: Self.catalog.all, availability: nil)
+        let drills = Drills.mobility(for: .shoulders, in: Self.catalog.all, availability: nil).prefix(3).map(\.id)
+        #expect(slots.prefix(3).map(\.exerciseID) == Array(drills))
+        #expect(slots.prefix(3).allSatisfy { $0.role == .mobility })
+    }
+
+    @Test func secondsAddUpSetsRepsAndRests() {
+        let timed = SlotPlan(exerciseID: "a", role: .stretch, sets: [1], repRange: RepRange(1, 1), restSeconds: 10, seconds: 45)
+        let reps = SlotPlan(exerciseID: "b", role: .mobility, sets: [2], repRange: RepRange(8, 8), restSeconds: 15)
+        #expect(MobilityBlock.seconds(of: []) == 0)
+        #expect(MobilityBlock.seconds(of: [timed, reps]) == (45 + 10) + 2 * (8 * 3 + 15) + 15)
     }
 }

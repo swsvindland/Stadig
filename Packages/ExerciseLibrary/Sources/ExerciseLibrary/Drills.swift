@@ -18,6 +18,15 @@ public enum Drills {
         return (opener.map { [$0] } ?? []) + moves
     }
 
+    /// The shoulder band and cable moves from the warm-ups, in library order: what an upper-body day's mobility
+    /// block borrows to open the shoulders after pressing.
+    public static func bandWork(in catalog: [Exercise], availability: Availability?) -> [Exercise] {
+        catalog.filter {
+            $0.kind == .warmup && $0.mobilityTargets.contains(.shoulders) && ($0.equipment == .band || $0.equipment == .cable)
+                && allows(availability, $0)
+        }
+    }
+
     /// Static stretches for the muscles trained, in the order the muscles are given: stretches that
     /// target a muscle directly come before those that reach it secondarily.
     public static func stretches(for muscles: [Muscle], in catalog: [Exercise]) -> [Exercise] {

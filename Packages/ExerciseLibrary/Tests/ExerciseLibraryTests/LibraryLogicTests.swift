@@ -202,6 +202,12 @@ struct DrillTests {
         }
     }
 
+    @Test func bandWorkIsTheShoulderBandAndCableMoves() {
+        #expect(
+            Drills.bandWork(in: library, availability: nil).map(\.id)
+                == ["band-pull-apart-warmup", "face-pull-warmup", "band-external-rotation"])
+    }
+
     @Test func warmupsOpenWithCardioWhenThereIsSome() {
         let lower = Drills.warmup(lowerBody: true, in: library, availability: Availability(access: .fullGym))
         #expect(lower.first?.equipment.isCardio == true)
