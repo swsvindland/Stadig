@@ -324,4 +324,100 @@ struct SessionOrderTests {
         #expect(old.minutesBudget == nil)
         #expect(old.items.count == plan.items.count)
     }
+
+    // MARK: Asking before mobility runs past the hour
+
+    static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    static let environment = SessionEnvironment(
+        catalog: Fixture.catalog, gym: Gym.preset(.fullGym, unit: .kg), trust: TrustState(prior: 0.5),
+        phase: NutritionPhase.assumedMaintenance.effects, bodyweightKg: 80, history: [:], enduranceScore: 50, heartRateGuidedRest: false)
+    var environment: SessionEnvironment { Self.environment }
+
+    /// A 60-minute session with about ten minutes of mobility and a sauna, every lift and cardio item skipped,
+    /// so the person stands at the start of mobility.
+    func atMobility(budget: Int? = 60) -> LiveSession {
+        var day = legacyDay
+        let sauna = SlotPlan(exerciseID: "sauna", role: .recovery, sets: [1], repRange: RepRange(1, 1), restSeconds: 0, seconds: 600)
+        day.blocks.append(SessionBlockPlan(kind: .recovery, minutes: 10, slots: [sauna]))
+        var plan = SessionPlanner.plan(day, of: mesocycle(holding: day), on: Fixture.start, context: context(sauna: true))
+        plan.minutesBudget = budget
+        // Ten minutes of mobility exactly, however the drills were planned.
+        let drills = plan.items.indices.filter { plan.items[$0].block == .cooldown }
+        let drillSets = drills.map { plan.items[$0].sets.count }.reduce(0, +)
+        for index in drills {
+            plan.items[index].seconds = 600 / drillSets
+            plan.items[index].rest.target = 0
+        }
+        var live = LiveSession(plan: plan, device: "Test", now: Self.t0)
+        for index in live.items.indices where !live.items[index].plan.block.isOptionalExtra { live.skip(item: index, now: Self.t0) }
+        return live
+    }
+
+    @Test func asksOnlyWhenMobilityWouldRunPastTheHour() {
+        let live = atMobility()
+        #expect(!live.mobilityAsks(now: Self.t0 + 49 * 60))  // 49 + 10 <= 60
+        #expect(live.mobilityAsks(now: Self.t0 + 55 * 60))
+        #expect(live.mobilityPromptText(now: Self.t0 + 55 * 60) == "You're at 0:55. Mobility is about 10 more minutes.")
+        #expect(live.mobilityPromptText(now: Self.t0 + 72 * 60).hasPrefix("You're at 1:12. "))
+    }
+
+    @Test func onceStartedItIsntInterrupted() {
+        var live = atMobility()
+        #expect(live.mobilityAsks(now: Self.t0 + 70 * 60))
+        let drill = live.items.firstIndex { $0.plan.block == .cooldown }!
+        live.log(item: drill, set: 0, reps: 8, loadKg: nil, rating: nil, environment: environment, now: Self.t0 + 56 * 60)
+        #expect(!live.mobilityAsks(now: Self.t0 + 70 * 60))
+    }
+
+    @Test func skippingOneDrillTurnsTheAskOff() {
+        var live = atMobility()
+        live.skip(item: live.items.firstIndex { $0.plan.block == .cooldown }!, now: Self.t0 + 56 * 60)
+        #expect(!live.mobilityAsks(now: Self.t0 + 70 * 60))
+    }
+
+    @Test func noBudgetNeverAsks() {
+        let live = atMobility(budget: nil)
+        #expect(!live.mobilityAsks(now: Self.t0 + 55 * 60))
+        #expect(!live.mobilityAsks(now: Self.t0 + 500 * 60))
+    }
+
+    @Test func doesntAskWhileLiftsAreOpen() {
+        var live = atMobility()
+        live.items[0].skipped = false
+        #expect(!live.mobilityAsks(now: Self.t0 + 70 * 60))
+    }
+
+    @Test func skipGoesToTheSauna() {
+        var live = atMobility()
+        let skipped = live.skipMobility(now: Self.t0 + 55 * 60)
+        #expect(!skipped.isEmpty)
+        #expect(live.current.map { live.items[$0.item].plan.block } == .recovery)
+        let again = live.skipMobility(now: Self.t0 + 56 * 60)
+        #expect(again.isEmpty)
+    }
+
+    @Test func watchSkipsReachThePhone() {
+        let live = atMobility()
+        var watch = live
+        var phone = live
+        let skipped = watch.skipMobility()
+        #expect(!skipped.isEmpty)
+        for id in skipped {
+            let applied = phone.apply(.skip(item: id), environment: environment)
+            #expect(applied)
+        }
+        #expect(phone.items.filter { $0.plan.block == .cooldown }.allSatisfy { $0.isDone })
+        #expect(phone.items.filter { $0.plan.block == .cooldown }.allSatisfy { $0.skipped })
+    }
+
+    @Test func optionalExtrasDontCountTowardProgress() {
+        var live = atMobility()
+        live = LiveSession(plan: live.plan, device: "Test", now: Self.t0)
+        #expect(live.progress == 0)
+        for index in live.items.indices where !live.items[index].plan.block.isOptionalExtra {
+            for set in live.items[index].sets.indices { live.skipSet(item: index, set: set, now: Self.t0) }
+        }
+        #expect(live.items.contains { $0.plan.block == .cooldown && !$0.isDone })
+        #expect(live.progress == 1)
+    }
 }
