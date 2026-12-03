@@ -92,9 +92,14 @@ struct TodayDashboardTests {
         let reading = try #require(model.latestWeighIn)
         #expect(reading.day == model.today)
         #expect(model.weightGlance == .weighed(reading, weeklyChange: model.analysis?.weeklyChange))
+        #expect(!model.weightCardRequested)
         model.openWeight()
         #expect(model.tab == .progress)
         #expect(!model.showWeighIn)
+        // Progress is told to land on its weight card, once.
+        #expect(model.weightCardRequested)
+        model.weightCardShown()
+        #expect(!model.weightCardRequested)
     }
 
     @Test func noCalorieTargetHasNothingToFit() {

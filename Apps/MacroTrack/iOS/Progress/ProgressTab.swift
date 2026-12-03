@@ -16,43 +16,58 @@ struct ProgressTab: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if compact {
-                    VStack(alignment: .leading, spacing: 12) {
-                        PageHeader(eyebrow: eyebrow, title: "Progress") {
-                            CircleIconButton(symbol: "scalemass", label: "Weigh in", identifier: "progress.weighIn") { model.showWeighIn = true }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if compact {
+                        VStack(alignment: .leading, spacing: 12) {
+                            PageHeader(eyebrow: eyebrow, title: "Progress") {
+                                CircleIconButton(symbol: "scalemass", label: "Weigh in", identifier: "progress.weighIn") { model.showWeighIn = true }
+                            }
+                            if let analysis = model.analysis { list(analysis) }
                         }
-                        if let analysis = model.analysis { list(analysis) }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
-                    .readableWidth()
-                } else if let analysis = model.analysis {
-                    VStack(alignment: .leading, spacing: 4) {
-                        // The charts' one range and the weigh-in, as the page's own controls.
-                        WideHeader(eyebrow: eyebrow, title: "Progress") {
-                            InkSegmented(options: ChartRange.allCases.map { ($0.days, $0.label) }, selection: $range)
-                                .frame(width: 240)
-                                .help("How far back the charts go")
-                                .accessibilityIdentifier("progress.range")
-                            CircleIconButton(symbol: "scalemass", label: "Weigh in", identifier: "progress.weighIn") { model.showWeighIn = true }
-                                .help("Record a weigh-in")
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 24)
+                        .readableWidth()
+                    } else if let analysis = model.analysis {
+                        VStack(alignment: .leading, spacing: 4) {
+                            // The charts' one range and the weigh-in, as the page's own controls.
+                            WideHeader(eyebrow: eyebrow, title: "Progress") {
+                                InkSegmented(options: ChartRange.allCases.map { ($0.days, $0.label) }, selection: $range)
+                                    .frame(width: 240)
+                                    .help("How far back the charts go")
+                                    .accessibilityIdentifier("progress.range")
+                                CircleIconButton(symbol: "scalemass", label: "Weigh in", identifier: "progress.weighIn") { model.showWeighIn = true }
+                                    .help("Record a weigh-in")
+                            }
+                            board(analysis)
                         }
-                        board(analysis)
+                        .padding(.top, 12)
+                        .frame(maxWidth: 1180)
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.top, 12)
-                    .frame(maxWidth: 1180)
-                    .frame(maxWidth: .infinity)
                 }
+                .roomForComposer()
+                .background(.pageBackground)
+                .navigationTitle("Progress")
+                .widePage(!compact)
+                .hidesNavigationBar()
+                .windowTopRoom()
+                // The Weight tile opens Progress on its weight card, wherever the tab was left scrolled.
+                // The analysis may arrive after the tab does, so the request waits for the card to exist.
+                .onAppear { showWeightCard(proxy) }
+                .onChange(of: model.weightCardRequested) { showWeightCard(proxy) }
+                .onChange(of: model.analysis != nil) { showWeightCard(proxy) }
             }
-            .roomForComposer()
-            .background(.pageBackground)
-            .navigationTitle("Progress")
-            .widePage(!compact)
-            .hidesNavigationBar()
-            .windowTopRoom()
         }
     }
+
+    private func showWeightCard(_ proxy: ScrollViewProxy) {
+        guard model.weightCardRequested, model.analysis != nil else { return }
+        model.weightCardShown()
+        proxy.scrollTo(Self.weightCardID, anchor: .top)
+    }
+
+    private static let weightCardID = "progress.weightCard"
 
     /// Where the plan is: "Cut, week 1 of 4".
     var eyebrow: String {
@@ -66,7 +81,7 @@ struct ProgressTab: View {
     func list(_ analysis: MacroAnalysis) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             YourShapeRow()
-            WeightCard(analysis: analysis, range: $range)
+            WeightCard(analysis: analysis, range: $range).id(Self.weightCardID)
             IntakeCard(analysis: analysis)
             DisciplineCard(analysis: analysis)
             QualityCard(report: analysis.quality, fiber: analysis.micros.reading("fiber"))
@@ -83,6 +98,7 @@ struct ProgressTab: View {
             GridRow {
                 WeightCard(analysis: analysis, range: $range, chartHeight: 280, showsRange: false)
                     .gridCellColumns(2)
+                    .id(Self.weightCardID)
             }
             GridRow {
                 IntakeCard(analysis: analysis, days: range, chartHeight: 220)
