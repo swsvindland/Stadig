@@ -11,8 +11,8 @@ extension View {
     }
 
     /// The same, with the words typed held by the screen: Today's one column and two put the
-    /// composer in different places, and what's typed goes across when a window widens or narrows
-    /// past them.
+    /// composer in different places, as Log's compact width and its room do, and what's typed goes
+    /// across when a window widens or narrows past them.
     func tabComposer(_ tab: AppTab, isEnabled: Bool, composer: TodayComposer) -> some View {
         modifier(TabComposerFoot(tab: tab, isEnabled: isEnabled, composer: composer))
     }
