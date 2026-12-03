@@ -79,10 +79,10 @@ enum ProgramRows {
         switch role {
         case .main: "A main lift: the day's heaviest work, progressed first."
         case .accessory: "An accessory: volume for the muscles the main lifts leave short."
-        case .mobility: "Your limiter: a few minutes on it every session."
+        case .mobility: "Your weak area: a few minutes after the lifting."
         case .warmup: "Warms up what the day trains."
         case .conditioning: "Conditioning after the lifting."
-        case .stretch: "The optional cool-down."
+        case .stretch: "Stretches for what you trained, after your hour."
         case .recovery: "Heat after training, outside the session's time."
         }
     }

@@ -259,9 +259,10 @@ struct DeskContent {
             order += lifts.map(\.id) + conditioning.map(\.id) + extras.compactMap(\.rows.first?.id)
             let workSets = day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +)
             let isNext = next?.dayID == day.id
+            let mobility = day.mobilityMinutes > 0 ? " · +\(day.mobilityMinutes) min mobility" : ""
             return DeskDay(
                 id: day.id, name: day.name,
-                caption: "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min",
+                caption: "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min\(mobility)",
                 weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, today: today),
                 nextMinutes: isNext ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
         }
@@ -716,6 +717,8 @@ private struct ExtrasLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(kind.label).eyebrow().frame(width: 92, alignment: .leading)
+            // Mobility, like the sauna, is offered after the hour.
+            if kind.isOptionalExtra { Text("Optional").font(.caption).foregroundStyle(Ink.text3) }
             FlowLayout(spacing: 4) {
                 ForEach(rows) { row in
                     Button {
