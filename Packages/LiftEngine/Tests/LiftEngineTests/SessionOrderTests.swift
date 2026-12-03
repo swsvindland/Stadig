@@ -204,4 +204,124 @@ struct SessionOrderTests {
             #expect(day.strengthSlots.map { "\($0.exerciseID) \($0.sets)" } == plain.strengthSlots.map { "\($0.exerciseID) \($0.sets)" })
         }
     }
+
+    // MARK: Planning a stored day
+
+    static let profile = Fixture.profile(days: 4, minutes: 60)
+
+    func context(offersMobility: Bool = true, sauna: Bool = false) -> PlanningContext {
+        var settings = LiftSettings()
+        settings.offersMobility = offersMobility
+        var gym = Gym.preset(Self.profile.equipment, unit: .kg)
+        if sauna { gym.apparatus.insert(.sauna) }
+        return PlanningContext(
+            catalog: Fixture.catalog, gym: gym, profile: Self.profile,
+            settings: settings, trust: TrustState(experience: Self.profile.experience), phase: .assumedMaintenance,
+            life: LifeModeEffects(), history: [:], bodyweightKg: 84, enduranceScore: 50, sessionIndexInWeek: 0)
+    }
+
+    /// A generated block with `day` as its first day, so the plan has a real mesocycle around it.
+    func mesocycle(holding day: PlannedDay, minutes: Int = 60) -> Mesocycle {
+        var m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: minutes)))
+        m.days[0] = day
+        m.minutesPerSession = minutes
+        return m
+    }
+
+    @Test func aStoredDayPlansLiftsFirstAndMobilityLast() {
+        let m = mesocycle(holding: legacyDay)
+        let plan = SessionPlanner.plan(legacyDay, of: m, on: Fixture.start, context: context())
+        #expect(plan.items.first?.block == .main)
+        #expect(!plan.items.contains { $0.block == .warmup || $0.block == .limiter })
+        #expect(plan.items.filter { $0.block != .recovery }.last?.block == .cooldown)
+        #expect(plan.items.filter { $0.block == .cooldown }.map(\.slotID) == (limiterSlotIDs + cooldownSlotIDs).map { Optional($0) })
+        #expect(plan.minutesBudget == m.minutesPerSession)
+    }
+
+    @Test func theSaunaStaysLastAfterMobility() {
+        var day = legacyDay
+        let sauna = SlotPlan(exerciseID: "sauna", role: .recovery, sets: [1], repRange: RepRange(1, 1), restSeconds: 0, seconds: 600)
+        day.blocks.append(SessionBlockPlan(kind: .recovery, minutes: 10, slots: [sauna]))
+        let plan = SessionPlanner.plan(day, of: mesocycle(holding: day), on: Fixture.start, context: context(sauna: true))
+        let kinds = plan.items.map(\.block)
+        let firstRecovery = kinds.firstIndex(of: .recovery)
+        #expect(firstRecovery != nil)
+        #expect(kinds.lastIndex(of: .cooldown) ?? .max < firstRecovery ?? 0)
+        #expect(kinds.drop { $0 != .recovery }.allSatisfy { $0 == .recovery })
+        #expect(plan.items.first { $0.block == .recovery }?.slotID == sauna.id)
+    }
+
+    @Test func mobilityOffDropsTheBlockAtPlanTime() {
+        let plan = SessionPlanner.plan(legacyDay, of: mesocycle(holding: legacyDay), on: Fixture.start, context: context(offersMobility: false))
+        #expect(!plan.items.contains { $0.block == .cooldown })
+        #expect(plan.mobilityMinutes == 0)
+        #expect(plan.items.first?.block == .main)
+    }
+
+    @Test func theMinimumDosePlansNoMobility() {
+        var ctx = context()
+        ctx.life.minimumEffectiveDose = true
+        let plan = SessionPlanner.plan(legacyDay, of: mesocycle(holding: legacyDay), on: Fixture.start, context: ctx)
+        #expect(!plan.items.isEmpty && plan.items.allSatisfy { $0.block == .main || $0.block == .recovery })
+    }
+
+    @Test func aShorterDayCarriesItsOwnBudget() {
+        let m = mesocycle(holding: legacyDay)
+        let plan = SessionPlanner.plan(legacyDay, of: m, on: Fixture.start, context: context(), budgetMinutes: 45)
+        #expect(plan.minutesBudget == 45)
+    }
+
+    @Test func mobilityIsOutsideTheEstimate() {
+        let m = mesocycle(holding: legacyDay)
+        let with = SessionPlanner.plan(legacyDay, of: m, on: Fixture.start, context: context())
+        let without = SessionPlanner.plan(legacyDay, of: m, on: Fixture.start, context: context(offersMobility: false))
+        #expect(with.estimatedMinutes == without.estimatedMinutes)
+        #expect(with.mobilityMinutes > 0)
+    }
+
+    @Test func theUnderYourHourNoteCountsMobility() {
+        // Lifts and cardio come to about 48 of 60 minutes: under the hour by 12, but with the
+        // mobility block's ~10 on top the day is within ten minutes of it, so there's nothing to explain.
+        var day = legacyDay
+        day.blocks[2].slots = [Self.slot(.main), Self.slot(.main)].enumerated().map {
+            var s = $1
+            s.sets = [4 - $0]
+            return s
+        }
+        day.blocks[3].slots = [Self.slot(.accessory), Self.slot(.accessory)].enumerated().map {
+            var s = $1
+            s.sets = [3 - $0]
+            return s
+        }
+        var cardio = Self.slot(.conditioning)
+        cardio.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
+        day.blocks[4].slots = [cardio]
+        let hold = Self.slot(.stretch)
+        day.blocks[5].slots = [hold, hold].map {
+            var s = $0
+            s.id = UUID()
+            s.sets = [1]
+            s.seconds = 300
+            return s
+        }
+        day.blocks[1].slots = []
+        let m = mesocycle(holding: day)
+        let with = SessionPlanner.plan(day, of: m, on: Fixture.start, context: context())
+        let without = SessionPlanner.plan(day, of: m, on: Fixture.start, context: context(offersMobility: false))
+        #expect((46...50).contains(with.estimatedMinutes), "\(with.estimatedMinutes) min of lifts and cardio")
+        #expect((9...11).contains(with.mobilityMinutes), "\(with.mobilityMinutes) min of mobility")
+        #expect(!with.notes.contains { $0.contains("minutes today") })
+        #expect(without.notes.contains { $0.hasPrefix("About \(without.estimatedMinutes) minutes today, under your 60") })
+    }
+
+    @Test func aPlanSavedBeforeTheBudgetReadsWithout() throws {
+        let m = mesocycle(holding: legacyDay)
+        let plan = SessionPlanner.plan(legacyDay, of: m, on: Fixture.start, context: context())
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? [String: Any])
+        #expect(json["minutesBudget"] as? Int == 60)
+        json["minutesBudget"] = nil
+        let old = try JSONDecoder().decode(SessionPlan.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.minutesBudget == nil)
+        #expect(old.items.count == plan.items.count)
+    }
 }
