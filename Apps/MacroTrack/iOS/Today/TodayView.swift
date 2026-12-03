@@ -19,17 +19,27 @@ struct TodayView: View {
     /// The width Today has, which decides whether it's two columns: room for them until measured,
     /// as there mostly is, so a wide Today doesn't open on one column first.
     @State private var width = Double.infinity
+    /// The composer's words, matches and estimates, held here rather than by either layout's
+    /// composer: across a resize from one column to two, each layout's composer is a new view, which
+    /// started empty.
+    @State private var composer = TodayComposer()
 
     /// Where the water tile's tap scrolls to.
     static let drinksID = "today.drinks"
-    /// Room for two columns side by side, each about a phone's width.
-    static let columnsWidth = 760.0
+    /// Room for two columns side by side, each about a phone's width: the Mac's smallest window gives
+    /// Today 756 points, and an iPad mini in portrait (744) keeps the phone's one column.
+    static let columnsWidth = 750.0
     /// Between the sections, as between the tiles: at 12 the second row of tiles went under the
     /// composer's fade on a 6.1-inch phone.
     static let spacing = 10.0
 
-    /// The Mac reports no size class: it always has room, for as wide as its window is.
-    var columns: Bool { sizeClass != .compact && width >= Self.columnsWidth }
+    var columns: Bool { Self.columns(width: width, sizeClass: sizeClass) }
+
+    /// Whether Today is two columns at this width. The Mac reports no size class: it always has
+    /// room, for as wide as its window is.
+    static func columns(width: Double, sizeClass: UserInterfaceSizeClass?) -> Bool {
+        sizeClass != .compact && width >= columnsWidth
+    }
 
     var body: some View {
         // Each worked out once a look: the screen's parts are handed what they show.
@@ -61,7 +71,7 @@ struct TodayView: View {
         }
         // One column's composer is the page's, as on the other tabs, and a page pushed from here
         // (Your shape) has the screen to itself. Two columns' is the first column's own.
-        .tabComposer(.today, isEnabled: !columns && !model.pageCoversComposer)
+        .tabComposer(.today, isEnabled: !columns && !model.pageCoversComposer, composer: composer)
         .task {
             // Back on Today the time is now's at once, not a minute on.
             now = Date()
@@ -114,7 +124,7 @@ struct TodayView: View {
                 .refreshable { await model.refreshHealth() }
                 // The column's width. Its inset reaches this scroll view itself, inside the
                 // navigation stack, so it needs no `roomForComposer()`.
-                .tabComposer(.today, isEnabled: true)
+                .tabComposer(.today, isEnabled: true, composer: composer)
                 .frame(minWidth: 340, maxWidth: 520)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Self.spacing) { secondColumn }

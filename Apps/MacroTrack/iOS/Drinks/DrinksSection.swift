@@ -8,6 +8,7 @@ import SystemCore
 /// still be active at bedtime.
 struct DrinksSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     let day: Day
     @State private var cuttingBack = false
 
@@ -54,30 +55,50 @@ struct DrinksSection: View {
 
     func waterRow(_ h: HydrationDay) -> some View {
         let ounces = model.fluidOunces
+        let large = typeSize.isAccessibilitySize
+        let amount = HStack(spacing: 12) {
+            Image(systemName: "drop.fill").foregroundStyle(Color.accentColor).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Format.volume(h.total, ounces: ounces)).font(.subheadline.weight(.semibold).monospacedDigit())
+                Text(
+                    "of \(Format.volume(h.target, ounces: ounces))\(h.drinks > 0 ? " · \(Format.volume(h.drinks, ounces: ounces)) from drinks" : "")"
+                )
+                .font(.caption).foregroundStyle(.secondary).lineLimit(large ? nil : 2)
+            }
+        }
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Image(systemName: "drop.fill").foregroundStyle(Color.accentColor).frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Format.volume(h.total, ounces: ounces)).font(.subheadline.weight(.semibold).monospacedDigit())
-                    Text(
-                        "of \(Format.volume(h.target, ounces: ounces))\(h.drinks > 0 ? " · \(Format.volume(h.drinks, ounces: ounces)) from drinks" : "")"
-                    )
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                .layoutPriority(1)
-                Spacer(minLength: 4)
-                ForEach(model.waterSizes, id: \.ml) { size in
-                    Button {
-                        model.addWater(ml: size.ml)
-                    } label: {
-                        Text("+ \(size.label)").font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
+            // At the accessibility sizes the buttons go under the amount, and under each other where
+            // two don't fit a line: beside it, their whole words held the row wider than the screen,
+            // and Today's every card with it.
+            if large {
+                VStack(alignment: .leading, spacing: 8) {
+                    amount
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { waterButtons(ounces: ounces) }
+                        VStack(alignment: .leading, spacing: 8) { waterButtons(ounces: ounces) }
                     }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
-                    .accessibilityLabel("Add \(Format.volume(size.ml, ounces: ounces)) of water")
-                    .accessibilityIdentifier("drinks.water")
+                }
+            } else {
+                HStack(spacing: 12) {
+                    amount.layoutPriority(1)
+                    Spacer(minLength: 4)
+                    waterButtons(ounces: ounces)
                 }
             }
             Ruler.thin(h.fraction).accessibilityHidden(true)
+        }
+    }
+
+    func waterButtons(ounces: Bool) -> some View {
+        ForEach(model.waterSizes, id: \.ml) { size in
+            Button {
+                model.addWater(ml: size.ml)
+            } label: {
+                Text("+ \(size.label)").font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            .accessibilityLabel("Add \(Format.volume(size.ml, ounces: ounces)) of water")
+            .accessibilityIdentifier("drinks.water")
         }
     }
 
