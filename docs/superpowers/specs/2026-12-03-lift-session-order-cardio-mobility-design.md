@@ -18,6 +18,7 @@ Mobility has its own problems. The library has 26 drills and 15 stretches, but e
 
 - **Cardio progresses by output, not heart rate.** A level (the machine's speed or resistance) and an amount of work, raised week to week. For example: level 8 until 250, then level 8 until 300, then level 9 until 250. Heart-rate zones stop being the aim.
 - **Cardio is budgeted like a lift**, with its time set by its target.
+- **Cardio holds 20 minutes of an hour, ahead of accessories,** keeping the 10–20 minutes the owner does now. This was chosen over 15 minutes (one or two more accessories) and over accessories first (cardio would barely progress).
 - **When the hour is full, the warm-up and mobility give way first.** The ramp-up sets are the warm-up.
 - **The order is lifts (with their ramp-up sets), then cardio, then mobility, stretching and light work.**
 - **The hour covers lifts and cardio.** Mobility comes after it as an optional extra, the way the sauna does: if there's time left you carry on, and past the hour the app offers it with Do it and Skip. The hour is a guide, since some days have a bit more time and some a bit less.
@@ -87,8 +88,9 @@ The hour is filled in this order of priority:
 
 1. Main lifts.
 2. The existing "every scored lift each week" rule (agent-docs/decisions.md, 2026-10-28), unchanged. A scored lift the week would otherwise miss still outranks cardio.
-3. **OPEN, waiting on the owner:** the size of cardio's slice, and where it ranks against accessories.
-4. Accessories' extra sets and the main lifts' extra sets, within the recovery budget, as now.
+3. **Cardio's slice: 20 minutes of an hour, ahead of accessories.** That's the owner's call, keeping the 10–20 minutes they do now; lifting at an hour gets about what it gets today. *My call*, the other lengths: 12 minutes for 36–55 min sessions, 25 for 76–95, 30 for 96+.
+4. Accessories, in the day's order, at their planned sets as time allows. Any that don't fit become quests for a free block, as now.
+5. Accessories' extra sets and the main lifts' extra sets, within the recovery budget, as now.
 
 The warm-up, limiter and cool-down blocks no longer take time from the hour. Time left over after all of that leaves the session short of the hour, which simply means the mobility block fits inside it. Today's leftover time goes to conditioning. It no longer does, because cardio's length now comes from its slice and target. The existing "About 45 minutes today, under your 60…" message stays.
 
@@ -153,7 +155,7 @@ The builder settles steps and ranges per entry. *My call:* StairMaster floors st
 
 - **Each entry has its own progression.** It runs across sessions and days for that exercise id. A swap to another machine uses that machine's progression.
 - **The first time on a machine** there's no target: "StairMaster · 12 minutes at a level you can hold". Then you log the level and the amount, and that sets the baseline.
-- **A cardio window per session length**, in minutes. Its top is cardio's slice (Part 1, OPEN). Its bottom: 8 for 36–55 min sessions, 10 for 56–75, 15 for 76–95, 20 for 96+.
+- **A cardio window per session length**, in minutes. Its top is cardio's slice (Part 1): 8–12 for 36–55 min sessions, 10–20 for 56–75, 15–25 for 76–95, 20–30 for 96+.
 - **Your rate at each level** (amount per minute, from your own logs at that level) turns a target into minutes for the time budget, and minutes into a starting amount at a new level. A level you've never done is estimated from the nearest one you have.
 - **After each piece you rate it with the same three ratings as a set:**
   - **Easy and target met:** the amount goes up two steps.
