@@ -162,7 +162,12 @@ struct DeskContent {
     struct DeskDay: Identifiable {
         let id: UUID
         let name: String
+        /// "6 lifts · 19 sets · ~57 min".
         let caption: String
+        /// "+10 min mobility" while the day offers the block.
+        let mobility: String?
+        /// The caption and the mobility on one line, for a names column with room for both.
+        let line: String
         let weeks: [ProgramLayout.LedgerDayWeek]
         /// "~57 min" for the next session.
         let nextMinutes: Int?
@@ -224,11 +229,15 @@ struct DeskContent {
         let next = current ? model.plan() : nil
         let records = current ? model.sessions : []
         let strength = model.analysis?.strength
+        // Each day as its session will run, as Plan shows it. The ids are kept, so the ledgers below
+        // still find each day's sessions and each slot's sets.
+        let ordered = mesocycle.days.map { model.inSessionOrder($0) }
         let rows = ProgramRows.days(
-            of: mesocycle, nextDayID: current ? model.analysis?.next?.day.id : nil, catalog: model.catalog, avoid: model.settings.avoid)
+            ordered, of: mesocycle, nextDayID: current ? model.analysis?.next?.day.id : nil, catalog: model.catalog,
+            avoid: model.settings.avoid)
         var numbers: [String: (score: Double?, estimate: Double?)] = [:]
         var order: [UUID] = []
-        days = zip(mesocycle.days, rows).map { day, laidOut in
+        days = zip(ordered, rows).map { day, laidOut in
             let slots = Dictionary(uniqueKeysWithValues: day.slots.map { ($0.id, $0) })
             let lifts: [Lift] = laidOut.rows.filter(\.isStrength).compactMap { row in
                 guard let slot = slots[row.id] else { return nil }
@@ -259,9 +268,10 @@ struct DeskContent {
             order += lifts.map(\.id) + conditioning.map(\.id) + extras.compactMap(\.rows.first?.id)
             let workSets = day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +)
             let isNext = next?.dayID == day.id
+            let caption = "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min"
             return DeskDay(
-                id: day.id, name: day.name,
-                caption: "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min",
+                id: day.id, name: day.name, caption: caption, mobility: Format.mobilityExtra(minutes: day.mobilityMinutes),
+                line: caption + Format.mobilityNote(day),
                 weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, today: today),
                 nextMinutes: isNext ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
         }
@@ -362,16 +372,20 @@ private struct DaySection<Menu: View>: View {
 
     private var heading: some View {
         HStack(spacing: 0) {
-            // "Upper A  6 lifts · 19 sets · ~57 min" on a line where the names column has room; in an
-            // iPad's narrower one, what's in it goes under the name rather than losing its end.
+            // "Upper A  6 lifts · 19 sets · ~57 min · +10 min mobility" on a line where the names column has
+            // room; in an iPad's narrower one, what's in it goes under the name rather than losing its end,
+            // and the mobility under that, so it's never cut off or broken in two.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     dayName
-                    Text(day.caption).font(.caption).foregroundStyle(Ink.text3).lineLimit(1).fixedSize()
+                    Text(day.line).font(.caption).foregroundStyle(Ink.text3).lineLimit(1).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     dayName
                     Text(day.caption).font(.caption).foregroundStyle(Ink.text3).lineLimit(1).minimumScaleFactor(0.8)
+                    if let mobility = day.mobility {
+                        Text(mobility).font(.caption).foregroundStyle(Ink.text3).lineLimit(1).minimumScaleFactor(0.8)
+                    }
                 }
                 .padding(.vertical, 4)
             }
@@ -716,6 +730,8 @@ private struct ExtrasLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(kind.label).eyebrow().frame(width: 92, alignment: .leading)
+            // Mobility, like the sauna, is offered after the hour.
+            if kind.isOptionalExtra { Text("Optional").font(.caption).foregroundStyle(Ink.text3) }
             FlowLayout(spacing: 4) {
                 ForEach(rows) { row in
                     Button {

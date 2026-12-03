@@ -29,4 +29,4 @@ Several sessions often work in this checkout at once. They share one working tre
 
 4. **Message**: a short imperative summary of what changed for the person using the app, then a body with why and anything not verified. End with the co-author line the session's instructions give.
 
-Never `git add -A`, `git commit -a`, `git stash` (the stash is shared too), or amend, reset or rebase another session's commit. Push only when the owner asks.
+Never `git add -A`, `git commit -a`, `git stash` (the stash is shared too), or amend, reset or rebase another session's commit. Push your own branches (`claude/…`, worktree, feature and fix branches) and the pull requests from them without asking; push to `main` only when the owner asks.

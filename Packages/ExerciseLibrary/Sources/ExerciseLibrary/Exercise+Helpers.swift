@@ -27,16 +27,6 @@ extension Exercise {
     func totalStress(on joints: Set<Joint>) -> Int {
         self.joints.filter { joints.contains($0.joint) }.reduce(0) { $0 + $1.stress.rawValue }
     }
-
-    /// Warm-ups and drills done on cardio equipment: the general opener.
-    var isCardio: Bool { equipment.isCardio }
-
-    /// Whether a warm-up or drill mostly prepares the legs and hips.
-    var preparesLowerBody: Bool {
-        let legs = muscles.filter { $0.muscle.region == .legs }.reduce(0) { $0 + $1.weight }
-        let rest = muscles.filter { $0.muscle.region != .legs }.reduce(0) { $0 + $1.weight }
-        return legs > rest
-    }
 }
 
 extension [MuscleShare] {
