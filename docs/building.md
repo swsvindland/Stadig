@@ -34,6 +34,7 @@ ONLY=LaunchAndOnboardingUITests Scripts/build.sh ui lift   # one class of them
 Scripts/build.sh ios|watch|macro|macro-watch   # build one app for the iOS simulator (or a Watch app)
 Scripts/build.sh mac|vision lift    # build an app for the Mac (it runs on this Mac) or Vision Pro
 Scripts/build.sh all                # lint, every package's tests, every app build
+Scripts/build.sh prune              # delete the simulators and /tmp builds of worktrees since removed (DRY_RUN=1 lists them)
 Scripts/leaks.sh lift               # after building an app: run `leaks` on its seeded screens
 Scripts/store-screenshots.sh lift   # recapture an app's App Store screenshots into Store/ (then storeassets; Store/README.md)
 python3 Scripts/generate-project.py # rewrite the Xcode projects, schemes and test plans after changing the generator
@@ -43,7 +44,7 @@ Scripts/publish-catalogs.sh         # after rebuilding a catalog: upload them al
 python3 Scripts/popular-brands.py Apps/MacroTrack/Catalogs/off.db   # after rebuilding off.db: the brands search suggests, most scanned first
 ```
 
-Builds print only errors and warnings, into a DerivedData folder of the checkout's own, and simulator work runs on simulators of the checkout's own ("Stadig Tests", "Stadig iPad" and "Stadig Vision"), created the first time. The header of `Scripts/build.sh` has every command and option.
+Builds print only errors and warnings, into a DerivedData folder of the checkout's own, and simulator work runs on simulators of the checkout's own ("Stadig Tests", "Stadig iPad" and "Stadig Vision"), created the first time. Nothing deletes them when a worktree is removed, and each checkout's come to a few gigabytes, so `Scripts/build.sh prune` deletes those of checkouts that are gone. The header of `Scripts/build.sh` has every command and option.
 
 ## The Xcode projects are generated
 

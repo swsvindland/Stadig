@@ -16,6 +16,7 @@ Scripts/build.sh ui lift|macro [ipad|vision]        # an app's few UI tests, for
 Scripts/build.sh ios|watch|macro|macro-watch        # build an app for the iOS simulator (or a Watch app)
 Scripts/build.sh mac|vision lift|macro              # build an app for the Mac (runs on this Mac) or Vision Pro
 Scripts/leaks.sh lift|macro   # after a build: `leaks` on the app's seeded screens
+Scripts/build.sh prune        # after removing worktrees: delete their simulators and /tmp builds (DRY_RUN=1 lists them)
 Scripts/store-screenshots.sh [lift|macro]  # recapture App Store screenshots into Store/ (Store/README.md)
 python3 Scripts/generate-project.py    # after changing targets, settings, Info.plist keys or packages
 ```
@@ -68,7 +69,7 @@ Several Claude Code sessions often work in this repo at once, sharing one checko
 
 - Don't stage in the shared index and never `git add -A` or `git commit -a`: build commits from a private index (the `commit` skill has the steps), and commit only your own files.
 - Prefer a worktree for multi-file work (`.claude/worktrees/`).
-- Drive simulators by UDID, never `booted`. `Scripts/build.sh` gives each checkout its own DerivedData and its own simulators ("Stadig Tests", "Stadig iPad" and "Stadig Vision <checkout>"; `Scripts/build.sh simulator [ipad|vision]` prints the UDID), so sessions in different worktrees never collide. The Mac app launched for a check is yours to quit when done; `swift Scripts/window-shot.swift "<App>" out.png` captures just its window.
+- Drive simulators by UDID, never `booted`. `Scripts/build.sh` gives each checkout its own DerivedData and its own simulators ("Stadig Tests", "Stadig iPad" and "Stadig Vision <checkout>"; `Scripts/build.sh simulator [ipad|vision]` prints the UDID), so sessions in different worktrees never collide. They outlive the worktree: run `Scripts/build.sh prune` after removing one. The Mac app launched for a check is yours to quit when done; `swift Scripts/window-shot.swift "<App>" out.png` captures just its window.
 - Don't reset, amend or rebase another session's commits.
 - Push your own branches and their pull requests without asking. Push to `main` only when the owner asks.
 

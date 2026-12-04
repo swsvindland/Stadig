@@ -18,6 +18,8 @@
 #   simulator [device]   print this checkout's test simulator's UDID (creating it if needed):
 #                  iphone (the default), ipad or vision
 #   products [mac] print where this checkout's simulator (or Mac) builds land (the .app files)
+#   prune          delete the simulators, DerivedData, logs and results of checkouts that are gone
+#                  (worktrees since removed); DRY_RUN=1 lists them and deletes nothing
 # <app> is lift or macro. Builds print only errors and warnings, into a DerivedData folder of
 # this checkout's own (/tmp/system-dd-<checkout>; DERIVED_DATA overrides it). Simulator work runs on
 # this checkout's own simulators ("Stadig Tests <checkout>", "Stadig iPad <checkout>" and "Stadig
@@ -175,6 +177,46 @@ build_macro_watch() {
   xcode build Apps/MacroTrack/MacroTrack.xcodeproj MacroTrackWatch 'generic/platform=watchOS Simulator'
 }
 
+# Removing a worktree leaves its simulators (this script's and store-screenshots.sh's, all named
+# "Stadig … <checkout>") and its /tmp/system-dd-<checkout> folders behind, a few gigabytes each. Only
+# this repository's worktrees count as checkouts, the main one included: a clone elsewhere on this Mac
+# would lose its simulators and builds, which come back the next time it runs.
+prune() {
+  local dry=${DRY_RUN:-0} live=() found=0 dir devices line udid state name file match
+  print "== prune$( (( dry )) && print ' (dry run: nothing is deleted)')"
+  for dir in ${(f)"$(git worktree list --porcelain | sed -n 's/^worktree //p')"}; do
+    # Hashed as CHECKOUT is, from the path cd leaves: :A resolves a symlink such as /tmp.
+    [[ -d $dir ]] && live+=($(print -r -- ${dir:A} | shasum | cut -c1-6))
+  done
+  # This checkout missing from the list means git failed or the hashes don't match CHECKOUT's, and
+  # going on would delete every checkout's simulators, this one's too.
+  if (( ! ${live[(Ie)$CHECKOUT]} )); then
+    print -u2 "   this checkout ($CHECKOUT) isn't among git's worktrees: deleting nothing"
+    STATUS=1
+    return
+  fi
+  devices=$(xcrun simctl list devices -j) || STATUS=1
+  # Read whole before deleting any, so nothing in the loop can take the list's input.
+  for line in ${(f)"$(print -r -- $devices | jq -r '.devices[][]?
+      | select(.name | test("^Stadig .+ [0-9a-f]{6}$")) | [.udid, .state, .name] | @tsv')"}; do
+    IFS=$'\t' read -r udid state name <<< $line
+    (( ${live[(Ie)${name[-6,-1]}]} )) && continue
+    print "   simulator $name ($udid)"
+    found=1
+    (( dry )) && continue
+    [[ $state == Booted ]] && xcrun simctl shutdown $udid
+    xcrun simctl delete $udid || STATUS=1
+  done
+  for file in /tmp/system-dd-*(N); do
+    [[ ${file:t} =~ '^system-dd-([0-9a-f]{6})(-|$)' ]] || continue
+    (( ${live[(Ie)$match[1]]} )) && continue
+    print "   $file"
+    found=1
+    (( dry )) || rm -rf $file || STATUS=1
+  done
+  (( found )) || print "   nothing left behind"
+}
+
 case $WHAT in
   lint) lint ;;
   format) format ;;
@@ -193,6 +235,7 @@ case $WHAT in
     ;;
   simulator) test_simulator ${2:-} ;;
   products) [[ ${2:-} == mac ]] && print $DD/Build/Products/Debug || print $DD/Build/Products/Debug-iphonesimulator ;;
+  prune) prune ;;
   *) print -u2 "Unknown command '$WHAT' (see the top of Scripts/build.sh)"; exit 2 ;;
 esac
 exit $STATUS
