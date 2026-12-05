@@ -292,7 +292,7 @@ extension ManagedPlan {
         input: ManagedInput
     ) -> String {
         // Without Stadig Lift the week is Stadig Macro's own, not a deload.
-        let after = input.deloads.contains(week) ? "After this deload:" : "After this week:"
+        let after = (input.deloads.contains(week) ? PlanDecision.afterDeload : PlanDecision.afterWeek) + ":"
         let what: String =
             switch outcome {
             case .carryOn:
@@ -309,6 +309,27 @@ extension ManagedPlan {
                 "\(finishMaintenanceWeeks) weeks of maintenance."
             }
         return [after, what, cause.sentence].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+extension PlanDecision {
+    static let afterDeload = "After this deload"
+    static let afterWeek = "After this week"
+
+    /// When the decision takes effect, from its reason: "After this deload", or "After this week"
+    /// without Stadig Lift. A row titled with it says the rest (`detail`) under it.
+    public var title: String { said.title }
+
+    /// What follows the week and why, from the reason, as a sentence of its own: "5 weeks of slow
+    /// gain, then back to cutting. You said you couldn't keep going."
+    public var detail: String { said.detail }
+
+    private var said: (title: String, detail: String) {
+        for title in [Self.afterDeload, Self.afterWeek] where reason.hasPrefix("\(title): ") {
+            let rest = reason.dropFirst(title.count + 2)
+            return (title, rest.prefix(1).uppercased() + rest.dropFirst())
+        }
+        return (Self.afterDeload, reason)
     }
 }
 

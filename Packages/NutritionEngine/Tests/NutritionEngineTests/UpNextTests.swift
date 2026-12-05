@@ -52,11 +52,12 @@ struct UpNextTests {
 
     func items(
         overLimit: [NutrientReading] = [], weekCheckIn: WeekCheckIn? = nil, decision: PlanDecision? = nil, goalsChange: GoalsChange? = nil,
-        actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [], whatFits: [WhatFits.Option] = [], now: Date? = nil
+        asksHowItFelt: Bool = false, actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [], whatFits: [WhatFits.Option] = [],
+        now: Date? = nil
     ) -> [UpNext.Item] {
         UpNext.items(
-            overLimit: overLimit, weekCheckIn: weekCheckIn, decision: decision, goalsChange: goalsChange, actions: actions, planMeals: planMeals,
-            whatFits: whatFits, now: now ?? at(18))
+            overLimit: overLimit, weekCheckIn: weekCheckIn, decision: decision, goalsChange: goalsChange, asksHowItFelt: asksHowItFelt,
+            actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18))
     }
 
     @Test("at most two, most important first")
@@ -88,6 +89,36 @@ struct UpNextTests {
         // Steady across recomputes, and apart from each other.
         #expect(UpNext.Item.decision(decision).id == "decision.\(today.iso)")
         #expect(UpNext.Item.goalsChanged(change).id != UpNext.Item.decision(decision).id)
+    }
+
+    @Test("The week's questions keep a place on Today until they're answered")
+    func theQuestionsKeepAPlace() {
+        let decision = PlanDecision(
+            deload: DayRange(today, today.adding(days: 6)), outcome: .carryOn, cause: .none, reason: "After this deload: another block of cutting.")
+        let week = WeekCheckIn.targets(checkIn, previous: nil)
+        let asked = UpNext.Item.checkIn(checkIn, previous: nil)
+        let yesterday = action(.logYesterday)
+        // A deload's Monday: the decision first, the questions under it, rather than Catch up.
+        #expect(items(weekCheckIn: week, decision: decision, asksHowItFelt: true, actions: [yesterday]) == [.decision(decision), asked])
+        // Under a nutrient over its limit too, in the decision's place.
+        #expect(items(overLimit: [reading], weekCheckIn: week, decision: decision, asksHowItFelt: true) == [.overLimit(reading), asked])
+        // Already among the first two, it stays where it is.
+        let first = option("Chicken")
+        #expect(items(weekCheckIn: week, asksHowItFelt: true, whatFits: [first]) == [.whatFits(first), asked])
+        // Two of three answered still asks for the third.
+        var some = checkIn
+        some.answers = WeekAnswers(hunger: .some, tiredness: .fine)
+        #expect(
+            items(weekCheckIn: .targets(some, previous: nil), decision: decision, asksHowItFelt: true, actions: [yesterday])
+                == [.decision(decision), .checkIn(some, previous: nil)])
+
+        // Not asked (no cut in force), or all three answered: the usual order.
+        #expect(items(weekCheckIn: week, decision: decision, actions: [yesterday]) == [.decision(decision), .catchUp(yesterday)])
+        var answered = checkIn
+        answered.answers = WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes)
+        #expect(
+            items(weekCheckIn: .targets(answered, previous: nil), decision: decision, asksHowItFelt: true, actions: [yesterday])
+                == [.decision(decision), .catchUp(yesterday)])
     }
 
     @Test("a planned meal is offered from an hour before its time, until it's logged")

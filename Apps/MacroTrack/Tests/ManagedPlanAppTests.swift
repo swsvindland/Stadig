@@ -386,4 +386,133 @@ struct ManagedPlanAppTests {
         #expect(model.settings.finishWaistCm == nil)
         #expect(model.finishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: true))
     }
+
+    // MARK: Today
+
+    /// Whether Up next has the week's check-in, which carries its questions while a cut asks them.
+    static func hasCheckIn(_ rows: [UpNext.Item]) -> Bool {
+        rows.contains { if case .checkIn = $0 { true } else { false } }
+    }
+
+    @Test("On a deload Up next says what follows it, offers Keep cutting over the data's call, and keeps the week's questions")
+    func decisionOnToday() throws {
+        let environment = TestEnvironment()
+        // The week's check-in is due today, so it asks how the week felt.
+        let model = try cutting(environment, managed: true, checkIns: [10])
+        let falling = AppSummary(app: .liftTrack, stats: [StatReading(stat: .strength, score: 55, label: "Strength", trend: .regressing)])
+        try publishDeload(environment, today: model.today, lift: falling)
+        // Yesterday empty, so Catch up waits too, above the check-in's usual place.
+        for entry in model.entries(on: model.today.adding(days: -1)) { environment.store.delete(FoodEntry.self, id: entry.id) }
+        model.reload()
+        #expect(model.analysis?.actions.contains { $0.kind == .logYesterday } == true)
+        let noon = model.today.at(hour: 12, minute: 0)
+        let decision = try #require(model.analysis?.decision)
+        #expect(DecisionOffer(decision) == .keepCutting)
+        #expect(decision.title == "After this deload" && decision.detail.hasSuffix("Your strength in Stadig Lift is falling."))
+        let week = try #require(model.answerableCheckIn)
+        #expect(week.day == model.today, "the week's check-in, made today, is the one answered")
+        let rows = model.upNext(now: noon)
+        #expect(rows.contains(.decision(decision)))
+        #expect(Self.hasCheckIn(rows), "the questions stay on Today beside the decision, over Catch up")
+
+        model.keepCutting()
+        #expect(model.analysis?.decision.map(DecisionOffer.init) == .seePlan, "kept: the row shows the plan")
+
+        model.answer(WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes))
+        #expect(!Self.hasCheckIn(model.upNext(now: noon)), "all three answered: put away")
+        #expect(model.answerableCheckIn?.id == week.id, "still open to change under Plan's check-ins until the next is due")
+    }
+
+    @Test("At the finish line Up next offers Change goal, until Not now")
+    func finishOnToday() throws {
+        let environment = TestEnvironment()
+        let model = try atTheFinish(environment)
+        let noon = model.today.at(hour: 12, minute: 0)
+        let decision = try #require(model.analysis?.decision)
+        #expect(DecisionOffer(decision) == .changeGoal)
+        #expect(decision.detail.hasSuffix("You've reached your finish line."))
+        #expect(model.upNext(now: noon).contains(.decision(decision)))
+
+        model.declineFinishOffer()
+        #expect(!model.upNext(now: noon).contains { if case .decision = $0 { true } else { false } })
+        // Declined, Plan's copy only shows the weeks ahead.
+        #expect(model.planDecision.map(DecisionOffer.init) == .seePlan)
+    }
+
+    @Test("Goals changed since the plan was made: Up next says so")
+    func goalsChangedOnToday() throws {
+        let environment = TestEnvironment()
+        let model = try cutting(environment, managed: false)
+        var profile = try #require(model.profile)
+        profile.goals = [.stronger]
+        model.save(profile: profile)
+        let change = try #require(model.analysis?.goalsChange)
+        #expect(model.upNext(now: model.today.at(hour: 12, minute: 0)).contains(.goalsChanged(change)))
+    }
+
+    @Test("The questions are asked on the latest check-in, a week's own or one carrying its answers, while a cut is in force")
+    func answerableCheckIn() throws {
+        let environment = TestEnvironment()
+        let model = try cutting(environment, managed: false, checkIns: [12, 2])
+        let latest = try #require(model.checkIns.last)
+        #expect(latest.day == model.today.adding(days: -2) && model.answerableCheckIn?.id == latest.id)
+
+        // New targets today, midweek: asked there only when they carry the week's answers.
+        let plan = try #require(model.plan)
+        var midweek = CheckIns.start(
+            plan, today: model.today, maintenance: latest.expenditure, weightKg: 84, referenceKg: 80,
+            restingKcal: try #require(model.analysis?.restingKcal))
+        environment.store.save(midweek)
+        model.reload()
+        #expect(model.checkIns.last?.id == midweek.id && model.answerableCheckIn == nil)
+        midweek.answers = WeekAnswers(hunger: .some)
+        midweek.updatedAt = midweek.updatedAt.addingTimeInterval(1)
+        environment.store.save(midweek)
+        model.reload()
+        #expect(model.answerableCheckIn?.id == midweek.id)
+
+        // A cut started today: no week behind it to ask about.
+        let started = try cutting(TestEnvironment(), managed: false, begun: 0, checkIns: [0])
+        #expect(started.analysis?.asksHowItFelt == true && started.answerableCheckIn == nil)
+
+        model.start(
+            PhasePlan(
+                phases: [PlannedPhase(kind: .leanBulk, weeks: 8, start: model.today)], headline: "Bulk", reasons: [], confidence: nil, arc: ""))
+        #expect(model.analysis?.asksHowItFelt == false && model.answerableCheckIn == nil)
+    }
+
+    @Test("Each chip says its question, and a tap on the chosen answer takes it back")
+    func questionChips() {
+        let answers = WeekAnswers(hunger: .aLot, keepGoing: .yes)
+        let questions = WeekQuestion.all(answers)
+        #expect(questions.map(\.id) == ["hunger", "tiredness", "keepGoing"])
+        #expect(questions.map(\.text) == [WeekAnswers.hungerQuestion, WeekAnswers.tirednessQuestion, WeekAnswers.keepGoingQuestion])
+        let hunger = questions[0]
+        #expect(hunger.choices.map(\.id) == Hunger.allCases.map(\.rawValue) && hunger.choices.map(\.label) == Hunger.allCases.map(\.label))
+        #expect("\(hunger.spoken): \(hunger.choices[2].label)" == "How hungry: A lot")
+        #expect(hunger.choices.map(\.isOn) == [false, false, true, false])
+        #expect(hunger.choices[2].tapped == WeekAnswers(keepGoing: .yes), "the chosen one, tapped again: no answer")
+        #expect(hunger.choices[0].tapped == WeekAnswers(hunger: .notReally, keepGoing: .yes), "another: that one, the rest kept")
+        #expect(questions[1].choices[3].tapped == WeekAnswers(hunger: .aLot, tiredness: .wipedOut, keepGoing: .yes))
+
+        #expect(WeekQuestion.said(answers) == "Hunger: A lot · Keep going: Yes")
+        #expect(WeekQuestion.said(WeekAnswers()) == nil && WeekQuestion.said(nil) == nil)
+    }
+
+    @Test("Today's line names a managed mini-cut's last week at maintenance, not a diet break")
+    func miniCutsLastWeek() throws {
+        let environment = TestEnvironment()
+        let model = environment.model()
+        SampleData.seedIfEmpty(model)
+        let start = model.today.adding(days: -22)
+        let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 4, start: start)
+        model.start(
+            PhasePlan(phases: [mini], headline: "Mini-cut", reasons: [], confidence: nil, arc: "", managed: true, goals: model.profile?.goals))
+        #expect(model.analysis?.targets.mode == .dietBreak)
+        #expect(model.todayEyebrow.hasSuffix(" · Mini-cut, maintenance week"))
+
+        // Chosen by hand, it cuts to its last day.
+        model.start(PhasePlan(phases: [mini], headline: "Mini-cut", reasons: [], confidence: nil, arc: "", goals: model.profile?.goals))
+        #expect(model.todayEyebrow.hasSuffix(" · Mini-cut, week 4 of 4"))
+    }
 }

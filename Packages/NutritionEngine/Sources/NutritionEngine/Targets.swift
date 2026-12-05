@@ -187,8 +187,7 @@ public enum Targets {
         }
 
         let breakWeek = plan?.breakWeek?.contains(day) ?? false
-        let miniCutEnding =
-            plan?.isManaged == true && override == nil && phase.map { $0.kind == .miniCut && ManagedPlan.lastWeek($0).contains(day) } == true
+        let miniCutEnding = override == nil && ManagedPlan.miniCutEnds(plan, on: day)
         if deload || breakWeek || miniCutEnding, let phase {
             let maintenanceKcal = checkIn?.expenditure ?? maintenance.kcal
             switch phase.kind {
