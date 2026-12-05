@@ -63,9 +63,14 @@ public enum UpNext {
     /// one in question is the latest whose window has started (`mealLead` before its time), logged
     /// or not, and it's offered only while unlogged: an earlier meal isn't "next" once a later
     /// one is due, so a skipped lunch isn't offered after dinner has been eaten.
+    ///
+    /// While the check-in asks how the week felt (`asksHowItFelt`, a cut in force) and its three
+    /// questions aren't all answered, it keeps the last place rather than going under what's above
+    /// it: on a deload's Monday the decision is there too, and the answers given that week can
+    /// still change it.
     public static func items(
         overLimit: [NutrientReading], weekCheckIn: WeekCheckIn?, decision: PlanDecision? = nil, goalsChange: GoalsChange? = nil,
-        actions: [MacroAction], planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
+        asksHowItFelt: Bool = false, actions: [MacroAction], planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
     ) -> [Item] {
         var items: [Item] = []
         if let reading = overLimit.first { items.append(.overLimit(reading)) }
@@ -80,6 +85,10 @@ public enum UpNext {
         if let option = whatFits.first { items.append(.whatFits(option)) }
         if case .targets(let checkIn, let previous) = weekCheckIn { items.append(.checkIn(checkIn, previous: previous)) }
         if let action = actions.first(where: { $0.kind == .protein }) { items.append(.protein(action)) }
+        if asksHowItFelt, case .targets(let checkIn, let previous) = weekCheckIn, checkIn.answers?.complete != true {
+            let questions = Item.checkIn(checkIn, previous: previous)
+            if !items.prefix(limit).contains(questions) { return Array(items.prefix(limit - 1)) + [questions] }
+        }
         return Array(items.prefix(limit))
     }
 }

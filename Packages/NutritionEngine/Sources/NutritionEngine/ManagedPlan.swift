@@ -305,6 +305,13 @@ extension ManagedPlan {
         DayRange(phase.end.adding(days: -6), phase.end)
     }
 
+    /// Whether `day` is in a managed mini-cut's last week, which `Targets.today` sets at maintenance
+    /// whether or not it's Stadig Lift's deload: the end of the mini-cut, not a break inside it.
+    public static func miniCutEnds(_ plan: PhasePlan?, on day: Day) -> Bool {
+        guard let plan, plan.isManaged, let phase = plan.phase(on: day), phase.kind == .miniCut else { return false }
+        return lastWeek(phase).contains(day)
+    }
+
     /// Whether there's a finish line for a managed plan to run to: Leaner among the goals, the line
     /// not yet reached, and Stadig Lift's physique not at its lean floor. With nothing to measure
     /// by, the line is still there, just not how far off it is.

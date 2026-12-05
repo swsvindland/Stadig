@@ -815,23 +815,33 @@ struct ReviewCard: View {
     }
 }
 
-/// Each week's small adjustment, with its reason: rows of a card, the newest first.
+/// Each week's small adjustment, with its reason and how the week felt: rows of a card, the newest
+/// first. While a cut asks, the latest check-in's questions can be answered or changed here until
+/// the next is due (`answerableCheckIn`); older answers are listed as they were given.
 struct CheckInHistory: View {
+    @Environment(AppModel.self) private var model
     let checkIns: [CheckIn]
 
     var body: some View {
+        let answerable = model.answerableCheckIn?.id
         RowCard(title: "Weekly check-ins", detail: checkIns.count > 8 ? "The last 8" : nil) {
             ForEach(checkIns.suffix(8).reversed()) { c in
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(Format.day(c.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
-                        if c.isOwn { Pill(text: "Yours") }
-                        Spacer(minLength: 8)
-                        Measure(value: Format.whole(c.kcal), unit: "kcal", size: 17, weight: .heavy).foregroundStyle(Ink.text)
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(Format.day(c.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
+                            if c.isOwn { Pill(text: "Yours") }
+                            Spacer(minLength: 8)
+                            Measure(value: Format.whole(c.kcal), unit: "kcal", size: 17, weight: .heavy).foregroundStyle(Ink.text)
+                        }
+                        Text(c.reason).font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
+                        if c.id != answerable, let said = WeekQuestion.said(c.answers) {
+                            Text(said).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    Text(c.reason).font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    if c.id == answerable { WeekQuestions() }
                 }
-                .accessibilityElement(children: .combine)
             }
         }
     }

@@ -96,6 +96,19 @@ struct ManagedDecisionTests {
         #expect(ManagedPlan.update(decided, input: input(today: 30)) == nil)
     }
 
+    @Test("A decision says when it takes effect apart from what follows, for a row titled with the first")
+    func saidInTwo() throws {
+        let said = weekly(through: 28, answers: [21: saidNo])
+        let slowGain = try #require(ManagedPlan.update(plan, input: input(checkIns: said))?.decision)
+        #expect(slowGain.title == "After this deload")
+        #expect(slowGain.detail == "5 weeks of slow gain, then back to cutting. You said you couldn't keep going.")
+        let carryOn = try #require(ManagedPlan.update(plan, input: input())?.decision)
+        #expect(carryOn.title == "After this deload" && carryOn.detail == "Another block of cutting.")
+        // Without Stadig Lift the week is the plan's own.
+        let alone = try #require(ManagedPlan.update(plan, input: input(today: 28, deloads: []))?.decision)
+        #expect(alone.title == "After this week" && alone.detail == "Another block of cutting.")
+    }
+
     @Test("A No ends the cut for a slow gain after the deload")
     func no() throws {
         let said = weekly(through: 28, answers: [21: saidNo])
@@ -503,10 +516,15 @@ struct ManagedDecisionTests {
         #expect(targets(on: 34, plan: miniCutPlan, checkIn: nil).mode == .phase)
         // The week after is maintenance's own.
         #expect(targets(on: 42, plan: miniCutPlan, checkIn: nil).mode == .phase)
+        // Today's line asks the same, so it says which week this is rather than a diet break's.
+        #expect([34, 35, 41, 42].map { ManagedPlan.miniCutEnds(miniCutPlan, on: day($0)) } == [false, true, true, false])
         // Chosen by hand (Choose a different phase, Until your trip), it loses to its last day.
         var manual = miniCutPlan
         manual.managed = nil
         #expect(targets(on: 35, plan: manual, checkIn: nil).mode == .phase)
+        #expect(!ManagedPlan.miniCutEnds(manual, on: day(35)) && !ManagedPlan.miniCutEnds(nil, on: day(35)))
+        // A cut's last week is a cut's, at its own calories.
+        #expect(!ManagedPlan.miniCutEnds(plan, on: day(104)))
         // With Stadig Lift's deload as that week, the mini-cut's note, not a cut's coming back.
         let deload = Targets.today(
             day: day(35), assessing: false, plan: miniCutPlan, override: nil, maintenance: estimate, checkIn: nil, weightKg: 100,
