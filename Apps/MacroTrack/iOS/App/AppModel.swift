@@ -704,11 +704,18 @@ final class AppModel {
             saved = true
         }
         // So does a managed plan's change (the cut's pace, a week's break, a deload's decision), under
-        // the plan's id: two devices work out the same change from the same records, and there's none
-        // once it's made, so it lands once however many make it. A plan replaced since the analysis
-        // began isn't brought back.
-        if let update = found.managedUpdate, onboarded, let stored = store.get(PhasePlan.self, id: update.id) {
-            save(plan: update, over: stored)
+        // the plan's id, and only over the copy of the plan the analysis read. One replaced or changed
+        // since (Keep cutting or Not now, here or synced in, or the change already saved from another
+        // copy) is the newer word and stays as it is; the reload that brings it analyses again from
+        // it. The change is stamped from the copy it was made from, not the clock, so two devices that
+        // make it from the same copy write the same record, and the person's own later edit, stamped
+        // from the clock, wins over one made from an older copy.
+        if let update = found.managedUpdate, onboarded, let analysed = state.plan, analysed.id == update.id,
+            store.get(PhasePlan.self, id: analysed.id) == analysed
+        {
+            var update = update
+            update.updatedAt = analysed.updatedAt.addingTimeInterval(0.001)
+            store.save(update)
             plan = store.all(PhasePlan.self).first
             readRevisions[PhasePlan.kind] = store.revision(of: PhasePlan.self)
             saved = true
