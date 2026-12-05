@@ -366,6 +366,30 @@ struct ManagedPlanAppTests {
         #expect(model.analysis?.phase?.kind == .miniCut)
     }
 
+    @Test("Plan's phase card shows the pace the calories deliver, and how far the finish line is, or asks for a tape")
+    func phaseCardInACut() throws {
+        let environment = TestEnvironment()
+        // 89 cm two days ago, 6 cm over the default line at 180 cm (83 cm).
+        let tape = BodyMeasurements(day: Day.today.adding(days: -2), waistCm: 89)
+        try environment.shared.write(AppSummary(app: .liftTrack, measurements: tape), to: .summary(.liftTrack), by: .liftTrack)
+        let model = try cutting(environment, managed: true)
+        let delivered = try #require(model.analysis?.deliveredRate)
+        #expect(delivered < 0)
+        #expect(model.phasePace == (delivered / 0.0005).rounded() * 0.0005, "what the calories deliver, to 0.05%")
+        #expect(model.finishLineProgress == "6 cm to your finish line")
+
+        let old = BodyMeasurements(day: Day.today.adding(days: -60), waistCm: 89)
+        try environment.shared.write(AppSummary(app: .liftTrack, measurements: old), to: .summary(.liftTrack), by: .liftTrack)
+        model.readShared()
+        #expect(model.finishLineProgress == "Your last waist measurement is over 8 weeks old. Take a new one in Stadig Lift.")
+
+        // Without Leaner among the goals there's no finish line to speak of.
+        var profile = try #require(model.profile)
+        profile.goals = [.stronger]
+        model.save(profile: profile)
+        #expect(model.finishLineProgress == nil)
+    }
+
     @Test("A finish line set in inches comes back in inches")
     func finishLineUnits() throws {
         let environment = TestEnvironment()

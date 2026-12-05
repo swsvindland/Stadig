@@ -157,10 +157,7 @@ enum SampleData {
     @MainActor
     static func seedPhase(_ model: AppModel, _ kind: PhaseKind) {
         guard model.onboarded else { return }
-        model.start(
-            PhasePlan(
-                phases: [PlannedPhase(kind: kind, weeks: 8, start: model.today)], headline: "\(kind.label), your choice.", reasons: [],
-                confidence: nil, arc: ""))
+        model.choose(kind, over: model.recommendation)
     }
 
     /// Stadig Lift's deload week on the shared calendar, as Stadig Lift publishes it, starting `days`

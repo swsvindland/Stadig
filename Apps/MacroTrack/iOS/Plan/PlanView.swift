@@ -17,11 +17,7 @@ struct PlanView: View {
             ScrollView {
                 if compact {
                     VStack(alignment: .leading, spacing: 12) {
-                        PageHeader(eyebrow: eyebrow, title: "Plan") {
-                            if !Platform.isMac {
-                                CircleIconButton(symbol: "gearshape", label: "Settings", identifier: "plan.settings") { model.showSettings = true }
-                            }
-                        }
+                        PageHeader(eyebrow: eyebrow, title: "Plan") { PlanHeaderButtons() }
                         if let analysis = model.analysis { cards(analysis) }
                     }
                     .padding(.horizontal, 16)
@@ -30,11 +26,7 @@ struct PlanView: View {
                 } else if let analysis = model.analysis {
                     // With room: the phase and its reasons, and beside them what feeds and follows it.
                     VStack(alignment: .leading, spacing: 4) {
-                        WideHeader(eyebrow: eyebrow, title: "Plan") {
-                            if !Platform.isMac {
-                                CircleIconButton(symbol: "gearshape", label: "Settings", identifier: "plan.settings") { model.showSettings = true }
-                            }
-                        }
+                        WideHeader(eyebrow: eyebrow, title: "Plan") { PlanHeaderButtons() }
                         HStack(alignment: .top, spacing: 16) {
                             VStack(alignment: .leading, spacing: 12) { phase(analysis) }
                                 .frame(maxWidth: .infinity)
@@ -70,6 +62,33 @@ struct PlanView: View {
     }
 }
 
+/// The header's round buttons: the plan's menu, once there's a plan to change, beside Settings. The
+/// Mac has both in its menu bar instead (the Plan menu, and Settings at ⌘,).
+private struct PlanHeaderButtons: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if !Platform.isMac {
+            if model.plan != nil {
+                Menu {
+                    Button("Replan…", systemImage: "arrow.triangle.2.circlepath", action: replan)
+                        .accessibilityIdentifier("plan.replan")
+                } label: {
+                    CircleIcon(symbol: "ellipsis")
+                }
+                .circleMenuStyle()
+                .accessibilityLabel("Plan options")
+                .accessibilityIdentifier("plan.menu")
+            }
+            CircleIconButton(symbol: "gearshape", label: "Settings", identifier: "plan.settings", action: settings)
+        }
+    }
+
+    private func replan() { model.showReplan = true }
+
+    private func settings() { model.showSettings = true }
+}
+
 extension PlanView {
     /// The phone's one column: the phase, then what feeds and follows it.
     @ViewBuilder
@@ -80,6 +99,7 @@ extension PlanView {
             TargetsCard(plan: plan, analysis: analysis)
             YearCard(plan: plan, today: model.today)
             NextCheckInRow(analysis: analysis)
+            if let waist = model.leanerFinishWaist { FinishLineRow(waist: waist) }
             if let deload = analysis.deload { DeloadRow(deload: deload) }
             MealPrepCard()
             SupplementsCard()
@@ -92,6 +112,8 @@ extension PlanView {
             if let recommendation = model.recommendation {
                 RecommendationCard(plan: recommendation, ready: analysis.assessment?.complete ?? true)
             }
+            // Before the first plan too: a managed one is planned to it.
+            if let waist = model.leanerFinishWaist { FinishLineRow(waist: waist) }
             MealPrepCard()
             SupplementsCard()
         }
@@ -119,6 +141,7 @@ extension PlanView {
     @ViewBuilder
     func side(_ analysis: MacroAnalysis) -> some View {
         if model.plan != nil { NextCheckInRow(analysis: analysis) }
+        if let waist = model.leanerFinishWaist { FinishLineRow(waist: waist) }
         if let deload = analysis.deload { DeloadRow(deload: deload) }
         MaintenanceCard(estimate: analysis.maintenance)
         MealPrepCard()
@@ -126,7 +149,8 @@ extension PlanView {
     }
 }
 
-/// The phase in force as its name, big, and which week; a ruler a week, the one it is filling.
+/// The phase in force as its name, big, which week and its pace; a ruler a week, the one it is
+/// filling. In a cut with Leaner among the goals, how far the finish line is under them.
 struct PhaseCard: View {
     @Environment(AppModel.self) private var model
     let phase: PlannedPhase
@@ -166,6 +190,10 @@ struct PhaseCard: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Week \(week) of \(phase.weeks)")
+            if let finish = model.finishLineProgress {
+                Text(finish).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("plan.finishLineProgress")
+            }
         }
         .inkCard()
     }
@@ -179,16 +207,19 @@ struct PhaseCard: View {
             .accessibilityIdentifier("plan.week")
     }
 
+    /// The pace, as the calories in force deliver it in a cut (`AppModel.phasePace`).
     @ViewBuilder
     var rateLine: some View {
-        if phase.ratePerWeek != 0 {
-            Text(rate).font(.caption.monospacedDigit()).foregroundStyle(Ink.text3).lineLimit(1)
+        let pace = model.phasePace ?? phase.ratePerWeek
+        if pace != 0 {
+            Text(Self.rate(pace)).font(.caption.monospacedDigit()).foregroundStyle(Ink.text3).lineLimit(1)
+                .accessibilityIdentifier("plan.pace")
         }
     }
 
     /// "−0.5% a week".
-    var rate: String {
-        "\(phase.ratePerWeek > 0 ? "+" : "−")\(abs(phase.ratePerWeek * 100).formatted(.number.precision(.fractionLength(0...2))))% a week"
+    static func rate(_ rate: Double) -> String {
+        "\(rate > 0 ? "+" : "−")\(abs(rate * 100).formatted(.number.precision(.fractionLength(0...2))))% a week"
     }
 }
 
@@ -686,7 +717,7 @@ extension PhaseKind {
     var explanation: String {
         switch self {
         case .cut: "Lose fat steadily over a few months."
-        case .miniCut: "A short, quicker cut of 4–6 weeks before building again."
+        case .miniCut: "A short, hard cut of 2 to 6 weeks: for a trip, or to finish a long run."
         case .maintenance: "Hold weight; train and recover well."
         case .dietBreak: "Calories back to maintenance for a week or two inside a cut."
         case .reverseDiet: "Raise calories gradually after a long diet while weight stays steady."
@@ -696,11 +727,17 @@ extension PhaseKind {
     }
 }
 
-/// The person's own choice over the recommendation.
+/// The person's own choice over the recommendation: a plan they run, made for their goals
+/// (`AppModel.choose`). Mini-cut asks how long first (`MiniCutLength`).
 struct PhaseChooser: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let recommended: PhasePlan
+    @State private var choosingLength = false
+    #if DEBUG
+    /// Once a launch: opened again, the chooser isn't pushed on to the mini-cut's length again.
+    private static var openedOnLaunch = false
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -741,37 +778,75 @@ struct PhaseChooser: View {
             .inkSheet {
                 SheetBar(label: "Cancel", identifier: "phaseChooser.cancel") { dismiss() }
             }
+            .navigationDestination(isPresented: $choosingLength) {
+                MiniCutLength(choices: MiniCutChoice.all(today: model.today, trip: model.miniCutTrip), recommended: recommended) {
+                    dismiss()
+                }
+            }
+            .task {
+                #if DEBUG
+                // -miniCutLength, with -sheet phase: on to the mini-cut's length, as a tap on Mini-cut goes.
+                guard !Self.openedOnLaunch, LaunchOptions.current.has("-miniCutLength") else { return }
+                Self.openedOnLaunch = true
+                choosingLength = true
+                #endif
+            }
         }
     }
 
     private func start(_ kind: PhaseKind) {
-        let weeks = kind == .miniCut ? 5 : kind == .reverseDiet ? 6 : 8
-        model.start(
-            PhasePlan(
-                phases: [PlannedPhase(kind: kind, weeks: weeks, start: model.today)],
-                headline: "\(kind.label), your choice.",
-                reasons: [
-                    "You picked this over the recommendation (\(recommended.headline.lowercased()))",
-                    "Targets still adapt each week from your logs and weigh-ins.",
-                ],
-                confidence: nil, arc: "Revisited when the phase ends or the data says to."))
+        guard kind != .miniCut else {
+            choosingLength = true
+            return
+        }
+        model.choose(kind, over: recommended)
         dismiss()
     }
 }
 
-/// What's to decide about the plan, at the top of Plan: the change the week's check-in found, or
-/// once the plan is over, what comes next.
+/// What's to decide about the plan, at the top of Plan: goals that have changed since it was made,
+/// what its decision week decided, and the change the week's check-in found, or once the plan is
+/// over, what comes next.
 struct PlanChangeCard: View {
     @Environment(AppModel.self) private var model
     let analysis: MacroAnalysis
 
     var body: some View {
+        // Over a finished plan, "Plan finished" already offers the plan for the goals as they are.
+        if let change = analysis.goalsChange, model.nextPlan == nil { GoalsChangedCard(change: change) }
+        if let decision = model.planDecision { DecisionCard(decision: decision) }
         if let change = analysis.planCheck {
             ReviewCard(plan: change)
         } else if let next = model.nextPlan {
             RecommendationCard(plan: next, ready: true, eyebrow: "Plan finished")
         }
     }
+}
+
+/// The goals the plan was made for, now they're no longer the person's ("Planned for Leaner; your
+/// goals are now Stronger."), with Replan for the goals as they stand. Today's Up next has the same
+/// row, under the same title.
+struct GoalsChangedCard: View {
+    @Environment(AppModel.self) private var model
+    let change: GoalsChange
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Goals changed").eyebrow(Color.accentColor).accessibilityAddTraits(.isHeader)
+                Text(change.text).font(.subheadline).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("plan.goalsChanged")
+            Button("Replan", action: replan)
+                .primaryAction()
+                .accessibilityHint("Plans again for your goals now")
+                .accessibilityIdentifier("plan.goalsReplan")
+        }
+        .inkCard()
+    }
+
+    private func replan() { model.showReplan = true }
 }
 
 /// A rule the week's check-in found holding: the suggested change and why, to use or to leave.

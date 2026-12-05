@@ -134,7 +134,8 @@ private struct UpNextRow: View {
         case .decision(let decision):
             return Words(decision.title, decision.detail, identifier: "upNext.decision", inFull: true)
         case .goalsChanged(let change):
-            return Words("Plan check", change.text, identifier: "upNext.goalsChanged", inFull: true)
+            // Not "Plan check": a plan the person runs can have one of those beside it.
+            return Words("Goals changed", change.text, identifier: "upNext.goalsChanged", inFull: true)
         case .catchUp(let action), .plan(let action), .protein(let action):
             return Words(action.title, action.detail)
         case .planMeal(let meal):

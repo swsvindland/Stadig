@@ -143,6 +143,51 @@ struct FinishLineTests {
         #expect(FinishWaist(own: FinishWaist.centimetres(33.25, in: .inch), profile: profile).value == 33.25)
     }
 
+    @Test("The default typed back is kept as the default, in inches too, where it's a rounding of a rounding")
+    func typedDefault() {
+        var profile = SharedProfile(sex: .male, heightCm: 180, units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
+        #expect(FinishWaist.kept(83, profile: profile) == nil)
+        #expect(FinishWaist.kept(83.2, profile: profile) == nil, "taken to the half centimetre, it's the default")
+        #expect(FinishWaist.kept(86, profile: profile) == 86)
+        #expect(FinishWaist.kept(83.3, profile: profile) == 83.5)
+        profile.units = UnitPreference(weight: .lb, length: .inch)
+        // 0.46 of 180 cm is 82.8, kept as 83 cm and shown as 32.75 in, which is 83.185 cm.
+        #expect(FinishWaist.kept(32.75, profile: profile) == nil)
+        #expect(FinishWaist.kept(32.7, profile: profile) == nil)
+        #expect(FinishWaist.kept(33, profile: profile) == 33 * 2.54)
+        // Their own line follows the default no further once their height changes.
+        profile.heightCm = 190
+        #expect(FinishWaist.kept(32.75, profile: profile) == 32.75 * 2.54)
+    }
+
+    @Test("A slip of the keys isn't a finish line")
+    func settable() {
+        #expect(FinishWaist.accepts(83, in: .cm))
+        #expect(FinishWaist.accepts(32.75, in: .inch))
+        #expect(!FinishWaist.accepts(8.3, in: .cm))
+        #expect(!FinishWaist.accepts(833, in: .cm))
+        #expect(!FinishWaist.accepts(3.25, in: .inch))
+        #expect(!FinishWaist.accepts(0, in: .cm))
+        #expect(!FinishWaist.accepts(.nan, in: .cm))
+    }
+
+    @Test("Plan says how far the line is from the latest tape, or asks for a tape")
+    func progress() {
+        #expect(FinishLine.make(input(waist: 89, finish: 83)).progress(in: .cm) == "6 cm to your finish line")
+        #expect(FinishLine.make(input(waist: 89.4, finish: 83)).progress(in: .cm) == "6 cm to your finish line", "whole centimetres")
+        // 6 cm is 2.36 inches: to the half inch.
+        #expect(FinishLine.make(input(waist: 89, finish: 83)).progress(in: .inch) == "2.5 in to your finish line")
+        #expect(FinishLine.make(input(waist: 83.3, finish: 83)).progress(in: .cm) == "1 cm to your finish line", "short of it is never 0 cm")
+        #expect(FinishLine.make(input(waist: 82, finish: 83)).progress(in: .cm) == "Your last tape is at your finish line.")
+
+        let ask = "Measure your waist in Stadig Lift to see how far your finish line is."
+        #expect(FinishLine.make(input()).progress(in: .cm) == ask)
+        #expect(FinishLine.make(input(bodyFat: 20)).progress(in: .inch) == ask, "body fat sets the pace, but only a tape says how far")
+        let old = FinishLine.make(input(waist: 95, waistDay: today.adding(days: -57)))
+        #expect(old.progress(in: .cm) == "Your last waist measurement is over 8 weeks old. Take a new one in Stadig Lift.")
+        #expect(FinishLine.make(input(waist: 95, waistDay: today.adding(days: -56))).progress(in: .cm) == "12 cm to your finish line")
+    }
+
     @Test("A block is the loading weeks of a cut and its deload")
     func blocks() {
         #expect(ManagedPlan.blockWeeks(.intermediate) == 5)

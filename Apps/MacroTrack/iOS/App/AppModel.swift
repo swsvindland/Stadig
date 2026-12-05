@@ -170,7 +170,10 @@ final class AppModel {
 
     // Derived.
     private(set) var analysis: MacroAnalysis? {
-        didSet { analysisVersion &+= 1 }
+        didSet {
+            analysisVersion &+= 1
+            holdRecommendations()
+        }
     }
     /// Bumped whenever the analysis is recomputed, for screens that derive something heavy from it
     /// off the main thread (the history) and need to know when to again.
@@ -1248,6 +1251,7 @@ final class AppModel {
         showFast = false
         showSupplements = false
         showSettings = false
+        showReplan = false
     }
 
     /// When something logged now was eaten: the time picked in the open logger, else now; on a
@@ -1749,11 +1753,9 @@ final class AppModel {
 
     /// What comes next once the plan's last phase is over: a new recommendation, offered every day
     /// until one's chosen, since the targets only hold where the plan left them. A change to a plan
-    /// still running is the week's check-in's (`MacroAnalysis.planCheck`).
-    var nextPlan: PhasePlan? {
-        guard let plan, let analysis, let last = plan.phases.last, today > last.end else { return nil }
-        return Self.recommended(analysis)
-    }
+    /// still running is the week's check-in's (`MacroAnalysis.planCheck`). Held with the analysis
+    /// (`holdRecommendations`).
+    private(set) var nextPlan: PhasePlan?
 
     /// Keeps the plan as it is over the change the week's check-in found: it goes from Plan and
     /// Today, on every device, until the next check-in looks again. The check-in has been seen to,
@@ -1773,10 +1775,20 @@ final class AppModel {
         updateSettings { $0.checkInPutAway = day }
     }
 
-    /// The recommendation, before a plan is started.
-    var recommendation: PhasePlan? {
-        guard plan == nil, let analysis else { return nil }
-        return Self.recommended(analysis)
+    /// The recommendation, before a plan is started. Held with the analysis (`holdRecommendations`).
+    private(set) var recommendation: PhasePlan?
+
+    /// Works out the recommendation and what follows a finished plan once for each analysis, rather
+    /// than on every read: the forecast isn't free, Plan reads them as it draws, and a new plan id on
+    /// each read would leave the plan a tap starts a different one from the plan on screen.
+    private func holdRecommendations() {
+        guard let analysis else {
+            recommendation = nil
+            nextPlan = nil
+            return
+        }
+        recommendation = plan == nil ? Self.recommended(analysis) : nil
+        nextPlan = plan.flatMap(\.phases.last).flatMap { today > $0.end ? Self.recommended(analysis) : nil }
     }
 
     /// The plan for the person's goals from today: with Leaner among them, one Stadig Macro runs to
@@ -1867,15 +1879,10 @@ final class AppModel {
     /// starting two to six weeks out. Nil without one.
     var miniCutTrip: DayRange? { MiniCuts.trip(lifeModes, today: today) }
 
-    /// A mini-cut over `range`, from "Choose a different phase": the person's own choice, so a plan
-    /// they run, made for their goals.
-    func startMiniCut(_ range: DayRange) {
-        let phase = MiniCuts.phase(range)
-        start(
-            PhasePlan(
-                phases: [phase], headline: "\(phase.kind.label), your choice.",
-                reasons: ["You picked a mini-cut over the recommendation.", "Targets still adapt each week from your logs and weigh-ins."],
-                confidence: nil, arc: "Revisited when the phase ends or the data says to.", goals: profile?.goals))
+    /// A mini-cut over `range`, from "Choose a different phase": the person's own choice
+    /// (`PhasePlan.chosen`), so a plan they run, made for their goals.
+    func startMiniCut(_ range: DayRange, over recommended: PhasePlan? = nil) {
+        start(.chosen(MiniCuts.phase(range), over: recommended, goals: profile?.goals))
     }
 
     /// The waist where a managed cut finishes, in centimetres (`FinishWaist.centimetres` from what's
