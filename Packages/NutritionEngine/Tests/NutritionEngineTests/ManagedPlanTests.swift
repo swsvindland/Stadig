@@ -1,0 +1,216 @@
+import Foundation
+import SystemCore
+import Testing
+
+@testable import NutritionEngine
+
+/// The plan Stadig Macro runs for Leaner: cuts paced by the distance to the finish line, slow gains
+/// between them, maintenance at the end, and Replan partway through.
+@Suite("The managed plan")
+struct ManagedPlanTests {
+    /// A Monday.
+    let today = Day(year: 2026, month: 12, day: 7)
+
+    /// Male, 180 cm, 35, 100 kg, maintenance measured at 2,800 kcal and resting burn 1,955. The
+    /// default finish line at 180 cm is 83 cm.
+    func input(
+        waist: Double? = 92, goals: [OutcomeGoal] = [.leaner], history: DietHistory = .none, deloads: [DayRange] = [],
+        checkIns: [CheckIn] = [], strength: Trajectory? = nil, physique: PhysiqueDirection? = nil
+    ) -> ManagedInput {
+        let profile = SharedProfile(
+            goals: goals, experience: .intermediate, sex: .male, birthYear: 1991, heightCm: 180,
+            units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
+        let planner = PlannerInput(
+            profile: profile, history: history, today: today, weightKg: 100, weeklyChange: nil,
+            maintenance: MaintenanceEstimate(kcal: 2800, low: 2650, high: 2950, basis: .data, days: 28, formula: 2800),
+            waistCm: waist, strengthTrend: strength, physique: physique)
+        return ManagedInput(
+            planner: planner, checkIns: checkIns, deloads: deloads, waistDay: waist == nil ? nil : today, restingKcal: 1955)
+    }
+
+    func checkIn(on day: Day, kcal: Double) -> CheckIn {
+        CheckIn(
+            id: CheckIn.id(for: day), day: day, expenditure: 2800, kcal: kcal, protein: 200, carbs: 200, fat: 70, status: .updated,
+            reason: "", updatedAt: day.date())
+    }
+
+    /// Each phase starts the day after the one before.
+    func contiguous(_ plan: PhasePlan) -> Bool {
+        zip(plan.phases, plan.phases.dropFirst()).allSatisfy { $0.end.adding(days: 1) == $1.start }
+    }
+
+    /// Two plans that say the same thing, whatever their ids and dates.
+    func same(_ a: PhasePlan, _ b: PhasePlan) -> Bool {
+        a.phases.map(\.kind) == b.phases.map(\.kind) && a.phases.map(\.weeks) == b.phases.map(\.weeks)
+            && a.phases.map(\.ratePerWeek) == b.phases.map(\.ratePerWeek) && a.headline == b.headline && a.reasons == b.reasons
+    }
+
+    @Test("A 92 cm waist plans three cut blocks at 0.75%, then two blocks of maintenance")
+    func ninetyTwo() {
+        let plan = ManagedPlan.recommend(input(waist: 92))
+        #expect(plan.phases.map(\.kind) == [.cut, .maintenance])
+        #expect(plan.phases.map(\.weeks) == [15, 10])
+        #expect(plan.phases.first?.ratePerWeek == -0.0075)
+        #expect(plan.phases.first?.start == today)
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
+        #expect(plan.goals == [.leaner])
+        #expect(plan.headline.contains("0.75% a week"))
+    }
+
+    @Test("A 100 cm waist plans three cut blocks, a slow gain, a mini-cut and maintenance")
+    func hundred() {
+        let plan = ManagedPlan.recommend(input(waist: 100))
+        #expect(plan.phases.map(\.kind) == [.cut, .leanBulk, .miniCut, .maintenance])
+        #expect(plan.phases.map(\.weeks) == [15, 5, 3, 10])
+        #expect(plan.phases.map(\.ratePerWeek) == [-0.0095, 0.0025, -0.015, 0])
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
+    }
+
+    @Test("Close to the line, a mini-cut first")
+    func closeToTheLine() {
+        let plan = ManagedPlan.recommend(input(waist: 86))
+        #expect(plan.phases.map(\.kind) == [.miniCut, .maintenance])
+        #expect(plan.phases.map(\.weeks) == [3, 10])
+        #expect(plan.phases.first?.ratePerWeek == -0.015)
+        #expect(plan.isManaged)
+    }
+
+    @Test("At the line, the usual recommendation, not managed")
+    func atTheLine() {
+        let atLine = input(waist: 82)
+        let plan = ManagedPlan.recommend(atLine)
+        #expect(same(plan, PhasePlanner.recommend(atLine.planner)))
+        #expect(!plan.isManaged)
+        #expect(plan.goals == [.leaner])
+
+        // Stadig Lift's lean floor stops a managed cut whatever the tape says.
+        let floor = PhysiqueDirection(
+            targets: .vTaper, fatLoss: 0, build: 0, buildRegions: [], atLeanFloor: true, waistToHeight: nil, bodyFatPercent: 9,
+            normalizedFFMI: nil, ffmiBand: nil)
+        let lean = input(waist: 92, physique: floor)
+        let atFloor = ManagedPlan.recommend(lean)
+        #expect(same(atFloor, PhasePlanner.recommend(lean.planner)))
+        #expect(!atFloor.isManaged)
+    }
+
+    @Test("Without a tape, two cuts around a slow gain at 0.5%")
+    func noTape() {
+        let plan = ManagedPlan.recommend(input(waist: nil))
+        #expect(plan.phases.map(\.kind) == [.cut, .leanBulk, .cut])
+        #expect(plan.phases.map(\.weeks) == [15, 5, 15])
+        #expect(plan.phases.first?.ratePerWeek == -0.005)
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
+    }
+
+    @Test("After a long cut, a reverse diet block first")
+    func reverseFirst() {
+        let plan = ManagedPlan.recommend(input(history: .longCut))
+        let first = plan.phases.first
+        #expect(first?.kind == .reverseDiet && first?.weeks == 5 && first?.ratePerWeek == 0.001)
+        #expect(plan.phases.dropFirst().first?.kind == .cut)
+        #expect(plan.phases.dropFirst().first?.start == today.adding(days: 35))
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
+    }
+
+    @Test("With Stadig Lift's deload three weeks out, the cut ends two blocks after it")
+    func fitsLiftsBlocks() {
+        let deload = DayRange(today.adding(days: 21), today.adding(days: 27))
+        let plan = ManagedPlan.recommend(input(deloads: [deload]))
+        let cut = plan.phases.first
+        #expect(cut?.kind == .cut && cut?.weeks == 14)
+        #expect(cut?.end == today.adding(days: 97))
+        #expect(cut?.endedEarly == nil)
+    }
+
+    @Test("Other goals keep today's recommendation")
+    func otherGoals() {
+        let bigger = input(goals: [.biggerAndStronger])
+        let plan = ManagedPlan.recommend(bigger)
+        #expect(!plan.isManaged)
+        #expect(plan.managed == nil)
+        #expect(plan.goals == [.biggerAndStronger])
+        #expect(same(plan, PhasePlanner.recommend(bigger.planner)))
+    }
+
+    @Test("Replan partway through a cut carries it on")
+    func replanCarriesTheCut() throws {
+        // The stopgap: a mini-cut chosen by hand five weeks ago, and a check-in in deficit each week.
+        let begun = today.adding(days: -35)
+        let mini = PlannedPhase(kind: .miniCut, weeks: 6, start: begun)
+        let manual = PhasePlan(phases: [mini], headline: "", reasons: [], confidence: nil, arc: "")
+        let checkIns = (0...5).map { checkIn(on: begun.adding(weeks: $0), kcal: 2300) }
+        let plan = ManagedPlan.replan(manual, input: input(checkIns: checkIns))
+        let cut = try #require(plan.phases.first)
+        #expect(cut.kind == .cut && cut.start == begun)
+        #expect(cut.id == PlannedPhase.stableID(start: begun))
+        // Its second block, counted from the check-ins: one more block after this one, not three.
+        #expect(cut.end == begun.adding(days: 104))
+        #expect(cut.ratePerWeek == -0.0075)
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
+        #expect(plan.goals == [.leaner])
+    }
+
+    @Test("A replan that wants something else waits for the deload's end")
+    func replanWaits() throws {
+        let begun = today.adding(days: -14)
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: begun), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: begun)
+        let rest = PlannedPhase(
+            id: PlannedPhase.stableID(start: cut.end.adding(days: 1)), kind: .maintenance, weeks: 10, start: cut.end.adding(days: 1))
+        let managed = PhasePlan(
+            phases: [cut, rest], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        let deload = DayRange(today.adding(days: 10), today.adding(days: 16))
+        let now = input(goals: [.biggerAndStronger], deloads: [deload])
+        let plan = ManagedPlan.replan(managed, input: now)
+        let first = try #require(plan.phases.first)
+        #expect(first.kind == .cut && first.start == begun && first.end == today.adding(days: 16))
+        let usual = PhasePlanner.recommend(now.planner)
+        let after = Array(plan.phases.dropFirst())
+        #expect(after.first?.start == today.adding(days: 17))
+        #expect(after.map(\.kind) == usual.phases.map(\.kind))
+        #expect(after.map(\.weeks) == usual.phases.map(\.weeks))
+        #expect(contiguous(plan))
+        #expect(!plan.isManaged)
+        #expect(plan.goals == [.biggerAndStronger])
+    }
+
+    @Test("The same input makes the same plan, phase ids included")
+    func deterministic() {
+        let one = ManagedPlan.recommend(input(waist: 100))
+        let two = ManagedPlan.recommend(input(waist: 100))
+        #expect(one.phases == two.phases)
+        #expect(one.phases.allSatisfy { $0.id == PlannedPhase.stableID(start: $0.start) })
+        #expect(Set(one.phases.map(\.id)).count == one.phases.count)
+    }
+
+    @Test("A managed plan gets no weekly plan check")
+    func noPlanCheck() {
+        let falling = input(strength: .regressing)
+        let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: today.adding(days: -14))
+        let managed = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        #expect(PhasePlanner.check(managed, input: falling.planner) == nil)
+        var manual = managed
+        manual.managed = nil
+        #expect(PhasePlanner.check(manual, input: falling.planner) != nil)
+    }
+
+    @Test("A decision week is Stadig Lift's next deload, or the last week of each five")
+    func decisionWeeks() {
+        let cut = PlannedPhase(kind: .cut, weeks: 15, start: today.adding(days: -14))
+        let running = DayRange(today.adding(days: -2), today.adding(days: 4))
+        let later = DayRange(today.adding(days: 33), today.adding(days: 39))
+        #expect(ManagedPlan.decisionWeek(for: cut, input: input(deloads: [later, running])) == running)
+        #expect(ManagedPlan.decisionWeek(for: cut, input: input(deloads: [later])) == later)
+        // Without Stadig Lift: days 28 to 34 of each 35 from the phase's start.
+        #expect(ManagedPlan.decisionWeek(for: cut, input: input()) == DayRange(today.adding(days: 14), today.adding(days: 20)))
+        let late = PlannedPhase(kind: .cut, weeks: 15, start: today.adding(days: -40))
+        #expect(ManagedPlan.decisionWeek(for: late, input: input()) == DayRange(today.adding(days: 23), today.adding(days: 29)))
+        // A phase that's over has none ahead.
+        let over = PlannedPhase(kind: .cut, weeks: 1, start: today.adding(days: -14))
+        #expect(ManagedPlan.decisionWeek(for: over, input: input()) == nil)
+    }
+}

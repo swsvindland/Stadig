@@ -357,6 +357,9 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
 /// Stable ids for check-ins, apart from the day summaries' so the two can't collide.
 let checkInNamespace = UUID(uuidString: "3B9F6E2C-8A41-4D7E-B5C0-1E6A9D4F2C87")!
 
+/// Stable ids for the phases a managed plan makes, apart from the check-ins' and the day summaries'.
+let phaseNamespace = UUID(uuidString: "84528D7C-CEDE-46D7-911B-61F050507CFF")!
+
 public enum CheckIns {
     /// How far the expenditure moves toward a new observation each week.
     public static let damping = 0.35

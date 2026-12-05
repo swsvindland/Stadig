@@ -159,3 +159,206 @@ public enum ManagedPlan {
         }
     }
 }
+
+extension ManagedPlan {
+    /// The plan for the person's goals. With Leaner among them, a plan Stadig Macro runs from today
+    /// to the finish line. With the line already reached, Stadig Lift's physique at its lean floor,
+    /// or other goals, the usual recommendation, which the person runs.
+    public static func recommend(_ input: ManagedInput) -> PhasePlan {
+        guard runs(input) else { return usual(input) }
+        return described(forecast(from: input.planner.today, input: input, blocksDone: 0), input: input)
+    }
+
+    /// The recommendation from today, for a plan already running. A cut or mini-cut in force
+    /// carries on as a cut when the recommendation is a managed one, so neither it nor its count of
+    /// blocks starts over. Any other phase the recommendation would change runs to the end of its
+    /// next decision week first, so the change lands between Stadig Lift's blocks.
+    public static func replan(_ current: PhasePlan?, input: ManagedInput) -> PhasePlan {
+        let today = input.planner.today
+        let recommended = recommend(input)
+        guard let inForce = current?.phase(on: today), inForce.range.contains(today), let first = recommended.phases.first else {
+            return recommended
+        }
+        if recommended.isManaged, inForce.kind == .cut || inForce.kind == .miniCut {
+            return carriedOn(inForce, input: input)
+        }
+        guard inForce.kind != first.kind, let week = decisionWeek(for: inForce, input: input) else { return recommended }
+        let after = week.end.adding(days: 1)
+        let held = phase(inForce.kind, rate: inForce.ratePerWeek, from: inForce.start, through: week.end)
+        var plan = recommended
+        if recommended.isManaged {
+            plan.phases = [held] + forecast(from: after, input: input, blocksDone: 0)
+        } else {
+            // `PhasePlanner`'s phases run end to end from today: the same, from the day after the week.
+            let shift = today.days(until: after)
+            plan.phases = [held] + recommended.phases.map { moved($0, by: shift) }
+        }
+        let what = held.kind.label.lowercased()
+        plan.reasons.insert(
+            input.deloads.contains(week)
+                ? "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
+                : "Your \(what) runs on to the end of its current \(decisionEvery / 7)-week block, so the change lands between blocks.",
+            at: 0)
+        return plan
+    }
+
+    /// The week a phase's next decision falls in: Stadig Lift's deload running today or next to
+    /// start (one that began no later than the phase isn't its), or without one, the last 7 days of
+    /// the 35-day span from the phase's start that's running today or next. A phase that's over
+    /// has none.
+    public static func decisionWeek(for phase: PlannedPhase, input: ManagedInput) -> DayRange? {
+        let today = input.planner.today
+        guard today <= phase.end else { return nil }
+        return decisionWeek(after: phase.start, from: max(today, phase.start), deloads: input.deloads)
+    }
+
+    /// The decision week, running on `day` or next, of a phase that starts on `start`. A deload
+    /// that began no later than the phase isn't one of its weeks: the phase hasn't run a block by
+    /// then, and won't be decided there.
+    static func decisionWeek(after start: Day, from day: Day, deloads: [DayRange]) -> DayRange {
+        if let deload = deloads.filter({ $0.start > start && $0.end >= day }).min(by: { $0.start < $1.start }) { return deload }
+        let span = max(0, start.days(until: day)) / decisionEvery
+        let end = start.adding(days: (span + 1) * decisionEvery - 1)
+        return DayRange(end.adding(days: -6), end)
+    }
+
+    /// Whether there's a finish line for a managed plan to run to: Leaner among the goals, the line
+    /// not yet reached, and Stadig Lift's physique not at its lean floor. With nothing to measure
+    /// by, the line is still there, just not how far off it is.
+    static func runs(_ input: ManagedInput) -> Bool {
+        let planner = input.planner
+        guard planner.profile.goals.contains(.leaner), planner.physique?.atLeanFloor != true, !FinishLine.reached(input) else {
+            return false
+        }
+        return FinishLine.make(input).toGo.map { $0 > 0 } ?? true
+    }
+
+    /// `PhasePlanner`'s recommendation, stamped with the goals it was made for.
+    static func usual(_ input: ManagedInput) -> PhasePlan {
+        var plan = PhasePlanner.recommend(input.planner)
+        plan.goals = input.planner.profile.goals
+        return plan
+    }
+
+    /// A cut carried on through Replan: from the day the phase in force began, at the distance's
+    /// pace, its blocks counted from the check-ins' run of cutting, then the forecast after it.
+    static func carriedOn(_ inForce: PlannedPhase, input: ManagedInput) -> PhasePlan {
+        let today = input.planner.today
+        let runStart = CutRun.current(input.checkIns, through: today)?.start ?? inForce.start
+        // A mini-cut's rate isn't a cut's, so only a cut's is kept for a tape too old to pace it.
+        var forecast = Forecast(input: input, from: inForce.start, previousRate: inForce.kind == .cut ? inForce.ratePerWeek : nil)
+        forecast.toTheLine(blocksDone: 0, carrying: runStart)
+        let week = decisionWeek(after: inForce.start, from: today, deloads: input.deloads)
+        let block = max(1, CutRun(start: runStart).blocks(through: week.end, blockWeeks: forecast.blockWeeks))
+        return described(forecast.phases, input: input, carrying: block)
+    }
+
+    static func moved(_ phase: PlannedPhase, by days: Int) -> PlannedPhase {
+        var phase = phase
+        phase.start = phase.start.adding(days: days)
+        phase.endedEarly = phase.endedEarly?.adding(days: days)
+        return phase
+    }
+
+    /// A managed plan of `phases` and what it says about itself: the headline for its first phase,
+    /// why, and the long view. `block` is the block a cut carried on through Replan is in.
+    static func described(_ phases: [PlannedPhase], input: ManagedInput, carrying block: Int? = nil) -> PhasePlan {
+        let planner = input.planner
+        let line = FinishLine.make(input)
+        let measured = Forecast(input: input, from: planner.today).toGoKg != nil
+        let by =
+            switch line.measure {
+            case .waist: "your waist"
+            case .bodyFat: "your body fat"
+            }
+        let hasCut = phases.contains { $0.kind == .cut }
+        let cuts = phases.filter { $0.kind == .cut || $0.kind == .miniCut }.count
+        let slowGains = zip(phases, phases.dropFirst()).contains { $0.kind == .cut && ($1.kind == .leanBulk || $1.kind == .reverseDiet) }
+        var reasons: [String] = []
+        if let block {
+            reasons.append(
+                "Counting the weeks you've been cutting, this is block \(block) of the cut, so it carries on from there rather than starting over.")
+        }
+
+        let headline: String
+        let first = phases.first
+        switch first?.kind {
+        case .reverseDiet:
+            let weeks = first?.weeks ?? slowGainWeeks
+            let then = measured ? "then a cut paced by \(by)" : "then a cut"
+            headline =
+                planner.lowMaintenance
+                ? "Your maintenance looks lower than expected after your cut, so calories rise gradually for \(weeks) weeks, \(then)."
+                : "After a long cut, calories rise gradually for \(weeks) weeks, \(then)."
+            reasons.append(PhasePlanner.reverseDietReason)
+        case .miniCut:
+            let weeks = first?.weeks ?? MiniCuts.weeks.lowerBound
+            headline = "A mini-cut of about \(weeks) weeks to your finish line, then \(finishMaintenanceWeeks) weeks of maintenance to hold it."
+            reasons.append(
+                floored(.miniCut, rate: miniCutRate, input: input)
+                    ? "A mini-cut aims at 1.5% a week; 80% of your resting burn holds this one to about \(percent(delivered(.miniCut, rate: miniCutRate, input: input)))%."
+                    : "Close to the line, a short, sharp cut finishes it without a long grind.")
+        default:
+            let rate = first?.ratePerWeek ?? -slowestCut
+            let resting = floored(.cut, rate: rate, input: input)
+            let shown = percent(resting ? delivered(.cut, rate: rate, input: input) : rate)
+            if !measured {
+                let lead = block == nil ? "A cut" : "Your cut carries on"
+                headline =
+                    "\(lead) at about \(shown)% a week\(resting ? ", as fast as your resting burn allows," : "") until a waist measurement can set the pace."
+            } else {
+                let lead = block == nil ? "A cut paced by \(by)" : "Your cut carries on, paced by \(by)"
+                headline =
+                    resting
+                    ? "\(lead): about \(shown)% a week, as fast as your resting burn allows."
+                    : "\(lead): about \(shown)% a week now, slowing as you near your finish line."
+            }
+        }
+
+        if measured, let toGo = line.toGo {
+            switch line.measure {
+            case .waist(let finish):
+                let unit = planner.profile.units.length
+                let ofHeight = line.isDefault ? ", 0.46 of your height" : ""
+                reasons.append("Your waist is \(length(toGo, unit)) from your finish line of \(length(finish, unit))\(ofHeight).")
+            case .bodyFat(let finish):
+                reasons.append(
+                    "Without a waist measurement, body fat stands in: about \(points(toGo)) points above the finish line of \(points(finish))%.")
+            }
+            if hasCut {
+                reasons.append("The further from the line, the faster the cut: 1% of body weight a week when it's far, easing to 0.5% near it.")
+            }
+        } else {
+            reasons.append("A waist measurement in Stadig Lift would set the pace and show how far there is to go.")
+        }
+        if line.stale { reasons.append("Your last waist measurement is over 8 weeks old; a new one in Stadig Lift keeps the pace right.") }
+        if hasCut {
+            reasons.append(
+                "Each cut runs for three training blocks at most, and changes land at the end of a deload week (every \(decisionEvery / 7) weeks without Stadig Lift), so a block is never cut short. The forecast is redrawn each time."
+            )
+        }
+        if slowGains { reasons.append("A slow gain between cuts lets hunger and training recover before the next one.") }
+        reasons.append(PhasePlanner.maintenanceReason(planner.maintenance))
+
+        let ending = phases.last?.kind == .maintenance ? ", then \(finishMaintenanceWeeks) weeks of maintenance to hold it" : ""
+        let arc =
+            !measured
+            ? "Cuts with a slow gain between them; a waist measurement would show how many it takes."
+            : cuts <= 1 ? "One cut to your finish line\(ending)." : "About \(cuts) cuts to your finish line, with a slow gain between each\(ending)."
+        let confidence: String? =
+            planner.thin ? "Early read: maintenance is still firming up, so the weekly check-ins will move the calories as it does." : nil
+        return PhasePlan(
+            phases: phases, headline: headline, reasons: reasons, confidence: confidence, arc: arc, managed: true, goals: planner.profile.goals)
+    }
+
+    /// A weekly rate as a percentage, to the nearest 0.05.
+    static func percent(_ rate: Double) -> String {
+        ((abs(rate) / rateStep).rounded() * rateStep * 100).formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    static func length(_ cm: Double, _ unit: LengthUnit) -> String {
+        "\(unit.fromCentimetres(cm).formatted(.number.precision(.fractionLength(0...1)))) \(unit.symbol)"
+    }
+
+    static func points(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1))) }
+}
