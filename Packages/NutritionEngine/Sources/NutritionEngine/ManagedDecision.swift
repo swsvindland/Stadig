@@ -64,9 +64,22 @@ extension ManagedPlan {
         guard input.checkIns.contains(where: { $0.day == today }), let index = plan.phases.firstIndex(where: { $0.range.contains(today) }),
             plan.phases[index].kind == .cut
         else { return }
+        plan.phases[index].ratePerWeek = paced(plan.phases[index], input: input)
+    }
+
+    /// The rate a check-in today sets for a cut: the distance's pace, or its own with the tape too old.
+    static func paced(_ cut: PlannedPhase, input: ManagedInput) -> Double {
         let profile = input.planner.profile
-        plan.phases[index].ratePerWeek = cutRate(
-            FinishLine.make(input), heightCm: profile.heightCm, sex: profile.sex, previous: plan.phases[index].ratePerWeek)
+        return cutRate(FinishLine.make(input), heightCm: profile.heightCm, sex: profile.sex, previous: cut.ratePerWeek)
+    }
+
+    /// The phase a check-in made today sets calories for: the plan's, and a managed cut's at the rate
+    /// that check-in gives it (`pace`), so the calories it sets and the plan it's saved beside agree.
+    static func checkInPhase(_ plan: PhasePlan?, input: ManagedInput) -> PlannedPhase? {
+        let today = input.planner.today
+        guard let plan, var phase = plan.phase(on: today) else { return nil }
+        if plan.isManaged, phase.kind == .cut, phase.range.contains(today) { phase.ratePerWeek = paced(phase, input: input) }
+        return phase
     }
 
     /// A "No" on the latest check-in, with the cut's next decision (a mini-cut's end) more than two

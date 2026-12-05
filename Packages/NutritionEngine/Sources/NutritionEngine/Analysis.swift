@@ -166,6 +166,27 @@ public struct MacroAnalysis: Sendable {
     public var eatingToday: EatingDay?
     public var mealTiming: MealTimingReport = .empty
 
+    // The managed plan (`ManagedAnalysis.swift`).
+
+    /// What the managed plan reads, with the week's due check-in among its check-ins: what Replan,
+    /// Keep cutting and the recommendation start from.
+    public var managedInput: ManagedInput?
+    /// The plan as the managed rules have it today (`ManagedPlan.update`), for the app to save under
+    /// its id; nil when they change nothing, and for a plan the person runs.
+    public var managedUpdate: PhasePlan?
+    /// How far there is to go, while the goals include Leaner.
+    public var finishLine: FinishLine?
+    /// What the plan's deload week decided, while that week runs; the finish line's until the person
+    /// declines the offer or Leaner leaves their goals.
+    public var decision: PlanDecision?
+    /// A cut or mini-cut is in force, so the week's check-in asks how the week felt.
+    public var asksHowItFelt = false
+    /// The goals the plan was made for, when they're no longer the person's.
+    public var goalsChange: GoalsChange?
+    /// In a cut or mini-cut, the weekly change, as a fraction of body weight, that the calories in
+    /// force deliver: slower than the phase asks when resting burn holds them up.
+    public var deliveredRate: Double?
+
     public var remaining: Nutrients? {
         guard let kcal = targets.kcal else { return nil }
         return Nutrients(
@@ -312,7 +333,8 @@ public enum MacroAnalyst {
         // Planner input, from this app and Stadig Lift.
         let liftMeasurements = state.lift?.measurements
         let input = PlannerInput(
-            profile: state.profile, history: state.settings.dietHistory, today: today, weightKg: weight,
+            profile: state.profile, history: DietHistory.learned(from: state.checkIns, today: today, setup: state.settings.dietHistory),
+            today: today, weightKg: weight,
             weeklyChange: trend.weeklyChange(days: 21), maintenance: maintenance, waistCm: liftMeasurements?.waistCm,
             bodyFatPercent: liftMeasurements?.bodyFatPercent, strengthScore: state.lift?.strength?.overall,
             strengthTrend: state.lift?.stats.first { $0.stat == .strength }?.trend, physique: state.lift?.physique)
@@ -321,17 +343,21 @@ public enum MacroAnalyst {
         let restingKcal = Energy.restingEnergy(profile: state.profile, kg: weight, on: today)
         let assessing = state.plan == nil
         let referenceKg = Targets.referenceWeight(kg: weight, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight)
+        var managed = managedInput(state, planner: input, restingKcal: restingKcal, completeDays: Set(complete.keys))
         var dueCheckIn: CheckIn?
         if !assessing, CheckIns.isDue(last: checkIn, today: today) {
             dueCheckIn = CheckIns.review(
                 previous: checkIn, trend: learningTrend, usable: learning, today: today,
-                phase: state.plan?.phase(on: today), weightKg: weight, referenceKg: referenceKg,
+                phase: ManagedPlan.checkInPhase(state.plan, input: managed), weightKg: weight, referenceKg: referenceKg,
                 fallbackExpenditure: maintenance.kcal, restingKcal: restingKcal,
                 strengthTrend: input.strengthTrend, steps: state.lift?.steps,
                 longFast: Fasting.recentLongFast(fastRuns, today: today, now: state.now, calendar: calendar))
+            // Stadig Lift's latest tape, so Stadig Macro keeps its own record of the waist week by week.
+            dueCheckIn?.waist = tape(liftMeasurements)
             // The plan is looked at with the targets, once a week.
             dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input)?.headline }
         }
+        if let dueCheckIn { managed.checkIns.append(dueCheckIn) }
         // A day's targets as they stood that day: its life modes, the check-in then in force, the
         // plan's phase, a deload, and only protein before the plan began.
         let planStart = (state.plan?.created).map { Day($0) }
@@ -400,6 +426,7 @@ public enum MacroAnalyst {
             state.checkIns + [dueCheckIn].compactMap { $0 }, planCheck: analysis.planCheck, putAway: state.settings.checkInPutAway, today: today)
         analysis.own = OwnTargets.inForce(state.checkIns, due: dueCheckIn, on: today)
         analysis.planNumbers = planNumbers
+        manage(&analysis, state: state, input: managed)
         if !assessing, let days = DeloadWeek.days(in: state.calendar, today: today) {
             let first = max(days.start, today)
             analysis.deload = DeloadWeek(days: days, targets: targetsThen(on: first, checkIn: dueCheckIn ?? checkIn, assessing: false))

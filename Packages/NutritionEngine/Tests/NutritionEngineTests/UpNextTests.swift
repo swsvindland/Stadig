@@ -51,11 +51,12 @@ struct UpNextTests {
     }
 
     func items(
-        overLimit: [NutrientReading] = [], weekCheckIn: WeekCheckIn? = nil, actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [],
-        whatFits: [WhatFits.Option] = [], now: Date? = nil
+        overLimit: [NutrientReading] = [], weekCheckIn: WeekCheckIn? = nil, decision: PlanDecision? = nil, goalsChange: GoalsChange? = nil,
+        actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [], whatFits: [WhatFits.Option] = [], now: Date? = nil
     ) -> [UpNext.Item] {
         UpNext.items(
-            overLimit: overLimit, weekCheckIn: weekCheckIn, actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18))
+            overLimit: overLimit, weekCheckIn: weekCheckIn, decision: decision, goalsChange: goalsChange, actions: actions, planMeals: planMeals,
+            whatFits: whatFits, now: now ?? at(18))
     }
 
     @Test("at most two, most important first")
@@ -70,6 +71,23 @@ struct UpNextTests {
             actions: [action(.protein), action(.planReady), action(.logYesterday)], planMeals: [meal("dinner", hour: 18, minute: 30)],
             whatFits: [option("Chicken")])
         #expect(rest == [.catchUp(action(.logYesterday)), .plan(action(.planReady))])
+    }
+
+    @Test("Up next puts the decision and the goals row after a plan check")
+    func upNextOrder() {
+        let decision = PlanDecision(
+            deload: DayRange(today, today.adding(days: 6)), outcome: .slowGain, cause: .keepGoing,
+            reason: "After this deload: 5 weeks of slow gain, then back to cutting. You said you couldn't keep going.")
+        let change = GoalsChange(planned: [.leaner], now: [.stronger], text: "Planned for Leaner; your goals are now Stronger.")
+        let yesterday = action(.logYesterday)
+        #expect(items(weekCheckIn: .planCheck(plan), decision: decision, goalsChange: change) == [.planCheck(plan), .decision(decision)])
+        #expect(items(decision: decision, goalsChange: change, actions: [yesterday]) == [.decision(decision), .goalsChanged(change)])
+        #expect(items(weekCheckIn: .planCheck(plan), goalsChange: change, actions: [yesterday]) == [.planCheck(plan), .goalsChanged(change)])
+        #expect(items(overLimit: [reading], decision: decision) == [.overLimit(reading), .decision(decision)])
+        #expect(items(goalsChange: change, actions: [yesterday]) == [.goalsChanged(change), .catchUp(yesterday)])
+        // Steady across recomputes, and apart from each other.
+        #expect(UpNext.Item.decision(decision).id == "decision.\(today.iso)")
+        #expect(UpNext.Item.goalsChanged(change).id != UpNext.Item.decision(decision).id)
     }
 
     @Test("a planned meal is offered from an hour before its time, until it's logged")
