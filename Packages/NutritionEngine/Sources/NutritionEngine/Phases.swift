@@ -50,11 +50,27 @@ public struct PhasePlan: Hashable, Codable, Sendable, Identifiable {
     public var arc: String
     public var created: Date
     public var updatedAt: Date
+    /// Whether Macro runs this plan's cut itself. Nil in plans from before managed plans, which are
+    /// the person's to run: optional, so those read as they are and older builds skip it.
+    public var managed: Bool?
+    /// The goals this plan was made for.
+    public var goals: [OutcomeGoal]?
+    /// What the latest deload week's review decided.
+    public var decision: PlanDecision?
+    /// A week at maintenance after a "No" far from a deload.
+    public var breakWeek: DayRange?
+
+    public var isManaged: Bool { managed == true }
 
     public init(
         id: UUID = UUID(), phases: [PlannedPhase], headline: String, reasons: [String], confidence: String?, arc: String,
-        created: Date = Date(), updatedAt: Date = Date()
+        created: Date = Date(), updatedAt: Date = Date(), managed: Bool? = nil, goals: [OutcomeGoal]? = nil,
+        decision: PlanDecision? = nil, breakWeek: DayRange? = nil
     ) {
+        self.managed = managed
+        self.goals = goals
+        self.decision = decision
+        self.breakWeek = breakWeek
         self.id = id
         self.phases = phases
         self.headline = headline
