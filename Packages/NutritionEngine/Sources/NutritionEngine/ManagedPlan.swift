@@ -99,7 +99,7 @@ public struct FinishLine: Hashable, Sendable {
     public static func reached(_ input: ManagedInput) -> Bool {
         guard case .waist(let finish) = make(input).measure else { return false }
         var days = Set(input.checkIns.compactMap(\.waist).filter { $0.cm <= finish }.map(\.day))
-        if let tape = input.planner.waistCm, tape <= finish { days.insert(input.planner.today) }
+        if let tape = input.planner.waistCm, tape <= finish { days.insert(input.waistDay ?? input.planner.today) }
         return days.count >= 2
     }
 }
