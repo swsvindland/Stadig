@@ -87,7 +87,7 @@ The check-in's hold for a scale moving more than 1% a week changes: it holds onl
 - **In a managed plan:** Macro plans a mini-cut instead of a cut when what's left to the finish line can be closed in 6 weeks at that pace. That's someone who starts close, or the last push of a long run.
 - **From "Choose a different phase":** Mini-cut asks how long, 2 to 6 weeks. With a vacation on the shared calendar starting 2 to 6 weeks from today, it offers "Until your trip" (ending the day before it).
 - **After it:** at the finish line, two blocks of maintenance (see the finish line). Otherwise a slow-gain block, then back to cutting.
-- **In a bulk:** when the waist grows past its target, the plan check's mini-cut (today 5 weeks at 0.75%) becomes 3 weeks at mini-cut pace.
+- **In a bulk:** when the waist grows past its target, the plan check's mini-cut is 3 weeks at mini-cut pace, 1.5% a week as far as 80% of resting burn allows.
 - A mini-cut shorter than 4 weeks runs inside Lift's block rather than shaping one (see What Lift does).
 
 ### When Macro decides
@@ -244,4 +244,4 @@ These go in `agent-docs/decisions.md` when built:
 
 ## The owner's start next week
 
-This won't be built by then. Until it is, choosing Mini-cut in Macro (today 5 weeks at 0.75%) gives the first block as the owner's run plans it (Lift fits 4 weeks and the deload), and choosing it again gives the second. Once this ships, Replan moves the run onto a managed plan; the check-ins count the stopgap as the cut's first blocks, so it isn't restarted.
+This won't be built by then. Until it is, choosing Mini-cut in Macro (5 weeks long until this ships; built, it asks how long, 2 to 6 weeks, and runs at 1.5% a week) gives the first block as the owner's run plans it (Lift fits 4 weeks and the deload), and choosing it again gives the second. Once this ships, Replan moves the run onto a managed plan; the check-ins count the stopgap as the cut's first blocks, so it isn't restarted.
