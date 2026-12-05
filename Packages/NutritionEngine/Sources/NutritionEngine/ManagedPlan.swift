@@ -154,8 +154,13 @@ public enum ManagedPlan {
     /// is running or ahead, else the weeks between Stadig Macro's own decisions. Without Stadig
     /// Lift only those decisions mark the blocks, and a longer block would end a cut off their grid.
     public static func blockWeeks(_ input: ManagedInput) -> Int {
+        followsLift(input) ? blockWeeks(input.planner.profile.experience) : decisionEvery / 7
+    }
+
+    /// Whether one of Stadig Lift's deloads is running or ahead, so its blocks are the plan's.
+    static func followsLift(_ input: ManagedInput) -> Bool {
         let today = input.planner.today
-        return input.deloads.contains { $0.end >= today } ? blockWeeks(input.planner.profile.experience) : decisionEvery / 7
+        return input.deloads.contains { $0.end >= today }
     }
 
     /// The weight, in kilograms, that's left to lose to reach the line.
@@ -245,6 +250,15 @@ extension ManagedPlan {
         let span = max(0, start.days(until: day)) / decisionEvery
         let end = start.adding(days: (span + 1) * decisionEvery - 1)
         return DayRange(end.adding(days: -6), end)
+    }
+
+    /// A managed mini-cut's decision week, its own last: when it's long enough to shape a Stadig
+    /// Lift block (4 weeks or more), the deload that ends that block, found as the one running into
+    /// its last seven days; else, and with no such deload, those seven days.
+    static func miniCutWeek(_ miniCut: PlannedPhase, deloads: [DayRange]) -> DayRange {
+        let last = DayRange(miniCut.end.adding(days: -6), miniCut.end)
+        guard miniCut.range.count >= BlockScheduler.shortestPhase else { return last }
+        return deloads.filter { $0.start > miniCut.start && $0.overlaps(last) }.min { $0.start < $1.start } ?? last
     }
 
     /// Whether there's a finish line for a managed plan to run to: Leaner among the goals, the line

@@ -3,7 +3,8 @@ import SystemCore
 
 /// The managed plan changing itself: the cut's pace at each check-in, a week at maintenance after
 /// a "No" far from a deload, and on Stadig Lift's deload weeks the decision whether the cut carries
-/// on, ends for a slow gain, or finishes.
+/// on, ends for a slow gain, or finishes; and in a mini-cut's last week, whether it finishes or
+/// ends for a slow gain.
 extension ManagedPlan {
     /// A "No" more than this many days before the next decision gets a week at maintenance now.
     static let breakLeadDays = 14
@@ -12,8 +13,8 @@ extension ManagedPlan {
 
     /// The plan as the rules have it today, or nil when they change nothing. A check-in today paces
     /// the cut by the distance to the line; a "No" far from the next decision is a week at
-    /// maintenance now; and in a decision week, a cut or slow-gain block that ran up to it is
-    /// decided once. A carry-on the person didn't choose is looked at again while the week runs,
+    /// maintenance now; and in a decision week, a cut, mini-cut or slow-gain block that ran up to
+    /// it is decided once. A carry-on the person didn't choose is looked at again while the week runs,
     /// for answers given in it. The plan keeps its id and when it was made, and two devices with
     /// the same records make the same plan, so the app can run this on every analysis.
     public static func update(_ plan: PhasePlan, input: ManagedInput) -> PhasePlan? {
@@ -82,9 +83,9 @@ extension ManagedPlan {
         return phase
     }
 
-    /// A "No" on the latest check-in, with the cut's next decision (a mini-cut's end) more than two
-    /// weeks off, is a week at maintenance from today; the cut then carries on to the decision,
-    /// where the "No" ends it. One "No" gets one week: another takes a later check-in.
+    /// A "No" on the latest check-in, with the cut's next decision week (a mini-cut's own last)
+    /// more than two weeks off, is a week at maintenance from today; the cut then carries on to the
+    /// decision, where the "No" ends it. One "No" gets one week: another takes a later check-in.
     static func holdBreakWeek(_ plan: inout PhasePlan, input: ManagedInput) {
         let today = input.planner.today
         guard let latest = byDay(input.checkIns, through: today).last, latest.answers?.keepGoing == .no,
@@ -94,7 +95,7 @@ extension ManagedPlan {
         let next: Day? =
             switch inForce.kind {
             case .cut: decisionWeek(for: inForce, input: input)?.start
-            case .miniCut: inForce.end
+            case .miniCut: miniCutWeek(inForce, deloads: input.deloads).start
             default: nil
             }
         guard let next, today.days(until: next) > breakLeadDays else { return }
@@ -118,22 +119,25 @@ extension ManagedPlan {
             return
         }
         let (outcome, cause): (PlanDecision.Outcome, PlanDecision.Cause) =
-            if phase.kind == .cut {
-                verdict(plan, cut: phase, week: week, input: input)
-            } else {
-                finished(input) ? (.finish, .finishLine) : (.cutAgain, .none)
+            switch phase.kind {
+            case .cut: verdict(plan, cut: phase, week: week, input: input)
+            // A mini-cut ends either way: at the line, or short of it for a slow gain and another cut.
+            case .miniCut: finished(input) ? (.finish, .finishLine) : (.slowGain, .none)
+            default: finished(input) ? (.finish, .finishLine) : (.cutAgain, .none)
             }
         apply(outcome, cause: cause, to: &plan, at: index, week: week, input: input)
     }
 
-    /// The cut or slow-gain block in force on the first day of a decision week running today,
-    /// begun before it, and that week. It's found by the week's first day rather than today's so a
-    /// deload that moved later after its decision still finds the phase it ends, though the next
-    /// was due to start.
+    /// The cut, mini-cut or slow-gain block in force on the first day of a decision week running
+    /// today, begun before it, and that week: a mini-cut's own last (`miniCutWeek`), any other's
+    /// next. It's found by the week's first day rather than today's so a deload that moved later
+    /// after its decision still finds the phase it ends, though the next was due to start.
     static func decisionPoint(_ plan: PhasePlan, input: ManagedInput) -> (index: Int, week: DayRange)? {
         let today = input.planner.today
-        for (index, phase) in plan.phases.enumerated() where [.cut, .leanBulk, .reverseDiet].contains(phase.kind) {
-            let week = decisionWeek(after: phase.start, from: today, deloads: input.deloads)
+        for (index, phase) in plan.phases.enumerated() where [.cut, .miniCut, .leanBulk, .reverseDiet].contains(phase.kind) {
+            let week =
+                phase.kind == .miniCut
+                ? miniCutWeek(phase, deloads: input.deloads) : decisionWeek(after: phase.start, from: today, deloads: input.deloads)
             if week.contains(today), phase.start < week.start, phase.range.contains(week.start) { return (index, week) }
         }
         return nil

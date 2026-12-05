@@ -329,7 +329,78 @@ struct ManagedDecisionTests {
         let short = PhasePlan(phases: [mini], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
         let early = try #require(ManagedPlan.update(short, input: input(today: 7, checkIns: weekly(through: 7, answers: [7: saidNo]))))
         #expect(early.breakWeek == DayRange(day(7), day(13)))
+        // Two weeks before its last week, where it's decided, is too close, as it is before a cut's deload.
+        #expect(ManagedPlan.update(short, input: input(today: 21, checkIns: weekly(through: 21, answers: [21: saidNo]))) == nil)
         #expect(ManagedPlan.update(short, input: input(today: 28, checkIns: weekly(through: 28, answers: [28: saidNo]))) == nil)
+    }
+
+    /// A managed 6-week mini-cut from `start`, ending in Stadig Lift's deload (days 35 to 41), then
+    /// maintenance at the finish line.
+    var miniCutPlan: PhasePlan {
+        let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 6, start: start)
+        let after = day(42)
+        let rest = PlannedPhase(id: PlannedPhase.stableID(start: after), kind: .maintenance, ratePerWeek: 0, weeks: 10, start: after)
+        return PhasePlan(
+            phases: [mini, rest], headline: "", reasons: [], confidence: nil, arc: "", created: Date(timeIntervalSince1970: 1_000),
+            updatedAt: Date(timeIntervalSince1970: 2_000), managed: true, goals: [.leaner])
+    }
+
+    var miniCutDeload: DayRange { DayRange(day(35), day(41)) }
+
+    @Test("Two tapes under the line at a mini-cut's deload finish it: ten weeks of maintenance")
+    func miniCutFinishes() throws {
+        // Tapes of 82.5 the day before the 28th's check-in and 82.8 today, under the 83 cm line.
+        let tapes = input(today: 35, checkIns: weekly(through: 35, waists: [28: 82.5]), deloads: [miniCutDeload], waist: 82.8)
+        let plan = miniCutPlan
+        #expect(ManagedPlan.update(plan, input: input(today: 34, deloads: [miniCutDeload], waist: 82.8)) == nil)
+        let finished = try #require(ManagedPlan.update(plan, input: tapes))
+        let decision = try #require(finished.decision)
+        #expect(decision.deload == miniCutDeload)
+        #expect(decision.outcome == .finish && decision.cause == .finishLine)
+        #expect(decision.reason == "After this deload: 10 weeks of maintenance. You've reached your finish line.")
+        #expect(!decision.offersKeepCutting)
+        #expect(finished.phases.map(\.kind) == [.miniCut, .maintenance])
+        #expect(finished.phases.first?.end == day(41) && finished.phases.first?.id == plan.phases.first?.id)
+        #expect(finished.phases.last?.range == DayRange(day(42), day(111)))
+        #expect(finished.id == plan.id && finished.created == plan.created)
+        // Decided once: again today, and later in the week.
+        #expect(ManagedPlan.update(finished, input: tapes) == nil)
+        #expect(
+            ManagedPlan.update(finished, input: input(today: 38, checkIns: weekly(through: 35, waists: [28: 82.5]), deloads: [miniCutDeload])) == nil)
+    }
+
+    @Test("Short of the line at a mini-cut's deload: a slow gain, then back to cutting")
+    func miniCutFallsShort() throws {
+        // A centimetre over the line.
+        let short = input(today: 35, deloads: [miniCutDeload], waist: 84)
+        let decided = try #require(ManagedPlan.update(miniCutPlan, input: short))
+        let decision = try #require(decided.decision)
+        #expect(decision.deload == miniCutDeload)
+        #expect(decision.outcome == .slowGain && decision.cause == .none)
+        #expect(decision.reason == "After this deload: 5 weeks of slow gain, then back to cutting.")
+        #expect(!decision.offersKeepCutting)
+        #expect(ManagedPlan.keepCutting(decided, input: short) == nil)
+        try #require(decided.phases.count >= 3)
+        #expect(decided.phases[0].kind == .miniCut && decided.phases[0].end == day(41))
+        #expect(decided.phases[1].kind == .leanBulk && decided.phases[1].range == DayRange(day(42), day(76)))
+        // The centimetre left fits in a 2-week mini-cut.
+        #expect(decided.phases[2].kind == .miniCut && decided.phases[2].start == day(77) && decided.phases[2].weeks == 2)
+        #expect(ManagedPlan.update(decided, input: short) == nil)
+    }
+
+    @Test("Without Stadig Lift, or under four weeks, a mini-cut is decided in its last seven days")
+    func shortMiniCutAlone() throws {
+        let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 3, start: start)
+        let three = PhasePlan(phases: [mini], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        #expect(ManagedPlan.update(three, input: input(today: 13, deloads: [])) == nil)
+        let decided = try #require(ManagedPlan.update(three, input: input(today: 14, deloads: [])))
+        #expect(decided.decision?.deload == DayRange(day(14), day(20)))
+        #expect(decided.decision?.outcome == .slowGain)
+        #expect(decided.decision?.reason == "After this week: 5 weeks of slow gain, then back to cutting.")
+        #expect(decided.phases.first?.end == day(20) && decided.phases.dropFirst().first?.start == day(21))
+        // Stadig Lift's deload running into a short mini-cut's last week is its block's, not the mini-cut's.
+        let overlapping = try #require(ManagedPlan.update(three, input: input(today: 14, deloads: [DayRange(day(18), day(24))])))
+        #expect(overlapping.decision?.deload == DayRange(day(14), day(20)))
     }
 
     @Test("Without Stadig Lift, decisions come every five weeks")
