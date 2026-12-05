@@ -333,6 +333,44 @@ struct ManagedPlanAppTests {
         #expect(!replan.isManaged && replan.goals == [.biggerAndStronger])
     }
 
+    @Test("With the analysis off the main thread, a plan started over a finished one ends Plan finished at once")
+    func startOverAFinishedPlanInTheBackground() async throws {
+        let model = TestEnvironment().model()
+        SampleData.seedIfEmpty(model)
+        // Over, and made for Leaner alone: the sample person's goals are Bigger and stronger and Leaner.
+        model.start(
+            PhasePlan(
+                phases: [PlannedPhase(kind: .maintenance, weeks: 2, start: model.today.adding(days: -30))], headline: "Done", reasons: [],
+                confidence: nil, arc: "", goals: [.leaner]))
+        let next = try #require(model.nextPlan)
+        #expect(model.analysis?.goalsChange != nil && model.planGoalsChange == nil, "Plan finished offers the plan for the goals as they are")
+        model.backgroundAnalysis = true
+
+        model.start(next)
+        #expect(model.analysis?.goalsChange?.planned == [.leaner], "the new plan's analysis hasn't landed")
+        #expect(model.plan?.id == next.id)
+        #expect(model.nextPlan == nil, "Plan finished is gone, and its Start with it")
+        #expect(model.recommendation == nil)
+        #expect(model.planGoalsChange == nil, "nor does the finished plan's goals change take its place")
+
+        await model.analysisFinished(within: .seconds(30))
+        #expect(model.plan?.id == next.id)
+        #expect(model.nextPlan == nil && model.recommendation == nil && model.planGoalsChange == nil)
+    }
+
+    @Test("With the analysis off the main thread, the recommendation goes as soon as it's started")
+    func startTheRecommendationInTheBackground() async throws {
+        let model = TestEnvironment().model()
+        SampleData.seedIfEmpty(model)
+        let recommended = try #require(model.recommendation)
+        model.backgroundAnalysis = true
+
+        model.start(recommended)
+        #expect(model.plan?.id == recommended.id && model.recommendation == nil)
+        await model.analysisFinished(within: .seconds(30))
+        #expect(model.recommendation == nil && model.nextPlan == nil)
+    }
+
     @Test("Not now on the finish line's offer keeps Plan's explanation for the week")
     func declineFinish() throws {
         let environment = TestEnvironment()

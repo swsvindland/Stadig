@@ -140,7 +140,9 @@ final class AppModel {
     private var entriesByDay: [Day: [FoodEntry]] = [:]
     private(set) var weighIns: [WeighIn] = []
     private(set) var dayStatus: [DayStatus] = []
-    private(set) var plan: PhasePlan?
+    private(set) var plan: PhasePlan? {
+        didSet { dropOffersRuledOut() }
+    }
     private(set) var checkIns: [CheckIn] = []
     private(set) var customFoods: [CustomFoodRecord] = []
     /// The person's numbers for catalog foods whose packages said otherwise, by the catalog's id
@@ -1789,6 +1791,18 @@ final class AppModel {
         }
         recommendation = plan == nil ? Self.recommended(analysis) : nil
         nextPlan = plan.flatMap(\.phases.last).flatMap { today > $0.end ? Self.recommended(analysis) : nil }
+    }
+
+    /// Lets go of what a new plan rules out as soon as it's set, not when its analysis lands (off the
+    /// main thread, a moment later): the recommendation once there's a plan, and what follows a
+    /// finished plan unless this one's over too. Held a moment longer, "Plan finished" would still
+    /// offer what Start has just begun, and a second tap would start it again. What's still to offer
+    /// comes with the analysis (`holdRecommendations`): working it out here would run the forecast on
+    /// the main thread.
+    private func dropOffersRuledOut() {
+        if plan != nil, recommendation != nil { recommendation = nil }
+        let finished = plan.flatMap(\.phases.last).map { today > $0.end } ?? false
+        if !finished, nextPlan != nil { nextPlan = nil }
     }
 
     /// The plan for the person's goals from today: with Leaner among them, one Stadig Macro runs to
