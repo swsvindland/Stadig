@@ -88,6 +88,8 @@ struct FinishLineTests {
         let one = [checkIn(day: a, waist: TapeReading(cm: 82.5, day: a))]
         #expect(FinishLine.reached(input(waist: 82.9, checkIns: one)))
         #expect(!FinishLine.reached(input(waist: 83.5, checkIns: one)))
+        // The same tape seen by a check-in and as the current one is one reading.
+        #expect(!FinishLine.reached(input(waist: 82.5, waistDay: a, checkIns: one)))
     }
 
     @Test("The person's own finish line wins over the default")
