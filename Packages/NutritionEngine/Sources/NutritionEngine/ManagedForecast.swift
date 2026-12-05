@@ -71,8 +71,6 @@ struct Forecast {
     let line: FinishLine
     let weightKg: Double
     let blockWeeks: Int
-    /// Stadig Lift's blocks set the plan's, so a mini-cut long enough to shape one ends in its deload.
-    let withLift: Bool
     private(set) var phases: [PlannedPhase] = []
     /// The day the next phase starts.
     private(set) var next: Day
@@ -86,7 +84,6 @@ struct Forecast {
         line = FinishLine.make(input)
         weightKg = input.planner.weightKg
         blockWeeks = ManagedPlan.blockWeeks(input)
-        withLift = ManagedPlan.followsLift(input)
         next = day
         // Without a weight there's no telling how long a distance takes, so it plans as if there were none.
         let distance = weightKg > 0 && weightKg.isFinite ? ManagedPlan.toGoKg(line, weightKg: weightKg) : nil
@@ -124,7 +121,7 @@ struct Forecast {
                 return
             }
             let miniCutReach =
-                losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.losingWeeks(MiniCuts.weeks.upperBound, withLift: withLift))
+                losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.losingWeeks(MiniCuts.weeks.upperBound, endsAtMaintenance: true))
             if runStart == nil, toGo <= miniCutReach {
                 miniCut()
                 maintenance()
@@ -162,11 +159,12 @@ struct Forecast {
     }
 
     /// A deficit phase kept as it was planned (a mini-cut carried on through Replan), its kilos
-    /// taken off from today to its end.
+    /// taken off from today to the start of its last week, which is at maintenance.
     mutating func keep(_ phase: PlannedPhase) {
         append(ManagedPlan.phase(phase.kind, rate: phase.ratePerWeek, from: phase.start, through: phase.end))
         if let toGo = toGoKg {
-            toGoKg = toGo - losing(phase.kind, rate: phase.ratePerWeek) * Double(Self.days(from: max(today, phase.start), through: phase.end)) / 7
+            let losingEnd = phase.kind == .miniCut ? ManagedPlan.lastWeek(phase).start.adding(days: -1) : phase.end
+            toGoKg = toGo - losing(phase.kind, rate: phase.ratePerWeek) * Double(Self.days(from: max(today, phase.start), through: losingEnd)) / 7
         }
     }
 
@@ -199,12 +197,12 @@ struct Forecast {
     }
 
     /// A mini-cut sized to close the distance at the pace its calories deliver, in the weeks that
-    /// lose: with Stadig Lift, not the deload that ends one of 4 weeks or more.
+    /// lose: not its last, at maintenance before its decision.
     mutating func miniCut() {
-        let weeks = MiniCuts.weeks(toLoseKg: toGoKg ?? 0, ratePerWeek: miniCutPace, weightKg: weightKg, withLift: withLift)
+        let weeks = MiniCuts.weeks(toLoseKg: toGoKg ?? 0, ratePerWeek: miniCutPace, weightKg: weightKg, endsAtMaintenance: true)
         append(.miniCut, rate: ManagedPlan.miniCutRate, weeks: weeks)
         if let toGo = toGoKg {
-            toGoKg = toGo - losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.losingWeeks(weeks, withLift: withLift))
+            toGoKg = toGo - losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.losingWeeks(weeks, endsAtMaintenance: true))
         }
     }
 

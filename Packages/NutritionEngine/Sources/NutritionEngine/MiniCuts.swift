@@ -27,17 +27,16 @@ public enum MiniCuts {
 
     /// The fewest weeks, two through six, whose losing weeks (`losingWeeks`) lose `toLoseKg` at
     /// `ratePerWeek` (a fraction of body weight, negative for loss); six when none do.
-    public static func weeks(toLoseKg: Double, ratePerWeek: Double, weightKg: Double, withLift: Bool = false) -> Int {
+    public static func weeks(toLoseKg: Double, ratePerWeek: Double, weightKg: Double, endsAtMaintenance: Bool = false) -> Int {
         let perWeek = abs(ratePerWeek) * weightKg
         guard perWeek > 0 else { return weeks.upperBound }
         let needed = (max(0, toLoseKg) / perWeek).rounded(.up)
-        return weeks.first { Double(losingWeeks($0, withLift: withLift)) >= needed } ?? weeks.upperBound
+        return weeks.first { Double(losingWeeks($0, endsAtMaintenance: endsAtMaintenance)) >= needed } ?? weeks.upperBound
     }
 
-    /// The weeks of a mini-cut `weeks` long that lose weight. With Stadig Lift, one long enough to
-    /// shape a training block of its own (4 weeks or more) ends in that block's deload, which is
-    /// eaten at maintenance.
-    public static func losingWeeks(_ weeks: Int, withLift: Bool) -> Int {
-        withLift && weeks * 7 >= BlockScheduler.shortestPhase ? weeks - 1 : weeks
+    /// The weeks of a mini-cut `weeks` long that lose weight. A managed plan's ends with a week at
+    /// maintenance (Stadig Lift's deload, or its own last seven days) that loses nothing.
+    public static func losingWeeks(_ weeks: Int, endsAtMaintenance: Bool) -> Int {
+        endsAtMaintenance ? weeks - 1 : weeks
     }
 }

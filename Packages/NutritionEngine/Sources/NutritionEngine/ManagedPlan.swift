@@ -16,10 +16,13 @@ public struct ManagedInput: Sendable {
     public var restingKcal: Double
     public var completeDays: Set<Day>
     public var lifeModes: [LifeModePeriod]
+    /// The weight trend on the days a decision reads it: each tape's and today. Empty without one,
+    /// and then a tape is taken as it is.
+    public var trendKg: [Day: Double]
 
     public init(
         planner: PlannerInput, checkIns: [CheckIn] = [], deloads: [DayRange] = [], finishWaistCm: Double? = nil, waistDay: Day? = nil,
-        restingKcal: Double, completeDays: Set<Day> = [], lifeModes: [LifeModePeriod] = []
+        restingKcal: Double, completeDays: Set<Day> = [], lifeModes: [LifeModePeriod] = [], trendKg: [Day: Double] = [:]
     ) {
         self.planner = planner
         self.checkIns = checkIns
@@ -29,6 +32,7 @@ public struct ManagedInput: Sendable {
         self.restingKcal = restingKcal
         self.completeDays = completeDays
         self.lifeModes = lifeModes
+        self.trendKg = trendKg
     }
 }
 
@@ -103,21 +107,31 @@ public struct FinishLine: Hashable, Sendable {
         return days.count >= 2
     }
 
-    /// The newest tape: Stadig Lift's latest measurement or the latest check-in's, whichever was
-    /// taken later, and Lift's on the same day.
+    /// The newest tape: Stadig Lift's latest measurement or the latest check-in's (one check-in a
+    /// day, through today), whichever was taken later, and Lift's on the same day.
     static func latestTape(_ input: ManagedInput) -> TapeReading? {
-        let lift = input.planner.waistCm.map { TapeReading(cm: $0, day: input.waistDay ?? input.planner.today) }
-        let checkedIn = input.checkIns.compactMap(\.waist).max { $0.day < $1.day }
+        let today = input.planner.today
+        let lift = input.planner.waistCm.map { TapeReading(cm: $0, day: input.waistDay ?? today) }
+        let checkedIn = ManagedPlan.byDay(input.checkIns, through: today).compactMap(\.waist).max { $0.day < $1.day }
         guard let lift, let checkedIn else { return lift ?? checkedIn }
         return checkedIn.day > lift.day ? checkedIn : lift
     }
 
-    /// The newest tape at or under a waist finish line. Only a decision reads it: one tape is within
-    /// the tape's noise of a line that's approximate itself, and a decision that waited for a second
-    /// would send someone already at their line into a slow gain and another cut.
-    static func latestTapeAtLine(_ input: ManagedInput) -> Bool {
-        guard case .waist(let finish) = make(input).measure, let tape = latestTape(input) else { return false }
-        return tape.cm <= finish
+    /// The waist now: the newest tape, moved by the trend weight gained or lost since its day at a
+    /// centimetre a kilogram (`kgPerWaistCm`). Without the trend on both days, the tape as it is.
+    static func waistNow(_ input: ManagedInput) -> Double? {
+        guard let tape = latestTape(input) else { return nil }
+        guard let then = input.trendKg[tape.day], let now = input.trendKg[input.planner.today] else { return tape.cm }
+        return tape.cm + (now - then) / ManagedPlan.kgPerWaistCm
+    }
+
+    /// The waist now at or under a waist finish line. Only a decision reads it: one tape is within
+    /// the tape's noise of a line that's approximate itself, a tape up to a fortnight old misses the
+    /// loss since, and a decision that waited for a second tape would send someone already at their
+    /// line into a slow gain and another cut.
+    static func waistNowAtLine(_ input: ManagedInput) -> Bool {
+        guard case .waist(let finish) = make(input).measure, let waist = waistNow(input) else { return false }
+        return waist <= finish
     }
 }
 
@@ -271,11 +285,17 @@ extension ManagedPlan {
 
     /// A managed mini-cut's decision week, its own last: when it's long enough to shape a Stadig
     /// Lift block (4 weeks or more), the deload that ends that block, found as the one running into
-    /// its last seven days; else, and with no such deload, those seven days.
+    /// its last seven days; else, and with no such deload, those seven days. Either way the week is
+    /// eaten at maintenance (`Targets.today`), so the decision comes after all of its loss.
     static func miniCutWeek(_ miniCut: PlannedPhase, deloads: [DayRange]) -> DayRange {
-        let last = DayRange(miniCut.end.adding(days: -6), miniCut.end)
+        let last = lastWeek(miniCut)
         guard miniCut.range.count >= BlockScheduler.shortestPhase else { return last }
         return deloads.filter { $0.start > miniCut.start && $0.overlaps(last) }.min { $0.start < $1.start } ?? last
+    }
+
+    /// A phase's last seven days: a managed mini-cut's at maintenance.
+    static func lastWeek(_ phase: PlannedPhase) -> DayRange {
+        DayRange(phase.end.adding(days: -6), phase.end)
     }
 
     /// Whether there's a finish line for a managed plan to run to: Leaner among the goals, the line

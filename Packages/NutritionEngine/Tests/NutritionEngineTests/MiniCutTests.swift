@@ -74,11 +74,12 @@ struct MiniCutTests {
         #expect(MiniCuts.weeks(toLoseKg: 0.5, ratePerWeek: -0.015, weightKg: 100) == 2)
         #expect(MiniCuts.weeks(toLoseKg: 20, ratePerWeek: -0.015, weightKg: 100) == 6)
         #expect(MiniCuts.weeks(toLoseKg: 3, ratePerWeek: 0, weightKg: 100) == 6)
-        // With Stadig Lift, one of 4 weeks or more ends in its block's deload, which loses nothing.
-        #expect(MiniCuts.losingWeeks(3, withLift: true) == 3 && MiniCuts.losingWeeks(4, withLift: true) == 3)
-        #expect(MiniCuts.losingWeeks(6, withLift: false) == 6)
-        #expect(MiniCuts.weeks(toLoseKg: 3, ratePerWeek: -0.01118, weightKg: 100, withLift: true) == 3)
-        #expect(MiniCuts.weeks(toLoseKg: 4, ratePerWeek: -0.01118, weightKg: 100, withLift: true) == 5)
-        #expect(MiniCuts.weeks(toLoseKg: 6, ratePerWeek: -0.01118, weightKg: 100, withLift: true) == 6)
+        // A managed plan's ends with a week at maintenance, which loses nothing.
+        #expect(MiniCuts.losingWeeks(2, endsAtMaintenance: true) == 1 && MiniCuts.losingWeeks(4, endsAtMaintenance: true) == 3)
+        #expect(MiniCuts.losingWeeks(6, endsAtMaintenance: false) == 6)
+        #expect(MiniCuts.weeks(toLoseKg: 1, ratePerWeek: -0.01118, weightKg: 100, endsAtMaintenance: true) == 2)
+        #expect(MiniCuts.weeks(toLoseKg: 3, ratePerWeek: -0.01118, weightKg: 100, endsAtMaintenance: true) == 4)
+        #expect(MiniCuts.weeks(toLoseKg: 5, ratePerWeek: -0.01118, weightKg: 100, endsAtMaintenance: true) == 6)
+        #expect(MiniCuts.weeks(toLoseKg: 6, ratePerWeek: -0.01118, weightKg: 100, endsAtMaintenance: true) == 6)
     }
 }

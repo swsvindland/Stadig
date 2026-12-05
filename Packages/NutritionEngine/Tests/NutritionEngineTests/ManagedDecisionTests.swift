@@ -322,6 +322,38 @@ struct ManagedDecisionTests {
         #expect(ManagedPlan.update(plan, input: checkedIn)?.decision?.outcome == .carryOn)
     }
 
+    @Test("A tape 13 days old reads as the waist now: moved by the trend since, or as it is without one")
+    func waistNow() throws {
+        // Stadig Lift's tape of 83.8 from day 15, and a kilogram off the trend since.
+        var old = input(waist: 83.8)
+        old.waistDay = day(15)
+        #expect(ManagedPlan.update(plan, input: old)?.decision?.outcome == .carryOn)
+        old.trendKg = [day(15): 101, day(28): 100]
+        #expect(abs((FinishLine.waistNow(old) ?? 0) - 82.8) < 1e-9)
+        let finished = try #require(ManagedPlan.update(plan, input: old))
+        #expect(finished.decision?.outcome == .finish && finished.decision?.cause == .finishLine)
+        // The trend on only one of the two days: the tape as it is.
+        old.trendKg = [day(28): 100]
+        #expect(FinishLine.waistNow(old) == 83.8)
+    }
+
+    @Test("Two check-ins on one day with different tapes read the same in either order: the newer's")
+    func sameDayCheckIns() {
+        let under = checkIn(28, waist: 82.5)
+        var over = checkIn(28, waist: 83.6)
+        over.updatedAt = under.updatedAt.addingTimeInterval(60)
+        func decided(_ checkIns: [CheckIn]) -> PlanDecision.Outcome? {
+            // Stadig Lift's own tape is older than either.
+            var both = input(checkIns: weekly(through: 21) + checkIns, waist: 84)
+            both.waistDay = day(13)
+            return ManagedPlan.update(plan, input: both)?.decision?.outcome
+        }
+        #expect(decided([under, over]) == .carryOn && decided([over, under]) == .carryOn)
+        var newer = under
+        newer.updatedAt = over.updatedAt.addingTimeInterval(60)
+        #expect(decided([newer, over]) == .finish && decided([over, newer]) == .finish)
+    }
+
     @Test("A No during the deload changes a carry-on")
     func noDuringTheDeload() throws {
         let carried = try #require(ManagedPlan.update(plan, input: input()))
@@ -459,6 +491,48 @@ struct ManagedDecisionTests {
         // Stadig Lift's deload running into a short mini-cut's last week is its block's, not the mini-cut's.
         let overlapping = try #require(ManagedPlan.update(three, input: input(today: 14, deloads: [DayRange(day(18), day(24))])))
         #expect(overlapping.decision?.deload == DayRange(day(14), day(20)))
+    }
+
+    @Test("A managed mini-cut's last week is at maintenance; a manual one's isn't")
+    func miniCutEndsAtMaintenance() {
+        // Without Stadig Lift's deload, the 6-week mini-cut's own last seven days.
+        let last = targets(on: 35, plan: miniCutPlan, checkIn: nil)
+        #expect(last.mode == .dietBreak && last.kcal == 2800)
+        #expect(last.note == "The mini-cut's last week is at maintenance, so the scale and the tape show where it left you before what comes next.")
+        #expect(targets(on: 41, plan: miniCutPlan, checkIn: nil).mode == .dietBreak)
+        #expect(targets(on: 34, plan: miniCutPlan, checkIn: nil).mode == .phase)
+        // The week after is maintenance's own.
+        #expect(targets(on: 42, plan: miniCutPlan, checkIn: nil).mode == .phase)
+        // Chosen by hand (Choose a different phase, Until your trip), it loses to its last day.
+        var manual = miniCutPlan
+        manual.managed = nil
+        #expect(targets(on: 35, plan: manual, checkIn: nil).mode == .phase)
+        // With Stadig Lift's deload as that week, the mini-cut's note, not a cut's coming back.
+        let deload = Targets.today(
+            day: day(35), assessing: false, plan: miniCutPlan, override: nil, maintenance: estimate, checkIn: nil, weightKg: 100,
+            restingKcal: 1955, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: true)
+        #expect(deload.mode == .dietBreak && deload.note == last.note)
+    }
+
+    @Test("A short managed mini-cut is decided after its loss, by the waist now")
+    func shortMiniCutAfterItsLoss() throws {
+        // Two weeks without Stadig Lift: one losing, then one at maintenance, where it's decided.
+        let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 2, start: start)
+        let two = PhasePlan(phases: [mini], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        #expect(targets(on: 6, plan: two, checkIn: nil).mode == .phase)
+        #expect(targets(on: 7, plan: two, checkIn: nil).mode == .dietBreak)
+        // A tape of 84 on its first day, and 1.3 kg off the trend in its losing week.
+        func on(_ today: Int) -> ManagedInput {
+            var tape = input(today: today, deloads: [], waist: 84)
+            tape.waistDay = day(0)
+            tape.trendKg = [day(0): 100, day(6): 98.9, day(7): 98.7]
+            return tape
+        }
+        #expect(ManagedPlan.update(two, input: on(6)) == nil)
+        let decided = try #require(ManagedPlan.update(two, input: on(7)))
+        #expect(decided.decision?.deload == DayRange(day(7), day(13)))
+        #expect(decided.decision?.outcome == .finish && decided.decision?.cause == .finishLine)
+        #expect(decided.phases.map(\.kind) == [.miniCut, .maintenance])
     }
 
     @Test("Without Stadig Lift, decisions come every five weeks")
