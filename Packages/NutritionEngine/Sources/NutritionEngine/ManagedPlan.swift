@@ -82,10 +82,17 @@ public struct FinishLine: Hashable, Sendable {
         }
     }
 
+    /// The waist line, in centimetres: the person's own (`own`), else 0.46 of their height, or of the
+    /// usual height for their sex when the profile has none. It's the line whatever's been measured,
+    /// though with only a body-fat estimate `make` measures by body fat's.
+    public static func waistCm(own: Double?, profile: SharedProfile) -> Double {
+        own ?? defaultWaist(heightCm: height(profile.heightCm, sex: profile.sex))
+    }
+
     public static func make(_ input: ManagedInput) -> FinishLine {
         let planner = input.planner
         let sex = planner.profile.sex
-        let waistFinish = input.finishWaistCm ?? defaultWaist(heightCm: height(planner.profile.heightCm, sex: sex))
+        let waistFinish = waistCm(own: input.finishWaistCm, profile: planner.profile)
         if let waist = planner.waistCm {
             let stale = input.waistDay.map { $0.days(until: planner.today) > ManagedPlan.staleTapeDays } ?? false
             return FinishLine(
