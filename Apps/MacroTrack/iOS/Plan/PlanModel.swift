@@ -18,6 +18,15 @@ extension AppModel {
         start(.chosen(PlannedPhase(kind: kind, weeks: weeks, start: today), over: recommended, goals: profile?.goals))
     }
 
+    /// The goals change Plan's card shows: the analysis's, while the plan in force is the one it
+    /// found made for other goals. A plan started since (Replan's, or what follows a finished one)
+    /// is made for the goals as they are, though the analysis that says so may not have landed yet.
+    /// Nil over a finished plan too, where "Plan finished" already offers the plan for them.
+    var planGoalsChange: GoalsChange? {
+        guard nextPlan == nil, let change = analysis?.goalsChange, plan?.goals == change.planned else { return nil }
+        return change
+    }
+
     /// The finish line Plan shows and sets, while Leaner is among the goals: the waist a managed
     /// cut runs to.
     var leanerFinishWaist: FinishWaist? { profile?.goals.contains(.leaner) == true ? finishWaist : nil }

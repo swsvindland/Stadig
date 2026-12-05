@@ -812,8 +812,7 @@ struct PlanChangeCard: View {
     let analysis: MacroAnalysis
 
     var body: some View {
-        // Over a finished plan, "Plan finished" already offers the plan for the goals as they are.
-        if let change = analysis.goalsChange, model.nextPlan == nil { GoalsChangedCard(change: change) }
+        if let change = model.planGoalsChange { GoalsChangedCard(change: change) }
         if let decision = model.planDecision { DecisionCard(decision: decision) }
         if let change = analysis.planCheck {
             ReviewCard(plan: change)
