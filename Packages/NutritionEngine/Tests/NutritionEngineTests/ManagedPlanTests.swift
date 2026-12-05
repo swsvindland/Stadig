@@ -15,10 +15,11 @@ struct ManagedPlanTests {
     /// default finish line at 180 cm is 83 cm.
     func input(
         waist: Double? = 92, goals: [OutcomeGoal] = [.leaner], history: DietHistory = .none, deloads: [DayRange] = [],
-        checkIns: [CheckIn] = [], strength: Trajectory? = nil, physique: PhysiqueDirection? = nil
+        checkIns: [CheckIn] = [], strength: Trajectory? = nil, physique: PhysiqueDirection? = nil,
+        experience: TrainingExperience = .intermediate
     ) -> ManagedInput {
         let profile = SharedProfile(
-            goals: goals, experience: .intermediate, sex: .male, birthYear: 1991, heightCm: 180,
+            goals: goals, experience: experience, sex: .male, birthYear: 1991, heightCm: 180,
             units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
         let planner = PlannerInput(
             profile: profile, history: history, today: today, weightKg: 100, weeklyChange: nil,
@@ -126,6 +127,20 @@ struct ManagedPlanTests {
         #expect(cut?.kind == .cut && cut?.weeks == 14)
         #expect(cut?.end == today.adding(days: 97))
         #expect(cut?.endedEarly == nil)
+    }
+
+    @Test("Without Stadig Lift, a novice's cut runs in Stadig Macro's 5-week blocks")
+    func noviceWithoutLift() {
+        let alone = input(experience: .novice)
+        #expect(ManagedPlan.blockWeeks(alone) == 5)
+        #expect(ManagedPlan.recommend(alone).phases.first?.weeks == 15)
+        // With Stadig Lift's deload ahead, its own 6-week blocks: the deload ends the first, two more follow.
+        let withLift = input(deloads: [DayRange(today.adding(days: 35), today.adding(days: 41))], experience: .novice)
+        #expect(ManagedPlan.blockWeeks(withLift) == 6)
+        #expect(ManagedPlan.recommend(withLift).phases.first?.weeks == 18)
+        // A deload that's over says nothing about the blocks ahead.
+        let past = input(deloads: [DayRange(today.adding(days: -14), today.adding(days: -8))], experience: .novice)
+        #expect(ManagedPlan.blockWeeks(past) == 5)
     }
 
     @Test("Other goals keep today's recommendation")
