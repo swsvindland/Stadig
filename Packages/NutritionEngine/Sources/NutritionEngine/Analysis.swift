@@ -326,7 +326,8 @@ public enum MacroAnalyst {
             dueCheckIn = CheckIns.review(
                 previous: checkIn, trend: learningTrend, usable: learning, today: today,
                 phase: state.plan?.phase(on: today), weightKg: weight, referenceKg: referenceKg,
-                fallbackExpenditure: maintenance.kcal, restingKcal: restingKcal, steps: state.lift?.steps,
+                fallbackExpenditure: maintenance.kcal, restingKcal: restingKcal,
+                strengthTrend: input.strengthTrend, steps: state.lift?.steps,
                 longFast: Fasting.recentLongFast(fastRuns, today: today, now: state.now, calendar: calendar))
             // The plan is looked at with the targets, once a week.
             dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input)?.headline }

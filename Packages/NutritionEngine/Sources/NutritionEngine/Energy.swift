@@ -317,11 +317,20 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
     /// it's kept, and in check-ins from before the plan check was weekly: optional, so those read
     /// as they are and older builds skip it.
     public var planCheck: String?
+    /// The week's three answers, when the person gave them at this check-in. Nil in records from
+    /// before the questions: optional, so those read as they are and older builds skip it.
+    public var answers: WeekAnswers?
+    /// The latest tape reading Macro saw that week. Optional for the same reason as `answers`.
+    public var waist: TapeReading?
+    /// How many weeks in a row a flat scale in a lean bulk has been let wait while strength climbs.
+    /// Nil on every other check-in, and in older records.
+    public var graceWeeks: Int?
     public var updatedAt: Date
 
     public init(
         id: UUID = UUID(), day: Day, expenditure: Double, kcal: Double, protein: Double, carbs: Double, fat: Double,
-        status: Status, reason: String, plan: MacroTargets? = nil, planCheck: String? = nil, updatedAt: Date = Date()
+        status: Status, reason: String, plan: MacroTargets? = nil, planCheck: String? = nil,
+        answers: WeekAnswers? = nil, waist: TapeReading? = nil, graceWeeks: Int? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.day = day
@@ -334,6 +343,9 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
         self.reason = reason
         self.plan = plan
         self.planCheck = planCheck
+        self.answers = answers
+        self.waist = waist
+        self.graceWeeks = graceWeeks
         self.updatedAt = updatedAt
     }
 
@@ -392,12 +404,12 @@ public enum CheckIns {
     public static func review(
         previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
         weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
-        steps: StepSummary? = nil, longFast: FastRun? = nil
+        strengthTrend: Trajectory? = nil, steps: StepSummary? = nil, longFast: FastRun? = nil
     ) -> CheckIn {
         let planned = reviewPlan(
             previous: previous, trend: trend, usable: usable, today: today, phase: phase, weightKg: weightKg,
-            referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, restingKcal: restingKcal, steps: steps,
-            longFast: longFast)
+            referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, restingKcal: restingKcal,
+            strengthTrend: strengthTrend, steps: steps, longFast: longFast)
         guard let previous, previous.isOwn else { return planned }
         return OwnTargets.kept(previous, planned: planned)
     }
@@ -406,7 +418,7 @@ public enum CheckIns {
     private static func reviewPlan(
         previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
         weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
-        steps: StepSummary?, longFast: FastRun?
+        strengthTrend: Trajectory?, steps: StepSummary?, longFast: FastRun?
     ) -> CheckIn {
         let prior = previous?.expenditure ?? fallbackExpenditure
         let window = DayRange(today.adding(days: -21), today.adding(days: -1))
@@ -484,6 +496,16 @@ public enum CheckIns {
         let raw = observation.raw
         guard (1200...5000).contains(raw) else {
             return make(prior, .holding, "The numbers don't add up yet (often a few unlogged meals). Holding.")
+        }
+        // A flat scale in a lean bulk with strength still climbing is the gain going into the work, so
+        // calories wait (twice at most) rather than rise at once. Strength is the only signal read.
+        let graced = previous?.graceWeeks ?? 0
+        if phase?.kind == .leanBulk, strengthTrend == .ahead || strengthTrend == .onPace,
+            abs(observation.weeklyKg) <= weightKg * 0.001, raw > prior, graced < 2
+        {
+            var held = make(prior, .holding, "Weight held, strength is climbing: calories hold.")
+            held.graceWeeks = graced + 1
+            return held
         }
         let expenditure = prior + damping * clamp(raw - prior, -500, 500)
         let change = expenditure - prior
