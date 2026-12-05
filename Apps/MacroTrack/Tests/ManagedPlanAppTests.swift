@@ -116,7 +116,8 @@ struct ManagedPlanAppTests {
         let environment = TestEnvironment()
         let first = try cutting(environment, managed: true, answers: WeekAnswers(keepGoing: .no))
         let today = first.today
-        #expect(first.plan?.decision == nil, "no decision before the deload")
+        let analysed = try #require(first.plan)
+        #expect(analysed.decision == nil, "no decision before the deload")
         let second = environment.model()
 
         try publishDeload(environment, today: today)
@@ -125,10 +126,14 @@ struct ManagedPlanAppTests {
         #expect(decided.decision?.deload == Self.deload(today))
         #expect(decided.decision?.outcome == .slowGain && decided.decision?.cause == .keepGoing)
         #expect(decided.phases.first?.end == Self.deload(today).end && decided.phases.dropFirst().first?.kind == .leanBulk)
+        #expect(Self.milliseconds(decided.updatedAt) == Self.milliseconds(analysed.updatedAt) + 1, "stamped from the copy it was made from")
         // The second hears of the deload before it reads the first's save, as a device before the
-        // two have synced, and works the decision out from its own copy of the plan.
+        // two have synced, and works the decision out from its own copy of the plan: an older one
+        // than the store's, so it leaves the store's alone.
         second.readShared()
+        #expect(environment.store.get(PhasePlan.self, id: decided.id) == decided, "the record as the first saved it, updatedAt and all")
         second.reload()
+        #expect(environment.store.get(PhasePlan.self, id: decided.id) == decided)
 
         let plans = environment.store.all(PhasePlan.self)
         #expect(plans.count == 1)
@@ -141,6 +146,55 @@ struct ManagedPlanAppTests {
         second.reload()
         #expect(environment.store.revision(of: PhasePlan.self) == revision, "applied once: reloading again saves nothing")
         #expect(third.plan?.phases == decided.phases)
+    }
+
+    /// Whole milliseconds, as the store keeps dates.
+    static func milliseconds(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
+
+    @Test("Two devices that make the deload's decision from the same copy of the plan write the same record")
+    func decisionOnTwoDevices() throws {
+        let one = TestEnvironment()
+        let first = try cutting(one, managed: true, answers: WeekAnswers(keepGoing: .no))
+        let analysed = try #require(first.plan)
+        // The second device has everything the first has, synced before the deload.
+        let two = TestEnvironment()
+        _ = try two.store.importBackup(one.store.exportBackup(app: .macroTrack, shared: one.shared), app: .macroTrack, shared: two.shared)
+        let second = two.model()
+        #expect(second.plan == analysed)
+
+        try publishDeload(one, today: first.today)
+        try publishDeload(two, today: first.today)
+        first.reload()
+        second.reload()
+        let mine = try #require(one.store.get(PhasePlan.self, id: analysed.id))
+        let theirs = try #require(two.store.get(PhasePlan.self, id: analysed.id))
+        #expect(mine.decision?.cause == .keepGoing)
+        #expect(mine == theirs, "equal in every field, updatedAt included, so syncing them changes nothing")
+        #expect(Self.milliseconds(mine.updatedAt) == Self.milliseconds(analysed.updatedAt) + 1)
+    }
+
+    @Test("Keep cutting stands against a model that worked the decision out from an older copy")
+    func keepCuttingOverAStaleModel() throws {
+        let environment = TestEnvironment()
+        let first = try cutting(environment, managed: true)
+        let second = environment.model()
+        let today = first.today
+        let falling = AppSummary(app: .liftTrack, stats: [StatReading(stat: .strength, score: 55, label: "Strength", trend: .regressing)])
+        try publishDeload(environment, today: today, lift: falling)
+        first.reload()
+        let input = try #require(first.analysis?.managedInput)
+        first.keepCutting()
+        let kept = try #require(first.plan)
+        #expect(kept.decision?.keptCutting == true)
+
+        // The second hears of the deload with its copy from before the decision, and makes it again.
+        second.readShared()
+        second.reload()
+        let stored = try #require(environment.store.get(PhasePlan.self, id: kept.id))
+        #expect(stored == kept, "the person's choice stands")
+        #expect(stored.decision?.keptCutting == true)
+        #expect(stored.phases.first?.end == Self.deload(today).end.adding(days: ManagedPlan.blockWeeks(input) * 7))
+        #expect(second.plan == kept)
     }
 
     @Test("Replan shows the plan from today and saves nothing until Use this plan")
