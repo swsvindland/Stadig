@@ -79,6 +79,29 @@ struct DayIntake: Equatable {
     var counted: Nutrients { eaten + later }
 }
 
+/// The finish line's waist as Plan shows and sets it: in the person's length unit, to the step it's
+/// set in there, half centimetres or quarter inches.
+struct FinishWaist: Equatable {
+    var value: Double
+    var unit: LengthUnit
+    /// The default line, 0.46 of height, rather than the person's own.
+    var isDefault: Bool
+
+    static func step(_ unit: LengthUnit) -> Double { unit == .cm ? 0.5 : 0.25 }
+
+    init(value: Double, unit: LengthUnit, isDefault: Bool) {
+        self.value = value
+        self.unit = unit
+        self.isDefault = isDefault
+    }
+
+    /// A waist in centimetres, shown in `unit`: an own line set in inches comes back as it was typed.
+    init(cm: Double, unit: LengthUnit, isDefault: Bool) {
+        let step = Self.step(unit)
+        self.init(value: (unit.fromCentimetres(cm) / step).rounded() * step, unit: unit, isDefault: isDefault)
+    }
+}
+
 /// A short confirmation after logging, with Undo.
 struct Toast: Identifiable, Equatable {
     var id = UUID()
@@ -695,11 +718,25 @@ final class AppModel {
         chipsAreStale = false
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
+        var saved = false
         // The weekly check-in applies itself: small, capped steps, explained on Today.
         if let due = found.dueCheckIn, plan != nil, onboarded {
             store.save(due)
             checkIns = Self.ordered(store.all(CheckIn.self))
             readRevisions[CheckIn.kind] = store.revision(of: CheckIn.self)
+            saved = true
+        }
+        // So does a managed plan's change (the cut's pace, a week's break, a deload's decision), under
+        // the plan's id: two devices work out the same change from the same records, and there's none
+        // once it's made, so it lands once however many make it. A plan replaced since the analysis
+        // began isn't brought back.
+        if let update = found.managedUpdate, onboarded, let stored = store.get(PhasePlan.self, id: update.id) {
+            save(plan: update, over: stored)
+            plan = store.all(PhasePlan.self).first
+            readRevisions[PhasePlan.kind] = store.revision(of: PhasePlan.self)
+            saved = true
+        }
+        if saved {
             lastRevision = store.revision
             if backgroundAnalysis {
                 recompute()
@@ -1694,9 +1731,16 @@ final class AppModel {
         let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
         // It has the day's id, so it replaces a check-in made today rather than sitting beside it
         // (on another device too). Earlier versions gave each a random id: those go.
-        let first = CheckIns.start(
+        var first = CheckIns.start(
             plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
             restingKcal: analysis.restingKcal)
+        // The week's answers and tape are the week's, not the plan's: they stay on the check-in that
+        // takes the day's place, saved later than the one it replaces so it wins on every device.
+        if let replaced = store.all(CheckIn.self).filter({ $0.day == today }).max(by: { $0.updatedAt < $1.updatedAt }) {
+            first.answers = replaced.answers
+            first.waist = replaced.waist
+            first.updatedAt = max(first.updatedAt, replaced.updatedAt.addingTimeInterval(0.001))
+        }
         for old in store.all(CheckIn.self) where old.day == today && old.id != first.id { store.delete(CheckIn.self, id: old.id) }
         store.save(first)
         var s = storedSettings
@@ -1714,7 +1758,7 @@ final class AppModel {
     /// still running is the week's check-in's (`MacroAnalysis.planCheck`).
     var nextPlan: PhasePlan? {
         guard let plan, let analysis, let last = plan.phases.last, today > last.end else { return nil }
-        return PhasePlanner.recommend(analysis.plannerInput)
+        return Self.recommended(analysis)
     }
 
     /// Keeps the plan as it is over the change the week's check-in found: it goes from Plan and
@@ -1738,7 +1782,126 @@ final class AppModel {
     /// The recommendation, before a plan is started.
     var recommendation: PhasePlan? {
         guard plan == nil, let analysis else { return nil }
-        return PhasePlanner.recommend(analysis.plannerInput)
+        return Self.recommended(analysis)
+    }
+
+    /// The plan for the person's goals from today: with Leaner among them, one Stadig Macro runs to
+    /// the finish line (`ManagedPlan.recommend`); otherwise the usual one, which the person runs.
+    private static func recommended(_ analysis: MacroAnalysis) -> PhasePlan {
+        analysis.managedInput.map(ManagedPlan.recommend) ?? PhasePlanner.recommend(analysis.plannerInput)
+    }
+
+    // MARK: Managed plan
+
+    /// Replan's sheet, with `replanPlan` to use or leave.
+    var showReplan = false
+
+    /// What Replan offers: the recommendation from today, a cut in force carried on rather than
+    /// started again (`ManagedPlan.replan`). Worked out as it's read, so nothing is saved until the
+    /// person uses it (`start`).
+    var replanPlan: PhasePlan? {
+        guard let input = analysis?.managedInput else { return nil }
+        return ManagedPlan.replan(plan, input: input)
+    }
+
+    /// What the plan's decision week decided, for Plan to explain while the week runs. The stored
+    /// plan's, so it stays once the finish line's offer is declined, when Up next's
+    /// (`MacroAnalysis.decision`) goes.
+    var planDecision: PlanDecision? {
+        guard let decision = plan?.decision, today <= decision.deload.end else { return nil }
+        return decision
+    }
+
+    /// The answers on the week's check-in (the latest on or before today), for its questions on Today
+    /// and under Plan's check-ins.
+    var weekAnswers: WeekAnswers? { checkIns.last { $0.day <= today }?.answers }
+
+    /// How the week felt, on the week's check-in, where the plan's rules read it. All three answered
+    /// puts the check-in away on Today, as Got it does; they can be changed until the next is due.
+    func answer(_ answers: WeekAnswers) {
+        guard var checkIn = checkIns.last(where: { $0.day <= today }) else { return }
+        checkIn.answers = answers
+        // Later than the copy it edits, as with `keepPlan`: the newest save of a day's check-in wins.
+        checkIn.updatedAt = max(Date(), checkIn.updatedAt.addingTimeInterval(0.001))
+        store.save(checkIn)
+        if answers.complete {
+            updateSettings { $0.checkInPutAway = checkIn.day }
+        } else {
+            reload()
+        }
+    }
+
+    /// Keep cutting, over a decision the data made: the cut runs one more block.
+    func keepCutting() {
+        guard let stored = storedPlan, let input = analysis?.managedInput, let kept = ManagedPlan.keepCutting(stored, input: input) else { return }
+        save(plan: kept, over: stored)
+        reload()
+    }
+
+    /// Not now, to changing the goal at the finish line: the maintenance runs out into "Plan
+    /// finished", and Up next stops offering it, on every device.
+    func declineFinishOffer() {
+        guard let stored = storedPlan, var decision = stored.decision, decision.outcome == .finish else { return }
+        decision.offerDeclined = true
+        var declined = stored
+        declined.decision = decision
+        save(plan: declined, over: stored)
+        reload()
+    }
+
+    /// The finish line's offer taken: Bigger and stronger in place of Leaner in the profile both apps
+    /// share, then Replan for the new goals.
+    func changeGoalAfterFinish() {
+        guard var profile = newestProfile else { return }
+        var goals: [OutcomeGoal] = []
+        for goal in profile.goals.map({ $0 == .leaner ? .biggerAndStronger : $0 }) where !goals.contains(goal) { goals.append(goal) }
+        profile.goals = goals
+        save(profile: profile)
+        showReplan = true
+    }
+
+    /// The days a mini-cut until the person's trip would run: from today to the day before a vacation
+    /// starting two to six weeks out. Nil without one.
+    var miniCutTrip: DayRange? { MiniCuts.trip(lifeModes, today: today) }
+
+    /// A mini-cut over `range`, from "Choose a different phase": the person's own choice, so a plan
+    /// they run, made for their goals.
+    func startMiniCut(_ range: DayRange) {
+        let phase = MiniCuts.phase(range)
+        start(
+            PhasePlan(
+                phases: [phase], headline: "\(phase.kind.label), your choice.",
+                reasons: ["You picked a mini-cut over the recommendation.", "Targets still adapt each week from your logs and weigh-ins."],
+                confidence: nil, arc: "Revisited when the phase ends or the data says to.", goals: profile?.goals))
+    }
+
+    /// The waist where a managed cut finishes, in centimetres; nil goes back to the default.
+    func setFinishLine(cm: Double?) {
+        if let cm, !(cm.isFinite && cm > 0) {
+            appLog.error("Not saving a finish line of \(cm) cm")
+            return
+        }
+        updateSettings { $0.finishWaistCm = cm }
+    }
+
+    /// The finish line's waist in the person's length unit, their own or the default.
+    var finishWaist: FinishWaist? {
+        guard var input = analysis?.managedInput else { return nil }
+        // The waist line, which a body-fat estimate without a tape would otherwise stand in for.
+        input.planner.bodyFatPercent = nil
+        guard case .waist(let cm) = FinishLine.make(input).measure else { return nil }
+        return FinishWaist(cm: cm, unit: units.length, isDefault: settings.finishWaistCm == nil)
+    }
+
+    /// The plan as the store has it now, for an edit that mustn't undo one synced in a moment before.
+    private var storedPlan: PhasePlan? { store.all(PhasePlan.self).first }
+
+    /// A change to the plan under its id, later than the copy it changes (one from a device whose
+    /// clock runs ahead too): the newest save of the plan wins, here and once synced.
+    private func save(plan: PhasePlan, over stored: PhasePlan) {
+        var plan = plan
+        plan.updatedAt = max(Date(), stored.updatedAt.addingTimeInterval(0.001))
+        store.save(plan)
     }
 
     // MARK: Life modes
