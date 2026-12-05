@@ -102,6 +102,23 @@ public struct FinishLine: Hashable, Sendable {
         if let tape = input.planner.waistCm, tape <= finish { days.insert(input.waistDay ?? input.planner.today) }
         return days.count >= 2
     }
+
+    /// The newest tape: Stadig Lift's latest measurement or the latest check-in's, whichever was
+    /// taken later, and Lift's on the same day.
+    static func latestTape(_ input: ManagedInput) -> TapeReading? {
+        let lift = input.planner.waistCm.map { TapeReading(cm: $0, day: input.waistDay ?? input.planner.today) }
+        let checkedIn = input.checkIns.compactMap(\.waist).max { $0.day < $1.day }
+        guard let lift, let checkedIn else { return lift ?? checkedIn }
+        return checkedIn.day > lift.day ? checkedIn : lift
+    }
+
+    /// The newest tape at or under a waist finish line. Only a decision reads it: one tape is within
+    /// the tape's noise of a line that's approximate itself, and a decision that waited for a second
+    /// would send someone already at their line into a slow gain and another cut.
+    static func latestTapeAtLine(_ input: ManagedInput) -> Bool {
+        guard case .waist(let finish) = make(input).measure, let tape = latestTape(input) else { return false }
+        return tape.cm <= finish
+    }
 }
 
 /// The managed fat-loss plan: cuts paced by the distance to the finish line, with slow-gain blocks between.
