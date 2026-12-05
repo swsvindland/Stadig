@@ -209,7 +209,7 @@ public enum PhasePlanner {
                 reasons.append("Waist measurements point to plenty of room to lose fat, and strength holds best with a steady, not crash, deficit.")
             case .higher:
                 if wantsSize && !wantsLean {
-                    add(.miniCut, rate: -0.0075, weeks: 5)
+                    add(.miniCut, weeks: 5)
                     add(.leanBulk, weeks: 12)
                     headline = "A short mini-cut first, so the gain that follows starts from a leaner place."
                 } else {
@@ -220,12 +220,12 @@ public enum PhasePlanner {
                 reasons.append("Waist-to-height is above the healthy range, so losing some fat comes first.")
             case .moderate:
                 if wantsLean {
-                    add(.miniCut, rate: -0.0075, weeks: 5)
+                    add(.miniCut, weeks: 5)
                     add(.maintenance, weeks: 4)
                     headline = "A focused mini-cut of about \(phases[0].weeks) weeks, then maintenance to hold it."
                     reasons.append("You're in a healthy range already, so a short, sharp cut gets you leaner without a long grind.")
                 } else if fatFirst {
-                    add(.miniCut, rate: -0.0075, weeks: 5)
+                    add(.miniCut, weeks: 5)
                     if wantsSize {
                         add(.leanBulk, rate: 0.0025, weeks: 16)
                         headline = "A focused mini-cut of about \(phases[0].weeks) weeks first, then a slow lean bulk from a leaner start."
@@ -361,7 +361,7 @@ public enum PhasePlanner {
                 reason = "Waist has grown past the target range, so a short mini-cut comes next."
                 endEarly(
                     &plan, at: index, today: input.today,
-                    then: PlannedPhase(kind: .miniCut, ratePerWeek: -0.0075, weeks: 5, start: input.today))
+                    then: PlannedPhase(kind: .miniCut, weeks: 3, start: input.today))
             }
         case .maintenance:
             break
