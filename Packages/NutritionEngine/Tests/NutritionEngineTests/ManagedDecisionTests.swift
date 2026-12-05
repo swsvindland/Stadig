@@ -273,7 +273,8 @@ struct ManagedDecisionTests {
         #expect(finished.phases.first?.end == day(34))
         #expect(finished.phases.last?.range == DayRange(day(35), day(104)))
 
-        let oneTape = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, waists: [14: 82.5]))))
+        // One tape under the line, and today's back over it.
+        let oneTape = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, waists: [14: 82.5]), waist: 83.4)))
         #expect(oneTape.decision?.outcome == .carryOn)
 
         // Stadig Lift's physique at its lean floor finishes it whatever the tape says.
@@ -282,6 +283,43 @@ struct ManagedDecisionTests {
             normalizedFFMI: nil, ffmiBand: nil)
         let lean = try #require(ManagedPlan.update(plan, input: input(physique: floor)))
         #expect(lean.decision?.outcome == .finish && lean.decision?.cause == .finishLine)
+    }
+
+    @Test("The newest tape alone under the line finishes a cut, or a slow gain, at its decision")
+    func newestTapeFinishes() throws {
+        // Today's tape, the only one under the line.
+        let today = input(waist: 82.8)
+        #expect(!FinishLine.reached(today))
+        let finished = try #require(ManagedPlan.update(plan, input: today))
+        let decision = try #require(finished.decision)
+        #expect(decision.outcome == .finish && decision.cause == .finishLine)
+        #expect(decision.reason == "After this deload: 10 weeks of maintenance. You've reached your finish line.")
+        #expect(finished.phases.map(\.kind) == [.cut, .maintenance])
+        #expect(finished.phases.last?.range == DayRange(day(35), day(104)))
+        #expect(ManagedPlan.update(finished, input: today) == nil)
+
+        // A check-in's tape taken after Stadig Lift's latest is the newest.
+        var checkedIn = input(checkIns: weekly(through: 28, waists: [28: 82.8]), waist: 84)
+        checkedIn.waistDay = day(20)
+        #expect(ManagedPlan.update(plan, input: checkedIn)?.decision?.outcome == .finish)
+
+        // The slow gain's deload finishes the same way, rather than cutting again.
+        let gaining = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: saidNo]))))
+        let atLine = input(today: 63, checkIns: weekly(through: 63, answers: [21: saidNo]), waist: 82.8)
+        let ended = try #require(ManagedPlan.update(gaining, input: atLine))
+        #expect(ended.decision?.outcome == .finish && ended.decision?.cause == .finishLine)
+        #expect(ended.phases.map(\.kind) == [.cut, .leanBulk, .maintenance])
+    }
+
+    @Test("A tape under the line, then a later one back over it: the cut carries on")
+    func backOverTheLine() throws {
+        // Stadig Lift's tape today is the later one.
+        let lift = input(checkIns: weekly(through: 28, waists: [21: 82.5]), waist: 83.4)
+        #expect(ManagedPlan.update(plan, input: lift)?.decision?.outcome == .carryOn)
+        // A check-in's tape is the later one.
+        var checkedIn = input(checkIns: weekly(through: 28, waists: [28: 83.4]), waist: 82.5)
+        checkedIn.waistDay = day(13)
+        #expect(ManagedPlan.update(plan, input: checkedIn)?.decision?.outcome == .carryOn)
     }
 
     @Test("A No during the deload changes a carry-on")
@@ -386,6 +424,26 @@ struct ManagedDecisionTests {
         // The centimetre left fits in a 2-week mini-cut.
         #expect(decided.phases[2].kind == .miniCut && decided.phases[2].start == day(77) && decided.phases[2].weeks == 2)
         #expect(ManagedPlan.update(decided, input: short) == nil)
+    }
+
+    @Test("The newest tape alone under the line finishes a mini-cut; one back over it is a slow gain")
+    func miniCutNewestTape() throws {
+        let plan = miniCutPlan
+        // Today's tape, the only one under the line.
+        let atLine = input(today: 35, deloads: [miniCutDeload], waist: 82.8)
+        let finished = try #require(ManagedPlan.update(plan, input: atLine))
+        #expect(finished.decision?.outcome == .finish && finished.decision?.cause == .finishLine)
+        #expect(finished.decision?.reason == "After this deload: 10 weeks of maintenance. You've reached your finish line.")
+        #expect(finished.phases.map(\.kind) == [.miniCut, .maintenance])
+        #expect(finished.phases.last?.range == DayRange(day(42), day(111)))
+        #expect(ManagedPlan.update(finished, input: atLine) == nil)
+
+        // Under the line at the check-in a week ago, over it today.
+        let over = input(today: 35, checkIns: weekly(through: 35, waists: [28: 82.5]), deloads: [miniCutDeload], waist: 83.4)
+        let short = try #require(ManagedPlan.update(plan, input: over))
+        let decision = try #require(short.decision)
+        #expect(decision.outcome == .slowGain && decision.cause == .none)
+        #expect(short.phases.dropFirst().first?.kind == .leanBulk)
     }
 
     @Test("Without Stadig Lift, or under four weeks, a mini-cut is decided in its last seven days")
