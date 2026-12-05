@@ -8,7 +8,7 @@ import Testing
 struct FlatScaleTests {
     let monday = Day(year: 2026, month: 12, day: 7)
 
-    private func review(weeklyKg: Double = 0, strength: Trajectory, graceWeeks: Int? = nil) -> CheckIn {
+    private func review(weeklyKg: Double = 0, strength: Trajectory, graceWeeks: Int? = nil, previous own: CheckIn? = nil) -> CheckIn {
         let bulk = PlannedPhase(kind: .leanBulk, ratePerWeek: 0.0025, weeks: 12, start: monday.adding(days: -21))
         let weighIns = (0..<21).map { i in
             WeighIn(date: monday.adding(days: i - 21).date().addingTimeInterval(7 * 3600), kg: 80 + weeklyKg / 7 * Double(i))
@@ -19,7 +19,7 @@ struct FlatScaleTests {
             day: monday.adding(days: -7), expenditure: 2_700, kcal: 3_000, protein: 160, carbs: 380, fat: 80, status: .updated,
             reason: "", graceWeeks: graceWeeks)
         return CheckIns.review(
-            previous: previous, trend: trend, usable: usable, today: monday, phase: bulk, weightKg: 80, referenceKg: 80,
+            previous: own ?? previous, trend: trend, usable: usable, today: monday, phase: bulk, weightKg: 80, referenceKg: 80,
             fallbackExpenditure: 2_700, restingKcal: 1_800, strengthTrend: strength)
     }
 
@@ -46,5 +46,19 @@ struct FlatScaleTests {
         #expect(stalled.status == .updated && stalled.graceWeeks == nil)
         let falling = review(weeklyKg: -0.3, strength: .ahead)
         #expect(falling.status == .updated && falling.graceWeeks == nil)
+    }
+
+    @Test("On the person's own targets the grace still counts weeks, and the plan's numbers move after it")
+    func graceUnderOwnTargets() {
+        let own = CheckIn(
+            day: monday.adding(days: -7), expenditure: 2_700, kcal: 2_500, protein: 160, carbs: 300, fat: 70, status: .manual,
+            reason: "", plan: MacroTargets(kcal: 3_000, protein: 160, carbs: 380, fat: 80))
+        let first = review(strength: .ahead, previous: own)
+        let second = review(strength: .ahead, previous: first)
+        let third = review(strength: .ahead, previous: second)
+        #expect([first, second, third].map(\.graceWeeks) == [1, 2, nil])
+        #expect(third.status == .manual && third.kcal == 2_500)
+        #expect(first.expenditure == 2_700 && third.expenditure > 2_700)
+        #expect((third.plan?.kcal ?? 0) > 3_000)
     }
 }
