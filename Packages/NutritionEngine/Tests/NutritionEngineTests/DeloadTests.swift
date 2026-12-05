@@ -41,7 +41,7 @@ struct DeloadTests {
     func cutComesUp() {
         let deload = targets(plan(.cut, rate: -0.005), deload: true)
         #expect(deload.mode == .dietBreak && deload.kcal == 2600)
-        let mini = targets(plan(.miniCut, rate: -0.0075), deload: true)
+        let mini = targets(plan(.miniCut, rate: -0.015), deload: true)
         #expect(mini.mode == .dietBreak && mini.kcal == 2600)
     }
 

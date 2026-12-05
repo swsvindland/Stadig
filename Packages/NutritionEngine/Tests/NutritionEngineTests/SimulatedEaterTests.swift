@@ -354,7 +354,7 @@ struct PhaseTests {
         later.today = today.adding(days: 30)
         let reviewed = try #require(PhasePlanner.review(plan, input: later))
         #expect(reviewed.phases.map(\.kind) == [.leanBulk, .miniCut])
-        #expect(reviewed.phases[1].start == later.today && reviewed.phases[1].weeks == 5)
+        #expect(reviewed.phases[1].start == later.today && reviewed.phases[1].weeks == 3)
         #expect(reviewed.phases[0].end == later.today.adding(days: -1) && reviewed.phases[0].weeks == 5)
     }
 

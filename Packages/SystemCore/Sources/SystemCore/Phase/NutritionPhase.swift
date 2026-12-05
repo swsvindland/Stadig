@@ -34,7 +34,7 @@ public enum PhaseKind: String, CaseIterable, Codable, Sendable, Identifiable {
     public var typicalRate: Double {
         switch self {
         case .cut: -0.005
-        case .miniCut: -0.0075
+        case .miniCut: -0.015
         case .maintenance, .dietBreak, .recomp: 0
         case .reverseDiet: 0.001
         case .leanBulk: 0.0025
