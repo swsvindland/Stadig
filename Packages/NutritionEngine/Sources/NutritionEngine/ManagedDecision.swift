@@ -34,20 +34,27 @@ extension ManagedPlan {
         guard plan.isManaged, let made = plan.decision, made.offersKeepCutting, input.planner.today <= made.deload.end,
             let index = plan.phases.firstIndex(where: { $0.kind == .cut && $0.end == made.deload.end })
         else { return nil }
-        let cut = plan.phases[index]
-        var forecast = Forecast(input: input, from: cut.start)
-        forecast.keep(ending(cut, on: made.deload.end.adding(days: blockWeeks(input) * 7)))
-        forecast.onward()
         var kept = plan
-        kept.phases = Array(plan.phases.prefix(index)) + forecast.phases
-        kept.phases[index].id = cut.id
-        var decision = made
-        decision.outcome = .carryOn
-        decision.keptCutting = true
-        decision.reason = reason(.carryOn, cause: made.cause, keptCutting: true, next: nil, week: made.deload, input: input)
-        told(&kept, decision: decision, input: input)
+        keep(&kept, cutAt: index, past: made.deload, decision: made, input: input)
         kept.updatedAt = Date()
         return kept
+    }
+
+    /// The cut at `index` kept on, by the person's choice, one block past `week`, the forecast
+    /// after it, and the decision saying so for that week with the cause it was made for.
+    static func keep(_ plan: inout PhasePlan, cutAt index: Int, past week: DayRange, decision made: PlanDecision, input: ManagedInput) {
+        let cut = plan.phases[index]
+        var forecast = Forecast(input: input, from: cut.start)
+        forecast.keep(ending(cut, on: week.end.adding(days: blockWeeks(input) * 7)))
+        forecast.onward()
+        plan.phases = Array(plan.phases.prefix(index)) + forecast.phases
+        plan.phases[index].id = cut.id
+        var decision = made
+        decision.deload = week
+        decision.outcome = .carryOn
+        decision.keptCutting = true
+        decision.reason = reason(.carryOn, cause: made.cause, keptCutting: true, next: nil, week: week, input: input)
+        told(&plan, decision: decision, input: input)
     }
 
     /// A check-in today sets the cut in force to the distance's pace, so its calories and the
@@ -82,13 +89,19 @@ extension ManagedPlan {
     }
 
     /// The decision for the week running today, made once. Made already, only a carry-on the
-    /// person didn't choose can change, and only for something they've said since.
+    /// person didn't choose can change, and only for something they've said since. A deload that
+    /// moved after the person chose Keep cutting keeps their choice: the block they chose runs on
+    /// from its new end, rather than the data deciding again without them.
     static func decide(_ plan: inout PhasePlan, input: ManagedInput) {
         guard let (index, week) = decisionPoint(plan, input: input) else { return }
         let phase = plan.phases[index]
         if let made = plan.decision, made.deload == week {
             guard made.outcome == .carryOn, !made.keptCutting, let cause = said(plan, phase: phase, week: week, input: input) else { return }
             apply(.slowGain, cause: cause, to: &plan, at: index, week: week, input: input)
+            return
+        }
+        if let made = plan.decision, made.keptCutting, made.deload.overlaps(week), phase.kind == .cut {
+            keep(&plan, cutAt: index, past: week, decision: made, input: input)
             return
         }
         let (outcome, cause): (PlanDecision.Outcome, PlanDecision.Cause) =
@@ -139,17 +152,21 @@ extension ManagedPlan {
         let lastDecided = plan.decision.flatMap { $0.deload.end < week.start ? $0.deload.start : nil }
         let since = [lastDecided, CutRun.current(input.checkIns, through: today)?.start].compactMap { $0 }.max() ?? phase.start
         if checkIns.contains(where: { $0.day >= since && $0.answers?.keepGoing == .no }) { return .keepGoing }
-        if twoRunning(checkIns, \.hunger, .allTheTime) { return .hunger }
-        if twoRunning(checkIns, \.tiredness, .wipedOut) { return .tiredness }
+        if twoRunning(checkIns, \.hunger, .allTheTime, week: week) { return .hunger }
+        if twoRunning(checkIns, \.tiredness, .wipedOut, week: week) { return .tiredness }
         return nil
     }
 
     /// Whether the last two check-ins both answered `question` with `answer`, however their days
-    /// fall. The latest is still open until it's answered, so it's passed over rather than read as
-    /// a skip; a skip before it is unknown, and breaks the run.
-    static func twoRunning<Answer: Equatable>(_ checkIns: [CheckIn], _ question: KeyPath<WeekAnswers, Answer?>, _ answer: Answer) -> Bool {
+    /// fall. The decision week's own check-in is still open until it's answered, so it's passed
+    /// over rather than read as a skip. Any other unanswered week is a skip: unknown, so it breaks
+    /// the run rather than letting older answers stand in for it, and the decision comes out the
+    /// same whether or not the week's own check-in has been saved yet.
+    static func twoRunning<Answer: Equatable>(
+        _ checkIns: [CheckIn], _ question: KeyPath<WeekAnswers, Answer?>, _ answer: Answer, week: DayRange
+    ) -> Bool {
         var counted = checkIns[...]
-        if counted.last?.answers?[keyPath: question] == nil { counted = counted.dropLast() }
+        if let latest = counted.last, latest.day >= week.start, latest.answers?[keyPath: question] == nil { counted = counted.dropLast() }
         let lastTwo = counted.suffix(2)
         return lastTwo.count == 2 && lastTwo.allSatisfy { $0.answers?[keyPath: question] == answer }
     }

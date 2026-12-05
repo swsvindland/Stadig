@@ -136,6 +136,16 @@ struct ManagedDecisionTests {
         #expect(again.phases.first?.end == day(34))
     }
 
+    @Test("A skipped week leaves the run unknown, whether or not the deload's own check-in is in yet")
+    func skippedWeek() throws {
+        let hungry = WeekAnswers(hunger: .allTheTime)
+        // Hungry on the 7th and 14th, nothing said on the 21st; the 28th's check-in not saved yet, then saved.
+        let before = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 21, answers: [7: hungry, 14: hungry]))))
+        #expect(before.decision?.outcome == .carryOn)
+        let after = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [7: hungry, 14: hungry]))))
+        #expect(after.decision?.outcome == .carryOn)
+    }
+
     @Test("Wiped out two weeks running ends it")
     func tiredness() throws {
         let wiped = WeekAnswers(tiredness: .wipedOut)
@@ -177,6 +187,25 @@ struct ManagedDecisionTests {
         #expect(next.decision?.offersKeepCutting == true)
         #expect(next.phases.first?.end == day(69))
         #expect(next.phases.dropFirst().first?.kind == .leanBulk && next.phases.dropFirst().first?.start == day(70))
+    }
+
+    @Test("Keep cutting holds when Stadig Lift stretches the deload it was chosen in")
+    func keptThroughAStretchedDeload() throws {
+        let falling = input(strength: .regressing)
+        let decided = try #require(ManagedPlan.update(plan, input: falling))
+        let kept = try #require(ManagedPlan.keepCutting(decided, input: falling))
+        // A trip during the deload, and Stadig Lift runs it to the 38th.
+        let stretched = input(today: 30, deloads: [DayRange(day(28), day(38))], strength: .regressing)
+        let held = try #require(ManagedPlan.update(kept, input: stretched))
+        let decision = try #require(held.decision)
+        #expect(decision.deload == DayRange(day(28), day(38)))
+        #expect(decision.outcome == .carryOn && decision.keptCutting && decision.cause == .strength)
+        #expect(!decision.offersKeepCutting)
+        // Still one block past the deload's end.
+        let cut = try #require(held.phases.first)
+        #expect(cut.start == start && cut.end == day(73) && cut.id == plan.phases.first?.id)
+        #expect(held.phases.dropFirst().first?.start == day(74))
+        #expect(ManagedPlan.update(held, input: stretched) == nil)
     }
 
     @Test("Keep cutting without a tape still forecasts a slow gain and another cut after it")
