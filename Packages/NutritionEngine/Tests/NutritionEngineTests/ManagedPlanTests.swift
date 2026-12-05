@@ -62,7 +62,9 @@ struct ManagedPlanTests {
     func hundred() {
         let plan = ManagedPlan.recommend(input(waist: 100))
         #expect(plan.phases.map(\.kind) == [.cut, .leanBulk, .miniCut, .maintenance])
-        #expect(plan.phases.map(\.weeks) == [15, 5, 3, 10])
+        // 0.95% is asked for, but resting burn holds the cut at 1,960 kcal, about 0.76% a week:
+        // 15 weeks close 11.45 of the 17 kg, and the mini-cut's 1.12% a week needs 5 for the rest.
+        #expect(plan.phases.map(\.weeks) == [15, 5, 5, 10])
         #expect(plan.phases.map(\.ratePerWeek) == [-0.0095, 0.0025, -0.015, 0])
         #expect(contiguous(plan))
         #expect(plan.isManaged)
@@ -153,6 +155,39 @@ struct ManagedPlanTests {
         #expect(contiguous(plan))
         #expect(plan.isManaged)
         #expect(plan.goals == [.leaner])
+    }
+
+    @Test("Replan close to the line keeps the mini-cut in force as it was planned")
+    func replanKeepsTheMiniCut() throws {
+        let begun = today.adding(days: -7)
+        let mini = PlannedPhase(id: PlannedPhase.stableID(start: begun), kind: .miniCut, weeks: 4, start: begun)
+        let after = PlannedPhase(
+            id: PlannedPhase.stableID(start: mini.end.adding(days: 1)), kind: .maintenance, weeks: 10, start: mini.end.adding(days: 1))
+        let managed = PhasePlan(
+            phases: [mini, after], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        // 3 kg to go: today's recommendation would start with a mini-cut too.
+        let close = input(waist: 86)
+        #expect(ManagedPlan.recommend(close).phases.first?.kind == .miniCut)
+        let plan = ManagedPlan.replan(managed, input: close)
+        #expect(plan.phases.first == mini)
+        // Its last three weeks close the 3 kg at about 1.1% a week, so maintenance follows.
+        #expect(plan.phases.dropFirst().first?.kind == .maintenance)
+        #expect(plan.phases.dropFirst().first?.start == today.adding(days: 21))
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
+    }
+
+    @Test("A replan doesn't stretch a short phase to the decision week")
+    func replanWaitsNoLongerThanThePhase() throws {
+        let diet = PlannedPhase(kind: .dietBreak, weeks: 2, start: today.adding(days: -7))
+        let manual = PhasePlan(phases: [diet], headline: "", reasons: [], confidence: nil, arc: "")
+        let plan = ManagedPlan.replan(manual, input: input())
+        let first = try #require(plan.phases.first)
+        #expect(first.kind == .dietBreak && first.end == today.adding(days: 6))
+        let next = try #require(plan.phases.dropFirst().first)
+        #expect(next.kind == .cut && next.start == today.adding(days: 7))
+        #expect(contiguous(plan))
+        #expect(plan.isManaged)
     }
 
     @Test("A replan that wants something else waits for the deload's end")

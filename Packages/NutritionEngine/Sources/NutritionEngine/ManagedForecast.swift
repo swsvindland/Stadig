@@ -55,8 +55,10 @@ extension ManagedPlan {
 }
 
 /// Lays a managed plan's phases end to end from a day, keeping count of the kilograms still to
-/// lose. Only cuts and mini-cuts close the distance: a slow gain leaves it where it was, since what
-/// it adds is meant to be muscle, and the weight each rate applies to stays today's.
+/// lose. Only cuts and mini-cuts close the distance, at the rate their calories deliver once
+/// resting burn has had its say, which can be slower than the rate asked for. A slow gain leaves
+/// it where it was, since what it adds is meant to be muscle, and the weight and maintenance each
+/// rate applies to stay today's.
 struct Forecast {
     let input: ManagedInput
     let line: FinishLine
@@ -88,6 +90,11 @@ struct Forecast {
     /// and what says whether one can close the distance.
     var miniCutPace: Double { ManagedPlan.delivered(.miniCut, rate: ManagedPlan.miniCutRate, input: input) }
 
+    /// Kilograms a week a deficit phase asked to run at `rate` takes off: what its calories deliver.
+    func losing(_ kind: PhaseKind, rate: Double) -> Double {
+        max(0, -ManagedPlan.delivered(kind, rate: rate, input: input)) * weightKg
+    }
+
     /// Rounds of cut and slow gain from `next`, with `blocksDone` blocks of cutting behind them:
     /// a mini-cut and maintenance once the distance fits in one; else a cut and, with kilos still
     /// to go, a slow gain and round again, or maintenance at the line. With no distance known, a
@@ -105,7 +112,7 @@ struct Forecast {
                 cut(blocksDone: 0, runStart: nil)
                 return
             }
-            let miniCutReach = abs(min(0, miniCutPace)) * weightKg * Double(MiniCuts.weeks.upperBound)
+            let miniCutReach = losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.weeks.upperBound)
             if runStart == nil, toGo <= miniCutReach {
                 miniCut()
                 maintenance()
@@ -117,18 +124,40 @@ struct Forecast {
                 return
             }
             rounds += 1
-            guard rounds < ManagedPlan.forecastRounds else { return }
+            // Calories that can't get under maintenance close nothing: round after round would
+            // only repeat the cut, and the decision at its deload ends it.
+            guard rounds < ManagedPlan.forecastRounds, left < toGo else { return }
             slowGain()
             blocksDone = 0
             runStart = nil
         }
     }
 
+    /// After a cut or mini-cut: maintenance at the line, and with kilos still to go, a slow gain and
+    /// round again.
+    mutating func onward() {
+        guard let left = toGoKg, left > ManagedPlan.closeEnoughKg else {
+            maintenance()
+            return
+        }
+        slowGain()
+        toTheLine(blocksDone: 0)
+    }
+
+    /// A deficit phase kept as it was planned (a mini-cut carried on through Replan), its kilos
+    /// taken off from today to its end.
+    mutating func keep(_ phase: PlannedPhase) {
+        append(ManagedPlan.phase(phase.kind, rate: phase.ratePerWeek, from: phase.start, through: phase.end))
+        if let toGo = toGoKg {
+            toGoKg = toGo - losing(phase.kind, rate: phase.ratePerWeek) * Double(Self.days(from: max(today, phase.start), through: phase.end)) / 7
+        }
+    }
+
     /// A cut from `next` at the distance's pace. Its first block ends at its decision week, and as
-    /// many blocks follow as the distance still needs, up to `cutBlocks` in the run. Blocks are
-    /// counted as `CutRun` counts them, from `runStart` (the cut's own start when nil) with
-    /// `blocksDone` before that, so a first block that's short or long by Stadig Lift's calendar
-    /// counts the way the decision at its deload will.
+    /// many blocks follow as the distance still needs at the rate its calories deliver, up to
+    /// `cutBlocks` in the run. Blocks are counted as `CutRun` counts them, from `runStart` (the
+    /// cut's own start when nil) with `blocksDone` before that, so a first block that's short or
+    /// long by Stadig Lift's calendar counts the way the decision at its deload will.
     mutating func cut(blocksDone: Int, runStart: Day?) {
         let start = next
         let rate = pace()
@@ -136,8 +165,8 @@ struct Forecast {
         let week = ManagedPlan.decisionWeek(after: start, from: from, deloads: input.deloads)
         let byWeek = blocksDone + CutRun(start: runStart ?? start).blocks(through: week.end, blockWeeks: blockWeeks)
         var more = Double(max(0, ManagedPlan.cutBlocks - byWeek))
-        let perWeek = abs(rate) * weightKg
-        if let toGo = toGoKg {
+        let perWeek = losing(.cut, rate: rate)
+        if let toGo = toGoKg, perWeek > 0 {
             let lostByWeek = perWeek * Double(Self.days(from: from, through: week.end)) / 7
             let needed = ((toGo - lostByWeek - ManagedPlan.closeEnoughKg) / (perWeek * Double(blockWeeks))).rounded(.up)
             more = min(more, max(0, needed))
@@ -151,10 +180,9 @@ struct Forecast {
 
     /// A mini-cut sized to close the distance at the pace its calories deliver.
     mutating func miniCut() {
-        let pace = miniCutPace
-        let weeks = MiniCuts.weeks(toLoseKg: toGoKg ?? 0, ratePerWeek: pace, weightKg: weightKg)
+        let weeks = MiniCuts.weeks(toLoseKg: toGoKg ?? 0, ratePerWeek: miniCutPace, weightKg: weightKg)
         append(.miniCut, rate: ManagedPlan.miniCutRate, weeks: weeks)
-        if let toGo = toGoKg { toGoKg = toGo - abs(min(0, pace)) * weightKg * Double(weeks) }
+        if let toGo = toGoKg { toGoKg = toGo - losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(weeks) }
     }
 
     /// The slow-gain block between cuts: a reverse diet when measured maintenance has fallen well
