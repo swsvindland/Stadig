@@ -49,14 +49,16 @@ struct RestingFloorTests {
     }
 
     /// Three weeks of weigh-ins falling `weeklyKg` a week from 100 kg and 1,700 kcal logged a day, reviewed on `monday`.
-    private func review(weeklyKg: Double, phase: PlannedPhase, maintenance: Double = 2_500, kcal: Double = 1_700) -> CheckIn {
+    private func review(
+        weeklyKg: Double, phase: PlannedPhase, maintenance: Double = 2_500, kcal: Double = 1_700, previous: CheckIn? = nil
+    ) -> CheckIn {
         let weighIns = (0..<21).map { i in
             WeighIn(date: monday.adding(days: i - 21).date().addingTimeInterval(7 * 3600), kg: 100 - weeklyKg / 7 * Double(i))
         }
         let trend = Weight.trend(weighIns, through: monday.adding(days: -1))
         let usable = Dictionary(uniqueKeysWithValues: (1...21).map { (monday.adding(days: -$0), kcal) })
         return CheckIns.review(
-            previous: nil, trend: trend, usable: usable, today: monday, phase: phase, weightKg: 100, referenceKg: 100,
+            previous: previous, trend: trend, usable: usable, today: monday, phase: phase, weightKg: 100, referenceKg: 100,
             fallbackExpenditure: maintenance, restingKcal: 1_955)
     }
 
@@ -82,6 +84,27 @@ struct RestingFloorTests {
         let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.01, weeks: 10, start: monday.adding(days: -21))
         let checkIn = review(weeklyKg: 0, phase: cut, kcal: 2_200)
         #expect(checkIn.status == .updated)
+        #expect(checkIn.kcal == 1_960)
+        #expect(checkIn.reason.hasSuffix("Cutting at 0.4% a week, as fast as your resting burn allows."), "\(checkIn.reason)")
+    }
+
+    private func earlier(kcal: Double) -> CheckIn {
+        CheckIn(
+            day: monday.adding(days: -7), expenditure: 2_500, kcal: kcal, protein: 200, carbs: 200, fat: 60, status: .updated, reason: "Start")
+    }
+
+    @Test("When the weekly step stops the calories above the floor, the floor isn't blamed")
+    func stepAboveFloor() {
+        let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.01, weeks: 10, start: monday.adding(days: -21))
+        let checkIn = review(weeklyKg: 0, phase: cut, kcal: 2_200, previous: earlier(kcal: 2_400))
+        #expect(checkIn.kcal == 2_250)
+        #expect(!checkIn.reason.contains("resting burn"), "\(checkIn.reason)")
+    }
+
+    @Test("When the weekly step lands on the floor, it's said")
+    func stepOntoFloor() {
+        let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.01, weeks: 10, start: monday.adding(days: -21))
+        let checkIn = review(weeklyKg: 0, phase: cut, kcal: 2_200, previous: earlier(kcal: 2_110))
         #expect(checkIn.kcal == 1_960)
         #expect(checkIn.reason.hasSuffix("Cutting at 0.4% a week, as fast as your resting burn allows."), "\(checkIn.reason)")
     }
