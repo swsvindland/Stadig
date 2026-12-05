@@ -145,6 +145,8 @@ public struct MacroAnalysis: Sendable {
     public var ownAim: Double?
     /// Body weight to scale targets by.
     public var referenceKg: Double
+    /// Resting burn at the trend weight: the floor a cut's calories stop at.
+    public var restingKcal: Double
     /// Stadig Lift's deload week, running or next, and what it does to the targets, once there's a
     /// plan; nil with no deload on its calendar.
     public var deload: DeloadWeek?
@@ -316,6 +318,7 @@ public enum MacroAnalyst {
             strengthTrend: state.lift?.stats.first { $0.stat == .strength }?.trend, physique: state.lift?.physique)
 
         let life = LifeModes.effects(on: today, periods: state.lifeModes)
+        let restingKcal = Energy.restingEnergy(profile: state.profile, kg: weight, on: today)
         let assessing = state.plan == nil
         let referenceKg = Targets.referenceWeight(kg: weight, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight)
         var dueCheckIn: CheckIn?
@@ -323,7 +326,7 @@ public enum MacroAnalyst {
             dueCheckIn = CheckIns.review(
                 previous: checkIn, trend: learningTrend, usable: learning, today: today,
                 phase: state.plan?.phase(on: today), weightKg: weight, referenceKg: referenceKg,
-                fallbackExpenditure: maintenance.kcal, steps: state.lift?.steps,
+                fallbackExpenditure: maintenance.kcal, restingKcal: restingKcal, steps: state.lift?.steps,
                 longFast: Fasting.recentLongFast(fastRuns, today: today, now: state.now, calendar: calendar))
             // The plan is looked at with the targets, once a week.
             dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input)?.headline }
@@ -334,7 +337,7 @@ public enum MacroAnalyst {
         func targetsThen(on day: Day, checkIn: CheckIn?, assessing: Bool) -> DailyTargets {
             Targets.today(
                 day: day, assessing: assessing, plan: state.plan, override: state.settings.phaseOverride, maintenance: maintenance,
-                checkIn: checkIn, weightKg: weight, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight,
+                checkIn: checkIn, weightKg: weight, restingKcal: restingKcal, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight,
                 life: LifeModes.effects(on: day, periods: state.lifeModes), deload: state.calendar?.isDeload(day) ?? false)
         }
         let targets = targetsThen(on: today, checkIn: dueCheckIn ?? checkIn, assessing: assessing)
@@ -342,7 +345,8 @@ public enum MacroAnalyst {
         // person's own targets.
         let planToday = Targets.today(
             day: today, assessing: assessing, plan: state.plan, override: state.settings.phaseOverride, maintenance: maintenance,
-            checkIn: dueCheckIn ?? checkIn, weightKg: weight, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight,
+            checkIn: dueCheckIn ?? checkIn, weightKg: weight, restingKcal: restingKcal, heightCm: state.profile.heightCm,
+            waistToHeight: input.waistToHeight,
             life: LifeModeEffects(), deload: false, keepsOwn: false)
         let planNumbers =
             MacroTargets(planToday)
@@ -386,7 +390,8 @@ public enum MacroAnalyst {
             todayIntake: (intakeByDay[today] ?? .zero) + Intake.total(state.upcoming.filter { $0.day == today }),
             intakeByDay: intakeByDay, discipline: discipline,
             loggingRate: loggingRate, actions: [], life: life, plannerInput: input, usable: complete,
-            dayTargets: dayTargets, checkIn: checkIn, dueCheckIn: dueCheckIn, referenceKg: referenceKg)
+            dayTargets: dayTargets, checkIn: checkIn, dueCheckIn: dueCheckIn, referenceKg: referenceKg,
+            restingKcal: restingKcal)
         if let plan = state.plan, (dueCheckIn ?? checkIn)?.planCheck != nil {
             analysis.planCheck = PhasePlanner.check(plan, input: input)
         }

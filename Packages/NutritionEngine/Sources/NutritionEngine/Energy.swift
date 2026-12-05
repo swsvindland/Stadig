@@ -187,6 +187,13 @@ public enum Energy {
         }
     }
 
+    /// Resting energy for a profile on a day, with the formula's fallbacks for what isn't known:
+    /// 177 cm (165 for women) and 35 years.
+    public static func restingEnergy(profile: SharedProfile, kg: Double, on day: Day) -> Double {
+        restingEnergy(
+            sex: profile.sex, kg: kg, heightCm: profile.heightCm ?? (profile.sex == .female ? 165 : 177), age: profile.age(on: day) ?? 35)
+    }
+
     /// Activity multiplier from training days and other weekly activity. With a step count,
     /// everyday movement comes from it (0.02 of resting energy per 1,000 steps either side of
     /// 7,500) instead of an assumed average.
@@ -363,9 +370,11 @@ public enum CheckIns {
 
     /// A plan's first targets, straight from the maintenance estimate: nothing in this plan came
     /// before them to step from. It replaces any check-in already made today.
-    public static func start(_ plan: PhasePlan, today: Day, maintenance: Double, weightKg: Double, referenceKg: Double) -> CheckIn {
+    public static func start(
+        _ plan: PhasePlan, today: Day, maintenance: Double, weightKg: Double, referenceKg: Double, restingKcal: Double
+    ) -> CheckIn {
         let phase = plan.phase(on: today)
-        let kcal = Targets.calories(maintenance: maintenance, phase: phase, weightKg: weightKg)
+        let kcal = Targets.calories(maintenance: maintenance, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
         let m = Targets.macros(kcal: kcal, referenceKg: referenceKg, phase: phase?.kind)
         return CheckIn(
             id: CheckIn.id(for: today), day: today, expenditure: maintenance, kcal: kcal, protein: m.protein, carbs: m.carbs,
@@ -382,11 +391,13 @@ public enum CheckIns {
     /// them, and the check-in keeps the person's (`OwnTargets`).
     public static func review(
         previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
-        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, steps: StepSummary? = nil, longFast: FastRun? = nil
+        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
+        steps: StepSummary? = nil, longFast: FastRun? = nil
     ) -> CheckIn {
         let planned = reviewPlan(
             previous: previous, trend: trend, usable: usable, today: today, phase: phase, weightKg: weightKg,
-            referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, steps: steps, longFast: longFast)
+            referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, restingKcal: restingKcal, steps: steps,
+            longFast: longFast)
         guard let previous, previous.isOwn else { return planned }
         return OwnTargets.kept(previous, planned: planned)
     }
@@ -394,7 +405,8 @@ public enum CheckIns {
     /// The plan's side of the week's review.
     private static func reviewPlan(
         previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
-        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, steps: StepSummary?, longFast: FastRun?
+        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
+        steps: StepSummary?, longFast: FastRun?
     ) -> CheckIn {
         let prior = previous?.expenditure ?? fallbackExpenditure
         let window = DayRange(today.adding(days: -21), today.adding(days: -1))
@@ -402,7 +414,7 @@ public enum CheckIns {
         // The numbers the plan steps from: under the person's own targets, the plan's carried with them.
         let base = previous?.planned
         func make(_ expenditure: Double, _ status: CheckIn.Status, _ reason: String) -> CheckIn {
-            var kcal = Targets.calories(maintenance: expenditure, phase: phase, weightKg: weightKg)
+            var kcal = Targets.calories(maintenance: expenditure, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
             // The cap smooths a noisy estimate within a phase. A planned change of phase (a diet
             // break, a bulk after a mini-cut) starts at its own calories, as the plan says.
             if let base, Targets.belongs(base, to: phase) {
@@ -411,6 +423,15 @@ public enum CheckIns {
                 kcal = clamp(kcal, old - step, old + step)
             }
             let m = Targets.macros(kcal: kcal, referenceKg: referenceKg, phase: phase?.kind)
+            var reason = reason
+            // Said when the floor, not the plan, set the pace, so a slower cut than planned isn't a mystery.
+            if status == .updated, let floor = Targets.floor(phase?.kind, restingKcal: restingKcal),
+                Targets.unfloored(maintenance: expenditure, phase: phase, weightKg: weightKg) < floor
+            {
+                let rate = abs(Targets.deliveredRate(kcal: kcal, maintenance: expenditure, weightKg: weightKg)) * 100
+                reason +=
+                    " Cutting at \(((rate / 0.05).rounded() * 0.05).formatted(.number.precision(.fractionLength(0...2))))% a week, as fast as your resting burn allows."
+            }
             return CheckIn(
                 id: CheckIn.id(for: today), day: today, expenditure: (expenditure / 10).rounded() * 10, kcal: kcal,
                 protein: m.protein, carbs: m.carbs, fat: m.fat, status: status, reason: reason)
@@ -444,8 +465,19 @@ public enum CheckIns {
         if seenFirstNow {
             return make(prior, .holding, misread)
         }
-        if abs(observation.weeklyKg) > weightKg * 0.01 {
-            return make(prior, .holding, "Weight moved more than 1% a week, which is mostly water. Holding until it settles.")
+        // The scale is held to the plan: a planned 1% cut losing 1.2% a week is the plan working, but
+        // losing half a percent faster than planned is water, and any gain over 1% is too.
+        let plannedKg = (phase?.ratePerWeek ?? 0) * weightKg
+        let water = "Weight moved more than 1% a week, which is mostly water. Holding until it settles."
+        if observation.weeklyKg > weightKg * 0.01 {
+            return make(prior, .holding, water)
+        }
+        if observation.weeklyKg < min(-weightKg * 0.01, plannedKg - weightKg * 0.005) {
+            return make(
+                prior, .holding,
+                phase?.kind.energy == .deficit
+                    ? "Weight is falling more than half a percent a week faster than planned, which is mostly water. Holding until it settles."
+                    : water)
         }
         let raw = observation.raw
         guard (1200...5000).contains(raw) else {

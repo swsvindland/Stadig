@@ -1694,7 +1694,9 @@ final class AppModel {
         let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
         // It has the day's id, so it replaces a check-in made today rather than sitting beside it
         // (on another device too). Earlier versions gave each a random id: those go.
-        let first = CheckIns.start(plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg)
+        let first = CheckIns.start(
+            plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
+            restingKcal: analysis.restingKcal)
         for old in store.all(CheckIn.self) where old.day == today && old.id != first.id { store.delete(CheckIn.self, id: old.id) }
         store.save(first)
         var s = storedSettings

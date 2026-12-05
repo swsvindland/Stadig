@@ -146,7 +146,7 @@ enum SampleData {
         model.store.save(
             CheckIns.start(
                 plan, today: begun, maintenance: analysis.maintenance.kcal, weightKg: analysis.trend.latest?.trend ?? 84,
-                referenceKg: analysis.referenceKg))
+                referenceKg: analysis.referenceKg, restingKcal: analysis.restingKcal))
         // Starting the plan saw to today's check-in; this one hasn't been seen.
         model.updateSettings { $0.checkInPutAway = nil }
     }
