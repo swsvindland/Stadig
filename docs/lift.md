@@ -11,7 +11,7 @@ Everything the apps must agree on lives here, so scores are identical wherever t
   - the published `AppSummary`, and each app's `ScoreHistory`, its scores day by day, with `ScoreChange` for how each has moved ([shared-container.md](shared-container.md))
   - the shared profile, so setup is asked once
   - nutrition phases, life modes, measurements, mobility tests and endurance benchmarks
-- **Strength scoring** (`StrengthStandards`, `StrengthEstimator`). Symmetric Strength style: each lift category's estimated 1RM is scored against bodyweight-relative standards with allometric scaling.
+- **Strength scoring** (`StrengthStandards`, `StrengthEstimator`). Each lift category's estimated 1RM is scored against bodyweight-relative standards with allometric scaling.
   - Only free-weight variants with a known ratio count. Machine weights are never converted.
   - Imbalances become priorities, e.g. "legs are well ahead of upper body, so upper body comes first".
 - **RPE trust calibration** (`TrustState`, `Calibration`)
@@ -30,7 +30,7 @@ Everything the apps must agree on lives here, so scores are identical wherever t
   - Finding-weight sets aim for the middle of the slot's range (7 for a 5–8 squat, 10 for an 8–12 curl, 13 for 10–15), where the sessions after aim, and keep moving until a set rates Just right; the next one then holds that weight with the reps falling.
   - With low trust, verification pushes run on safe setups only: machines, or a rack with safeties. They ask for the reps the rest gives back, one step up.
 - **Progression and stalls** (`Progression`, `Stalls`)
-  - The target reps in reserve fall across the block, RP-style.
+  - The target reps in reserve fall across the block, from comfortable to close to failure.
   - A block's first week comes down to its target. It starts with more in reserve than the last block ended (and more reps when a size block follows a strength one), so the weight isn't held within a step of the last block's heaviest, as it is on an off day later in a block.
   - Fine increments aim for the middle of the slot's range every session and progress by load. Coarse ones (dumbbells, stacks, bodyweight) use double progression.
   - Never lighter after the reps were there: on fine increments, a weight done for the reps the next session asks, without a miss, is held at least, however hard the sets were rated. The estimate can say less when the sets went closer to failure than the week's reserve (a push past the plan, 95 lb × 8 on a week that planned 80, rated Just right and read by trust as about nothing left, then a week that asks 2.5 in reserve), but the reserve falls week to week, so the plan catches up instead of taking back what was lifted. Short of the reps, an off day, it slides back a step at most. A block's first week, a deload and a ramp still come down.
