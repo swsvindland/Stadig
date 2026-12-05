@@ -150,6 +150,14 @@ public enum ManagedPlan {
         BlockScheduler.loadingWeeks(phase: NutritionPhase(kind: .cut, source: .macroTrack).effects, experience: experience) + 1
     }
 
+    /// A managed plan's block: Stadig Lift's for the person's experience while one of its deloads
+    /// is running or ahead, else the weeks between Stadig Macro's own decisions. Without Stadig
+    /// Lift only those decisions mark the blocks, and a longer block would end a cut off their grid.
+    public static func blockWeeks(_ input: ManagedInput) -> Int {
+        let today = input.planner.today
+        return input.deloads.contains { $0.end >= today } ? blockWeeks(input.planner.profile.experience) : decisionEvery / 7
+    }
+
     /// The weight, in kilograms, that's left to lose to reach the line.
     public static func toGoKg(_ line: FinishLine, weightKg: Double) -> Double? {
         guard let toGo = line.toGo else { return nil }
@@ -333,8 +341,7 @@ extension ManagedPlan {
         default:
             let rate = first?.ratePerWeek ?? -slowestCut
             let resting = floored(.cut, rate: rate, input: input)
-            // Resting burn over a low maintenance estimate can leave no deficit at all: that's 0%, not a gain shown as a loss.
-            let shown = percent(resting ? min(0, delivered(.cut, rate: rate, input: input)) : rate)
+            let shown = percent(shownRate(cut: rate, input: input))
             if !measured {
                 let lead = carrying == nil ? "A cut" : "Your cut carries on"
                 headline =

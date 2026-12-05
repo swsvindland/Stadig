@@ -1,0 +1,397 @@
+import Foundation
+import SystemCore
+import Testing
+
+@testable import NutritionEngine
+
+/// What Stadig Macro decides about a managed cut on Stadig Lift's deload weeks (carry on, a slow
+/// gain, back to cutting, or the finish) from the week's answers and the data, and the week at
+/// maintenance a "No" far from a deload gets.
+@Suite("Decisions on deload weeks")
+struct ManagedDecisionTests {
+    /// A Monday, the cut's first day.
+    let start: Day
+    /// The managed cut for the 92 cm person: 15 weeks at 0.75% from `start` to `start + 104`, then
+    /// maintenance at the finish line.
+    let plan: PhasePlan
+
+    init() {
+        let start = Day(year: 2026, month: 12, day: 7)
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: start)
+        let rest = start.adding(days: 105)
+        let maintenance = PlannedPhase(id: PlannedPhase.stableID(start: rest), kind: .maintenance, ratePerWeek: 0, weeks: 10, start: rest)
+        self.start = start
+        plan = PhasePlan(
+            phases: [cut, maintenance], headline: "", reasons: [], confidence: nil, arc: "", created: Date(timeIntervalSince1970: 1_000),
+            updatedAt: Date(timeIntervalSince1970: 2_000), managed: true, goals: [.leaner])
+    }
+
+    func day(_ offset: Int) -> Day { start.adding(days: offset) }
+
+    /// Stadig Lift's deloads, the last week of each of the cut's three 5-week blocks.
+    var deloads: [DayRange] { [28, 63, 98].map { DayRange(day($0), day($0 + 6)) } }
+
+    let saidNo = WeekAnswers(keepGoing: .no)
+    let estimate = MaintenanceEstimate(kcal: 2800, low: 2650, high: 2950, basis: .data, days: 28, formula: 2800)
+
+    func checkIn(_ offset: Int, expenditure: Double = 2800, answers: WeekAnswers? = nil, waist: Double? = nil) -> CheckIn {
+        CheckIn(
+            id: CheckIn.id(for: day(offset)), day: day(offset), expenditure: expenditure, kcal: 2050, protein: 200, carbs: 200, fat: 70,
+            status: .updated, reason: "", answers: answers, waist: waist.map { TapeReading(cm: $0, day: day(offset - 1)) },
+            updatedAt: day(offset).date())
+    }
+
+    /// Monday check-ins from `start` through `today` (or on the days given) at 2,050 kcal on a
+    /// maintenance of 2,800, with the answers, tapes (taken the day before) and maintenance given
+    /// by day.
+    func weekly(
+        through today: Int, on days: [Int]? = nil, answers: [Int: WeekAnswers] = [:], waists: [Int: Double] = [:],
+        expenditure: [Int: Double] = [:]
+    ) -> [CheckIn] {
+        (days ?? Array(stride(from: 0, through: today, by: 7))).map {
+            checkIn($0, expenditure: expenditure[$0] ?? 2800, answers: answers[$0], waist: waists[$0])
+        }
+    }
+
+    /// Male, 180 cm, 35, 100 kg, a 92 cm waist measured today (or none), maintenance measured at 2,800 and
+    /// resting burn 1,955, every day logged; today `start + 28`, the first deload's first day.
+    func input(
+        today: Int = 28, checkIns: [CheckIn]? = nil, deloads: [DayRange]? = nil, restingKcal: Double = 1955,
+        strength: Trajectory? = nil, physique: PhysiqueDirection? = nil, formula: Double = 2800, completeDays: Set<Day>? = nil,
+        lifeModes: [LifeModePeriod] = [], waist: Double? = 92
+    ) -> ManagedInput {
+        let profile = SharedProfile(
+            goals: [.leaner], experience: .intermediate, sex: .male, birthYear: 1991, heightCm: 180,
+            units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
+        let planner = PlannerInput(
+            profile: profile, history: .none, today: day(today), weightKg: 100, weeklyChange: nil,
+            maintenance: MaintenanceEstimate(kcal: 2800, low: 2650, high: 2950, basis: .data, days: 28, formula: formula),
+            waistCm: waist, strengthTrend: strength, physique: physique)
+        return ManagedInput(
+            planner: planner, checkIns: checkIns ?? weekly(through: today), deloads: deloads ?? self.deloads, waistDay: day(today),
+            restingKcal: restingKcal, completeDays: completeDays ?? Set(DayRange(day(-28), day(today)).days), lifeModes: lifeModes)
+    }
+
+    func targets(on offset: Int, plan: PhasePlan, checkIn: CheckIn?) -> DailyTargets {
+        Targets.today(
+            day: day(offset), assessing: false, plan: plan, override: nil, maintenance: estimate, checkIn: checkIn, weightKg: 100,
+            restingKcal: 1955, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: false)
+    }
+
+    @Test("Nothing said and nothing wrong: the cut carries on, decided once")
+    func carriesOn() throws {
+        let decided = try #require(ManagedPlan.update(plan, input: input()))
+        let decision = try #require(decided.decision)
+        #expect(decision.deload == DayRange(day(28), day(34)))
+        #expect(decision.outcome == .carryOn && decision.cause == .none)
+        #expect(decision.reason == "After this deload: another block of cutting.")
+        #expect(decided.headline == decision.reason)
+        let cut = try #require(decided.phases.first)
+        #expect(cut.kind == .cut && cut.start == start && cut.end == day(104) && cut.ratePerWeek == -0.0075)
+        #expect(cut.id == plan.phases.first?.id)
+        #expect(decided.id == plan.id && decided.created == plan.created)
+        #expect(decided.isManaged && decided.goals == [.leaner])
+        // Decided once: again today, and later in the week.
+        #expect(ManagedPlan.update(decided, input: input()) == nil)
+        #expect(ManagedPlan.update(decided, input: input(today: 30)) == nil)
+    }
+
+    @Test("A No ends the cut for a slow gain after the deload")
+    func no() throws {
+        let said = weekly(through: 28, answers: [21: saidNo])
+        // A week from the deload, it waits for it.
+        #expect(ManagedPlan.update(plan, input: input(today: 21, checkIns: Array(said.prefix(4)))) == nil)
+        let decided = try #require(ManagedPlan.update(plan, input: input(checkIns: said)))
+        let decision = try #require(decided.decision)
+        #expect(decision.outcome == .slowGain && decision.cause == .keepGoing)
+        #expect(decision.reason == "After this deload: 5 weeks of slow gain, then back to cutting. You said you couldn't keep going.")
+        #expect(decided.headline == decision.reason)
+        #expect(!decision.offersKeepCutting)
+        try #require(decided.phases.count >= 3)
+        let cut = decided.phases[0]
+        #expect(cut.kind == .cut && cut.end == day(34) && cut.weeks == 5 && cut.endedEarly == nil)
+        #expect(cut.id == plan.phases.first?.id)
+        let gain = decided.phases[1]
+        #expect(gain.kind == .leanBulk && gain.ratePerWeek == 0.0025 && gain.start == day(35) && gain.weeks == 5)
+        #expect(gain.id == PlannedPhase.stableID(start: day(35)))
+        #expect(decided.phases[2].kind == .cut && decided.phases[2].start == day(70))
+        #expect(decided.breakWeek == nil)
+        #expect(ManagedPlan.keepCutting(decided, input: input(checkIns: said)) == nil)
+    }
+
+    @Test("One hungry week doesn't end it; two running do")
+    func hunger() throws {
+        let hungry = WeekAnswers(hunger: .allTheTime)
+        let one = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: hungry]))))
+        #expect(one.decision?.outcome == .carryOn)
+        let two = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [14: hungry, 21: hungry]))))
+        #expect(two.decision?.outcome == .slowGain && two.decision?.cause == .hunger)
+        #expect(
+            two.decision?.reason
+                == "After this deload: 5 weeks of slow gain, then back to cutting. You've been hungry all the time two weeks running.")
+        // Hungry again on the deload's own check-in, answered during it: two running after all.
+        let again = try #require(
+            ManagedPlan.update(one, input: input(today: 30, checkIns: weekly(through: 28, answers: [21: hungry, 28: hungry]))))
+        #expect(again.decision?.outcome == .slowGain && again.decision?.cause == .hunger)
+        #expect(again.phases.first?.end == day(34))
+    }
+
+    @Test("Wiped out two weeks running ends it")
+    func tiredness() throws {
+        let wiped = WeekAnswers(tiredness: .wipedOut)
+        let one = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: wiped]))))
+        #expect(one.decision?.outcome == .carryOn)
+        let two = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [14: wiped, 21: wiped]))))
+        #expect(two.decision?.outcome == .slowGain && two.decision?.cause == .tiredness)
+        #expect(two.decision?.reason.hasSuffix("You've been wiped out two weeks running.") == true)
+    }
+
+    @Test("Strength falling ends it at the deload, and Keep cutting buys one block")
+    func strength() throws {
+        let falling = input(strength: .regressing)
+        let decided = try #require(ManagedPlan.update(plan, input: falling))
+        let decision = try #require(decided.decision)
+        #expect(decision.outcome == .slowGain && decision.cause == .strength)
+        #expect(decision.offersKeepCutting)
+        #expect(decision.reason.hasSuffix("Your strength in Stadig Lift is falling."))
+        #expect(decided.phases.first?.end == day(34))
+
+        let kept = try #require(ManagedPlan.keepCutting(decided, input: falling))
+        let cut = try #require(kept.phases.first)
+        #expect(cut.kind == .cut && cut.start == start && cut.end == day(69) && cut.id == plan.phases.first?.id)
+        #expect(kept.phases.dropFirst().first?.start == day(70))
+        #expect(kept.decision?.outcome == .carryOn && kept.decision?.keptCutting == true)
+        #expect(kept.decision?.offersKeepCutting == false)
+        #expect(
+            kept.decision?.reason == "After this deload: one more block of cutting, as you chose. Your strength in Stadig Lift is falling.")
+        #expect(kept.headline == kept.decision?.reason)
+        #expect(kept.id == plan.id && kept.created == plan.created)
+        // Kept is kept: the rest of the deload changes nothing.
+        #expect(ManagedPlan.update(kept, input: falling) == nil)
+        #expect(ManagedPlan.update(kept, input: input(today: 31, strength: .regressing)) == nil)
+
+        // Still falling at the next deload: the cut ends there, with the offer again.
+        let next = try #require(ManagedPlan.update(kept, input: input(today: 63, strength: .regressing)))
+        #expect(next.decision?.deload == DayRange(day(63), day(69)))
+        #expect(next.decision?.outcome == .slowGain && next.decision?.cause == .strength)
+        #expect(next.decision?.offersKeepCutting == true)
+        #expect(next.phases.first?.end == day(69))
+        #expect(next.phases.dropFirst().first?.kind == .leanBulk && next.phases.dropFirst().first?.start == day(70))
+    }
+
+    @Test("Keep cutting without a tape still forecasts a slow gain and another cut after it")
+    func keepCuttingWithoutATape() throws {
+        let falling = input(strength: .regressing, waist: nil)
+        let decided = try #require(ManagedPlan.update(plan, input: falling))
+        let kept = try #require(ManagedPlan.keepCutting(decided, input: falling))
+        #expect(kept.phases.map(\.kind) == [.cut, .leanBulk, .cut])
+        #expect(kept.phases.first?.end == day(69))
+    }
+
+    @Test("Calories too low at two check-ins running ends it; at one doesn't")
+    func calories() throws {
+        // Resting burn of 2,500 leaves 300 kcal under a 2,800 maintenance, short of the 550 a 0.5% cut needs.
+        let low = try #require(ManagedPlan.update(plan, input: input(restingKcal: 2500)))
+        #expect(low.decision?.outcome == .slowGain && low.decision?.cause == .calories)
+        #expect(low.decision?.offersKeepCutting == true)
+        #expect(low.decision?.reason.hasSuffix("Your calories can't go lower without going under your resting burn.") == true)
+        let once = try #require(
+            ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, expenditure: [14: 3200]), restingKcal: 2500)))
+        #expect(once.decision?.outcome == .carryOn)
+    }
+
+    @Test("Logging slipping two weeks running ends it; one week doesn't")
+    func logging() throws {
+        let every = Set(DayRange(day(-28), day(28)).days)
+        // Three days of seven logged in each of the two weeks before the deload, after full weeks.
+        let slipped = every.subtracting((14...17).map(day)).subtracting((21...24).map(day))
+        let two = try #require(ManagedPlan.update(plan, input: input(completeDays: slipped)))
+        #expect(two.decision?.outcome == .slowGain && two.decision?.cause == .logging)
+        #expect(two.decision?.offersKeepCutting == true)
+        #expect(two.decision?.reason.hasSuffix("Logging has slipped the last two weeks.") == true)
+        let one = try #require(ManagedPlan.update(plan, input: input(completeDays: every.subtracting((21...24).map(day)))))
+        #expect(one.decision?.outcome == .carryOn)
+        // Away for those two weeks, nothing was expected.
+        let trip = LifeModePeriod(kind: .vacation, start: day(14), end: day(27), createdBy: .macroTrack)
+        let away = try #require(
+            ManagedPlan.update(plan, input: input(completeDays: every.subtracting(DayRange(day(14), day(27)).days), lifeModes: [trip])))
+        #expect(away.decision?.outcome == .carryOn)
+    }
+
+    @Test("The third block always ends it, with no Keep cutting")
+    func thirdBlock() throws {
+        let decided = try #require(ManagedPlan.update(plan, input: input(today: 98)))
+        let decision = try #require(decided.decision)
+        #expect(decision.deload == DayRange(day(98), day(104)))
+        #expect(decision.outcome == .slowGain && decision.cause == .length)
+        #expect(!decision.offersKeepCutting)
+        #expect(decision.reason.hasSuffix("That's three blocks of cutting, the most in a row."))
+        #expect(decided.phases.first?.end == day(104))
+        #expect(decided.phases.dropFirst().first?.kind == .leanBulk && decided.phases.dropFirst().first?.start == day(105))
+        #expect(ManagedPlan.keepCutting(decided, input: input(today: 98)) == nil)
+    }
+
+    @Test("Two tapes under the line finish it: ten weeks of maintenance")
+    func finishLine() throws {
+        // The default line at 180 cm is 83 cm.
+        let tapes = weekly(through: 28, waists: [14: 82.5, 21: 82.8])
+        let finished = try #require(ManagedPlan.update(plan, input: input(checkIns: tapes)))
+        let decision = try #require(finished.decision)
+        #expect(decision.outcome == .finish && decision.cause == .finishLine)
+        #expect(decision.reason == "After this deload: 10 weeks of maintenance. You've reached your finish line.")
+        #expect(!decision.offersKeepCutting)
+        #expect(finished.phases.map(\.kind) == [.cut, .maintenance])
+        #expect(finished.phases.first?.end == day(34))
+        #expect(finished.phases.last?.range == DayRange(day(35), day(104)))
+
+        let oneTape = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, waists: [14: 82.5]))))
+        #expect(oneTape.decision?.outcome == .carryOn)
+
+        // Stadig Lift's physique at its lean floor finishes it whatever the tape says.
+        let floor = PhysiqueDirection(
+            targets: .vTaper, fatLoss: 0, build: 0, buildRegions: [], atLeanFloor: true, waistToHeight: nil, bodyFatPercent: 9,
+            normalizedFFMI: nil, ffmiBand: nil)
+        let lean = try #require(ManagedPlan.update(plan, input: input(physique: floor)))
+        #expect(lean.decision?.outcome == .finish && lean.decision?.cause == .finishLine)
+    }
+
+    @Test("A No during the deload changes a carry-on")
+    func noDuringTheDeload() throws {
+        let carried = try #require(ManagedPlan.update(plan, input: input()))
+        #expect(carried.decision?.outcome == .carryOn)
+        let said = input(today: 30, checkIns: weekly(through: 28, answers: [28: saidNo]))
+        let changed = try #require(ManagedPlan.update(carried, input: said))
+        #expect(changed.decision?.deload == DayRange(day(28), day(34)))
+        #expect(changed.decision?.outcome == .slowGain && changed.decision?.cause == .keepGoing)
+        #expect(changed.phases.first?.end == day(34))
+        #expect(changed.phases.dropFirst().first?.kind == .leanBulk && changed.phases.dropFirst().first?.start == day(35))
+        // Too close to the deload's end for a week at maintenance: the deload is one.
+        #expect(changed.breakWeek == nil)
+        #expect(ManagedPlan.update(changed, input: said) == nil)
+    }
+
+    @Test("A No three weeks before the deload is a week at maintenance now, then the slow gain")
+    func noFarFromTheDeload() throws {
+        let said = weekly(through: 7, answers: [7: saidNo])
+        let now = input(today: 7, checkIns: said)
+        let breaking = try #require(ManagedPlan.update(plan, input: now))
+        #expect(breaking.breakWeek == DayRange(day(7), day(13)))
+        #expect(breaking.phases == plan.phases)
+        #expect(breaking.decision == nil)
+        #expect(ManagedPlan.update(breaking, input: now) == nil)
+        #expect(ManagedPlan.update(breaking, input: input(today: 9, checkIns: said)) == nil)
+
+        let held = targets(on: 9, plan: breaking, checkIn: said.last)
+        #expect(held.mode == .dietBreak && held.kcal == 2800)
+        #expect(held.note == "A week at maintenance, since you said you couldn't keep going. The cut carries on to the deload, then a slow gain.")
+        // The week after, the cut's own numbers again; and without the break week, the cut's all along.
+        #expect(targets(on: 14, plan: breaking, checkIn: said.last).kcal == 2050)
+        #expect(targets(on: 9, plan: plan, checkIn: said.last).mode == .phase)
+
+        let decided = try #require(ManagedPlan.update(breaking, input: input(checkIns: weekly(through: 28, answers: [7: saidNo]))))
+        #expect(decided.decision?.outcome == .slowGain && decided.decision?.cause == .keepGoing)
+        #expect(decided.phases.first?.end == day(34))
+        #expect(decided.breakWeek == DayRange(day(7), day(13)))
+    }
+
+    @Test("A No early in a mini-cut is a week at maintenance too; near its end, it runs out")
+    func noInAMiniCut() throws {
+        let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 6, start: start)
+        let short = PhasePlan(phases: [mini], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        let early = try #require(ManagedPlan.update(short, input: input(today: 7, checkIns: weekly(through: 7, answers: [7: saidNo]))))
+        #expect(early.breakWeek == DayRange(day(7), day(13)))
+        #expect(ManagedPlan.update(short, input: input(today: 28, checkIns: weekly(through: 28, answers: [28: saidNo]))) == nil)
+    }
+
+    @Test("Without Stadig Lift, decisions come every five weeks")
+    func everyFiveWeeks() throws {
+        #expect(ManagedPlan.update(plan, input: input(today: 21, deloads: [])) == nil)
+        let decided = try #require(ManagedPlan.update(plan, input: input(deloads: [])))
+        #expect(decided.decision?.deload == DayRange(day(28), day(34)))
+        #expect(decided.decision?.outcome == .carryOn)
+        // There's no deload to speak of.
+        #expect(decided.decision?.reason == "After this week: another block of cutting.")
+        #expect(decided.phases.first?.end == day(104))
+        // The decision week isn't a deload: the cut's numbers hold through it.
+        let week = targets(on: 30, plan: decided, checkIn: weekly(through: 28).last)
+        #expect(week.mode == .phase && week.kcal == 2050)
+    }
+
+    @Test("A deload that moves after the decision is decided again for its new week")
+    func movedDeload() throws {
+        let decided = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: saidNo]))))
+        #expect(decided.phases.first?.end == day(34))
+        let moved = [DayRange(day(28), day(38))]
+        // Midweek, and on the day the slow gain was to start.
+        for today in [30, 35] {
+            let now = input(today: today, checkIns: weekly(through: today, answers: [21: saidNo]), deloads: moved)
+            let again = try #require(ManagedPlan.update(decided, input: now))
+            #expect(again.decision?.deload == DayRange(day(28), day(38)))
+            #expect(again.decision?.outcome == .slowGain && again.decision?.cause == .keepGoing)
+            try #require(again.phases.count >= 2)
+            #expect(again.phases[0].end == day(38) && again.phases[0].weeks == 6 && again.phases[0].endedEarly == day(38))
+            #expect(again.phases[1].kind == .leanBulk && again.phases[1].start == day(39))
+            #expect(ManagedPlan.update(again, input: now) == nil)
+        }
+    }
+
+    @Test("Weekly check-ins made late still count as two weeks running")
+    func lateCheckIns() throws {
+        let hungry = WeekAnswers(hunger: .allTheTime)
+        var late = weekly(through: 28, on: [0, 7, 15, 21, 28], answers: [15: hungry, 21: hungry])
+        // The 21st checked in twice: the newer copy, with the answers, is the one that counts.
+        var older = checkIn(21)
+        older.updatedAt = day(21).date().addingTimeInterval(-60)
+        late.insert(older, at: 4)
+        let decided = try #require(ManagedPlan.update(plan, input: input(checkIns: late)))
+        #expect(decided.decision?.outcome == .slowGain && decided.decision?.cause == .hunger)
+    }
+
+    @Test("Two copies decide the same")
+    func twoDevices() throws {
+        let said = input(checkIns: weekly(through: 28, answers: [21: saidNo]))
+        var copy = plan
+        copy.updatedAt = plan.updatedAt.addingTimeInterval(-3_600)
+        let a = try #require(ManagedPlan.update(plan, input: said))
+        var b = try #require(ManagedPlan.update(copy, input: said))
+        #expect(a.updatedAt > plan.updatedAt)
+        b.updatedAt = a.updatedAt
+        #expect(a == b)
+        #expect(ManagedPlan.update(a, input: said) == nil)
+        #expect(ManagedPlan.update(b, input: said) == nil)
+    }
+
+    @Test("The slow gain's deload starts the next cut, paced by the waist")
+    func cutAgain() throws {
+        let gaining = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: saidNo]))))
+        let next = try #require(ManagedPlan.update(gaining, input: input(today: 63, checkIns: weekly(through: 63, answers: [21: saidNo]))))
+        let decision = try #require(next.decision)
+        #expect(decision.deload == DayRange(day(63), day(69)))
+        #expect(decision.outcome == .cutAgain && decision.cause == .none)
+        #expect(decision.reason == "After this deload: back to cutting, at about 0.75% a week.")
+        try #require(next.phases.count >= 3)
+        #expect(next.phases.prefix(3).map(\.kind) == [.cut, .leanBulk, .cut])
+        #expect(next.phases[1].range == DayRange(day(35), day(69)))
+        #expect(next.phases[2].start == day(70) && next.phases[2].ratePerWeek == -0.0075)
+    }
+
+    @Test("Measured maintenance 250 kcal under the formula makes the slow gain a reverse diet")
+    func reverse() throws {
+        let decided = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: saidNo]), formula: 3100)))
+        let block = try #require(decided.phases.dropFirst().first)
+        #expect(block.kind == .reverseDiet && block.ratePerWeek == 0.001 && block.weeks == 5 && block.start == day(35))
+        #expect(
+            decided.decision?.reason == "After this deload: 5 weeks of reverse diet, then back to cutting. You said you couldn't keep going.")
+    }
+
+    @Test("A manual plan is left alone")
+    func manual() {
+        var manual = plan
+        manual.managed = nil
+        #expect(ManagedPlan.update(manual, input: input(strength: .regressing)) == nil)
+        #expect(ManagedPlan.update(manual, input: input(today: 7, checkIns: weekly(through: 7, answers: [7: saidNo]))) == nil)
+        var offered = manual
+        offered.decision = PlanDecision(deload: DayRange(day(28), day(34)), outcome: .slowGain, cause: .strength, reason: "")
+        #expect(ManagedPlan.keepCutting(offered, input: input()) == nil)
+    }
+}

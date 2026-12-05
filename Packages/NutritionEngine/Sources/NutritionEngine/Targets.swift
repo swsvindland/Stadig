@@ -129,7 +129,8 @@ public enum Targets {
     ///
     /// Stadig Lift's deload week is a deload here too, and a deload is maintenance: a cut comes up to
     /// it and a lean bulk down to just under it. The phases already at maintenance, and a reverse
-    /// diet climbing back to it, keep their numbers.
+    /// diet climbing back to it, keep their numbers. A managed plan's break week (a "No" far from a
+    /// deload) brings a cut up to maintenance the same way.
     public static func today(
         day: Day, assessing: Bool, plan: PhasePlan?, override: PhaseKind?, maintenance: MaintenanceEstimate,
         checkIn: CheckIn?, weightKg: Double, restingKcal: Double, heightCm: Double?, waistToHeight: Double?,
@@ -184,7 +185,8 @@ public enum Targets {
             m = macros(kcal: kcal, referenceKg: reference, phase: phase?.kind)
         }
 
-        if deload, let phase {
+        let breakWeek = plan?.breakWeek?.contains(day) ?? false
+        if deload || breakWeek, let phase {
             let maintenanceKcal = checkIn?.expenditure ?? maintenance.kcal
             switch phase.kind {
             case .cut, .miniCut:
@@ -192,8 +194,10 @@ public enum Targets {
                 let m = macros(kcal: kcal, referenceKg: reference, phase: .dietBreak)
                 return DailyTargets(
                     mode: .dietBreak, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
-                    note: "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; the cut resumes next week.")
-            case .leanBulk:
+                    note: deload
+                        ? "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; the cut resumes next week."
+                        : "A week at maintenance, since you said you couldn't keep going. The cut carries on to the deload, then a slow gain.")
+            case .leanBulk where deload:
                 // Never more than the bulk itself asks, which a capped check-in can hold under maintenance.
                 let under = ((maintenanceKcal + bulkDeloadRate * weightKg * Energy.kcalPerKg / 7) / 10).rounded() * 10
                 let kcal = min(under, kcal)
@@ -203,8 +207,9 @@ public enum Targets {
                     note:
                         "Deload week, so calories come down to just under maintenance and your gut gets a rest. "
                         + "A dip on the scale is food and water; the bulk resumes next week.")
-            case .maintenance, .dietBreak, .recomp, .reverseDiet:
-                // At maintenance already, or climbing back to it: the deload asks nothing more.
+            case .leanBulk, .maintenance, .dietBreak, .recomp, .reverseDiet:
+                // At maintenance already, or climbing back to it: the deload asks nothing more. A
+                // break week is only ever for a cut.
                 break
             }
         }

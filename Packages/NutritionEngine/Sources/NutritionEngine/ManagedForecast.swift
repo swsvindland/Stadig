@@ -28,6 +28,13 @@ extension ManagedPlan {
         return Targets.deliveredRate(kcal: kcal, maintenance: maintenance, weightKg: planner.weightKg)
     }
 
+    /// The weekly rate to show for a cut asked to run at `rate`: that rate, or the one its calories
+    /// deliver when resting burn holds them up. Resting burn over a low maintenance estimate can
+    /// leave no deficit at all, which is 0%, not a gain shown as a loss.
+    static func shownRate(cut rate: Double, input: ManagedInput) -> Double {
+        floored(.cut, rate: rate, input: input) ? min(0, delivered(.cut, rate: rate, input: input)) : rate
+    }
+
     /// Whether resting burn, not the rate, sets a phase's calories.
     static func floored(_ kind: PhaseKind, rate: Double, input: ManagedInput) -> Bool {
         let planner = input.planner
@@ -76,7 +83,7 @@ struct Forecast {
         self.input = input
         line = FinishLine.make(input)
         weightKg = input.planner.weightKg
-        blockWeeks = ManagedPlan.blockWeeks(input.planner.profile.experience)
+        blockWeeks = ManagedPlan.blockWeeks(input)
         next = day
         // Without a weight there's no telling how long a distance takes, so it plans as if there were none.
         let distance = weightKg > 0 && weightKg.isFinite ? ManagedPlan.toGoKg(line, weightKg: weightKg) : nil
@@ -99,15 +106,16 @@ struct Forecast {
     /// a mini-cut and maintenance once the distance fits in one; else a cut and, with kilos still
     /// to go, a slow gain and round again, or maintenance at the line. With no distance known, a
     /// cut, a slow gain and another cut. `carrying` is the day a run of cutting began when the
-    /// first cut carries it on (Replan partway through a cut): that one's a cut whatever the
-    /// distance, its blocks counted from there.
-    mutating func toTheLine(blocksDone: Int, carrying runStart: Day? = nil) {
+    /// first cut carries it on (Replan partway through a cut, or a decision to carry on): that
+    /// one's a cut whatever the distance, its blocks counted from there, and runs at least
+    /// `atLeast` blocks past its decision week.
+    mutating func toTheLine(blocksDone: Int, carrying runStart: Day? = nil, atLeast: Int = 0) {
         var blocksDone = blocksDone
         var runStart = runStart
         var rounds = 0
         while true {
             guard let toGo = toGoKg else {
-                cut(blocksDone: blocksDone, runStart: runStart)
+                cut(blocksDone: blocksDone, runStart: runStart, atLeast: rounds == 0 ? atLeast : 0)
                 slowGain()
                 cut(blocksDone: 0, runStart: nil)
                 return
@@ -118,7 +126,7 @@ struct Forecast {
                 maintenance()
                 return
             }
-            cut(blocksDone: blocksDone, runStart: runStart)
+            cut(blocksDone: blocksDone, runStart: runStart, atLeast: rounds == 0 ? atLeast : 0)
             guard let left = toGoKg, left > ManagedPlan.closeEnoughKg else {
                 maintenance()
                 return
@@ -134,9 +142,14 @@ struct Forecast {
     }
 
     /// After a cut or mini-cut: maintenance at the line, and with kilos still to go, a slow gain and
-    /// round again.
+    /// round again. With no distance known, a slow gain and another cut, as a plan without one has.
     mutating func onward() {
-        guard let left = toGoKg, left > ManagedPlan.closeEnoughKg else {
+        guard let left = toGoKg else {
+            slowGain()
+            cut(blocksDone: 0, runStart: nil)
+            return
+        }
+        guard left > ManagedPlan.closeEnoughKg else {
             maintenance()
             return
         }
@@ -157,8 +170,10 @@ struct Forecast {
     /// many blocks follow as the distance still needs at the rate its calories deliver, up to
     /// `cutBlocks` in the run. Blocks are counted as `CutRun` counts them, from `runStart` (the
     /// cut's own start when nil) with `blocksDone` before that, so a first block that's short or
-    /// long by Stadig Lift's calendar counts the way the decision at its deload will.
-    mutating func cut(blocksDone: Int, runStart: Day?) {
+    /// long by Stadig Lift's calendar counts the way the decision at its deload will. A cut decided
+    /// to carry on runs `atLeast` more blocks even when the distance says fewer: the tape decides
+    /// when it's done, not the forecast.
+    mutating func cut(blocksDone: Int, runStart: Day?, atLeast: Int = 0) {
         let start = next
         let rate = pace()
         let from = max(today, start)
@@ -171,6 +186,7 @@ struct Forecast {
             let needed = ((toGo - lostByWeek - ManagedPlan.closeEnoughKg) / (perWeek * Double(blockWeeks))).rounded(.up)
             more = min(more, max(0, needed))
         }
+        more = max(more, Double(atLeast))
         let end = week.end.adding(days: Int(more) * blockWeeks * 7)
         append(ManagedPlan.phase(.cut, rate: rate, from: start, through: end))
         // The days before today are already in the tape.
