@@ -30,6 +30,8 @@ struct ManagedRun {
         var reached: Day?
         /// The first day a decision to finish was made.
         var finished: Day?
+        /// Every id the plan had after an analysis: one, since decisions change a plan rather than replace it.
+        var planIDs: Set<UUID> = []
     }
 
     private let person = profile(goals: [.leaner])
@@ -109,7 +111,8 @@ struct ManagedRun {
     func state(on day: Day) -> MacroState {
         MacroState(
             profile: person, settings: MacroSettings(assessmentStart: Self.start), entries: entries, weighIns: weighIns, dayStatus: statuses,
-            plan: plan, calendar: calendar, lift: AppSummary(app: .liftTrack, measurements: tape), checkIns: Array(checkIns.values), today: day,
+            plan: plan, calendar: calendar, lift: AppSummary(app: .liftTrack, measurements: tape),
+            checkIns: checkIns.values.sorted { $0.day < $1.day }, today: day,
             now: day.date().addingTimeInterval(9 * 3600))
     }
 
@@ -157,6 +160,7 @@ struct ManagedRun {
             if let update = found.managedUpdate { plan = update }
             found = MacroAnalyst.analyse(state(on: day))
         }
+        if let plan { outcome.planIDs.insert(plan.id) }
         if let decision = plan?.decision, decision != outcome.decisions.last {
             outcome.decisions.append(decision)
             if decision.outcome == .finish, outcome.finished == nil { outcome.finished = day }
@@ -232,7 +236,7 @@ struct ManagedRunTests {
         let deloadEnds = Set(outcome.blocks.compactMap { $0.deloadRange?.end })
         for day in DayRange(ManagedRun.start.adding(days: 1), ManagedRun.lastDay).days {
             guard let before = outcome.inForce[day.adding(days: -1)], let now = outcome.inForce[day], now.id != before.id,
-                before.kind != .miniCut
+                before.kind != .miniCut || before.range.count >= BlockScheduler.shortestPhase
             else { continue }
             #expect(deloadEnds.contains(day.adding(days: -1)), "seed \(seed): \(before.kind) to \(now.kind) on \(day.iso)")
         }
@@ -254,5 +258,8 @@ struct ManagedRunTests {
         #expect(
             outcome.finished.map { $0 <= ManagedRun.lastDay } == true,
             "no finish decided in \(ManagedRun.weeks) weeks; \(said); decisions \(decided); reached \(outcome.reached?.iso ?? "never")")
+
+        // One plan all the way: its decisions change it, they don't replace it.
+        #expect(outcome.planIDs == [plan.id], "seed \(seed): \(outcome.planIDs.count) plan ids")
     }
 }
