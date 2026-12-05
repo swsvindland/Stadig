@@ -102,6 +102,47 @@ struct FinishLineTests {
         #expect(FinishLine.make(input(waist: 80)).toGo == 0)
     }
 
+    @Test("The waist line for a profile: the person's own, or the default from height, whatever's measured")
+    func waistLine() {
+        let man = SharedProfile(sex: .male, heightCm: 180, createdBy: .macroTrack)
+        #expect(FinishLine.waistCm(own: nil, profile: man) == 83)
+        #expect(FinishLine.waistCm(own: 86, profile: man) == 86)
+        #expect(FinishLine.waistCm(own: nil, profile: SharedProfile(sex: .female, createdBy: .macroTrack)) == FinishLine.defaultWaist(heightCm: 165))
+        // With only a body-fat estimate the line in force is body fat's; the waist line is still there to set.
+        #expect(FinishLine.make(input(bodyFat: 20)).measure == .bodyFat(percent: 14))
+        #expect(FinishLine.make(input(waist: 92, finish: 86)).measure == .waist(cm: FinishLine.waistCm(own: 86, profile: man)))
+    }
+
+    @Test("A finish line set in inches comes back in inches, to the quarter inch")
+    func inches() {
+        let cm = FinishWaist.centimetres(32.75, in: .inch)
+        #expect(cm == 32.75 * 2.54)
+        #expect(FinishWaist(cm: cm, unit: .inch, isDefault: false) == FinishWaist(value: 32.75, unit: .inch, isDefault: false))
+        // Typed between quarters, it's taken to the nearest; stored in centimetres off the quarter, it's shown on it.
+        #expect(FinishWaist.centimetres(32.8, in: .inch) == cm)
+        #expect(FinishWaist.centimetres(32.9, in: .inch) == 33 * 2.54)
+        #expect(FinishWaist(cm: 83.4, unit: .inch, isDefault: false).value == 32.75)
+    }
+
+    @Test("A finish line in centimetres goes to the half centimetre")
+    func centimetres() {
+        #expect(FinishWaist.centimetres(83.3, in: .cm) == 83.5)
+        #expect(FinishWaist.centimetres(83.2, in: .cm) == 83)
+        #expect(FinishWaist(cm: 83.185, unit: .cm, isDefault: false).value == 83)
+        #expect(FinishWaist(cm: 83.3, unit: .cm, isDefault: false).value == 83.5)
+    }
+
+    @Test("The line as Plan shows it: in the profile's unit, and whether it's the default")
+    func shown() {
+        var profile = SharedProfile(sex: .male, heightCm: 180, units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
+        #expect(FinishWaist(own: nil, profile: profile) == FinishWaist(value: 83, unit: .cm, isDefault: true))
+        #expect(FinishWaist(own: 86, profile: profile) == FinishWaist(value: 86, unit: .cm, isDefault: false))
+        profile.units = UnitPreference(weight: .lb, length: .inch)
+        // 83 cm is 32.68 inches: the default, to the quarter.
+        #expect(FinishWaist(own: nil, profile: profile) == FinishWaist(value: 32.75, unit: .inch, isDefault: true))
+        #expect(FinishWaist(own: FinishWaist.centimetres(33.25, in: .inch), profile: profile).value == 33.25)
+    }
+
     @Test("A block is the loading weeks of a cut and its deload")
     func blocks() {
         #expect(ManagedPlan.blockWeeks(.intermediate) == 5)

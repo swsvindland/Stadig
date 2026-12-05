@@ -149,36 +149,80 @@ struct ManagedPlanAppTests {
         let model = try cutting(environment, managed: false)
         let mine = try #require(model.plan)
         let revisions = (plans: environment.store.revision(of: PhasePlan.self), checkIns: environment.store.revision(of: CheckIn.self))
+        #expect(model.replanPlan == nil, "worked out when Replan opens")
 
         model.showReplan = true
         let replan = try #require(model.replanPlan)
         #expect(replan.isManaged, "Leaner is among the goals: Replan makes it a plan Stadig Macro runs")
         #expect(replan.inForce(on: model.today) && replan.phases.allSatisfy { $0.end >= model.today })
         #expect(replan.phase(on: model.today)?.kind == .cut && replan.phases.first?.start == mine.phases.first?.start, "the cut carries on")
+        model.reload()
+        #expect(model.replanPlan == replan, "held while Replan is open, so Use this plan saves the plan shown")
         #expect(environment.store.revision(of: PhasePlan.self) == revisions.plans)
         #expect(environment.store.revision(of: CheckIn.self) == revisions.checkIns)
         #expect(model.plan == mine && environment.model().plan == mine, "nothing saved yet")
 
-        model.start(replan)
+        model.showReplan = false
+        #expect(model.replanPlan == nil && model.plan == mine, "closed without using it: nothing kept")
+
+        model.showReplan = true
+        let shown = try #require(model.replanPlan)
+        model.start(shown)
         let started = try #require(model.plan)
-        #expect(started.id == replan.id && started.isManaged && environment.store.all(PhasePlan.self).count == 1)
-        #expect(environment.model().plan?.id == replan.id)
+        #expect(started.id == shown.id && started.isManaged && environment.store.all(PhasePlan.self).count == 1)
+        #expect(!model.showReplan && model.replanPlan == nil, "using it closes Replan")
+        #expect(environment.model().plan?.id == shown.id)
     }
 
-    @Test("Starting a plan today keeps today's answers and tape")
-    func startKeepsAnswers() throws {
-        let environment = TestEnvironment()
+    /// The week's check-in, made today with Stadig Lift's tape on it, and answers to save on it.
+    func weekToday(_ environment: TestEnvironment) throws -> (model: AppModel, week: CheckIn, answers: WeekAnswers) {
         let tape = BodyMeasurements(day: Day.today.adding(days: -2), waistCm: 90)
         try environment.shared.write(AppSummary(app: .liftTrack, measurements: tape), to: .summary(.liftTrack), by: .liftTrack)
         let model = try cutting(environment, managed: false, checkIns: [10])
         let week = try #require(model.checkIns.last)
         #expect(week.day == model.today && week.waist == TapeReading(cm: 90, day: tape.day), "the week's check-in keeps Stadig Lift's tape")
-        let answers = WeekAnswers(hunger: .aLot, tiredness: .tired, keepGoing: .notSure)
+        return (model, week, WeekAnswers(hunger: .aLot, tiredness: .tired, keepGoing: .notSure))
+    }
+
+    @Test("Starting a plan today keeps today's answers and tape")
+    func startKeepsAnswers() throws {
+        let environment = TestEnvironment()
+        let (model, week, answers) = try weekToday(environment)
         model.answer(answers)
 
+        model.showReplan = true
         model.start(try #require(model.replanPlan))
         let todays = environment.store.all(CheckIn.self).filter { $0.day == model.today }
         #expect(todays.count == 1 && todays.first?.reason.hasPrefix("Starting") == true, "the new plan's first targets in the week's place")
+        #expect(todays.first?.answers == answers && todays.first?.waist == week.waist)
+        let again = environment.model()
+        #expect(again.weekAnswers == answers && again.checkIns.last?.waist == week.waist)
+    }
+
+    @Test("Setting your own targets today keeps today's answers and tape")
+    func ownTargetsKeepAnswers() throws {
+        let environment = TestEnvironment()
+        let (model, week, answers) = try weekToday(environment)
+        model.answer(answers)
+
+        model.setOwnTargets(MacroTargets(kcal: 2_000, protein: 180, carbs: 190, fat: 65))
+        let todays = environment.store.all(CheckIn.self).filter { $0.day == model.today }
+        #expect(todays.count == 1 && todays.first?.isOwn == true, "the person's numbers in the week's place")
+        #expect(todays.first?.answers == answers && todays.first?.waist == week.waist)
+        let again = environment.model()
+        #expect(again.weekAnswers == answers && again.checkIns.last?.waist == week.waist)
+    }
+
+    @Test("Going back to the plan's targets today keeps today's answers and tape")
+    func planTargetsKeepAnswers() throws {
+        let environment = TestEnvironment()
+        let (model, week, answers) = try weekToday(environment)
+        model.setOwnTargets(MacroTargets(kcal: 2_000, protein: 180, carbs: 190, fat: 65))
+        model.answer(answers)
+
+        model.useThePlansTargets()
+        let todays = environment.store.all(CheckIn.self).filter { $0.day == model.today }
+        #expect(todays.count == 1 && todays.first?.isOwn == false, "the plan's numbers in the week's place")
         #expect(todays.first?.answers == answers && todays.first?.waist == week.waist)
         let again = environment.model()
         #expect(again.weekAnswers == answers && again.checkIns.last?.waist == week.waist)
@@ -217,6 +261,20 @@ struct ManagedPlanAppTests {
         #expect(environment.shared.read(.profile)?.goals == [.biggerAndStronger], "Bigger and stronger in place of Leaner, for Stadig Lift too")
         #expect(model.profile?.goals == [.biggerAndStronger] && model.showReplan)
         #expect(model.analysis?.decision == nil && model.analysis?.goalsChange != nil)
+        let replan = try #require(model.replanPlan)
+        #expect(!replan.isManaged && replan.goals == [.biggerAndStronger])
+    }
+
+    @Test("With the analysis off the main thread, Replan after the goal change offers the plan for the new goals")
+    func changeGoalInTheBackground() async throws {
+        let environment = TestEnvironment()
+        let model = try atTheFinish(environment)
+        model.backgroundAnalysis = true
+
+        model.changeGoalAfterFinish()
+        #expect(model.showReplan)
+        #expect(model.replanPlan?.goals.map { $0 == [.biggerAndStronger] } ?? true, "never the plan made for Leaner")
+        await model.analysisFinished(within: .seconds(30))
         let replan = try #require(model.replanPlan)
         #expect(!replan.isManaged && replan.goals == [.biggerAndStronger])
     }
@@ -263,7 +321,8 @@ struct ManagedPlanAppTests {
         profile.units = UnitPreference(weight: .lb, length: .inch)
         model.save(profile: profile)
 
-        model.setFinishLine(cm: LengthUnit.inch.toCentimetres(32.75))
+        // As the finish line sheet saves what's typed.
+        model.setFinishLine(cm: FinishWaist.centimetres(32.75, in: .inch))
         #expect(model.settings.finishWaistCm == 32.75 * 2.54)
         #expect(model.finishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: false))
         #expect(environment.model().finishWaist == FinishWaist(value: 32.75, unit: .inch, isDefault: false))

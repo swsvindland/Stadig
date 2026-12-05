@@ -79,29 +79,6 @@ struct DayIntake: Equatable {
     var counted: Nutrients { eaten + later }
 }
 
-/// The finish line's waist as Plan shows and sets it: in the person's length unit, to the step it's
-/// set in there, half centimetres or quarter inches.
-struct FinishWaist: Equatable {
-    var value: Double
-    var unit: LengthUnit
-    /// The default line, 0.46 of height, rather than the person's own.
-    var isDefault: Bool
-
-    static func step(_ unit: LengthUnit) -> Double { unit == .cm ? 0.5 : 0.25 }
-
-    init(value: Double, unit: LengthUnit, isDefault: Bool) {
-        self.value = value
-        self.unit = unit
-        self.isDefault = isDefault
-    }
-
-    /// A waist in centimetres, shown in `unit`: an own line set in inches comes back as it was typed.
-    init(cm: Double, unit: LengthUnit, isDefault: Bool) {
-        let step = Self.step(unit)
-        self.init(value: (unit.fromCentimetres(cm) / step).rounded() * step, unit: unit, isDefault: isDefault)
-    }
-}
-
 /// A short confirmation after logging, with Undo.
 struct Toast: Identifiable, Equatable {
     var id = UUID()
@@ -745,6 +722,8 @@ final class AppModel {
             state = self.state(now: state.now) ?? state
             analysis = MacroAnalyst.analyse(state)
         }
+        // Replan opened before the analysis for the person's goals had landed (`replanned`).
+        if showReplan, replanPlan == nil { replanPlan = replanned() }
         publish(state)
         refreshMicroFix()
         refreshFermentedFix()
@@ -1701,6 +1680,8 @@ final class AppModel {
         guard let analysis else { return }
         switch OwnTargets.back(analysis, checkIns: store.all(CheckIn.self), today: today) {
         case .save(let checkIn): saveOwn(checkIn)
+        // Only before a plan, whose check-ins carry no answers or tape: those come with the plan's
+        // weekly check-ins.
         case .remove(let ids):
             for id in ids { store.delete(CheckIn.self, id: id) }
             reload()
@@ -1708,14 +1689,28 @@ final class AppModel {
         }
     }
 
-    /// A check-in for today, replacing any made today: it has the day's id, so it replaces one on
-    /// another device too, and earlier versions' random ids go.
+    /// A check-in for today, in place of any made today (`saveForItsDay`).
     private func saveOwn(_ checkIn: CheckIn) {
-        for old in store.all(CheckIn.self) where old.day == checkIn.day && old.id != checkIn.id { store.delete(CheckIn.self, id: old.id) }
-        store.save(checkIn)
+        saveForItsDay(checkIn)
         // Setting their own targets, or going back, the person has seen to the week's check-in:
         // on a Monday this one takes its place, and Today has nothing more to say about it.
         updateSettings { $0.checkInPutAway = checkIn.day }
+    }
+
+    /// Saves a check-in made with its day's id, so it replaces one made that day rather than sitting
+    /// beside it (on another device too); earlier versions gave each a random id, and those go. The
+    /// week's answers and tape are the week's, not the targets': they stay, on a copy saved later
+    /// than the one it replaces so it wins on every device.
+    private func saveForItsDay(_ checkIn: CheckIn) {
+        var checkIn = checkIn
+        let sameDay = store.all(CheckIn.self).filter { $0.day == checkIn.day }
+        if let replaced = sameDay.max(by: { $0.updatedAt < $1.updatedAt }) {
+            checkIn.answers = checkIn.answers ?? replaced.answers
+            checkIn.waist = checkIn.waist ?? replaced.waist
+            checkIn.updatedAt = max(checkIn.updatedAt, replaced.updatedAt.addingTimeInterval(0.001))
+        }
+        for old in sameDay where old.id != checkIn.id { store.delete(CheckIn.self, id: old.id) }
+        store.save(checkIn)
     }
 
     // MARK: Plan
@@ -1729,20 +1724,12 @@ final class AppModel {
         for old in store.all(PhasePlan.self) where old.id != plan.id { store.delete(PhasePlan.self, id: old.id) }
         store.save(plan)
         let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
-        // It has the day's id, so it replaces a check-in made today rather than sitting beside it
-        // (on another device too). Earlier versions gave each a random id: those go.
-        var first = CheckIns.start(
-            plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
-            restingKcal: analysis.restingKcal)
-        // The week's answers and tape are the week's, not the plan's: they stay on the check-in that
-        // takes the day's place, saved later than the one it replaces so it wins on every device.
-        if let replaced = store.all(CheckIn.self).filter({ $0.day == today }).max(by: { $0.updatedAt < $1.updatedAt }) {
-            first.answers = replaced.answers
-            first.waist = replaced.waist
-            first.updatedAt = max(first.updatedAt, replaced.updatedAt.addingTimeInterval(0.001))
-        }
-        for old in store.all(CheckIn.self) where old.day == today && old.id != first.id { store.delete(CheckIn.self, id: old.id) }
-        store.save(first)
+        saveForItsDay(
+            CheckIns.start(
+                plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
+                restingKcal: analysis.restingKcal))
+        // The plan is chosen, from Replan or not: Replan's offer goes with its sheet.
+        showReplan = false
         var s = storedSettings
         s.phaseOverride = nil
         // Choosing the plan is seeing to the week's check-in: on a Monday its first targets take the
@@ -1793,14 +1780,25 @@ final class AppModel {
 
     // MARK: Managed plan
 
-    /// Replan's sheet, with `replanPlan` to use or leave.
-    var showReplan = false
+    /// Replan's sheet. Opening it works out the plan it offers (`replanPlan`) once, so the sheet and
+    /// Use this plan see the same plan; closing it, or starting a plan, lets the plan go.
+    var showReplan = false {
+        didSet {
+            guard showReplan != oldValue else { return }
+            replanPlan = showReplan ? replanned() : nil
+        }
+    }
 
-    /// What Replan offers: the recommendation from today, a cut in force carried on rather than
-    /// started again (`ManagedPlan.replan`). Worked out as it's read, so nothing is saved until the
-    /// person uses it (`start`).
-    var replanPlan: PhasePlan? {
-        guard let input = analysis?.managedInput else { return nil }
+    /// What Replan offers while its sheet is open: the recommendation from today, a cut in force
+    /// carried on rather than started again (`ManagedPlan.replan`). Nothing is saved until the person
+    /// uses it (`start`).
+    private(set) var replanPlan: PhasePlan?
+
+    /// Replan's plan, from an analysis made for the person's goals as they stand. Nil while the one
+    /// for goals just changed (the finish line's offer) is still being worked out off the main
+    /// thread: `show` fills it in when that lands, rather than Replan offering a plan for the old goals.
+    private func replanned() -> PhasePlan? {
+        guard let input = analysis?.managedInput, input.planner.profile.goals == profile?.goals else { return nil }
         return ManagedPlan.replan(plan, input: input)
     }
 
@@ -1853,9 +1851,7 @@ final class AppModel {
     /// share, then Replan for the new goals.
     func changeGoalAfterFinish() {
         guard var profile = newestProfile else { return }
-        var goals: [OutcomeGoal] = []
-        for goal in profile.goals.map({ $0 == .leaner ? .biggerAndStronger : $0 }) where !goals.contains(goal) { goals.append(goal) }
-        profile.goals = goals
+        profile.replaceGoal(.leaner, with: .biggerAndStronger)
         save(profile: profile)
         showReplan = true
     }
@@ -1875,7 +1871,8 @@ final class AppModel {
                 confidence: nil, arc: "Revisited when the phase ends or the data says to.", goals: profile?.goals))
     }
 
-    /// The waist where a managed cut finishes, in centimetres; nil goes back to the default.
+    /// The waist where a managed cut finishes, in centimetres (`FinishWaist.centimetres` from what's
+    /// typed); nil goes back to the default.
     func setFinishLine(cm: Double?) {
         if let cm, !(cm.isFinite && cm > 0) {
             appLog.error("Not saving a finish line of \(cm) cm")
@@ -1885,13 +1882,7 @@ final class AppModel {
     }
 
     /// The finish line's waist in the person's length unit, their own or the default.
-    var finishWaist: FinishWaist? {
-        guard var input = analysis?.managedInput else { return nil }
-        // The waist line, which a body-fat estimate without a tape would otherwise stand in for.
-        input.planner.bodyFatPercent = nil
-        guard case .waist(let cm) = FinishLine.make(input).measure else { return nil }
-        return FinishWaist(cm: cm, unit: units.length, isDefault: settings.finishWaistCm == nil)
-    }
+    var finishWaist: FinishWaist? { profile.map { FinishWaist(own: settings.finishWaistCm, profile: $0) } }
 
     /// The plan as the store has it now, for an edit that mustn't undo one synced in a moment before.
     private var storedPlan: PhasePlan? { store.all(PhasePlan.self).first }
