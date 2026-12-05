@@ -80,6 +80,10 @@ private struct UpNextRow: View {
             return ("\(reading.nutrient.label) is over the safe upper limit", caption, caption)
         case .planCheck(let plan):
             return ("Plan check", plan.headline, plan.headline)
+        case .decision(let decision):
+            return (decision.reason, "Plan shows the weeks ahead.", "Plan shows the weeks ahead.")
+        case .goalsChanged(let change):
+            return (change.text, "Replan on Plan to match them.", "Replan on Plan to match them.")
         case .catchUp(let action), .plan(let action), .protein(let action):
             return (action.title, action.detail, action.detail)
         case .planMeal(let meal):
@@ -125,7 +129,7 @@ private struct UpNextRow: View {
             return Action(title: "Review", spoken: "Review the plan change") { model.tab = .plan }
         case .catchUp:
             return Action(title: "Catch up", spoken: "Catch up on yesterday") { model.show(day: model.today.adding(days: -1)) }
-        case .plan:
+        case .plan, .decision, .goalsChanged:
             return Action(title: "See plan", spoken: "See the plan") { model.tab = .plan }
         case .planMeal(let meal):
             return Action(title: "Log", spoken: "Log \(meal.name)") {
