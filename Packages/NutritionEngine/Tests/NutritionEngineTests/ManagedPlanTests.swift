@@ -64,8 +64,9 @@ struct ManagedPlanTests {
         let plan = ManagedPlan.recommend(input(waist: 100))
         #expect(plan.phases.map(\.kind) == [.cut, .leanBulk, .miniCut, .maintenance])
         // 0.95% is asked for, but resting burn holds the cut at 1,960 kcal, about 0.76% a week:
-        // 15 weeks close 11.45 of the 17 kg, and the mini-cut's 1.12% a week needs 5 for the rest.
-        #expect(plan.phases.map(\.weeks) == [15, 5, 5, 10])
+        // 15 weeks close 11.45 of the 17 kg, and the mini-cut's 1.12% a week needs 5 for the rest,
+        // with a sixth at maintenance to end it.
+        #expect(plan.phases.map(\.weeks) == [15, 5, 6, 10])
         #expect(plan.phases.map(\.ratePerWeek) == [-0.0095, 0.0025, -0.015, 0])
         #expect(contiguous(plan))
         #expect(plan.isManaged)
@@ -75,17 +76,18 @@ struct ManagedPlanTests {
     func closeToTheLine() {
         let plan = ManagedPlan.recommend(input(waist: 86))
         #expect(plan.phases.map(\.kind) == [.miniCut, .maintenance])
-        #expect(plan.phases.map(\.weeks) == [3, 10])
+        // 3 kg at 1.12% a week takes three weeks of it, and a fourth at maintenance ends it.
+        #expect(plan.phases.map(\.weeks) == [4, 10])
         #expect(plan.phases.first?.ratePerWeek == -0.015)
         #expect(plan.isManaged)
     }
 
-    @Test("With Stadig Lift, a mini-cut needing five weeks of loss is planned as six, the last its deload")
+    @Test("A mini-cut needing five weeks of loss is planned as six, the last at maintenance: with Stadig Lift, its deload")
     func miniCutWithLift() {
         // 5 kg to go at the mini-cut's 1.12% a week takes five weeks of it.
         let alone = ManagedPlan.recommend(input(waist: 88))
         #expect(alone.phases.map(\.kind) == [.miniCut, .maintenance])
-        #expect(alone.phases.map(\.weeks) == [5, 10])
+        #expect(alone.phases.map(\.weeks) == [6, 10])
         let deload = DayRange(today.adding(days: 35), today.adding(days: 41))
         let withLift = ManagedPlan.recommend(input(waist: 88, deloads: [deload]))
         #expect(withLift.phases.map(\.kind) == [.miniCut, .maintenance])
@@ -94,12 +96,14 @@ struct ManagedPlanTests {
         #expect(contiguous(withLift))
     }
 
-    @Test("A mini-cut is planned when its losing weeks close the distance: six without Stadig Lift, five of six with it")
+    @Test("A mini-cut is planned when its five losing weeks of six close the distance, with Stadig Lift or without")
     func miniCutReach() {
-        // 6 kg: six weeks at 1.12% a week close it, five don't.
-        #expect(ManagedPlan.recommend(input(waist: 89)).phases.map(\.kind) == [.miniCut, .maintenance])
-        let withLift = ManagedPlan.recommend(input(waist: 89, deloads: [DayRange(today.adding(days: 35), today.adding(days: 41))]))
-        #expect(withLift.phases.first?.kind == .cut)
+        let deload = DayRange(today.adding(days: 35), today.adding(days: 41))
+        // 5.5 kg: five weeks at 1.12% a week close it; 6 kg they don't, so a cut.
+        #expect(ManagedPlan.recommend(input(waist: 88.5)).phases.map(\.weeks) == [6, 10])
+        #expect(ManagedPlan.recommend(input(waist: 88.5, deloads: [deload])).phases.map(\.kind) == [.miniCut, .maintenance])
+        #expect(ManagedPlan.recommend(input(waist: 89)).phases.first?.kind == .cut)
+        #expect(ManagedPlan.recommend(input(waist: 89, deloads: [deload])).phases.first?.kind == .cut)
     }
 
     @Test("At the line, the usual recommendation, not managed")
@@ -202,12 +206,13 @@ struct ManagedPlanTests {
             id: PlannedPhase.stableID(start: mini.end.adding(days: 1)), kind: .maintenance, weeks: 10, start: mini.end.adding(days: 1))
         let managed = PhasePlan(
             phases: [mini, after], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
-        // 3 kg to go: today's recommendation would start with a mini-cut too.
-        let close = input(waist: 86)
+        // 2 kg to go: today's recommendation would start with a mini-cut too.
+        let close = input(waist: 85)
         #expect(ManagedPlan.recommend(close).phases.first?.kind == .miniCut)
         let plan = ManagedPlan.replan(managed, input: close)
         #expect(plan.phases.first == mini)
-        // Its last three weeks close the 3 kg at about 1.1% a week, so maintenance follows.
+        // Its two weeks left before its last, at maintenance, close the 2 kg at about 1.1% a week,
+        // so maintenance follows.
         #expect(plan.phases.dropFirst().first?.kind == .maintenance)
         #expect(plan.phases.dropFirst().first?.start == today.adding(days: 21))
         #expect(contiguous(plan))

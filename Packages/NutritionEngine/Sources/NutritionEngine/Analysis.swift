@@ -343,7 +343,7 @@ public enum MacroAnalyst {
         let restingKcal = Energy.restingEnergy(profile: state.profile, kg: weight, on: today)
         let assessing = state.plan == nil
         let referenceKg = Targets.referenceWeight(kg: weight, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight)
-        var managed = managedInput(state, planner: input, restingKcal: restingKcal, completeDays: Set(complete.keys))
+        var managed = managedInput(state, planner: input, restingKcal: restingKcal, completeDays: Set(complete.keys), trend: trend)
         var dueCheckIn: CheckIn?
         if !assessing, CheckIns.isDue(last: checkIn, today: today) {
             dueCheckIn = CheckIns.review(

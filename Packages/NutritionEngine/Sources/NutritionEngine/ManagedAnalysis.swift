@@ -42,11 +42,17 @@ public struct GoalsChange: Hashable, Sendable {
 /// today, and what Today and Plan say about it.
 extension MacroAnalyst {
     /// What the managed plan reads, before the week's due check-in joins its check-ins. Stadig Lift's
-    /// latest tape comes with its own day, so a check-in that carries it isn't a second reading.
-    static func managedInput(_ state: MacroState, planner: PlannerInput, restingKcal: Double, completeDays: Set<Day>) -> ManagedInput {
-        ManagedInput(
+    /// latest tape comes with its own day, so a check-in that carries it isn't a second reading. The
+    /// trend comes for each tape's day and today, so a decision can tell the waist now.
+    static func managedInput(
+        _ state: MacroState, planner: PlannerInput, restingKcal: Double, completeDays: Set<Day>, trend: WeightTrend
+    ) -> ManagedInput {
+        let lift = tape(state.lift?.measurements)
+        let days = Set(state.checkIns.compactMap(\.waist?.day) + [lift?.day, state.today].compactMap { $0 })
+        let trendKg = Dictionary(trend.points.filter { days.contains($0.day) }.map { ($0.day, $0.trend) }, uniquingKeysWith: { $1 })
+        return ManagedInput(
             planner: planner, checkIns: state.checkIns, deloads: state.calendar?.deloads ?? [], finishWaistCm: state.settings.finishWaistCm,
-            waistDay: tape(state.lift?.measurements)?.day, restingKcal: restingKcal, completeDays: completeDays, lifeModes: state.lifeModes)
+            waistDay: lift?.day, restingKcal: restingKcal, completeDays: completeDays, lifeModes: state.lifeModes, trendKg: trendKg)
     }
 
     /// The waist in Stadig Lift's latest measurements, with their day; nil when they have none.
