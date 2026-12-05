@@ -169,36 +169,53 @@ extension ManagedPlan {
         return described(forecast(from: input.planner.today, input: input, blocksDone: 0), input: input)
     }
 
-    /// The recommendation from today, for a plan already running. A cut or mini-cut in force
-    /// carries on as a cut when the recommendation is a managed one, so neither it nor its count of
-    /// blocks starts over. Any other phase the recommendation would change runs to the end of its
-    /// next decision week first, so the change lands between Stadig Lift's blocks.
+    /// What Replan carried on from the phase in force, so the plan can say so.
+    enum Carried: Equatable {
+        /// A cut, in this block of its run.
+        case cut(block: Int)
+        case miniCut
+    }
+
+    /// The recommendation from today, for a plan already running. When the recommendation is a
+    /// managed one, a cut or mini-cut in force carries on, so neither it nor its count of blocks
+    /// starts over: a mini-cut as it was planned when the recommendation also starts with one (the
+    /// line is close), else as a cut. Any other phase the recommendation would change runs to its
+    /// own end or the end of its next decision week, whichever comes first, so the change lands
+    /// between Stadig Lift's blocks without stretching a short phase.
     public static func replan(_ current: PhasePlan?, input: ManagedInput) -> PhasePlan {
         let today = input.planner.today
         let recommended = recommend(input)
         guard let inForce = current?.phase(on: today), inForce.range.contains(today), let first = recommended.phases.first else {
             return recommended
         }
+        if recommended.isManaged, inForce.kind == .miniCut, first.kind == .miniCut {
+            return keptMiniCut(inForce, input: input)
+        }
         if recommended.isManaged, inForce.kind == .cut || inForce.kind == .miniCut {
             return carriedOn(inForce, input: input)
         }
         guard inForce.kind != first.kind, let week = decisionWeek(for: inForce, input: input) else { return recommended }
-        let after = week.end.adding(days: 1)
-        let held = phase(inForce.kind, rate: inForce.ratePerWeek, from: inForce.start, through: week.end)
+        let end = min(inForce.end, week.end)
+        let after = end.adding(days: 1)
+        let held = phase(inForce.kind, rate: inForce.ratePerWeek, from: inForce.start, through: end)
         var plan = recommended
         if recommended.isManaged {
             plan.phases = [held] + forecast(from: after, input: input, blocksDone: 0)
         } else {
-            // `PhasePlanner`'s phases run end to end from today: the same, from the day after the week.
+            // `PhasePlanner`'s phases run end to end from today: the same, from the day after.
             let shift = today.days(until: after)
             plan.phases = [held] + recommended.phases.map { moved($0, by: shift) }
         }
         let what = held.kind.label.lowercased()
-        plan.reasons.insert(
-            input.deloads.contains(week)
-                ? "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
-                : "Your \(what) runs on to the end of its current \(decisionEvery / 7)-week block, so the change lands between blocks.",
-            at: 0)
+        let reason =
+            if end < week.end {
+                "Your \(what) runs to its planned end, then the new plan starts."
+            } else if input.deloads.contains(week) {
+                "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
+            } else {
+                "Your \(what) runs on to the end of its current \(decisionEvery / 7)-week block, so the change lands between blocks."
+            }
+        plan.reasons.insert(reason, at: 0)
         return plan
     }
 
@@ -250,7 +267,16 @@ extension ManagedPlan {
         forecast.toTheLine(blocksDone: 0, carrying: runStart)
         let week = decisionWeek(after: inForce.start, from: today, deloads: input.deloads)
         let block = max(1, CutRun(start: runStart).blocks(through: week.end, blockWeeks: forecast.blockWeeks))
-        return described(forecast.phases, input: input, carrying: block)
+        return described(forecast.phases, input: input, carrying: .cut(block: block))
+    }
+
+    /// A mini-cut carried on through Replan close to the line: its start, rate and length as they
+    /// were, then the forecast from its end.
+    static func keptMiniCut(_ inForce: PlannedPhase, input: ManagedInput) -> PhasePlan {
+        var forecast = Forecast(input: input, from: inForce.start)
+        forecast.keep(inForce)
+        forecast.onward()
+        return described(forecast.phases, input: input, carrying: .miniCut)
     }
 
     static func moved(_ phase: PlannedPhase, by days: Int) -> PlannedPhase {
@@ -261,8 +287,8 @@ extension ManagedPlan {
     }
 
     /// A managed plan of `phases` and what it says about itself: the headline for its first phase,
-    /// why, and the long view. `block` is the block a cut carried on through Replan is in.
-    static func described(_ phases: [PlannedPhase], input: ManagedInput, carrying block: Int? = nil) -> PhasePlan {
+    /// why, and the long view. `carrying` is what Replan carried on, if anything.
+    static func described(_ phases: [PlannedPhase], input: ManagedInput, carrying: Carried? = nil) -> PhasePlan {
         let planner = input.planner
         let line = FinishLine.make(input)
         let measured = Forecast(input: input, from: planner.today).toGoKg != nil
@@ -275,7 +301,7 @@ extension ManagedPlan {
         let cuts = phases.filter { $0.kind == .cut || $0.kind == .miniCut }.count
         let slowGains = zip(phases, phases.dropFirst()).contains { $0.kind == .cut && ($1.kind == .leanBulk || $1.kind == .reverseDiet) }
         var reasons: [String] = []
-        if let block {
+        if case .cut(let block) = carrying {
             reasons.append(
                 "Counting the weeks you've been cutting, this is block \(block) of the cut, so it carries on from there rather than starting over.")
         }
@@ -293,7 +319,13 @@ extension ManagedPlan {
             reasons.append(PhasePlanner.reverseDietReason)
         case .miniCut:
             let weeks = first?.weeks ?? MiniCuts.weeks.lowerBound
-            headline = "A mini-cut of about \(weeks) weeks to your finish line, then \(finishMaintenanceWeeks) weeks of maintenance to hold it."
+            let then =
+                phases.dropFirst().first?.kind == .maintenance
+                ? "\(finishMaintenanceWeeks) weeks of maintenance to hold it" : "a slow gain before the next cut"
+            headline =
+                carrying == .miniCut
+                ? "Your mini-cut carries on to the end of its \(weeks) weeks, then \(then)."
+                : "A mini-cut of about \(weeks) weeks to your finish line, then \(then)."
             reasons.append(
                 floored(.miniCut, rate: miniCutRate, input: input)
                     ? "A mini-cut aims at 1.5% a week; 80% of your resting burn holds this one to about \(percent(delivered(.miniCut, rate: miniCutRate, input: input)))%."
@@ -301,13 +333,14 @@ extension ManagedPlan {
         default:
             let rate = first?.ratePerWeek ?? -slowestCut
             let resting = floored(.cut, rate: rate, input: input)
-            let shown = percent(resting ? delivered(.cut, rate: rate, input: input) : rate)
+            // Resting burn over a low maintenance estimate can leave no deficit at all: that's 0%, not a gain shown as a loss.
+            let shown = percent(resting ? min(0, delivered(.cut, rate: rate, input: input)) : rate)
             if !measured {
-                let lead = block == nil ? "A cut" : "Your cut carries on"
+                let lead = carrying == nil ? "A cut" : "Your cut carries on"
                 headline =
                     "\(lead) at about \(shown)% a week\(resting ? ", as fast as your resting burn allows," : "") until a waist measurement can set the pace."
             } else {
-                let lead = block == nil ? "A cut paced by \(by)" : "Your cut carries on, paced by \(by)"
+                let lead = carrying == nil ? "A cut paced by \(by)" : "Your cut carries on, paced by \(by)"
                 headline =
                     resting
                     ? "\(lead): about \(shown)% a week, as fast as your resting burn allows."
