@@ -30,8 +30,9 @@ public struct GoalsChange: Hashable, Sendable {
         self.init(planned: planned, now: now, text: text)
     }
 
-    /// "Leaner", "Leaner and Stronger", "Leaner, Stronger and Fitter".
-    static func listed(_ goals: [OutcomeGoal]) -> String {
+    /// "Leaner", "Leaner and Stronger", "Leaner, Stronger and Fitter": as this says them, and as
+    /// Replan says the goals it plans for.
+    public static func listed(_ goals: [OutcomeGoal]) -> String {
         let labels = goals.map(\.label)
         guard let last = labels.last, labels.count > 1 else { return labels.first ?? "" }
         return labels.dropLast().joined(separator: ", ") + " and " + last

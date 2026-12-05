@@ -48,6 +48,8 @@ struct MacroTrackApp: App {
         if launch.has("-seedMealTiming") || launch.has("-seedFast") { SampleData.seedMealTiming(model, fast: launch.has("-seedFast")) }
         if launch.has("-showFast") { model.showFast = true }
         if launch.value(after: "-sheet") == "weighIn" { model.showWeighIn = true }
+        // Replan over whichever tab opens, as Today's rows open it (with a plan: -seedPlan).
+        if launch.value(after: "-sheet") == "replan" { model.showReplan = true }
         if let tab = launch.value(after: "-tab") {
             model.tab = AppTab.allCases.first { $0.rawValue.lowercased() == tab.lowercased() } ?? .today
         }
