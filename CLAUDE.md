@@ -4,6 +4,8 @@ Stadig ("The System"): two fitness apps (Stadig Lift and Stadig Macro), each one
 
 Names: anything a person reads (app text, Info.plist, the store listing, the site, docs) says Stadig Lift and Stadig Macro, never "Lift Track", "Macro Track" or "The System"; the family is Stadig. Code keeps its old names (`Apps/LiftTrack`, `LiftEngine`, `AppID.liftTrack`, `SystemCore`), and identifiers (bundle IDs, the App Group, CloudKit containers) never change.
 
+No other fitness brand's name, or the names of its programs, apps, coaches or methods, appears anywhere in the repo (code, comments, tests, docs, specs and plans, the site, the store listing, commit messages and pull requests): the repo is open source, and they're someone else's. Say what the idea is in plain words ("reps in reserve fall across the block", not "in the style of" a brand). Published science by its authors' names (Mifflin–St Jeor) and the data sources the apps credit (USDA, Open Food Facts) are fine.
+
 ## Commands
 
 ```sh

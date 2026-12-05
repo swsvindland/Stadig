@@ -1,7 +1,7 @@
 import Foundation
 
-/// Bodyweight-relative strength standards, Symmetric Strength style: each lift category is scored
-/// on the same scale, so categories can be compared and imbalances found.
+/// Bodyweight-relative strength standards: each lift category is scored on the same scale, so
+/// categories can be compared and imbalances found.
 public enum StrengthStandards {
     /// Score anchors: beginner 20, novice 40, intermediate 60, advanced 80, elite 100.
     public static let anchors: [Double] = [20, 40, 60, 80, 100]
