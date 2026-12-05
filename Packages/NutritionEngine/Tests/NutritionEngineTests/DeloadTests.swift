@@ -19,7 +19,7 @@ struct DeloadTests {
 
     func targets(_ plan: PhasePlan, checkIn: CheckIn? = nil, deload: Bool) -> DailyTargets {
         Targets.today(
-            day: day, assessing: false, plan: plan, override: nil, maintenance: maintenance, checkIn: checkIn, weightKg: 85,
+            day: day, assessing: false, plan: plan, override: nil, maintenance: maintenance, checkIn: checkIn, weightKg: 85, restingKcal: 1_800,
             heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: deload)
     }
 
@@ -160,13 +160,13 @@ struct SimulatedBulkDeloadTests {
         ]
         let calendar = SystemCalendar(currentBlock: nil, deloads: deloads, checkIns: [], publishedBy: .liftTrack)
         let estimate = MaintenanceEstimate(kcal: 2600, low: 2450, high: 2750, basis: .data, days: 21, formula: 2600)
-        var checkIns = [CheckIns.start(plan, today: planStart, maintenance: 2600, weightKg: 80, referenceKg: 80)]
+        var checkIns = [CheckIns.start(plan, today: planStart, maintenance: 2600, weightKg: 80, referenceKg: 80, restingKcal: 1_800)]
 
         func targets(on day: Day) -> DailyTargets? {
             guard day >= planStart else { return nil }
             return Targets.today(
                 day: day, assessing: false, plan: plan, override: nil, maintenance: estimate, checkIn: checkIns.last { $0.day <= day },
-                weightKg: 80, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: calendar.isDeload(day))
+                weightKg: 80, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: calendar.isDeload(day))
         }
         // Re-run from the start each week (it's seeded, so the days before come out the same), so
         // what's eaten follows the check-ins made so far.
@@ -178,7 +178,7 @@ struct SimulatedBulkDeloadTests {
             checkIns.append(
                 CheckIns.review(
                     previous: checkIns.last, trend: trend, usable: usable(so), today: day, phase: plan.phase(on: day),
-                    weightKg: trend.latest?.trend ?? 80, referenceKg: 80, fallbackExpenditure: 2600))
+                    weightKg: trend.latest?.trend ?? 80, referenceKg: 80, fallbackExpenditure: 2600, restingKcal: 1_800))
         }
         let whole = run(days: eater.start.days(until: planStart.adding(weeks: 14)))
 

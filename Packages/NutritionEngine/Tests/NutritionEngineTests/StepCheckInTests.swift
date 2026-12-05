@@ -37,7 +37,7 @@ struct StepCheckInTests {
             let trend = Weight.trend(run.weighIns.filter { $0.day < day }, through: day.adding(days: -1))
             return CheckIns.review(
                 previous: previous ?? self.previous, trend: trend, usable: usable(run).filter { $0.key < day }, today: day,
-                phase: phase, weightKg: trend.latest?.trend ?? 90, referenceKg: 90, fallbackExpenditure: 2_600,
+                phase: phase, weightKg: trend.latest?.trend ?? 90, referenceKg: 90, fallbackExpenditure: 2_600, restingKcal: 1_800,
                 steps: steps)
         }
     }

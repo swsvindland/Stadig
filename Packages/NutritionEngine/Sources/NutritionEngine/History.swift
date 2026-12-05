@@ -121,7 +121,8 @@ extension MacroAnalyst {
         let assessing = state.plan == nil || day < planStart ?? day
         return Targets.today(
             day: day, assessing: assessing, plan: state.plan, override: state.settings.phaseOverride, maintenance: a.maintenance,
-            checkIn: state.checkIns.last { $0.day <= day }, weightKg: a.plannerInput.weightKg, heightCm: state.profile.heightCm,
+            checkIn: state.checkIns.last { $0.day <= day }, weightKg: a.plannerInput.weightKg, restingKcal: a.restingKcal,
+            heightCm: state.profile.heightCm,
             waistToHeight: a.plannerInput.waistToHeight, life: LifeModes.effects(on: day, periods: state.lifeModes),
             deload: state.calendar?.isDeload(day) ?? false)
     }

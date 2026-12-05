@@ -78,12 +78,37 @@ public enum Targets {
         phase.map { checkIn.day >= $0.start } ?? true
     }
 
-    /// Calories for the phase from maintenance, capped at a 25% deficit and a 500 kcal surplus.
-    public static func calories(maintenance: Double, phase: PlannedPhase?, weightKg: Double) -> Double {
+    /// The least a phase's calories go to: resting burn in a cut, and four fifths of it in a mini-cut,
+    /// which is short enough to run harder. Nil where nothing is cut.
+    public static func floor(_ kind: PhaseKind?, restingKcal: Double) -> Double? {
+        switch kind {
+        case .cut: restingKcal
+        case .miniCut: restingKcal * 0.8
+        default: nil
+        }
+    }
+
+    /// The phase's calories before any floor: maintenance and the planned rate, with a surplus
+    /// capped at 500 kcal.
+    static func unfloored(maintenance: Double, phase: PlannedPhase?, weightKg: Double) -> Double {
         guard let phase else { return maintenance }
         let delta = phase.ratePerWeek * weightKg * Energy.kcalPerKg / 7
-        let capped = clamp(delta, -maintenance * 0.25, 500)
-        return ((maintenance + capped) / 10).rounded() * 10
+        return maintenance + min(delta, 500)
+    }
+
+    /// Calories for the phase from maintenance, capped at a 500 kcal surplus and, in a deficit, held
+    /// at the floor. A number the floor set rounds up to the next 10, so it never lands under it.
+    public static func calories(maintenance: Double, phase: PlannedPhase?, weightKg: Double, restingKcal: Double) -> Double {
+        let wanted = unfloored(maintenance: maintenance, phase: phase, weightKg: weightKg)
+        if let floor = floor(phase?.kind, restingKcal: restingKcal), wanted < floor {
+            return (floor / 10).rounded(.up) * 10
+        }
+        return (wanted / 10).rounded() * 10
+    }
+
+    /// The weekly change in body weight, as a fraction of it, that these calories deliver from maintenance.
+    public static func deliveredRate(kcal: Double, maintenance: Double, weightKg: Double) -> Double {
+        (kcal - maintenance) * 7 / Energy.kcalPerKg / weightKg
     }
 
     /// Splits calories into protein, fat (at least 0.6 g/kg and about 27% of calories) and carbs.
@@ -107,7 +132,7 @@ public enum Targets {
     /// diet climbing back to it, keep their numbers.
     public static func today(
         day: Day, assessing: Bool, plan: PhasePlan?, override: PhaseKind?, maintenance: MaintenanceEstimate,
-        checkIn: CheckIn?, weightKg: Double, heightCm: Double?, waistToHeight: Double?,
+        checkIn: CheckIn?, weightKg: Double, restingKcal: Double, heightCm: Double?, waistToHeight: Double?,
         life: LifeModeEffects, deload: Bool, keepsOwn: Bool = true
     ) -> DailyTargets {
         let reference = referenceWeight(kg: weightKg, heightCm: heightCm, waistToHeight: waistToHeight)
@@ -155,7 +180,7 @@ public enum Targets {
             kcal = planned.kcal
             m = (planned.protein, planned.carbs, planned.fat)
         } else {
-            kcal = calories(maintenance: checkIn?.expenditure ?? maintenance.kcal, phase: phase, weightKg: weightKg)
+            kcal = calories(maintenance: checkIn?.expenditure ?? maintenance.kcal, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
             m = macros(kcal: kcal, referenceKg: reference, phase: phase?.kind)
         }
 
