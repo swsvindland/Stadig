@@ -425,8 +425,10 @@ public enum CheckIns {
             let m = Targets.macros(kcal: kcal, referenceKg: referenceKg, phase: phase?.kind)
             var reason = reason
             // Said when the floor, not the plan, set the pace, so a slower cut than planned isn't a mystery.
+            // The step clamp can leave calories above the floor, so it's the final number that's checked.
             if status == .updated, let floor = Targets.floor(phase?.kind, restingKcal: restingKcal),
-                Targets.unfloored(maintenance: expenditure, phase: phase, weightKg: weightKg) < floor
+                Targets.unfloored(maintenance: expenditure, phase: phase, weightKg: weightKg) < floor,
+                kcal == (floor / 10).rounded(.up) * 10
             {
                 let rate = abs(Targets.deliveredRate(kcal: kcal, maintenance: expenditure, weightKg: weightKg)) * 100
                 reason +=
