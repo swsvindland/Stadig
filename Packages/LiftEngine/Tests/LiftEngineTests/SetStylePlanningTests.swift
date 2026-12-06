@@ -9,36 +9,8 @@ import Testing
 /// and that the volume stays what it was.
 @Suite("Set styles in today's plan")
 struct SetStylePlanningTests {
-    /// A day with an accessory the rule styles that has two sets or more in week 4, planned on `date`.
-    func plan(
-        experience: TrainingExperience = .intermediate, settings: LiftSettings = LiftSettings(), on date: (Mesocycle) -> Day
-    ) throws -> SessionPlan {
-        let profile = Fixture.profile(experience: experience)
-        var input = Fixture.input(profile, settings: settings)
-        input.loadingWeeks = 4
-        let mesocycle = ProgramGenerator.generate(input)
-        let day = try #require(
-            mesocycle.days.first { day in
-                day.strengthSlots.contains {
-                    $0.role == .accessory && SetStyles.style(for: Fixture.catalog.resolve($0.exerciseID)) != nil && $0.sets(week: 3) >= 2
-                }
-            })
-        let history = Dictionary(
-            grouping: mesocycle.days.flatMap(\.strengthSlots).map(\.exerciseID).map { id in
-                (0..<2).map { _ in
-                    LoggedSet(
-                        exerciseID: id, date: Fixture.start.adding(days: -7).date(), kind: .working, loadKg: 40, reps: 10, rating: .orange)
-                }
-            }.flatMap { $0 }, by: \.exerciseID)
-        let context = PlanningContext(
-            catalog: Fixture.catalog, gym: Gym.preset(profile.equipment, unit: .kg), profile: profile, settings: settings,
-            trust: TrustState(experience: profile.experience), phase: .assumedMaintenance, life: LifeModeEffects(), history: history,
-            bodyweightKg: 84, enduranceScore: 50, sessionIndexInWeek: 1)
-        return SessionPlanner.plan(day, of: mesocycle, on: date(mesocycle), context: context)
-    }
-
     func hardWeek(experience: TrainingExperience = .intermediate, settings: LiftSettings = LiftSettings()) throws -> SessionPlan {
-        try plan(experience: experience, settings: settings) { $0.block.start.adding(weeks: 3) }
+        try StyledDay(experience: experience, settings: settings).hardWeek
     }
 
     func unstyled(_ plan: SessionPlan) -> Bool { plan.items.allSatisfy { $0.workSets.allSatisfy { $0.style == nil } } }
@@ -64,23 +36,47 @@ struct SetStylePlanningTests {
         #expect(unstyled(try hardWeek(settings: off)))
     }
 
+    @Test func theLatestQualifyingSlotsGetTheStyles() throws {
+        var fixture = try StyledDay()
+        let cap = FailurePolicy.capPerSession(experience: .intermediate, assessment: false)
+        let qualifying = { (day: PlannedDay) in
+            day.inSessionOrder(offeringMobility: true).blocks.filter { $0.kind == .accessory }.flatMap(\.slots).filter {
+                $0.role == .accessory && SetStyles.style(for: Fixture.catalog.resolve($0.exerciseID)) != nil && $0.sets(week: 3) >= 2
+            }.map(\.id)
+        }
+        // A day with more lifts the rule would style than the cap allows.
+        fixture.day = try #require(fixture.mesocycle.days.first { qualifying($0).count > cap })
+        let styled = fixture.hardWeek.items.filter { $0.workSets.contains { $0.style != nil } }.compactMap(\.slotID)
+        #expect(styled == Array(qualifying(fixture.day).suffix(cap)))
+    }
+
     @Test func weekOneGetsNone() throws {
-        #expect(unstyled(try plan { $0.block.start }))
+        let fixture = try StyledDay()
+        #expect(unstyled(fixture.plan(on: fixture.mesocycle.block.start)))
     }
 
     @Test func aDeloadGetsNone() throws {
         // The generated block always has one; a plan on its first day.
-        #expect(unstyled(try plan { $0.block.deloadRange?.start ?? $0.block.end }))
+        let fixture = try StyledDay()
+        #expect(unstyled(fixture.plan(on: try #require(fixture.mesocycle.block.deloadRange).start)))
     }
 
     @Test func stylesShortenTheEstimateButNotTheUnderTimeNote() throws {
-        var off = LiftSettings()
+        // Four evenings of BJJ leave a 90-minute day well short of its time (with no mobility block to
+        // fill it), so the note is there to judge.
+        let bjj = RecurringActivity(activity: .bjj, weekdays: [.monday, .tuesday, .thursday, .saturday], minutes: 90, intensity: 8)
+        var settings = LiftSettings()
+        settings.offersMobility = false
+        var off = settings
         off.plansSetStyles = false
-        let on = try hardWeek()
-        let straight = try hardWeek(settings: off)
+        let on = try StyledDay(settings: settings, minutes: 90, recurring: [bjj]).hardWeek
+        let straight = try StyledDay(settings: off, minutes: 90, recurring: [bjj]).hardWeek
         #expect(on.estimatedMinutes < straight.estimatedMinutes)
-        let under = { (p: SessionPlan) in p.notes.contains { $0.hasPrefix("About ") } }
-        #expect(under(on) == under(straight))
+        // Judged as if the sets were straight: the same minutes, not the styled day's fewer.
+        let under = { (p: SessionPlan) in p.notes.first { $0.hasPrefix("About ") } }
+        let note = try #require(under(straight))
+        #expect(note.hasPrefix("About \(straight.estimatedMinutes) minutes today"))
+        #expect(under(on) == note)
     }
 
     @Test func theVolumeStaysTheSame() throws {

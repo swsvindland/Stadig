@@ -512,6 +512,8 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     public var minutes: Int { max(1, Int(end.timeIntervalSince(start) / 60)) }
     public var sets: [LoggedSet] { exercises.flatMap(\.sets) }
     public var workSets: [LoggedSet] { sets.filter { $0.kind.countsAsWork } }
+    /// Work sets as they count toward volume: a rest-pause or drop set done with its parts is two.
+    public var workSetCount: Int { sets.reduce(0) { $0 + $1.volumeSets } }
 
     /// Whether there's anything to keep: lifting, conditioning, mobility or heat. A session ended
     /// with none of them is thrown away rather than saved.

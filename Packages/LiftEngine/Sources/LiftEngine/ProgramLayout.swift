@@ -8,16 +8,20 @@ public enum ProgramLayout {
     /// One week's working sets for a slot.
     public struct WeekSets: Hashable, Sendable {
         public var week: BlockWeek
+        /// As planned, a rest-pause or drop set counted as the two sets it replaces.
         public var sets: Int
+        /// The style the week's last two sets become, if any.
+        public var style: SetStyle?
 
         public var isDeload: Bool { week.isDeload }
     }
 
     /// A slot's working sets in each week of the block: the loading weeks as planned, then the
     /// deload's. Empty for work that isn't counted in sets (drills, conditioning, the sauna).
-    public static func setsByWeek(_ slot: SlotPlan, block: TrainingBlock) -> [WeekSets] {
+    /// `styles` are the slot's from `SetStyles.byWeek`, by loading week; a deload is never styled.
+    public static func setsByWeek(_ slot: SlotPlan, block: TrainingBlock, styles: [Int: SetStyle] = [:]) -> [WeekSets] {
         guard slot.role == .main || slot.role == .accessory else { return [] }
-        let loading = (0..<block.loadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0)) }
+        let loading = (0..<block.loadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0), style: styles[$0]) }
         guard block.deloadWeeks > 0 || block.deloadStart != nil else { return loading }
         return loading + [WeekSets(week: .deload, sets: deloadSets(lastLoadingWeek: slot.sets(week: block.loadingWeeks - 1)))]
     }
@@ -31,6 +35,25 @@ public enum ProgramLayout {
         let loading = weeks.filter { !$0.isDeload }.map { String($0.sets) }.joined(separator: "·")
         guard let deload = weeks.first(where: \.isDeload) else { return loading }
         return "\(loading) · \(deload.sets)"
+    }
+
+    /// "Weeks 3–4: 2 × 12, then a drop set": the weeks a slot is styled, each run of weeks in a row
+    /// with the same sets and style said once. Nil when no week is.
+    public static func styleLine(_ weeks: [WeekSets], reps: String) -> String? {
+        var runs: [(first: Int, last: Int, sets: Int, style: SetStyle)] = []
+        for week in weeks {
+            guard case .loading(let index) = week.week, let style = week.style else { continue }
+            if let run = runs.last, run.last == index - 1, run.sets == week.sets, run.style == style {
+                runs[runs.count - 1].last = index
+            } else {
+                runs.append((index, index, week.sets, style))
+            }
+        }
+        guard !runs.isEmpty else { return nil }
+        return runs.map { run in
+            let weeks = run.first == run.last ? "Week \(run.first + 1)" : "Weeks \(run.first + 1)–\(run.last + 1)"
+            return "\(weeks): \(SetStyles.summary(sets: run.sets, reps: reps, style: run.style))"
+        }.joined(separator: "; ")
     }
 
     // MARK: Calendar

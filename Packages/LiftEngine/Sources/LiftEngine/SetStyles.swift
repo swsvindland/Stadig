@@ -98,6 +98,33 @@ public enum SetStyles {
         return Dictionary(uniqueKeysWithValues: eligible.suffix(room))
     }
 
+    /// The rule for the Plan screens: each strength slot's style in each loading week of the block, by
+    /// slot and then the week's index. A day's own circumstances (crunch mode, a head cold, an injury,
+    /// a stand-in for missing equipment, its rep-outs) aren't known ahead, so it's planned as if there
+    /// were none, with each slot's planned exercise; the day itself may still drop a style.
+    public static func byWeek(
+        _ day: PlannedDay, of mesocycle: Mesocycle, catalog: ExerciseCatalog, experience: TrainingExperience, settings: LiftSettings,
+        history: [String: [LoggedSet]]
+    ) -> [UUID: [Int: SetStyle]] {
+        let block = mesocycle.block
+        // In the order the session runs, as the planner sees it: the cap goes to the latest.
+        let slots = day.inSessionOrder(offeringMobility: settings.offersMobility).blocks.flatMap { planBlock in
+            planBlock.slots.map { SessionPlanner.ResolvedSlot(block: planBlock.kind, slot: $0, exercise: catalog.resolve($0.exerciseID)) }
+        }
+        // The block's own kind is known ahead: an assessment or a minimum-dose block is never styled.
+        let med = block.kind == .minimumEffective
+        var styles: [UUID: [Int: SetStyle]] = [:]
+        for week in 0..<block.loadingWeeks {
+            let candidates = SessionPlanner.styleCandidates(
+                slots, week: week, med: med, life: LifeModeEffects(), history: history, repOuts: [])
+            let circumstances = Circumstances(
+                targetRIR: Progression.targetRIR(week: week, of: block.loadingWeeks), experience: experience, settings: settings,
+                assessment: block.kind == .assessment, deload: false, checkIn: false, reentry: false, crunch: med, light: false, repOuts: 0)
+            for (slotID, style) in plan(candidates, circumstances) { styles[slotID, default: [:]][week] = style }
+        }
+        return styles
+    }
+
     /// The last two work sets become one styled set, with its parts. Fewer than two work sets are left alone.
     public static func styled(_ sets: [SetPrescription], style: SetStyle, increments: any LoadIncrements) -> [SetPrescription] {
         let work = sets.indices.filter { sets[$0].kind != .warmup }

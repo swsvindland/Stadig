@@ -275,13 +275,7 @@ public enum SessionPlanner {
 
         let rir: Double = assessment ? (week < 2 ? 3 : 2) : (med ? 2 : Progression.targetRIR(week: week, of: block.loadingWeeks))
         let styles = SetStyles.plan(
-            slots.filter { $0.slot.role == .main || $0.slot.role == .accessory }.map { resolved in
-                SetStyles.Candidate(
-                    slotID: resolved.slot.id, block: resolved.block, role: resolved.slot.role, exercise: resolved.exercise,
-                    workSets: workSets(of: resolved.slot, week: week, med: med, reentry: life.reentry),
-                    hasHistory: !(context.history[resolved.exercise.id] ?? []).isEmpty,
-                    loadFactor: life.loadFactor(for: resolved.exercise), repOut: repOutSlots.contains(resolved.slot.id))
-            },
+            styleCandidates(slots, week: week, med: med, life: life, history: context.history, repOuts: repOutSlots),
             SetStyles.Circumstances(
                 targetRIR: rir, experience: experience, settings: context.settings, assessment: assessment, deload: deload, checkIn: checkIn,
                 reentry: life.reentry, crunch: med, light: light, repOuts: repOutSlots.count))
@@ -432,6 +426,20 @@ public enum SessionPlanner {
             week: blockWeek == .deload ? nil : week,
             deload: deload, checkIn: checkIn, assessment: assessment, minimumEffectiveDose: med, items: items, notes: notes, quests: quests,
             minutesBudget: minutesBudget)
+    }
+
+    /// The day's strength slots as the set-style rule sees them, in session order. One place for the
+    /// plan and the Plan screens' view of it (`SetStyles.byWeek`).
+    static func styleCandidates(
+        _ slots: [ResolvedSlot], week: Int, med: Bool, life: LifeModeEffects, history: [String: [LoggedSet]], repOuts: Set<UUID>
+    ) -> [SetStyles.Candidate] {
+        slots.filter { $0.slot.role == .main || $0.slot.role == .accessory }.map { resolved in
+            SetStyles.Candidate(
+                slotID: resolved.slot.id, block: resolved.block, role: resolved.slot.role, exercise: resolved.exercise,
+                workSets: workSets(of: resolved.slot, week: week, med: med, reentry: life.reentry),
+                hasHistory: !(history[resolved.exercise.id] ?? []).isEmpty,
+                loadFactor: life.loadFactor(for: resolved.exercise), repOut: repOuts.contains(resolved.slot.id))
+        }
     }
 
     /// The work sets a strength slot gets today. One place for the plan and the rule that reads it.
