@@ -106,7 +106,16 @@ public enum FatigueBudget {
         if set.kind == .deload { intensity *= 0.6 }
         var local: [Muscle.Region: Double] = [:]
         for share in exercise.muscles { local[share.muscle.region, default: 0] += share.weight * exercise.fatigue.local * intensity }
-        return FatigueLoad(systemic: exercise.fatigue.systemic * intensity, local: local)
+        var load = FatigueLoad(systemic: exercise.fatigue.systemic * intensity, local: local)
+        // The parts go to failure: they cost one more set at the first set's load and reps, rated as a miss.
+        if let parts = set.parts, !parts.isEmpty {
+            var toFailure = set
+            toFailure.rating = .red
+            toFailure.style = nil
+            toFailure.parts = nil
+            load = load + cost(of: toFailure, exercise: exercise)
+        }
+        return load
     }
 
     /// Conditioning: minutes at a zone.

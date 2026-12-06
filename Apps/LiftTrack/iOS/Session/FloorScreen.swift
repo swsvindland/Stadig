@@ -152,20 +152,31 @@ private struct FloorSetView: View {
         }
     }
 
-    /// What it was last time and the plates; a rep-out's or a timed set's instruction.
+    /// What it was last time and the plates; a rep-out's or a timed set's instruction; a rest-pause or
+    /// drop set's parts, as the tap logs them.
     @ViewBuilder
     private func details(_ item: LiveItem, _ set: LiveSet, _ exercise: Exercise) -> some View {
-        let lines = detailLines(item, set, exercise)
+        let lines = detailLines(item, set, exercise, spoken: false)
         if !lines.isEmpty {
             Text(lines.joined(separator: " · "))
                 .font(.headline)
-                .lineLimit(2)
+                // A line more for a rest-pause or drop set's parts, which come first.
+                .lineLimit(set.prescription.style == nil ? 2 : 3)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func detailLines(_ item: LiveItem, _ set: LiveSet, _ exercise: Exercise) -> [String] {
+    /// The details as shown, or `spoken` as VoiceOver reads them, the parts in words rather than arrows.
+    private func detailLines(_ item: LiveItem, _ set: LiveSet, _ exercise: Exercise, spoken: Bool) -> [String] {
         var lines: [String] = []
+        // Picked up to change; set down, the tap logs them as they stand.
+        if let parts = draft.styledParts, draft.setID == set.id {
+            let after =
+                spoken
+                ? parts.spoken(unit: model.gym.unit, basis: exercise.loadBasis).map { ", \($0)" } ?? ""
+                : Format.parts(parts.parts, style: parts.style, unit: model.gym.unit, guessed: parts.guesses)
+            lines.append(parts.style.label + after)
+        }
         switch kind {
         case .repOut:
             lines.append(set.prescription.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can")
@@ -249,7 +260,7 @@ private struct FloorSetView: View {
             case .reps(let reps): "\(reps) reps"
             case .clock(_, let seconds): Format.duration(seconds)
             }
-        let details = detailLines(item, set, exercise)
+        let details = detailLines(item, set, exercise, spoken: true)
         return (["Floor mode", exercise.name, position(item, set).label, what] + details).joined(separator: ", ")
     }
 

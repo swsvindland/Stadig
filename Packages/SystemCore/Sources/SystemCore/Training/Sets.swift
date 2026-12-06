@@ -102,12 +102,16 @@ public struct LoggedSet: Codable, Hashable, Sendable, Identifiable {
     public var heartRateDrop60: Double?
     /// Duration for timed work (holds, carries, conditioning intervals).
     public var seconds: Int?
+    /// Rest-pause or a drop set. The set's own load, reps and rating are the first set's; `parts` are the rest.
+    public var style: SetStyle?
+    public var parts: [SetPart]?
 
     public init(
         id: UUID = UUID(), exerciseID: String, date: Date = Date(), kind: SetKind = .working, loadKg: Double,
         reps: Int, targetReps: Int? = nil, rating: SetRating? = nil, bodyweightKg: Double? = nil,
         stoppedAtFormBreakdown: Bool = false, restBeforeSeconds: Int? = nil, heartRatePeak: Double? = nil,
-        heartRateDrop60: Double? = nil, seconds: Int? = nil
+        heartRateDrop60: Double? = nil, seconds: Int? = nil,
+        style: SetStyle? = nil, parts: [SetPart]? = nil
     ) {
         self.id = id
         self.exerciseID = exerciseID
@@ -123,10 +127,48 @@ public struct LoggedSet: Codable, Hashable, Sendable, Identifiable {
         self.heartRatePeak = heartRatePeak
         self.heartRateDrop60 = heartRateDrop60
         self.seconds = seconds
+        self.style = style
+        self.parts = parts
     }
 
     /// Whether the set reached failure: a rep-out, or a miss.
     public var reachedFailure: Bool { kind == .repOut || rating == .red }
+
+    /// How many sets this counts as toward weekly volume: a styled set with parts is two, so the same
+    /// muscle isn't credited for half the work. Warm-ups count none.
+    public var volumeSets: Int {
+        guard kind.countsAsWork else { return 0 }
+        return (parts?.isEmpty ?? true) ? 1 : 2
+    }
+
+    /// Everything moved, the first set and every part.
+    public var liftedKg: Double {
+        loadKg * Double(reps) + (parts ?? []).reduce(0) { $0 + $1.loadKg * Double($1.reps) }
+    }
+}
+
+extension LoggedSet {
+    // Older and newer builds read each other's synced sessions, so a style this build doesn't know
+    // reads as none (the set still reads as its first set and parts) instead of failing the session.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        exerciseID = try c.decode(String.self, forKey: .exerciseID)
+        date = try c.decode(Date.self, forKey: .date)
+        kind = try c.decode(SetKind.self, forKey: .kind)
+        loadKg = try c.decode(Double.self, forKey: .loadKg)
+        reps = try c.decode(Int.self, forKey: .reps)
+        targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)
+        rating = try c.decodeIfPresent(SetRating.self, forKey: .rating)
+        bodyweightKg = try c.decodeIfPresent(Double.self, forKey: .bodyweightKg)
+        stoppedAtFormBreakdown = try c.decode(Bool.self, forKey: .stoppedAtFormBreakdown)
+        restBeforeSeconds = try c.decodeIfPresent(Int.self, forKey: .restBeforeSeconds)
+        heartRatePeak = try c.decodeIfPresent(Double.self, forKey: .heartRatePeak)
+        heartRateDrop60 = try c.decodeIfPresent(Double.self, forKey: .heartRateDrop60)
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        style = try c.decodeIfPresent(String.self, forKey: .style).flatMap(SetStyle.init(rawValue:))
+        parts = try c.decodeIfPresent([SetPart].self, forKey: .parts)
+    }
 }
 
 /// The loads a gym can actually make for an exercise. The core never assumes plates or stacks;

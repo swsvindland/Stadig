@@ -23,7 +23,9 @@ extension PlannedItem {
     func estimatedSeconds(of set: SetPrescription) -> (work: Int, rest: Int) {
         if set.kind == .warmup { return (60, 0) }
         if block == .cooldown { return (MobilityBlock.seconds(sets: 1, hold: seconds, reps: repRange.middle), 0) }
-        return (seconds ?? (repRange.middle * 3 + 15), rest.target)
+        // A styled set's parts are part of its work: the bursts or drops come before its rest.
+        let parts = set.style.flatMap { style in set.parts.map { SetStyles.seconds(of: $0, style: style) } } ?? 0
+        return ((seconds ?? (repRange.middle * 3 + 15)) + parts, rest.target)
     }
 
     /// Getting set up for a lift: loading the bar, finding the bench.

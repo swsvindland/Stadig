@@ -110,7 +110,7 @@ struct SessionView: View {
         } else if prescription.kind == .repOut {
             path.append(.reps(draft, nil))
         } else {
-            model.log(item: draft.item, set: draft.set, reps: draft.reps, loadKg: draft.loadKg, rating: .orange)
+            model.log(item: draft.item, set: draft.set, reps: draft.reps, loadKg: draft.loadKg, rating: .orange, parts: draft.parts)
         }
     }
 
@@ -124,7 +124,7 @@ struct SessionView: View {
         guard model.debugRoute == "rating", case .set(let item, let set) = model.step, let live = model.live else { return }
         model.debugRoute = nil
         let prescription = live.items[item].sets[set].prescription
-        path = [.rate(SetDraft(item: item, set: set, loadKg: prescription.loadKg, reps: prescription.targetReps))]
+        path = [.rate(SetDraft(item: item, set: set, loadKg: prescription.loadKg, reps: prescription.targetReps, parts: prescription.parts))]
     }
     #endif
 }

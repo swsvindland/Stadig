@@ -17,13 +17,23 @@ public enum Export {
 
     static func date(_ date: Date) -> String { date.ISO8601Format() }
 
+    /// A styled set's bursts as their reps ("4+4+3"), its drops as load and reps ("35x8;25x7"), in kg
+    /// like `load_kg`. Empty for a straight set, and for a styled one logged without its parts.
+    static func parts(of set: LoggedSet) -> String {
+        guard let style = set.style, let parts = set.parts else { return "" }
+        switch style {
+        case .restPause: return parts.map { String($0.reps) }.joined(separator: "+")
+        case .dropSet: return parts.map { "\(number($0.loadKg))x\($0.reps)" }.joined(separator: ";")
+        }
+    }
+
     public static func tables(_ state: LiftState) -> [ExportTable] {
         let catalog = state.catalog
         let sets = ExportTable(
             name: "sets",
             header: [
                 "session_id", "session_start", "session", "exercise_id", "exercise", "set", "kind", "load_kg", "reps", "target_reps",
-                "rating", "bodyweight_kg", "rest_before_s", "hr_peak", "hr_drop_60s", "seconds",
+                "rating", "bodyweight_kg", "rest_before_s", "hr_peak", "hr_drop_60s", "seconds", "style", "parts",
             ],
             rows: state.sessions.sorted { $0.start < $1.start }.flatMap { session in
                 session.exercises.flatMap { log in
@@ -34,6 +44,7 @@ public enum Export {
                             String(index + 1), set.kind.rawValue, number(set.loadKg), String(set.reps), set.targetReps.map(String.init) ?? "",
                             set.rating?.label ?? "", number(set.bodyweightKg), set.restBeforeSeconds.map(String.init) ?? "",
                             number(set.heartRatePeak), number(set.heartRateDrop60), set.seconds.map(String.init) ?? "",
+                            set.style?.rawValue ?? "", parts(of: set),
                         ]
                     }
                 }
@@ -47,7 +58,7 @@ public enum Export {
             rows: state.sessions.sorted { $0.start < $1.start }.map { s in
                 [
                     s.id.uuidString, date(s.start), date(s.end), s.title, s.planned ? "yes" : "no", s.deload ? "yes" : "no",
-                    String(s.workSets.count), String(s.conditioning.map(\.minutes).reduce(0, +)), s.feedback.map { String($0.soreness) } ?? "",
+                    String(s.workSetCount), String(s.conditioning.map(\.minutes).reduce(0, +)), s.feedback.map { String($0.soreness) } ?? "",
                     s.feedback?.jointPain.map(\.rawValue).joined(separator: ";") ?? "", s.feedback.map { String($0.energy) } ?? "", s.device,
                     number(s.averageHeartRate),
                 ]

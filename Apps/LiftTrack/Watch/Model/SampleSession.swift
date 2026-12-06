@@ -5,7 +5,7 @@ import LiftEngine
 import SystemCore
 
 /// Debug launch arguments for trying the app without a phone:
-/// `-sampleContext` seeds a small context; `-sampleScreen set|rating|rest|go|last|timed|conditioning|mobility|finish`
+/// `-sampleContext` seeds a small context; `-sampleScreen set|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|finish`
 /// also starts a fresh sample session (without HealthKit) and moves it to that screen (`go` is the set
 /// face in the accent as a rest running out leaves it, `last` the bench's last set, `controls` the
 /// session's controls left of the set), and
@@ -20,10 +20,14 @@ extension WatchModel {
         if let bpm = launch.value(after: "-sampleHeartRate").flatMap(Double.init) { debugHeartRate = bpm }
         guard var screen = launch.value(after: "-sampleScreen") ?? (launch.has("-sampleContext") ? "" : nil) else { return }
         receive(SampleContext.make())
-        guard !screen.isEmpty, let plan = context?.plan else { return }
+        guard !screen.isEmpty, let samplePlan = context?.plan else { return }
         healthEnabled = false
         if session != nil { discard() }
         guard screen != "home" else { return }
+        var plan = samplePlan
+        if screen == "rest-pause" || screen == "drop-set" {
+            plan.items[0] = styledSampleItem(plan.items[0], style: screen == "rest-pause" ? .restPause : .dropSet, gym: context?.gym)
+        }
         if screen.hasPrefix("phone") {
             followSample(plan, context: SampleContext.make())
             screen = String(screen.dropFirst("phone".count).drop { $0 == "-" })
@@ -51,6 +55,10 @@ extension WatchModel {
                     ageSampleRest(by: seconds)
                 }
             }
+        case "rest-pause", "drop-set":
+            // The first work set done, so the face is the styled one.
+            log(item: 0, set: 0, reps: 12, loadKg: nil, rating: .orange)
+            endRest()
         case "conditioning":
             for item in 0..<3 { skip(item: item) }
             startTimer(item: 3, set: 0)
@@ -76,6 +84,22 @@ extension WatchModel {
         default:
             break
         }
+    }
+}
+
+extension WatchModel {
+    /// The sample's first exercise as a lat pulldown (rest-pause) or a seated leg curl (a drop set),
+    /// three work sets with the last two made one styled set, as the rule does.
+    fileprivate func styledSampleItem(_ item: PlannedItem, style: SetStyle, gym: Gym?) -> PlannedItem {
+        var item = item
+        item.exerciseID = style == .restPause ? "lat-pulldown" : "seated-leg-curl"
+        let load = style == .restPause ? 60.0 : 45.0
+        let set = SetPrescription(kind: .working, loadKg: load, targetReps: 12, targetRIR: 1)
+        let increments = (gym ?? Gym.preset(.fullGym, unit: .kg)).increments(for: catalog.resolve(item.exerciseID))
+        item.sets = SetStyles.styled([set, set, set], style: style, increments: increments)
+        item.role = .accessory
+        item.note = nil
+        return item
     }
 }
 

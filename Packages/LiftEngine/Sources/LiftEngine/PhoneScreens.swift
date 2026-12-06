@@ -61,9 +61,10 @@ public struct SessionTally: Hashable, Sendable {
     public var minutes: Int
     /// The plan's minutes less what it took: positive when it was quicker.
     public var underPlan: Int?
+    /// Work sets, a rest-pause or drop set counted as two.
     public var sets: Int
     public var plannedSets: Int?
-    /// Every work set's load times its reps.
+    /// Every work set's load times its reps, the bursts and drops of a styled set included.
     public var liftedKg: Double
     /// Against the last time: 0.04 for 4% more.
     public var liftedChange: Double?
@@ -71,7 +72,7 @@ public struct SessionTally: Hashable, Sendable {
     public init(_ record: SessionRecord, plannedMinutes: Int?, plannedSets: Int?, earlier: [SessionRecord]) {
         minutes = record.minutes
         underPlan = plannedMinutes.map { $0 - record.minutes }
-        sets = record.workSets.count
+        sets = record.workSetCount
         self.plannedSets = plannedSets
         liftedKg = record.liftedKg
         // The same day of the program, or a session of the same name when it wasn't one.
@@ -85,6 +86,6 @@ public struct SessionTally: Hashable, Sendable {
 }
 
 extension SessionRecord {
-    /// Every work set's load times its reps, in kilograms.
-    public var liftedKg: Double { workSets.reduce(0) { $0 + $1.loadKg * Double($1.reps) } }
+    /// Every work set's load times its reps, in kilograms, the bursts and drops of a styled set included.
+    public var liftedKg: Double { workSets.reduce(0) { $0 + $1.liftedKg } }
 }

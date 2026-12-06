@@ -32,17 +32,46 @@ enum Format {
         return "\(number(unit.fromCentimetres(cm))) \(unit.symbol)"
     }
 
-    /// "82.5 kg × 5", or "45 s" for timed work.
+    /// "82.5 kg × 5", or "45 s" for timed work. A rest-pause or drop set goes on with its parts as
+    /// planned: "180 kg × 12 + 4 + 4 + 4", "45 kg × 12 → 35 × 8 → 25 × 7".
     static func set(_ prescription: SetPrescription, exercise: Exercise, unit: WeightUnit) -> String {
         if let seconds = prescription.seconds, exercise.timed || exercise.kind != .strength { return duration(seconds) }
-        if exercise.loadBasis == .none { return "\(prescription.targetReps) reps" }
-        return "\(load(prescription.loadKg, unit: unit, basis: exercise.loadBasis)) × \(prescription.targetReps)"
+        let after = parts(prescription.parts, style: prescription.style, unit: unit)
+        if exercise.loadBasis == .none { return "\(prescription.targetReps)\(after) reps" }
+        return "\(load(prescription.loadKg, unit: unit, basis: exercise.loadBasis)) × \(prescription.targetReps)\(after)"
     }
 
+    /// A set's first set alone, with no parts after it: "45 kg × 12". What the Lock Screen and a rest's
+    /// "Next" set large, where a drop set's whole line has no room.
+    static func firstSet(_ prescription: SetPrescription, exercise: Exercise, unit: WeightUnit) -> String {
+        var first = prescription
+        first.parts = nil
+        return set(first, exercise: exercise, unit: unit)
+    }
+
+    /// As `set`, as it was done: "180 kg × 12 + 4 + 4 + 3"; with no parts done, the first set alone.
     static func logged(_ set: LoggedSet, exercise: Exercise, unit: WeightUnit) -> String {
         if let seconds = set.seconds, exercise.timed || exercise.kind != .strength { return duration(seconds) }
-        if exercise.loadBasis == .none { return "\(set.reps) reps" }
-        return "\(load(set.loadKg, unit: unit, basis: exercise.loadBasis)) × \(set.reps)"
+        let after = parts(set.parts, style: set.style, unit: unit)
+        if exercise.loadBasis == .none { return "\(set.reps)\(after) reps" }
+        return "\(load(set.loadKg, unit: unit, basis: exercise.loadBasis)) × \(set.reps)\(after)"
+    }
+
+    /// What follows a rest-pause or drop set's first set: " + 4 + 4 + 3", or " → 35 × 8 → 25 × 7" with
+    /// each drop's weight a bare number in the gym's unit (the first set's says the unit, and "each"
+    /// for dumbbells, once). Nothing for a straight set or one with no parts. The drops in `guessed`
+    /// read "about 8": the logger's guesses, until they're changed.
+    static func parts(_ parts: [SetPart]?, style: SetStyle?, unit: WeightUnit, guessed: Set<Int> = []) -> String {
+        guard let style, let parts, !parts.isEmpty else { return "" }
+        switch style {
+        case .restPause:
+            return parts.map { " + \($0.reps)" }.joined()
+        case .dropSet:
+            return parts.enumerated().map { index, part in
+                " → \(number(unit.fromKilograms(part.loadKg), digits: 2)) × \(guessed.contains(index) ? "about " : "")\(part.reps)"
+            }
+            .joined()
+        }
     }
 
     /// "190°F" or "88°C".

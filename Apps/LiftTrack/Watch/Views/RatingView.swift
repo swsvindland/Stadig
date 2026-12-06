@@ -46,7 +46,7 @@ struct RatingView: View {
             // A miss asks how many reps were done: the next set is set from them.
             open(.reps(missed(target: target), .red))
         } else {
-            model.log(item: draft.item, set: draft.set, reps: draft.reps, loadKg: draft.loadKg, rating: rating)
+            model.log(item: draft.item, set: draft.set, reps: draft.reps, loadKg: draft.loadKg, rating: rating, parts: draft.parts)
         }
     }
 
@@ -95,6 +95,12 @@ struct RatingView: View {
         return live.items[draft.item].sets[draft.set].prescription.targetReps
     }
 
+    private var styleOfSet: SetStyle? {
+        guard let live = model.live, live.items.indices.contains(draft.item), live.items[draft.item].sets.indices.contains(draft.set)
+        else { return nil }
+        return live.items[draft.item].sets[draft.set].prescription.style
+    }
+
     private func missed(target: Int) -> SetDraft {
         var missed = draft
         missed.reps = max(0, target - 1)
@@ -104,6 +110,9 @@ struct RatingView: View {
     private var summary: String {
         let exercise = model.exercise(draft.item)
         guard exercise.loadBasis != .none else { return "\(draft.reps) reps" }
+        if let style = styleOfSet, let parts = draft.parts, let kg = draft.loadKg {
+            return WatchFormat.styled(loadKg: kg, reps: draft.reps, style: style, parts: parts, unit: model.unit)
+        }
         return "\(WatchFormat.load(draft.loadKg, unit: model.unit, basis: exercise.loadBasis)) × \(draft.reps)"
     }
 }
@@ -152,7 +161,7 @@ struct RepsView: View {
                         .foregroundStyle(rating.tint)
                 }
                 Button {
-                    model.log(item: draft.item, set: draft.set, reps: Int(reps), loadKg: draft.loadKg, rating: rating)
+                    model.log(item: draft.item, set: draft.set, reps: Int(reps), loadKg: draft.loadKg, rating: rating, parts: draft.parts)
                 } label: {
                     Label("Log Set", systemImage: "checkmark")
                         .frame(maxWidth: .infinity)

@@ -44,33 +44,6 @@ struct SessionLiveActivity: Widget {
     }
 }
 
-/// The activity's set split for setting: "Set 3 of 3 · 70 kg × 7" is the label "Set 3 of 3" and the
-/// target "70 kg × 7" (`LiveActivityBridge.content` joins them).
-struct SetLine {
-    let label: String
-    let target: String?
-
-    init(_ detail: String) {
-        let parts = detail.components(separatedBy: " · ")
-        label = parts.first ?? ""
-        target = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : nil
-    }
-}
-
-/// A target split for setting large: "70 kg × 7" is the load "70" and the reps "7" (the unit goes, as
-/// the design's StandBy has it); a target without a "×" ("45 s", "12 reps") is the load alone.
-struct TargetParts {
-    let load: String
-    let reps: String?
-
-    init(_ target: String) {
-        let sides = target.components(separatedBy: " × ")
-        reps = sides.count > 1 ? sides.dropFirst().joined(separator: " × ") : nil
-        let words = sides[0].split(separator: " ")
-        load = reps != nil && words.count == 2 && ["kg", "lb"].contains(words[1]) ? String(words[0]) : sides[0]
-    }
-}
-
 /// The rest left, counting down by itself.
 struct RestCountdown: View {
     let end: Date
@@ -385,7 +358,8 @@ struct IslandCompactTrailing: View {
                 .foregroundStyle(Ink.Island.accent)
                 .frame(width: 42, alignment: .trailing)
         } else {
-            Text(SetLine(state.detail).label)
+            // Sixty points: the set, or a styled set's style.
+            Text(SetLine(state.detail).short)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Ink.Island.accent)
                 .lineLimit(1)

@@ -91,6 +91,41 @@ struct FormatTests {
         #expect(between.map { Format.load(stack.step($0, direction: -1), unit: .lb) } == "80 lb")
     }
 
+    @Test("A rest-pause or drop set reads on one line, each drop's weight a bare number")
+    func styledSetsReadOnOneLine() {
+        let catalog = ExerciseCatalog()
+        let restPause = LoggedSet(
+            exerciseID: "lat-pulldown", loadKg: 180, reps: 12, rating: .orange, style: .restPause,
+            parts: [SetPart(loadKg: 180, reps: 4), SetPart(loadKg: 180, reps: 4), SetPart(loadKg: 180, reps: 3)])
+        let drop = LoggedSet(
+            exerciseID: "seated-leg-curl", loadKg: 45, reps: 12, rating: .orange, style: .dropSet,
+            parts: [SetPart(loadKg: 35, reps: 8), SetPart(loadKg: 25, reps: 7)])
+        #expect(Format.logged(restPause, exercise: catalog.resolve("lat-pulldown"), unit: .kg) == "180 kg × 12 + 4 + 4 + 3")
+        #expect(Format.logged(drop, exercise: catalog.resolve("seated-leg-curl"), unit: .kg) == "45 kg × 12 → 35 × 8 → 25 × 7")
+        // The plan reads the same way.
+        let planned = SetPrescription(kind: .working, loadKg: 45, targetReps: 12, targetRIR: 1, style: .dropSet, parts: drop.parts)
+        #expect(Format.set(planned, exercise: catalog.resolve("seated-leg-curl"), unit: .kg) == "45 kg × 12 → 35 × 8 → 25 × 7")
+        // In the gym's unit; dumbbells say "each" once, on the first set.
+        let pounds = LoggedSet(
+            exerciseID: "seated-leg-curl", loadKg: WeightUnit.lb.toKilograms(100), reps: 12, rating: .orange, style: .dropSet,
+            parts: [SetPart(loadKg: WeightUnit.lb.toKilograms(80), reps: 8), SetPart(loadKg: WeightUnit.lb.toKilograms(60), reps: 7)])
+        #expect(Format.logged(pounds, exercise: catalog.resolve("seated-leg-curl"), unit: .lb) == "100 lb × 12 → 80 × 8 → 60 × 7")
+        let curl = LoggedSet(
+            exerciseID: "db-curl", loadKg: 12.5, reps: 12, rating: .orange, style: .dropSet,
+            parts: [SetPart(loadKg: 10, reps: 8), SetPart(loadKg: 7.5, reps: 6)])
+        #expect(Format.logged(curl, exercise: catalog.resolve("db-curl"), unit: .kg) == "12.5 kg each × 12 → 10 × 8 → 7.5 × 6")
+    }
+
+    @Test("A missed first set with nothing after it reads as one set")
+    func missedWithNoPartsReadsAsOneSet() {
+        let catalog = ExerciseCatalog()
+        let missedNoParts = LoggedSet(exerciseID: "seated-leg-curl", loadKg: 45, reps: 9, rating: .red, style: .dropSet, parts: nil)
+        #expect(Format.logged(missedNoParts, exercise: catalog.resolve("seated-leg-curl"), unit: .kg) == "45 kg × 9")
+        var noneDone = missedNoParts
+        noneDone.parts = []
+        #expect(Format.logged(noneDone, exercise: catalog.resolve("seated-leg-curl"), unit: .kg) == "45 kg × 9")
+    }
+
     @Test("Typed reps are whole numbers from 0 to 100")
     func typedReps() {
         #expect(Stepperish.typedReps("12") == 12)

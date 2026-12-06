@@ -695,7 +695,7 @@ struct HistoryView: View {
                                 row(
                                     date: session.start, symbol: "dumbbell", title: session.title,
                                     caption:
-                                        "\(Self.time(session.start)) · \(session.minutes) min · \(session.workSets.count) sets\(session.device == Platform.deviceName ? "" : " · \(session.device)")"
+                                        "\(Self.time(session.start)) · \(session.minutes) min · \(session.workSetCount) sets\(session.device == Platform.deviceName ? "" : " · \(session.device)")"
                                 )
                             }
                             .swipeActions { Button("Delete", role: .destructive) { model.delete(session: session.id) } }
@@ -798,7 +798,7 @@ struct SessionSetsList: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 28) {
                             figure(Measure(value: "\(record.minutes)", unit: "min", size: 44, weight: .heavy), "minutes")
-                            figure(Measure(value: "\(record.workSets.count)", size: 44, weight: .heavy), "work sets")
+                            figure(Measure(value: "\(record.workSetCount)", size: 44, weight: .heavy), "work sets")
                             if record.device != Platform.deviceName || header {
                                 figure(Text(record.device).font(.callout.weight(.semibold)).foregroundStyle(Ink.text), "recorded on")
                             }
@@ -837,7 +837,7 @@ struct SessionSetsList: View {
                             // As the session's own list sets them: the number large, its unit small.
                             SetValue(
                                 load: set.loadKg, reps: set.reps, seconds: set.seconds, plus: false, exercise: exercise, unit: model.gym.unit,
-                                quiet: set.kind == .warmup)
+                                quiet: set.kind == .warmup, parts: set.parts, style: set.style)
                             Spacer(minLength: 8)
                             if let rating = set.rating {
                                 HStack(spacing: 6) {

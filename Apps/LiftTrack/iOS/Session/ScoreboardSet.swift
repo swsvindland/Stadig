@@ -69,9 +69,10 @@ struct BoardSet: View {
 
     // MARK: Pieces
 
-    /// "Main lift · Chest · Exercise 1 of 6".
+    /// "Main lift · Chest · Exercise 1 of 6"; "Drop set · …" while the exercise has one to do, which
+    /// says more about the set in front of you than that it's paired.
     private func eyebrow(_ item: LiveItem, _ exercise: Exercise) -> String {
-        var parts = [item.plan.supersetGroup != nil ? "Superset" : item.plan.block.label]
+        var parts = [item.openStyle?.label ?? (item.plan.supersetGroup != nil ? "Superset" : item.plan.block.label)]
         if let muscle = exercise.primaryMuscles.first, exercise.kind == .strength { parts.append(muscle.label) }
         parts.append("Exercise \(self.item + 1) of \(live.items.count)")
         return parts.joined(separator: " · ")
@@ -105,19 +106,27 @@ struct BoardSet: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The weight and reps as large as the room allows; a tap opens them to change.
+    /// The weight and reps as large as the room allows, and a rest-pause or drop set's parts under
+    /// them; a tap opens them to change.
     private func hero(_ exercise: Exercise) -> some View {
         Button {
             editing = true
         } label: {
-            BoardHero(value: heroValue(exercise))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
+            VStack(alignment: .leading, spacing: 10) {
+                BoardHero(value: heroValue(exercise))
+                if let parts = partsLine {
+                    Text(parts).font(.system(size: 56, weight: .bold)).tracking(-1.6).monospacedDigit()
+                        .foregroundStyle(Ink.text2)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!editable(exercise))
         .accessibilityLabel(spokenValue(exercise))
-        .accessibilityHint(editable(exercise) ? "Change the weight or reps" : "")
+        .accessibilityHint(editable(exercise) ? (shownParts == nil ? "Change the weight or reps" : "Change the weight, reps or parts") : "")
         .accessibilityIdentifier("scoreboard.set")
         .popover(isPresented: $editing) { editor(exercise) }
     }
@@ -125,23 +134,30 @@ struct BoardSet: View {
     private func editor(_ exercise: Exercise) -> some View {
         @Bindable var draft = draft
         let increments = model.gymForToday.increments(for: exercise)
-        return HStack(spacing: 12) {
-            if hasLoad(exercise) {
-                LoadControl(
-                    title: SetLogger.loadTitle(exercise), load: $draft.load, increments: increments,
-                    basis: exercise.loadBasis, identifier: "scoreboard.load")
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                if hasLoad(exercise) {
+                    LoadControl(
+                        title: SetLogger.loadTitle(exercise), load: $draft.load, increments: increments,
+                        basis: exercise.loadBasis, identifier: "scoreboard.load")
+                }
+                if !isTimed {
+                    Stepperish(
+                        title: "Reps", value: "\(draft.reps)", minus: { draft.reps = max(0, draft.reps - 1) }, plus: { draft.reps += 1 },
+                        entry: .init(unit: "reps", text: "\(draft.reps)") { text in if let n = Stepperish.typedReps(text) { draft.reps = n } },
+                        identifier: "scoreboard.reps"
+                    )
+                    .frame(width: 240)
+                }
             }
-            if !isTimed {
-                Stepperish(
-                    title: "Reps", value: "\(draft.reps)", minus: { draft.reps = max(0, draft.reps - 1) }, plus: { draft.reps += 1 },
-                    entry: .init(unit: "reps", text: "\(draft.reps)") { text in if let n = Stepperish.typedReps(text) { draft.reps = n } },
-                    identifier: "scoreboard.reps"
-                )
-                .frame(width: 240)
+            if shownParts != nil, let parts = Binding($draft.styledParts) {
+                SetPartsRow(
+                    parts: parts, firstLoad: draft.load, firstReps: live.items[item].sets[set].prescription.targetReps,
+                    increments: increments, basis: exercise.loadBasis, identifier: "scoreboard")
             }
         }
         .padding(20)
-        .frame(minWidth: 420)
+        .frame(minWidth: shownParts == nil ? 420 : 520)
         .environment(\.sessionScale, .large)
         .presentationCompactAdaptation(.popover)
     }
@@ -174,11 +190,27 @@ struct BoardSet: View {
     }
 
     private func spokenValue(_ exercise: Exercise) -> String {
-        switch heroValue(exercise) {
-        case .load(let number, let unit, let reps): "\(number) \(unit) for \(reps)"
-        case .reps(let reps): "\(reps) reps"
-        case .clock(_, let seconds): Format.duration(seconds)
-        }
+        let value =
+            switch heroValue(exercise) {
+            case .load(let number, let unit, let reps): "\(number) \(unit) for \(reps)"
+            case .reps(let reps): "\(reps) reps"
+            case .clock(_, let seconds): Format.duration(seconds)
+            }
+        guard let parts = shownParts?.spoken(unit: model.gym.unit, basis: exercise.loadBasis) else { return value }
+        return "\(value), \(parts)"
+    }
+
+    /// A rest-pause or drop set's parts, once the draft is this set's.
+    private var shownParts: PartsDraft? {
+        guard kind == .rated, draft.setID == live.items[item].sets[set].id else { return nil }
+        return draft.styledParts
+    }
+
+    /// "+ 4 + 4 + 4", "→ 35 × about 8 → 25 × about 6": what follows the first set, as it stands.
+    private var partsLine: String? {
+        guard let parts = shownParts else { return nil }
+        let line = Format.parts(parts.parts, style: parts.style, unit: model.gym.unit, guessed: parts.guesses)
+        return line.isEmpty ? nil : String(line.dropFirst())
     }
 
     private func prompt(_ set: LiveSet) -> String {

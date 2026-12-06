@@ -25,14 +25,43 @@ public struct SetPrescription: Hashable, Codable, Sendable {
     public var stopAtFormBreakdown: Bool
     /// Timed work: holds, carries, intervals.
     public var seconds: Int?
+    /// Rest-pause or a drop set to finish this one with, and what was done after the first set.
+    public var style: SetStyle?
+    public var parts: [SetPart]?
 
-    public init(kind: SetKind, loadKg: Double?, targetReps: Int, targetRIR: Double, stopAtFormBreakdown: Bool = false, seconds: Int? = nil) {
+    public init(
+        kind: SetKind, loadKg: Double?, targetReps: Int, targetRIR: Double, stopAtFormBreakdown: Bool = false, seconds: Int? = nil,
+        style: SetStyle? = nil, parts: [SetPart]? = nil
+    ) {
         self.kind = kind
         self.loadKg = loadKg
         self.targetReps = targetReps
         self.targetRIR = targetRIR
         self.stopAtFormBreakdown = stopAtFormBreakdown
         self.seconds = seconds
+        self.style = style
+        self.parts = parts
+    }
+
+    /// A planned styled set will count as two once done, so the plan's volume matches what gets logged.
+    public var volumeSets: Int {
+        guard kind.countsAsWork else { return 0 }
+        return style == nil ? 1 : 2
+    }
+}
+
+extension SetPrescription {
+    // Older and newer builds read each other's synced plans; see ``LoggedSet``.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(SetKind.self, forKey: .kind)
+        loadKg = try c.decodeIfPresent(Double.self, forKey: .loadKg)
+        targetReps = try c.decode(Int.self, forKey: .targetReps)
+        targetRIR = try c.decode(Double.self, forKey: .targetRIR)
+        stopAtFormBreakdown = try c.decode(Bool.self, forKey: .stopAtFormBreakdown)
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        style = try c.decodeIfPresent(String.self, forKey: .style).flatMap(SetStyle.init(rawValue:))
+        parts = try c.decodeIfPresent([SetPart].self, forKey: .parts)
     }
 }
 
@@ -490,8 +519,9 @@ public enum Progression {
     /// A deload's share of the last working load, in effective terms.
     static let deloadShare = 0.88
 
-    /// The sets that anchor progression: work with reps, never warm-ups or deload sets.
-    static func anchoringWork(_ history: [LoggedSet]) -> [LoggedSet] {
+    /// The sets that anchor progression: work with reps, never warm-ups or deload sets. A lift with
+    /// none has no weight to work from yet, whatever else was logged for it.
+    public static func anchoringWork(_ history: [LoggedSet]) -> [LoggedSet] {
         history.filter { $0.kind.countsAsWork && $0.kind != .deload && $0.reps > 0 }
     }
 

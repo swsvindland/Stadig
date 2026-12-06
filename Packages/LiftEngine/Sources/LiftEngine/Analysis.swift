@@ -612,10 +612,9 @@ public enum Analyst {
         var shared: [SessionSummary] = state.sessions.filter { $0.day >= since }.map { session in
             var load = FatigueLoad.zero
             for set in session.sets { load = load + FatigueBudget.cost(of: set, exercise: state.catalog.resolve(set.exerciseID)) }
-            let volume = session.workSets.map { $0.loadKg * Double($0.reps) }.reduce(0, +)
             return SessionSummary(
                 id: session.id, app: .liftTrack, kind: .strength, start: session.start, minutes: session.minutes,
-                metrics: ["sets": Double(session.workSets.count), "volumeKg": volume, "nutritionKnown": nutritionKnown ? 1 : 0],
+                metrics: ["sets": Double(session.workSetCount), "volumeKg": session.liftedKg, "nutritionKnown": nutritionKnown ? 1 : 0],
                 fatigue: load, statCredit: [.strength: 1], planned: session.planned)
         }
         shared += state.activities.filter { $0.day >= since }.map { log in

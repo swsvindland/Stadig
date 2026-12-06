@@ -319,6 +319,69 @@ struct PlanningTests {
         #expect(model.currentMesocycle?.block == before.block)
     }
 
+    // MARK: Rest-pause, drop sets and supersets
+
+    @Test("Rest-pause and drop sets off plans straight sets")
+    func setStylesSettingReachesThePlanner() throws {
+        let model = TestApp().hardWeek()
+        #expect(try #require(model.plan()).items.contains { $0.workSets.contains { $0.style != nil } })
+        var settings = model.settings
+        settings.plansSetStyles = false
+        model.save(settings: settings)
+        #expect(try #require(model.plan()).items.allSatisfy { $0.workSets.allSatisfy { $0.style == nil } })
+    }
+
+    @Test("Supersets off unpairs today and asks to replan a block that pairs")
+    func supersetsOff() throws {
+        let model = TestApp().hardWeek(minutes: 30)
+        let mesocycle = try #require(model.currentMesocycle)
+        #expect(try #require(model.plan()).items.contains { $0.supersetGroup != nil })
+        #expect(letters(model, mesocycle).contains { !$0.isEmpty }, "the desk letters the pairs")
+        #expect(model.replanTarget?.drift.contains(.supersets(minutes: 30)) == false)
+
+        var settings = model.settings
+        settings.pairsSupersets = false
+        model.save(settings: settings)
+        #expect(try #require(model.plan()).items.allSatisfy { $0.supersetGroup == nil })
+        #expect(try #require(model.replanTarget).drift.contains(.supersets(minutes: 30)))
+        // Every screen shows a stored day as `inSessionOrder` gives it: no letters, partners or pills.
+        #expect(mesocycle.days.allSatisfy { model.inSessionOrder($0).slots.allSatisfy { $0.supersetGroup == nil } })
+        #expect(letters(model, mesocycle).allSatisfy { $0.isEmpty })
+
+        settings.pairsSupersets = true
+        model.save(settings: settings)
+        let drift = try #require(model.replanTarget).drift
+        #expect(!drift.contains { if case .supersets = $0 { true } else { false } }, "turning them back on asks for nothing")
+    }
+
+    /// The program desk's superset letters, for every lift of the block.
+    private func letters(_ model: AppModel, _ mesocycle: Mesocycle) -> [String] {
+        DeskContent(mesocycle: mesocycle, current: true, model: model).days.flatMap(\.lifts).map(\.row.superset)
+    }
+
+    @Test("The Plan screens show the weeks a slot is styled")
+    func planScreensShowTheStyle() throws {
+        let model = TestApp().hardWeek()
+        let mesocycle = try #require(model.currentMesocycle)
+        let styled = mesocycle.days.flatMap { day in
+            model.slotStyles(for: day, of: mesocycle).map { (day: day, slotID: $0.key, weeks: $0.value) }
+        }
+        let found = try #require(styled.first { $0.weeks[3] != nil }, "week 4 styles an accessory")
+        let slot = try #require(found.day.slots.first { $0.id == found.slotID })
+        let weeks = ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: found.weeks)
+        let line = try #require(ProgramLayout.styleLine(weeks, reps: slot.repRange.label))
+        #expect(line.hasPrefix("Week"))
+        #expect(model.styleLines(for: found.day, of: mesocycle)[slot.id] == line, "the day cards and pages say it")
+        let cells = DeskContent(mesocycle: mesocycle, current: true, model: model).days.flatMap(\.lifts).flatMap(\.cells)
+        #expect(cells.contains { $0.state == .planned && $0.style != nil }, "the desk tags the weeks to come")
+
+        var settings = model.settings
+        settings.plansSetStyles = false
+        model.save(settings: settings)
+        #expect(model.slotStyles(for: found.day, of: mesocycle).isEmpty)
+        #expect(model.styleLines(for: found.day, of: mesocycle).isEmpty)
+    }
+
     // MARK: Outside training
 
     private func workout(id: UUID = UUID(), hoursAgo: Double) -> ActivityLog {

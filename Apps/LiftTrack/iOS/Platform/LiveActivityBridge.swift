@@ -51,8 +51,10 @@ enum LiveActivityBridge {
         }
     }
 
-    /// What the Lock Screen shows for the session: the exercise, the set ("Warm-up", "Set 2 of 3")
-    /// with its target, and the rest while it runs.
+    /// What the Lock Screen shows for the session: the exercise, the set ("Warm-up", "Set 2 of 3",
+    /// "Drop set · set 2 of 2") with its target, and the rest while it runs. A rest-pause or drop set's
+    /// target is its first set: the widget sets it large, where the parts don't fit, and the style is
+    /// in the label, first, so a narrow line cuts the count rather than the style.
     static func content(_ session: LiveSession, catalog: ExerciseCatalog, unit: WeightUnit, now: Date = Date())
         -> SessionActivityAttributes.ContentState
     {
@@ -65,8 +67,10 @@ enum LiveActivityBridge {
             let set = item.sets[current.set]
             let work = item.sets.filter { $0.prescription.kind != .warmup }
             let index = item.sets[...current.set].filter { $0.prescription.kind != .warmup }.count
-            let label = set.prescription.kind == .warmup ? "Warm-up" : "Set \(index) of \(work.count)"
-            detail = "\(label) · \(Format.set(set.prescription, exercise: e, unit: unit))"
+            let label =
+                set.prescription.kind == .warmup
+                ? "Warm-up" : set.prescription.style.map { "\($0.label) · set \(index) of \(work.count)" } ?? "Set \(index) of \(work.count)"
+            detail = "\(label) · \(Format.firstSet(set.prescription, exercise: e, unit: unit))"
         }
         let rest = session.rest.flatMap { $0.endsAt > now ? $0 : nil }
         return SessionActivityAttributes.ContentState(
