@@ -525,8 +525,9 @@ enum HeroLine {
         }
         var line = names.joined(separator: ", ")
         if let first = line.first { line = first.uppercased() + line.dropFirst() }
-        // Lifting sets, as the summary counts them: warm-up drills, mobility and conditioning aren't sets.
-        let sets = plan.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.count }
+        // Lifting sets, as the summary counts them: warm-up drills, mobility and conditioning aren't sets,
+        // and a rest-pause or drop set is the two it stands in for.
+        let sets = plan.items.filter(\.isStrength).flatMap(\.workSets).reduce(0) { $0 + $1.volumeSets }
         if lifts.isEmpty {
             line = "\(plan.items.count) \(plan.items.count == 1 ? "exercise" : "exercises")"
         } else if lifts.count > names.count {
@@ -841,9 +842,11 @@ struct SessionContents: View {
                         Text(item.block.singular).font(.caption).foregroundStyle(Ink.text3)
                     }
                     Spacer(minLength: 8)
-                    if let first = item.workSets.first {
-                        Text(Self.line(item.workSets.count, first, exercise: exercise, unit: model.gym.unit))
+                    if let line = Self.line(item, exercise: exercise, unit: model.gym.unit) {
+                        Text(line)
                             .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier(item.workSets.contains { $0.style != nil } ? "today.styleLine" : "today.liftLine")
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -885,11 +888,19 @@ struct SessionContents: View {
 }
 
 extension SessionContents {
-    /// "3 × 7 · 70 kg", "3 × 45 s", "3 × 10" for a body's own weight.
-    static func line(_ count: Int, _ first: SetPrescription, exercise: Exercise, unit: WeightUnit) -> String {
-        if let seconds = first.seconds { return "\(count) × \(Format.duration(seconds))" }
+    /// "3 × 7 · 70 kg", "3 × 45 s", "3 × 10" for a body's own weight, from the item's first work set;
+    /// "2 × 12, then a drop set · 45 kg" when it ends in one, counted as the two sets it stands in for.
+    /// Nil for an item with no work sets.
+    static func line(_ item: PlannedItem, exercise: Exercise, unit: WeightUnit) -> String? {
+        let work = item.workSets
+        guard let first = work.first else { return nil }
+        if let seconds = first.seconds { return "\(work.count) × \(Format.duration(seconds))" }
         let load = first.loadKg.map { exercise.loadBasis == .none ? "" : " · \(Format.load($0, unit: unit, basis: exercise.loadBasis))" } ?? ""
-        return "\(count) × \(first.targetReps)\(load)"
+        if let style = work.compactMap(\.style).first {
+            let sets = work.reduce(0) { $0 + $1.volumeSets }
+            return SetStyles.summary(sets: sets, reps: "\(first.targetReps)", style: style) + load
+        }
+        return "\(work.count) × \(first.targetReps)\(load)"
     }
 }
 

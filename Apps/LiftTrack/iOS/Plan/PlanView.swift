@@ -322,7 +322,7 @@ struct PlanView: View {
     private func days(_ mesocycle: Mesocycle, analysis: LiftAnalysis) -> some View {
         ForEach(Array(mesocycle.days.enumerated()), id: \.element.id) { index, day in
             NavigationLink(value: DayRoute(mesocycleID: mesocycle.id, dayID: day.id)) {
-                DayCard(day: day, isNext: analysis.next?.dayIndex == index)
+                DayCard(mesocycle: mesocycle, day: day, isNext: analysis.next?.dayIndex == index)
             }
             .buttonStyle(.plain)
             .hoverHighlight()
@@ -489,6 +489,8 @@ struct DayCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .body) private var nameSize: CGFloat = 17
+    /// The block the day is in, for the weeks its lifts end in a rest-pause or drop set.
+    let mesocycle: Mesocycle
     /// The day as stored: the card shows it as the session will run it.
     let day: PlannedDay
     let isNext: Bool
@@ -496,6 +498,7 @@ struct DayCard: View {
     var body: some View {
         // A handful of blocks: cheap enough to put in order here, for every caller alike.
         let shown = model.inSessionOrder(day)
+        let styleLines = model.styleLines(for: day, of: mesocycle)
         let name = Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -524,11 +527,17 @@ struct DayCard: View {
             }
             ForEach(shown.strengthSlots) { slot in
                 let exercise = model.catalog.resolve(slot.exerciseID)
-                // Two lines in a wide window's grid of days, where the cards are narrower than a phone.
-                HStack(alignment: .firstTextBaseline) {
-                    Text(exercise.name).font(.subheadline).foregroundStyle(Ink.text).lineLimit(sizeClass.isWide ? 2 : 1)
-                    Spacer()
-                    Text("\(slot.sets(week: 0)) × \(slot.repRange.label)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.text2)
+                VStack(alignment: .leading, spacing: 2) {
+                    // Two lines in a wide window's grid of days, where the cards are narrower than a phone.
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(exercise.name).font(.subheadline).foregroundStyle(Ink.text).lineLimit(sizeClass.isWide ? 2 : 1)
+                        Spacer()
+                        Text("\(slot.sets(week: 0)) × \(slot.repRange.label)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.text2)
+                    }
+                    if let line = styleLines[slot.id] {
+                        Text(line).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("plan.styleLine")
+                    }
                 }
             }
             // The sauna is no slot of the program's: each session adds it where the gym has one, so
@@ -564,6 +573,7 @@ struct DayDetail: View {
         {
             // As the session will run it: a day stored before the new order loses its warm-up here too.
             let day = model.inSessionOrder(stored)
+            let styleLines = model.styleLines(for: stored, of: mesocycle)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !sizeClass.isWide {
@@ -576,7 +586,7 @@ struct DayDetail: View {
                             title: block.kind.label, detail: block.kind == .cooldown ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
                             minHeight: 48
                         ) {
-                            ForEach(block.slots) { slot in row(slot) }
+                            ForEach(block.slots) { slot in row(slot, styleLine: styleLines[slot.id]) }
                         }
                     }
                     if let heat = model.heatOffer {
@@ -634,8 +644,8 @@ struct DayDetail: View {
     }
 
     /// A slot: the exercise and what's asked of it, its sets each week at the right, and for a lift
-    /// the round swap button.
-    private func row(_ slot: SlotPlan) -> some View {
+    /// the round swap button. `styleLine` says the weeks it ends in a rest-pause or drop set.
+    private func row(_ slot: SlotPlan, styleLine: String?) -> some View {
         let exercise = model.catalog.resolve(slot.exerciseID)
         let strength = slot.role == .main || slot.role == .accessory
         return HStack(spacing: 10) {
@@ -647,6 +657,10 @@ struct DayDetail: View {
                         Text(exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
                         if strength {
                             Text(strengthLine(slot, exercise: exercise)).font(.caption).foregroundStyle(Ink.text3)
+                        }
+                        if let styleLine {
+                            Text(styleLine).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("plan.styleLine")
                         }
                         if let reason = slot.reason {
                             Text(reason).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
@@ -881,7 +895,7 @@ struct BlockDaysPage: View {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Plan", title: "The block's days") }
                 ForEach(Array(mesocycle.days.enumerated()), id: \.element.id) { index, day in
                     NavigationLink(value: DayRoute(mesocycleID: mesocycle.id, dayID: day.id)) {
-                        DayCard(day: day, isNext: nextIndex == index)
+                        DayCard(mesocycle: mesocycle, day: day, isNext: nextIndex == index)
                     }
                     .buttonStyle(.plain)
                     .hoverHighlight()

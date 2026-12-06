@@ -156,6 +156,19 @@ struct TrainingSections: View {
                 "With your Watch running the session, rest can end early once your heart rate has recovered (accessories only; heavy lifts keep their minimum rest)."
             )
         }
+        Section {
+            toggle("Supersets on short days", \.pairsSupersets)
+                .accessibilityIdentifier("settings.supersets")
+            toggle("Rest-pause and drop sets", \.plansSetStyles)
+                .accessibilityIdentifier("settings.setStyles")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Short sessions pair two lifts to save time; off, they're done one after the other.")
+                Text(
+                    "In the hard weeks, an accessory on a machine, cable or dumbbells can end in a rest-pause or drop set: the same work in less time."
+                )
+            }
+        }
         if Platform.hasFloorMode {
             Section {
                 Toggle("Floor mode when set down", isOn: $floorAutomatic)
