@@ -393,7 +393,7 @@ final class AppModel {
         self.analysis = analysis
         replanFound = Replan.target(
             current: analysis.mesocycle, block: analysis.block, upcoming: analysis.upcoming, sessions: state.sessions,
-            schedule: state.profile.schedule, phases: nutrition?.plan ?? [], today: today)
+            schedule: state.profile.schedule, phases: nutrition?.plan ?? [], settings: state.settings, today: today)
         heatOffer = HeatDose.offer(catalog: catalog.all, availability: gymForToday.availability, history: analysis.heat, fahrenheit: fahrenheit)
         publish(state, analysis)
     }

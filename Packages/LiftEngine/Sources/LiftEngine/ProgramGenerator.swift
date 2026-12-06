@@ -802,11 +802,11 @@ struct Builder {
             remaining -= extra
         }
 
-        // Fit the lifting into its share: two compounds (supersetted when they don't compete) in a
+        // Fit the lifting into its share: two compounds (supersetted when they don't compete, unless supersets are off) in a
         // short session; otherwise the main lifts, then accessories in order while they fit.
         if short {
             main = Array(main.prefix(2))
-            if main.count == 2,
+            if main.count == 2, input.settings.pairsSupersets,
                 resolve(main[0]).pattern.isLowerBody != resolve(main[1]).pattern.isLowerBody
                     || region(of: resolve(main[0])) != region(of: resolve(main[1]))
             {
