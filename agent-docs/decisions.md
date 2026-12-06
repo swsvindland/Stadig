@@ -2,6 +2,33 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Stadig Lift's week's questions, and sets that climb** (2026-12-06). You asked for two things. First, a weekly check-in in Stadig Lift like Stadig Macro's: how hard each session felt, whether you recovered between them, and the classes you forget to log (kickboxing, BJJ). Second, for Lift to add volume when time and recovery allow, especially when you get through rests faster ("you have them set a bit long anyway"). After two rounds of questions you said to dig in and iterate on the pull request. `docs/lift.md` (the week's questions) has how; the spec is `docs/superpowers/specs/2026-12-06-lift-week-questions-and-sets-design.md`. My calls:
+  - **The name.** "The week's questions", and the card is titled "How was the week?". "Check-in" already means the end-of-block tests in the deload.
+  - **Which week.** On a Sunday, the week ending that day; any other day, last week. The questions wait until answered or put away, so there's always a week to ask about and no window to miss.
+  - **The answers.**
+    - Effort per session: Easy · About right · Hard · Too much.
+    - Recovering: Yes · Mostly · Not really.
+    - A class with nothing logged: Went · Didn't. Went logs it as declared. Didn't doesn't count against Discipline (the class stays unknown, not missed), since you didn't ask for that.
+  - **An unanswered week changes nothing.** Lift can't tell how the week felt, so steps need an answer to "Did you recover between sessions?". Sleep, HRV and the rest still gate it through the Fatigue Budget.
+  - **How a week reads.**
+    - Good: Yes, or Mostly with no session Hard.
+    - Poor: Not really, a session Too much, or beat up after half the week's sessions.
+    - Joint pain that week holds it.
+  - **How far sets climb, by phase.** 1 step in a cut or mini-cut, 2 at maintenance, 3 in a surplus. A step is a set more on one lift in each session (four sets a week on four days), never two on one lift, capped at 5 work sets for a main lift and 4 for an accessory. Each block starts again from none.
+  - **In a cut, a stall isn't a reason to add sets.** You wondered whether volume might help once strength slows in the cut. I proposed not, and you said to dig in before answering. A cut climbs only on a plain Yes with nothing Hard, puts its extra set on an accessory first, and ignores stalls. Outside a cut, a lift stalled as a programming problem gets the extra set first. Yours to overrule.
+  - **Time decides last, silently.** Extras are added a lift at a time and kept only while the session fits its minutes. One that doesn't fit is dropped without a note.
+  - **Rests from how you rest.**
+    - Per lift, the median of its last two sessions' rests between working sets, rounded up to 15 seconds.
+    - Used only with three or more rests, three in four followed by a set on target, and 15 seconds or more under the plan.
+    - Never under the lift's minimum (2½ minutes for heavy compounds), never longer than the plan, not in the assessment.
+    - Rests under 30 seconds are ignored as sets logged together after the fact.
+    - When shorter rests start costing reps, the plan goes back to its own rest.
+  - **Not built yet.**
+    - A live "one more set?" offer mid-session.
+    - A kickboxing activity type: it's in what both apps share, and a new case needs a schema bump. Muay Thai stands in.
+    - The questions on the Watch.
+    - Older weeks' answers on Plan.
+  - **Open.** `-seedSampleData` now shows the card (the sample's last week is unanswered), so the next store screenshots or README captures of Today, on the iPad especially, may include it.
 - **Lifts first, cardio's slice, mobility after the hour** (2026-12-03, your calls). Stadig Lift's session is the main lifts with their ramp-up sets as the warm-up, accessories, cardio, then mobility; the warm-up and limiter blocks before the lifts are gone.
   - **Your calls.** Lifts come first and their ramp-up sets are the warm-up. Cardio gets 20 minutes in an hour, ahead of accessories. Mobility is optional after the hour, and skippable in the app, so the hour is soft.
 - **Session order, the agent's calls to confirm** (2026-12-03). `docs/lift.md` has how it works.

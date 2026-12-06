@@ -179,6 +179,14 @@ public struct PlanningContext: Sendable {
     public var sessionIndexInWeek: Int
     /// Past sauna and steam sessions, for today's time.
     public var heat: [HeatLog] = []
+    /// Steps of sets the week's questions have earned (`VolumeSteps`): a work set more on that many of
+    /// the session's lifts, as far as its minutes allow.
+    public var volumeSteps = 0
+    /// Lifts that have stalled, which get the extra sets first outside a cut.
+    public var stalled: Set<String> = []
+    /// The rest each lift has been taking where the sets held up (`RestHabits`), which its planned
+    /// rest moves toward.
+    public var learnedRests: [String: Int] = [:]
 
     public init(
         catalog: ExerciseCatalog, gym: Gym, profile: SharedProfile, settings: LiftSettings, trust: TrustState, phase: NutritionPhase,
@@ -200,6 +208,16 @@ public struct PlanningContext: Sendable {
     /// Thermometers read in Fahrenheit where weights are in pounds, as the apps show them.
     public var fahrenheit: Bool { profile.units.weight == .lb }
 
+    /// What the analysis knows that shapes a session beyond the block: past heat, the steps of sets
+    /// the week's questions earned, the lifts that stalled and the rests the person takes.
+    public mutating func adopt(_ analysis: LiftAnalysis) {
+        heat = analysis.heat
+        volumeSteps = analysis.volumeSteps
+        // As the next block reads them: a stall that's a programming problem, not a cut's or a beat-up one's.
+        stalled = Set(analysis.stalls.filter { $0.reading == .programming }.map(\.exerciseID))
+        learnedRests = analysis.learnedRests
+    }
+
     /// The gym for today: crunch mode turns the equipment down. The same every time it's asked for
     /// (its id and date come from the person's gym), so the Watch's copy only changes when it does.
     public var todaysGym: Gym {
@@ -215,8 +233,23 @@ public struct PlanningContext: Sendable {
 
 public enum SessionPlanner {
     /// `budgetMinutes` is the time this session is meant to fit when it isn't the block's usual (a shorter day).
+    /// The sets the week's questions earned (`PlanningContext.volumeSteps`) are added one lift at a
+    /// time, best first, and kept only while the session still fits its minutes.
     public static func plan(
         _ day: PlannedDay, of mesocycle: Mesocycle, on date: Day, context: PlanningContext, budgetMinutes: Int? = nil
+    ) -> SessionPlan {
+        var extra = max(0, context.volumeSteps)
+        var plan = plan(day, of: mesocycle, on: date, context: context, budgetMinutes: budgetMinutes, extraSets: extra)
+        let budget = budgetMinutes ?? mesocycle.minutesPerSession
+        while extra > 0, plan.estimatedMinutes > budget {
+            extra -= 1
+            plan = Self.plan(day, of: mesocycle, on: date, context: context, budgetMinutes: budgetMinutes, extraSets: extra)
+        }
+        return plan
+    }
+
+    private static func plan(
+        _ day: PlannedDay, of mesocycle: Mesocycle, on date: Day, context: PlanningContext, budgetMinutes: Int?, extraSets: Int
     ) -> SessionPlan {
         // Days stored before the new order still carry a warm-up and limiter; they run lifts first now.
         let day = day.inSessionOrder(offeringMobility: context.settings.offersMobility)
@@ -273,6 +306,21 @@ public enum SessionPlanner {
         let repOutCap = wantsRepOuts ? FailurePolicy.capPerSession(experience: experience, assessment: assessment || checkIn) : 0
         let repOutSlots = chooseRepOuts(slots, cap: repOutCap, checkIn: checkIn, hasSafeties: gym.hasSafeties, context: context)
 
+        // The sets the week's questions earned: only in a block's loading, never while easing in.
+        let deficit = context.phase.kind.energy == .deficit
+        let climbs = [BlockKind.standard, .neutral].contains(block.kind) && !deload && !med && !light && !life.reentry
+        let extra = Set(
+            climbs
+                ? VolumeSteps.chosen(
+                    slots.map { resolved in
+                        // The block's planned sets, which the caps are counted against.
+                        VolumeSteps.Candidate(
+                            slotID: resolved.slot.id, exerciseID: resolved.exercise.id, role: resolved.slot.role,
+                            sets: resolved.slot.sets(week: week))
+                    }, steps: extraSets, stalled: context.stalled, deficit: deficit) : [])
+        var moreSets: [String] = []
+        var shorterRests: [String] = []
+
         for resolved in slots {
             let slot = resolved.slot
             let exercise = resolved.exercise
@@ -281,6 +329,10 @@ public enum SessionPlanner {
             case .main, .accessory:
                 let rir: Double = assessment ? (week < 2 ? 3 : 2) : (med ? 2 : Progression.targetRIR(week: week, of: block.loadingWeeks))
                 var sets = slot.sets(week: week)
+                if extra.contains(slot.id) {
+                    sets += 1
+                    moreSets.append(exercise.name)
+                }
                 if med { sets = 2 }
                 if life.reentry { sets = max(slot.role == .main ? 2 : 1, sets - 1) }
                 let target = SlotTarget(
@@ -308,10 +360,13 @@ public enum SessionPlanner {
                         exercise: exercise, role: slot.role, increments: increments, findingWeight: true)
                 }
                 let all = warmups + prescription.sets
-                let rest = Rest.plan(
+                let planned = Rest.plan(
                     role: exercise.restRole, reps: prescription.sets.first?.targetReps ?? slot.repRange.middle,
                     defaultSeconds: slot.restSeconds, enduranceScore: context.enduranceScore,
                     hrGuidance: context.settings.heartRateGuidedRest)
+                // Nearer the rest the person takes, once the sets have held up on it; not while finding weights.
+                let rest = RestHabits.adjusted(planned, learned: assessment ? nil : context.learnedRests[exercise.id])
+                if rest.target < planned.target { shorterRests.append(exercise.name) }
                 items.append(
                     PlannedItem(
                         id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: resolved.block, exerciseID: exercise.id, role: slot.role,
@@ -347,6 +402,13 @@ public enum SessionPlanner {
                         repRange: RepRange(1, 1), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false),
                         seconds: plan.minutes * 60, conditioning: plan, reason: slot.reason))
             }
+        }
+
+        if !moreSets.isEmpty {
+            notes.append("One more set on \(spoken(moreSets)): you've been recovering well.")
+        }
+        if !shorterRests.isEmpty {
+            notes.append("Shorter rests on \(spoken(shorterRests)): you've been ready before the timer with the reps there.")
         }
 
         // Heat afterwards where the gym has it: offered, never required, and not on a sick day.
@@ -404,6 +466,12 @@ public enum SessionPlanner {
             week: blockWeek == .deload ? nil : week,
             deload: deload, checkIn: checkIn, assessment: assessment, minimumEffectiveDose: med, items: items, notes: notes, quests: quests,
             minutesBudget: minutesBudget)
+    }
+
+    /// Names as a sentence says them: "Bench Press", "Bench Press and Rows", "Bench Press, Rows and Curls".
+    static func spoken(_ names: [String]) -> String {
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + last
     }
 
     /// A slot and the exercise it gets today.

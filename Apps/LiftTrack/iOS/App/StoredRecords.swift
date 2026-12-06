@@ -82,6 +82,12 @@ nonisolated extension LifeModeRecord: @retroactive StoredRecord {
     public static var schemaVersion: Int { 2 }
 }
 
+nonisolated extension WeekAnswers: @retroactive StoredRecord {
+    /// The week's questions and their answers, one record a week under an id made from its Monday.
+    public static var kind: String { "week" }
+    public static var schemaVersion: Int { 1 }
+}
+
 nonisolated extension ProfileRecord: @retroactive StoredRecord {
     public static var kind: String { "profile" }
     public static var schemaVersion: Int { 1 }
