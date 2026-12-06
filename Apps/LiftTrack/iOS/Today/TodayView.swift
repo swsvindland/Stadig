@@ -114,6 +114,7 @@ struct TodayView: View {
             }
             ScoresCard(lines: model.stats) { model.tab = .progress }
             next(analysis, plan: plan, assessmentNote: assessmentNote)
+            if let week = analysis.week { WeekQuestionsCard(review: week) }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
@@ -145,6 +146,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ScoresCard(lines: model.stats) { model.tab = .progress }
                     next(analysis, plan: plan, assessmentNote: assessmentNote)
+                    if let week = analysis.week { WeekQuestionsCard(review: week) }
                 }
                 .frame(minWidth: 300, idealWidth: 400, maxWidth: 440)
             }

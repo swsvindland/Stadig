@@ -115,8 +115,8 @@ public enum Replan {
         if !settings.pairsSupersets, mesocycle.days.contains(where: { $0.strengthSlots.contains { $0.supersetGroup != nil } }) {
             drift.append(.supersets(minutes: mesocycle.minutesPerSession))
         }
-        // The phase the block is for: the one a week in, as `fit` plans a block starting in the
-        // last days of a phase for the one after it.
+        // The phase the block is for: the one four weeks in, as `fit` plans a block starting in the
+        // last four weeks of a phase for the one after it.
         let day = block.start.adding(days: BlockScheduler.shortestRemainder - 1)
         if let now = BlockScheduler.plannedPhase(on: day, phases: phases) {
             switch mesocycle.block.kind {

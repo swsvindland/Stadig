@@ -25,6 +25,11 @@ public struct PlannedPhase: Hashable, Codable, Sendable, Identifiable {
     public var end: Day { endedEarly ?? start.adding(days: weeks * 7 - 1) }
     public var range: DayRange { DayRange(start, end) }
 
+    /// The id a managed plan gives the phase starting on `start`: from the day, so two devices
+    /// planning from the same records make the same phases. No two phases of a plan start on one
+    /// day, so none share one.
+    public static func stableID(start: Day) -> UUID { UUID(phaseNamespace, salt: start.ordinal) }
+
     /// Which week of the phase a day is in, from 1: before it starts, the first, and past its end,
     /// the last.
     public func week(on day: Day) -> Int { max(1, min(weeks, start.days(until: day) / 7 + 1)) }
@@ -50,11 +55,27 @@ public struct PhasePlan: Hashable, Codable, Sendable, Identifiable {
     public var arc: String
     public var created: Date
     public var updatedAt: Date
+    /// Whether Macro runs this plan's cut itself. Nil in plans from before managed plans, which are
+    /// the person's to run: optional, so those read as they are and older builds skip it.
+    public var managed: Bool?
+    /// The goals this plan was made for.
+    public var goals: [OutcomeGoal]?
+    /// What the latest deload week's review decided.
+    public var decision: PlanDecision?
+    /// A week at maintenance after a "No" far from a deload.
+    public var breakWeek: DayRange?
+
+    public var isManaged: Bool { managed == true }
 
     public init(
         id: UUID = UUID(), phases: [PlannedPhase], headline: String, reasons: [String], confidence: String?, arc: String,
-        created: Date = Date(), updatedAt: Date = Date()
+        created: Date = Date(), updatedAt: Date = Date(), managed: Bool? = nil, goals: [OutcomeGoal]? = nil,
+        decision: PlanDecision? = nil, breakWeek: DayRange? = nil
     ) {
+        self.managed = managed
+        self.goals = goals
+        self.decision = decision
+        self.breakWeek = breakWeek
         self.id = id
         self.phases = phases
         self.headline = headline
@@ -142,6 +163,17 @@ public struct PlannerInput: Sendable {
     }
 
     public enum Leanness: String, Sendable { case lean, moderate, higher, high, unknown }
+
+    /// Measured maintenance more than 250 kcal under the formula's: what months of dieting can do
+    /// to it.
+    var lowMaintenance: Bool { maintenance.basis != .formula && maintenance.kcal < maintenance.formula - 250 }
+
+    /// Months of dieting, or a few weeks that have pulled maintenance down, call for calories to
+    /// rise slowly before anything else; not with a lot of fat to lose.
+    var startsWithReverseDiet: Bool { (history == .longCut || (history == .recentCut && lowMaintenance)) && leanness != .high }
+
+    /// So wide a range on maintenance that the plan is an early read.
+    var thin: Bool { maintenance.spread >= 350 }
 }
 
 public enum PhasePlanner {
@@ -151,8 +183,8 @@ public enum PhasePlanner {
         let wantsLean = goals.contains(.leaner)
         let wantsSize = goals.contains(.biggerAndStronger) || goals.contains(.stronger)
         let novice = input.profile.experience == .novice
-        let lowMaintenance = input.maintenance.basis != .formula && input.maintenance.kcal < input.maintenance.formula - 250
-        let thin = input.maintenance.spread >= 350
+        let lowMaintenance = input.lowMaintenance
+        let thin = input.thin
         var reasons: [String] = []
         var phases: [PlannedPhase] = []
         let start = input.today
@@ -173,7 +205,7 @@ public enum PhasePlanner {
         let room = proportions?.ffmiBand
         func percent(_ rate: Double) -> String { (rate * 100).formatted(.number.precision(.fractionLength(0...2))) }
 
-        if input.history == .longCut || (input.history == .recentCut && lowMaintenance), leanness != .high {
+        if input.startsWithReverseDiet {
             add(.reverseDiet, rate: 0.001, weeks: 6)
             add(.maintenance, weeks: 2)
             let cutNext = fatFirst || (wantsLean && leanness == .higher)
@@ -182,7 +214,7 @@ public enum PhasePlanner {
                 lowMaintenance
                 ? "Your maintenance looks lower than expected after your cut, so calories rise gradually for \(phases[0].weeks) weeks, then a slow gain."
                 : "After a long cut, calories rise gradually for \(phases[0].weeks) weeks before anything else."
-            reasons.append("Months of dieting can push maintenance down; raising calories slowly brings it back while weight stays roughly stable.")
+            reasons.append(reverseDietReason)
         } else {
             switch leanness {
             case .high:
@@ -193,7 +225,7 @@ public enum PhasePlanner {
                 reasons.append("Waist measurements point to plenty of room to lose fat, and strength holds best with a steady, not crash, deficit.")
             case .higher:
                 if wantsSize && !wantsLean {
-                    add(.miniCut, rate: -0.0075, weeks: 5)
+                    add(.miniCut, weeks: 5)
                     add(.leanBulk, weeks: 12)
                     headline = "A short mini-cut first, so the gain that follows starts from a leaner place."
                 } else {
@@ -204,12 +236,12 @@ public enum PhasePlanner {
                 reasons.append("Waist-to-height is above the healthy range, so losing some fat comes first.")
             case .moderate:
                 if wantsLean {
-                    add(.miniCut, rate: -0.0075, weeks: 5)
+                    add(.miniCut, weeks: 5)
                     add(.maintenance, weeks: 4)
                     headline = "A focused mini-cut of about \(phases[0].weeks) weeks, then maintenance to hold it."
                     reasons.append("You're in a healthy range already, so a short, sharp cut gets you leaner without a long grind.")
                 } else if fatFirst {
-                    add(.miniCut, rate: -0.0075, weeks: 5)
+                    add(.miniCut, weeks: 5)
                     if wantsSize {
                         add(.leanBulk, rate: 0.0025, weeks: 16)
                         headline = "A focused mini-cut of about \(phases[0].weeks) weeks first, then a slow lean bulk from a leaner start."
@@ -295,9 +327,7 @@ public enum PhasePlanner {
                 "Over the assessment you've been \(change < 0 ? "losing" : "gaining") about \(abs(pct).formatted(.number.precision(.fractionLength(1))))% a week while eating as usual."
             )
         }
-        reasons.append(
-            "Maintenance is about \(Int(input.maintenance.kcal)) kcal (\(Int(input.maintenance.low))–\(Int(input.maintenance.high))). Targets adjust each week as the estimate sharpens."
-        )
+        reasons.append(maintenanceReason(input.maintenance))
         if input.strengthScore != nil, phases.first?.kind.energy == .deficit {
             reasons.append("Stadig Lift holds volume and protects heavy lifts during the cut; a strength drop ends it early.")
         }
@@ -311,6 +341,14 @@ public enum PhasePlanner {
         return PhasePlan(phases: phases, headline: headline, reasons: reasons, confidence: confidence, arc: arc)
     }
 
+    static let reverseDietReason =
+        "Months of dieting can push maintenance down; raising calories slowly brings it back while weight stays roughly stable."
+
+    /// Where the plan's calories start from, and that they move.
+    static func maintenanceReason(_ maintenance: MaintenanceEstimate) -> String {
+        "Maintenance is about \(Int(maintenance.kcal)) kcal (\(Int(maintenance.low))–\(Int(maintenance.high))). Targets adjust each week as the estimate sharpens."
+    }
+
     /// Changes worth making, by rule, or a new recommendation before the plan or past its end. Nil
     /// keeps the plan.
     public static func review(_ plan: PhasePlan, input: PlannerInput) -> PhasePlan? {
@@ -320,8 +358,10 @@ public enum PhasePlanner {
 
     /// Changes worth making to the phase in force, by rule: what the weekly check-in looks for
     /// (`CheckIn.planCheck`). Nil keeps the plan, and so does a plan with no phase in force today,
-    /// which `review` plans again.
+    /// which `review` plans again. A managed plan gets none: its changes wait for a deload week
+    /// (`ManagedPlan`), so a cut never ends halfway through one of Stadig Lift's blocks.
     public static func check(_ plan: PhasePlan, input: PlannerInput) -> PhasePlan? {
+        guard !plan.isManaged else { return nil }
         guard let current = plan.phase(on: input.today), input.today <= current.end,
             let index = plan.phases.firstIndex(where: { $0.id == current.id })
         else { return nil }
@@ -345,7 +385,7 @@ public enum PhasePlanner {
                 reason = "Waist has grown past the target range, so a short mini-cut comes next."
                 endEarly(
                     &plan, at: index, today: input.today,
-                    then: PlannedPhase(kind: .miniCut, ratePerWeek: -0.0075, weeks: 5, start: input.today))
+                    then: PlannedPhase(kind: .miniCut, weeks: 3, start: input.today))
             }
         case .maintenance:
             break

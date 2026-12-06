@@ -68,7 +68,7 @@ public enum NextTime {
             catalog: state.catalog, gym: state.gym, profile: state.profile, settings: state.settings, trust: analysis.trust,
             phase: analysis.phase, life: analysis.life, history: analysis.history, bodyweightKg: state.effectiveBodyweight,
             enduranceScore: analysis.endurance.score, sessionIndexInWeek: 0)
-        context.heat = analysis.heat
+        context.adopt(analysis)
         return items(
             for: record.exercises.map(\.exerciseID), after: next, trainingDays: state.profile.schedule.trainingDays, today: state.today,
             context: context)

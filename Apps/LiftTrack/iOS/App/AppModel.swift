@@ -92,6 +92,8 @@ final class AppModel {
     private(set) var photos: [ProgressPhoto] = []
     private(set) var mobility: [MobilityResult] = []
     private(set) var benchmarks: [BenchmarkResult] = []
+    /// The answers to the week's questions, a record a week.
+    private(set) var weeks: [WeekAnswers] = []
     private(set) var mesocycles: [Mesocycle] = []
     private(set) var lifeModes: [LifeModePeriod] = []
 
@@ -305,6 +307,7 @@ final class AppModel {
         if needsReading(ProgressPhoto.self) { photos = store.all(ProgressPhoto.self).sorted { $0.day < $1.day } }
         if needsReading(MobilityRecord.self) { mobility = store.all(MobilityRecord.self).map(\.result).sorted { $0.day < $1.day } }
         if needsReading(BenchmarkRecord.self) { benchmarks = store.all(BenchmarkRecord.self).map(\.result).sorted { $0.day < $1.day } }
+        if needsReading(WeekAnswers.self) { weeks = store.all(WeekAnswers.self).sorted { $0.week < $1.week } }
         if needsReading(Mesocycle.self) { mesocycles = store.all(Mesocycle.self).sorted { $0.block.start < $1.block.start } }
         readShared(recompute: false)
         recompute()
@@ -378,7 +381,8 @@ final class AppModel {
             profile: profile, settings: settings, gym: gym, catalog: catalog, sessions: sessions, activities: activities,
             measurements: measurements, mobility: mobility, benchmarks: benchmarks, mesocycles: mesocycles,
             lifeModes: lifeModes, recovery: recovery, steps: steps, bodyweightKg: bodyweightKg, bodyweightDate: bodyweightDate,
-            bodyFatPercent: bodyFatPercent, vo2Max: vo2Max, restingHeartRate: restingHeartRate, nutrition: nutrition, today: today)
+            bodyFatPercent: bodyFatPercent, vo2Max: vo2Max, restingHeartRate: restingHeartRate, nutrition: nutrition, weeks: weeks,
+            today: today)
     }
 
     func recompute() {
@@ -580,6 +584,37 @@ final class AppModel {
     func delete(activity id: UUID) {
         store.delete(ActivityRecord.self, id: id)
         reload()
+    }
+
+    // MARK: The week's questions
+
+    /// The week's answers as they stand after a tap, saved at once. Every question answered puts
+    /// the week away, as Done does (`WeekReview.due`).
+    func answer(_ answers: WeekAnswers) {
+        var answers = answers
+        answers.updatedAt = Date()
+        store.save(answers)
+        reload()
+    }
+
+    /// A regular class the week's questions asked about: Went logs it as declared, on its day;
+    /// Didn't is kept so it isn't asked about again.
+    func answer(_ item: WeekReview.Class, went: Bool) {
+        guard let review = analysis?.week else { return }
+        if went {
+            save(activity: item.log())
+        } else {
+            var answers = review.answers
+            answers.skipped.append(item.classDay)
+            answer(answers)
+        }
+    }
+
+    /// Done: the week isn't asked about any more, answered or not.
+    func putWeekAway() {
+        guard var answers = analysis?.week?.answers else { return }
+        answers.putAway = true
+        answer(answers)
     }
 
     func save(measurements m: BodyMeasurements) {
@@ -949,7 +984,7 @@ final class AppModel {
             phase: analysis.phase, life: analysis.life, history: analysis.history,
             bodyweightKg: state?.effectiveBodyweight, enduranceScore: analysis.endurance.score,
             sessionIndexInWeek: sessionIndexInWeek)
-        context.heat = analysis.heat
+        context.adopt(analysis)
         // The day's minutes, as asked or as the program sets them, so mobility is offered against the time set aside.
         return SessionPlanner.plan(
             day, of: next.mesocycle, on: today, context: context, budgetMinutes: minutesAvailable ?? next.mesocycle.minutesPerSession)

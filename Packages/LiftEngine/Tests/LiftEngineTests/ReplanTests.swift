@@ -55,12 +55,12 @@ struct ReplanTests {
         return SessionRecord(start: start, end: start.addingTimeInterval(3600), title: m.days[0].name, mesocycleID: m.id, dayID: m.days[0].id)
     }
 
-    @Test("Five days a week and two weeks left of the lean bulk: rebuilt from today to end with it, and the block after is the cut")
+    @Test("Five days a week and four weeks left of the lean bulk: rebuilt from today to end with it, and the block after is the cut")
     func moreDaysAndMacrosPhaseEnding() throws {
         // Planned on Monday as Stadig Lift used to: six weeks of a lean bulk's loading, four days a
-        // week, while Stadig Macro's lean bulk had a little over two weeks to run before a six-week cut.
+        // week, while Stadig Macro's lean bulk had a little over four weeks to run before a six-week cut.
         let wednesday = monday.adding(days: 2)
-        let bulk = macro(.leanBulk, weeks: 6, from: wednesday.adding(weeks: -4))
+        let bulk = macro(.leanBulk, weeks: 8, from: wednesday.adding(weeks: -4))
         let cut = macro(.cut, weeks: 6, from: try #require(bulk.end).adding(days: 1))
         let phases = [bulk, cut]
         let four = Fixture.profile(days: 4)
@@ -72,8 +72,8 @@ struct ReplanTests {
         let before = analyse([old], profile: five, sessions: sessions, today: wednesday)
         let target = try #require(replanTarget(before, profile: five, sessions: sessions, phases: phases, today: wednesday))
         #expect(target.mesocycle.id == old.id && !target.waiting && target.start == wednesday && !target.inPlace)
-        #expect(target.drift == [.days(planned: 4, now: 5), .phaseEnds(phase: .leanBulk, week: 3, weeks: 7)])
-        #expect(target.drift.map(\.text).last == "Stadig Macro's lean bulk ends in week 3 of this block's 7, with loading still to go.")
+        #expect(target.drift == [.days(planned: 4, now: 5), .phaseEnds(phase: .leanBulk, week: 5, weeks: 7)])
+        #expect(target.drift.map(\.text).last == "Stadig Macro's lean bulk ends in week 5 of this block's 7, with loading still to go.")
 
         let rebuilt = plan(five, start: target.start, phases: phases, previous: old, keepFocus: old.focus)
         let saved = Replan.records(replacing: target, with: rebuilt)

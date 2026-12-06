@@ -8,7 +8,9 @@ public struct DailyTargets: Hashable, Codable, Sendable {
         case assessment
         /// The planned phase.
         case phase
-        /// Calories back to maintenance during a system-wide deload in a cut.
+        /// Calories back to maintenance in a cut or mini-cut: during a system-wide deload, a managed
+        /// plan's week at maintenance after a "No" far from its next decision, and a managed
+        /// mini-cut's last week.
         case dietBreak
         /// Calories just under maintenance during a system-wide deload in a lean bulk: a week's rest
         /// from the surplus for the gut, as the deload is for the joints.
@@ -78,12 +80,37 @@ public enum Targets {
         phase.map { checkIn.day >= $0.start } ?? true
     }
 
-    /// Calories for the phase from maintenance, capped at a 25% deficit and a 500 kcal surplus.
-    public static func calories(maintenance: Double, phase: PlannedPhase?, weightKg: Double) -> Double {
+    /// The least a phase's calories go to: resting burn in a cut, and four fifths of it in a mini-cut,
+    /// which is short enough to run harder. Nil where nothing is cut.
+    public static func floor(_ kind: PhaseKind?, restingKcal: Double) -> Double? {
+        switch kind {
+        case .cut: restingKcal
+        case .miniCut: restingKcal * 0.8
+        default: nil
+        }
+    }
+
+    /// The phase's calories before any floor: maintenance and the planned rate, with a surplus
+    /// capped at 500 kcal.
+    static func unfloored(maintenance: Double, phase: PlannedPhase?, weightKg: Double) -> Double {
         guard let phase else { return maintenance }
         let delta = phase.ratePerWeek * weightKg * Energy.kcalPerKg / 7
-        let capped = clamp(delta, -maintenance * 0.25, 500)
-        return ((maintenance + capped) / 10).rounded() * 10
+        return maintenance + min(delta, 500)
+    }
+
+    /// Calories for the phase from maintenance, capped at a 500 kcal surplus and, in a deficit, held
+    /// at the floor. A number the floor set rounds up to the next 10, so it never lands under it.
+    public static func calories(maintenance: Double, phase: PlannedPhase?, weightKg: Double, restingKcal: Double) -> Double {
+        let wanted = unfloored(maintenance: maintenance, phase: phase, weightKg: weightKg)
+        if let floor = floor(phase?.kind, restingKcal: restingKcal), wanted < floor {
+            return (floor / 10).rounded(.up) * 10
+        }
+        return (wanted / 10).rounded() * 10
+    }
+
+    /// The weekly change in body weight, as a fraction of it, that these calories deliver from maintenance.
+    public static func deliveredRate(kcal: Double, maintenance: Double, weightKg: Double) -> Double {
+        (kcal - maintenance) * 7 / Energy.kcalPerKg / weightKg
     }
 
     /// Splits calories into protein, fat (at least 0.6 g/kg and about 27% of calories) and carbs.
@@ -104,10 +131,12 @@ public enum Targets {
     ///
     /// Stadig Lift's deload week is a deload here too, and a deload is maintenance: a cut comes up to
     /// it and a lean bulk down to just under it. The phases already at maintenance, and a reverse
-    /// diet climbing back to it, keep their numbers.
+    /// diet climbing back to it, keep their numbers. A managed plan's break week (a "No" far from a
+    /// deload) brings a cut up to maintenance the same way, and so does a managed mini-cut's last
+    /// week, Stadig Lift's deload or not, so its decision sees where the loss left the person.
     public static func today(
         day: Day, assessing: Bool, plan: PhasePlan?, override: PhaseKind?, maintenance: MaintenanceEstimate,
-        checkIn: CheckIn?, weightKg: Double, heightCm: Double?, waistToHeight: Double?,
+        checkIn: CheckIn?, weightKg: Double, restingKcal: Double, heightCm: Double?, waistToHeight: Double?,
         life: LifeModeEffects, deload: Bool, keepsOwn: Bool = true
     ) -> DailyTargets {
         let reference = referenceWeight(kg: weightKg, heightCm: heightCm, waistToHeight: waistToHeight)
@@ -155,20 +184,29 @@ public enum Targets {
             kcal = planned.kcal
             m = (planned.protein, planned.carbs, planned.fat)
         } else {
-            kcal = calories(maintenance: checkIn?.expenditure ?? maintenance.kcal, phase: phase, weightKg: weightKg)
+            kcal = calories(maintenance: checkIn?.expenditure ?? maintenance.kcal, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
             m = macros(kcal: kcal, referenceKg: reference, phase: phase?.kind)
         }
 
-        if deload, let phase {
+        let breakWeek = plan?.breakWeek?.contains(day) ?? false
+        let miniCutEnding = override == nil && ManagedPlan.miniCutEnds(plan, on: day)
+        if deload || breakWeek || miniCutEnding, let phase {
             let maintenanceKcal = checkIn?.expenditure ?? maintenance.kcal
             switch phase.kind {
             case .cut, .miniCut:
                 let kcal = (maintenanceKcal / 10).rounded() * 10
                 let m = macros(kcal: kcal, referenceKg: reference, phase: .dietBreak)
+                let what = phase.kind == .miniCut ? "mini-cut" : "cut"
                 return DailyTargets(
                     mode: .dietBreak, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
-                    note: "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; the cut resumes next week.")
-            case .leanBulk:
+                    note: miniCutEnding
+                        ? "The mini-cut's last week is at maintenance, so the scale and the tape show where it left you before what comes next."
+                        : deload
+                            ? "Deload week, so calories go back to maintenance. A stalled scale now is water and expected"
+                                + following(phase, in: plan, on: day, resumes: "the \(what) resumes next week")
+                            : "A week at maintenance, since you said you couldn't keep going. The \(what) carries on to its next decision, then a slow gain."
+                )
+            case .leanBulk where deload:
                 // Never more than the bulk itself asks, which a capped check-in can hold under maintenance.
                 let under = ((maintenanceKcal + bulkDeloadRate * weightKg * Energy.kcalPerKg / 7) / 10).rounded() * 10
                 let kcal = min(under, kcal)
@@ -177,9 +215,10 @@ public enum Targets {
                     mode: .bulkDeload, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
                     note:
                         "Deload week, so calories come down to just under maintenance and your gut gets a rest. "
-                        + "A dip on the scale is food and water; the bulk resumes next week.")
-            case .maintenance, .dietBreak, .recomp, .reverseDiet:
-                // At maintenance already, or climbing back to it: the deload asks nothing more.
+                        + "A dip on the scale is food and water" + following(phase, in: plan, on: day, resumes: "the bulk resumes next week"))
+            case .leanBulk, .maintenance, .dietBreak, .recomp, .reverseDiet:
+                // At maintenance already, or climbing back to it: the deload asks nothing more. A
+                // break week is only ever for a cut.
                 break
             }
         }
@@ -194,5 +233,23 @@ public enum Targets {
             default: "Maintenance."
             }
         return DailyTargets(mode: .phase, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat, note: note)
+    }
+
+    /// The end of a deload's note, from "; ": what comes after the week. A phase running on past it
+    /// `resumes`; one ending inside it (a managed plan's decision lands on the deload's last day)
+    /// says what the plan has next, and with nothing next, nothing about next week.
+    static func following(_ phase: PlannedPhase, in plan: PhasePlan?, on day: Day, resumes: String) -> String {
+        guard phase.end < day.adding(days: 7) else { return "; \(resumes)." }
+        guard let next = plan?.phases.first(where: { $0.start > phase.end }) else { return "." }
+        switch next.kind {
+        case .leanBulk, .reverseDiet: return "; then a slow gain starts."
+        case .cut: return "; the cut starts next week."
+        case .miniCut: return "; the mini-cut starts next week."
+        case .maintenance:
+            let finished = plan?.decision.map { $0.outcome == .finish && $0.deload.end == phase.end } ?? false
+            return finished ? "; then maintenance: you've reached your finish line." : "; then maintenance."
+        case .dietBreak: return "; then a diet break."
+        case .recomp: return "; then a recomp."
+        }
     }
 }

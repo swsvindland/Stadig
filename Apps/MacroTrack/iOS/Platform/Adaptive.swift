@@ -342,6 +342,15 @@ extension View {
         #endif
     }
 
+    /// `hoverHighlight()` in the shape drawn, for a chip whose hit area reaches past it.
+    func hoverHighlight(in shape: some Shape) -> some View {
+        #if os(macOS)
+        return self
+        #else
+        return contentShape(.hoverEffect, shape).hoverEffect()
+        #endif
+    }
+
     /// The highlight under the eyes on Vision Pro alone, for something that's tapped rather than a
     /// button (a week's day), which the iPad's pointer and the Mac's leave as they are.
     func gazeHighlight() -> some View {

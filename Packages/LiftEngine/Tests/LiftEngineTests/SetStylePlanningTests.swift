@@ -85,4 +85,45 @@ struct SetStylePlanningTests {
         let count = { (p: SessionPlan) in p.items.flatMap(\.workSets).map(\.volumeSets).reduce(0, +) }
         #expect(count(try hardWeek()) == count(try hardWeek(settings: off)))
     }
+
+    @Test("A set the week's questions earned goes on first, and the styled set stands for the last two with it")
+    func anEarnedSetBeforeTheStyle() throws {
+        var fixture = try StyledDay()
+        let hard = fixture.mesocycle.block.start.adding(weeks: 3)
+        // Room for the extra set, so the time doesn't take it back.
+        let plan = { (fixture: StyledDay) in
+            SessionPlanner.plan(fixture.day, of: fixture.mesocycle, on: hard, context: fixture.context, budgetMinutes: 240)
+        }
+        let volume = { (item: PlannedItem) in item.workSets.reduce(0) { $0 + $1.volumeSets } }
+        let base = plan(fixture)
+        let styled = try #require(
+            base.items.first { item in
+                item.workSets.last?.style != nil
+                    && fixture.day.slots.first { $0.id == item.slotID }.map { $0.sets(week: 3) < VolumeSteps.accessoryCap } == true
+            })
+        let name = Fixture.catalog.resolve(styled.exerciseID).name
+
+        // Stalled, so the one step goes to it: a set more, and still one styled set at the end.
+        fixture.context.volumeSteps = 1
+        fixture.context.stalled = [styled.exerciseID]
+        let more = plan(fixture)
+        let after = try #require(more.items.first { $0.slotID == styled.slotID })
+        #expect(volume(after) == volume(styled) + 1)
+        #expect(after.workSets.count == styled.workSets.count + 1)
+        #expect(after.workSets.last?.style == styled.workSets.last?.style && after.workSets.dropLast().allSatisfy { $0.style == nil })
+        #expect(more.notes.contains("One more set on \(name): you've been recovering well."))
+        #expect(after.note?.contains("Week 4: ") == true)
+
+        // A slot of one set, which the rule passes over, is styled once it earns a second.
+        var single = fixture
+        let index = try #require(single.day.blocks.firstIndex { $0.slots.contains { $0.id == styled.slotID } })
+        let slot = try #require(single.day.blocks[index].slots.firstIndex { $0.id == styled.slotID })
+        single.day.blocks[index].slots[slot].sets = [1]
+        single.context.volumeSteps = 0
+        let one = try #require(plan(single).items.first { $0.slotID == styled.slotID })
+        #expect(one.workSets.count == 1 && one.workSets[0].style == nil)
+        single.context.volumeSteps = 1
+        let two = try #require(plan(single).items.first { $0.slotID == styled.slotID })
+        #expect(two.workSets.count == 1 && two.workSets[0].style == styled.workSets.last?.style && volume(two) == 2)
+    }
 }
