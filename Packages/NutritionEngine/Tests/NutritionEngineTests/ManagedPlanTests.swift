@@ -16,7 +16,7 @@ struct ManagedPlanTests {
     func input(
         waist: Double? = 92, goals: [OutcomeGoal] = [.leaner], history: DietHistory = .none, deloads: [DayRange] = [],
         checkIns: [CheckIn] = [], strength: Trajectory? = nil, physique: PhysiqueDirection? = nil,
-        experience: TrainingExperience = .intermediate
+        experience: TrainingExperience = .intermediate, restingKcal: Double = 1955
     ) -> ManagedInput {
         let profile = SharedProfile(
             goals: goals, experience: experience, sex: .male, birthYear: 1991, heightCm: 180,
@@ -26,7 +26,7 @@ struct ManagedPlanTests {
             maintenance: MaintenanceEstimate(kcal: 2800, low: 2650, high: 2950, basis: .data, days: 28, formula: 2800),
             waistCm: waist, strengthTrend: strength, physique: physique)
         return ManagedInput(
-            planner: planner, checkIns: checkIns, deloads: deloads, waistDay: waist == nil ? nil : today, restingKcal: 1955)
+            planner: planner, checkIns: checkIns, deloads: deloads, waistDay: waist == nil ? nil : today, restingKcal: restingKcal)
     }
 
     func checkIn(on day: Day, kcal: Double) -> CheckIn {
@@ -136,6 +136,19 @@ struct ManagedPlanTests {
         bodyFat.planner.bodyFatPercent = 20
         bodyFat.trendKg = [today.adding(days: -28): 102, today: 100]
         #expect(Forecast(input: bodyFat, from: today).toGoKg == 6)
+    }
+
+    @Test("A cut whose calories can't get under maintenance says so, not a pace of 0% or one cut to the line")
+    func noDeficit() {
+        // Resting burn of 2,900 over a measured maintenance of 2,800: the floor holds calories over it.
+        let plan = ManagedPlan.recommend(input(waist: 92, restingKcal: 2900))
+        #expect(plan.isManaged && plan.phases.first?.kind == .cut)
+        #expect(!plan.headline.contains("0% a week"), "\(plan.headline)")
+        #expect(
+            plan.headline
+                == "A cut paced by your waist, but your maintenance is at or under your resting burn, so calories hold at it: there's no deficit to cut with yet."
+        )
+        #expect(plan.arc == "Calories can't get under your maintenance yet, so there's no telling how many cuts it takes.")
     }
 
     @Test("Replan in a slow gain after a long cut doesn't stack a reverse diet after it")

@@ -398,6 +398,9 @@ extension ManagedPlan {
         let hasCut = phases.contains { $0.kind == .cut }
         let cuts = phases.filter { $0.kind == .cut || $0.kind == .miniCut }.count
         let slowGains = zip(phases, phases.dropFirst()).contains { $0.kind == .cut && ($1.kind == .leanBulk || $1.kind == .reverseDiet) }
+        // Resting burn at or over maintenance holds a cut's calories at or over it, whatever its
+        // rate: a cut that closes nothing, which the plan says rather than "0% a week".
+        let noDeficit = hasCut && (shownRate(cut: -fastestCut, input: input) / rateStep).rounded() == 0
         var reasons: [String] = []
         if case .cut(let block) = carrying {
             reasons.append(
@@ -432,7 +435,11 @@ extension ManagedPlan {
             let rate = first?.ratePerWeek ?? -slowestCut
             let resting = floored(.cut, rate: rate, input: input)
             let shown = percent(shownRate(cut: rate, input: input))
-            if !measured {
+            if noDeficit {
+                let lead = carrying == nil ? "A cut" : "Your cut carries on"
+                headline =
+                    "\(lead)\(measured ? " paced by \(by)" : ""), but your maintenance is at or under your resting burn, so calories hold at it: there's no deficit to cut with yet."
+            } else if !measured {
                 let lead = carrying == nil ? "A cut" : "Your cut carries on"
                 headline =
                     "\(lead) at about \(shown)% a week\(resting ? ", as fast as your resting burn allows," : "") until a waist measurement can set the pace."
@@ -472,9 +479,12 @@ extension ManagedPlan {
 
         let ending = phases.last?.kind == .maintenance ? ", then \(finishMaintenanceWeeks) weeks of maintenance to hold it" : ""
         let arc =
-            !measured
-            ? "Cuts with a slow gain between them; a waist measurement would show how many it takes."
-            : cuts <= 1 ? "One cut to your finish line\(ending)." : "About \(cuts) cuts to your finish line, with a slow gain between each\(ending)."
+            noDeficit
+            ? "Calories can't get under your maintenance yet, so there's no telling how many cuts it takes."
+            : !measured
+                ? "Cuts with a slow gain between them; a waist measurement would show how many it takes."
+                : cuts <= 1
+                    ? "One cut to your finish line\(ending)." : "About \(cuts) cuts to your finish line, with a slow gain between each\(ending)."
         let confidence: String? =
             planner.thin ? "Early read: maintenance is still firming up, so the weekly check-ins will move the calories as it does." : nil
         return PhasePlan(
