@@ -527,8 +527,8 @@ struct ManagedDecisionTests {
         try #require(decided.phases.count >= 3)
         #expect(decided.phases[0].kind == .miniCut && decided.phases[0].end == day(41))
         #expect(decided.phases[1].kind == .leanBulk && decided.phases[1].range == DayRange(day(42), day(76)))
-        // The centimetre left fits in a 2-week mini-cut.
-        #expect(decided.phases[2].kind == .miniCut && decided.phases[2].start == day(77) && decided.phases[2].weeks == 2)
+        // The centimetre left, and half a kilogram to spare, takes two weeks of loss and one at maintenance.
+        #expect(decided.phases[2].kind == .miniCut && decided.phases[2].start == day(77) && decided.phases[2].weeks == 3)
         #expect(ManagedPlan.update(decided, input: short) == nil)
     }
 

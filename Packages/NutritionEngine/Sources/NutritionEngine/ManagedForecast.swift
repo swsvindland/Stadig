@@ -4,15 +4,20 @@ import SystemCore
 extension ManagedPlan {
     /// A tolerance on the distance: what's left under it is the line reached, not another round.
     static let closeEnoughKg = 0.01
+    /// What a mini-cut is sized to lose past the distance. Sized to it exactly, one ends a few
+    /// millimetres short whenever the tape or the scale reads a little off its forecast, and a
+    /// slow gain and another cut follow for those millimetres; a mini-cut a week longer is cheaper.
+    static let miniCutMarginKg = 0.5
     /// A backstop on the rounds of cut and slow gain one forecast lays out. Each round closes at
     /// least a block's distance, so only a broken weight could get near it.
     static let forecastRounds = 12
 
     /// The phases from `day` to the finish line, with `blocksDone` blocks of cutting already behind
-    /// it: a reverse diet first when the diet history calls for one, then the forecast's rounds.
-    static func forecast(from day: Day, input: ManagedInput, blocksDone: Int) -> [PlannedPhase] {
+    /// it: a reverse diet first when the diet history calls for one (and `reverseFirst` allows it),
+    /// then the forecast's rounds.
+    static func forecast(from day: Day, input: ManagedInput, blocksDone: Int, reverseFirst: Bool = true) -> [PlannedPhase] {
         var forecast = Forecast(input: input, from: day)
-        if blocksDone == 0, input.planner.startsWithReverseDiet { forecast.reverseDiet() }
+        if blocksDone == 0, reverseFirst, input.planner.startsWithReverseDiet { forecast.reverseDiet() }
         forecast.toTheLine(blocksDone: blocksDone)
         return forecast.phases
     }
@@ -86,9 +91,19 @@ struct Forecast {
         blockWeeks = ManagedPlan.blockWeeks(input)
         next = day
         // Without a weight there's no telling how long a distance takes, so it plans as if there were none.
-        let distance = weightKg > 0 && weightKg.isFinite ? ManagedPlan.toGoKg(line, weightKg: weightKg) : nil
+        let distance = weightKg > 0 && weightKg.isFinite ? Self.distanceKg(line, input: input) : nil
         toGoKg = distance.flatMap { $0.isFinite ? $0 : nil }
         self.previousRate = previousRate
+    }
+
+    /// Kilograms to the line from where the person is now: a waist line's from the waist now (the
+    /// newest tape moved by the trend since, as a decision reads it), so a tape a few weeks old
+    /// doesn't size what follows by a waist that's already gone; a body-fat line's from the estimate.
+    static func distanceKg(_ line: FinishLine, input: ManagedInput) -> Double? {
+        guard case .waist(let finish) = line.measure, line.toGo != nil, let now = FinishLine.waistNow(input) else {
+            return ManagedPlan.toGoKg(line, weightKg: input.planner.weightKg)
+        }
+        return max(0, now - finish) * ManagedPlan.kgPerWaistCm
     }
 
     var today: Day { input.planner.today }
@@ -103,7 +118,9 @@ struct Forecast {
     }
 
     /// Rounds of cut and slow gain from `next`, with `blocksDone` blocks of cutting behind them:
-    /// a mini-cut and maintenance once the distance fits in one; else a cut and, with kilos still
+    /// a mini-cut and maintenance once the distance and its margin (`miniCutMarginKg`) fit in one,
+    /// since a mini-cut held to its six weeks can't run longer to make up a shortfall the way a
+    /// cut carries on at its decision; else a cut and, with kilos still
     /// to go, a slow gain and round again, or maintenance at the line. With no distance known, a
     /// cut, a slow gain and another cut. `carrying` is the day a run of cutting began when the
     /// first cut carries it on (Replan partway through a cut, or a decision to carry on): that
@@ -122,7 +139,7 @@ struct Forecast {
             }
             let miniCutReach =
                 losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.losingWeeks(MiniCuts.weeks.upperBound, endsAtMaintenance: true))
-            if runStart == nil, toGo <= miniCutReach {
+            if runStart == nil, toGo + ManagedPlan.miniCutMarginKg <= miniCutReach {
                 miniCut()
                 maintenance()
                 return
@@ -196,10 +213,11 @@ struct Forecast {
         previousRate = nil
     }
 
-    /// A mini-cut sized to close the distance at the pace its calories deliver, in the weeks that
-    /// lose: not its last, at maintenance before its decision.
+    /// A mini-cut sized to close the distance, and a margin past it (`miniCutMarginKg`), at the pace
+    /// its calories deliver, in the weeks that lose: not its last, at maintenance before its decision.
     mutating func miniCut() {
-        let weeks = MiniCuts.weeks(toLoseKg: toGoKg ?? 0, ratePerWeek: miniCutPace, weightKg: weightKg, endsAtMaintenance: true)
+        let weeks = MiniCuts.weeks(
+            toLoseKg: (toGoKg ?? 0) + ManagedPlan.miniCutMarginKg, ratePerWeek: miniCutPace, weightKg: weightKg, endsAtMaintenance: true)
         append(.miniCut, rate: ManagedPlan.miniCutRate, weeks: weeks)
         if let toGo = toGoKg {
             toGoKg = toGo - losing(.miniCut, rate: ManagedPlan.miniCutRate) * Double(MiniCuts.losingWeeks(weeks, endsAtMaintenance: true))

@@ -59,15 +59,17 @@ struct ManagedPlanTests {
         #expect(plan.headline.contains("0.75% a week"))
     }
 
-    @Test("A 100 cm waist plans three cut blocks, a slow gain, a mini-cut and maintenance")
+    @Test("A 100 cm waist plans three cut blocks, a slow gain, two more and maintenance")
     func hundred() {
         let plan = ManagedPlan.recommend(input(waist: 100))
-        #expect(plan.phases.map(\.kind) == [.cut, .leanBulk, .miniCut, .maintenance])
+        #expect(plan.phases.map(\.kind) == [.cut, .leanBulk, .cut, .maintenance])
         // 0.95% is asked for, but resting burn holds the cut at 1,960 kcal, about 0.76% a week:
-        // 15 weeks close 11.45 of the 17 kg, and the mini-cut's 1.12% a week needs 5 for the rest,
-        // with a sixth at maintenance to end it.
-        #expect(plan.phases.map(\.weeks) == [15, 5, 6, 10])
-        #expect(plan.phases.map(\.ratePerWeek) == [-0.0095, 0.0025, -0.015, 0])
+        // 15 weeks close 11.45 of the 17 kg. The 5.55 kg left and the mini-cut's half-kilogram
+        // margin are more than its five losing weeks at 1.12% close, so a second cut, at 0.65% for
+        // what's left, takes two blocks.
+        #expect(plan.phases.map(\.weeks) == [15, 5, 10, 10])
+        let rates = [-0.0095, 0.0025, -0.0065, 0]
+        #expect(zip(plan.phases.map(\.ratePerWeek), rates).allSatisfy { abs($0 - $1) < 1e-9 })
         #expect(contiguous(plan))
         #expect(plan.isManaged)
     }
@@ -76,8 +78,9 @@ struct ManagedPlanTests {
     func closeToTheLine() {
         let plan = ManagedPlan.recommend(input(waist: 86))
         #expect(plan.phases.map(\.kind) == [.miniCut, .maintenance])
-        // 3 kg at 1.12% a week takes three weeks of it, and a fourth at maintenance ends it.
-        #expect(plan.phases.map(\.weeks) == [4, 10])
+        // 3 kg, and half a kilogram to spare, at 1.12% a week takes four weeks of it, and a fifth at
+        // maintenance ends it.
+        #expect(plan.phases.map(\.weeks) == [5, 10])
         #expect(plan.phases.first?.ratePerWeek == -0.015)
         #expect(plan.isManaged)
     }
@@ -96,14 +99,65 @@ struct ManagedPlanTests {
         #expect(contiguous(withLift))
     }
 
-    @Test("A mini-cut is planned when its five losing weeks of six close the distance, with Stadig Lift or without")
+    @Test("A mini-cut is planned when its five losing weeks of six close the distance and its margin, with Stadig Lift or without")
     func miniCutReach() {
         let deload = DayRange(today.adding(days: 35), today.adding(days: 41))
-        // 5.5 kg: five weeks at 1.12% a week close it; 6 kg they don't, so a cut.
-        #expect(ManagedPlan.recommend(input(waist: 88.5)).phases.map(\.weeks) == [6, 10])
-        #expect(ManagedPlan.recommend(input(waist: 88.5, deloads: [deload])).phases.map(\.kind) == [.miniCut, .maintenance])
-        #expect(ManagedPlan.recommend(input(waist: 89)).phases.first?.kind == .cut)
-        #expect(ManagedPlan.recommend(input(waist: 89, deloads: [deload])).phases.first?.kind == .cut)
+        // 5 kg: five weeks at 1.12% a week close it with half a kilogram to spare; 5.5 kg they'd
+        // close with none, and a mini-cut can't run on past six weeks to make up a shortfall, so a cut.
+        #expect(ManagedPlan.recommend(input(waist: 88)).phases.map(\.weeks) == [6, 10])
+        #expect(ManagedPlan.recommend(input(waist: 88, deloads: [deload])).phases.map(\.kind) == [.miniCut, .maintenance])
+        #expect(ManagedPlan.recommend(input(waist: 88.5)).phases.first?.kind == .cut)
+        #expect(ManagedPlan.recommend(input(waist: 88.5, deloads: [deload])).phases.first?.kind == .cut)
+    }
+
+    @Test("A mini-cut is sized with half a kilogram to spare, so one that would just close the distance runs a week longer")
+    func miniCutMargin() {
+        // 2.2 kg: two weeks at the mini-cut's 1.12% a week lose 2.24, a hair over it. Sized to that,
+        // a tape or a trend a little off would leave it short, and a slow gain and another cut would
+        // follow for millimetres.
+        let plan = ManagedPlan.recommend(input(waist: 85.2))
+        #expect(plan.phases.map(\.kind) == [.miniCut, .maintenance])
+        #expect(plan.phases.map(\.weeks) == [4, 10])
+    }
+
+    @Test("The forecast measures the distance from the waist now: a tape four weeks old, moved by the trend since")
+    func forecastFromTheWaistNow() throws {
+        // 92 cm four weeks ago, and 2 kg off the trend since: about 90 cm now, 7 cm from the line.
+        var old = input(waist: 92)
+        old.waistDay = today.adding(days: -28)
+        #expect(ManagedPlan.recommend(old).phases.map(\.weeks) == [15, 10], "without the trend, the tape as it is")
+        old.trendKg = [today.adding(days: -28): 102, today: 100]
+        #expect(abs(try #require(Forecast(input: old, from: today).toGoKg) - 7) < 1e-9)
+        let now = ManagedPlan.recommend(old)
+        #expect(now.phases.map(\.kind) == [.cut, .maintenance])
+        #expect(now.phases.map(\.weeks) == [10, 10])
+        // Body fat has no tape to move: its distance is the estimate's.
+        var bodyFat = input(waist: nil)
+        bodyFat.planner.bodyFatPercent = 20
+        bodyFat.trendKg = [today.adding(days: -28): 102, today: 100]
+        #expect(Forecast(input: bodyFat, from: today).toGoKg == 6)
+    }
+
+    @Test("Replan in a slow gain after a long cut doesn't stack a reverse diet after it")
+    func replanInASlowGain() {
+        let gainStart = today.adding(days: -7)
+        let cutStart = gainStart.adding(days: -105)
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: cutStart), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: cutStart)
+        let gain = PlannedPhase(id: PlannedPhase.stableID(start: gainStart), kind: .leanBulk, ratePerWeek: 0.0025, weeks: 5, start: gainStart)
+        let managed = PhasePlan(phases: [cut, gain], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        let longCut = input(history: .longCut)
+        #expect(ManagedPlan.recommend(longCut).phases.first?.kind == .reverseDiet, "from scratch, a reverse diet first")
+        let plan = ManagedPlan.replan(managed, input: longCut)
+        #expect(plan.phases.map(\.kind) == [.leanBulk, .cut, .maintenance], "\(plan.phases.map(\.kind))")
+        #expect(plan.phases.first?.start == gainStart && plan.phases.first?.end == gain.end)
+        #expect(contiguous(plan))
+        // The same for a reverse diet in force.
+        var reverse = managed
+        reverse.phases[1] = PlannedPhase(
+            id: PlannedPhase.stableID(start: gainStart), kind: .reverseDiet, ratePerWeek: 0.001, weeks: 5, start: gainStart)
+        let replanned = ManagedPlan.replan(reverse, input: longCut)
+        #expect(replanned.phases.map(\.kind) == [.reverseDiet, .cut, .maintenance])
+        #expect(replanned.phases.first?.start == gainStart, "the one in force runs on, rather than a new one from today")
     }
 
     @Test("At the line, the usual recommendation, not managed")
