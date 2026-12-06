@@ -50,6 +50,38 @@ struct SetStylePlanningTests {
         #expect(styled == Array(qualifying(fixture.day).suffix(cap)))
     }
 
+    @Test("A lift only ever warmed up has no weight to style, so it gets no style or Why?, and an earlier one takes the style")
+    func warmUpsAloneAreNoHistory() throws {
+        var fixture = try StyledDay()
+        let cap = FailurePolicy.capPerSession(experience: .intermediate, assessment: false)
+        let qualifying = { (day: PlannedDay) in
+            day.inSessionOrder(offeringMobility: true).blocks.filter { $0.kind == .accessory }.flatMap(\.slots).filter {
+                $0.role == .accessory && SetStyles.style(for: Fixture.catalog.resolve($0.exerciseID)) != nil && $0.sets(week: 3) >= 2
+            }
+        }
+        fixture.day = try #require(fixture.mesocycle.days.first { qualifying($0).count > cap })
+        let slots = qualifying(fixture.day)
+        let latest = try #require(slots.last)
+        // Warmed up last week and then skipped or swapped away: no work set to anchor a weight on.
+        fixture.context.history[latest.exerciseID] = (0..<2).map { _ in
+            LoggedSet(
+                exerciseID: latest.exerciseID, date: Fixture.start.adding(days: -7).date(), kind: .warmup, loadKg: 20, reps: 10,
+                rating: nil)
+        }
+        let plan = fixture.hardWeek
+        let item = try #require(plan.items.first { $0.slotID == latest.id })
+        #expect(item.workSets.allSatisfy { $0.style == nil })
+        #expect(item.note?.contains("Week 4: ") != true)
+        // Its place in the cap goes to the qualifying lift before it.
+        let styled = plan.items.filter { $0.workSets.contains { $0.style != nil } }.compactMap(\.slotID)
+        #expect(styled == Array(slots.dropLast().map(\.id).suffix(cap)))
+        // The Plan screens ask the same rule, so they agree.
+        let byWeek = SetStyles.byWeek(
+            fixture.day, of: fixture.mesocycle, catalog: Fixture.catalog, experience: .intermediate, settings: LiftSettings(),
+            history: fixture.context.history)
+        #expect(byWeek[latest.id]?[3] == nil)
+    }
+
     @Test func weekOneGetsNone() throws {
         let fixture = try StyledDay()
         #expect(unstyled(fixture.plan(on: fixture.mesocycle.block.start)))

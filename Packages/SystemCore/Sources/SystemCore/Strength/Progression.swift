@@ -519,8 +519,9 @@ public enum Progression {
     /// A deload's share of the last working load, in effective terms.
     static let deloadShare = 0.88
 
-    /// The sets that anchor progression: work with reps, never warm-ups or deload sets.
-    static func anchoringWork(_ history: [LoggedSet]) -> [LoggedSet] {
+    /// The sets that anchor progression: work with reps, never warm-ups or deload sets. A lift with
+    /// none has no weight to work from yet, whatever else was logged for it.
+    public static func anchoringWork(_ history: [LoggedSet]) -> [LoggedSet] {
         history.filter { $0.kind.countsAsWork && $0.kind != .deload && $0.reps > 0 }
     }
 

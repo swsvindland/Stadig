@@ -380,7 +380,8 @@ public enum SessionPlanner {
                     supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup,
                     restFiller: slot.restFiller, reason: slot.reason, note: prescription.reason, mode: prescription.mode,
                     substitutedFor: substitutedFor)
-                if let style, !item.sets.isEmpty {
+                // Only when the sets took it: a style the prescription couldn't hold says nothing.
+                if let style, item.sets.contains(where: { $0.style != nil }) {
                     let seconds = { (sets: [SetPrescription]) in
                         sets.map { item.estimatedSeconds(of: $0) }.reduce(0) { $0 + $1.work + $1.rest }
                     }
@@ -499,7 +500,9 @@ public enum SessionPlanner {
             SetStyles.Candidate(
                 slotID: resolved.slot.id, block: resolved.block, role: resolved.slot.role, exercise: resolved.exercise,
                 workSets: workSets(of: resolved.slot, week: week, med: med, reentry: life.reentry, extra: extra.contains(resolved.slot.id)),
-                hasHistory: !(history[resolved.exercise.id] ?? []).isEmpty,
+                // Work to anchor a weight on: a lift only ever warmed up (then skipped or swapped away)
+                // is still finding its weight, and has nothing to burst or drop from.
+                hasHistory: !Progression.anchoringWork(history[resolved.exercise.id] ?? []).isEmpty,
                 loadFactor: life.loadFactor(for: resolved.exercise), repOut: repOuts.contains(resolved.slot.id))
         }
     }
