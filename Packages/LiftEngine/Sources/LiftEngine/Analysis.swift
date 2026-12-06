@@ -28,6 +28,8 @@ public struct LiftState: Sendable {
     public var restingHeartRate: Double?
     /// Stadig Macro's summary, when it's installed.
     public var nutrition: NutritionSummary?
+    /// The answers to the week's questions, a record a week.
+    public var weeks: [WeekAnswers]
     public var today: Day
     /// The moment the analysis is for, on `today`: how far into a fast it is.
     public var now: Date
@@ -38,7 +40,7 @@ public struct LiftState: Sendable {
         benchmarks: [BenchmarkResult] = [], mesocycles: [Mesocycle] = [], lifeModes: [LifeModePeriod] = [],
         recovery: [RecoveryDay] = [], steps: [StepDay] = [], bodyweightKg: Double? = nil, bodyweightDate: Date? = nil,
         bodyFatPercent: Double? = nil, vo2Max: Double? = nil, restingHeartRate: Double? = nil, nutrition: NutritionSummary? = nil,
-        today: Day = .today, now: Date = Date()
+        weeks: [WeekAnswers] = [], today: Day = .today, now: Date = Date()
     ) {
         self.profile = profile
         self.settings = settings
@@ -60,6 +62,7 @@ public struct LiftState: Sendable {
         self.vo2Max = vo2Max
         self.restingHeartRate = restingHeartRate
         self.nutrition = nutrition
+        self.weeks = weeks
         self.today = today
         self.now = now
     }
@@ -173,6 +176,13 @@ public struct LiftAnalysis: Sendable {
     public var heat: [HeatLog] = []
     /// The daily step aim, when Health has enough steps to know the usual count.
     public var steps: StepAim?
+    /// The week's questions, while there's a week to ask about (`WeekReview.due`).
+    public var week: WeekReview?
+    /// Steps of sets today's sessions get from the week's questions (`VolumeSteps`): none outside a
+    /// block's loading, while easing in, or while the Fatigue Budget says strained or worse.
+    public var volumeSteps = 0
+    /// The rest each lift has been taking where the sets held up (`RestHabits`).
+    public var learnedRests: [String: Int] = [:]
 }
 
 public enum Analyst {
@@ -327,9 +337,35 @@ public enum Analyst {
             actions: [], quests: [], calendar: calendar, adherence: adherence)
         analysis.heat = sessions.flatMap { $0.heat ?? [] }.sorted { $0.date < $1.date }
         analysis.steps = stepAim
+        analysis.week = WeekReview.due(
+            today: today, sessions: sessions, activities: state.activities, recurring: state.profile.recurring, answers: state.weeks,
+            since: state.settings.onboardedAt.map { Day($0) } ?? Day(state.profile.createdAt))
+        analysis.volumeSteps = volumeSteps(state, block: block, phase: phase, life: life, fatigue: fatigue, sessions: sessions)
+        analysis.learnedRests = RestHabits.learned(history: history)
         analysis.actions = actions(state, analysis)
         analysis.quests = quests(state, analysis)
         return analysis
+    }
+
+    // MARK: Sets from the week's questions
+
+    /// The steps today's week has earned in the current block, or none while easing in (crunch mode,
+    /// a head cold, the week back) or while the Fatigue Budget says strained, overreached or deload
+    /// early. The deload and blocks that don't climb (the assessment, the minimum dose) are left to
+    /// the planner, which knows the day's week of the block.
+    static func volumeSteps(
+        _ state: LiftState, block: TrainingBlock?, phase: NutritionPhase, life: LifeModeEffects, fatigue: FatigueAssessment,
+        sessions: [SessionRecord]
+    ) -> Int {
+        guard let block, [BlockKind.standard, .neutral].contains(block.kind), !life.minimumEffectiveDose, !life.lightOnly, !life.reentry,
+            fatigue.status < .strained, fatigue.action == .none
+        else { return 0 }
+        let deficit = phase.kind.energy == .deficit
+        let answers = Dictionary(state.weeks.map { ($0.week, $0) }, uniquingKeysWith: { a, b in a.updatedAt >= b.updatedAt ? a : b })
+        return VolumeSteps.steps(in: block, today: state.today, cap: VolumeSteps.cap(for: phase)) { monday in
+            let held = sessions.filter { $0.day >= monday && $0.day <= monday.adding(days: 6) && !$0.workSets.isEmpty }
+            return VolumeSteps.reading(answers[monday], sessions: held, deficit: deficit)
+        }
     }
 
     // MARK: Schedule
