@@ -725,7 +725,7 @@ func planScreensShowTheStyle() throws {
   - **ProgramRows and DeskInspector:**
     - Draw `day.showingSupersets(model.settings.pairsSupersets)`, so neither the letters, the partners nor the Superset pill show while the setting is off.
     - Under a slot's sets, show `styleLine` (secondary text, `Ink.text2`).
-  - **The ProgramDesk ledger:** marks a cell with a style with a small "RP" or "Drop" tag, using the cell's existing type, plus an accessibility label of the style's `label`.
+  - **The ProgramDesk ledger:** marks a cell with a style with a small "Pause" or "Drop" tag, using the cell's existing type; the cell's own accessibility label names the style.
   - **PlanView's day cards and pages:** show the `styleLine` under the slot.
   - **TodayView's session list:** shows `SetStyles.summary(sets:reps:style:)` for an item with a styled set. `sets` is the item's `workSets.map(\.volumeSets)` sum.
   - Each new line gets an `accessibilityIdentifier`: `plan.styleLine`, `program.styleLine` and `today.styleLine`.
