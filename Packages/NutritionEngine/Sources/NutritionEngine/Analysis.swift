@@ -356,6 +356,11 @@ public enum MacroAnalyst {
             dueCheckIn?.waist = tape(liftMeasurements)
             // The plan is looked at with the targets, once a week.
             dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input)?.headline }
+            // Stamped at the start of its day, not when it's worked out: whatever the person changes
+            // on the day's check-in (answers, own targets, a plan started) is stamped from the clock
+            // and wins over it, on another device that made its own copy before the two synced too,
+            // and two devices' copies of the week tie, which the store settles the same way on both.
+            dueCheckIn?.updatedAt = today.date(calendar: calendar)
         }
         if let dueCheckIn { managed.checkIns.append(dueCheckIn) }
         // A day's targets as they stood that day: its life modes, the check-in then in force, the

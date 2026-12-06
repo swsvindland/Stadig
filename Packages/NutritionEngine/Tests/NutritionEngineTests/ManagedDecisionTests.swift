@@ -446,6 +446,27 @@ struct ManagedDecisionTests {
         #expect(decided.breakWeek == DayRange(day(7), day(13)))
     }
 
+    @Test("A No taken back takes its week at maintenance with it, keeping the days already eaten at it")
+    func noTakenBack() throws {
+        let breaking = try #require(ManagedPlan.update(plan, input: input(today: 7, checkIns: weekly(through: 7, answers: [7: saidNo]))))
+        #expect(breaking.breakWeek == DayRange(day(7), day(13)))
+        let yes = weekly(through: 7, answers: [7: WeekAnswers(keepGoing: .yes)])
+        // Changed to Yes the same day: no week at maintenance at all.
+        let sameDay = try #require(ManagedPlan.update(breaking, input: input(today: 7, checkIns: yes)))
+        #expect(sameDay.breakWeek == nil)
+        #expect(targets(on: 7, plan: sameDay, checkIn: yes.last).mode == .phase)
+        #expect(ManagedPlan.update(sameDay, input: input(today: 7, checkIns: yes)) == nil)
+        // Two days in: the two at maintenance stay as they were, and the cut's numbers are back today.
+        let later = try #require(ManagedPlan.update(breaking, input: input(today: 9, checkIns: yes)))
+        #expect(later.breakWeek == DayRange(day(7), day(8)))
+        #expect(targets(on: 8, plan: later, checkIn: yes.last).mode == .dietBreak)
+        #expect(targets(on: 9, plan: later, checkIn: yes.last).mode == .phase)
+        #expect(ManagedPlan.update(later, input: input(today: 9, checkIns: yes)) == nil)
+        // Skipped rather than changed: the No's week stands only while the No does.
+        let cleared = weekly(through: 7)
+        #expect(ManagedPlan.update(breaking, input: input(today: 7, checkIns: cleared))?.breakWeek == nil)
+    }
+
     @Test("A No early in a mini-cut is a week at maintenance too; near its end, it runs out")
     func noInAMiniCut() throws {
         let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 6, start: start)
