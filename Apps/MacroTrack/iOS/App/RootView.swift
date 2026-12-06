@@ -63,6 +63,11 @@ struct RootView: View {
         .sheet(isPresented: $model.showSupplements) {
             SupplementsView().macSheetSize(width: 520, height: 640)
         }
+        // From Plan's menu or goals card, Today's goals and decision rows, or the Mac's Plan menu:
+        // here, so it opens over whichever screen asked.
+        .sheet(isPresented: $model.showReplan) {
+            ReplanSheet().macSheetSize(width: 480, height: 620)
+        }
         // Prep day at the counter, over everything (a large sheet on the Mac).
         .cover(isPresented: $model.showPrepCounter) {
             if let run = model.prepRun { PrepCounter(run: run) }

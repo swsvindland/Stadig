@@ -39,6 +39,15 @@ struct MacroTrackApp: App {
         if launch.has("-seedCheckIn") { SampleData.seedCheckIn(model) }
         if let kind = launch.value(after: "-seedPhase").flatMap(PhaseKind.init(rawValue:)) { SampleData.seedPhase(model, kind) }
         if launch.has("-seedDeload") { SampleData.seedDeload(model, in: launch.number(after: "-seedDeload") ?? 0) }
+        // The plan Stadig Macro runs, at the moments worth looking at: three weeks into a cut with the
+        // week's questions, a deload deciding (Keep cutting), the finish line, goals moved on from the
+        // plan's, and a trip for the mini-cut's length. Each with -inMemoryStore, which keeps Stadig
+        // Lift's side of the shared container (its summary, deloads, the profile) a temporary folder.
+        if launch.has("-seedManagedCut") { SampleData.seedManagedCut(model) }
+        if launch.has("-seedCutDecision") { SampleData.seedCutDecision(model) }
+        if launch.has("-seedFinishLine") { SampleData.seedFinishLine(model) }
+        if launch.has("-seedGoalsChanged") { SampleData.seedGoalsChanged(model) }
+        if launch.has("-seedTrip") { SampleData.seedTrip(model) }
         if launch.has("-seedLongHistory") { SampleData.seedLongHistory(model, years: launch.number(after: "-seedLongHistory") ?? 5) }
         if launch.has("-seedSupplements") { SampleData.seedSupplements(model) }
         if launch.has("-seedUpcoming") { SampleData.seedUpcoming(model) }
@@ -48,6 +57,8 @@ struct MacroTrackApp: App {
         if launch.has("-seedMealTiming") || launch.has("-seedFast") { SampleData.seedMealTiming(model, fast: launch.has("-seedFast")) }
         if launch.has("-showFast") { model.showFast = true }
         if launch.value(after: "-sheet") == "weighIn" { model.showWeighIn = true }
+        // Replan over whichever tab opens, as Today's rows open it (with a plan: -seedPlan).
+        if launch.value(after: "-sheet") == "replan" { model.showReplan = true }
         if let tab = launch.value(after: "-tab") {
             model.tab = AppTab.allCases.first { $0.rawValue.lowercased() == tab.lowercased() } ?? .today
         }

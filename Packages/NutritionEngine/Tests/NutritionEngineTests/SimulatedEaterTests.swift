@@ -140,7 +140,7 @@ struct SimulatedEaterTests {
             let trend = Weight.trend(run.weighIns.filter { $0.day < day }, through: day.adding(days: -1))
             let next = CheckIns.review(
                 previous: checkIns.last, trend: trend, usable: usable(run).filter { $0.key < day }, today: day,
-                phase: phase, weightKg: trend.latest?.trend ?? 90, referenceKg: 90, fallbackExpenditure: 2800)
+                phase: phase, weightKg: trend.latest?.trend ?? 90, referenceKg: 90, fallbackExpenditure: 2800, restingKcal: 1_800)
             #expect(abs(next.kcal - checkIns.last!.kcal) <= 150.01, "week \(week): \(checkIns.last!.kcal) → \(next.kcal)")
             checkIns.append(next)
             expenditures.append(next.expenditure)
@@ -192,7 +192,7 @@ struct SimulatedEaterTests {
             #expect(trend.outliers.contains { $0.kg == 86 })
             previous = CheckIns.review(
                 previous: previous, trend: trend, usable: usable(run).filter { $0.key < day }, today: day, phase: phase,
-                weightKg: 80, referenceKg: 80, fallbackExpenditure: 2500)
+                weightKg: 80, referenceKg: 80, fallbackExpenditure: 2500, restingKcal: 1_800)
             statuses.append(previous.status)
         }
         #expect(statuses == [.holding, .updated, .updated], "\(statuses)")
@@ -212,7 +212,7 @@ struct SimulatedEaterTests {
                 trend,
                 CheckIns.review(
                     previous: previous, trend: trend, usable: usable(run).filter { $0.key < day }, today: day,
-                    phase: phase, weightKg: 80, referenceKg: 80, fallbackExpenditure: 2500)
+                    phase: phase, weightKg: 80, referenceKg: 80, fallbackExpenditure: 2500, restingKcal: 1_800)
             )
         }
         // Day 35's check-in ran before that morning's weigh-in: nothing after day 34's 86 kg yet.
@@ -354,7 +354,7 @@ struct PhaseTests {
         later.today = today.adding(days: 30)
         let reviewed = try #require(PhasePlanner.review(plan, input: later))
         #expect(reviewed.phases.map(\.kind) == [.leanBulk, .miniCut])
-        #expect(reviewed.phases[1].start == later.today && reviewed.phases[1].weeks == 5)
+        #expect(reviewed.phases[1].start == later.today && reviewed.phases[1].weeks == 3)
         #expect(reviewed.phases[0].end == later.today.adding(days: -1) && reviewed.phases[0].weeks == 5)
     }
 
@@ -391,13 +391,14 @@ struct PhaseChangeTests {
     }
 
     func walk(_ plan: PhasePlan, weeks: Int, kg: Double, maintenance: Double) -> [CheckIn] {
-        var checkIns = [CheckIns.start(plan, today: today, maintenance: maintenance, weightKg: kg, referenceKg: kg)]
+        let resting = Energy.restingEnergy(profile: profile(goals: [.leaner]), kg: kg, on: today)
+        var checkIns = [CheckIns.start(plan, today: today, maintenance: maintenance, weightKg: kg, referenceKg: kg, restingKcal: resting)]
         for week in 1...weeks {
             let day = today.adding(weeks: week)
             checkIns.append(
                 CheckIns.review(
                     previous: checkIns.last, trend: .empty, usable: [:], today: day, phase: plan.phase(on: day),
-                    weightKg: kg, referenceKg: kg, fallbackExpenditure: maintenance))
+                    weightKg: kg, referenceKg: kg, fallbackExpenditure: maintenance, restingKcal: resting))
         }
         return checkIns
     }
@@ -407,7 +408,7 @@ struct PhaseChangeTests {
         let plan = plan(waist: 110, goals: [.leaner], kg: 100, maintenance: 2800)
         #expect(plan.phases.map(\.kind) == [.cut, .dietBreak, .cut])
         let kcal = walk(plan, weeks: 15, kg: 100, maintenance: 2800).map(\.kcal)
-        #expect(kcal[0] == 2100 && kcal[11] == 2100, "\(kcal)")
+        #expect(kcal[0] == 1980 && kcal[11] == 1980, "\(kcal)")
         #expect(kcal[12] == 2800 && kcal[13] == 2800, "the break is at maintenance from its first day: \(kcal)")
         #expect(kcal[14] == 2250 && kcal[15] == 2250, "\(kcal)")
     }
@@ -418,7 +419,7 @@ struct PhaseChangeTests {
         #expect(plan.phases.map(\.kind) == [.miniCut, .leanBulk])
         let kcal = walk(plan, weeks: 6, kg: 82, maintenance: 2600).map(\.kcal)
         #expect(kcal[4] < 2600)
-        #expect(kcal[5] == Targets.calories(maintenance: 2600, phase: plan.phases[1], weightKg: 82) && kcal[5] > 2600, "\(kcal)")
+        #expect(kcal[5] == Targets.calories(maintenance: 2600, phase: plan.phases[1], weightKg: 82, restingKcal: 1_800) && kcal[5] > 2600, "\(kcal)")
     }
 
     @Test("between a phase change and a late check-in, the new phase's calories are in force")
@@ -432,7 +433,7 @@ struct PhaseChangeTests {
             Targets.today(
                 day: day, assessing: false, plan: plan, override: nil,
                 maintenance: MaintenanceEstimate(kcal: 2800, low: 2650, high: 2950, basis: .data, days: 21, formula: 2800),
-                checkIn: lastOfTheCut, weightKg: 100, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: false)
+                checkIn: lastOfTheCut, weightKg: 100, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: false)
         }
         #expect(targets(on: breakStart.adding(days: -1)).kcal == 2100)
         let onBreak = targets(on: breakStart)
@@ -454,7 +455,7 @@ struct TargetTests {
     @Test func cutDeficitAndMacros() {
         let t = Targets.today(
             day: day, assessing: false, plan: plan(.cut, rate: -0.005), override: nil, maintenance: maintenance,
-            checkIn: nil, weightKg: 85, heightCm: 180, waistToHeight: 0.52, life: LifeModeEffects(), deload: false)
+            checkIn: nil, weightKg: 85, restingKcal: 1_800, heightCm: 180, waistToHeight: 0.52, life: LifeModeEffects(), deload: false)
         let kcal = t.kcal ?? 0
         #expect(kcal < 2600 && kcal > 2600 * 0.75)
         #expect(abs(kcal - (2600 - 0.005 * 85 * 7700 / 7)) < 15)
@@ -466,7 +467,7 @@ struct TargetTests {
     @Test func deloadInACutIsADietBreak() {
         let t = Targets.today(
             day: day, assessing: false, plan: plan(.cut, rate: -0.005), override: nil, maintenance: maintenance,
-            checkIn: nil, weightKg: 85, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: true)
+            checkIn: nil, weightKg: 85, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: true)
         #expect(t.mode == .dietBreak && t.kcal == 2600)
         #expect(t.note.contains("water"))
     }
@@ -476,24 +477,24 @@ struct TargetTests {
             on: day, periods: [LifeModePeriod(kind: .vacation, start: day, end: day.adding(days: 6), createdBy: .liftTrack)])
         let v = Targets.today(
             day: day, assessing: false, plan: plan(.cut, rate: -0.005), override: nil, maintenance: maintenance,
-            checkIn: nil, weightKg: 85, heightCm: 180, waistToHeight: nil, life: vacation, deload: false)
+            checkIn: nil, weightKg: 85, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: vacation, deload: false)
         #expect(v.mode == .vacation && v.kcal == nil)
         let ill = LifeModes.effects(on: day, periods: [LifeModePeriod(kind: .illness(.systemic), start: day, createdBy: .macroTrack)])
         let i = Targets.today(
             day: day, assessing: false, plan: plan(.cut, rate: -0.005), override: nil, maintenance: maintenance,
-            checkIn: nil, weightKg: 85, heightCm: 180, waistToHeight: nil, life: ill, deload: false)
+            checkIn: nil, weightKg: 85, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: ill, deload: false)
         #expect(i.mode == .illness && i.kcal == nil && i.note.contains("soup"))
         let crunch = LifeModes.effects(
             on: day, periods: [LifeModePeriod(kind: .crunch(CrunchDials()), start: day, end: day.adding(days: 5), createdBy: .liftTrack)])
         let c = Targets.today(
             day: day, assessing: false, plan: plan(.cut, rate: -0.005), override: nil, maintenance: maintenance,
-            checkIn: nil, weightKg: 85, heightCm: 180, waistToHeight: nil, life: crunch, deload: false)
+            checkIn: nil, weightKg: 85, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: crunch, deload: false)
         #expect(c.mode == .crunch && c.kcal == 2600 && c.protein != nil)
     }
 
     @Test func assessmentAsksForNoDeficit() {
         let t = Targets.today(
-            day: day, assessing: true, plan: nil, override: nil, maintenance: maintenance, checkIn: nil, weightKg: 85,
+            day: day, assessing: true, plan: nil, override: nil, maintenance: maintenance, checkIn: nil, weightKg: 85, restingKcal: 1_800,
             heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: false)
         #expect(t.mode == .assessment && t.kcal == nil && t.protein != nil)
     }
@@ -650,11 +651,13 @@ struct AnalysisTests {
         let week = day.adding(days: 7)
         let next = CheckIns.review(
             previous: started, trend: .empty, usable: [:], today: week, phase: nil, weightKg: 84, referenceKg: 84,
-            fallbackExpenditure: 2600)
+            fallbackExpenditure: 2600, restingKcal: 1_800)
         #expect(next.id == CheckIn.id(for: week) && CheckIn.id(for: week) != CheckIn.id(for: day))
         let plan = PhasePlan(phases: [PlannedPhase(kind: .cut, weeks: 8, start: day)], headline: "", reasons: [], confidence: nil, arc: "")
-        let first = CheckIns.start(plan, today: day, maintenance: 2600, weightKg: 84, referenceKg: 84)
-        #expect(first.id == CheckIn.id(for: day) && first.kcal == Targets.calories(maintenance: 2600, phase: plan.phases[0], weightKg: 84))
+        let first = CheckIns.start(plan, today: day, maintenance: 2600, weightKg: 84, referenceKg: 84, restingKcal: 1_800)
+        #expect(
+            first.id == CheckIn.id(for: day)
+                && first.kcal == Targets.calories(maintenance: 2600, phase: plan.phases[0], weightKg: 84, restingKcal: 1_800))
     }
 
     @Test func logAgainFavoursRecentFoodsAtThisTimeOfDay() {

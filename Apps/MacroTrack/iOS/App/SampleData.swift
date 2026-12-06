@@ -15,12 +15,14 @@ enum SampleData {
     @MainActor
     static func seedIfEmpty(_ model: AppModel) {
         guard model.entries.isEmpty, model.profile == nil else { return }
+        // -imperial: the same person in pounds and inches, as the Watch's sample has it.
+        let imperial = LaunchOptions.current.has("-imperial")
         var profile =
             model.sharedProfile
             ?? SharedProfile(
                 goals: [.biggerAndStronger, .leaner], schedule: TrainingSchedule(daysPerWeek: 4),
                 experience: .intermediate, sex: .male, birthYear: 1991, heightCm: 180,
-                units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
+                units: UnitPreference(weight: imperial ? .lb : .kg, length: imperial ? .inch : .cm), createdBy: .macroTrack)
         profile.updatedAt = Date()
         let days = 24
         let start = Day.today.adding(days: -days)
@@ -146,7 +148,7 @@ enum SampleData {
         model.store.save(
             CheckIns.start(
                 plan, today: begun, maintenance: analysis.maintenance.kcal, weightKg: analysis.trend.latest?.trend ?? 84,
-                referenceKg: analysis.referenceKg))
+                referenceKg: analysis.referenceKg, restingKcal: analysis.restingKcal))
         // Starting the plan saw to today's check-in; this one hasn't been seen.
         model.updateSettings { $0.checkInPutAway = nil }
     }
@@ -157,10 +159,7 @@ enum SampleData {
     @MainActor
     static func seedPhase(_ model: AppModel, _ kind: PhaseKind) {
         guard model.onboarded else { return }
-        model.start(
-            PhasePlan(
-                phases: [PlannedPhase(kind: kind, weeks: 8, start: model.today)], headline: "\(kind.label), your choice.", reasons: [],
-                confidence: nil, arc: ""))
+        model.choose(kind, over: model.recommendation)
     }
 
     /// Stadig Lift's deload week on the shared calendar, as Stadig Lift publishes it, starting `days`
@@ -184,6 +183,142 @@ enum SampleData {
             appLog.error("Couldn't seed the deload: \(error.localizedDescription)")
         }
         model.readShared()
+    }
+
+    // MARK: The plan Stadig Macro runs
+
+    /// Three weeks into a cut Stadig Macro runs (Leaner is among the sample person's goals), with
+    /// Stadig Lift's tape of 89 cm two days ago, 6 cm over the default finish line at 180 cm: this
+    /// launch's weekly check-in is due, applies itself with the tape on it, and asks how the week felt
+    /// (-seedManagedCut, after -seedSampleData; only with -inMemoryStore, as -seedDeload).
+    @MainActor
+    static func seedManagedCut(_ model: AppModel) {
+        let tape = BodyMeasurements(day: model.today.adding(days: -2), waistCm: 89)
+        guard publish(AppSummary(app: .liftTrack, measurements: tape), to: model) else { return }
+        startManagedCut(model)
+    }
+
+    /// The same cut with Stadig Lift's deload week running since two days ago and its strength
+    /// falling: the deload decides a slow gain after it, the data's call, so Today and Plan offer Keep
+    /// cutting beside the week's questions (-seedCutDecision, after -seedSampleData; only with
+    /// -inMemoryStore).
+    @MainActor
+    static func seedCutDecision(_ model: AppModel) {
+        guard !model.shared.isAppGroup else {
+            appLog.error("-seedCutDecision needs -inMemoryStore, so Stadig Lift's real files are left alone")
+            return
+        }
+        startManagedCut(model)
+        let falling = StatReading(stat: .strength, score: 55, label: "Strength", trend: .regressing)
+        guard publish(AppSummary(app: .liftTrack, stats: [falling]), to: model) else { return }
+        seedDeload(model, in: -2)
+    }
+
+    /// The same cut at Stadig Lift's deload with two tapes under the default finish line of 83 cm, 80.5
+    /// on the check-in three days ago and 80 in Stadig Lift yesterday: the deload decides the finish,
+    /// and Today offers Change goal and Not now (-seedFinishLine, after -seedSampleData; only with
+    /// -inMemoryStore).
+    @MainActor
+    static func seedFinishLine(_ model: AppModel) {
+        guard !model.shared.isAppGroup else {
+            appLog.error("-seedFinishLine needs -inMemoryStore, so Stadig Lift's real files are left alone")
+            return
+        }
+        startManagedCut(model, tapeThreeDaysAgo: 80.5)
+        let tape = BodyMeasurements(day: model.today.adding(days: -1), waistCm: 80)
+        guard publish(AppSummary(app: .liftTrack, measurements: tape), to: model) else { return }
+        seedDeload(model, in: -2)
+    }
+
+    /// The same cut, made for Leaner alone, with the goals both apps share now Bigger and stronger, as
+    /// if changed in Stadig Lift: Today and Plan say the goals have changed and offer Replan
+    /// (-seedGoalsChanged, after -seedSampleData; only with -inMemoryStore, since the shared profile
+    /// is Stadig Lift's too).
+    @MainActor
+    static func seedGoalsChanged(_ model: AppModel) {
+        guard !model.shared.isAppGroup else {
+            appLog.error("-seedGoalsChanged needs -inMemoryStore, so the shared profile is left alone")
+            return
+        }
+        startManagedCut(model, goals: [.leaner])
+        guard var profile = model.profile else { return }
+        profile.goals = [.biggerAndStronger]
+        model.save(profile: profile)
+    }
+
+    /// A week's vacation three weeks from today, so the mini-cut's length offers "Until your trip"
+    /// (-seedTrip, after -seedSampleData, with -tab plan -sheet phase -miniCutLength; only with
+    /// -inMemoryStore, since life modes are shared with Stadig Lift).
+    @MainActor
+    static func seedTrip(_ model: AppModel) {
+        guard !model.shared.isAppGroup else {
+            appLog.error("-seedTrip needs -inMemoryStore, so the shared life modes are left alone")
+            return
+        }
+        let start = model.today.adding(days: 21)
+        _ = model.save(lifeMode: LifeModePeriod(kind: .vacation, start: start, end: start.adding(days: 6), createdBy: .macroTrack))
+    }
+
+    /// A cut Stadig Macro runs, begun three weeks ago, made for `goals` (the profile's unless given):
+    /// its first check-in that day and none since, so this launch's weekly check-in is due and asks
+    /// how the week felt; with `tapeThreeDaysAgo`, a check-in three days ago carrying that waist, and
+    /// none due. The cut's id is from its start, as a phase Stadig Macro plans has it.
+    @MainActor
+    private static func startManagedCut(_ model: AppModel, goals: [OutcomeGoal]? = nil, tapeThreeDaysAgo waist: Double? = nil) {
+        guard model.onboarded, let analysis = model.analysis else { return }
+        let begun = model.today.adding(days: -21)
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: begun), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: begun)
+        model.start(
+            PhasePlan(
+                phases: [cut], headline: "A cut paced by your waist.", reasons: [], confidence: nil, arc: "", managed: true,
+                goals: goals ?? model.profile?.goals))
+        guard let plan = model.plan else { return }
+        for old in model.store.all(CheckIn.self) { model.store.delete(CheckIn.self, id: old.id) }
+        let weight = analysis.trend.latest?.trend ?? 84
+        func checkIn(_ day: Day) -> CheckIn {
+            CheckIns.start(
+                plan, today: day, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
+                restingKcal: analysis.restingKcal)
+        }
+        model.store.save(checkIn(begun))
+        if let waist {
+            let day = model.today.adding(days: -3)
+            var taped = checkIn(day)
+            taped.waist = TapeReading(cm: waist, day: day)
+            model.store.save(taped)
+        }
+        // Starting the plan saw to today's check-in; the week's hasn't been seen.
+        model.updateSettings { $0.checkInPutAway = nil }
+        // The months after the cut as Stadig Macro lays them out when Replan carries a cut on: the
+        // forecast to the finish line, its blocks counted from the cut's check-ins. Saved under the
+        // plan's id, as the plan's own changes are, so the check-ins stay as they are.
+        guard let stored = model.plan, let input = model.analysis?.managedInput else { return }
+        var laid = ManagedPlan.replan(stored, input: input)
+        laid.id = stored.id
+        laid.created = stored.created
+        laid.goals = stored.goals
+        laid.updatedAt = max(Date(), stored.updatedAt.addingTimeInterval(0.001))
+        model.store.save(laid)
+        model.reload()
+    }
+
+    /// Stadig Lift's summary, written as Stadig Lift writes it. Only with -inMemoryStore, whose shared
+    /// container is a temporary folder: a made-up summary in the App Group would be Stadig Lift's
+    /// until it next publishes.
+    @MainActor
+    private static func publish(_ summary: AppSummary, to model: AppModel) -> Bool {
+        guard !model.shared.isAppGroup else {
+            appLog.error("Seeding Stadig Lift's summary needs -inMemoryStore, so the real one is left alone")
+            return false
+        }
+        do {
+            try model.shared.write(summary, to: .summary(.liftTrack), by: .liftTrack)
+        } catch {
+            appLog.error("Couldn't seed Stadig Lift's summary: \(error.localizedDescription)")
+            return false
+        }
+        model.readShared()
+        return true
     }
 
     /// The scores each day from `start` to yesterday, as the person's store would have recorded them,

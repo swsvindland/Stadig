@@ -324,7 +324,7 @@ public enum SafetyTier: String, Codable, Sendable, CaseIterable, Comparable {
     }
 }
 
-/// Stimulus and fatigue per hard set, after Renaissance Periodization's stimulus-to-fatigue ratio.
+/// Stimulus and fatigue per hard set, weighed as a stimulus-to-fatigue ratio.
 /// Systemic fatigue (deadlifts, squats) is slow to clear and shared by everything; local fatigue
 /// (arms, delts) is cheap and quick to recover.
 public struct FatigueProfile: Hashable, Codable, Sendable {
@@ -350,7 +350,7 @@ public struct FatigueProfile: Hashable, Codable, Sendable {
     public static let none = FatigueProfile(systemic: 0, local: 0, stimulus: 0, failureMultiplier: 1)
 }
 
-/// Lift categories scored against bodyweight-relative standards, Symmetric Strength style.
+/// Lift categories scored against bodyweight-relative standards.
 public enum StrengthCategory: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable, Identifiable {
     case squat, floorPull, horizontalPress, inclinePress, verticalPress, verticalPull, horizontalPull
 

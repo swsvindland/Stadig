@@ -480,7 +480,7 @@ public enum Progression {
     }
 
     /// Reps in reserve to aim for across a loading block: start comfortable, finish close to
-    /// failure. RP-style.
+    /// failure.
     public static func targetRIR(week: Int, of loadingWeeks: Int) -> Double {
         guard loadingWeeks > 1 else { return 2 }
         let t = Double(week) / Double(loadingWeeks - 1)

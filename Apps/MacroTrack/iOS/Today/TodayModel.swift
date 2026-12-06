@@ -17,6 +17,23 @@ enum WeightGlance: Equatable {
     case weighed(WeighIn, weeklyChange: Double?)
 }
 
+/// What Up next's row for a deload's decision offers: Keep cutting over a decision the data made,
+/// Change goal (with Not now beside it) at the finish line until it's declined, else a look at the
+/// plan.
+enum DecisionOffer: Equatable {
+    case keepCutting, changeGoal, seePlan
+
+    init(_ decision: PlanDecision) {
+        if decision.offersKeepCutting {
+            self = .keepCutting
+        } else if decision.outcome == .finish, decision.offerDeclined != true {
+            self = .changeGoal
+        } else {
+            self = .seePlan
+        }
+    }
+}
+
 /// Today as a dashboard: what's waiting (Up next) and the tiles for what's tracked. What's waiting
 /// and what fits are NutritionEngine's rules (`UpNext`, `WhatFits`); this hands them the store's.
 extension AppModel {
@@ -31,7 +48,9 @@ extension AppModel {
         case .phase:
             guard let phase = analysis.phase else { return day }
             return "\(day) · \(phase.kind.label), week \(phase.week(on: today)) of \(phase.weeks)"
-        case .dietBreak: return "\(day) · Diet break"
+        // A managed mini-cut's last week is at maintenance too, but it ends the mini-cut rather than
+        // breaking it, and the targets' note says what it's for.
+        case .dietBreak: return ManagedPlan.miniCutEnds(analysis.plan, on: today) ? "\(day) · Mini-cut, maintenance week" : "\(day) · Diet break"
         case .bulkDeload: return "\(day) · Deload week"
         case .crunch: return "\(day) · Crunch"
         case .illness: return "\(day) · Ill"
@@ -42,13 +61,26 @@ extension AppModel {
     // MARK: Up next
 
     /// The few things waiting on Today at `now`, most important first, as `UpNext` orders them: a
-    /// nutrient over its safe upper limit, Plan check, Catch up, the plan ready or wanting a look,
-    /// the meal plan's meal, What fits tonight, the check-in's note, and protein behind.
+    /// nutrient over its safe upper limit, Plan check, what the deload decided, the goals the plan
+    /// no longer matches, Catch up, the plan ready or wanting a look, the meal plan's meal, What fits
+    /// tonight, the check-in's note (kept on while its questions wait), and protein behind.
     func upNext(now: Date) -> [UpNext.Item] {
         let overLimit = analysis?.micros.flagged.filter { $0.overUpper && !isNutrientHidden($0.nutrient.key, now: now) } ?? []
         return UpNext.items(
-            overLimit: overLimit, weekCheckIn: analysis?.weekCheckIn, actions: analysis?.actions ?? [], planMeals: planMealsToday,
+            overLimit: overLimit, weekCheckIn: analysis?.weekCheckIn, decision: analysis?.decision, goalsChange: analysis?.goalsChange,
+            asksHowItFelt: analysis?.asksHowItFelt ?? false, actions: analysis?.actions ?? [], planMeals: planMealsToday,
             whatFits: whatFitsTonight(now: now), now: now)
+    }
+
+    /// The check-in whose three questions can be answered or changed, on Today and under Plan's
+    /// check-ins: the latest (`answer` writes to it), while a cut or mini-cut asks them. The next
+    /// check-in takes its place when it's due, leaving this one's answers as they were. It's a
+    /// week's own, or one that took its place midweek carrying its answers (a plan started, your own
+    /// targets set); a plan's first targets have no week behind them to ask about.
+    var answerableCheckIn: CheckIn? {
+        guard analysis?.asksHowItFelt == true, let latest = checkIns.last(where: { $0.day <= today }) else { return nil }
+        let previous = checkIns.last { $0.day < latest.day }
+        return latest.answers != nil || CheckIns.isWeekly(latest, after: previous) ? latest : nil
     }
 
     /// The meal plan's meals today, at their slots' usual times. Only today's: just after midnight
