@@ -76,25 +76,25 @@ struct GeneratorTests {
         if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil { print(Fixture.describe(m)) }
     }
 
-    @Test("A block fitted to the last two weeks of Stadig Macro's phase is a week of loading and the deload, and says why")
+    @Test("A block fitted to the last four weeks of Stadig Macro's phase is three weeks of loading and the deload, and says why")
     func aBlockFittedToMacrosPhase() throws {
         let profile = Fixture.profile()
-        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 6, start: Fixture.start.adding(weeks: -4), source: .macroTrack)
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: Fixture.start.adding(weeks: -4), source: .macroTrack)
         let fit = try #require(BlockScheduler.fit(start: Fixture.start, phases: [bulk], experience: profile.experience))
         var input = Fixture.input(profile)
         input.loadingWeeks = fit.loadingWeeks
         input.phase = fit.phase
         input.fit = fit
         let m = ProgramGenerator.generate(input)
-        #expect(m.block.loadingWeeks == 1 && m.block.end == bulk.end)
+        #expect(m.block.loadingWeeks == 3 && m.block.end == bulk.end)
         #expect(m.rationale.reasons.contains(fit.reason))
         #expect(!m.rationale.headline.contains("1 weeks"), "\(m.rationale.headline)")
-        // Its one loading week and its deload both plan.
+        // Its loading weeks and its deload both plan.
         let context = PlanningContext(
             catalog: Fixture.catalog, gym: input.gym, profile: profile, settings: LiftSettings(), trust: TrustState(experience: profile.experience),
             phase: fit.phase, life: LifeModeEffects(), history: [:], bodyweightKg: 80, enduranceScore: 50, sessionIndexInWeek: 0)
         let loading = SessionPlanner.plan(m.days[0], of: m, on: Fixture.start, context: context)
-        let deload = SessionPlanner.plan(m.days[0], of: m, on: Fixture.start.adding(weeks: 1), context: context)
+        let deload = SessionPlanner.plan(m.days[0], of: m, on: Fixture.start.adding(weeks: 3), context: context)
         #expect(!loading.deload && deload.deload)
         #expect(loading.items.contains(where: \.isStrength) && deload.items.contains(where: \.isStrength))
 

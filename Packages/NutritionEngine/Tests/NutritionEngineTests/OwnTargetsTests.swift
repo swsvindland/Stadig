@@ -78,6 +78,7 @@ struct OwnTargetsTests {
         ) -> DailyTargets {
             Targets.today(
                 day: day, assessing: assessing, plan: cut, override: nil, maintenance: maintenance, checkIn: checkIn ?? own, weightKg: 84,
+                restingKcal: 1_800,
                 heightCm: 180, waistToHeight: nil, life: LifeModes.effects(on: day, periods: periods), deload: deload, keepsOwn: keepsOwn)
         }
         let set = targets()
@@ -96,7 +97,7 @@ struct OwnTargetsTests {
         #expect(planned.mode == .phase && planned.kcal == 2_150 && planned.protein == 165)
         // Set in the assessment, there are none to carry: the phase from the maintenance they carry.
         let bare = targets(OwnTargets.record(mine, on: start, expenditure: 2_600, plan: nil), keepsOwn: false)
-        #expect(bare.kcal == Targets.calories(maintenance: 2_600, phase: cut.phases[0], weightKg: 84))
+        #expect(bare.kcal == Targets.calories(maintenance: 2_600, phase: cut.phases[0], weightKg: 84, restingKcal: 1_800))
     }
 
     @Test("Their run begins where they were first set and ends with the plan's")
@@ -176,7 +177,7 @@ struct OwnTargetsTests {
             phases: [PlannedPhase(kind: .cut, weeks: 12, start: begun)], headline: "", reasons: [], confidence: nil, arc: "",
             created: begun.date())
         // The plan starts from an overestimate of 2,800; the coach's numbers go in the same day.
-        let first = CheckIns.start(plan, today: begun, maintenance: 2_800, weightKg: 83, referenceKg: 83)
+        let first = CheckIns.start(plan, today: begun, maintenance: 2_800, weightKg: 83, referenceKg: 83, restingKcal: 1_800)
         let before = MacroAnalyst.analyse(coached.state(begun, plan: plan, checkIns: [first]))
         #expect(before.own == nil && before.planSource == .plan && before.planNumbers == first.own, "the sheet starts from the plan's")
         let set = OwnTargets.record(coached.mine, before, today: begun)
