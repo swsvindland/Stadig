@@ -165,7 +165,7 @@ struct SetView: View {
                     }
                 // A carry's load is held for its seconds, not multiplied by them.
                 Text(seconds == nil ? "×" : "for")
-                    .font(.system(size: (seconds == nil ? 30 : 15) * points / (base * WatchFace.scale), weight: .semibold))
+                    .font(.system(size: (seconds == nil ? 30 : 15) * points / base, weight: .semibold))
                     .foregroundStyle(WatchInk.text3)
                     .frame(height: points * 0.9)
                     .accessibilityHidden(true)
@@ -327,22 +327,21 @@ struct SetView: View {
         }
     }
 
-    /// A new weight for the first set. Bursts are at it whatever else has changed. Until a part has been
-    /// changed, the parts are worked out again from it, so a lighter weight never leaves a drop as
-    /// heavy as it; after, they're what the person said.
+    /// A new weight for the first set. The parts' loads are worked out again from it (bursts at it, drops
+    /// under it), so a lighter weight never leaves a drop as heavy as it; the reps a person changed stay.
     private func followLoad() {
         guard let live = model.live, live.items.indices.contains(item), live.items[item].sets.indices.contains(set) else { return }
         var prescription = live.items[item].sets[set].prescription
         guard let style = prescription.style, let loadKg else { return }
-        if !touched.isEmpty {
-            if style == .restPause { for index in parts.indices { parts[index].loadKg = loadKg } }
-            return
-        }
         prescription.loadKg = loadKg
         let worked = SetStyles.withParts(prescription, increments: increments)
         // With nothing lighter to drop to, the rule makes it rest-pause; the set is still logged as the
         // drop set it was planned as, with no drops rather than drops as heavy as it.
-        parts = worked.style == style ? worked.parts ?? [] : []
+        var next = worked.style == style ? worked.parts ?? [] : []
+        // What the person changed stays: a part's reps. Its load never does: bursts are at the weight and
+        // drops under it, whatever has been changed.
+        for index in next.indices where touched.contains(index) && parts.indices.contains(index) { next[index].reps = parts[index].reps }
+        parts = next
         if case .part(let index) = editing, !parts.indices.contains(index) { editing = .load }
     }
 
