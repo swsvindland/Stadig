@@ -36,7 +36,8 @@ struct SlotInspector: View {
                 if strength, let shown { estimate(shown, exercise: exercise) }
                 if strength && editable { SwapList(mesocycle: mesocycle, dayID: day.id, slot: slot) }
                 if strength {
-                    WeekSetsRow(weeks: ProgramLayout.setsByWeek(slot, block: mesocycle.block), reps: slot.repRange.label)
+                    let styles = model.slotStyles(for: day, of: mesocycle)[slot.id] ?? [:]
+                    WeekSetsRow(weeks: ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: styles), reps: slot.repRange.label)
                     restLines
                 }
                 RefitCard(mesocycle: mesocycle, day: day)
@@ -67,7 +68,10 @@ struct SlotInspector: View {
         {
             let when = model.analysis?.next?.scheduledToday == true ? "Today" : "Next"
             let load = first.loadKg.map { " at \(Format.load($0, unit: model.gym.unit, basis: exercise.loadBasis))" } ?? ""
-            return "\(day.name) · \(when) · \(item.workSets.count) × \(first.targetReps)\(load)"
+            // A rest-pause or drop set counted as the two sets it stands in for, as the desk's cell
+            // for tonight counts it; the line under the weeks says which it is.
+            let sets = item.workSets.reduce(0) { $0 + $1.volumeSets }
+            return "\(day.name) · \(when) · \(sets) × \(first.targetReps)\(load)"
         }
         return "\(day.name) · \(exercise.kindLine)"
     }
@@ -120,7 +124,10 @@ struct SlotInspector: View {
 
     @ViewBuilder
     private var restLines: some View {
-        let partners = slot.supersetGroup == nil ? [] : day.slots.filter { $0.id != slot.id && $0.supersetGroup == slot.supersetGroup }
+        // The day as every screen shows it: while supersets are off, it has no partners.
+        let slots = model.inSessionOrder(day).slots
+        let group = slots.first { $0.id == slot.id }?.supersetGroup
+        let partners = group == nil ? [] : slots.filter { $0.id != slot.id && $0.supersetGroup == group }
         RowCard(minHeight: 40) {
             InspectorLine(title: "Rest", value: Format.duration(slot.restSeconds))
             if let filler = slot.restFiller { InspectorLine(title: "In the rests", value: model.catalog.resolve(filler).name) }
@@ -146,29 +153,38 @@ private struct InspectorLine: View {
     }
 }
 
-/// A slot's working sets in each week, the deload apart, as small numbered columns.
+/// A slot's working sets in each week, the deload apart, as small numbered columns, and under them
+/// the weeks that end in a rest-pause or drop set.
 private struct WeekSetsRow: View {
     let weeks: [ProgramLayout.WeekSets]
     let reps: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionEyebrow("Each week", detail: "Working sets of \(reps)")
-            HStack(spacing: 6) {
-                ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
-                    VStack(spacing: 2) {
-                        Text("\(week.sets)").numeral(20)
-                        Text(week.isDeload ? "Deload" : "Week \(index + 1)").font(.caption2).foregroundStyle(Ink.text3)
+            VStack(alignment: .leading, spacing: 8) {
+                SectionEyebrow("Each week", detail: "Working sets of \(reps)")
+                HStack(spacing: 6) {
+                    ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
+                        VStack(spacing: 2) {
+                            Text("\(week.sets)").numeral(20)
+                            Text(week.isDeload ? "Deload" : "Week \(index + 1)").font(.caption2).foregroundStyle(Ink.text3)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(week.isDeload ? Ink.raised : Color.cardBackground, in: .rect(cornerRadius: 10, style: .continuous))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(week.isDeload ? Ink.raised : Color.cardBackground, in: .rect(cornerRadius: 10, style: .continuous))
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                weeks.enumerated().map { index, week in "\(week.isDeload ? "deload" : "week \(index + 1)") \(week.sets) sets" }.joined(
+                    separator: ", "))
+            // A few weeks at most: cheap enough to say here.
+            if let line = ProgramLayout.styleLine(weeks, reps: reps) {
+                Text(line).font(.footnote).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("program.styleLine")
+            }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            weeks.enumerated().map { index, week in "\(week.isDeload ? "deload" : "week \(index + 1)") \(week.sets) sets" }.joined(separator: ", "))
     }
 }
 
@@ -239,7 +255,7 @@ private struct RefitCard: View {
             SectionEyebrow("\(day.name) at other lengths")
             InkSegmented(options: [(0, "Planned")] + [30, 45, 60, 90].map { ($0, "\($0) min") }, selection: $minutes)
                 .accessibilityIdentifier("program.refitMinutes")
-            // In the order the session runs, as Plan shows the day.
+            // In the order the session runs, as Plan shows the day: no Superset pill while supersets are off.
             let shown = (minutes == 0 ? day : refit).map { model.inSessionOrder($0) }
             if let shown {
                 ForEach(shown.blocks) { block in

@@ -31,6 +31,8 @@ struct SetDraft: Hashable {
     var loadKg: Double?
     var reps: Int
     var seconds: Int?
+    /// A rest-pause or drop set's bursts or drops, as they'll be logged; nil for a straight set.
+    var parts: [SetPart]?
 }
 
 /// The rest ran out on its own (its time, or heart rate): the next set's face comes up in the accent
@@ -73,8 +75,8 @@ struct SessionSummary: Equatable {
         title = record.title
         minutes = record.minutes
         exercises = record.exercises.count
-        workSets = record.workSets.count
-        plannedSets = plan.map { $0.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.count } }
+        workSets = record.workSetCount
+        plannedSets = plan.map { $0.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.reduce(0) { $0 + $1.volumeSets } } }
         ratings = Dictionary(grouping: record.workSets.compactMap(\.rating)) { $0 }.mapValues(\.count)
         conditioningMinutes = record.conditioning.map(\.minutes).reduce(0, +)
         averageHeartRate = record.averageHeartRate
@@ -353,10 +355,10 @@ final class WatchModel {
         startWorkout(syncID: live.id)
     }
 
-    func log(item: Int, set: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int? = nil) {
+    func log(item: Int, set: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int? = nil, parts: [SetPart]? = nil) {
         guard let id = itemID(item) else { return }
         let peak = workout.heartRate
-        perform(.log(item: id, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak)) {
+        perform(.log(item: id, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak, parts: parts)) {
             $0.timer = nil
         }
     }

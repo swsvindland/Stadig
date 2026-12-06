@@ -22,7 +22,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     /// The session's title, or the activity's type.
     public var name: String
     public var minutes: Int
-    /// Work sets logged; 0 for an outside activity.
+    /// Work sets logged, a rest-pause or drop set counted as two; 0 for an outside activity.
     public var workSets: Int
     public var topSet: TopSet?
     /// Where it was recorded: the device a session ran on, or where an activity came from ("Health ·
@@ -54,7 +54,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
             }
             return HistoryRow(
                 id: session.id, kind: .session, date: session.start, name: session.title, minutes: session.minutes,
-                workSets: session.workSets.count, topSet: top, source: session.device, effort: nil,
+                workSets: session.workSetCount, topSet: top, source: session.device, effort: nil,
                 searchText: ([session.title] + names).joined(separator: " ").lowercased())
         }
         let activityRows = activities.map { log -> HistoryRow in

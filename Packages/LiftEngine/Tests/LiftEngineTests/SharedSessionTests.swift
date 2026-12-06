@@ -37,7 +37,7 @@ struct SharedSessionTests {
         let rated = liveItem.plan.isStrength && prescription.kind != .warmup && prescription.kind != .repOut
         return .log(
             item: liveItem.id, set: set, reps: prescription.targetReps, loadKg: prescription.loadKg ?? 20, rating: rated ? .orange : nil,
-            seconds: prescription.seconds, heartRatePeak: nil)
+            seconds: prescription.seconds, heartRatePeak: nil, parts: nil)
     }
 
     /// The phone takes everything the Watch sends, in the order it arrives.
@@ -73,7 +73,7 @@ struct SharedSessionTests {
         let first = try #require(phone.items[index].sets.firstIndex { $0.prescription.kind != .warmup })
         let load = phone.items[index].sets[first].prescription.loadKg ?? 40
         let change = SessionChange(
-            .log(item: phone.items[index].id, set: first, reps: 8, loadKg: load, rating: .green, seconds: nil, heartRatePeak: nil),
+            .log(item: phone.items[index].id, set: first, reps: 8, loadKg: load, rating: .green, seconds: nil, heartRatePeak: nil, parts: nil),
             session: phone.id, sequence: 1, date: start)
         let taken = phone.take(change, environment: environment)
         let once = phone
@@ -89,7 +89,7 @@ struct SharedSessionTests {
         let item = try #require(phone.items.first { $0.plan.isStrength && $0.takesMoreSets })
         let madeAdd = watch.make(.addSet(item: item.id), environment: environment, now: start)
         let madeLog = watch.make(
-            .log(item: item.id, set: item.sets.count, reps: 9, loadKg: 50, rating: .orange, seconds: nil, heartRatePeak: nil),
+            .log(item: item.id, set: item.sets.count, reps: 9, loadKg: 50, rating: .orange, seconds: nil, heartRatePeak: nil, parts: nil),
             environment: environment, now: start.addingTimeInterval(60))
         let added = try #require(madeAdd)
         let log = try #require(madeLog)
@@ -140,7 +140,7 @@ struct SharedSessionTests {
         // The phone moves a later exercise ahead while the Watch logs the first.
         phone.doNext(item: strength[1], now: start)
         let made = watch.make(
-            .log(item: target.id, set: set, reps: 6, loadKg: 60, rating: .orange, seconds: nil, heartRatePeak: nil),
+            .log(item: target.id, set: set, reps: 6, loadKg: 60, rating: .orange, seconds: nil, heartRatePeak: nil, parts: nil),
             environment: environment, now: start.addingTimeInterval(5))
         let change = try #require(made)
         let taken = phone.take(change, environment: environment)
@@ -162,7 +162,7 @@ struct SharedSessionTests {
         var both = fresh
         both.log(item: index, set: set, reps: 8, loadKg: load, rating: .green, environment: environment, now: start)
         both.apply(
-            .log(item: fresh.items[index].id, set: set, reps: 8, loadKg: load, rating: .green, seconds: nil, heartRatePeak: nil),
+            .log(item: fresh.items[index].id, set: set, reps: 8, loadKg: load, rating: .green, seconds: nil, heartRatePeak: nil, parts: nil),
             environment: environment, now: start.addingTimeInterval(2))
         #expect(both.items[index].sets.map(\.prescription) == onlyOnce.items[index].sets.map(\.prescription))
         #expect(both.items[index].loggedSets.count == 1)

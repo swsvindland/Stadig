@@ -46,6 +46,7 @@ struct ReplanTests {
     {
         Replan.target(
             current: a.mesocycle, block: a.block, upcoming: a.upcoming, sessions: sessions, schedule: profile.schedule, phases: phases,
+            settings: LiftSettings(),
             today: today)
     }
 
@@ -94,7 +95,7 @@ struct ReplanTests {
         // The block after it is the cut, and ends with it.
         let next = plan(five, start: new.block.end.adding(days: 1), phases: phases, previous: new)
         #expect(next.phase.kind == .cut && next.block.end == cut.end && next.days.count == 5)
-        #expect(Replan.drift(next, block: next.block, schedule: five.schedule, phases: phases) == [])
+        #expect(Replan.drift(next, block: next.block, schedule: five.schedule, phases: phases, settings: LiftSettings()) == [])
     }
 
     @Test("A session done today keeps today: the rebuilt block starts tomorrow, and the old one ends tonight")
@@ -170,16 +171,20 @@ struct ReplanTests {
         let profile = Fixture.profile(days: 4)
         let bulk = macro(.leanBulk, weeks: 12, from: monday)
         let fitted = plan(profile, start: monday, phases: [bulk])
-        #expect(Replan.drift(fitted, block: fitted.block, schedule: profile.schedule, phases: [bulk]) == [])
+        #expect(Replan.drift(fitted, block: fitted.block, schedule: profile.schedule, phases: [bulk], settings: LiftSettings()) == [])
         // Shorter sessions.
         #expect(
-            Replan.drift(fitted, block: fitted.block, schedule: Fixture.profile(days: 4, minutes: 45).schedule, phases: [bulk])
+            Replan.drift(
+                fitted, block: fitted.block, schedule: Fixture.profile(days: 4, minutes: 45).schedule, phases: [bulk], settings: LiftSettings())
                 == [.minutes(planned: 60, now: 45)])
         // A general block, planned while Stadig Macro was still learning.
         var general = fitted
         general.block.kind = .neutral
-        #expect(Replan.drift(general, block: general.block, schedule: profile.schedule, phases: [bulk]) == [.phase(planned: nil, now: .leanBulk)])
-        #expect(Replan.drift(general, block: general.block, schedule: profile.schedule, phases: []) == [])
+        #expect(
+            Replan.drift(general, block: general.block, schedule: profile.schedule, phases: [bulk], settings: LiftSettings()) == [
+                .phase(planned: nil, now: .leanBulk)
+            ])
+        #expect(Replan.drift(general, block: general.block, schedule: profile.schedule, phases: [], settings: LiftSettings()) == [])
     }
 
     @Test("Every schedule's block is in step with it, and with the next day a week but six to seven, which go round the same six days")
@@ -188,9 +193,12 @@ struct ReplanTests {
         for (index, block) in blocks.enumerated() {
             let days = index + 1
             #expect(block.days.count == ProgramGenerator.dayCount(for: Fixture.profile(days: days).schedule))
-            #expect(Replan.drift(block, block: block.block, schedule: Fixture.profile(days: days).schedule, phases: []) == [], "\(days) days")
+            #expect(
+                Replan.drift(block, block: block.block, schedule: Fixture.profile(days: days).schedule, phases: [], settings: LiftSettings()) == [],
+                "\(days) days")
             guard days < 7 else { continue }
-            let more = Replan.drift(block, block: block.block, schedule: Fixture.profile(days: days + 1).schedule, phases: [])
+            let more = Replan.drift(
+                block, block: block.block, schedule: Fixture.profile(days: days + 1).schedule, phases: [], settings: LiftSettings())
             #expect(more == (days == 6 ? [] : [.days(planned: days, now: days + 1)]), "\(days) days")
         }
     }

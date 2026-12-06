@@ -108,7 +108,8 @@ struct WeekQuestionsTests {
         }
         #expect(model.analysis?.volumeSteps == 2)
         let after = try #require(model.plan(minutes: 120))
-        let count = { (plan: SessionPlan) in plan.items.filter(\.isStrength).map(\.workSets.count).reduce(0, +) }
+        // As volume counts them: a rest-pause or drop set is the two sets it stands in for.
+        let count = { (plan: SessionPlan) in plan.items.filter(\.isStrength).flatMap(\.workSets).reduce(0) { $0 + $1.volumeSets } }
         #expect(count(after) == count(before) + 2)
         #expect(after.notes.contains { $0.hasPrefix("One more set on ") })
     }

@@ -264,6 +264,10 @@ struct SessionScreen: View {
                 Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
                     .accessibilityIdentifier("session.splitSuperset")
             }
+            if live.canStraightenSets(item: index) {
+                Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                    .accessibilityIdentifier("session.straightSets")
+            }
             Button("Skip exercise", systemImage: "forward") { model.update { $0.skip(item: index) } }
             Divider()
         }
@@ -376,9 +380,13 @@ struct SessionWorkspace: View {
                     .frame(maxWidth: .infinity)
                 }
                 .background(.pageBackground)
+                // The logger takes the height it needs and the card above scrolls: offered an even share
+                // of a short window (Vision Pro's at its first size), a rest-pause or drop set's parts row
+                // ran into the ratings, and they past the logger's foot.
                 BottomPanel(finish: finish)
                     .frame(maxWidth: 820)
                     .padding(.top, 8)
+                    .layoutPriority(1)
                 KeyboardHints()
                     .padding(.bottom, 8)
             }
@@ -453,6 +461,10 @@ private struct SessionOutline: View {
         if live.canSplitSuperset(item: index) {
             Button("Do Separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
         }
+        if live.canStraightenSets(item: index) {
+            Button("Straight Sets Instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                .accessibilityIdentifier("session.straightSets")
+        }
         if !item.isDone {
             Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } }
         }
@@ -475,6 +487,7 @@ private struct OutlineRow: View {
                 HStack(spacing: 6) {
                     Text(exercise.name).fontWeight(current ? .semibold : .regular).lineLimit(1)
                     if item.plan.supersetGroup != nil { Pill(text: "Superset", color: .accentColor) }
+                    if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                 }
                 Text(
                     item.plan.conditioning?.summary
@@ -538,6 +551,7 @@ struct ItemCard: View {
                     HStack(spacing: 6) {
                         Text(exercise.name).font(.headline)
                         if item.plan.supersetGroup != nil { Pill(text: "Superset", color: .accentColor) }
+                        if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                     }
                     if exercise.kind == .strength { MuscleLine(exercise: exercise) }
                 }
@@ -564,6 +578,10 @@ struct ItemCard: View {
                     }
                     if model.live?.canSplitSuperset(item: index) == true {
                         Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
+                    }
+                    if model.live?.canStraightenSets(item: index) == true {
+                        Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                            .accessibilityIdentifier("session.straightSets")
                     }
                     if !item.isDone { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
                     Button("About this exercise", systemImage: "info.circle") { showExercise?(item.exerciseID) }
@@ -648,7 +666,11 @@ struct SetRow: View {
                 .foregroundStyle(isCurrent ? Ink.onAccent : Ink.text)
             if let logged = set.logged {
                 Text(Format.logged(logged, exercise: exercise, unit: model.gym.unit)).font(.body.monospacedDigit())
-                if set.prescription.kind == .repOut { Pill(text: "Rep-out", color: .accentColor) }
+                if set.prescription.kind == .repOut {
+                    Pill(text: "Rep-out", color: .accentColor)
+                } else if let style = logged.style {
+                    Pill(text: style.label, color: .accentColor)
+                }
                 Spacer()
                 RatingMark(rating: logged.rating)
                 if editable { Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary) }
@@ -663,11 +685,15 @@ struct SetRow: View {
                     if let note = set.note, isCurrent { Text(note).font(.caption).foregroundStyle(Ink.words(.accentColor)) }
                 }
                 Spacer()
-                switch set.prescription.kind {
-                case .repOut: Pill(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can", color: .accentColor)
-                case .findingWeight: Pill(text: "Find weight", color: .accentColor)
-                case .deload: Pill(text: "Easy", color: .accentColor)
-                default: EmptyView()
+                if let style = set.prescription.style {
+                    Pill(text: style.label, color: .accentColor)
+                } else {
+                    switch set.prescription.kind {
+                    case .repOut: Pill(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can", color: .accentColor)
+                    case .findingWeight: Pill(text: "Find weight", color: .accentColor)
+                    case .deload: Pill(text: "Easy", color: .accentColor)
+                    default: EmptyView()
+                    }
                 }
             }
         }
@@ -922,13 +948,13 @@ struct UndoButton: View {
 
 /// The set after a rest, as the rest's dock and Floor mode name it.
 struct NextSet {
-    /// "Next · set 3 of 3", "Next · warm-up".
+    /// "Next · set 3 of 3", "Next · drop set · set 2 of 2", "Next · warm-up".
     var label: String
     /// The exercise's name, when the set is another exercise's: a superset's partner, the next exercise.
     var exercise: String?
     var repOut: Bool
     var stopAtFormBreakdown: Bool
-    /// "70 kg × 7", with a "+" for a rep-out.
+    /// "70 kg × 7", with a "+" for a rep-out; a rest-pause or drop set's first set.
     var target: String
     /// A side's plates, for a barbell.
     var plates: [Double]?
@@ -948,11 +974,13 @@ extension AppModel {
         let increments = gymForToday.increments(for: exercise)
         let work = item.sets.filter { $0.prescription.kind != .warmup }
         let number = item.sets[...position.set].filter { $0.prescription.kind != .warmup }.count
+        // A rest-pause or drop set says so, over its first set: the target is set large, with no room for the parts.
+        let style = set.prescription.style.map { "\($0.label.lowercased()) · " } ?? ""
         return NextSet(
-            label: set.prescription.kind == .warmup ? "Next · warm-up" : "Next · set \(number) of \(work.count)",
+            label: set.prescription.kind == .warmup ? "Next · warm-up" : "Next · \(style)set \(number) of \(work.count)",
             exercise: item.id != rest.itemID ? exercise.name : nil, repOut: set.prescription.kind == .repOut,
             stopAtFormBreakdown: set.prescription.stopAtFormBreakdown,
-            target: Format.set(set.prescription, exercise: exercise, unit: gym.unit) + (set.prescription.kind == .repOut ? "+" : ""),
+            target: Format.firstSet(set.prescription, exercise: exercise, unit: gym.unit) + (set.prescription.kind == .repOut ? "+" : ""),
             plates: exercise.equipment.platePaired ? increments.platesPerSide(set.prescription.loadKg ?? 0) : nil,
             plateUnit: increments.gym.unit,
             plateBar: exercise.equipment.platePaired ? increments.gym.unit.fromKilograms(increments.barKg) : nil)

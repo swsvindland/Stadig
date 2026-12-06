@@ -9,7 +9,9 @@ import SystemCore
 /// or swapping an exercise makes new sets on each device separately.
 public struct SessionChange: Codable, Hashable, Sendable {
     public enum Kind: Codable, Hashable, Sendable {
-        case log(item: UUID, set: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int?, heartRatePeak: Double?)
+        /// A set logged; a rest-pause or drop set with the bursts or drops done. A change from a Watch a
+        /// version behind has no parts (an optional reads as absent), and logs the first set alone.
+        case log(item: UUID, set: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int?, heartRatePeak: Double?, parts: [SetPart]?)
         case skipSet(item: UUID, set: Int)
         case skip(item: UUID)
         case addSet(item: UUID)
@@ -44,14 +46,14 @@ extension LiveSession {
     @discardableResult
     public mutating func apply(_ kind: SessionChange.Kind, environment: SessionEnvironment, now: Date = Date()) -> Bool {
         switch kind {
-        case .log(let id, let set, let reps, let loadKg, let rating, let seconds, let peak):
+        case .log(let id, let set, let reps, let loadKg, let rating, let seconds, let peak, let parts):
             guard let index = item(id), items[index].sets.indices.contains(set) else { return false }
             if items[index].sets[set].logged != nil {
-                edit(item: index, set: set, reps: reps, loadKg: loadKg, rating: rating, environment: environment, now: now)
+                edit(item: index, set: set, reps: reps, loadKg: loadKg, rating: rating, parts: parts, environment: environment, now: now)
             } else {
                 items[index].sets[set].skipped = false
                 log(
-                    item: index, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak,
+                    item: index, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak, parts: parts,
                     environment: environment, now: now)
             }
             // Undo is for the device the set was logged on: the phone doesn't take back the Watch's

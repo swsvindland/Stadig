@@ -19,7 +19,7 @@ extension ProgramLayout {
 
         public var week: BlockWeek
         public var state: State
-        /// Working sets done, or planned.
+        /// Working sets done, or planned, a rest-pause or drop set counted as two.
         public var sets: Int
         /// The heaviest working set's reps when done ("7"), the next session's target ("6"), or the
         /// block's range ("5–8").
@@ -33,6 +33,8 @@ extension ProgramLayout {
         public var ratings: [SetRating]
         /// The load against the latest earlier week that has one.
         public var changeKg: Double?
+        /// Rest-pause or a drop set: done with its parts, in the next session, or planned by the rule.
+        public var style: SetStyle?
     }
 
     /// A day of the block in one week: done on a day, the next session, or to come.
@@ -80,30 +82,34 @@ extension ProgramLayout {
     }
 
     /// A slot across the block's weeks: what was done in each week gone, the next session's targets,
-    /// and the sets and reps still to come.
+    /// and the sets and reps still to come. `styles` are the slot's from `SetStyles.byWeek`, for the
+    /// weeks to come.
     public static func ledger(
-        slot: SlotPlan, day: PlannedDay, of mesocycle: Mesocycle, records: [SessionRecord], next: SessionPlan?, today: Day
+        slot: SlotPlan, day: PlannedDay, of mesocycle: Mesocycle, records: [SessionRecord], next: SessionPlan?, today: Day,
+        styles: [Int: SetStyle] = [:]
     ) -> [LedgerCell] {
         let block = mesocycle.block
         let current = block.week(of: today)
         let done = sessions(of: day, in: mesocycle, records: records)
         let nextWeek = nextWeek(of: day, in: mesocycle, next: next, done: done)
-        let planned = setsByWeek(slot, block: block)
+        let planned = setsByWeek(slot, block: block, styles: styles)
         var cells: [LedgerCell] = []
         for week in weeks(of: block) {
-            let sets = planned.first { $0.week == week }?.sets ?? 0
+            let plannedWeek = planned.first { $0.week == week }
             var cell: LedgerCell
             if let record = done[week] {
                 cell = doneCell(slot, record: record, week: week)
             } else if week == nextWeek, let next, let item = next.items.first(where: { $0.slotID == slot.id }) {
                 let work = item.workSets
                 cell = LedgerCell(
-                    week: week, state: .next, sets: work.count, reps: work.first.map { "\($0.targetReps)" } ?? slot.repRange.label,
-                    loadKg: work.first?.loadKg, seconds: work.first?.seconds, ratings: [], changeKg: nil)
+                    week: week, state: .next, sets: work.map(\.volumeSets).reduce(0, +),
+                    reps: work.first.map { "\($0.targetReps)" } ?? slot.repRange.label, loadKg: work.first?.loadKg,
+                    seconds: work.first?.seconds, ratings: [], changeKg: nil, style: work.compactMap(\.style).first)
             } else {
+                let missed = isBefore(week, current)
                 cell = LedgerCell(
-                    week: week, state: isBefore(week, current) ? .missed : .planned, sets: sets, reps: slot.repRange.label, loadKg: nil,
-                    seconds: slot.seconds, ratings: [], changeKg: nil)
+                    week: week, state: missed ? .missed : .planned, sets: plannedWeek?.sets ?? 0, reps: slot.repRange.label, loadKg: nil,
+                    seconds: slot.seconds, ratings: [], changeKg: nil, style: missed ? nil : plannedWeek?.style)
             }
             if cell.state == .done || cell.state == .next, let load = cell.loadKg,
                 let earlier = cells.last(where: { $0.loadKg != nil && ($0.state == .done || $0.state == .next) })?.loadKg
@@ -125,9 +131,11 @@ extension ProgramLayout {
             return LedgerCell(
                 week: week, state: .missed, sets: 0, reps: slot.repRange.label, loadKg: nil, seconds: nil, ratings: [], changeKg: nil)
         }
+        // A styled set logged without its parts (by a Watch a version behind) was its first set alone.
         return LedgerCell(
-            week: week, state: .done, sets: work.count, reps: "\(top.reps)", loadKg: top.loadKg, seconds: top.seconds,
-            ratings: work.compactMap(\.rating), changeKg: nil)
+            week: week, state: .done, sets: work.map(\.volumeSets).reduce(0, +), reps: "\(top.reps)", loadKg: top.loadKg,
+            seconds: top.seconds, ratings: work.compactMap(\.rating), changeKg: nil,
+            style: work.first { !($0.parts ?? []).isEmpty }?.style)
     }
 
     /// The latest session of a day in each week of the block.

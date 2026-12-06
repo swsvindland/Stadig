@@ -223,7 +223,8 @@ struct WeekPlanningTests {
     }
 
     func workSets(_ plan: SessionPlan) -> [String: Int] {
-        Dictionary(plan.items.filter(\.isStrength).map { ($0.exerciseID, $0.workSets.count) }, uniquingKeysWith: +)
+        // As volume counts them: a rest-pause or drop set is the two sets it stands in for.
+        Dictionary(plan.items.filter(\.isStrength).map { ($0.exerciseID, $0.workSets.reduce(0) { $0 + $1.volumeSets }) }, uniquingKeysWith: +)
     }
 
     @Test("Steps add a set to that many lifts, say so, and are dropped when the session wouldn't fit")

@@ -35,6 +35,10 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     public var includeCooldown: Bool
     /// Offer a mobility block after the session's time. nil (every record saved before this) reads as on.
     public var mobilityAfterTraining: Bool?
+    /// Pair exercises as supersets on short days. nil (every record saved before this) reads as on.
+    public var supersetsOnShortDays: Bool?
+    /// Plan rest-pause and drop sets in place of an accessory's last two sets. nil reads as on.
+    public var setStyles: Bool?
     public var benchmark: EnduranceBenchmark
     /// Exercises the person never wants programmed.
     public var avoid: Set<String>
@@ -48,7 +52,8 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         focus: Set<PhysiqueRegion> = [], proportionTargets: ProportionTargets? = nil, heartRateGuidedRest: Bool = true,
         includeConditioning: Bool = true, includeCooldown: Bool = false, benchmark: EnduranceBenchmark = .stairs10min,
         avoid: Set<String> = [], saveToHealth: Bool = true, onboardedAt: Date? = nil, assessmentStart: Day? = nil,
-        selfReportedPhaseSince: Day? = nil, mobilityAfterTraining: Bool? = nil, updatedAt: Date = Date()
+        selfReportedPhaseSince: Day? = nil, mobilityAfterTraining: Bool? = nil,
+        supersetsOnShortDays: Bool? = nil, setStyles: Bool? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.gymID = gymID
@@ -61,6 +66,8 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         self.includeConditioning = includeConditioning
         self.includeCooldown = includeCooldown
         self.mobilityAfterTraining = mobilityAfterTraining
+        self.supersetsOnShortDays = supersetsOnShortDays
+        self.setStyles = setStyles
         self.benchmark = benchmark
         self.avoid = avoid
         self.saveToHealth = saveToHealth
@@ -73,6 +80,18 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     public var offersMobility: Bool {
         get { mobilityAfterTraining ?? true }
         set { mobilityAfterTraining = newValue }
+    }
+
+    /// Whether short days pair exercises as supersets: on unless the person turned it off.
+    public var pairsSupersets: Bool {
+        get { supersetsOnShortDays ?? true }
+        set { supersetsOnShortDays = newValue }
+    }
+
+    /// Whether the plan may finish an accessory with rest-pause or a drop set: on unless turned off.
+    public var plansSetStyles: Bool {
+        get { setStyles ?? true }
+        set { setStyles = newValue }
     }
 }
 
@@ -241,6 +260,16 @@ public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
     public var minutes: Int { blocks.filter { $0.kind != .cooldown }.map(\.minutes).reduce(0, +) }
     public var mobilityMinutes: Int { blocks.filter { $0.kind == .cooldown }.map(\.minutes).reduce(0, +) }
     public var slots: [SlotPlan] { blocks.flatMap(\.slots) }
+    /// This day as a screen shows it: with supersets off, no lift is paired, whatever the stored plan says.
+    public func showingSupersets(_ on: Bool) -> PlannedDay {
+        if on { return self }
+        var day = self
+        for b in day.blocks.indices {
+            for s in day.blocks[b].slots.indices { day.blocks[b].slots[s].supersetGroup = nil }
+        }
+        return day
+    }
+
     public var strengthSlots: [SlotPlan] { blocks.filter { $0.kind == .main || $0.kind == .accessory }.flatMap(\.slots) }
 
     /// This day in the order a session runs: lifts, cardio, then mobility. Days planned before that
@@ -483,6 +512,8 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     public var minutes: Int { max(1, Int(end.timeIntervalSince(start) / 60)) }
     public var sets: [LoggedSet] { exercises.flatMap(\.sets) }
     public var workSets: [LoggedSet] { sets.filter { $0.kind.countsAsWork } }
+    /// Work sets as they count toward volume: a rest-pause or drop set done with its parts is two.
+    public var workSetCount: Int { sets.reduce(0) { $0 + $1.volumeSets } }
 
     /// Whether there's anything to keep: lifting, conditioning, mobility or heat. A session ended
     /// with none of them is thrown away rather than saved.
