@@ -273,16 +273,26 @@ public enum SessionPlanner {
         let repOutCap = wantsRepOuts ? FailurePolicy.capPerSession(experience: experience, assessment: assessment || checkIn) : 0
         let repOutSlots = chooseRepOuts(slots, cap: repOutCap, checkIn: checkIn, hasSafeties: gym.hasSafeties, context: context)
 
+        let rir: Double = assessment ? (week < 2 ? 3 : 2) : (med ? 2 : Progression.targetRIR(week: week, of: block.loadingWeeks))
+        let styles = SetStyles.plan(
+            slots.filter { $0.slot.role == .main || $0.slot.role == .accessory }.map { resolved in
+                SetStyles.Candidate(
+                    slotID: resolved.slot.id, block: resolved.block, role: resolved.slot.role, exercise: resolved.exercise,
+                    workSets: workSets(of: resolved.slot, week: week, med: med, reentry: life.reentry),
+                    hasHistory: !(context.history[resolved.exercise.id] ?? []).isEmpty,
+                    loadFactor: life.loadFactor(for: resolved.exercise), repOut: repOutSlots.contains(resolved.slot.id))
+            },
+            SetStyles.Circumstances(
+                targetRIR: rir, experience: experience, settings: context.settings, assessment: assessment, deload: deload, checkIn: checkIn,
+                reentry: life.reentry, crunch: med, light: light, repOuts: repOutSlots.count))
+
         for resolved in slots {
             let slot = resolved.slot
             let exercise = resolved.exercise
             let substitutedFor = resolved.substitutedFor
             switch slot.role {
             case .main, .accessory:
-                let rir: Double = assessment ? (week < 2 ? 3 : 2) : (med ? 2 : Progression.targetRIR(week: week, of: block.loadingWeeks))
-                var sets = slot.sets(week: week)
-                if med { sets = 2 }
-                if life.reentry { sets = max(slot.role == .main ? 2 : 1, sets - 1) }
+                let sets = workSets(of: slot, week: week, med: med, reentry: life.reentry)
                 let target = SlotTarget(
                     sets: sets, repRange: slot.repRange, targetRIR: rir, deload: deload,
                     repOut: repOutSlots.contains(slot.id), firstWeek: firstWeek)
@@ -290,8 +300,11 @@ public enum SessionPlanner {
                     exercise: exercise, increments: gym.increments(for: exercise), trust: context.trust,
                     phase: context.phase.effects, loadFactor: life.loadFactor(for: exercise) * (life.reentry ? 0.92 : 1),
                     bodyweightKg: context.bodyweightKg, history: context.history[exercise.id] ?? [])
-                let prescription = Progression.prescribe(target, progression)
+                var prescription = Progression.prescribe(target, progression)
                 let increments = gym.increments(for: exercise)
+                // Styling changes only the last work sets, so the warm-ups below are the same either way.
+                let style = styles[slot.id]
+                if let style { prescription.sets = SetStyles.styled(prescription.sets, style: style, increments: increments) }
                 var warmups: [SetPrescription] = []
                 if let first = prescription.sets.first, first.kind != .findingWeight, let load = first.loadKg {
                     warmups = Warmup.sets(
@@ -312,14 +325,22 @@ public enum SessionPlanner {
                     role: exercise.restRole, reps: prescription.sets.first?.targetReps ?? slot.repRange.middle,
                     defaultSeconds: slot.restSeconds, enduranceScore: context.enduranceScore,
                     hrGuidance: context.settings.heartRateGuidedRest)
-                items.append(
-                    PlannedItem(
-                        id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: resolved.block, exerciseID: exercise.id, role: slot.role,
-                        sets: all,
-                        repRange: slot.repRange, rest: rest, seconds: slot.seconds,
-                        supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup,
-                        restFiller: slot.restFiller, reason: slot.reason, note: prescription.reason, mode: prescription.mode,
-                        substitutedFor: substitutedFor))
+                var item = PlannedItem(
+                    id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: resolved.block, exerciseID: exercise.id, role: slot.role,
+                    sets: all,
+                    repRange: slot.repRange, rest: rest, seconds: slot.seconds,
+                    supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup,
+                    restFiller: slot.restFiller, reason: slot.reason, note: prescription.reason, mode: prescription.mode,
+                    substitutedFor: substitutedFor)
+                if let style, !item.sets.isEmpty {
+                    let seconds = { (sets: [SetPrescription]) in
+                        sets.map { item.estimatedSeconds(of: $0) }.reduce(0) { $0 + $1.work + $1.rest }
+                    }
+                    let saved = seconds(SetStyles.straight(item.sets)) - seconds(item.sets)
+                    let why = SetStyles.why(style: style, week: week + 1, savedSeconds: saved)
+                    item.note = [item.note, why].compactMap { $0 }.joined(separator: " ")
+                }
+                items.append(item)
             case .mobility, .warmup, .stretch, .recovery:
                 let count = max(1, slot.sets(week: week))
                 let sets = (0..<count).map { _ in
@@ -386,7 +407,13 @@ public enum SessionPlanner {
         // Shorter than the time set aside on purpose: say why, rather than leave an hour feeling short.
         let plannedSoFar = SessionPlan(
             id: UUID(), day: date, title: "", mesocycleID: nil, dayID: nil, week: nil, deload: deload, checkIn: false,
-            assessment: assessment, minimumEffectiveDose: med, items: items, notes: [], quests: []
+            assessment: assessment, minimumEffectiveDose: med,
+            // The note blames the recovery budget, not the time a style saved, so it's judged as if the sets were straight.
+            items: items.map { item in
+                var item = item
+                item.sets = SetStyles.straight(item.sets)
+                return item
+            }, notes: [], quests: []
         )
         let minutesBudget = budgetMinutes ?? mesocycle.minutesPerSession
         // The mobility block comes after the hour, but it fills the time left over, so it counts here.
@@ -405,6 +432,14 @@ public enum SessionPlanner {
             week: blockWeek == .deload ? nil : week,
             deload: deload, checkIn: checkIn, assessment: assessment, minimumEffectiveDose: med, items: items, notes: notes, quests: quests,
             minutesBudget: minutesBudget)
+    }
+
+    /// The work sets a strength slot gets today. One place for the plan and the rule that reads it.
+    private static func workSets(of slot: SlotPlan, week: Int, med: Bool, reentry: Bool) -> Int {
+        var sets = slot.sets(week: week)
+        if med { sets = 2 }
+        if reentry { sets = max(slot.role == .main ? 2 : 1, sets - 1) }
+        return sets
     }
 
     /// A slot and the exercise it gets today.
