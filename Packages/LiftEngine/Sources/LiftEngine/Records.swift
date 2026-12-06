@@ -35,6 +35,10 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     public var includeCooldown: Bool
     /// Offer a mobility block after the session's time. nil (every record saved before this) reads as on.
     public var mobilityAfterTraining: Bool?
+    /// Pair exercises as supersets on short days. nil (every record saved before this) reads as on.
+    public var supersetsOnShortDays: Bool?
+    /// Plan rest-pause and drop sets in place of an accessory's last two sets. nil reads as on.
+    public var setStyles: Bool?
     public var benchmark: EnduranceBenchmark
     /// Exercises the person never wants programmed.
     public var avoid: Set<String>
@@ -48,7 +52,8 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         focus: Set<PhysiqueRegion> = [], proportionTargets: ProportionTargets? = nil, heartRateGuidedRest: Bool = true,
         includeConditioning: Bool = true, includeCooldown: Bool = false, benchmark: EnduranceBenchmark = .stairs10min,
         avoid: Set<String> = [], saveToHealth: Bool = true, onboardedAt: Date? = nil, assessmentStart: Day? = nil,
-        selfReportedPhaseSince: Day? = nil, mobilityAfterTraining: Bool? = nil, updatedAt: Date = Date()
+        selfReportedPhaseSince: Day? = nil, mobilityAfterTraining: Bool? = nil,
+        supersetsOnShortDays: Bool? = nil, setStyles: Bool? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.gymID = gymID
@@ -61,6 +66,8 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         self.includeConditioning = includeConditioning
         self.includeCooldown = includeCooldown
         self.mobilityAfterTraining = mobilityAfterTraining
+        self.supersetsOnShortDays = supersetsOnShortDays
+        self.setStyles = setStyles
         self.benchmark = benchmark
         self.avoid = avoid
         self.saveToHealth = saveToHealth
@@ -73,6 +80,18 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     public var offersMobility: Bool {
         get { mobilityAfterTraining ?? true }
         set { mobilityAfterTraining = newValue }
+    }
+
+    /// Whether short days pair exercises as supersets: on unless the person turned it off.
+    public var pairsSupersets: Bool {
+        get { supersetsOnShortDays ?? true }
+        set { supersetsOnShortDays = newValue }
+    }
+
+    /// Whether the plan may finish an accessory with rest-pause or a drop set: on unless turned off.
+    public var plansSetStyles: Bool {
+        get { setStyles ?? true }
+        set { setStyles = newValue }
     }
 }
 
