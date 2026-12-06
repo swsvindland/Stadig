@@ -457,6 +457,14 @@ struct ManagedPlanAppTests {
         #expect(model.finishLineProgress == nil)
     }
 
+    @Test("The phase card's pace reads 0% a week, unsigned, when resting burn holds a cut's calories at maintenance")
+    func paceAtZero() {
+        #expect(PhaseCard.rate(0) == "0% a week")
+        #expect(PhaseCard.rate(-0.0) == "0% a week")
+        #expect(PhaseCard.rate(-0.0075) == "−0.75% a week")
+        #expect(PhaseCard.rate(0.0025) == "+0.25% a week")
+    }
+
     @Test("A finish line set in inches comes back in inches")
     func finishLineUnits() throws {
         let environment = TestEnvironment()
