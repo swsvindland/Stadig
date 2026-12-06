@@ -228,6 +228,8 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
     /// The first and last hours the Log tab offers, 0 to 23; nil follows sleep, then ``LogHours/standard``.
     public var logFirstHour: Int?
     public var logLastHour: Int?
+    /// The waist, in cm, where a managed cut finishes; nil is the default line.
+    public var finishWaistCm: Double?
     public var updatedAt: Date
 
     public init(

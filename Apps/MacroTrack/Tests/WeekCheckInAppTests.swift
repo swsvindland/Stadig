@@ -27,7 +27,11 @@ struct WeekCheckInAppTests {
         model.updateSettings { $0.checkInPutAway = nil }
         for old in model.store.all(CheckIn.self) { model.store.delete(CheckIn.self, id: old.id) }
         let maintenance = try #require(model.analysis?.maintenance.kcal)
-        model.store.save(CheckIns.start(cut, today: model.today.adding(days: -lastCheckIn), maintenance: maintenance, weightKg: 84, referenceKg: 80))
+        let resting = try #require(model.analysis?.restingKcal)
+        model.store.save(
+            CheckIns.start(
+                cut, today: model.today.adding(days: -lastCheckIn), maintenance: maintenance, weightKg: 84, referenceKg: 80,
+                restingKcal: resting))
         model.reload()
         return model
     }
