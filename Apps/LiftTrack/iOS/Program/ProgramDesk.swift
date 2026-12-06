@@ -27,6 +27,9 @@ struct ProgramDesk: View {
         var avoid: Set<String>
         var unit: WeightUnit
         var current: Bool
+        /// The settings that change what the days show: pairs, and the weeks that are styled.
+        var pairsSupersets: Bool
+        var plansSetStyles: Bool
     }
 
     var body: some View {
@@ -65,7 +68,8 @@ struct ProgramDesk: View {
     private var key: Key {
         Key(
             mesocycle: mesocycle, sessions: model.sessions.count, latest: model.sessions.map(\.updatedAt).max(), today: model.today,
-            avoid: model.settings.avoid, unit: model.gym.unit, current: current)
+            avoid: model.settings.avoid, unit: model.gym.unit, current: current, pairsSupersets: model.settings.pairsSupersets,
+            plansSetStyles: model.settings.plansSetStyles)
     }
 
     /// The lifts' names in a column of their own; the weeks share the rest evenly.
@@ -239,6 +243,8 @@ struct DeskContent {
         var order: [UUID] = []
         days = zip(ordered, rows).map { day, laidOut in
             let slots = Dictionary(uniqueKeysWithValues: day.slots.map { ($0.id, $0) })
+            // The weeks each lift ends in a rest-pause or drop set, once for the day.
+            let styles = model.slotStyles(for: day, of: mesocycle)
             let lifts: [Lift] = laidOut.rows.filter(\.isStrength).compactMap { row in
                 guard let slot = slots[row.id] else { return nil }
                 let exercise = model.catalog.resolve(slot.exerciseID)
@@ -252,7 +258,8 @@ struct DeskContent {
                 let most = Double(sets.max() ?? 1)
                 return Lift(
                     row: row, exercise: exercise,
-                    cells: ProgramLayout.ledger(slot: slot, day: day, of: mesocycle, records: records, next: next, today: today),
+                    cells: ProgramLayout.ledger(
+                        slot: slot, day: day, of: mesocycle, records: records, next: next, today: today, styles: styles[slot.id] ?? [:]),
                     volume: sets.map { Double($0) / max(1, most) }, score: numbers[exercise.id]?.score, estimateKg: numbers[exercise.id]?.estimate)
             }
             let conditioning = laidOut.rows.filter { $0.blockKind == .conditioning }
@@ -613,25 +620,41 @@ private struct LedgerCellView: View {
         }
     }
 
-    @ViewBuilder
     private var trailing: some View {
-        switch cell.state {
-        case .done:
-            HStack(spacing: 3) {
-                ForEach(Array(cell.ratings.enumerated()), id: \.offset) { _, rating in
-                    Circle().fill(rating.color).frame(width: 6, height: 6)
-                }
-            }
-        case .next:
-            if let change = cell.changeKg {
-                Text(changeText(change)).font(.system(size: 11.5, weight: change == 0 ? .regular : .semibold))
-                    .foregroundStyle(change == 0 ? Ink.text3 : Ink.text2)
+        HStack(spacing: 5) {
+            if let style = cell.style {
+                Text(Self.tag(style)).font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(cell.state == .done ? Ink.text3 : Ink.text2)
                     .fixedSize()
+                    .help(style.label)
+                    .accessibilityLabel(style.label)
             }
-        case .planned:
-            EmptyView()
-        case .missed:
-            EmptyView()
+            switch cell.state {
+            case .done:
+                HStack(spacing: 3) {
+                    ForEach(Array(cell.ratings.enumerated()), id: \.offset) { _, rating in
+                        Circle().fill(rating.color).frame(width: 6, height: 6)
+                    }
+                }
+            case .next:
+                if let change = cell.changeKg {
+                    Text(changeText(change)).font(.system(size: 11.5, weight: change == 0 ? .regular : .semibold))
+                        .foregroundStyle(change == 0 ? Ink.text3 : Ink.text2)
+                        .fixedSize()
+                }
+            case .planned:
+                EmptyView()
+            case .missed:
+                EmptyView()
+            }
+        }
+    }
+
+    /// A week's cell has room for a tag, not the style's name: "RP" or "Drop".
+    private static func tag(_ style: SetStyle) -> String {
+        switch style {
+        case .restPause: "RP"
+        case .dropSet: "Drop"
         }
     }
 
@@ -655,6 +678,7 @@ private struct LedgerCellView: View {
         case .missed: parts.append("Not done")
         }
         if cell.sets > 0 { parts.append("\(cell.sets) sets of \(cell.reps)") }
+        if let style = cell.style { parts.append(style.label) }
         if let kg = cell.loadKg { parts.append(Format.load(kg, unit: unit, basis: exercise.loadBasis)) }
         if !cell.ratings.isEmpty { parts.append(cell.ratings.map(\.label).joined(separator: ", ")) }
         if let change = cell.changeKg { parts.append(changeText(change)) }

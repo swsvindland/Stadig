@@ -1289,9 +1289,33 @@ final class AppModel {
     }
 
     /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,
-    /// then mobility while it's offered (`PlannedDay.inSessionOrder(offeringMobility:)`). Slot ids are kept.
+    /// then mobility while it's offered (`PlannedDay.inSessionOrder(offeringMobility:)`), and no lift
+    /// paired while supersets are off, as the session runs them then. Slot ids are kept.
     func inSessionOrder(_ day: PlannedDay) -> PlannedDay {
-        day.inSessionOrder(offeringMobility: settings.offersMobility)
+        day.inSessionOrder(offeringMobility: settings.offersMobility).showingSupersets(settings.pairsSupersets)
+    }
+
+    /// The weeks each of a day's lifts ends in a rest-pause or drop set, by slot and then loading
+    /// week, as the session planner will style them (`SetStyles.byWeek`). It's the day's few slots
+    /// over the block's weeks, with each lift's history a lookup in what the analysis already
+    /// gathered rather than a pass over the sessions, so a screen can ask once per day as it draws.
+    func slotStyles(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: [Int: SetStyle]] {
+        guard let profile, let analysis else { return [:] }
+        return SetStyles.byWeek(
+            day, of: mesocycle, catalog: catalog, experience: profile.experience, settings: settings, history: analysis.history)
+    }
+
+    /// "Weeks 3–4: 2 × 12, then a drop set" for each of a day's lifts that's styled in some week, by
+    /// slot: what Plan's day cards and pages say under the lift.
+    func styleLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
+        let styles = slotStyles(for: day, of: mesocycle)
+        var lines: [UUID: String] = [:]
+        for slot in day.strengthSlots {
+            guard let weeks = styles[slot.id] else { continue }
+            lines[slot.id] = ProgramLayout.styleLine(
+                ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: weeks), reps: slot.repRange.label)
+        }
+        return lines
     }
 
     func finish(feedback: SessionFeedback?) {

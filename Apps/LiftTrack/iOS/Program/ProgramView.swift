@@ -192,7 +192,7 @@ private struct NextBlockColumn: View {
                     Pill(text: mesocycle.block.deloadRange == nil ? weeks : "\(weeks) + deload", color: .secondary)
                 }
                 WhyDisclosure(rationale: mesocycle.rationale)
-                ForEach(mesocycle.days) { day in DayCard(day: day, isNext: false) }
+                ForEach(mesocycle.days) { day in DayCard(mesocycle: mesocycle, day: day, isNext: false) }
                 HStack {
                     Button("Show in Full", systemImage: "list.bullet.rectangle", action: open).secondaryAction()
                     if !planned && model.nextBlockOffered {

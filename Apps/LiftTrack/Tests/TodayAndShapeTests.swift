@@ -28,9 +28,26 @@ struct TodayAndShapeTests {
         let model = TestApp().model()
         SampleData.seedIfEmpty(model)
         let plan = try #require(model.plan())
-        let lifting = plan.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.count }
+        let lifting = plan.items.filter(\.isStrength).flatMap(\.workSets).reduce(0) { $0 + $1.volumeSets }
         #expect(lifting > 0)
         #expect(plan.items.contains { !$0.isStrength && !$0.workSets.isEmpty }, "the sample's session has drills with sets of their own")
+        #expect(HeroLine.contents(plan: plan, catalog: model.catalog).hasSuffix("· \(lifting) sets"))
+    }
+
+    @Test("Today's card says a rest-pause or drop set, and counts it as the two sets it stands in for")
+    func todaysCardSaysTheStyle() throws {
+        let model = TestApp().hardWeek()
+        let plan = try #require(model.plan())
+        let item = try #require(plan.items.first { $0.workSets.contains { $0.style != nil } })
+        let style = try #require(item.workSets.compactMap(\.style).first)
+        let first = try #require(item.workSets.first)
+        let sets = item.workSets.reduce(0) { $0 + $1.volumeSets }
+        let line = try #require(SessionContents.line(item, exercise: model.catalog.resolve(item.exerciseID), unit: .kg))
+        #expect(line.hasPrefix(SetStyles.summary(sets: sets, reps: "\(first.targetReps)", style: style)))
+
+        let lifts = plan.items.filter(\.isStrength)
+        let lifting = lifts.flatMap(\.workSets).reduce(0) { $0 + $1.volumeSets }
+        #expect(lifting > lifts.reduce(0) { $0 + $1.workSets.count }, "a styled set counts twice")
         #expect(HeroLine.contents(plan: plan, catalog: model.catalog).hasSuffix("· \(lifting) sets"))
     }
 
