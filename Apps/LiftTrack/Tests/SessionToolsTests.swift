@@ -52,6 +52,129 @@ struct SessionToolsTests {
         #expect(increments.round(load, down: true) == load)
     }
 
+    // MARK: Rest-pause and drop sets
+
+    /// Logs the session's sets as prescribed until the one in front of you is a rest-pause or drop set.
+    private func upToTheStyledSet(_ model: AppModel) throws -> (item: Int, set: Int) {
+        for _ in 0..<200 {
+            let live = try #require(model.live)
+            let current = try #require(live.current, "the session ran out before a styled set")
+            if live.items[current.item].sets[current.set].prescription.style != nil { return current }
+            model.logNext(1)
+        }
+        throw StyledSetNotReached()
+    }
+
+    private struct StyledSetNotReached: Error {}
+
+    @Test("A styled set is logged once, with its parts, and saved")
+    func loggingAStyledSet() throws {
+        let app = TestApp()
+        let model = app.hardWeek()
+        model.start(try #require(model.plan()))
+        let (item, set) = try upToTheStyledSet(model)
+        let prescription = try #require(model.live?.items[item].sets[set].prescription)
+        let planned = try #require(prescription.parts)
+        #expect(!planned.isEmpty)
+
+        // The dock fills every part in as planned; the last came out one short, and the first set is rated.
+        let draft = SetDraft()
+        draft.prepare(item: item, set: set, model: model)
+        #expect(draft.parts == planned)
+        #expect(!draft.partsEdited)
+        draft.styledParts?.set(reps: planned[planned.count - 1].reps - 1, of: planned.count - 1)
+        #expect(draft.partsEdited)
+        draft.log(item: item, set: set, rating: .orange, model: model)
+
+        let live = try #require(model.live)
+        let logged = try #require(live.items[item].sets[set].logged)
+        #expect(logged.style == prescription.style)
+        #expect(logged.loadKg == prescription.loadKg)
+        #expect(logged.reps == prescription.targetReps)
+        #expect(logged.rating == .orange)
+        var expected = planned
+        expected[expected.count - 1].reps -= 1
+        #expect(logged.parts == expected)
+        // One set in the session's list, and Undo takes the whole of it back.
+        #expect(live.items[item].sets.filter { $0.logged?.id == logged.id }.count == 1)
+        #expect(live.undoableSet?.logged.id == logged.id)
+
+        for _ in 0..<200 where model.live?.current != nil { model.logNext(1) }
+        model.finish(feedback: nil)
+        let record = try #require(model.finished)
+        let saved = try #require(record.exercises.flatMap(\.sets).first { $0.id == logged.id })
+        #expect(saved.style == logged.style)
+        #expect(saved.parts == expected)
+        // It counts as the two sets it stands in for.
+        let styled = record.workSets.filter { !($0.parts ?? []).isEmpty }.count
+        #expect(styled >= 1)
+        #expect(SessionTally(record, plannedMinutes: nil, plannedSets: nil, earlier: []).sets == record.workSets.count + styled)
+        // And it's there after a relaunch.
+        let reopened = try #require(app.model().sessions.first { $0.id == record.id })
+        #expect(reopened.exercises.flatMap(\.sets).first { $0.id == logged.id }?.parts == expected)
+    }
+
+    @Test("Straight sets instead turns it back into two sets")
+    func straightSetsInstead() throws {
+        let model = TestApp().hardWeek()
+        model.start(try #require(model.plan()))
+        let live = try #require(model.live)
+        let index = try #require(live.items.indices.first { live.canStraightenSets(item: $0) })
+        let styled = try #require(live.items[index].sets.first { $0.prescription.style != nil }).prescription
+        let before = live.items[index].sets.filter { $0.prescription.kind != .warmup }.count
+
+        model.update { $0.straightSets(item: index) }
+
+        let after = try #require(model.live).items[index]
+        let work = after.sets.filter { $0.prescription.kind != .warmup }
+        #expect(work.count == before + 1)
+        #expect(work.allSatisfy { $0.isOpen && $0.prescription.style == nil && $0.prescription.parts == nil })
+        for set in work.suffix(2) {
+            #expect(set.prescription.loadKg == styled.loadKg)
+            #expect(set.prescription.targetReps == styled.targetReps)
+        }
+        #expect(model.live?.canStraightenSets(item: index) == false)
+    }
+
+    @Test("The draft's drops follow the weight until one is changed by hand")
+    func draftDropsFollowTheWeight() throws {
+        let model = TestApp().hardWeek()
+        model.start(try #require(model.plan()))
+        // The DEBUG launch argument's own seeding: the last accessory a drop set, everything before it skipped.
+        SampleData.styledSet(model, style: .dropSet)
+        let (item, set) = try #require(model.live?.current)
+        let prescription = try #require(model.live?.items[item].sets[set].prescription)
+        #expect(prescription.style == .dropSet)
+
+        let draft = SetDraft()
+        draft.prepare(item: item, set: set, model: model)
+        #expect(!draft.parts.isEmpty)
+        #expect(draft.parts == prescription.parts)
+        // Every drop's reps are a guess until changed: "about 8".
+        #expect(draft.parts.indices.allSatisfy { draft.styledParts?.isGuess($0) == true })
+
+        // 10 kg lighter, below where the first drop was planned: the drops come off it, never the same or heavier.
+        let first = try #require(draft.parts.first?.loadKg)
+        draft.load -= 10
+        #expect(draft.load <= first)
+        #expect(!draft.parts.isEmpty)
+        #expect(draft.parts.allSatisfy { $0.loadKg < draft.load })
+        #expect(!draft.partsEdited)
+
+        // A drop changed by hand: it's no longer a guess, and a new weight leaves the drops alone.
+        // Read before the write: the draft's parts are read from the same property the write holds.
+        let more = draft.parts[0].reps + 1
+        draft.styledParts?.set(reps: more, of: 0)
+        #expect(draft.partsEdited)
+        #expect(draft.styledParts?.isGuess(0) == false)
+        let edited = draft.parts
+        draft.load += 5
+        #expect(draft.parts == edited)
+
+        draft.log(item: item, set: set, rating: .orange, model: model)
+        #expect(model.live?.items[item].sets[set].logged?.parts == edited)
+    }
+
     #if os(iOS)
     @Test("The Lock Screen names the exercise and the set, warm-ups apart from work sets")
     func liveActivityContent() throws {

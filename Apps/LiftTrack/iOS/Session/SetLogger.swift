@@ -54,7 +54,7 @@ struct SetLogger: View {
                 set.prescription.loadKg == nil
                     ? "Pick a weight you think you can do for \(set.prescription.targetReps)"
                     : "Finding your weight · set \(position) of \(work.count)"
-            default: "Set \(position) of \(work.count)"
+            default: set.prescription.style.map { "\($0.label) · set \(position) of \(work.count)" } ?? "Set \(position) of \(work.count)"
             }
         // The phone names the exercise above the dock: the dock says which set, and what it was last time.
         let last = set.prescription.kind == .warmup ? nil : model.lastTime(exercise, setNumber: position)
@@ -101,6 +101,12 @@ struct SetLogger: View {
                 )
                 .frame(maxWidth: hasLoad ? (scale.isLarge ? 260 : 132) : .infinity)
             }
+            // Once the draft is this set's: drawn before it's prepared, it would show the last set's parts.
+            if draft.setID == set.id, let parts = Binding($draft.styledParts) {
+                SetPartsRow(
+                    parts: parts, firstLoad: draft.load, firstReps: set.prescription.targetReps, increments: increments, basis: exercise.loadBasis,
+                    identifier: "logger")
+            }
             switch set.prescription.kind {
             case .warmup:
                 Button {
@@ -123,10 +129,14 @@ struct SetLogger: View {
             default:
                 // Left out at the largest text sizes, where the dock already fills most of the screen.
                 if !scale.isLarge && !dynamicType.isAccessibilitySize {
-                    Text("How did it feel? One tap logs the set and starts your rest.")
-                        .font(.caption).foregroundStyle(Ink.text2)
-                        .frame(maxWidth: .infinity)
-                        .multilineTextAlignment(.center)
+                    Text(
+                        set.prescription.style == nil
+                            ? "How did it feel? One tap logs the set and starts your rest."
+                            : "How did the first set feel? One tap logs it all and starts your rest."
+                    )
+                    .font(.caption).foregroundStyle(Ink.text2)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
                 }
                 RatingButtons { rating in
                     if rating == .red, draft.reps >= set.prescription.targetReps { askMissed = true } else { log(rating: rating) }
@@ -530,8 +540,8 @@ struct SwapSheet: View {
     }
 }
 
-/// Corrects a logged set: the weight, the reps, the rating. The sets still to come adjust again
-/// from the corrected numbers.
+/// Corrects a logged set: the weight, the reps, the rating, and a rest-pause or drop set's parts.
+/// The sets still to come adjust again from the corrected numbers.
 struct EditSetSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -540,6 +550,7 @@ struct EditSetSheet: View {
     @State private var load: Double = 0
     @State private var reps = 0
     @State private var rating: SetRating?
+    @State private var parts: PartsDraft?
     @State private var loaded = false
 
     var body: some View {
@@ -566,6 +577,11 @@ struct EditSetSheet: View {
                             )
                             .frame(maxWidth: exercise.loadBasis != .none ? 140 : .infinity)
                         }
+                        if let parts = Binding($parts) {
+                            SetPartsRow(
+                                parts: parts, firstLoad: load, firstReps: logged.targetReps ?? logged.reps, increments: increments,
+                                basis: exercise.loadBasis, identifier: "editSet")
+                        }
                         Text("Tap a number to type it.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
                         if logged.kind != .warmup, logged.kind != .repOut {
                             VStack(alignment: .leading, spacing: 10) {
@@ -584,11 +600,17 @@ struct EditSetSheet: View {
                 } foot: {
                     SheetFoot {
                         Button {
+                            // Bursts at the corrected weight; none done clears them.
+                            let done = parts.map { draft in
+                                var draft = draft
+                                draft.burstsAt(load)
+                                return draft.done
+                            }
                             if let environment = model.environment {
                                 model.update { live in
                                     live.edit(
                                         item: itemIndex, set: setIndex, reps: reps, loadKg: exercise.loadBasis == .none ? 0 : load,
-                                        rating: rating, environment: environment)
+                                        rating: rating, parts: done, environment: environment)
                                 }
                             }
                             dismiss()
@@ -606,6 +628,7 @@ struct EditSetSheet: View {
                     load = logged.loadKg
                     reps = logged.reps
                     rating = logged.rating
+                    parts = logged.style.map { PartsDraft.asLogged(logged.parts ?? [], style: $0) }
                 }
             } else {
                 ContentUnavailableView("Set not found", systemImage: "questionmark")

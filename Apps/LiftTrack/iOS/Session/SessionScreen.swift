@@ -264,6 +264,10 @@ struct SessionScreen: View {
                 Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
                     .accessibilityIdentifier("session.splitSuperset")
             }
+            if live.canStraightenSets(item: index) {
+                Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                    .accessibilityIdentifier("session.straightSets")
+            }
             Button("Skip exercise", systemImage: "forward") { model.update { $0.skip(item: index) } }
             Divider()
         }
@@ -453,6 +457,10 @@ private struct SessionOutline: View {
         if live.canSplitSuperset(item: index) {
             Button("Do Separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
         }
+        if live.canStraightenSets(item: index) {
+            Button("Straight Sets Instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                .accessibilityIdentifier("session.straightSets")
+        }
         if !item.isDone {
             Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } }
         }
@@ -475,6 +483,7 @@ private struct OutlineRow: View {
                 HStack(spacing: 6) {
                     Text(exercise.name).fontWeight(current ? .semibold : .regular).lineLimit(1)
                     if item.plan.supersetGroup != nil { Pill(text: "Superset", color: .accentColor) }
+                    if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                 }
                 Text(
                     item.plan.conditioning?.summary
@@ -538,6 +547,7 @@ struct ItemCard: View {
                     HStack(spacing: 6) {
                         Text(exercise.name).font(.headline)
                         if item.plan.supersetGroup != nil { Pill(text: "Superset", color: .accentColor) }
+                        if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                     }
                     if exercise.kind == .strength { MuscleLine(exercise: exercise) }
                 }
@@ -564,6 +574,10 @@ struct ItemCard: View {
                     }
                     if model.live?.canSplitSuperset(item: index) == true {
                         Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
+                    }
+                    if model.live?.canStraightenSets(item: index) == true {
+                        Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                            .accessibilityIdentifier("session.straightSets")
                     }
                     if !item.isDone { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
                     Button("About this exercise", systemImage: "info.circle") { showExercise?(item.exerciseID) }
@@ -648,7 +662,11 @@ struct SetRow: View {
                 .foregroundStyle(isCurrent ? Ink.onAccent : Ink.text)
             if let logged = set.logged {
                 Text(Format.logged(logged, exercise: exercise, unit: model.gym.unit)).font(.body.monospacedDigit())
-                if set.prescription.kind == .repOut { Pill(text: "Rep-out", color: .accentColor) }
+                if set.prescription.kind == .repOut {
+                    Pill(text: "Rep-out", color: .accentColor)
+                } else if let style = logged.style {
+                    Pill(text: style.label, color: .accentColor)
+                }
                 Spacer()
                 RatingMark(rating: logged.rating)
                 if editable { Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary) }
@@ -663,11 +681,15 @@ struct SetRow: View {
                     if let note = set.note, isCurrent { Text(note).font(.caption).foregroundStyle(Ink.words(.accentColor)) }
                 }
                 Spacer()
-                switch set.prescription.kind {
-                case .repOut: Pill(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can", color: .accentColor)
-                case .findingWeight: Pill(text: "Find weight", color: .accentColor)
-                case .deload: Pill(text: "Easy", color: .accentColor)
-                default: EmptyView()
+                if let style = set.prescription.style {
+                    Pill(text: style.label, color: .accentColor)
+                } else {
+                    switch set.prescription.kind {
+                    case .repOut: Pill(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can", color: .accentColor)
+                    case .findingWeight: Pill(text: "Find weight", color: .accentColor)
+                    case .deload: Pill(text: "Easy", color: .accentColor)
+                    default: EmptyView()
+                    }
                 }
             }
         }

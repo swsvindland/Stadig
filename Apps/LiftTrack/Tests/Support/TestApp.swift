@@ -97,7 +97,8 @@ struct TestApp {
 
 extension AppModel {
     /// Logs the session's next `count` sets the way a steady lifter would: the prescription (or 20 kg
-    /// while finding a weight), rated Just right; drills, conditioning and the sauna as planned.
+    /// while finding a weight), a rest-pause or drop set with its parts as planned, rated Just right;
+    /// drills, conditioning and the sauna as planned.
     func logNext(_ count: Int, now: Date = Date()) {
         for _ in 0..<count {
             guard let live, let (i, s) = live.current, let environment else { return }
@@ -117,7 +118,7 @@ extension AppModel {
                     let rating: SetRating? = prescription.kind == .warmup || prescription.kind == .repOut ? nil : .orange
                     session.log(
                         item: i, set: s, reps: prescription.targetReps, loadKg: prescription.loadKg ?? 20, rating: rating,
-                        environment: environment, now: now)
+                        parts: prescription.parts, environment: environment, now: now)
                 }
                 session.endRest(now: now)
             }

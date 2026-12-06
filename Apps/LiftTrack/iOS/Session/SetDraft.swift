@@ -6,18 +6,38 @@ import SwiftUI
 import SystemCore
 
 /// The set in front of you as the dock and Floor mode both have it: the load and reps (changed in
-/// the dock before the phone is set down, they're what the floor logs) and a timed set's clock.
-/// The session screen owns one; a new set starts again from its prescription.
+/// the dock before the phone is set down, they're what the floor logs), a rest-pause or drop set's
+/// parts, and a timed set's clock. The session screen owns one; a new set starts again from its
+/// prescription.
 @MainActor @Observable
 final class SetDraft {
     /// The set the numbers are for.
     private(set) var setID: UUID?
-    var load: Double = 0
+    /// The weight, the first set's for a rest-pause or drop set. Changed before any part has been, it
+    /// works the parts out again, so a lighter weight never leaves a drop as heavy as it.
+    var load: Double {
+        get { loadKg }
+        set {
+            guard newValue != loadKg else { return }
+            loadKg = newValue
+            followLoad()
+        }
+    }
     var reps = 0
     var timerStart: Date?
+    /// A rest-pause or drop set's bursts or drops, as they'll be logged with it; nil for a straight set.
+    var styledParts: PartsDraft?
+    private var loadKg: Double = 0
+    /// The styled set as prescribed and the gym's steps for its exercise: what a new weight works its parts out from.
+    @ObservationIgnored private var styled: (prescription: SetPrescription, increments: GymIncrements)?
 
-    /// Fills the load and reps for a set from its prescription, or a sensible starting guess when the
-    /// person is picking a weight. The same set again keeps what's been changed.
+    /// The parts as they stand; none for a straight set.
+    var parts: [SetPart] { styledParts?.parts ?? [] }
+    /// Whether a part has been changed by hand, or a burst added or taken off.
+    var partsEdited: Bool { styledParts?.edited ?? false }
+
+    /// Fills the load, reps and parts for a set from its prescription, or a sensible starting guess
+    /// when the person is picking a weight. The same set again keeps what's been changed.
     func prepare(item index: Int, set setIndex: Int, model: AppModel) {
         guard let live = model.live, live.items.indices.contains(index), live.items[index].sets.indices.contains(setIndex) else { return }
         let item = live.items[index]
@@ -25,23 +45,53 @@ final class SetDraft {
         guard setID != set.id else { return }
         setID = set.id
         reps = set.prescription.targetReps
-        load = model.startingLoad(for: set, at: setIndex, of: item, exercise: model.catalog.resolve(item.exerciseID))
+        let exercise = model.catalog.resolve(item.exerciseID)
+        loadKg = model.startingLoad(for: set, at: setIndex, of: item, exercise: exercise)
+        adopt(set.prescription, exercise: exercise, model: model)
+        styledParts = set.prescription.style.map { PartsDraft(style: $0, parts: set.prescription.parts ?? []) }
         timerStart = nil
     }
 
     /// Logs the set with these numbers and a rating (none for a warm-up or a rep-out): the dock's
     /// rating buttons, Done and "Log 9 reps", and the floor's tap and swipes, so a gesture is a button.
+    /// A rest-pause or drop set's rating is its first set's, and logs the parts with it.
     func log(item index: Int, set setIndex: Int, rating: SetRating?, model: AppModel) {
-        guard let live = model.live, live.items.indices.contains(index) else { return }
+        guard let live = model.live, live.items.indices.contains(index), live.items[index].sets.indices.contains(setIndex) else { return }
         let exercise = model.catalog.resolve(live.items[index].exerciseID)
         let environment = model.sessionEnvironment
         let (reps, load) = (reps, load)
+        // The parts filled in here belong to the set they were filled in for; another set logs as planned.
+        let set = live.items[index].sets[setIndex]
+        let parts = set.prescription.style == nil ? nil : (set.id == setID ? styledParts?.done : set.prescription.parts)
         model.update { live in
             live.log(
-                item: index, set: setIndex, reps: reps, loadKg: exercise.loadBasis == .none ? 0 : load, rating: rating,
+                item: index, set: setIndex, reps: reps, loadKg: exercise.loadBasis == .none ? 0 : load, rating: rating, parts: parts,
                 environment: environment, now: Date())
         }
         AccessibilityNotification.Announcement(model.live?.message ?? "Logged").post()
+    }
+
+    /// Keeps what a new weight works a styled set's parts out from.
+    private func adopt(_ prescription: SetPrescription, exercise: Exercise, model: AppModel) {
+        styled = prescription.style == nil ? nil : (prescription, model.gymForToday.increments(for: exercise))
+    }
+
+    /// A new weight for the first set. Bursts are at it whatever else has changed. Until a part has
+    /// been changed by hand, the parts are worked out again from it (the drops, and a guess at their
+    /// reps); after, they're what the person said, and stay.
+    private func followLoad() {
+        guard var current = styledParts, let styled else { return }
+        if current.edited {
+            current.burstsAt(loadKg)
+            styledParts = current
+            return
+        }
+        var prescription = styled.prescription
+        prescription.loadKg = loadKg
+        let worked = SetStyles.withParts(prescription, increments: styled.increments)
+        // With nothing lighter for the gym to make, the rule makes it rest-pause; the set is still
+        // logged as the drop set it was planned as, so it has no drops rather than drops as heavy as it.
+        styledParts = PartsDraft(style: current.style, parts: worked.style == current.style ? worked.parts ?? [] : [])
     }
 
     /// Logs a timed set or a drill's reps: the time since its clock started, or what was prescribed.
@@ -66,11 +116,114 @@ final class SetDraft {
         let name = model.justLogged(item: item, set: set)?.name ?? "Set"
         model.update { $0.undoLastSet() }
         setID = live.items[item].sets[set].id
-        load = logged.loadKg
+        loadKg = logged.loadKg
         reps = logged.reps
+        // The parts as logged, and the ones that differ from the plan as changed by hand, so a new
+        // weight leaves them be as it would have before.
+        let prescription = model.live?.items[item].sets[set].prescription ?? live.items[item].sets[set].prescription
+        adopt(prescription, exercise: model.catalog.resolve(live.items[item].exerciseID), model: model)
+        styledParts = prescription.style.map { PartsDraft(style: $0, logged: logged.parts ?? [], planned: prescription.parts ?? []) }
         timerStart = nil
         AccessibilityNotification.Announcement("\(name) undone").post()
     }
+}
+
+/// A rest-pause or drop set's bursts or drops while they're filled in: the dock's (`SetDraft`) and a
+/// correction's (`EditSetSheet`). Each starts as planned. Which have been changed by hand is kept,
+/// since a drop's reps are only a guess until then ("about 8"), and a new weight for the first set
+/// leaves what the person said alone.
+struct PartsDraft: Equatable {
+    let style: SetStyle
+    private(set) var parts: [SetPart]
+    /// The parts changed by hand, by index.
+    private(set) var touched: Set<Int> = []
+    /// A burst added or taken off.
+    private(set) var resized = false
+
+    init(style: SetStyle, parts: [SetPart]) {
+        self.style = style
+        self.parts = parts
+    }
+
+    /// The parts a set was logged with, set against its plan: each that differs from it counts as changed.
+    init(style: SetStyle, logged: [SetPart], planned: [SetPart]) {
+        self.init(style: style, parts: logged)
+        touched = Set(logged.indices.filter { !planned.indices.contains($0) || planned[$0] != logged[$0] })
+        resized = logged.count != planned.count
+    }
+
+    /// A set's parts as logged, for a correction: what was done, so none of them is a guess.
+    static func asLogged(_ parts: [SetPart], style: SetStyle) -> PartsDraft {
+        var draft = PartsDraft(style: style, parts: parts)
+        draft.touched = Set(parts.indices)
+        return draft
+    }
+
+    var edited: Bool { resized || !touched.isEmpty }
+
+    /// A drop's reps are the logger's guess until they're changed; a burst's are a target, not a guess.
+    func isGuess(_ index: Int) -> Bool { style == .dropSet && !touched.contains(index) }
+
+    /// The drops still guessed, for `Format.parts`.
+    var guesses: Set<Int> { Set(parts.indices.filter(isGuess)) }
+
+    var canAddBurst: Bool { style == .restPause && parts.count < SetStyles.maxBursts }
+
+    /// What's logged with the set: the parts done, so a part left at no reps wasn't.
+    var done: [SetPart] { parts.filter { $0.reps > 0 } }
+
+    mutating func set(reps: Int, of index: Int) {
+        guard parts.indices.contains(index) else { return }
+        parts[index].reps = min(100, max(0, reps))
+        touched.insert(index)
+    }
+
+    mutating func set(loadKg: Double, of index: Int) {
+        guard parts.indices.contains(index) else { return }
+        parts[index].loadKg = max(0, loadKg)
+        touched.insert(index)
+    }
+
+    /// One more burst, as many reps as the last (or a third of the first set's), at its weight.
+    mutating func addBurst(loadKg: Double, firstSetReps: Int) {
+        guard canAddBurst else { return }
+        parts.append(SetPart(loadKg: loadKg, reps: parts.last?.reps ?? SetStyles.burstReps(firstSetReps: firstSetReps)))
+        resized = true
+    }
+
+    /// The last burst wasn't done (or the first set was all there was).
+    mutating func removeLastBurst() {
+        guard style == .restPause, !parts.isEmpty else { return }
+        parts.removeLast()
+        touched.remove(parts.count)
+        resized = true
+    }
+
+    /// A burst is at the first set's weight, whatever it's changed to.
+    mutating func burstsAt(_ loadKg: Double) {
+        guard style == .restPause else { return }
+        for index in parts.indices { parts[index].loadKg = loadKg }
+    }
+
+    /// For VoiceOver, after the first set: "then bursts of 4, 4 and 3 reps", "then drops to 35 kg for
+    /// about 8 reps and 25 kg for about 6 reps". Nil with none.
+    func spoken(unit: WeightUnit, basis: LoadBasis) -> String? {
+        guard !parts.isEmpty else { return nil }
+        switch style {
+        case .restPause:
+            return "then bursts of \(parts.map { "\($0.reps)" }.formatted(.list(type: .and))) reps"
+        case .dropSet:
+            let drops = parts.indices.map { index in
+                "\(Format.load(parts[index].loadKg, unit: unit, basis: basis)) for \(isGuess(index) ? "about " : "")\(parts[index].reps) reps"
+            }
+            return "then drops to \(drops.formatted(.list(type: .and)))"
+        }
+    }
+}
+
+extension LiveItem {
+    /// The style of a rest-pause or drop set still to do: the pill or eyebrow that names the exercise's set says it.
+    var openStyle: SetStyle? { sets.first { $0.isOpen && $0.prescription.style != nil }?.prescription.style }
 }
 
 /// The set a rest follows, as the rest names it ("Set 2 logged · Just right"), and whether Undo

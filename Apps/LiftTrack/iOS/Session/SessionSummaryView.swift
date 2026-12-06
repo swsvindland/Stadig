@@ -262,7 +262,7 @@ struct SessionSummaryView: View {
                 LinkRowLabel(
                     title: "Every set",
                     caption:
-                        "\(record.workSets.count) work \(record.workSets.count == 1 ? "set" : "sets") across \(record.exercises.count) \(record.exercises.count == 1 ? "exercise" : "exercises")"
+                        "\(record.workSetCount) work \(record.workSetCount == 1 ? "set" : "sets") across \(record.exercises.count) \(record.exercises.count == 1 ? "exercise" : "exercises")"
                 )
                 .padding(.vertical, 8)
                 .frame(minHeight: 52)
@@ -388,8 +388,9 @@ struct SummaryBaseline: Equatable {
         sessionID = record.id
         // Mobility is outside the plan's minutes; it counts only when some was done, as a skipped block took no time.
         plannedMinutes = plan.estimatedMinutes + (session.loggedMobility ? plan.mobilityMinutes : 0)
-        // The lifting's, as the session's own count is: not the warm-up's drills or the conditioning.
-        plannedSets = plan.items.filter(\.isStrength).reduce(0) { $0 + $1.workSets.count }
+        // The lifting's, as the session's own count is: not the warm-up's drills or the conditioning. A
+        // rest-pause or drop set is the two sets it stands in for, as it counts once done.
+        plannedSets = plan.items.filter(\.isStrength).flatMap(\.workSets).reduce(0) { $0 + $1.volumeSets }
         self.strength = strength
     }
 }
