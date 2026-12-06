@@ -101,7 +101,7 @@ public enum SetStyles {
     /// The last two work sets become one styled set, with its parts. Fewer than two work sets are left alone.
     public static func styled(_ sets: [SetPrescription], style: SetStyle, increments: any LoadIncrements) -> [SetPrescription] {
         let work = sets.indices.filter { sets[$0].kind != .warmup }
-        guard work.count >= 2 else { return sets }
+        guard work.count >= 2, sets[work[work.count - 2]].loadKg != nil else { return sets }
         var result = sets
         result[work[work.count - 2]].style = style
         result[work[work.count - 2]] = withParts(result[work[work.count - 2]], increments: increments)
@@ -114,8 +114,9 @@ public enum SetStyles {
     /// with no lighter makeable step becomes rest-pause.
     public static func withParts(_ set: SetPrescription, increments: (any LoadIncrements)?) -> SetPrescription {
         var set = set
+        // No weight yet (still being found) or no style: there is nothing to burst or drop from.
         guard let style = set.style, let top = set.loadKg else {
-            if set.style == nil { set.parts = nil }
+            set.parts = nil
             return set
         }
         switch style {
@@ -141,9 +142,9 @@ public enum SetStyles {
         Array(repeating: SetPart(loadKg: loadKg, reps: burstReps(firstSetReps: reps)), count: plannedBursts)
     }
 
-    /// A burst after the first set is about a third of it.
+    /// A burst after the first set is about a third of it, and never fewer than two: one rep isn't a burst.
     public static func burstReps(firstSetReps: Int) -> Int {
-        max(1, Int((Double(firstSetReps) / 3).rounded()))
+        max(2, Int((Double(firstSetReps) / 3).rounded()))
     }
 
     /// Each drop is about a quarter off, to a weight the gym can make; where that rounds back to the

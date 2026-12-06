@@ -77,7 +77,7 @@ import Testing
     }
 
     @Test func bursts() {
-        #expect([12, 8, 6, 5, 10, 15].map { SetStyles.burstReps(firstSetReps: $0) } == [4, 3, 2, 2, 3, 5])
+        #expect([12, 8, 6, 5, 10, 15, 3, 4].map { SetStyles.burstReps(firstSetReps: $0) } == [4, 3, 2, 2, 3, 5, 2, 2])
     }
 
     @Test func styledTakesTheLastTwoSets() {
@@ -86,6 +86,14 @@ import Testing
         #expect(sets.count == 2 && sets[0].style == nil && sets[1].style == .restPause)
         #expect(sets[1].parts == Array(repeating: SetPart(loadKg: 40, reps: 4), count: 3))
         #expect(SetStyles.styled(Array(three.prefix(2)), style: .restPause, increments: FixedIncrements(stepKg: 5)).count == 1)
+    }
+
+    @Test func aSetWithNoWeightYetIsNotStyled() {
+        let finding = Array(repeating: SetPrescription(kind: .findingWeight, loadKg: nil, targetReps: 12, targetRIR: 0.5), count: 3)
+        #expect(SetStyles.styled(finding, style: .restPause, increments: FixedIncrements(stepKg: 5)) == finding)
+        let stale = SetPrescription(
+            kind: .working, loadKg: nil, targetReps: 12, targetRIR: 0.5, style: .dropSet, parts: [SetPart(loadKg: 20, reps: 5)])
+        #expect(SetStyles.withParts(stale, increments: FixedIncrements(stepKg: 5)).parts == nil)
     }
 
     @Test func drops() {
