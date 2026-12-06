@@ -169,6 +169,45 @@ enum SampleData {
         model.finish(feedback: SessionFeedback(soreness: 1, jointPain: [], energy: 4))
     }
 
+    /// `-sessionAt rest-pause|drop-set`: today's session, begun by `-startSession`, with its last
+    /// accessory ending in that style whatever the week (swapped first for a lift that takes it when
+    /// it doesn't), and everything before that set skipped, so the logger opens on it.
+    static func styledSet(_ model: AppModel, style: SetStyle) {
+        guard let environment = model.environment, let live = model.live,
+            let index = live.items.indices.last(where: { live.items[$0].plan.block == .accessory && live.items[$0].plan.isStrength })
+                ?? live.items.indices.last(where: { live.items[$0].plan.isStrength && live.items[$0].plan.block != .main })
+        else { return }
+        let standIn = model.catalog.resolve(style == .restPause ? "lat-pulldown" : "seated-leg-curl")
+        if SetStyles.style(for: model.catalog.resolve(live.items[index].exerciseID)) != style {
+            model.update { $0.swap(item: index, to: standIn, environment: environment) }
+        }
+        guard var item = model.live?.items[index] else { return }
+        let exercise = model.catalog.resolve(item.exerciseID)
+        // Two straight work sets at a weight, a stand-in never done before included, to make one of.
+        var work = SetStyles.straight(item.sets.filter { $0.prescription.kind != .warmup }.map(\.prescription))
+        while work.count < 2, let last = work.last { work.append(last) }
+        for i in work.indices {
+            work[i].kind = .working
+            if work[i].loadKg == nil {
+                work[i].loadKg = model.startingLoad(for: LiveSet(prescription: work[i]), at: 0, of: item, exercise: exercise)
+            }
+        }
+        let styled = SetStyles.styled(work, style: style, increments: environment.increments(for: exercise))
+        item.sets = item.sets.filter { $0.prescription.kind == .warmup } + styled.map { LiveSet(prescription: $0) }
+        let target = item.sets.lastIndex { $0.prescription.style != nil } ?? item.sets.count - 1
+        model.update { live in
+            live.items[index] = item
+            if let group = item.plan.supersetGroup, live.items.contains(where: { $0.id != item.id && $0.plan.supersetGroup == group }) {
+                live.splitSuperset(item: index)
+            }
+            for earlier in live.items.indices where earlier != index && !live.items[earlier].isDone && earlier < index {
+                live.skip(item: earlier)
+            }
+            for set in 0..<target { live.skipSet(item: index, set: set) }
+            live.endRest()
+        }
+    }
+
     /// Performs a session the way a consistent, honest lifter would, and returns when it ended:
     /// `growth` over the first day's strength, and the main lifts `mainLifts` over that, a good day,
     /// when their last sets go past the reps asked for. The history's sessions are a set every 100
@@ -213,7 +252,9 @@ enum SampleData {
                     environment: environment, now: clock)
                 continue
             }
-            live.log(item: i, set: s, reps: set.reps, loadKg: set.load, rating: set.rating, environment: environment, now: clock)
+            live.log(
+                item: i, set: s, reps: set.reps, loadKg: set.load, rating: set.rating, parts: prescription.parts, environment: environment,
+                now: clock)
         }
         return clock
     }

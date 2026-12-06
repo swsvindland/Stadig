@@ -589,7 +589,7 @@ struct ExerciseDetailView: View {
                     HStack(spacing: 8) {
                         SetValue(
                             load: best.set.loadKg, reps: best.set.reps, seconds: best.set.seconds, plus: false, exercise: exercise, unit: unit,
-                            quiet: false)
+                            quiet: false, parts: best.set.parts, style: best.set.style)
                         Spacer()
                         Text(Format.day(Day(best.set.date), style: .dateTime.day().month(.abbreviated))).font(.caption)
                             .foregroundStyle(Ink.text3)

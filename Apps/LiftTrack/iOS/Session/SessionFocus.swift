@@ -189,9 +189,10 @@ struct FocusedExercise: View {
         }
     }
 
-    /// "Main lift · Chest", "Superset · Back": the block's name for one exercise in it.
+    /// "Main lift · Chest", "Superset · Back": the block's name for one exercise in it. "Drop set ·
+    /// Hamstrings" while it has one to do, which says more about the set in front of you than the pair.
     private func eyebrow(_ item: LiveItem, _ exercise: Exercise) -> String {
-        var parts = [item.plan.supersetGroup != nil ? "Superset" : item.plan.block.singular]
+        var parts = [item.openStyle?.label ?? (item.plan.supersetGroup != nil ? "Superset" : item.plan.block.singular)]
         if let muscle = exercise.primaryMuscles.first, exercise.kind == .strength { parts.append(muscle.label) }
         return parts.joined(separator: " · ")
     }
@@ -313,6 +314,10 @@ private struct OtherExerciseRow: View {
                 if live.canSplitSuperset(item: index) {
                     Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
                 }
+                if live.canStraightenSets(item: index) {
+                    Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
+                        .accessibilityIdentifier("session.straightSets")
+                }
                 if !item.isDone { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
                 Button("About this exercise", systemImage: "info.circle") { showExercise?(item.exerciseID) }
             } label: {
@@ -407,7 +412,8 @@ struct SetListCard: View {
                 SetNumber(text: number(of: index), state: set.logged != nil || set.skipped ? .done : (isNow ? .now : .pending))
                 if let logged = set.logged {
                     SetValue(
-                        load: logged.loadKg, reps: logged.reps, seconds: logged.seconds, plus: false, exercise: exercise, unit: unit, quiet: true)
+                        load: logged.loadKg, reps: logged.reps, seconds: logged.seconds, plus: false, exercise: exercise, unit: unit, quiet: true,
+                        parts: logged.parts, style: logged.style)
                     Spacer(minLength: 4)
                     if let rating = logged.rating {
                         HStack(spacing: 6) {
@@ -421,10 +427,13 @@ struct SetListCard: View {
                 } else {
                     SetValue(
                         load: set.prescription.loadKg, reps: set.prescription.targetReps, seconds: set.prescription.seconds,
-                        plus: set.prescription.kind == .repOut, exercise: exercise, unit: unit, quiet: !isNow)
+                        plus: set.prescription.kind == .repOut, exercise: exercise, unit: unit, quiet: !isNow, parts: set.prescription.parts,
+                        style: set.prescription.style)
                     Spacer(minLength: 4)
                     if isNow {
                         Chip(text: model.activeRest == nil ? "Now" : "Up next", accent: true)
+                    } else if let style = set.prescription.style {
+                        Chip(text: style.label)
                     } else {
                         switch set.prescription.kind {
                         case .repOut: Chip(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can")
@@ -479,7 +488,8 @@ struct SetNumber: View {
     }
 }
 
-/// "70 kg × 7" with the number large and the unit small; "45 s" for a timed set.
+/// "70 kg × 7" with the number large and the unit small; "45 s" for a timed set. A rest-pause or drop
+/// set's parts follow, smaller: the first set is the one that counts for strength.
 struct SetValue: View {
     let load: Double?
     let reps: Int
@@ -488,6 +498,8 @@ struct SetValue: View {
     let exercise: Exercise
     let unit: WeightUnit
     let quiet: Bool
+    var parts: [SetPart]?
+    var style: SetStyle?
     @ScaledMetric(relativeTo: .title3) private var bigSize: CGFloat = 20
     @ScaledMetric(relativeTo: .footnote) private var smallSize: CGFloat = 13
 
@@ -499,10 +511,14 @@ struct SetValue: View {
                 big("\(reps)\(plus ? "+" : "")")
                 small(" reps")
             } else {
-                let parts = Format.load(load, unit: unit, basis: exercise.loadBasis).split(separator: " ", maxSplits: 1).map(String.init)
-                big(parts.first ?? "")
-                if parts.count > 1 { small(" \(parts[1])") }
+                let pieces = Format.load(load, unit: unit, basis: exercise.loadBasis).split(separator: " ", maxSplits: 1).map(String.init)
+                big(pieces.first ?? "")
+                if pieces.count > 1 { small(" \(pieces[1])") }
                 big(" × \(reps)\(plus ? "+" : "")")
+            }
+            if exercise.kind == .strength, !exercise.timed {
+                let after = Format.parts(parts, style: style, unit: unit)
+                if !after.isEmpty { small(after) }
             }
         }
         .monospacedDigit()

@@ -60,8 +60,11 @@ struct LiftTrackApp: App {
         // -sessionAt heat skips everything before the sauna (with -gymSauna), for its thermometer.
         // -sessionAt mobility skips everything before the mobility block and starts the clock 55 minutes
         // back, so the prompt shows.
+        // -sessionAt rest-pause|drop-set makes the last accessory end in one and skips to it.
         if launch.value(after: "-sessionAt") == "summary" {
             SampleData.finishToday(model)
+        } else if let at = launch.value(after: "-sessionAt"), let style = ["rest-pause": SetStyle.restPause, "drop-set": .dropSet][at] {
+            SampleData.styledSet(model, style: style)
         } else if launch.value(after: "-sessionAt") == "heat" {
             model.update { live in
                 while let current = live.current, live.items[current.item].plan.block != .recovery { live.skip(item: current.item) }
