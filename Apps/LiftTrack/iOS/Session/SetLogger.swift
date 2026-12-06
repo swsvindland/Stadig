@@ -567,8 +567,8 @@ struct EditSetSheet: View {
                         HStack(spacing: 8) {
                             if exercise.loadBasis != .none {
                                 LoadControl(
-                                    title: "Weight", load: $load, increments: increments, basis: exercise.loadBasis,
-                                    identifier: "editSet.load")
+                                    title: "Weight", load: correctedLoad(increments: increments), increments: increments,
+                                    basis: exercise.loadBasis, identifier: "editSet.load")
                             }
                             Stepperish(
                                 title: "Reps", value: "\(reps)", minus: { reps = max(0, reps - 1) }, plus: { reps += 1 },
@@ -628,7 +628,7 @@ struct EditSetSheet: View {
                     load = logged.loadKg
                     reps = logged.reps
                     rating = logged.rating
-                    parts = logged.style.map { PartsDraft.asLogged(logged.parts ?? [], style: $0) }
+                    parts = PartsDraft.correcting(logged, increments: increments)
                 }
             } else {
                 ContentUnavailableView("Set not found", systemImage: "questionmark")
@@ -636,6 +636,19 @@ struct EditSetSheet: View {
         }
         .sheetFrame()
         .presentationDetents([.medium, .large])
+    }
+
+    /// The corrected weight. A rest-pause or drop set's parts follow it as they do in the logger, so a
+    /// lighter weight never leaves a drop as heavy as it.
+    private func correctedLoad(increments: GymIncrements) -> Binding<Double> {
+        Binding(
+            get: { load },
+            set: { newValue in
+                load = newValue
+                guard var draft = parts else { return }
+                draft.follow(newValue, worked: PartsDraft.worked(style: draft.style, loadKg: newValue, targetReps: reps, increments: increments))
+                parts = draft
+            })
     }
 }
 

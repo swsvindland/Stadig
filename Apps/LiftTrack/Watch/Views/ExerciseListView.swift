@@ -126,13 +126,13 @@ struct ItemDetailView: View {
                 } else {
                     Image(systemName: "checkmark").foregroundStyle(.secondary)
                 }
-                Text(WatchFormat.logged(logged, exercise: exercise, unit: model.unit))
+                Text(line(logged, exercise: exercise))
             } else if set.skipped {
                 Image(systemName: "forward.fill").foregroundStyle(.secondary)
                 Text("Skipped").foregroundStyle(.secondary)
             } else {
                 Image(systemName: "circle").foregroundStyle(.secondary)
-                Text(WatchFormat.prescription(set.prescription, exercise: exercise, unit: model.unit, plannedSeconds: item.plan.seconds))
+                Text(line(set.prescription, exercise: exercise, plannedSeconds: item.plan.seconds))
                     .foregroundStyle(.secondary)
             }
         }
@@ -141,15 +141,27 @@ struct ItemDetailView: View {
         .accessibilityLabel(accessibilityText(set, index: index, in: item, exercise: exercise))
     }
 
+    /// A set as the list shows it; a rest-pause or drop set on one line, as the set face has it.
+    private func line(_ logged: LoggedSet, exercise: Exercise) -> String {
+        logged.style == nil ? WatchFormat.logged(logged, exercise: exercise, unit: model.unit) : WatchFormat.styled(logged, unit: model.unit)
+    }
+
+    private func line(_ prescription: SetPrescription, exercise: Exercise, plannedSeconds: Int?) -> String {
+        prescription.style == nil || prescription.loadKg == nil
+            ? WatchFormat.prescription(prescription, exercise: exercise, unit: model.unit, plannedSeconds: plannedSeconds)
+            : WatchFormat.styled(prescription, unit: model.unit)
+    }
+
     private func accessibilityText(_ set: LiveSet, index: Int, in item: LiveItem, exercise: Exercise) -> String {
         let exercise = set.logged.map { model.catalog.resolve($0.exerciseID) } ?? exercise
-        let position = WatchFormat.setPosition(index, in: item.sets)
+        // "Set 2 of 2, drop set": the line's arrows and pluses say the parts, the style says what they are.
+        let style = (set.logged?.style ?? set.prescription.style).map { ", \($0.label.lowercased())" } ?? ""
+        let position = WatchFormat.setPosition(index, in: item.sets) + style
         if let logged = set.logged {
-            return
-                "\(position), done, \(WatchFormat.logged(logged, exercise: exercise, unit: model.unit))\(logged.rating.map { ", \($0.label)" } ?? "")"
+            return "\(position), done, \(line(logged, exercise: exercise))\(logged.rating.map { ", \($0.label)" } ?? "")"
         }
         if set.skipped { return "\(position), skipped" }
-        return "\(position), \(WatchFormat.prescription(set.prescription, exercise: exercise, unit: model.unit, plannedSeconds: item.plan.seconds))"
+        return "\(position), \(line(set.prescription, exercise: exercise, plannedSeconds: item.plan.seconds))"
     }
 }
 

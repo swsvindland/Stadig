@@ -136,15 +136,23 @@ struct SessionToolsTests {
         #expect(model.live?.canStraightenSets(item: index) == false)
     }
 
-    @Test("The draft's drops follow the weight until one is changed by hand")
-    func draftDropsFollowTheWeight() throws {
-        let model = TestApp().hardWeek()
+    /// The `-sessionAt drop-set` seeding's drop set, with the gym's steps for its exercise.
+    private func seededDropSet(_ model: AppModel) throws -> (item: Int, set: Int, increments: GymIncrements) {
         model.start(try #require(model.plan()))
         // The DEBUG launch argument's own seeding: the last accessory a drop set, everything before it skipped.
         SampleData.styledSet(model, style: .dropSet)
-        let (item, set) = try #require(model.live?.current)
+        let live = try #require(model.live)
+        let (item, set) = try #require(live.current)
+        #expect(live.items[item].sets[set].prescription.style == .dropSet)
+        return (item, set, model.gymForToday.increments(for: model.catalog.resolve(live.items[item].exerciseID)))
+    }
+
+    @Test("The draft's drops follow the weight, keeping what was changed by hand")
+    func draftDropsFollowTheWeight() throws {
+        let model = TestApp().hardWeek()
+        let (item, set, increments) = try seededDropSet(model)
         let prescription = try #require(model.live?.items[item].sets[set].prescription)
-        #expect(prescription.style == .dropSet)
+        let drops = { (top: Double) in SetStyles.dropLoads(from: top, increments: increments) }
 
         let draft = SetDraft()
         draft.prepare(item: item, set: set, model: model)
@@ -153,26 +161,103 @@ struct SessionToolsTests {
         // Every drop's reps are a guess until changed: "about 8".
         #expect(draft.parts.indices.allSatisfy { draft.styledParts?.isGuess($0) == true })
 
-        // 10 kg lighter, below where the first drop was planned: the drops come off it, never the same or heavier.
-        let first = try #require(draft.parts.first?.loadKg)
-        draft.load -= 10
-        #expect(draft.load <= first)
-        #expect(!draft.parts.isEmpty)
-        #expect(draft.parts.allSatisfy { $0.loadKg < draft.load })
+        // Pinned up the stack, whatever weight the seeding found, so a lighter one still has drops under it.
+        let top = increments.round(40, down: false)
+        draft.load = top
+        #expect(draft.parts.map(\.loadKg) == drops(top))
+        #expect(draft.parts.count == 2)
+
+        // Lighter than the first drop: the drops come off the new weight, never the same or heavier.
+        draft.load = increments.step(draft.parts[0].loadKg, direction: -1)
+        #expect(!draft.parts.isEmpty && draft.parts.allSatisfy { $0.loadKg < draft.load })
+        #expect(draft.parts.map(\.loadKg) == drops(draft.load))
         #expect(!draft.partsEdited)
 
-        // A drop changed by hand: it's no longer a guess, and a new weight leaves the drops alone.
-        // Read before the write: the draft's parts are read from the same property the write holds.
+        // A drop's reps changed by hand are no longer a guess, and stay through a new weight, while the
+        // drops' weights still follow it. Read before the write: the draft's parts are read from the
+        // same property the write holds.
+        draft.load = top
         let more = draft.parts[0].reps + 1
         draft.styledParts?.set(reps: more, of: 0)
         #expect(draft.partsEdited)
         #expect(draft.styledParts?.isGuess(0) == false)
-        let edited = draft.parts
-        draft.load += 5
-        #expect(draft.parts == edited)
+        draft.load = increments.step(top, direction: 1)
+        #expect(draft.parts.map(\.loadKg) == drops(draft.load))
+        #expect(draft.parts[0].reps == more)
+        #expect(draft.styledParts?.isGuess(1) == true)
 
+        // Then lowered under where the first drop was: every drop still comes off it.
+        draft.load = increments.step(draft.parts[0].loadKg, direction: -1)
+        #expect(!draft.parts.isEmpty && draft.parts.allSatisfy { $0.loadKg < draft.load })
+        #expect(draft.parts.map(\.loadKg) == drops(draft.load))
+        #expect(draft.parts[0].reps == more)
+
+        // A drop's weight changed by hand stays while it's under the weight before it, and is worked out
+        // again once it isn't.
+        draft.load = top
+        let handSet = increments.step(draft.parts[1].loadKg, direction: -1)
+        draft.styledParts?.set(loadKg: handSet, of: 1)
+        draft.load = increments.step(top, direction: 1)
+        #expect(draft.parts[0].loadKg == drops(draft.load)[0])
+        #expect(draft.parts[1].loadKg == handSet)
+        draft.load = handSet
+        #expect(draft.parts.allSatisfy { $0.loadKg < draft.load })
+        #expect(draft.parts.map(\.loadKg) == drops(handSet))
+
+        let edited = draft.parts
         draft.log(item: item, set: set, rating: .orange, model: model)
         #expect(model.live?.items[item].sets[set].logged?.parts == edited)
+    }
+
+    @Test("A drop set lowered to the gym's lightest weight keeps its style with no drops, logs none and counts once")
+    func draftDropSetAtTheLightestWeight() throws {
+        let model = TestApp().hardWeek()
+        let (item, set, increments) = try seededDropSet(model)
+        let draft = SetDraft()
+        draft.prepare(item: item, set: set, model: model)
+        draft.load = increments.step(0, direction: 1)
+        #expect(SetStyles.dropLoads(from: draft.load, increments: increments).isEmpty)
+        #expect(draft.styledParts?.style == .dropSet)
+        #expect(draft.parts.isEmpty)
+
+        draft.log(item: item, set: set, rating: .orange, model: model)
+        let logged = try #require(model.live?.items[item].sets[set].logged)
+        #expect(logged.style == .dropSet)
+        #expect(logged.parts == nil)
+        #expect(logged.volumeSets == 1)
+    }
+
+    @Test("Correcting a drop set logged without drops fills them in as guesses from its weight")
+    func correctingADropSetWithoutDrops() throws {
+        let model = TestApp().onboarded()
+        let exercise = model.catalog.resolve("seated-leg-curl")
+        let increments = model.gymForToday.increments(for: exercise)
+        let bare = LoggedSet(exerciseID: exercise.id, loadKg: 40, reps: 12, targetReps: 12, rating: .orange, style: .dropSet)
+
+        // From a Watch a version behind, or with every drop left at nothing: the drops its weight makes, as guesses.
+        let filled = try #require(PartsDraft.correcting(bare, increments: increments))
+        #expect(filled.style == .dropSet)
+        #expect(!filled.parts.isEmpty)
+        #expect(filled.parts.map(\.loadKg) == SetStyles.dropLoads(from: 40, increments: increments))
+        #expect(filled.guesses == Set(filled.parts.indices))
+
+        // With its drops, as they were done: none a guess.
+        var done = bare
+        done.parts = [SetPart(loadKg: 30, reps: 8), SetPart(loadKg: 20, reps: 6)]
+        let asDone = try #require(PartsDraft.correcting(done, increments: increments))
+        #expect(asDone.parts == done.parts)
+        #expect(asDone.guesses.isEmpty)
+
+        // At the gym's lightest weight there's nothing to drop to; rest-pause stays without bursts; a straight set has none.
+        var lightest = bare
+        lightest.loadKg = increments.step(0, direction: 1)
+        #expect(PartsDraft.correcting(lightest, increments: increments)?.parts.isEmpty == true)
+        var bursts = bare
+        bursts.style = .restPause
+        #expect(PartsDraft.correcting(bursts, increments: increments)?.parts.isEmpty == true)
+        var straight = bare
+        straight.style = nil
+        #expect(PartsDraft.correcting(straight, increments: increments) == nil)
     }
 
     #if os(iOS)
@@ -213,6 +298,53 @@ struct SessionToolsTests {
         let done = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg)
         #expect(done.exercise == "Finish session")
         #expect(done.detail.isEmpty)
+    }
+
+    @Test("The Lock Screen names a rest-pause or drop set, with its first set as the target", arguments: SetStyle.allCases)
+    func liveActivityStyledSet(_ style: SetStyle) throws {
+        let model = TestApp().hardWeek()
+        model.start(try #require(model.plan()))
+        SampleData.styledSet(model, style: style)
+        let live = try #require(model.live)
+        let (i, s) = try #require(live.current)
+        let item = live.items[i]
+        let prescription = item.sets[s].prescription
+        #expect(prescription.style == style)
+        #expect(prescription.parts?.isEmpty == false)
+        let exercise = model.catalog.resolve(item.exerciseID)
+        let work = item.sets.filter { $0.prescription.kind != .warmup }.count
+        let number = item.sets[...s].filter { $0.prescription.kind != .warmup }.count
+        let first = "\(Format.load(prescription.loadKg, unit: .kg, basis: exercise.loadBasis)) × \(prescription.targetReps)"
+
+        let state = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg)
+        #expect(state.detail == "\(style.label) · set \(number) of \(work) · \(first)")
+        // Split as the widget sets it: the style and the set over the first set's numbers, large.
+        let line = SetLine(state.detail)
+        #expect(line.label == "\(style.label) · set \(number) of \(work)")
+        #expect(line.short == style.label)
+        #expect(line.target == first)
+        let target = TargetParts(try #require(line.target))
+        #expect(target.reps == "\(prescription.targetReps)")
+
+        // The rest's "Next" says it too, over the same first set.
+        let environment = try #require(model.environment)
+        model.update { $0.startRest(after: i, environment: environment) }
+        let rest = try #require(model.live?.rest)
+        let next = try #require(model.nextSet(after: rest))
+        #expect(next.label == "Next · \(style.label.lowercased()) · set \(number) of \(work)")
+        #expect(next.target == first)
+    }
+
+    @Test("A straight set's line splits as it always has")
+    func setLineSplit() {
+        let line = SetLine("Set 3 of 3 · 70 kg × 7")
+        #expect(line.label == "Set 3 of 3")
+        #expect(line.short == "Set 3 of 3")
+        #expect(line.target == "70 kg × 7")
+        #expect(SetLine("Warm-up").target == nil)
+        #expect(SetLine("Warm-up").label == "Warm-up")
+        let parts = TargetParts("70 kg × 7")
+        #expect(parts.load == "70" && parts.reps == "7")
     }
     #endif
 

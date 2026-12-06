@@ -27,9 +27,11 @@ struct ProgramDesk: View {
         var avoid: Set<String>
         var unit: WeightUnit
         var current: Bool
-        /// The settings that change what the days show: pairs, and the weeks that are styled.
+        /// The settings that change what the days show: pairs, and the weeks that are styled, which
+        /// someone in their first year never gets.
         var pairsSupersets: Bool
         var plansSetStyles: Bool
+        var experience: TrainingExperience?
     }
 
     var body: some View {
@@ -69,7 +71,7 @@ struct ProgramDesk: View {
         Key(
             mesocycle: mesocycle, sessions: model.sessions.count, latest: model.sessions.map(\.updatedAt).max(), today: model.today,
             avoid: model.settings.avoid, unit: model.gym.unit, current: current, pairsSupersets: model.settings.pairsSupersets,
-            plansSetStyles: model.settings.plansSetStyles)
+            plansSetStyles: model.settings.plansSetStyles, experience: model.profile?.experience)
     }
 
     /// The lifts' names in a column of their own; the weeks share the rest evenly.
@@ -627,7 +629,6 @@ private struct LedgerCellView: View {
                     .foregroundStyle(cell.state == .done ? Ink.text3 : Ink.text2)
                     .fixedSize()
                     .help(style.label)
-                    .accessibilityLabel(style.label)
             }
             switch cell.state {
             case .done:
@@ -650,10 +651,11 @@ private struct LedgerCellView: View {
         }
     }
 
-    /// A week's cell has room for a tag, not the style's name: "RP" or "Drop".
+    /// A week's cell has room for a tag, not the style's name: "Pause" or "Drop". The cell's own
+    /// accessibility label says the style in full.
     private static func tag(_ style: SetStyle) -> String {
         switch style {
-        case .restPause: "RP"
+        case .restPause: "Pause"
         case .dropSet: "Drop"
         }
     }
