@@ -703,7 +703,7 @@ final class AppModel {
         var saved = false
         // The weekly check-in applies itself: small, capped steps, explained on Today.
         if let due = found.dueCheckIn, plan != nil, onboarded {
-            store.save(due)
+            saveMade(due)
             checkIns = Self.ordered(store.all(CheckIn.self))
             readRevisions[CheckIn.kind] = store.revision(of: CheckIn.self)
             saved = true
@@ -1724,6 +1724,21 @@ final class AppModel {
         }
         for old in sameDay where old.id != checkIn.id { store.delete(CheckIn.self, id: old.id) }
         store.save(checkIn)
+    }
+
+    /// Saves the week's check-in the analysis made, stamped at the start of its day
+    /// (`MacroAnalyst`), so whatever the person saves on it from the clock, here or on a device that
+    /// hasn't synced yet, wins over this copy: the Mac's check-in, made before the iPhone's answers
+    /// arrived, doesn't wipe them. Not `saveForItsDay`, whose stamp goes past the stored copy's and
+    /// would undo a newer edit. A deletion of the day's check-in is stamped from the clock too, and
+    /// would keep a copy from the start of the day out, leaving the analysis to make it again on
+    /// every pass: over one, it goes in stamped now.
+    private func saveMade(_ due: CheckIn) {
+        store.save(due)
+        guard store.get(CheckIn.self, id: due.id) == nil else { return }
+        var due = due
+        due.updatedAt = Date()
+        store.save(due)
     }
 
     // MARK: Plan

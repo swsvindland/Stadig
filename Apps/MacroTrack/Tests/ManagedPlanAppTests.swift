@@ -173,6 +173,35 @@ struct ManagedPlanAppTests {
         #expect(Self.milliseconds(mine.updatedAt) == Self.milliseconds(analysed.updatedAt) + 1)
     }
 
+    @Test("The week's answers given on one device survive the check-in another device made before the two synced")
+    func answersOverAnotherDevicesCheckIn() throws {
+        let one = TestEnvironment()
+        let first = try cutting(one, managed: true, checkIns: [10])
+        let answers = WeekAnswers(hunger: .aLot, tiredness: .fine, keepGoing: .no)
+        first.answer(answers)
+        // The second device has the plan and the check-in before, synced, and makes the week's
+        // check-in for itself, not having heard of the first's.
+        let two = TestEnvironment()
+        let second = two.model()
+        SampleData.seedIfEmpty(second)
+        two.store.save(try #require(first.plan))
+        two.store.save(one.store.all(CheckIn.self).filter { $0.day < first.today })
+        second.reload()
+        let id = CheckIn.id(for: first.today)
+        let answered = try #require(one.store.get(CheckIn.self, id: id))
+        let made = try #require(two.store.get(CheckIn.self, id: id))
+        #expect(answered.answers == answers && made.answers == nil)
+
+        // Then they sync, each record going to the other device, where the newer copy wins.
+        one.store.save(made)
+        two.store.save(answered)
+        first.reload()
+        second.reload()
+        #expect(first.weekAnswers == answers, "the first device keeps its answers")
+        #expect(second.weekAnswers == answers, "and the second takes them")
+        #expect(one.store.get(CheckIn.self, id: id)?.answers == answers && two.store.get(CheckIn.self, id: id)?.answers == answers)
+    }
+
     @Test("Keep cutting stands against a model that worked the decision out from an older copy")
     func keepCuttingOverAStaleModel() throws {
         let environment = TestEnvironment()

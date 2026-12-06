@@ -86,10 +86,16 @@ extension ManagedPlan {
     /// A "No" on the latest check-in, with the cut's next decision week (a mini-cut's own last)
     /// more than two weeks off, is a week at maintenance from today; the cut then carries on to the
     /// decision, where the "No" ends it. One "No" gets one week: another takes a later check-in.
+    /// A "No" taken back (changed, or cleared) takes the rest of its week with it, from today: the
+    /// days already eaten at maintenance stay as they were.
     static func holdBreakWeek(_ plan: inout PhasePlan, input: ManagedInput) {
         let today = input.planner.today
-        guard let latest = byDay(input.checkIns, through: today).last, latest.answers?.keepGoing == .no,
-            plan.breakWeek.map({ $0.end < latest.day }) ?? true,
+        guard let latest = byDay(input.checkIns, through: today).last else { return }
+        if let week = plan.breakWeek, week.start >= latest.day, week.end >= today, latest.answers?.keepGoing != .no {
+            plan.breakWeek = week.start < today ? DayRange(week.start, today.adding(days: -1)) : nil
+            return
+        }
+        guard latest.answers?.keepGoing == .no, plan.breakWeek.map({ $0.end < latest.day }) ?? true,
             let inForce = plan.phases.first(where: { $0.range.contains(today) })
         else { return }
         let next: Day? =
