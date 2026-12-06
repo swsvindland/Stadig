@@ -430,24 +430,32 @@ public enum CheckIns {
         let base = previous?.planned
         func make(_ expenditure: Double, _ status: CheckIn.Status, _ reason: String) -> CheckIn {
             var kcal = Targets.calories(maintenance: expenditure, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
+            let floor = Targets.floor(phase?.kind, restingKcal: restingKcal)
+            let floorKcal = floor.map { ($0 / 10).rounded(.up) * 10 }
             // The cap smooths a noisy estimate within a phase. A planned change of phase (a diet
-            // break, a bulk after a mini-cut) starts at its own calories, as the plan says.
+            // break, a bulk after a mini-cut) starts at its own calories, as the plan says. Calories
+            // under the floor (set before it, under the old 25% cap) rise to it at once: a cut never
+            // runs under resting burn, so that rise isn't the estimate's noise to smooth.
             if let base, Targets.belongs(base, to: phase) {
                 let old = base.kcal
                 let step = min(Targets.weeklyStep, old * 0.075)
-                kcal = clamp(kcal, old - step, old + step)
+                kcal = clamp(kcal, old - step, max(old + step, floorKcal ?? 0))
             }
             let m = Targets.macros(kcal: kcal, referenceKg: referenceKg, phase: phase?.kind)
             var reason = reason
             // Said when the floor, not the plan, set the pace, so a slower cut than planned isn't a mystery.
             // The step clamp can leave calories above the floor, so it's the final number that's checked.
-            if status == .updated, let floor = Targets.floor(phase?.kind, restingKcal: restingKcal),
-                Targets.unfloored(maintenance: expenditure, phase: phase, weightKg: weightKg) < floor,
-                kcal == (floor / 10).rounded(.up) * 10
+            // A floor at or over maintenance leaves no deficit at all, and says so rather than
+            // calling no loss (or a gain) a cut.
+            if status == .updated, let floor, let floorKcal, Targets.unfloored(maintenance: expenditure, phase: phase, weightKg: weightKg) < floor,
+                kcal == floorKcal
             {
-                let rate = abs(Targets.deliveredRate(kcal: kcal, maintenance: expenditure, weightKg: weightKg)) * 100
+                let delivered = Targets.deliveredRate(kcal: kcal, maintenance: expenditure, weightKg: weightKg)
+                let rate = (max(0, -delivered) * 100 / 0.05).rounded() * 0.05
                 reason +=
-                    " Cutting at \(((rate / 0.05).rounded() * 0.05).formatted(.number.precision(.fractionLength(0...2))))% a week, as fast as your resting burn allows."
+                    rate > 0
+                    ? " Cutting at \(rate.formatted(.number.precision(.fractionLength(0...2))))% a week, as fast as your resting burn allows."
+                    : " Your maintenance is at or under your resting burn, so calories hold at it: there's no deficit to cut with yet."
             }
             return CheckIn(
                 id: CheckIn.id(for: today), day: today, expenditure: (expenditure / 10).rounded() * 10, kcal: kcal,
