@@ -3,7 +3,8 @@ import SwiftUI
 import SystemCore
 
 /// The menu bar on the Mac (and the iPad's, with a keyboard): every way to log, the day, and the
-/// destinations, each with its shortcut. There's one window, so they act on the shared model.
+/// destinations, each with its shortcut, and Replan. There's one window, so they act on the shared
+/// model.
 struct MacroCommands: Commands {
     /// Nil while XCTest hosts the unit tests.
     let model: AppModel?
@@ -54,6 +55,13 @@ struct MacroCommands: Commands {
                 .keyboardShortcut("t")
             }
             .disabled(!ready)
+        }
+        CommandMenu("Plan") {
+            Button("Replan…") {
+                model?.dismissSheets()
+                model?.showReplan = true
+            }
+            .disabled(!ready || model?.plan == nil)
         }
         CommandMenu("Go") {
             Group {

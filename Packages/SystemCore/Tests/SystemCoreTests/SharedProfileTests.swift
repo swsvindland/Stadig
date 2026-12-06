@@ -28,6 +28,20 @@ struct SharedProfileTests {
         #expect(repaired?.updatedAt == now)
     }
 
+    @Test("A goal replaced keeps the others' order and lists each goal once")
+    func replacingAGoal() {
+        func replaced(_ goals: [OutcomeGoal]) -> [OutcomeGoal] {
+            var profile = SharedProfile(goals: goals, createdBy: .macroTrack)
+            profile.replaceGoal(.leaner, with: .biggerAndStronger)
+            return profile.goals
+        }
+        #expect(replaced([.leaner]) == [.biggerAndStronger])
+        #expect(replaced([.stronger, .leaner, .fitter]) == [.stronger, .biggerAndStronger, .fitter])
+        #expect(replaced([.biggerAndStronger, .leaner]) == [.biggerAndStronger], "already there: once")
+        #expect(replaced([.leaner, .stronger, .biggerAndStronger]) == [.biggerAndStronger, .stronger])
+        #expect(replaced([.stronger, .healthier]) == [.stronger, .healthier], "nothing to replace")
+    }
+
     /// Classes edited on the iPad reach the iPhone's file before the profile record does.
     @Test func stadigLiftLeavesItsOwnNewerEditFromAnotherDevice() {
         let now = Date(timeIntervalSince1970: 1_790_000_000)

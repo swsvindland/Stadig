@@ -84,7 +84,7 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
 
 /// A block's length from Stadig Macro's plan (`BlockScheduler.fit`), and the phase it's planned for.
 public struct PhaseFit: Hashable, Sendable {
-    /// Before the one deload week: from 1, when the phase has only two weeks left, to 8.
+    /// Before the one deload week: 3 to 7, so a block is 4 to 8 weeks.
     public var loadingWeeks: Int
     /// The phase the block runs in, whose effects shape it: the one after today's when today's ends
     /// within days of the block's start.
@@ -104,7 +104,7 @@ public struct PhaseFit: Hashable, Sendable {
 
 public enum BlockScheduler {
     public static let defaultLoadingWeeks = 5
-    public static let loadingRange = 3...8
+    public static let loadingRange = 3...7
     /// Vacations shorter than this don't reshape a block; their days are exempt anyway.
     public static let minimumReflowDays = 4
 
@@ -116,32 +116,40 @@ public enum BlockScheduler {
         return clamp(weeks, loadingRange.lowerBound, loadingRange.upperBound)
     }
 
-    /// Fewer days than this left in Stadig Macro's phase are too few for a block of their own: the
-    /// block runs on into the next phase and is planned for that one.
-    public static let shortestRemainder = 7
+    /// Fewer days than this left in Stadig Macro's phase are too few for a block of their own (a block
+    /// is four weeks at the least): the block runs on into the next phase and is planned for that one.
+    public static let shortestRemainder = 28
+
+    /// A span of Stadig Macro's plan shorter than this, a mini-cut or a diet break, is too short to
+    /// change a block that runs through it.
+    public static let shortestPhase = 28
 
     /// The block starting on `start` fitted to Stadig Macro's plan (`NutritionSummary.plan`): it ends
-    /// when the phase it runs in does, two weeks at the least, and a phase with longer to run than a
-    /// block is split into even blocks, each near the usual length for that phase. Nil when no phase
-    /// of Stadig Macro's runs that day, or the plan ends within days: Stadig Lift chooses.
+    /// when the phase it runs in does, four weeks at the least, and a phase with longer to run than a
+    /// block is split into even blocks of 4 to 8 weeks, each near the usual length for that phase. A
+    /// phase with under four weeks left is planned with the one after it. Nil when no phase of Stadig
+    /// Macro's runs that day, or the plan ends within four weeks: Stadig Lift chooses.
     public static func fit(start: Day, phases: [NutritionPhase], experience: TrainingExperience) -> PhaseFit? {
         let planned = spans(phases)
         let ends = planned.map(\.end)
         guard var index = planned.indices.first(where: { planned[$0].start <= start && start <= ends[$0] }) else { return nil }
-        let left = start.days(until: ends[index]) + 1
-        var lead = ""
-        if left < shortestRemainder {
+        let first = index
+        while start.days(until: ends[index]) + 1 < shortestRemainder {
             guard index + 1 < planned.count else { return nil }
             index += 1
+        }
+        var lead = ""
+        if index > first {
+            let left = start.days(until: ends[first]) + 1
             lead =
-                "Stadig Macro's \(planned[index - 1].phase.kind.label.lowercased()) ends \(left) day\(left == 1 ? "" : "s") after this block starts, so it's planned for the \(planned[index].phase.kind.label.lowercased()) after it. "
+                "Stadig Macro's \(planned[first].phase.kind.label.lowercased()) ends \(left) day\(left == 1 ? "" : "s") after this block starts, so it's planned for the \(planned[index].phase.kind.label.lowercased()) after it. "
         }
         let phase = planned[index].phase
         let name = phase.kind.label.lowercased()
-        let weeks = max(2, Int((Double(start.days(until: ends[index]) + 1) / 7).rounded()))
+        let weeks = Int((Double(start.days(until: ends[index]) + 1) / 7).rounded())
         let usual = loadingWeeks(phase: phase.effects, experience: experience) + 1
         let longest = loadingRange.upperBound + 1
-        let blocks = max(1, Int((Double(weeks) / Double(usual)).rounded()), (weeks + longest - 1) / longest)
+        let blocks = min(max(1, Int((Double(weeks) / Double(usual)).rounded()), (weeks + longest - 1) / longest), max(1, weeks / 4))
         let total = (weeks + blocks - 1) / blocks
         let loading = total - 1
         let reason =
@@ -177,14 +185,24 @@ public enum BlockScheduler {
 
     /// The first phase of Stadig Macro's plan that ends partway through `block`, which was planned
     /// before the plan said so: a week or more of loading is still to come after its last day. A
-    /// phase ending in the block's first six days isn't one, as `fit` plans such a block for the
-    /// phase after it; nor is one ending later than `lateChangeDays` before the deload. Nil while the
-    /// block still fits the plan.
+    /// phase ending in the block's first four weeks isn't one, as `fit` plans such a block for the
+    /// phase after it (and `Replan.drift` checks a block planned for the wrong phase); nor is one
+    /// ending later than `lateChangeDays` before the deload, or one that, or the one after it, runs
+    /// under `shortestPhase` days: a mini-cut or a diet break doesn't reshape the block. Nil while
+    /// the block still fits the plan.
     public static func phaseChange(in block: TrainingBlock, phases: [NutritionPhase]) -> (phase: NutritionPhase, end: Day)? {
         let joined = block.start.adding(days: shortestRemainder - 1)
         let latest = block.effectiveDeloadStart.adding(days: -lateChangeDays - 1)
-        guard let span = spans(phases).first(where: { $0.end >= joined && $0.end <= latest }) else { return nil }
-        return (span.phase, span.end)
+        let all = spans(phases)
+        let found = all.indices.first { i in
+            let span = all[i]
+            guard span.end >= joined && span.end <= latest else { return false }
+            if span.start.days(until: span.end) + 1 < shortestPhase { return false }
+            if i + 1 < all.count, all[i + 1].start.days(until: all[i + 1].end) + 1 < shortestPhase { return false }
+            return true
+        }
+        guard let found else { return nil }
+        return (all[found].phase, all[found].end)
     }
 
     /// Fits a block around vacations. Near the planned deload, the vacation becomes the deload.

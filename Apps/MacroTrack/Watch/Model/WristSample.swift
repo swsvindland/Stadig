@@ -95,7 +95,7 @@ enum WristSample {
         let plan = PhasePlanner.recommend(analysis.plannerInput)
         let checkIn = CheckIns.start(
             plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: analysis.trend.latest?.trend ?? kg,
-            referenceKg: analysis.referenceKg)
+            referenceKg: analysis.referenceKg, restingKcal: analysis.restingKcal)
         model.seed { store in
             store.save(plan)
             store.save(checkIn)
