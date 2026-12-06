@@ -74,6 +74,22 @@ extension LiveSet {
     }
 }
 
+extension LoggedSet {
+    /// The parts as the set keeps them: only on a rest-pause or drop set, since on a straight set (one
+    /// straightened on the phone while the Watch logged it styled) they'd count it as two; and none
+    /// rather than an empty list.
+    fileprivate func styledParts(_ parts: [SetPart]?) -> [SetPart]? {
+        guard style != nil, let parts, !parts.isEmpty else { return nil }
+        return parts
+    }
+
+    /// What the parts took, by their estimate.
+    fileprivate var partsSeconds: Int {
+        guard let style, let parts, !parts.isEmpty else { return 0 }
+        return SetStyles.seconds(of: parts, style: style)
+    }
+}
+
 public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var plan: PlannedItem
@@ -104,12 +120,14 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
 
     /// Adapts the exercise's open work sets to a rated set: the next one gets the adjustment and its
     /// message, and every later one the same weight, its reps falling on from the next one's as
-    /// fatigue says; a rep-out keeps its kind. Nil when no open work set is left after it.
+    /// fatigue says; a rep-out keeps its kind, and a rest-pause or drop set its style, with its parts
+    /// worked out again for the new weight and reps. Nil when no open work set is left after it.
     mutating func adjustOpenSets(after logged: LoggedSet, at index: Int, environment: SessionEnvironment) -> SetAdjustment? {
         guard let next = sets.indices.first(where: { $0 > index && sets[$0].isOpen && sets[$0].prescription.kind != .warmup }) else { return nil }
         let exercise = environment.catalog.resolve(exerciseID)
+        let increments = environment.increments(for: exercise)
         let context = Autoregulation.Context(
-            exercise: exercise, increments: environment.increments(for: exercise), trust: environment.trust,
+            exercise: exercise, increments: increments, trust: environment.trust,
             repRange: plan.repRange, verifiedAlready: verified, hasSafeties: environment.gym.hasSafeties,
             restSeconds: plan.rest.target > 0 ? plan.rest.target : SetFatigue.typicalRest)
         let result = Autoregulation.next(after: logged, planned: sets[next].prescription, context: context)
@@ -124,11 +142,16 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
                 updated.targetReps = min(updated.targetReps, max(plan.repRange.lower, following.reps()))
             }
             var set = updated
+            // Each keeps its own style: the next set's, which `updated` starts from, would make a
+            // straight set after it styled, or a styled one after a straight set plain.
+            set.style = sets[later].prescription.style
+            set.parts = sets[later].prescription.parts
             if sets[later].prescription.kind == .repOut {
                 set.kind = .repOut
                 set.targetRIR = 0
                 set.stopAtFormBreakdown = sets[later].prescription.stopAtFormBreakdown
             }
+            if set.style != nil { set = SetStyles.withParts(set, increments: increments) }
             sets[later].prescription = set
             sets[later].note = later == next ? result.message : nil
             sets[later].fatigue = later == next ? result.fatigue : nil
@@ -142,14 +165,22 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
         guard let basis = sets[index].fatigue, seconds < basis.restSeconds else { return }
         let reps = basis.reps(restSeconds: seconds)
         guard reps < sets[index].prescription.targetReps else { return }
-        sets[index].prescription.targetReps = reps
+        aim(set: index, at: reps)
         sets[index].note = "A shorter rest, so aim for \(reps)."
         var following = FatigueBasis(
             capacity: Double(reps) + basis.aim, reserve: basis.aim, aim: basis.aim, scale: basis.scale, restSeconds: basis.restSeconds)
         for later in sets.indices where later > index && sets[later].isOpen && sets[later].prescription.kind != .warmup {
-            sets[later].prescription.targetReps = min(sets[later].prescription.targetReps, max(plan.repRange.lower, following.reps()))
+            aim(set: later, at: min(sets[later].prescription.targetReps, max(plan.repRange.lower, following.reps())))
             following = following.following
         }
+    }
+
+    /// A new target for a set's reps. A styled set's bursts or drops follow its first set's reps; the
+    /// gym isn't to hand here, so the drops keep their weights.
+    private mutating func aim(set index: Int, at reps: Int) {
+        guard reps != sets[index].prescription.targetReps else { return }
+        sets[index].prescription.targetReps = reps
+        if sets[index].prescription.style != nil { sets[index].prescription = SetStyles.withParts(sets[index].prescription, increments: nil) }
     }
 
     /// A finding-weight set with no load yet takes the weight just used.
@@ -314,11 +345,13 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     // MARK: Logging
 
-    /// Logs a set and adapts the rest of the exercise to its rating. Returns the adjustment.
+    /// Logs a set and adapts the rest of the exercise to its rating. Returns the adjustment. A
+    /// rest-pause or drop set is logged once, at its end, with the bursts or drops done (`parts`);
+    /// without them (a Watch a version behind) it's its first set alone.
     @discardableResult
     public mutating func log(
         item index: Int, set setIndex: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int? = nil,
-        heartRatePeak: Double? = nil, environment: SessionEnvironment, now: Date = Date()
+        heartRatePeak: Double? = nil, parts: [SetPart]? = nil, environment: SessionEnvironment, now: Date = Date()
     ) -> SetAdjustment? {
         guard items.indices.contains(index), items[index].sets.indices.contains(setIndex) else { return nil }
         var item = items[index]
@@ -330,11 +363,14 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         // superset it's the time this exercise had, its partner's set included.
         let previous = item.sets.compactMap { $0.logged?.date }.max()
         let restBefore = (previous ?? rest?.started).map { Int(now.timeIntervalSince($0)) }
-        let logged = LoggedSet(
+        var logged = LoggedSet(
             exerciseID: item.exerciseID, date: now, kind: prescription.kind, loadKg: loadKg ?? prescription.loadKg ?? 0,
             reps: reps, targetReps: prescription.targetReps, rating: prescription.kind == .warmup ? nil : rating,
             bodyweightKg: environment.bodyweightKg, stoppedAtFormBreakdown: prescription.stopAtFormBreakdown,
-            restBeforeSeconds: restBefore, heartRatePeak: heartRatePeak, seconds: seconds)
+            restBeforeSeconds: restBefore, heartRatePeak: heartRatePeak, seconds: seconds, style: prescription.style)
+        logged.parts = logged.styledParts(parts)
+        // Logged at its end: the time the parts took wasn't rest.
+        logged.restBeforeSeconds = restBefore.map { max(0, $0 - logged.partsSeconds) }
         item.sets[setIndex].logged = logged
         var adjustment: SetAdjustment?
         if item.plan.isStrength, prescription.kind != .warmup, rating != nil,
@@ -394,9 +430,10 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// Corrects a logged set (the wrong weight, a rating tapped too fast) and redoes what it set in
-    /// motion: the sets still to come are worked out again from the plan and the corrected log.
+    /// motion: the sets still to come are worked out again from the plan and the corrected log. A
+    /// styled set's `parts` replace the ones logged (empty: none were done); nil leaves them be.
     public mutating func edit(
-        item index: Int, set setIndex: Int, reps: Int, loadKg: Double?, rating: SetRating?,
+        item index: Int, set setIndex: Int, reps: Int, loadKg: Double?, rating: SetRating?, parts: [SetPart]? = nil,
         environment: SessionEnvironment, now: Date = Date()
     ) {
         guard items.indices.contains(index), items[index].sets.indices.contains(setIndex),
@@ -405,6 +442,12 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         logged.reps = reps
         if let loadKg { logged.loadKg = loadKg }
         if logged.kind != .warmup { logged.rating = rating }
+        if parts != nil {
+            // The rest before was the time since the last set less what the parts took: as they were, then as they are.
+            let took = logged.partsSeconds
+            logged.parts = logged.styledParts(parts)
+            logged.restBeforeSeconds = logged.restBeforeSeconds.map { max(0, $0 + took - logged.partsSeconds) }
+        }
         items[index].sets[setIndex].logged = logged
         replay(item: index, environment: environment)
         undo = nil
@@ -477,6 +520,35 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             rest = state
         }
         // Undo would put back one half of the pair.
+        undo = nil
+        updatedAt = now
+    }
+
+    /// Whether an exercise has a rest-pause or drop set still to do, for "Straight sets instead".
+    public func canStraightenSets(item index: Int) -> Bool {
+        guard items.indices.contains(index), !items[index].isDone else { return false }
+        return items[index].sets.contains { $0.isOpen && $0.prescription.style != nil }
+    }
+
+    /// Straight sets instead (the machine's wanted, or it's not a day to go to failure): the styled set
+    /// becomes the two straight sets it stood in for, at its weight and reps, for the rest of the
+    /// session. The first keeps what the last rating said and how its reps were worked out, so a rest
+    /// cut short still counts. The next session plans as usual.
+    public mutating func straightSets(item index: Int, now: Date = Date()) {
+        guard canStraightenSets(item: index) else { return }
+        var sets: [LiveSet] = []
+        for set in items[index].sets {
+            guard set.isOpen, set.prescription.style != nil else {
+                sets.append(set)
+                continue
+            }
+            var plain = SetStyles.straight([set.prescription]).map { LiveSet(prescription: $0) }
+            plain[0].note = set.note
+            plain[0].fatigue = set.fatigue
+            sets += plain
+        }
+        items[index].sets = sets
+        // Undo would bring the styled set back with the set it takes back.
         undo = nil
         updatedAt = now
     }
@@ -599,6 +671,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             prescription.kind = .working
             prescription.targetRIR = 1
         }
+        // One more straight set: a rest-pause or drop set stood in for two sets, not a pattern to repeat.
+        prescription.style = nil
+        prescription.parts = nil
         if let logged = last?.logged { prescription.loadKg = logged.loadKg }
         items[index].sets.append(LiveSet(prescription: prescription))
         items[index].skipped = false
@@ -607,18 +682,25 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// Swaps an exercise for the rest of the session; open sets are prescribed afresh from its own history.
+    /// A rest-pause or drop set still to do asks the rule again: the new exercise gets its own style, or
+    /// straight sets when it isn't safe to take to failure or has no weight to work from.
     public mutating func swap(item index: Int, to exercise: Exercise, environment: SessionEnvironment, now: Date = Date()) {
         guard items.indices.contains(index) else { return }
         var item = items[index]
         let open = item.sets.filter { $0.isOpen && $0.prescription.kind != .warmup }
+        // A styled set stood in for two: the new exercise has as many sets to do as the old one had.
         let target = SlotTarget(
-            sets: max(1, open.count), repRange: item.plan.repRange, targetRIR: open.first?.prescription.targetRIR ?? 2,
-            deload: open.first?.prescription.kind == .deload)
+            sets: max(1, open.map(\.prescription.volumeSets).reduce(0, +)), repRange: item.plan.repRange,
+            targetRIR: open.first?.prescription.targetRIR ?? 2, deload: open.first?.prescription.kind == .deload)
+        let history = environment.history[exercise.id] ?? []
+        let increments = environment.increments(for: exercise)
         let context = ProgressionContext(
-            exercise: exercise, increments: environment.increments(for: exercise), trust: environment.trust,
-            phase: environment.phase, bodyweightKg: environment.bodyweightKg,
-            history: environment.history[exercise.id] ?? [])
-        let prescription = Progression.prescribe(target, context)
+            exercise: exercise, increments: increments, trust: environment.trust, phase: environment.phase,
+            bodyweightKg: environment.bodyweightKg, history: history)
+        var prescription = Progression.prescribe(target, context)
+        if open.contains(where: { $0.prescription.style != nil }), !history.isEmpty, let style = SetStyles.style(for: exercise) {
+            prescription.sets = SetStyles.styled(prescription.sets, style: style, increments: increments)
+        }
         item.plan.substitutedFor = item.plan.substitutedFor ?? item.exerciseID
         item.exerciseID = exercise.id
         item.sets.removeAll { $0.isOpen }
@@ -627,7 +709,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         if item.sets.isEmpty, let first = prescription.sets.first, first.kind != .findingWeight, let load = first.loadKg {
             warmups = Warmup.sets(
                 to: load, reps: first.targetReps, targetRIR: first.targetRIR, exercise: exercise, role: item.plan.role,
-                increments: environment.increments(for: exercise))
+                increments: increments)
         }
         item.sets += (warmups + prescription.sets).map { LiveSet(prescription: $0) }
         item.plan.note = prescription.reason
