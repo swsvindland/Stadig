@@ -9,7 +9,7 @@ extension View {
     /// open), `steps` (with `-prepCounter`), `supplement` (Today's supplements), `mealPlanSetup`
     /// (`-tab plan`, no meal plan), `targets` (`-tab plan`, or `-onboardingStep start`: the targets
     /// sheet) and `finishLine` (`-tab plan`, Leaner among the goals). Debug builds only; elsewhere it
-    /// does nothing. Two more don't come through here: `-sheet weighIn` and `-sheet replan` are the
+    /// does nothing. Three more don't come through here: `-sheet weighIn` and `-sheet replan` are the
     /// model's own sheets, set at launch (`MacroTrackApp`), and `-miniCutLength` with `-sheet phase`
     /// pushes on to the mini-cut's length, a page in the chooser's stack (`PhaseChooser`).
     func debugSheet(_ name: String, open: @escaping () -> Void) -> some View {
