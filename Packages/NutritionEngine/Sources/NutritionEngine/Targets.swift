@@ -8,7 +8,9 @@ public struct DailyTargets: Hashable, Codable, Sendable {
         case assessment
         /// The planned phase.
         case phase
-        /// Calories back to maintenance during a system-wide deload in a cut.
+        /// Calories back to maintenance in a cut or mini-cut: during a system-wide deload, a managed
+        /// plan's week at maintenance after a "No" far from its next decision, and a managed
+        /// mini-cut's last week.
         case dietBreak
         /// Calories just under maintenance during a system-wide deload in a lean bulk: a week's rest
         /// from the surplus for the gut, as the deload is for the joints.
@@ -194,13 +196,16 @@ public enum Targets {
             case .cut, .miniCut:
                 let kcal = (maintenanceKcal / 10).rounded() * 10
                 let m = macros(kcal: kcal, referenceKg: reference, phase: .dietBreak)
+                let what = phase.kind == .miniCut ? "mini-cut" : "cut"
                 return DailyTargets(
                     mode: .dietBreak, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
                     note: miniCutEnding
                         ? "The mini-cut's last week is at maintenance, so the scale and the tape show where it left you before what comes next."
                         : deload
-                            ? "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; the cut resumes next week."
-                            : "A week at maintenance, since you said you couldn't keep going. The cut carries on to the deload, then a slow gain.")
+                            ? "Deload week, so calories go back to maintenance. A stalled scale now is water and expected"
+                                + following(phase, in: plan, on: day, resumes: "the \(what) resumes next week")
+                            : "A week at maintenance, since you said you couldn't keep going. The \(what) carries on to its next decision, then a slow gain."
+                )
             case .leanBulk where deload:
                 // Never more than the bulk itself asks, which a capped check-in can hold under maintenance.
                 let under = ((maintenanceKcal + bulkDeloadRate * weightKg * Energy.kcalPerKg / 7) / 10).rounded() * 10
@@ -210,7 +215,7 @@ public enum Targets {
                     mode: .bulkDeload, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
                     note:
                         "Deload week, so calories come down to just under maintenance and your gut gets a rest. "
-                        + "A dip on the scale is food and water; the bulk resumes next week.")
+                        + "A dip on the scale is food and water" + following(phase, in: plan, on: day, resumes: "the bulk resumes next week"))
             case .leanBulk, .maintenance, .dietBreak, .recomp, .reverseDiet:
                 // At maintenance already, or climbing back to it: the deload asks nothing more. A
                 // break week is only ever for a cut.
@@ -228,5 +233,23 @@ public enum Targets {
             default: "Maintenance."
             }
         return DailyTargets(mode: .phase, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat, note: note)
+    }
+
+    /// The end of a deload's note, from "; ": what comes after the week. A phase running on past it
+    /// `resumes`; one ending inside it (a managed plan's decision lands on the deload's last day)
+    /// says what the plan has next, and with nothing next, nothing about next week.
+    static func following(_ phase: PlannedPhase, in plan: PhasePlan?, on day: Day, resumes: String) -> String {
+        guard phase.end < day.adding(days: 7) else { return "; \(resumes)." }
+        guard let next = plan?.phases.first(where: { $0.start > phase.end }) else { return "." }
+        switch next.kind {
+        case .leanBulk, .reverseDiet: return "; then a slow gain starts."
+        case .cut: return "; the cut starts next week."
+        case .miniCut: return "; the mini-cut starts next week."
+        case .maintenance:
+            let finished = plan?.decision.map { $0.outcome == .finish && $0.deload.end == phase.end } ?? false
+            return finished ? "; then maintenance: you've reached your finish line." : "; then maintenance."
+        case .dietBreak: return "; then a diet break."
+        case .recomp: return "; then a recomp."
+        }
     }
 }

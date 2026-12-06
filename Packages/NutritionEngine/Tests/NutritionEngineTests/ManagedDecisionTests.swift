@@ -435,7 +435,8 @@ struct ManagedDecisionTests {
 
         let held = targets(on: 9, plan: breaking, checkIn: said.last)
         #expect(held.mode == .dietBreak && held.kcal == 2800)
-        #expect(held.note == "A week at maintenance, since you said you couldn't keep going. The cut carries on to the deload, then a slow gain.")
+        #expect(
+            held.note == "A week at maintenance, since you said you couldn't keep going. The cut carries on to its next decision, then a slow gain.")
         // The week after, the cut's own numbers again; and without the break week, the cut's all along.
         #expect(targets(on: 14, plan: breaking, checkIn: said.last).kcal == 2050)
         #expect(targets(on: 9, plan: plan, checkIn: said.last).mode == .phase)
@@ -465,6 +466,24 @@ struct ManagedDecisionTests {
         // Skipped rather than changed: the No's week stands only while the No does.
         let cleared = weekly(through: 7)
         #expect(ManagedPlan.update(breaking, input: input(today: 7, checkIns: cleared))?.breakWeek == nil)
+    }
+
+    @Test("After the deload's decision to stop, its note says what follows, not that the cut resumes")
+    func deloadNoteAfterTheDecision() throws {
+        let said = weekly(through: 28, answers: [21: saidNo])
+        let decided = try #require(ManagedPlan.update(plan, input: input(checkIns: said)))
+        #expect(decided.decision?.outcome == .slowGain)
+        let deload = Targets.today(
+            day: day(30), assessing: false, plan: decided, override: nil, maintenance: estimate, checkIn: said.last, weightKg: 100,
+            restingKcal: 1955, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: true)
+        #expect(
+            deload.note == "Deload week, so calories go back to maintenance. A stalled scale now is water and expected; then a slow gain starts.")
+        // Carried on, the cut resumes after it.
+        let carried = try #require(ManagedPlan.update(plan, input: input()))
+        let resumes = Targets.today(
+            day: day(30), assessing: false, plan: carried, override: nil, maintenance: estimate, checkIn: said.last, weightKg: 100,
+            restingKcal: 1955, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: true)
+        #expect(resumes.note.hasSuffix("; the cut resumes next week."))
     }
 
     @Test("A No early in a mini-cut is a week at maintenance too; near its end, it runs out")
