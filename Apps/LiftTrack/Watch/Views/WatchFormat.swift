@@ -69,6 +69,24 @@ enum WatchFormat {
         return "\(load(set.loadKg, unit: unit, basis: exercise.loadBasis)) × \(set.reps)"
     }
 
+    /// A rest-pause or drop set on one line, the face's size: "180 × 12 +4 +4 +4" (the bursts' reps) or
+    /// "45 × 12 → 35 → 25" (the drops' loads), bare numbers in the gym's unit.
+    static func styled(_ set: SetPrescription, unit: WeightUnit) -> String {
+        guard let style = set.style, let kg = set.loadKg else { return "\(set.targetReps)" }
+        return styled(loadKg: kg, reps: set.targetReps, style: style, parts: set.parts ?? [], unit: unit)
+    }
+
+    static func styled(_ set: LoggedSet, unit: WeightUnit) -> String {
+        guard let style = set.style else { return "\(number(unit.fromKilograms(set.loadKg))) × \(set.reps)" }
+        return styled(loadKg: set.loadKg, reps: set.reps, style: style, parts: set.parts ?? [], unit: unit)
+    }
+
+    static func styled(loadKg: Double, reps: Int, style: SetStyle, parts: [SetPart], unit: WeightUnit) -> String {
+        let first = "\(number(unit.fromKilograms(loadKg))) × \(reps)"
+        let tail = parts.map { style == .restPause ? " +\($0.reps)" : " → \(number(unit.fromKilograms($0.loadKg)))" }
+        return first + tail.joined()
+    }
+
     /// "1:05".
     static func clock(_ seconds: Int) -> String {
         let s = max(0, seconds)
