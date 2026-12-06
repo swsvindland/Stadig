@@ -18,12 +18,20 @@ struct SetView: View {
     /// Easy or Missed instead.
     let rate: (SetDraft) -> Void
 
-    private enum Field { case load, reps }
+    private enum Field: Equatable {
+        case load, reps
+        /// A rest-pause burst or a drop, by its place after the first set.
+        case part(Int)
+    }
 
     @State private var loadKg: Double?
     @State private var reps = 0
     /// Loads near the current one, in kg; the crown moves through them by index.
     @State private var loads: [Double] = []
+    /// A rest-pause or drop set's bursts or drops as they stand, and the ones the crown has changed:
+    /// the others follow the weight until one is.
+    @State private var parts: [SetPart] = []
+    @State private var touched: Set<Int> = []
     @State private var crown = 0.0
     @State private var editing = Field.load
     @State private var prepared = false
@@ -36,7 +44,9 @@ struct SetView: View {
             let exercise = model.exercise(item)
             let draft = SetDraft(
                 item: item, set: set, loadKg: exercise.loadBasis == .none ? nil : loadKg, reps: reps,
-                seconds: timedSeconds(exercise, liveSet: liveSet, planned: liveItem.plan.seconds))
+                seconds: timedSeconds(exercise, liveSet: liveSet, planned: liveItem.plan.seconds),
+                // A part left at no reps wasn't done.
+                parts: liveSet.prescription.style == nil ? nil : parts.filter { $0.reps > 0 })
             let rated = Self.isRated(liveSet.prescription.kind) && draft.seconds == nil
             // The face is the whole screen, its band on the foot, its top line beside the time.
             GeometryReader { screen in
@@ -49,14 +59,19 @@ struct SetView: View {
                                 .accessibilityAddTraits(.isHeader)
                             HStack(spacing: 7) {
                                 SetDots(index: set, sets: liveItem.sets)
-                                if let kind = Self.kindWord(liveSet.prescription.kind) {
+                                if let style = liveSet.prescription.style {
+                                    Text(style.label).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
+                                } else if let kind = Self.kindWord(liveSet.prescription.kind) {
                                     Text(kind).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
                                 }
                             }
                         }
                         Spacer(minLength: 2)
-                        values(exercise: exercise, liveSet: liveSet, plannedSeconds: liveSet.prescription.seconds ?? liveItem.plan.seconds)
-                            .padding(.bottom, WatchFace.small ? 8 : 12)
+                        values(
+                            exercise: exercise, liveSet: liveSet, styled: draft.parts != nil,
+                            plannedSeconds: liveSet.prescription.seconds ?? liveItem.plan.seconds
+                        )
+                        .padding(.bottom, WatchFace.small ? 8 : 12)
                     }
                     .padding(.horizontal, WatchFace.margin)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -99,6 +114,7 @@ struct SetView: View {
 
     /// The big numbers' size, at the design's 45 mm (they scale with the screen).
     private static let numberSize: CGFloat = 70
+    private static let styledNumberSize: CGFloat = 50
 
     /// Sets that are rated: everything but warm-ups and rep-outs, which log as done.
     private static func isRated(_ kind: SetKind) -> Bool { kind != .warmup && kind != .repOut }
@@ -123,7 +139,7 @@ struct SetView: View {
 
     /// The set as one big "70 × 7": each number over a line and its unit, the one the crown moves
     /// underlined in the accent. A tap on either gives it the crown.
-    private func values(exercise: Exercise, liveSet: LiveSet, plannedSeconds: Int?) -> some View {
+    private func values(exercise: Exercise, liveSet: LiveSet, styled: Bool, plannedSeconds: Int?) -> some View {
         let hasLoad = exercise.loadBasis != .none
         let seconds = timedSeconds(exercise, liveSet: liveSet, planned: plannedSeconds)
         let load = WatchFormat.loadParts(loadKg, unit: model.unit, basis: exercise.loadBasis)
@@ -131,10 +147,12 @@ struct SetView: View {
         let count = seconds.map { $0 < 60 ? "\($0)" : WatchFormat.clock($0) } ?? "\(reps)\(repOut ? "+" : "")"
         // Both numbers at one size, as large as the face allows: beside them, the margins, the "×"
         // and the crown's scale.
+        // A styled set's parts take a line under them, so its numbers are smaller.
+        let base = styled ? Self.styledNumberSize : Self.numberSize
         let points = WatchFace.numeralSize(
-            Self.numberSize, fitting: (hasLoad ? [load.value] : []) + [count],
+            base, fitting: (hasLoad ? [load.value] : []) + [count],
             besides: WatchFace.margin * 2 + (hasLoad ? 14 + 20 * WatchFace.scale : 0) + 10)
-        return HStack(alignment: .top, spacing: 7) {
+        let numbers = HStack(alignment: .top, spacing: 7) {
             if hasLoad {
                 number(load.value, unit: load.unit, points: points, selected: editing == .load && !loads.isEmpty)
                     .onTapGesture { select(.load) }
@@ -147,7 +165,7 @@ struct SetView: View {
                     }
                 // A carry's load is held for its seconds, not multiplied by them.
                 Text(seconds == nil ? "×" : "for")
-                    .font(.system(size: (seconds == nil ? 30 : 15) * points / Self.numberSize, weight: .semibold))
+                    .font(.system(size: (seconds == nil ? 30 : 15) * points / (base * WatchFace.scale), weight: .semibold))
                     .foregroundStyle(WatchInk.text3)
                     .frame(height: points * 0.9)
                     .accessibilityHidden(true)
@@ -169,6 +187,10 @@ struct SetView: View {
                     }
             }
         }
+        return VStack(alignment: .leading, spacing: 4) {
+            numbers
+            if styled, let style = liveSet.prescription.style { partsRow(style, hasLoad: hasLoad) }
+        }
         .accessibilityElement(children: .contain)
         .focusable()
         .focused($crownFocused)
@@ -177,6 +199,48 @@ struct SetView: View {
             isContinuous: false, isHapticFeedbackEnabled: true
         )
         .onChange(of: crown) { apply() }
+    }
+
+    /// The styled set's parts after the first set, as "WatchFormat.styled" says them: "+4 +4 +4" for
+    /// bursts, "→ 35 → 25" for drops (with the reps beneath). A tap gives one the crown, for its reps.
+    private func partsRow(_ style: SetStyle, hasLoad: Bool) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            ForEach(parts.indices, id: \.self) { index in
+                let part = parts[index]
+                let selected = editing == .part(index)
+                let load = WatchFormat.number(model.unit.fromKilograms(part.loadKg))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(style == .restPause ? "+\(part.reps)" : "→ \(load)")
+                        .faceFont(19, weight: .heavy)
+                        .monospacedDigit()
+                        .foregroundStyle(part.reps == 0 ? WatchInk.text3 : WatchInk.text)
+                    if style == .dropSet {
+                        Text("× \(part.reps)")
+                            .faceFont(12, weight: .semibold)
+                            .foregroundStyle(selected ? Color.accentColor : WatchInk.text3)
+                    }
+                    Capsule().fill(selected ? Color.accentColor : .clear).frame(height: 3)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .fixedSize()
+                .contentShape(.rect)
+                .onTapGesture { select(.part(index)) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("watch.set.part.\(index)")
+                .accessibilityLabel(
+                    style == .restPause
+                        ? "Burst \(index + 1), \(part.reps) reps"
+                        : "Drop \(index + 1), \(WatchFormat.load(part.loadKg, unit: model.unit, basis: .external))"
+                )
+                .accessibilityValue(style == .restPause ? "" : "\(part.reps) reps")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { direction in
+                    select(.part(index))
+                    nudge(direction == .increment ? 1 : -1)
+                }
+            }
+        }
     }
 
     private func number(_ value: String, unit: String, points: CGFloat, selected: Bool, plus: Bool = false) -> some View {
@@ -215,6 +279,7 @@ struct SetView: View {
         guard !prepared else { return }
         prepared = true
         reps = prescription.targetReps
+        parts = prescription.style == nil ? [] : prescription.parts ?? []
         loadKg = model.startingLoad(item: item, set: set)
         if exercise.loadBasis != .none, let increments {
             loads = increments.around(loadKg)
@@ -227,9 +292,14 @@ struct SetView: View {
     }
 
     private func select(_ field: Field) {
-        guard field != editing, field == .reps || !loads.isEmpty else { return }
+        guard field != editing, field != .load || !loads.isEmpty else { return }
+        if case .part(let index) = field, !parts.indices.contains(index) { return }
         editing = field
-        crown = field == .load ? Double(nearest(loadKg ?? 0, in: loads)) : Double(reps)
+        switch field {
+        case .load: crown = Double(nearest(loadKg ?? 0, in: loads))
+        case .reps: crown = Double(reps)
+        case .part(let index): crown = Double(parts[index].reps)
+        }
         crownFocused = true
     }
 
@@ -245,11 +315,35 @@ struct SetView: View {
             let index = max(0, min(loads.count - 1, Int(crown.rounded())))
             guard loads[index] != loadKg else { return }
             loadKg = loads[index]
+            followLoad()
             // At either end of the list, re-centre it so the crown never runs out of loads.
             if index == loads.count - 1 || (index == 0 && loads[0] > 0) { recentre() }
         case .reps:
             reps = max(0, min(60, Int(crown.rounded())))
+        case .part(let index):
+            guard parts.indices.contains(index) else { return }
+            parts[index].reps = max(0, min(60, Int(crown.rounded())))
+            touched.insert(index)
         }
+    }
+
+    /// A new weight for the first set. Bursts are at it whatever else has changed. Until a part has been
+    /// changed, the parts are worked out again from it, so a lighter weight never leaves a drop as
+    /// heavy as it; after, they're what the person said.
+    private func followLoad() {
+        guard let live = model.live, live.items.indices.contains(item), live.items[item].sets.indices.contains(set) else { return }
+        var prescription = live.items[item].sets[set].prescription
+        guard let style = prescription.style, let loadKg else { return }
+        if !touched.isEmpty {
+            if style == .restPause { for index in parts.indices { parts[index].loadKg = loadKg } }
+            return
+        }
+        prescription.loadKg = loadKg
+        let worked = SetStyles.withParts(prescription, increments: increments)
+        // With nothing lighter to drop to, the rule makes it rest-pause; the set is still logged as the
+        // drop set it was planned as, with no drops rather than drops as heavy as it.
+        parts = worked.style == style ? worked.parts ?? [] : []
+        if case .part(let index) = editing, !parts.indices.contains(index) { editing = .load }
     }
 
     private func recentre() {
