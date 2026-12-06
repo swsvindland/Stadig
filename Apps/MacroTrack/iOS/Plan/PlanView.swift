@@ -180,11 +180,14 @@ struct PhaseCard: View {
                         Ruler(value: min(1, max(0, into - Double(index))), height: 14, divisions: 0)
                     }
                 }
+                // Over 12 weeks only the first and the current week are labelled.
+                let sparse = phase.weeks > 12
                 HStack(spacing: 4) {
                     ForEach(0..<phase.weeks, id: \.self) { index in
-                        ScaleLabel(index == 0 ? "Week 1" : "\(index + 1)", highlighted: index + 1 == week)
-                            .opacity(phase.weeks > 12 && index + 1 != week && index != 0 ? 0 : 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        let current = index + 1 == week
+                        weekLabel(index, current: current, sparse: sparse)
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                            .opacity(!sparse || current || (index == 0 && !(2...3).contains(week)) ? 1 : 0)
                     }
                 }
             }
@@ -198,6 +201,23 @@ struct PhaseCard: View {
         .inkCard()
     }
 
+    /// A week's label under the ruler. "Week 1" is too wide for a column of a long phase: with the
+    /// labels beside it hidden it runs on over them (and gives way while the current week is one
+    /// it would run into); with them all shown it's "1" where it doesn't fit, not "W…".
+    @ViewBuilder
+    func weekLabel(_ index: Int, current: Bool, sparse: Bool) -> some View {
+        if index != 0 {
+            ScaleLabel("\(index + 1)", highlighted: current)
+        } else if sparse {
+            ScaleLabel("Week 1", highlighted: current).fixedSize()
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ScaleLabel("Week 1", highlighted: current)
+                ScaleLabel("1", highlighted: current)
+            }
+        }
+    }
+
     @ViewBuilder
     func heading(week: Int) -> some View {
         Text(phase.kind.label).numeral(48, weight: .heavy).foregroundStyle(Ink.text)
@@ -207,19 +227,22 @@ struct PhaseCard: View {
             .accessibilityIdentifier("plan.week")
     }
 
-    /// The pace, as the calories in force deliver it in a cut (`AppModel.phasePace`).
+    /// The pace, as the calories in force deliver it in a cut (`AppModel.phasePace`). A cut's shows
+    /// at 0% too: resting burn at or over maintenance holds its calories there, and a cut with no
+    /// pace on its card would look like one going to plan.
     @ViewBuilder
     var rateLine: some View {
         let pace = model.phasePace ?? phase.ratePerWeek
-        if pace != 0 {
+        if pace != 0 || phase.kind.energy == .deficit {
             Text(Self.rate(pace)).font(.caption.monospacedDigit()).foregroundStyle(Ink.text3).lineLimit(1)
                 .accessibilityIdentifier("plan.pace")
         }
     }
 
-    /// "−0.5% a week".
+    /// "−0.5% a week", or "0% a week".
     static func rate(_ rate: Double) -> String {
-        "\(rate > 0 ? "+" : "−")\(abs(rate * 100).formatted(.number.precision(.fractionLength(0...2))))% a week"
+        let sign = rate == 0 ? "" : rate > 0 ? "+" : "−"
+        return "\(sign)\(abs(rate * 100).formatted(.number.precision(.fractionLength(0...2))))% a week"
     }
 }
 
@@ -417,14 +440,21 @@ struct YearCard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Capsule().fill(now ? Color.accentColor : Ink.track).frame(height: 6)
                         VStack(alignment: .leading, spacing: 1) {
+                            // Two lines, so a short phase's "Lean bulk" isn't cut to "Lean…".
                             Text(phase.kind.label).font(.subheadline.weight(.semibold)).foregroundStyle(now ? Ink.words(.accentColor) : Ink.text)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                            Text(when(phase, now: now)).font(.caption).foregroundStyle(Ink.text3).lineLimit(1).minimumScaleFactor(0.8)
+                                .lineLimit(2).minimumScaleFactor(0.7)
+                            // A short phase in force says "Now" where "Now · 5 weeks" doesn't fit, not
+                            // "Now · 5 w…": its weeks are on the phase card.
+                            ViewThatFits(in: .horizontal) {
+                                Text(when(phase, now: now)).lineLimit(1).minimumScaleFactor(0.8)
+                                if now { Text("Now").lineLimit(1) }
+                            }
+                            .font(.caption).foregroundStyle(Ink.text3)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // As long as it runs, but a short phase keeps room for its name.
-                    .layoutWeight(Double(max(3, phase.weeks)))
+                    .layoutWeight(Double(max(5, phase.weeks)))
                 }
             }
             .accessibilityElement(children: .combine)

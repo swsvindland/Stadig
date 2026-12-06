@@ -67,7 +67,9 @@ struct FinishLineSheet: View {
             Form {
                 FormHeading(
                     eyebrow: "Plan", title: "Finish line",
-                    detail: "The waist where Stadig Macro's cuts end. Two tapes at or under it, and the fat loss is done.")
+                    detail:
+                        "The waist where Stadig Macro's cuts end. Two tapes in a row at or under it, and the fat loss is done. So it is when the plan next decides what follows, if your last tape, moved by your weight since, is at or under it."
+                )
                 Section {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         TextField(Format.editable(waist.value), text: $typed)
