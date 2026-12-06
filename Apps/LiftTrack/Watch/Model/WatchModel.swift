@@ -356,7 +356,7 @@ final class WatchModel {
     func log(item: Int, set: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int? = nil) {
         guard let id = itemID(item) else { return }
         let peak = workout.heartRate
-        perform(.log(item: id, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak)) {
+        perform(.log(item: id, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak, parts: nil)) {
             $0.timer = nil
         }
     }

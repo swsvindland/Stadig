@@ -163,7 +163,7 @@ struct WatchAndHealthTests {
         var copy = MirroredSession(first.session, sentAt: first.sentAt)
         let (item, set) = try #require(copy.session.current)
         let kind = SessionChange.Kind.log(
-            item: copy.session.items[item].id, set: set, reps: 5, loadKg: 40, rating: nil, seconds: 30, heartRatePeak: nil)
+            item: copy.session.items[item].id, set: set, reps: 5, loadKg: 40, rating: nil, seconds: 30, heartRatePeak: nil, parts: nil)
         _ = copy.make(kind, environment: environment)
         let message = try #require(MirrorMessage.changes(copy.pending).encoded())
 
@@ -211,7 +211,7 @@ struct WatchAndHealthTests {
         // The Watch logs that set: it lands here, and there's nothing for the phone to undo.
         var copy = MirroredSession(undone.session, sentAt: undone.sentAt)
         let kind = SessionChange.Kind.log(
-            item: copy.session.items[item].id, set: set, reps: 5, loadKg: 40, rating: nil, seconds: 30, heartRatePeak: nil)
+            item: copy.session.items[item].id, set: set, reps: 5, loadKg: 40, rating: nil, seconds: 30, heartRatePeak: nil, parts: nil)
         _ = copy.make(kind, environment: environment)
         model.fromWatch([try #require(MirrorMessage.changes(copy.pending).encoded())])
         #expect(model.live?.items[item].sets[set].logged?.reps == 5)

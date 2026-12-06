@@ -292,7 +292,7 @@ struct UndoTests {
 
         // Logged on the Watch, taken on the phone: nothing for the phone to undo.
         let item = phone.items[0].id
-        let kind = SessionChange.Kind.log(item: item, set: 0, reps: 8, loadKg: 60, rating: .orange, seconds: nil, heartRatePeak: nil)
+        let kind = SessionChange.Kind.log(item: item, set: 0, reps: 8, loadKg: 60, rating: .orange, seconds: nil, heartRatePeak: nil, parts: nil)
         _ = watch.make(kind, environment: environment, now: start.addingTimeInterval(100))
         for change in watch.pending { phone.take(change, environment: environment) }
         #expect(phone.items[0].sets[0].logged != nil)
@@ -307,7 +307,7 @@ struct UndoTests {
         let undid2 = phone.undoLastSet(now: start.addingTimeInterval(310))
         #expect(undid2)
         _ = stale.make(
-            .log(item: item, set: 1, reps: 7, loadKg: 60, rating: .orange, seconds: nil, heartRatePeak: nil), environment: environment,
+            .log(item: item, set: 1, reps: 7, loadKg: 60, rating: .orange, seconds: nil, heartRatePeak: nil, parts: nil), environment: environment,
             now: start.addingTimeInterval(315))
         for change in stale.pending { phone.take(change, environment: environment) }
         let caughtUp = stale.receive(phone.withoutHeartRate, sentAt: start.addingTimeInterval(320), environment: environment)
