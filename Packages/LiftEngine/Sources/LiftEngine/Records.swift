@@ -260,6 +260,16 @@ public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
     public var minutes: Int { blocks.filter { $0.kind != .cooldown }.map(\.minutes).reduce(0, +) }
     public var mobilityMinutes: Int { blocks.filter { $0.kind == .cooldown }.map(\.minutes).reduce(0, +) }
     public var slots: [SlotPlan] { blocks.flatMap(\.slots) }
+    /// This day as a screen shows it: with supersets off, no lift is paired, whatever the stored plan says.
+    public func showingSupersets(_ on: Bool) -> PlannedDay {
+        if on { return self }
+        var day = self
+        for b in day.blocks.indices {
+            for s in day.blocks[b].slots.indices { day.blocks[b].slots[s].supersetGroup = nil }
+        }
+        return day
+    }
+
     public var strengthSlots: [SlotPlan] { blocks.filter { $0.kind == .main || $0.kind == .accessory }.flatMap(\.slots) }
 
     /// This day in the order a session runs: lifts, cardio, then mobility. Days planned before that

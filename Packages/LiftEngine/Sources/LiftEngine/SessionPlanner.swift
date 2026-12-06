@@ -316,7 +316,8 @@ public enum SessionPlanner {
                     PlannedItem(
                         id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: resolved.block, exerciseID: exercise.id, role: slot.role,
                         sets: all,
-                        repRange: slot.repRange, rest: rest, seconds: slot.seconds, supersetGroup: med ? nil : slot.supersetGroup,
+                        repRange: slot.repRange, rest: rest, seconds: slot.seconds,
+                        supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup,
                         restFiller: slot.restFiller, reason: slot.reason, note: prescription.reason, mode: prescription.mode,
                         substitutedFor: substitutedFor))
             case .mobility, .warmup, .stretch, .recovery:
