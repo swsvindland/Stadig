@@ -235,9 +235,12 @@ extension ManagedPlan {
     /// The plan for the person's goals. With Leaner among them, a plan Stadig Macro runs from today
     /// to the finish line. With the line already reached, Stadig Lift's physique at its lean floor,
     /// or other goals, the usual recommendation, which the person runs.
-    public static func recommend(_ input: ManagedInput) -> PhasePlan {
+    public static func recommend(_ input: ManagedInput) -> PhasePlan { recommend(input, reverseFirst: true) }
+
+    /// The recommendation, its reverse diet left out when `reverseFirst` is false.
+    static func recommend(_ input: ManagedInput, reverseFirst: Bool) -> PhasePlan {
         guard runs(input) else { return usual(input) }
-        return described(forecast(from: input.planner.today, input: input, blocksDone: 0), input: input)
+        return described(forecast(from: input.planner.today, input: input, blocksDone: 0, reverseFirst: reverseFirst), input: input)
     }
 
     /// What Replan carried on from the phase in force, so the plan can say so.
@@ -255,10 +258,12 @@ extension ManagedPlan {
     /// between Stadig Lift's blocks without stretching a short phase.
     public static func replan(_ current: PhasePlan?, input: ManagedInput) -> PhasePlan {
         let today = input.planner.today
-        let recommended = recommend(input)
-        guard let inForce = current?.phase(on: today), inForce.range.contains(today), let first = recommended.phases.first else {
-            return recommended
-        }
+        let inForce = current?.phase(on: today).flatMap { $0.range.contains(today) ? $0 : nil }
+        // A slow gain in force is the rest a reverse diet would give: the long cut the diet history
+        // still counts is behind it, so Replan doesn't stack another block of it on top.
+        let reverseFirst = ![.leanBulk, .reverseDiet].contains(inForce?.kind)
+        let recommended = recommend(input, reverseFirst: reverseFirst)
+        guard let inForce, let first = recommended.phases.first else { return recommended }
         if recommended.isManaged, inForce.kind == .miniCut, first.kind == .miniCut {
             return keptMiniCut(inForce, input: input)
         }
@@ -271,7 +276,7 @@ extension ManagedPlan {
         let held = phase(inForce.kind, rate: inForce.ratePerWeek, from: inForce.start, through: end)
         var plan = recommended
         if recommended.isManaged {
-            plan.phases = [held] + forecast(from: after, input: input, blocksDone: 0)
+            plan.phases = [held] + forecast(from: after, input: input, blocksDone: 0, reverseFirst: reverseFirst)
         } else {
             // `PhasePlanner`'s phases run end to end from today: the same, from the day after.
             let shift = today.days(until: after)
