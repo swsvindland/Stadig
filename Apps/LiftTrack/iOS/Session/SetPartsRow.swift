@@ -27,6 +27,13 @@ struct SetPartsRow: View {
         return Array(repeating: GridItem(.flexible(), spacing: 8), count: SetStyles.plannedBursts)
     }
 
+    /// With no parts: none done, or for a drop set, nothing lighter to drop to, said only when it's so.
+    private var emptyLine: String {
+        guard parts.style == .dropSet else { return "No bursts after the first set." }
+        return SetStyles.dropLoads(from: firstLoad, increments: increments).isEmpty
+            ? "Nothing lighter to drop to from this weight." : "No drops after the first set."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
@@ -58,8 +65,7 @@ struct SetPartsRow: View {
                 }
             }
             if parts.parts.isEmpty {
-                Text(parts.style == .restPause ? "No bursts after the first set." : "Nothing lighter to drop to from this weight.")
-                    .font(.caption).foregroundStyle(Ink.text3)
+                Text(emptyLine).font(.caption).foregroundStyle(Ink.text3)
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                     ForEach(parts.parts.indices, id: \.self) { index in

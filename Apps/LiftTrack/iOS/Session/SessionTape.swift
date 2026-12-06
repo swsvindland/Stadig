@@ -168,7 +168,9 @@ struct SessionTape: View {
             // A rest-pause or drop set says so, as the list's pill does.
             let which = "\(warmup ? "warm-up" : "set") \(number) of \(of)" + (prescription.style.map { " · \($0.label)" } ?? "")
             if resting { return "Rest, then \(which)" }
-            let target = Format.set(prescription, exercise: exercise, unit: model.gym.unit)
+            // A styled set's first set alone: the board beside the tape has its parts in full, and the
+            // whole line runs past the tape's two lines in portrait.
+            let target = Format.firstSet(prescription, exercise: exercise, unit: model.gym.unit)
             return "\(which.prefix(1).uppercased())\(which.dropFirst()) · \(target)"
         }
         if item.isDone { return item.skipped ? "Skipped" : "Done" }

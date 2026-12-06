@@ -41,6 +41,14 @@ enum Format {
         return "\(load(prescription.loadKg, unit: unit, basis: exercise.loadBasis)) × \(prescription.targetReps)\(after)"
     }
 
+    /// A set's first set alone, with no parts after it: "45 kg × 12". What the Lock Screen and a rest's
+    /// "Next" set large, where a drop set's whole line has no room.
+    static func firstSet(_ prescription: SetPrescription, exercise: Exercise, unit: WeightUnit) -> String {
+        var first = prescription
+        first.parts = nil
+        return set(first, exercise: exercise, unit: unit)
+    }
+
     /// As `set`, as it was done: "180 kg × 12 + 4 + 4 + 3"; with no parts done, the first set alone.
     static func logged(_ set: LoggedSet, exercise: Exercise, unit: WeightUnit) -> String {
         if let seconds = set.seconds, exercise.timed || exercise.kind != .strength { return duration(seconds) }

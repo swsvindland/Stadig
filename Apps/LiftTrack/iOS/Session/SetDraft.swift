@@ -13,8 +13,8 @@ import SystemCore
 final class SetDraft {
     /// The set the numbers are for.
     private(set) var setID: UUID?
-    /// The weight, the first set's for a rest-pause or drop set. Changed before any part has been, it
-    /// works the parts out again, so a lighter weight never leaves a drop as heavy as it.
+    /// The weight, the first set's for a rest-pause or drop set. Changed, it works the parts out again,
+    /// so a lighter weight never leaves a drop as heavy as it.
     var load: Double {
         get { loadKg }
         set {
@@ -76,22 +76,15 @@ final class SetDraft {
         styled = prescription.style == nil ? nil : (prescription, model.gymForToday.increments(for: exercise))
     }
 
-    /// A new weight for the first set. Bursts are at it whatever else has changed. Until a part has
-    /// been changed by hand, the parts are worked out again from it (the drops, and a guess at their
-    /// reps); after, they're what the person said, and stay.
+    /// A new weight for the first set: the parts are worked out again from it, keeping what the
+    /// person changed by hand that still makes sense under it (`PartsDraft.follow`), as the Watch does.
     private func followLoad() {
         guard var current = styledParts, let styled else { return }
-        if current.edited {
-            current.burstsAt(loadKg)
-            styledParts = current
-            return
-        }
-        var prescription = styled.prescription
-        prescription.loadKg = loadKg
-        let worked = SetStyles.withParts(prescription, increments: styled.increments)
-        // With nothing lighter for the gym to make, the rule makes it rest-pause; the set is still
-        // logged as the drop set it was planned as, so it has no drops rather than drops as heavy as it.
-        styledParts = PartsDraft(style: current.style, parts: worked.style == current.style ? worked.parts ?? [] : [])
+        current.follow(
+            loadKg,
+            worked: PartsDraft.worked(
+                style: current.style, loadKg: loadKg, targetReps: styled.prescription.targetReps, increments: styled.increments))
+        styledParts = current
     }
 
     /// Logs a timed set or a drill's reps: the time since its clock started, or what was prescribed.
@@ -118,8 +111,8 @@ final class SetDraft {
         setID = live.items[item].sets[set].id
         loadKg = logged.loadKg
         reps = logged.reps
-        // The parts as logged, and the ones that differ from the plan as changed by hand, so a new
-        // weight leaves them be as it would have before.
+        // The parts as logged, and the reps and weights that differ from the plan as changed by hand,
+        // so a new weight keeps them as it would have before.
         let prescription = model.live?.items[item].sets[set].prescription ?? live.items[item].sets[set].prescription
         adopt(prescription, exercise: model.catalog.resolve(live.items[item].exerciseID), model: model)
         styledParts = prescription.style.map { PartsDraft(style: $0, logged: logged.parts ?? [], planned: prescription.parts ?? []) }
@@ -129,14 +122,16 @@ final class SetDraft {
 }
 
 /// A rest-pause or drop set's bursts or drops while they're filled in: the dock's (`SetDraft`) and a
-/// correction's (`EditSetSheet`). Each starts as planned. Which have been changed by hand is kept,
-/// since a drop's reps are only a guess until then ("about 8"), and a new weight for the first set
-/// leaves what the person said alone.
+/// correction's (`EditSetSheet`). Each starts as planned. Which reps and which drop weights have been
+/// changed by hand is kept, apart: a drop's reps are only a guess until then ("about 8"), and a new
+/// weight for the first set keeps what the person said where it still holds under it.
 struct PartsDraft: Equatable {
     let style: SetStyle
     private(set) var parts: [SetPart]
-    /// The parts changed by hand, by index.
-    private(set) var touched: Set<Int> = []
+    /// The parts whose reps were changed by hand, by index.
+    private(set) var touchedReps: Set<Int> = []
+    /// The drops whose weight was changed by hand, by index.
+    private(set) var touchedLoads: Set<Int> = []
     /// A burst added or taken off.
     private(set) var resized = false
 
@@ -145,24 +140,47 @@ struct PartsDraft: Equatable {
         self.parts = parts
     }
 
-    /// The parts a set was logged with, set against its plan: each that differs from it counts as changed.
+    /// The parts a set was logged with, set against its plan: reps or a weight that differ from it count as changed.
     init(style: SetStyle, logged: [SetPart], planned: [SetPart]) {
         self.init(style: style, parts: logged)
-        touched = Set(logged.indices.filter { !planned.indices.contains($0) || planned[$0] != logged[$0] })
+        touchedReps = Set(logged.indices.filter { !planned.indices.contains($0) || planned[$0].reps != logged[$0].reps })
+        touchedLoads = Set(logged.indices.filter { !planned.indices.contains($0) || planned[$0].loadKg != logged[$0].loadKg })
         resized = logged.count != planned.count
     }
 
     /// A set's parts as logged, for a correction: what was done, so none of them is a guess.
     static func asLogged(_ parts: [SetPart], style: SetStyle) -> PartsDraft {
         var draft = PartsDraft(style: style, parts: parts)
-        draft.touched = Set(parts.indices)
+        draft.touchedReps = Set(parts.indices)
+        draft.touchedLoads = Set(parts.indices)
         return draft
     }
 
-    var edited: Bool { resized || !touched.isEmpty }
+    /// A logged set's parts for a correction (`EditSetSheet`), nil for a straight set: what was done,
+    /// none a guess. A drop set logged with no drops (from a Watch a version behind, or with every
+    /// drop left at nothing) gets the drops its weight makes, as guesses to fill in, and none only
+    /// where nothing lighter is made; a rest-pause set with none has Add a burst.
+    static func correcting(_ logged: LoggedSet, increments: any LoadIncrements) -> PartsDraft? {
+        guard let style = logged.style else { return nil }
+        if let parts = logged.parts, !parts.isEmpty { return asLogged(parts, style: style) }
+        guard style == .dropSet else { return PartsDraft(style: style, parts: []) }
+        // The reps done, not the plan's: the guess is about what this set left.
+        return PartsDraft(style: style, parts: worked(style: style, loadKg: logged.loadKg, targetReps: logged.reps, increments: increments))
+    }
+
+    /// The parts the rule works out for a styled set at a weight (`SetStyles.withParts`). A drop set
+    /// with nothing lighter for the gym to make has none: the rule would make it rest-pause, but the set
+    /// is still logged as the drop set it was planned as, with no drops rather than drops as heavy as it.
+    static func worked(style: SetStyle, loadKg: Double, targetReps: Int, increments: any LoadIncrements) -> [SetPart] {
+        let set = SetStyles.withParts(
+            SetPrescription(kind: .working, loadKg: loadKg, targetReps: targetReps, targetRIR: 0, style: style), increments: increments)
+        return set.style == style ? set.parts ?? [] : []
+    }
+
+    var edited: Bool { resized || !touchedReps.isEmpty || !touchedLoads.isEmpty }
 
     /// A drop's reps are the logger's guess until they're changed; a burst's are a target, not a guess.
-    func isGuess(_ index: Int) -> Bool { style == .dropSet && !touched.contains(index) }
+    func isGuess(_ index: Int) -> Bool { style == .dropSet && !touchedReps.contains(index) }
 
     /// The drops still guessed, for `Format.parts`.
     var guesses: Set<Int> { Set(parts.indices.filter(isGuess)) }
@@ -175,13 +193,13 @@ struct PartsDraft: Equatable {
     mutating func set(reps: Int, of index: Int) {
         guard parts.indices.contains(index) else { return }
         parts[index].reps = min(100, max(0, reps))
-        touched.insert(index)
+        touchedReps.insert(index)
     }
 
     mutating func set(loadKg: Double, of index: Int) {
         guard parts.indices.contains(index) else { return }
         parts[index].loadKg = max(0, loadKg)
-        touched.insert(index)
+        touchedLoads.insert(index)
     }
 
     /// One more burst, as many reps as the last (or a third of the first set's), at its weight.
@@ -195,7 +213,8 @@ struct PartsDraft: Equatable {
     mutating func removeLastBurst() {
         guard style == .restPause, !parts.isEmpty else { return }
         parts.removeLast()
-        touched.remove(parts.count)
+        touchedReps.remove(parts.count)
+        touchedLoads.remove(parts.count)
         resized = true
     }
 
@@ -203,6 +222,30 @@ struct PartsDraft: Equatable {
     mutating func burstsAt(_ loadKg: Double) {
         guard style == .restPause else { return }
         for index in parts.indices { parts[index].loadKg = loadKg }
+    }
+
+    /// A new weight for the first set, with the parts the rule works out for it (`worked`). Bursts
+    /// keep their count and reps, at the new weight. Drops take the rule's weights and guesses, keeping
+    /// the reps changed by hand, and a weight changed by hand while it's still under the weight before
+    /// it; one that isn't is worked out again, so a drop is never as heavy as the set before it.
+    mutating func follow(_ loadKg: Double, worked: [SetPart]) {
+        guard style == .dropSet else {
+            burstsAt(loadKg)
+            return
+        }
+        var next = worked
+        for index in next.indices where parts.indices.contains(index) {
+            if touchedReps.contains(index) { next[index].reps = parts[index].reps }
+            let before = index == 0 ? loadKg : next[index - 1].loadKg
+            if touchedLoads.contains(index), parts[index].loadKg < before {
+                next[index].loadKg = parts[index].loadKg
+            } else {
+                touchedLoads.remove(index)
+            }
+        }
+        touchedReps = touchedReps.filter(next.indices.contains)
+        touchedLoads = touchedLoads.filter(next.indices.contains)
+        parts = next
     }
 
     /// For VoiceOver, after the first set: "then bursts of 4, 4 and 3 reps", "then drops to 35 kg for

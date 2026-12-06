@@ -256,8 +256,13 @@ struct FocusedExercise: View {
         let work = item.sets.filter { $0.prescription.kind != .warmup }
         guard let first = work.first else { return item.plan.block.label }
         if item.plan.isStrength, !exercise.timed {
-            guard let kg = first.prescription.loadKg, exercise.loadBasis != .none else { return "\(work.count) × \(first.prescription.targetReps)" }
-            return "\(work.count) × \(first.prescription.targetReps) · \(Format.load(kg, unit: model.gym.unit, basis: exercise.loadBasis))"
+            // "3 × 8", or "2 × 12, then a drop set": a styled set counts as the two it stands for, as the tape and Today say.
+            let sets =
+                work.compactMap(\.prescription.style).first.map {
+                    SetStyles.summary(sets: work.reduce(0) { $0 + $1.prescription.volumeSets }, reps: "\(first.prescription.targetReps)", style: $0)
+                } ?? "\(work.count) × \(first.prescription.targetReps)"
+            guard let kg = first.prescription.loadKg, exercise.loadBasis != .none else { return sets }
+            return "\(sets) · \(Format.load(kg, unit: model.gym.unit, basis: exercise.loadBasis))"
         }
         return "\(work.count) × \(Format.set(first.prescription, exercise: exercise, unit: model.gym.unit))"
     }
