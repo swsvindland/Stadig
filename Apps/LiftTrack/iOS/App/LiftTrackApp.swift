@@ -38,6 +38,15 @@ struct LiftTrackApp: App {
             edited.schedule.daysPerWeek = min(7, profile.schedule.daysPerWeek + 1)
             model.save(profileEdits: edited, from: profile)
         }
+        // -forgotClass (with -seedSampleData) leaves the Thursday BJJ of the week Today asks about
+        // unlogged, and dates setup three weeks back, so the week's questions ask about the class.
+        if launch.has("-forgotClass") {
+            let thursday = WeekReview.weekAsked(on: model.today).adding(days: 3)
+            for log in model.activities where log.type == .bjj && abs(log.day.days(until: thursday)) <= 1 { model.delete(activity: log.id) }
+            var settings = model.settings
+            settings.onboardedAt = model.today.adding(days: -21).date()
+            model.save(settings: settings)
+        }
         // -sheet checkIn|logActivity|measurements|nextBlock|replan opens that sheet over the tab.
         if let sheet = launch.value(after: "-sheet") { model.sheet = AppSheet(rawValue: sheet) }
         // -gymSauna gives the gym a sauna, for the recovery screen. -askRecovery makes it a gym set

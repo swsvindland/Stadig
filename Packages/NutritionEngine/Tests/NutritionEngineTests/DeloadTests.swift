@@ -19,7 +19,7 @@ struct DeloadTests {
 
     func targets(_ plan: PhasePlan, checkIn: CheckIn? = nil, deload: Bool) -> DailyTargets {
         Targets.today(
-            day: day, assessing: false, plan: plan, override: nil, maintenance: maintenance, checkIn: checkIn, weightKg: 85,
+            day: day, assessing: false, plan: plan, override: nil, maintenance: maintenance, checkIn: checkIn, weightKg: 85, restingKcal: 1_800,
             heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: deload)
     }
 
@@ -41,8 +41,73 @@ struct DeloadTests {
     func cutComesUp() {
         let deload = targets(plan(.cut, rate: -0.005), deload: true)
         #expect(deload.mode == .dietBreak && deload.kcal == 2600)
-        let mini = targets(plan(.miniCut, rate: -0.0075), deload: true)
+        let mini = targets(plan(.miniCut, rate: -0.015), deload: true)
         #expect(mini.mode == .dietBreak && mini.kcal == 2600)
+    }
+
+    /// A phase of `kind` ending four days from `day`, the last day of the deload running today, and
+    /// `next` from the day after, with the decision made for that deload.
+    func ending(_ kind: PhaseKind, then next: PhaseKind?, decision: PlanDecision.Outcome? = nil) -> PhasePlan {
+        let first = PlannedPhase(kind: kind, ratePerWeek: kind.typicalRate, weeks: 5, start: day.adding(days: -30))
+        let after = next.map { [PlannedPhase(kind: $0, ratePerWeek: $0.typicalRate, weeks: 5, start: first.end.adding(days: 1))] } ?? []
+        let week = DayRange(day.adding(days: -2), first.end)
+        return PhasePlan(
+            phases: [first] + after, headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner],
+            decision: decision.map { PlanDecision(deload: week, outcome: $0, cause: $0 == .finish ? .finishLine : .none, reason: "") })
+    }
+
+    let deloadLead = "Deload week, so calories go back to maintenance. A stalled scale now is water and expected"
+
+    @Test("a cut's deload note says the cut resumes when it runs on past the week")
+    func cutResumes() {
+        #expect(targets(plan(.cut, rate: -0.005), deload: true).note == "\(deloadLead); the cut resumes next week.")
+        #expect(targets(plan(.miniCut, rate: -0.015), deload: true).note == "\(deloadLead); the mini-cut resumes next week.")
+    }
+
+    @Test("a cut ending at its deload says what follows: a slow gain, the finish, or nothing", arguments: [PhaseKind.leanBulk, .reverseDiet])
+    func cutEndsForASlowGain(next: PhaseKind) {
+        let note = targets(ending(.cut, then: next, decision: .slowGain), deload: true).note
+        #expect(note == "\(deloadLead); then a slow gain starts.")
+        #expect(!note.contains("resumes"))
+    }
+
+    @Test("a cut ending at the finish line says maintenance follows, and why")
+    func cutEndsAtTheFinish() {
+        #expect(
+            targets(ending(.cut, then: .maintenance, decision: .finish), deload: true).note
+                == "\(deloadLead); then maintenance: you've reached your finish line.")
+        // Maintenance after a cut the person chose, with no finish to speak of.
+        #expect(targets(ending(.cut, then: .maintenance), deload: true).note == "\(deloadLead); then maintenance.")
+    }
+
+    @Test("a cut ending with nothing after it says nothing about next week")
+    func cutEndsTheLastPhase() {
+        #expect(targets(ending(.cut, then: nil), deload: true).note == "\(deloadLead).")
+    }
+
+    @Test("a lean bulk's deload says the cut starts next week when the slow gain ends there")
+    func slowGainEnds() {
+        let lead = "Deload week, so calories come down to just under maintenance and your gut gets a rest. A dip on the scale is food and water"
+        #expect(targets(ending(.leanBulk, then: .cut, decision: .cutAgain), deload: true).note == "\(lead); the cut starts next week.")
+        #expect(targets(ending(.leanBulk, then: .miniCut, decision: .cutAgain), deload: true).note == "\(lead); the mini-cut starts next week.")
+        #expect(
+            targets(ending(.leanBulk, then: .maintenance, decision: .finish), deload: true).note
+                == "\(lead); then maintenance: you've reached your finish line.")
+        #expect(targets(plan(.leanBulk, rate: 0.0025), deload: true).note == "\(lead); the bulk resumes next week.")
+    }
+
+    @Test("a break week after a No says the cut, or mini-cut, carries on to its next decision")
+    func breakWeekNote() {
+        for (kind, word) in [(PhaseKind.cut, "cut"), (.miniCut, "mini-cut")] {
+            var breaking = plan(kind, rate: kind.typicalRate)
+            breaking.managed = true
+            breaking.breakWeek = DayRange(day, day.adding(days: 6))
+            let note = targets(breaking, deload: false).note
+            #expect(
+                note
+                    == "A week at maintenance, since you said you couldn't keep going. The \(word) carries on to its next decision, then a slow gain."
+            )
+        }
     }
 
     @Test(
@@ -160,13 +225,13 @@ struct SimulatedBulkDeloadTests {
         ]
         let calendar = SystemCalendar(currentBlock: nil, deloads: deloads, checkIns: [], publishedBy: .liftTrack)
         let estimate = MaintenanceEstimate(kcal: 2600, low: 2450, high: 2750, basis: .data, days: 21, formula: 2600)
-        var checkIns = [CheckIns.start(plan, today: planStart, maintenance: 2600, weightKg: 80, referenceKg: 80)]
+        var checkIns = [CheckIns.start(plan, today: planStart, maintenance: 2600, weightKg: 80, referenceKg: 80, restingKcal: 1_800)]
 
         func targets(on day: Day) -> DailyTargets? {
             guard day >= planStart else { return nil }
             return Targets.today(
                 day: day, assessing: false, plan: plan, override: nil, maintenance: estimate, checkIn: checkIns.last { $0.day <= day },
-                weightKg: 80, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: calendar.isDeload(day))
+                weightKg: 80, restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: calendar.isDeload(day))
         }
         // Re-run from the start each week (it's seeded, so the days before come out the same), so
         // what's eaten follows the check-ins made so far.
@@ -178,7 +243,7 @@ struct SimulatedBulkDeloadTests {
             checkIns.append(
                 CheckIns.review(
                     previous: checkIns.last, trend: trend, usable: usable(so), today: day, phase: plan.phase(on: day),
-                    weightKg: trend.latest?.trend ?? 80, referenceKg: 80, fallbackExpenditure: 2600))
+                    weightKg: trend.latest?.trend ?? 80, referenceKg: 80, fallbackExpenditure: 2600, restingKcal: 1_800))
         }
         let whole = run(days: eater.start.days(until: planStart.adding(weeks: 14)))
 

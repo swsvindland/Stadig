@@ -174,22 +174,35 @@ struct PlanningTests {
         // Maintaining, by the person's answer: the usual five weeks.
         #expect(model.generate(kind: .standard, start: start).block.loadingWeeks == 5)
 
-        // Week 5 of Stadig Macro's six-week lean bulk: a week of loading and the deload, not the six
-        // weeks of loading a lean bulk gets on its own.
-        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 6, start: start.adding(weeks: -4), source: .macroTrack)
+        // Week 5 of Stadig Macro's eight-week lean bulk: three weeks of loading and the deload, not
+        // the six weeks of loading a lean bulk gets on its own.
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: start.adding(weeks: -4), source: .macroTrack)
         let cut = NutritionPhase(kind: .cut, plannedWeeks: 4, start: try #require(bulk.end).adding(days: 1), source: .macroTrack)
         let summary = NutritionSummary(phase: bulk, upcoming: [cut], maintenanceKcal: 2_600, days: [])
         try TestApp.container(in: app.folder).write(summary, to: .nutrition, by: .macroTrack)
         model.readShared()
         let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
         let block = model.generate(kind: decision.kind, start: start, phase: decision.phase)
-        #expect(block.block.loadingWeeks == 1 && block.block.end == bulk.end)
+        #expect(block.block.loadingWeeks == 3 && block.block.end == bulk.end)
         #expect(block.phase.kind == .leanBulk)
-        #expect(block.rationale.reasons.contains { $0.hasPrefix("This block ends with Stadig Macro's lean bulk, 2 weeks") })
+        #expect(block.rationale.reasons.contains { $0.hasPrefix("This block ends with Stadig Macro's lean bulk, 4 weeks") })
 
         // The one after is planned for the cut, and ends with it.
         let after = model.generate(kind: .standard, start: block.block.end.adding(days: 1), phase: decision.phase)
         #expect(after.phase.kind == .cut && after.block.loadingWeeks == 3 && after.block.end == cut.end)
+
+        // With Stadig Macro's 15-week cut and a 5-week lean bulk after it, the block from the cut's
+        // start and the one from the bulk's start are each four loading weeks and the deload.
+        let longCut = NutritionPhase(kind: .cut, plannedWeeks: 15, start: start, source: .macroTrack)
+        let gain = NutritionPhase(kind: .leanBulk, plannedWeeks: 5, start: start.adding(weeks: 15), source: .macroTrack)
+        try TestApp.container(in: app.folder).write(
+            NutritionSummary(phase: longCut, upcoming: [gain], maintenanceKcal: 2_600, days: []), to: .nutrition, by: .macroTrack)
+        model.readShared()
+        let managed = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
+        let fromCut = model.generate(kind: managed.kind, start: start, phase: managed.phase)
+        #expect(fromCut.phase.kind == .cut && fromCut.block.loadingWeeks == 4 && fromCut.block.weeksTotal == 5)
+        let fromBulk = model.generate(kind: .standard, start: start.adding(weeks: 15), phase: managed.phase)
+        #expect(fromBulk.phase.kind == .leanBulk && fromBulk.block.loadingWeeks == 4 && fromBulk.block.end == gain.end)
     }
 
     /// A block planned a week ago for four days a week, the assessment long done.
@@ -204,12 +217,15 @@ struct PlanningTests {
     func replanTheBlockRunningNow() throws {
         let app = TestApp()
         let model = app.onboarded()
-        let current = blockRunningAWeek(app, model)
+        var current = blockRunningAWeek(app, model)
+        // Seven weeks of loading, as a lean bulk's block was planned before it was fitted to Stadig Macro's plan.
+        current.block.loadingWeeks = 7
+        model.save(current)
         #expect(model.replanTarget?.mesocycle.id == current.id)
         #expect(model.replanTarget?.drift == [], "nothing has moved yet")
 
-        // Stadig Macro's lean bulk has two weeks left, and the schedule goes to five days.
-        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 6, start: Day.today.adding(days: -28), source: .macroTrack)
+        // Stadig Macro's lean bulk has four weeks left, and the schedule goes to five days.
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: Day.today.adding(days: -28), source: .macroTrack)
         try TestApp.container(in: app.folder).write(NutritionSummary(phase: bulk, maintenanceKcal: 2_600, days: []), to: .nutrition, by: .macroTrack)
         model.readShared()
         let profile = try #require(model.profile)
@@ -220,7 +236,7 @@ struct PlanningTests {
         let target = try #require(model.replanTarget)
         #expect(target.start == model.today && !target.waiting && !target.inPlace)
         #expect(target.drift.contains(.days(planned: 4, now: 5)))
-        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: 3, weeks: 6)))
+        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: 5, weeks: 8)))
 
         let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
         let rebuilt = model.generate(kind: decision.kind, start: target.start, phase: decision.phase, replanning: target)

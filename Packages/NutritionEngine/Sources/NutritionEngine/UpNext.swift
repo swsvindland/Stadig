@@ -28,6 +28,10 @@ public enum UpNext {
     public enum Item: Hashable, Sendable, Identifiable {
         case overLimit(NutrientReading)
         case planCheck(PhasePlan)
+        /// What a managed plan's deload week decided (`MacroAnalysis.decision`).
+        case decision(PlanDecision)
+        /// The goals the plan was made for, no longer the person's (`MacroAnalysis.goalsChange`).
+        case goalsChanged(GoalsChange)
         case catchUp(MacroAction)
         /// `.planReady` or `.reviewPlan`.
         case plan(MacroAction)
@@ -41,6 +45,9 @@ public enum UpNext {
             switch self {
             case .overLimit(let reading): "overLimit.\(reading.id)"
             case .planCheck(let plan): "planCheck.\(plan.id)"
+            // A decision for one week, whatever answers given in it change it to.
+            case .decision(let decision): "decision.\(decision.deload.start.iso)"
+            case .goalsChanged(let change): "goalsChanged.\(change.now.map(\.rawValue).joined(separator: ","))"
             case .catchUp(let action): "catchUp.\(action.id)"
             case .plan(let action): "plan.\(action.id)"
             case .planMeal(let meal): "planMeal.\(meal.id)"
@@ -56,13 +63,20 @@ public enum UpNext {
     /// one in question is the latest whose window has started (`mealLead` before its time), logged
     /// or not, and it's offered only while unlogged: an earlier meal isn't "next" once a later
     /// one is due, so a skipped lunch isn't offered after dinner has been eaten.
+    ///
+    /// While the check-in asks how the week felt (`asksHowItFelt`, a cut in force) and its three
+    /// questions aren't all answered, it keeps the last place rather than going under what's above
+    /// it: on a deload's Monday the decision is there too, and the answers given that week can
+    /// still change it.
     public static func items(
-        overLimit: [NutrientReading], weekCheckIn: WeekCheckIn?, actions: [MacroAction],
-        planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
+        overLimit: [NutrientReading], weekCheckIn: WeekCheckIn?, decision: PlanDecision? = nil, goalsChange: GoalsChange? = nil,
+        asksHowItFelt: Bool = false, actions: [MacroAction], planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
     ) -> [Item] {
         var items: [Item] = []
         if let reading = overLimit.first { items.append(.overLimit(reading)) }
         if case .planCheck(let plan) = weekCheckIn { items.append(.planCheck(plan)) }
+        if let decision { items.append(.decision(decision)) }
+        if let goalsChange { items.append(.goalsChanged(goalsChange)) }
         if let action = actions.first(where: { $0.kind == .logYesterday }) { items.append(.catchUp(action)) }
         if let action = actions.first(where: { $0.kind == .planReady || $0.kind == .reviewPlan }) { items.append(.plan(action)) }
         if let meal = planMeals.filter({ $0.time.addingTimeInterval(-mealLead) <= now }).max(by: { $0.time < $1.time }), !meal.logged {
@@ -71,6 +85,10 @@ public enum UpNext {
         if let option = whatFits.first { items.append(.whatFits(option)) }
         if case .targets(let checkIn, let previous) = weekCheckIn { items.append(.checkIn(checkIn, previous: previous)) }
         if let action = actions.first(where: { $0.kind == .protein }) { items.append(.protein(action)) }
+        if asksHowItFelt, case .targets(let checkIn, let previous) = weekCheckIn, checkIn.answers?.complete != true {
+            let questions = Item.checkIn(checkIn, previous: previous)
+            if !items.prefix(limit).contains(questions) { return Array(items.prefix(limit - 1)) + [questions] }
+        }
         return Array(items.prefix(limit))
     }
 }

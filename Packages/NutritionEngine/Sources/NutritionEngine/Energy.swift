@@ -187,6 +187,13 @@ public enum Energy {
         }
     }
 
+    /// Resting energy for a profile on a day, with the formula's fallbacks for what isn't known:
+    /// 177 cm (165 for women) and 35 years.
+    public static func restingEnergy(profile: SharedProfile, kg: Double, on day: Day) -> Double {
+        restingEnergy(
+            sex: profile.sex, kg: kg, heightCm: profile.heightCm ?? (profile.sex == .female ? 165 : 177), age: profile.age(on: day) ?? 35)
+    }
+
     /// Activity multiplier from training days and other weekly activity. With a step count,
     /// everyday movement comes from it (0.02 of resting energy per 1,000 steps either side of
     /// 7,500) instead of an assumed average.
@@ -310,11 +317,20 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
     /// it's kept, and in check-ins from before the plan check was weekly: optional, so those read
     /// as they are and older builds skip it.
     public var planCheck: String?
+    /// The week's three answers, when the person gave them at this check-in. Nil in records from
+    /// before the questions: optional, so those read as they are and older builds skip it.
+    public var answers: WeekAnswers?
+    /// The latest tape reading Macro saw that week. Optional for the same reason as `answers`.
+    public var waist: TapeReading?
+    /// How many weeks in a row a flat scale in a lean bulk has been let wait while strength climbs.
+    /// Nil on every other check-in, and in older records.
+    public var graceWeeks: Int?
     public var updatedAt: Date
 
     public init(
         id: UUID = UUID(), day: Day, expenditure: Double, kcal: Double, protein: Double, carbs: Double, fat: Double,
-        status: Status, reason: String, plan: MacroTargets? = nil, planCheck: String? = nil, updatedAt: Date = Date()
+        status: Status, reason: String, plan: MacroTargets? = nil, planCheck: String? = nil,
+        answers: WeekAnswers? = nil, waist: TapeReading? = nil, graceWeeks: Int? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.day = day
@@ -327,6 +343,9 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
         self.reason = reason
         self.plan = plan
         self.planCheck = planCheck
+        self.answers = answers
+        self.waist = waist
+        self.graceWeeks = graceWeeks
         self.updatedAt = updatedAt
     }
 
@@ -337,6 +356,9 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
 
 /// Stable ids for check-ins, apart from the day summaries' so the two can't collide.
 let checkInNamespace = UUID(uuidString: "3B9F6E2C-8A41-4D7E-B5C0-1E6A9D4F2C87")!
+
+/// Stable ids for the phases a managed plan makes, apart from the check-ins' and the day summaries'.
+let phaseNamespace = UUID(uuidString: "84528D7C-CEDE-46D7-911B-61F050507CFF")!
 
 public enum CheckIns {
     /// How far the expenditure moves toward a new observation each week.
@@ -363,9 +385,11 @@ public enum CheckIns {
 
     /// A plan's first targets, straight from the maintenance estimate: nothing in this plan came
     /// before them to step from. It replaces any check-in already made today.
-    public static func start(_ plan: PhasePlan, today: Day, maintenance: Double, weightKg: Double, referenceKg: Double) -> CheckIn {
+    public static func start(
+        _ plan: PhasePlan, today: Day, maintenance: Double, weightKg: Double, referenceKg: Double, restingKcal: Double
+    ) -> CheckIn {
         let phase = plan.phase(on: today)
-        let kcal = Targets.calories(maintenance: maintenance, phase: phase, weightKg: weightKg)
+        let kcal = Targets.calories(maintenance: maintenance, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
         let m = Targets.macros(kcal: kcal, referenceKg: referenceKg, phase: phase?.kind)
         return CheckIn(
             id: CheckIn.id(for: today), day: today, expenditure: maintenance, kcal: kcal, protein: m.protein, carbs: m.carbs,
@@ -382,11 +406,13 @@ public enum CheckIns {
     /// them, and the check-in keeps the person's (`OwnTargets`).
     public static func review(
         previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
-        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, steps: StepSummary? = nil, longFast: FastRun? = nil
+        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
+        strengthTrend: Trajectory? = nil, steps: StepSummary? = nil, longFast: FastRun? = nil
     ) -> CheckIn {
         let planned = reviewPlan(
             previous: previous, trend: trend, usable: usable, today: today, phase: phase, weightKg: weightKg,
-            referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, steps: steps, longFast: longFast)
+            referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, restingKcal: restingKcal,
+            strengthTrend: strengthTrend, steps: steps, longFast: longFast)
         guard let previous, previous.isOwn else { return planned }
         return OwnTargets.kept(previous, planned: planned)
     }
@@ -394,7 +420,8 @@ public enum CheckIns {
     /// The plan's side of the week's review.
     private static func reviewPlan(
         previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
-        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, steps: StepSummary?, longFast: FastRun?
+        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
+        strengthTrend: Trajectory?, steps: StepSummary?, longFast: FastRun?
     ) -> CheckIn {
         let prior = previous?.expenditure ?? fallbackExpenditure
         let window = DayRange(today.adding(days: -21), today.adding(days: -1))
@@ -402,15 +429,34 @@ public enum CheckIns {
         // The numbers the plan steps from: under the person's own targets, the plan's carried with them.
         let base = previous?.planned
         func make(_ expenditure: Double, _ status: CheckIn.Status, _ reason: String) -> CheckIn {
-            var kcal = Targets.calories(maintenance: expenditure, phase: phase, weightKg: weightKg)
+            var kcal = Targets.calories(maintenance: expenditure, phase: phase, weightKg: weightKg, restingKcal: restingKcal)
+            let floor = Targets.floor(phase?.kind, restingKcal: restingKcal)
+            let floorKcal = floor.map { ($0 / 10).rounded(.up) * 10 }
             // The cap smooths a noisy estimate within a phase. A planned change of phase (a diet
-            // break, a bulk after a mini-cut) starts at its own calories, as the plan says.
+            // break, a bulk after a mini-cut) starts at its own calories, as the plan says. Calories
+            // under the floor (set before it, under the old 25% cap) rise to it at once: a cut never
+            // runs under resting burn, so that rise isn't the estimate's noise to smooth.
             if let base, Targets.belongs(base, to: phase) {
                 let old = base.kcal
                 let step = min(Targets.weeklyStep, old * 0.075)
-                kcal = clamp(kcal, old - step, old + step)
+                kcal = clamp(kcal, old - step, max(old + step, floorKcal ?? 0))
             }
             let m = Targets.macros(kcal: kcal, referenceKg: referenceKg, phase: phase?.kind)
+            var reason = reason
+            // Said when the floor, not the plan, set the pace, so a slower cut than planned isn't a mystery.
+            // The step clamp can leave calories above the floor, so it's the final number that's checked.
+            // A floor at or over maintenance leaves no deficit at all, and says so rather than
+            // calling no loss (or a gain) a cut.
+            if status == .updated, let floor, let floorKcal, Targets.unfloored(maintenance: expenditure, phase: phase, weightKg: weightKg) < floor,
+                kcal == floorKcal
+            {
+                let delivered = Targets.deliveredRate(kcal: kcal, maintenance: expenditure, weightKg: weightKg)
+                let rate = (max(0, -delivered) * 100 / 0.05).rounded() * 0.05
+                reason +=
+                    rate > 0
+                    ? " Cutting at \(rate.formatted(.number.precision(.fractionLength(0...2))))% a week, as fast as your resting burn allows."
+                    : " Your maintenance is at or under your resting burn, so calories hold at it: there's no deficit to cut with yet."
+            }
             return CheckIn(
                 id: CheckIn.id(for: today), day: today, expenditure: (expenditure / 10).rounded() * 10, kcal: kcal,
                 protein: m.protein, carbs: m.carbs, fat: m.fat, status: status, reason: reason)
@@ -444,12 +490,33 @@ public enum CheckIns {
         if seenFirstNow {
             return make(prior, .holding, misread)
         }
-        if abs(observation.weeklyKg) > weightKg * 0.01 {
-            return make(prior, .holding, "Weight moved more than 1% a week, which is mostly water. Holding until it settles.")
+        // The scale is held to the plan: a planned 1% cut losing 1.2% a week is the plan working, but
+        // losing half a percent faster than planned is water, and any gain over 1% is too.
+        let plannedKg = (phase?.ratePerWeek ?? 0) * weightKg
+        let water = "Weight moved more than 1% a week, which is mostly water. Holding until it settles."
+        if observation.weeklyKg > weightKg * 0.01 {
+            return make(prior, .holding, water)
+        }
+        if observation.weeklyKg < min(-weightKg * 0.01, plannedKg - weightKg * 0.005) {
+            return make(
+                prior, .holding,
+                phase?.kind.energy == .deficit
+                    ? "Weight is falling more than half a percent a week faster than planned, which is mostly water. Holding until it settles."
+                    : water)
         }
         let raw = observation.raw
         guard (1200...5000).contains(raw) else {
             return make(prior, .holding, "The numbers don't add up yet (often a few unlogged meals). Holding.")
+        }
+        // A flat scale in a lean bulk with strength still climbing is the gain going into the work, so
+        // calories wait (twice at most) rather than rise at once. Strength is the only signal read.
+        let graced = previous?.graceWeeks ?? 0
+        if phase?.kind == .leanBulk, strengthTrend == .ahead || strengthTrend == .onPace,
+            abs(observation.weeklyKg) <= weightKg * 0.001, raw > prior, graced < 2
+        {
+            var held = make(prior, .holding, "Weight held, strength is climbing: calories hold.")
+            held.graceWeeks = graced + 1
+            return held
         }
         let expenditure = prior + damping * clamp(raw - prior, -500, 500)
         let change = expenditure - prior

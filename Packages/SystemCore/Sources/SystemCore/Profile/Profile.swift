@@ -258,6 +258,14 @@ public struct SharedProfile: Hashable, Codable, Sendable {
 
     /// Declared outside training on a day.
     public func declared(on day: Day) -> [RecurringActivity] { recurring.filter { $0.weekdays.contains(day.weekday) } }
+
+    /// `new` in `old`'s place among the goals, the rest in their order and each goal once: at
+    /// Stadig Macro's finish line, Bigger and stronger takes Leaner's place.
+    public mutating func replaceGoal(_ old: OutcomeGoal, with new: OutcomeGoal) {
+        var replaced: [OutcomeGoal] = []
+        for goal in goals.map({ $0 == old ? new : $0 }) where !replaced.contains(goal) { replaced.append(goal) }
+        goals = replaced
+    }
 }
 
 extension SharedProfile {

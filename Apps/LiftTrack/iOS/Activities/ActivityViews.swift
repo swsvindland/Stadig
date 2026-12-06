@@ -171,8 +171,10 @@ struct ActivityLogSheet: View {
     @State private var note = ""
     var declared: RecurringActivity?
 
-    init(type: ActivityType = .bjj, declared: RecurringActivity? = nil) {
+    /// `start` is when it happened, now unless it's being logged for an earlier day (the week's questions).
+    init(type: ActivityType = .bjj, declared: RecurringActivity? = nil, start: Date = Date()) {
         _type = State(initialValue: declared?.activity ?? type)
+        _start = State(initialValue: start)
         _intensity = State(initialValue: declared?.intensity ?? type.typicalIntensity)
         _minutes = State(initialValue: declared?.minutes ?? 60)
         self.declared = declared
