@@ -19,6 +19,7 @@ public enum SetStyles {
         public var role: SlotRole
         public var exercise: Exercise
         public var workSets: Int
+        /// Work with reps logged for the exercise (`Progression.anchoringWork`): a weight to burst or drop from.
         public var hasHistory: Bool
         /// Below 1 while an injury ramp holds the load back.
         public var loadFactor: Double
