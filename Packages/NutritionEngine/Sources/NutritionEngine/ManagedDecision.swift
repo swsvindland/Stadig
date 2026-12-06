@@ -156,10 +156,11 @@ extension ManagedPlan {
         return (.carryOn, .none)
     }
 
-    /// The finish line reached on two tapes or by the waist now, or Stadig Lift's physique at its
-    /// lean floor.
+    /// The finish line reached on two tapes or by the waist now, the body-fat estimate at its line
+    /// when there's no tape, or Stadig Lift's physique at its lean floor.
     static func finished(_ input: ManagedInput) -> Bool {
-        FinishLine.reached(input) || FinishLine.waistNowAtLine(input) || input.planner.physique?.atLeanFloor == true
+        FinishLine.reached(input) || FinishLine.waistNowAtLine(input) || FinishLine.bodyFatAtLine(input)
+            || input.planner.physique?.atLeanFloor == true
     }
 
     /// What the person's answers say: a "No" on any check-in since the last decision's week (or the

@@ -81,15 +81,60 @@ struct FinishLineTests {
         let a = today.adding(days: -14)
         let b = today.adding(days: -7)
         let two = [checkIn(day: a, waist: TapeReading(cm: 82.5, day: a)), checkIn(day: b, waist: TapeReading(cm: 82.8, day: b))]
-        #expect(FinishLine.reached(input(waist: 90, checkIns: two)))
+        // Stadig Lift's latest is the second.
+        #expect(FinishLine.reached(input(waist: 82.8, waistDay: b, checkIns: two)))
+        // Back over the line today: not reached, however many were under it before.
+        #expect(!FinishLine.reached(input(waist: 90, checkIns: two)))
         let same = [checkIn(day: a, waist: TapeReading(cm: 82.5, day: a)), checkIn(day: b, waist: TapeReading(cm: 82.5, day: a))]
-        #expect(!FinishLine.reached(input(waist: 90, checkIns: same)))
+        #expect(!FinishLine.reached(input(waist: 82.5, waistDay: a, checkIns: same)))
         // Today's tape is the second one.
         let one = [checkIn(day: a, waist: TapeReading(cm: 82.5, day: a))]
         #expect(FinishLine.reached(input(waist: 82.9, checkIns: one)))
         #expect(!FinishLine.reached(input(waist: 83.5, checkIns: one)))
         // The same tape seen by a check-in and as the current one is one reading.
         #expect(!FinishLine.reached(input(waist: 82.5, waistDay: a, checkIns: one)))
+    }
+
+    @Test("Only the latest run of tapes counts: tapes under the line before a bulk, or before one over it, don't")
+    func reachedOnTheLatestRun() {
+        func tape(_ back: Int, _ cm: Double) -> CheckIn {
+            let day = today.adding(days: -back)
+            return checkIn(day: day, waist: TapeReading(cm: cm, day: day))
+        }
+        // Two under the line 200 days ago, before a bulk, and 92 cm today.
+        let beforeABulk = [tape(207, 82.5), tape(200, 82.8)]
+        #expect(!FinishLine.reached(input(waist: 92, checkIns: beforeABulk)))
+        // Under, under, then over: the latest reading is over the line.
+        let backOver = [tape(21, 82.5), tape(14, 82.8)]
+        #expect(!FinishLine.reached(input(waist: 86, waistDay: today.adding(days: -7), checkIns: backOver)))
+        // Over, then two running under it.
+        let twoUnder = [tape(21, 84), tape(14, 82.9), tape(7, 82.6)]
+        #expect(FinishLine.reached(input(waist: 82.6, waistDay: today.adding(days: -7), checkIns: twoUnder)))
+        // Under, over, under: the run is one tape long.
+        let broken = [tape(21, 82.5), tape(14, 83.5), tape(7, 82.6)]
+        #expect(!FinishLine.reached(input(waist: 82.6, waistDay: today.adding(days: -7), checkIns: broken)))
+    }
+
+    @Test("Stadig Lift's tape wins over a check-in's on the same day, for reaching the line too")
+    func liftWinsItsDay() {
+        let a = today.adding(days: -14)
+        let b = today.adding(days: -7)
+        // A check-in saw 82.6 on day b; Stadig Lift's own reading that day is 84.
+        let checkIns = [checkIn(day: a, waist: TapeReading(cm: 82.5, day: a)), checkIn(day: b, waist: TapeReading(cm: 82.6, day: b))]
+        #expect(!FinishLine.reached(input(waist: 84, waistDay: b, checkIns: checkIns)))
+        #expect(FinishLine.latestTape(input(waist: 84, waistDay: b, checkIns: checkIns)) == TapeReading(cm: 84, day: b))
+    }
+
+    @Test("A run whose newest tape is over eight weeks old isn't reached")
+    func reachedGoesStale() {
+        func tapes(newest back: Int) -> ManagedInput {
+            let older = today.adding(days: -back - 7)
+            let newest = today.adding(days: -back)
+            let checkIns = [checkIn(day: older, waist: TapeReading(cm: 82.5, day: older))]
+            return input(waist: 82.8, waistDay: newest, checkIns: checkIns)
+        }
+        #expect(FinishLine.reached(tapes(newest: 56)))
+        #expect(!FinishLine.reached(tapes(newest: 57)))
     }
 
     @Test("The person's own finish line wins over the default")

@@ -58,7 +58,7 @@ struct ManagedDecisionTests {
     func input(
         today: Int = 28, checkIns: [CheckIn]? = nil, deloads: [DayRange]? = nil, restingKcal: Double = 1955,
         strength: Trajectory? = nil, physique: PhysiqueDirection? = nil, formula: Double = 2800, completeDays: Set<Day>? = nil,
-        lifeModes: [LifeModePeriod] = [], waist: Double? = 92
+        lifeModes: [LifeModePeriod] = [], waist: Double? = 92, bodyFat: Double? = nil
     ) -> ManagedInput {
         let profile = SharedProfile(
             goals: [.leaner], experience: .intermediate, sex: .male, birthYear: 1991, heightCm: 180,
@@ -66,7 +66,7 @@ struct ManagedDecisionTests {
         let planner = PlannerInput(
             profile: profile, history: .none, today: day(today), weightKg: 100, weeklyChange: nil,
             maintenance: MaintenanceEstimate(kcal: 2800, low: 2650, high: 2950, basis: .data, days: 28, formula: formula),
-            waistCm: waist, strengthTrend: strength, physique: physique)
+            waistCm: waist, bodyFatPercent: bodyFat, strengthTrend: strength, physique: physique)
         return ManagedInput(
             planner: planner, checkIns: checkIns ?? weekly(through: today), deloads: deloads ?? self.deloads, waistDay: day(today),
             restingKcal: restingKcal, completeDays: completeDays ?? Set(DayRange(day(-28), day(today)).days), lifeModes: lifeModes)
@@ -275,9 +275,14 @@ struct ManagedDecisionTests {
 
     @Test("Two tapes under the line finish it: ten weeks of maintenance")
     func finishLine() throws {
-        // The default line at 180 cm is 83 cm.
-        let tapes = weekly(through: 28, waists: [14: 82.5, 21: 82.8])
-        let finished = try #require(ManagedPlan.update(plan, input: input(checkIns: tapes)))
+        // The default line at 180 cm is 83 cm. Stadig Lift's latest tape is the second, from day 20,
+        // and half a kilogram on the trend since puts the waist now just over the line: the two
+        // tapes finish it all the same.
+        var tapes = input(checkIns: weekly(through: 28, waists: [14: 82.5, 21: 82.8]), waist: 82.8)
+        tapes.waistDay = day(20)
+        tapes.trendKg = [day(20): 100, day(28): 100.5]
+        #expect(!FinishLine.waistNowAtLine(tapes))
+        let finished = try #require(ManagedPlan.update(plan, input: tapes))
         let decision = try #require(finished.decision)
         #expect(decision.outcome == .finish && decision.cause == .finishLine)
         #expect(decision.reason == "After this deload: 10 weeks of maintenance. You've reached your finish line.")
@@ -296,6 +301,41 @@ struct ManagedDecisionTests {
             normalizedFFMI: nil, ffmiBand: nil)
         let lean = try #require(ManagedPlan.update(plan, input: input(physique: floor)))
         #expect(lean.decision?.outcome == .finish && lean.decision?.cause == .finishLine)
+    }
+
+    @Test("Tapes under the line before a bulk, or before one back over it, don't finish a cut")
+    func oldTapesDontFinish() throws {
+        // Two tapes under the line 200 days back, then a bulk, and 92 cm today.
+        var bulk = checkIn(-150)
+        bulk.kcal = 3100
+        let old = [checkIn(-207, waist: 82.5), checkIn(-200, waist: 82.8), bulk]
+        let bulked = input(checkIns: old + weekly(through: 28))
+        #expect(!FinishLine.reached(bulked))
+        #expect(ManagedPlan.update(plan, input: bulked)?.decision?.outcome == .carryOn)
+        #expect(ManagedPlan.recommend(bulked).isManaged, "a managed plan is still on offer")
+        // Under, under, then 86 cm.
+        let backOver = input(checkIns: weekly(through: 28, waists: [14: 82.5, 21: 82.8]), waist: 86)
+        #expect(!FinishLine.reached(backOver))
+        #expect(ManagedPlan.update(plan, input: backOver)?.decision?.outcome == .carryOn)
+    }
+
+    @Test("With no tape, body fat at its line finishes a cut, and a slow gain; over it, the cut carries on")
+    func bodyFatFinishes() throws {
+        // 13% against a man's 14% line, and nothing taped.
+        let atLine = input(waist: nil, bodyFat: 13)
+        let finished = try #require(ManagedPlan.update(plan, input: atLine))
+        #expect(finished.decision?.outcome == .finish && finished.decision?.cause == .finishLine)
+        #expect(finished.phases.map(\.kind) == [.cut, .maintenance])
+        #expect(ManagedPlan.update(finished, input: atLine) == nil)
+
+        let gaining = try #require(ManagedPlan.update(plan, input: input(checkIns: weekly(through: 28, answers: [21: saidNo]))))
+        let ended = try #require(
+            ManagedPlan.update(gaining, input: input(today: 63, checkIns: weekly(through: 63, answers: [21: saidNo]), waist: nil, bodyFat: 13)))
+        #expect(ended.decision?.outcome == .finish && ended.decision?.cause == .finishLine)
+        #expect(ended.phases.map(\.kind) == [.cut, .leanBulk, .maintenance])
+
+        let over = try #require(ManagedPlan.update(plan, input: input(waist: nil, bodyFat: 18)))
+        #expect(over.decision?.outcome == .carryOn)
     }
 
     @Test("The newest tape alone under the line finishes a cut, or a slow gain, at its decision")

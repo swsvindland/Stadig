@@ -106,22 +106,42 @@ public struct FinishLine: Hashable, Sendable {
         return FinishLine(measure: .waist(cm: waistFinish), isDefault: input.finishWaistCm == nil, toGo: nil, stale: false)
     }
 
-    /// Two tapes on different days at or under a waist finish line. One day measured twice is one reading.
+    /// Two tapes on different days at or under a waist finish line, in the latest run of them: from
+    /// the newest tape back, until one over the line. Tapes under it before a bulk, or before a
+    /// later one over it, say nothing about the waist now, and nor does a run whose newest tape is
+    /// too old to pace a cut (`ManagedPlan.staleTapeDays`).
     public static func reached(_ input: ManagedInput) -> Bool {
         guard case .waist(let finish) = make(input).measure else { return false }
-        var days = Set(input.checkIns.compactMap(\.waist).filter { $0.cm <= finish }.map(\.day))
-        if let tape = input.planner.waistCm, tape <= finish { days.insert(input.waistDay ?? input.planner.today) }
-        return days.count >= 2
+        let newestFirst = tapes(input).sorted { $0.key > $1.key }
+        guard let newest = newestFirst.first?.key, newest.days(until: input.planner.today) <= ManagedPlan.staleTapeDays else { return false }
+        return newestFirst.prefix { $0.value <= finish }.count >= 2
+    }
+
+    /// The body-fat estimate at or under its line, with no tape to go by: the finish line a body-fat
+    /// line stands for.
+    static func bodyFatAtLine(_ input: ManagedInput) -> Bool {
+        let line = make(input)
+        guard case .bodyFat = line.measure, let toGo = line.toGo else { return false }
+        return toGo <= 0
+    }
+
+    /// The tapes in centimetres by the day each was taken, through today: the check-ins' (one
+    /// check-in a day, its newest), and Stadig Lift's latest measurement over any check-in's on
+    /// its day. One day measured twice is one reading.
+    static func tapes(_ input: ManagedInput) -> [Day: Double] {
+        let today = input.planner.today
+        var byDay: [Day: Double] = [:]
+        for tape in ManagedPlan.byDay(input.checkIns, through: today).compactMap(\.waist) where tape.day <= today {
+            byDay[tape.day] = tape.cm
+        }
+        if let cm = input.planner.waistCm { byDay[input.waistDay ?? today] = cm }
+        return byDay
     }
 
     /// The newest tape: Stadig Lift's latest measurement or the latest check-in's (one check-in a
     /// day, through today), whichever was taken later, and Lift's on the same day.
     static func latestTape(_ input: ManagedInput) -> TapeReading? {
-        let today = input.planner.today
-        let lift = input.planner.waistCm.map { TapeReading(cm: $0, day: input.waistDay ?? today) }
-        let checkedIn = ManagedPlan.byDay(input.checkIns, through: today).compactMap(\.waist).max { $0.day < $1.day }
-        guard let lift, let checkedIn else { return lift ?? checkedIn }
-        return checkedIn.day > lift.day ? checkedIn : lift
+        tapes(input).max { $0.key < $1.key }.map { TapeReading(cm: $0.value, day: $0.key) }
     }
 
     /// The waist now: the newest tape, moved by the trend weight gained or lost since its day at a
