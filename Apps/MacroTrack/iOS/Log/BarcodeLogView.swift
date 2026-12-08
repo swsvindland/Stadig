@@ -56,7 +56,7 @@ struct BarcodeLogView: View {
                         Button("Photograph the label", systemImage: "camera") { capturingLabel = true }
                         Button("Search by name", systemImage: "magnifyingglass") { session.backToSearch() }
                     },
-                    foot: { reading in foot(reading: reading) }
+                    foot: { reading, _ in foot(reading: reading) }
                 )
                 .id(scanID)
             } else {

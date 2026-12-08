@@ -1,6 +1,7 @@
 import FoodDatabase
 import FoodIntelligence
 import NutritionEngine
+import OSLog
 import SwiftUI
 import Synchronization
 import SystemCore
@@ -265,12 +266,21 @@ func withTimeout<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () as
     }
 }
 
+/// A still from the scanner's camera, for a photo of the plate or of a label.
+struct StillShutter {
+    /// A camera (or the demo's frames) is there and allowed.
+    let ready: Bool
+    /// Upright, at most `maxDimension` on its long side; nil when the camera isn't running or the shot failed.
+    let take: @MainActor (_ maxDimension: Int) async -> CGImage?
+}
+
 #if os(iOS)
 /// Live scanning, like filming the package: the barcode, the front and the panel in one go, with
 /// each value filling in as it's read. A tall label is read a slice at a time; a value is trusted
 /// once two frames agree on it. Laid out as the design's camera: what's been read as chips over
 /// the finder (the camera in a rounded frame, with a reticle until a panel's in view), the label's
-/// values on a card under it, and the host's foot (a found food, the shutter) below that.
+/// values on a card under it, and the host's foot (a found food, the shutter) below that. Paused, it
+/// still shows the camera, for the host's shutter, and reads nothing.
 struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -279,28 +289,46 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     @State private var torch = false
     @State private var denied = false
     @State private var naming = false
+    /// Framing a photo: no reticle, no card, nothing read or looked up.
+    private let paused: Bool
+    /// The host's line under the camera, in place of the scan's.
+    private let hint: String?
     private let menu: MenuItems
-    /// Under the card: given whether the label's card is up, so a host can keep out of its way.
-    private let foot: (Bool) -> Foot
+    /// Under the card: given whether the label's card is up, so a host can keep out of its way, and
+    /// the camera's still for its shutter.
+    private let foot: (Bool, StillShutter) -> Foot
 
     init(
         kind: LiveScan.Kind, lookup: @escaping (String, Barcode.Symbology?) -> LiveScanOutcome?, finish: @escaping (LiveScanOutcome) -> Void,
-        @ViewBuilder menu: () -> MenuItems, @ViewBuilder foot: @escaping (_ reading: Bool) -> Foot
+        paused: Bool = false, hint: String? = nil,
+        @ViewBuilder menu: () -> MenuItems, @ViewBuilder foot: @escaping (_ reading: Bool, _ shutter: StillShutter) -> Foot
     ) {
         _scan = State(initialValue: LiveScan(kind: kind, lookup: lookup, finish: finish))
+        self.paused = paused
+        self.hint = hint
         self.menu = menu()
         self.foot = foot
     }
 
-    /// The label's card: once a panel or a new barcode is in view, until the scan has ended.
-    var reading: Bool { !scan.finished && (scan.panelSeen || scan.newBarcode != nil) }
+    /// The label's card: once a panel or a new barcode is in view, until the scan has ended, and
+    /// never while paused.
+    var reading: Bool { !paused && !scan.finished && (scan.panelSeen || scan.newBarcode != nil) }
+
+    /// The camera's still, for the host's shutter.
+    var shutter: StillShutter {
+        let camera = camera
+        let scan = scan
+        return StillShutter(
+            ready: !denied && (LiveCamera.isAvailable || scan.still != nil),
+            take: { maxDimension in await Self.still(from: camera, scan: scan, maxDimension: maxDimension) })
+    }
 
     var body: some View {
         VStack(spacing: 12) {
             chips
             finder
             if reading { card.transition(.rise(reduceMotion: reduceMotion)) }
-            foot(reading)
+            foot(reading, shutter)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
@@ -310,6 +338,8 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         .sensoryFeedback(.impact(weight: .light), trigger: scan.lockedCount)
         .sensoryFeedback(.success, trigger: scan.ready) { _, ready in ready }
         .task { await start() }
+        .onAppear { setPaused(paused) }
+        .onChange(of: paused) { _, paused in setPaused(paused) }
         .onDisappear {
             camera.stop()
             scan.stopChecking()
@@ -331,8 +361,9 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     var finder: some View {
         ZStack {
             preview
-            ReadingOverlay(regions: scan.regions, aspect: scan.frameAspect).allowsHitTesting(false)
-            if !scan.panelSeen {
+            // Paused, nothing's being read, so the last frame's outlines would only sit over the camera.
+            if !paused { ReadingOverlay(regions: scan.regions, aspect: scan.frameAspect).allowsHitTesting(false) }
+            if !paused && !scan.panelSeen {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(scan.finished ? Color.accentColor : Color.white.opacity(0.6), lineWidth: scan.finished ? 3 : 2)
                     .frame(width: 230, height: 136)
@@ -369,7 +400,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.black.opacity(0.55), in: .capsule)
                 }
-                Text(scan.hint)
+                Text(line)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
@@ -377,7 +408,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
                     .padding(.vertical, 8)
                     .background(.black.opacity(0.55), in: .capsule)
                     .contentTransition(.opacity)
-                    .animation(.snappy, value: scan.hint)
+                    .animation(.snappy, value: line)
             }
             .padding(12)
             if denied {
@@ -394,6 +425,9 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("scan.finder")
     }
+
+    /// The one thing to do next: the host's, else the scan's.
+    var line: String { hint ?? scan.hint }
 
     /// A round button over the camera, dark enough to read on whatever it's pointed at.
     func overCamera(_ symbol: String) -> some View {
@@ -539,7 +573,36 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
             barcode: { code, symbology in
                 Task { @MainActor in scan.barcodeSeen(code, symbology) }
             })
+        // Starting turns reading on, so a scanner opened paused (or paused while the camera was being
+        // allowed) holds again.
+        camera.setReading(!scan.paused)
         denied = !started
+    }
+
+    /// Paused, the camera drops what it sees, and the scan turns away what was already on its way.
+    func setPaused(_ paused: Bool) {
+        scan.paused = paused
+        camera.setReading(!paused)
+    }
+
+    /// The still for the shutter: the camera's photo, made upright at the size off the main thread.
+    private static func still(from camera: LiveCamera, scan: LiveScan, maxDimension: Int) async -> CGImage? {
+        #if DEBUG
+        // The simulator has no camera: -photo meal.jpg from the app's Documents stands in, as on the
+        // Photo page, else the demo's frame.
+        if let name = LaunchOptions.current.value(after: "-photo") {
+            do {
+                let data = try Data(contentsOf: URL.documentsDirectory.appending(path: name))
+                return await PhotoInput.prepare(data, maxDimension: maxDimension)
+            } catch {
+                appLog.error("Couldn't read the -photo file: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }
+        if let still = scan.still { return still }
+        #endif
+        guard let data = await camera.takePhoto() else { return nil }
+        return await PhotoInput.prepare(data, maxDimension: maxDimension)
     }
 
     /// Lets Apple's model check the last of what was read (it also names the product), then hands
@@ -568,7 +631,8 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
 struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     init(
         kind: LiveScan.Kind, lookup: @escaping (String, Barcode.Symbology?) -> LiveScanOutcome?, finish: @escaping (LiveScanOutcome) -> Void,
-        @ViewBuilder menu: () -> MenuItems, @ViewBuilder foot: @escaping (_ reading: Bool) -> Foot
+        paused: Bool = false, hint: String? = nil,
+        @ViewBuilder menu: () -> MenuItems, @ViewBuilder foot: @escaping (_ reading: Bool, _ shutter: StillShutter) -> Foot
     ) {}
 
     var body: some View { EmptyView() }
