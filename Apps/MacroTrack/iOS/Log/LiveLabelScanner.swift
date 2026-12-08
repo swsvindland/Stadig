@@ -346,7 +346,8 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         }
     }
 
-    /// What's been read, as the design's camera chips: the barcode, then the panel.
+    /// What's been read, as the design's camera chips: the barcode, then the panel. Paused, they keep
+    /// their place unseen, so the finder doesn't jump when the host's switch flips.
     var chips: some View {
         HStack(spacing: 6) {
             InkChip(title: scan.newBarcode != nil ? "New barcode" : "Barcode", selected: scan.newBarcode != nil || (scan.finished && !scan.panelSeen))
@@ -354,6 +355,8 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+        .opacity(paused ? 0 : 1)
+        .accessibilityHidden(paused)
     }
 
     /// The camera in its frame, with what it's reading outlined, the reticle while it's looking for
@@ -395,10 +398,13 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
                 }
                 Spacer()
                 if let code = scan.newBarcode {
+                    // Paused, it has nothing to do with the photo; hidden in place, as the chips are.
                     Label("Barcode \(code) · new", systemImage: "barcode").font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.black.opacity(0.55), in: .capsule)
+                        .opacity(paused ? 0 : 1)
+                        .accessibilityHidden(paused)
                 }
                 Text(line)
                     .font(.footnote.weight(.semibold))
