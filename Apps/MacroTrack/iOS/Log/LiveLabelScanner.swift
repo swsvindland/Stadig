@@ -270,6 +270,8 @@ func withTimeout<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () as
 struct StillShutter {
     /// A camera (or the demo's frames) is there and allowed.
     let ready: Bool
+    /// A barcode the camera saw that the catalogs don't know, for the food a label shot makes.
+    let barcode: String?
     /// Upright, at most `maxDimension` on its long side; nil when the camera isn't running or the shot failed.
     let take: @MainActor (_ maxDimension: Int) async -> CGImage?
 }
@@ -285,7 +287,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scan: LiveScan
-    @State private var camera = LiveCamera()
+    @State private var camera: LiveCamera
     @State private var torch = false
     @State private var denied = false
     @State private var naming = false
@@ -298,12 +300,14 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     /// the camera's still for its shutter.
     private let foot: (Bool, StillShutter) -> Foot
 
+    /// `stills` gives the camera its photo output, for a host with a shutter.
     init(
         kind: LiveScan.Kind, lookup: @escaping (String, Barcode.Symbology?) -> LiveScanOutcome?, finish: @escaping (LiveScanOutcome) -> Void,
-        paused: Bool = false, hint: String? = nil,
+        stills: Bool = false, paused: Bool = false, hint: String? = nil,
         @ViewBuilder menu: () -> MenuItems, @ViewBuilder foot: @escaping (_ reading: Bool, _ shutter: StillShutter) -> Foot
     ) {
         _scan = State(initialValue: LiveScan(kind: kind, lookup: lookup, finish: finish))
+        _camera = State(initialValue: LiveCamera(stills: stills))
         self.paused = paused
         self.hint = hint
         self.menu = menu()
@@ -319,7 +323,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         let camera = camera
         let scan = scan
         return StillShutter(
-            ready: !denied && (LiveCamera.isAvailable || scan.still != nil),
+            ready: !denied && (LiveCamera.isAvailable || scan.still != nil), barcode: scan.newBarcode,
             take: { maxDimension in await Self.still(from: camera, scan: scan, maxDimension: maxDimension) })
     }
 
@@ -420,7 +424,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
             if denied {
                 ContentUnavailableView(
                     "Camera access is off", systemImage: "camera",
-                    description: Text("Allow the camera for Stadig Macro in Settings to scan labels.")
+                    description: Text("Allow the camera for Stadig Macro in Settings to scan and take photos.")
                 )
                 .background(Ink.surface)
             }
@@ -608,7 +612,11 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
         if let still = scan.still { return still }
         #endif
         guard let data = await camera.takePhoto() else { return nil }
-        return await PhotoInput.prepare(data, maxDimension: maxDimension)
+        guard let still = await PhotoInput.prepare(data, maxDimension: maxDimension) else {
+            appLog.error("Couldn't make the camera's photo into a still")
+            return nil
+        }
+        return still
     }
 
     /// Lets Apple's model check the last of what was read (it also names the product), then hands
@@ -637,7 +645,7 @@ struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
 struct LiveLabelScanner<MenuItems: View, Foot: View>: View {
     init(
         kind: LiveScan.Kind, lookup: @escaping (String, Barcode.Symbology?) -> LiveScanOutcome?, finish: @escaping (LiveScanOutcome) -> Void,
-        paused: Bool = false, hint: String? = nil,
+        stills: Bool = false, paused: Bool = false, hint: String? = nil,
         @ViewBuilder menu: () -> MenuItems, @ViewBuilder foot: @escaping (_ reading: Bool, _ shutter: StillShutter) -> Foot
     ) {}
 

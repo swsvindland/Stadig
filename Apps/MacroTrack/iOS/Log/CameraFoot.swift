@@ -49,7 +49,7 @@ struct ShutterButton: View {
 }
 
 /// Photo's row under the camera: a photo from Photos instead, the shutter, and a note for what the
-/// photo can't show ("no dressing", "half eaten"), typed in a line over the row and read with the
+/// photo can't show ("no dressing", "half eaten"), typed in a line above the row and read with the
 /// next photo. The host takes the picture and reads what's chosen.
 struct PlateShutterBar: View {
     @Binding var note: String
