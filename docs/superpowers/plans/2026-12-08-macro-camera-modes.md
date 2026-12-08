@@ -20,7 +20,7 @@
 - No force unwraps or `try!` on data from files or the camera; log or show errors that matter.
 - Interactive views get `accessibilityIdentifier("screen.element")` and readable labels.
 - Comments say why, in the code's plain voice. swift-format: 4 spaces, 150 columns (`Scripts/build.sh lint`).
-- Done means: lint clean, zero warnings, `Scripts/build.sh unit macro` passes, and Stadig Macro builds for iOS, `mac` and `vision`.
+- Done means: lint clean, zero warnings, `Scripts/build.sh unit macro` passes, and Stadig Macro builds for the iOS simulator (`Scripts/build.sh macro`), `mac macro` and `vision macro`.
 
 ## Review Focus
 
@@ -126,7 +126,7 @@
   The non-iOS stub takes the same parameters. In `SupplementsView` the foot becomes `{ _, _ in EmptyView() }`; supplements never pause.
 
 - [ ] **Step 3: Build and run the existing tests**
-  Run: `Scripts/build.sh ios`, `Scripts/build.sh mac macro` and `Scripts/build.sh vision macro`.
+  Run: `Scripts/build.sh macro`, `Scripts/build.sh mac macro` and `Scripts/build.sh vision macro`.
   Expected: all three succeed with zero warnings. (`BarcodeLogView`'s foot closure needs `{ reading, _ in foot(reading: reading) }` to compile; Task 3 replaces it.)
   Run: `Scripts/build.sh unit macro` → all pass.
 
@@ -182,7 +182,7 @@
   The ⋯ menu's "Photograph the label" and the not-found screen's button set `labelShot = true` (the latter also `scanning = true`, keeping `missing` so the food gets the barcode). Where there's no live scanner, not-found offers `labelPhotoChoices` as now. `capturingLabel` and `.cameraCapture` leave this view. `labelShot` is cleared when the mode changes.
 
 - [ ] **Step 5: Build every platform, test, lint**
-  Run: `Scripts/build.sh ios`, `Scripts/build.sh mac macro`, `Scripts/build.sh vision macro` → succeed, zero warnings. `Scripts/build.sh unit macro` → all pass. `Scripts/build.sh lint` → clean.
+  Run: `Scripts/build.sh macro`, `Scripts/build.sh mac macro`, `Scripts/build.sh vision macro` → succeed, zero warnings. `Scripts/build.sh unit macro` → all pass. `Scripts/build.sh lint` → clean.
 
 - [ ] **Step 6: Look at it in the running app** (the `run-app` skill, this checkout's simulator)
   With `-inMemoryStore -seedSampleData -liveScanDemo -log scan`: the switch shows under the camera on Barcode; Photo hides the reticle and the label card, shows the plate hint and the shutter row, and the demo's picture keeps moving (the camera wasn't rebuilt: Review Focus 1); back to Barcode, reading resumes. With `-log camera -liveScanDemo -photo <a meal photo in Documents>`: it opens on Photo; the shutter reads the photo (or, where the simulator's model can't see photos, the scanner alone shows); a double tap reads once (4). Type the barcode → an unknown code → Photograph the label → the label hint and shutter → a label review whose save carries the code (3). Screenshots of Barcode and Photo go with the report.
