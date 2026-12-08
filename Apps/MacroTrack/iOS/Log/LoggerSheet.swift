@@ -197,8 +197,9 @@ struct LoggerContent: View {
         case .scan, .camera, .photoLibrary:
             // Scan and the camera's Photo are one view where there's a live camera, so the switch
             // between them changes what its camera does without starting another. The photo library,
-            // and Photo without a live camera, are the page that chooses one.
-            if CameraMode.showsCamera(session.mode, liveCamera: LiveScan.isAvailable) {
+            // and Photo without a live camera or without Apple's model to read it, are the page that
+            // chooses one (or says why it can't).
+            if CameraMode.showsCamera(session.mode, liveCamera: LiveScan.isAvailable, canSeePhotos: model.ai.canSeePhotos) {
                 CameraLogView(session: session, covered: covered, composer: composer)
             } else {
                 PhotoLogView(useCamera: session.mode == .camera, session: session)

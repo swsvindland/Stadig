@@ -23,17 +23,22 @@ struct CameraModeTests {
     }
 
     @Test func scanAlwaysOpensTheCameraScreen() {
-        #expect(CameraMode.showsCamera(.scan, liveCamera: true))
-        #expect(CameraMode.showsCamera(.scan, liveCamera: false), "without a camera that screen types the barcode")
+        #expect(CameraMode.showsCamera(.scan, liveCamera: true, canSeePhotos: true))
+        #expect(CameraMode.showsCamera(.scan, liveCamera: false, canSeePhotos: true), "without a camera that screen types the barcode")
     }
 
     @Test func photoOpensTheCameraOnlyWhereThereIsOne() {
-        #expect(CameraMode.showsCamera(.camera, liveCamera: true))
-        #expect(!CameraMode.showsCamera(.camera, liveCamera: false))
-        #expect(!CameraMode.showsCamera(.photoLibrary, liveCamera: true))
-        #expect(!CameraMode.showsCamera(.search, liveCamera: true))
-        #expect(!CameraMode.showsCamera(.describe, liveCamera: true))
-        #expect(!CameraMode.showsCamera(.quickAdd, liveCamera: true))
+        #expect(CameraMode.showsCamera(.camera, liveCamera: true, canSeePhotos: true))
+        #expect(!CameraMode.showsCamera(.camera, liveCamera: false, canSeePhotos: true))
+        #expect(!CameraMode.showsCamera(.photoLibrary, liveCamera: true, canSeePhotos: true))
+        #expect(!CameraMode.showsCamera(.search, liveCamera: true, canSeePhotos: true))
+        #expect(!CameraMode.showsCamera(.describe, liveCamera: true, canSeePhotos: true))
+        #expect(!CameraMode.showsCamera(.quickAdd, liveCamera: true, canSeePhotos: true))
+    }
+
+    @Test func photoWithoutTheModelIsThePhotoPage() {
+        #expect(!CameraMode.showsCamera(.camera, liveCamera: true, canSeePhotos: false), "its shutter could only fail: the page says why")
+        #expect(CameraMode.showsCamera(.scan, liveCamera: true, canSeePhotos: false), "barcodes need no model")
     }
 
     @Test func modesMapBothWays() {
