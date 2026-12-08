@@ -323,7 +323,7 @@ struct AddSupplementView: View {
                     Button("Type the barcode", systemImage: "keyboard") { scanning = false }
                     Button("Choose a photo of the label", systemImage: "photo") { mode = .label }
                 },
-                foot: { _ in EmptyView() }
+                foot: { _, _ in EmptyView() }
             )
             .id(scanID)
             .inkGround()

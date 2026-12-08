@@ -58,6 +58,7 @@ Swift Testing for everything but UI tests (XCTest). Engine behaviour gets packag
 Two folders, for two readers. `docs/` is for people: how the apps work and how to build them ([docs/README.md](docs/README.md) is its index). `agent-docs/` is the notes sessions keep for each other and the owner. `README.md` is the repo's front page for other developers: keep it short, and put detail in `docs/`.
 
 - Behaviour or a new screen: the app's doc, `docs/lift.md` or `docs/macro.md` (and its DEBUG launch arguments).
+- A change someone using an app would notice: a line under Unreleased in `CHANGELOG.md`, in their words, not the code's ([CONTRIBUTING.md](CONTRIBUTING.md#the-changelog) has how). What a person contributing needs to know goes in `CONTRIBUTING.md`, the short version of this file: keep the two in step.
 - A product call made without the owner's sign-off: `agent-docs/decisions.md`. Don't bury decisions in code.
 - What was checked by hand on a simulator or device: `agent-docs/verification.md`.
 - New tests worth knowing about: `docs/package-tests.md`.
