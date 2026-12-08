@@ -42,6 +42,7 @@ Write and review SwiftUI with the `swiftui-pro` skill (`.claude/skills/swiftui-p
 - Anything that outlives a call (NotificationCenter observers, timers, `Task`s that loop or await streams, delegates) captures `[weak self]`, is stored, and is cancelled or removed when its owner goes away. Long-lived singletons are the exception, and say so in a comment.
 - Screens are built from `Components/Stadig.swift` (the same file in both apps; change both): the `Ink` palette, `.numeral`, `Ruler`, `.inkCard`, `SourceChip`, `ScoreShape`. No system grouped greys, rings or extra accent colours on redesigned screens.
 - Keep `body` cheap: no formatting, sorting or filtering of large collections inside it; compute in the model. Create formatters once (static), not per call.
+- No `TimelineView` on a page that scrolls: it has SwiftUI update the whole page on every frame of a scroll. Time that moves by the minute there comes from a clock in state (`Components/EveryMinute.swift`, the same in both apps). A face that ticks each second (a rest timer) keeps its `TimelineView`.
 - No force unwraps or `try!` on data from users, files, the network or the store; `fatalError` only for programmer errors that can't ship. Don't swallow errors that matter with `try?`: log them (`Logger`) or show them.
 - Dates: pass `now`/`today` and a `Calendar` in; never compare `Date()` deep in logic. Mind time zones and DST.
 - Interactive views get `accessibilityIdentifier("screen.element")` (for UI tests) and readable accessibility labels.
@@ -57,6 +58,7 @@ Swift Testing for everything but UI tests (XCTest). Engine behaviour gets packag
 Two folders, for two readers. `docs/` is for people: how the apps work and how to build them ([docs/README.md](docs/README.md) is its index). `agent-docs/` is the notes sessions keep for each other and the owner. `README.md` is the repo's front page for other developers: keep it short, and put detail in `docs/`.
 
 - Behaviour or a new screen: the app's doc, `docs/lift.md` or `docs/macro.md` (and its DEBUG launch arguments).
+- A change someone using an app would notice: a line under Unreleased in `CHANGELOG.md`, in their words, not the code's ([CONTRIBUTING.md](CONTRIBUTING.md#the-changelog) has how). What a person contributing needs to know goes in `CONTRIBUTING.md`, the short version of this file: keep the two in step.
 - A product call made without the owner's sign-off: `agent-docs/decisions.md`. Don't bury decisions in code.
 - What was checked by hand on a simulator or device: `agent-docs/verification.md`.
 - New tests worth knowing about: `docs/package-tests.md`.

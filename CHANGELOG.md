@@ -1,0 +1,91 @@
+# Changelog
+
+What changed in Stadig Lift and Stadig Macro, newest first, written for the people who use them. Each app has its own version number, the one the App Store shows (`VERSIONS` in `Scripts/generate-project.py`), so a release's heading names the app, its version and the day it reached the App Store. What's on `main` but not yet released is under Unreleased.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with Added, Changed and Fixed under each app. How to add an entry: [CONTRIBUTING.md](CONTRIBUTING.md#the-changelog).
+
+## Unreleased
+
+Stadig Lift 1.1 and Stadig Macro 1.1, which `main` has built since 2026-11-25.
+
+### Stadig Lift
+
+#### Added
+
+- **Rest-pause and drop sets.** In a block's hard weeks, an accessory's last two sets can become one styled set: drops on isolation work where the weight changes in seconds, short bursts about 15 seconds apart on the rest. It counts as two sets toward the week, and Straight sets instead, in the exercise's menu, turns it back. Settings → Training can turn them off.
+- **Sets that climb.** Each week of a block that reads well earns one more work set on a lift, up to a cap set by your nutrition phase: one in a deficit, two at maintenance, three in a surplus. A poor week takes one away.
+- **The week's questions.** "How was the week?" on Today asks how hard the sessions were, whether you recovered between them, and whether you went to each regular class that has nothing logged.
+- **Rests from how you rest.** A lift's planned rest moves down to the rest you actually take, as long as the sets after those rests keep hitting their target.
+- **Replan.** Plan says when a block is out of step with your settings or with Stadig Macro's plan (days a week, minutes a session, a new phase), and Replan rebuilds it from today. It's in Plan's menu and the Mac's Plan menu too.
+- **Weight steps for one exercise.** A leg press can go up in 20s while the rest of the gym goes up in 10s: Weight steps, in the exercise's menu during a session, and listed in Settings → Gym.
+- **Supersets on your terms.** Do separately breaks a superset up for the rest of a session when the gym's busy, and Settings → Training can turn supersets off.
+- **The sauna, asked once.** A gym set up before setup asked about a sauna gets the question on Today, and the sauna is named on Today, Plan and the program. Its thermometer is optional, and starts at 175 °F (80 °C) the first time.
+
+#### Changed
+
+- **Lifts first.** A session starts on its main lift, whose ramp-up sets are the warm-up. Cardio follows with its own slice of the time, ahead of the accessories. The bike or rower opener and the warm-up drills are gone.
+- **Mobility after the hour.** The weak area's drills, stretches for the day's lifts and, on upper days, band work come after the session, outside its time. When they'd run past it, the app asks once, Do it or Skip. Mobility after training replaces the stretching cool-down in Settings.
+- **Blocks follow Stadig Macro's plan.** When Stadig Macro has a phase planned, the next block ends when the phase does, and a long phase is split into even blocks.
+- A superset's warm-ups run straight through before its work sets alternate.
+
+#### Fixed
+
+- A typed weight is kept as typed (85 lb on a 10 lb stack stays 85) rather than snapping to the gym's step.
+- A session that hit all its reps no longer leads to a lighter one later in the same block.
+- The next day's name is no longer cut short on an iPad's narrow Plan card.
+- The session tape on the iPad, the Mac and Vision Pro no longer redraws on every frame while it scrolls.
+
+### Stadig Macro
+
+#### Added
+
+- **A fat-loss plan that runs itself.** With Leaner among your goals, the cut is paced by your waist (1% a week far from the finish, 0.5% near it) and keeps calories at or above your resting burn (80% of it in a mini-cut). At each of Stadig Lift's deloads, Stadig Macro decides whether to carry on, switch to a slow gain or finish, from three one-tap questions and your data. The plan finishes at a waist line on Plan, then holds maintenance for ten weeks.
+- **A mini-cut's length**, 2 to 6 weeks or until a trip.
+- **Supplements has a tab** while Settings → Tracking → Supplements is on.
+- **Replan**, from Plan's header menu and the Mac's Plan menu, and **Goals changed** on Today and Plan.
+- **Deload weeks in any phase.** Stadig Lift's deload week is a deload in Stadig Macro too, in a lean bulk as well as a cut, and Plan shows it beside the next check-in.
+- **Keep my plan**, beside the plan's suggested change, and a Plan finished card with the next recommendation.
+- Settings → Food data links to each catalog's notice and source.
+
+#### Changed
+
+- **Today is a dashboard.** Calories left over the ruler, Up next, tiles for weight, water, supplements and the last meal, then the week. The iPad, the Mac and Vision Pro show it in two columns.
+- **Check-ins land on Mondays,** and the plan is looked at once a week, by the check-in, rather than every day. Today shows what the check-in found.
+- **Food search reads what's typed.** A brand and a name in any order, typos, the everyday food first for a plain search ("milk" is whole milk), amounts and shorthand ("2 eggs", "cup of rice") and whole sentences ("i had 2 eggs and toast").
+- Log's now line leads with Same as yesterday and your usual saved meals.
+- **One camera for barcodes and plates.** The camera on the food field opens on Barcode, with a Barcode | Photo switch under it. Photo takes the picture of your plate from the same camera, with a note if you like, or picks one from Photos, for Apple's model to read. A label photo is taken there too.
+
+#### Fixed
+
+- Food logged for later in the day counts in that day's calories and macros everywhere (Today, the logger, the widgets, the Watch) instead of only once its time comes.
+- Log's meal and food suggestions are worked out again when you come back to the app and on a new day, so an afternoon away no longer offers breakfast.
+- Today fits the screen at the largest text sizes.
+- What's typed in Log's composer is kept when an iPad window narrows or widens.
+- Today's Weight tile opens Progress on the weight card.
+- A stack with every supplement paused still counts as a stack in Settings and on Plan.
+- Today no longer stutters while it scrolls.
+- The camera for a photo of your plate no longer opens black after the barcode scanner.
+
+### The project
+
+- Open source under the [GPL-3.0](LICENSE) since 2026-11-21, with a [security policy](SECURITY.md), this changelog and a [guide to contributing](CONTRIBUTING.md).
+- Xcode Cloud builds `main` only (2026-11-30). Work branches get GitHub's lint and package tests.
+- `Scripts/build.sh prune` deletes the simulators and builds a removed worktree leaves behind.
+
+## Stadig Lift 1.0 and Stadig Macro 1.0 (2026-11-18)
+
+The first release, on the App Store for iPhone and iPad with the Watch apps. The Mac and Apple Vision Pro versions go through App Review on their own.
+
+### Stadig Lift
+
+- Every session prescribed from a block planned around your goals, your days, your gym and your time, and every set adjusted to how you rated the last.
+- Your shape: six scores out of 100, drawn as a hexagon, that move when you do the work. Stadig Macro shows it too.
+- On the iPad and the Mac, the program, the exercise library and your history to study; an iPad in the gym runs the session in two panes.
+- The Watch logs and rates sets, and times rest by heart rate.
+
+### Stadig Macro
+
+- Learns your real maintenance from what you log and your weigh-ins, recommends one phase (a cut, a bulk, maintenance and the rest) with its reasons, and adapts your targets each week.
+- Logging by search, barcode, a photo or a sentence, with Apple's on-device model and Private Cloud Compute reading them, and the nutrients always from the catalogs: USDA FoodData Central, Open Food Facts and the NIH's supplement labels, all on the device.
+- On the iPad and the Mac, a food table, the meal plan as a week and a history of every day.
+- The Watch logs again, weighs in and shows the day.

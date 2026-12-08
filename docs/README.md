@@ -13,6 +13,7 @@ How Stadig Lift and Stadig Macro work, and how to build them. Start with the [RE
 - [Architecture](architecture.md): the nine packages, where code goes, how the two apps talk to each other, the identifiers.
 - [Testing](testing.md), and [what the package tests cover](package-tests.md).
 - [CI/CD](ci-cd.md): GitHub Actions, Xcode Cloud, branches and releases.
+- [Contributing](../CONTRIBUTING.md): reporting a bug, and what a change needs before it's merged.
 
 ## How the apps work
 
@@ -23,6 +24,7 @@ How Stadig Lift and Stadig Macro work, and how to build them. Start with the [RE
 
 ## Running the project
 
+- [The changelog](../CHANGELOG.md): what changed in each version of the apps, and what's waiting on `main`.
 - [App Store Connect](app-store-connect.md): how the two apps are set up on the store.
 - [The App Store listing](../Store/listing.md) and [its screenshots](../Store/README.md).
 - [The website](../Site/README.md), stadig.dev.

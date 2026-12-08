@@ -18,8 +18,8 @@ struct SessionTape: View {
     private static let trackX: CGFloat = 52 + 10 + 14 + 10
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            let timeline = live.timeline(now: context.date)
+        EveryMinute { now in
+            let timeline = live.timeline(now: now)
             VStack(alignment: .leading, spacing: 0) {
                 header
                 ScrollViewReader { proxy in
