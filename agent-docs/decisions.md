@@ -2,6 +2,20 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **One camera with Barcode and Photo** (2026-12-08). On a phone the scan's camera has a Barcode | Photo switch under it, one running camera for both, so going between them doesn't restart it. `docs/macro.md` has how.
+  - **Your calls.**
+    - In Photo the camera only shows: nothing in view is looked up, and the scanner's chips, outlines and new-barcode capsule hide, keeping their space so the camera doesn't jump.
+    - The photo's note is a button beside the shutter that opens a one-line field above the row.
+    - No switch in the iPad and Mac pane: its ribbon's Scan and Photo go to the one camera.
+    - Photo asked for (the widget, Shortcuts or a link; the long press doesn't offer Photo then) where Apple's model can't see photos goes to the Photo page, as before, not to a camera whose shutter could only fail.
+    - Where the live camera serves Photo, the Photo page (Choose a Photo, or a pane's photo library) never opens iOS's camera: its Take a photo goes to the camera on Photo, so two sessions never meet on the back camera.
+    - Photo's ⋯ menu leaves out Type the barcode and Photograph the label, which are Barcode's.
+    - The switch stays under a found food's card and the label's card, so it's always in one place.
+    - Stills come from the scanner's running session at its 1920×1080 preset (the plate read at 1280, a label at up to 2000), with no larger photo size. Revisit if label reads from the shutter fail on a device.
+    - The supplements scanner is unchanged: only the food scanner's camera has the photo output for stills.
+    - A label shot from ⋯ saves its food with the barcode the camera saw and couldn't find, as one from the unknown barcode's page saves the one typed.
+    - The App Store's scan screenshot (`StoreScreenshots.testScan`) shows the switch once recaptured; that's left for the next release.
+  - **An iPad held landscape takes its stills as portrait.** The photo output's rotation is fixed at portrait, as the scanner's preview and frames already were, so on an iPad in landscape a label shot likely won't read and a plate shot comes out sideways. Left for a follow-up that sets the rotation from the device; it can't be checked without an iPad.
 - **A changelog and a contributing guide** (2026-12-08). `CHANGELOG.md` is written for the people who use the apps, with each app's own version in its headings, and every change they'd notice adds a line under Unreleased in its own pull request; the release moves them under the version. 1.1's entries were written from the pull requests merged since 1.0 (#12 to #32), taking #12 as after the 1.0 build. `CONTRIBUTING.md` asks for an issue before anything bigger than a bug fix, and takes contributions under the GPL-3.0 with no separate agreement. Open: whether you'd rather have a contributor licence agreement, issue and pull request templates, or a code of conduct.
 - **Rest-pause and drop sets, and a way to turn supersets off** (2026-12-06). In a block's hard weeks Stadig Lift plans a rest-pause or drop set in place of an accessory's last two sets, logged as one set with its bursts or drops, and Settings → Training has Supersets on short days and Rest-pause and drop sets. `docs/lift.md` has how.
   - **Your calls.**

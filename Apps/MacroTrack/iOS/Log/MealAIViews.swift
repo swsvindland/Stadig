@@ -24,6 +24,43 @@ enum MealAIMessages {
     }
 }
 
+/// Reads a photo into the session's review, as `PhotoLogView` always has: loaded and downsampled off
+/// the main thread, shown while the model looks, then named. The camera's plate shutter and the Photo
+/// page both read through here, so a photo says the same whichever way it came in. `noPhoto` is what
+/// to say when there's no picture to read: a chosen one that wouldn't open, or a shot that failed.
+@MainActor enum MealPhotoRead {
+    static func start(
+        _ photo: @escaping () async throws -> CGImage?, note: String, noPhoto: String = "Couldn't open that photo. Try another.",
+        session: LoggerSession, model: AppModel, shown: @escaping @MainActor (CGImage?) -> Void
+    ) {
+        shown(nil)
+        session.startRead(.photo, model) {
+            let prepared: CGImage?
+            do {
+                prepared = try await photo()
+            } catch {
+                return .nothing("Couldn't load that photo. If it's in iCloud, check your connection and try again.")
+            }
+            guard let cg = prepared else { return .nothing(noPhoto) }
+            shown(cg)
+            do {
+                let result = try await model.ai.recognize(photo: cg, note: note.isEmpty ? nil : note, personal: model.personal)
+                if !result.isFood || result.items.isEmpty {
+                    return .nothing(result.scene.map { "That looks like \($0), not food." } ?? "Couldn't see any food in that photo.")
+                }
+                return .foods(result)
+            } catch {
+                return .nothing(MealAIMessages.text(for: error))
+            }
+        }
+    }
+
+    /// Where the model looks at a photo, for "Looking … " while it does.
+    static func engine(_ model: AppModel) -> String {
+        model.ai.availability.onDeviceVision ? "on your \(Platform.deviceName)" : "with Private Cloud Compute"
+    }
+}
+
 /// A photo of a meal: take it, pick it, choose a file or drop it on the window, then confirm what
 /// was seen.
 struct PhotoLogView: View {
@@ -39,8 +76,7 @@ struct PhotoLogView: View {
             if session.review != nil {
                 MealReviewView(session: session)
             } else if session.reading {
-                AnalyzingView(
-                    image: image, engine: model.ai.availability.onDeviceVision ? "on your \(Platform.deviceName)" : "with Private Cloud Compute")
+                AnalyzingView(image: image, engine: MealPhotoRead.engine(model))
             } else {
                 chooser
             }
@@ -56,7 +92,8 @@ struct PhotoLogView: View {
         .onAppear {
             if !readDroppedPhoto(), useCamera, image == nil { openCamera() }
         }
-        // Asked again while this is showing, when nothing appears.
+        // Asked again while this is showing, when nothing appears. Where the live camera takes the
+        // plate, the logger's own `go(to:)` swaps it in for this page instead (`openCamera`).
         .onChange(of: model.loggerRequest) { _, request in
             if !readDroppedPhoto(), request.mode == .camera { openCamera() }
         }
@@ -84,9 +121,12 @@ struct PhotoLogView: View {
                 .inkRows()
             } else {
                 Section {
-                    if Camera.isAvailable {
-                        Button("Take a photo", systemImage: "camera") { showCamera = true }
-                            .accessibilityIdentifier("photo.take")
+                    if liveCameraTakesPhotos || Camera.isAvailable {
+                        Button("Take a photo", systemImage: "camera") {
+                            // The live camera on Photo, where there is one: iOS's never opens over it.
+                            if liveCameraTakesPhotos { session.mode = .camera } else { showCamera = true }
+                        }
+                        .accessibilityIdentifier("photo.take")
                     }
                     PhotoChoices { load in
                         analyze {
@@ -124,33 +164,23 @@ struct PhotoLogView: View {
         return true
     }
 
+    /// Where the logger's live camera serves Photo (`CameraLogView`), this page is only Choose a Photo,
+    /// and the camera is that one, not iOS's.
+    var liveCameraTakesPhotos: Bool {
+        CameraMode.showsCamera(.camera, liveCamera: LiveScan.isAvailable, canSeePhotos: model.ai.canSeePhotos)
+    }
+
+    /// iOS's camera, where there's no live one to take the plate. Where there is, a `.camera` request
+    /// reaching this page on Choose a Photo swaps the live camera in for it in the same pass, and iOS's
+    /// opening as that one starts would put two sessions on the back camera: the black camera.
     func openCamera() {
-        guard Camera.isAvailable, session.review == nil, !session.reading, model.ai.canSeePhotos else { return }
+        guard !liveCameraTakesPhotos, Camera.isAvailable, session.review == nil, !session.reading, model.ai.canSeePhotos else { return }
         showCamera = true
     }
 
     /// Reads a photo: loaded and downsampled off the main thread, then named by the model.
     func analyze(_ photo: @escaping () async throws -> CGImage?) {
-        image = nil
-        session.startRead(.photo, model) {
-            let prepared: CGImage?
-            do {
-                prepared = try await photo()
-            } catch {
-                return .nothing("Couldn't load that photo. If it's in iCloud, check your connection and try again.")
-            }
-            guard let cg = prepared else { return .nothing("Couldn't open that photo. Try another.") }
-            image = cg
-            do {
-                let result = try await model.ai.recognize(photo: cg, note: note.isEmpty ? nil : note, personal: model.personal)
-                if !result.isFood || result.items.isEmpty {
-                    return .nothing(result.scene.map { "That looks like \($0), not food." } ?? "Couldn't see any food in that photo.")
-                }
-                return .foods(result)
-            } catch {
-                return .nothing(MealAIMessages.text(for: error))
-            }
-        }
+        MealPhotoRead.start(photo, note: note, session: session, model: model, shown: { image = $0 })
     }
 }
 
