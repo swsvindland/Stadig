@@ -80,6 +80,14 @@ struct CameraModeTests {
         #expect(CameraMode.hint(.photo, labelShot: false, problem: problem) == problem)
     }
 
+    /// A label shot keeps the package's barcode for its food, so the next scan finds it.
+    @Test func aLabelShotKeepsTheBarcode() {
+        #expect(CameraMode.labelBarcode(missing: "036000291452", seen: nil) == "036000291452", "from the unknown barcode's page")
+        #expect(CameraMode.labelBarcode(missing: nil, seen: "012345678905") == "012345678905", "from ⋯, after the camera saw one")
+        #expect(CameraMode.labelBarcode(missing: "036000291452", seen: "012345678905") == "036000291452", "the page's is the one asked about")
+        #expect(CameraMode.labelBarcode(missing: nil, seen: nil) == nil, "a label with no barcode in sight")
+    }
+
     @Test func aPausedScanLooksNothingUp() {
         var calls = 0
         let scan = LiveScan(
