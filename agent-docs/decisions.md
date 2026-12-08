@@ -2,6 +2,17 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **One camera with Barcode and Photo** (2026-12-08). On a phone the scan's camera has a Barcode | Photo switch under it, one running camera for both, so going between them doesn't restart it. `docs/macro.md` has how.
+  - **Your calls.**
+    - In Photo the camera only shows: nothing in view is looked up, and the scanner's chips, outlines and new-barcode capsule hide, keeping their space so the camera doesn't jump.
+    - The photo's note is a button beside the shutter that opens a one-line field.
+    - No switch in the iPad and Mac pane: its ribbon's Scan and Photo go to the one camera.
+    - Photo asked for (the widget, a link, a long press) where Apple's model can't see photos goes to the Photo page, as before, not to a camera whose shutter could only fail.
+    - Photo's ⋯ menu leaves out Type the barcode and Photograph the label, which are Barcode's.
+    - The switch stays under a found food's card and the label's card, so it's always in one place.
+    - Stills come from the scanner's running session at its 1920×1080 preset (the plate read at 1280, a label at up to 2000), with no larger photo size. Revisit if label reads from the shutter fail on a device.
+    - The supplements scanner is unchanged.
+    - The App Store's scan screenshot (`StoreScreenshots.testScan`) shows the switch once recaptured; that's left for the next release.
 - **Rest-pause and drop sets, and a way to turn supersets off** (2026-12-06). In a block's hard weeks Stadig Lift plans a rest-pause or drop set in place of an accessory's last two sets, logged as one set with its bursts or drops, and Settings → Training has Supersets on short days and Rest-pause and drop sets. `docs/lift.md` has how.
   - **Your calls.**
     - Lift plans them in the hard weeks of a block, at any session length.
