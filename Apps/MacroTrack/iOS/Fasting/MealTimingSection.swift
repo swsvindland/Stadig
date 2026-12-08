@@ -40,8 +40,8 @@ struct FastRow: View {
     let status: FastStatus
 
     var body: some View {
-        TimelineView(.periodic(from: status.fast.start, by: 60)) { context in
-            let now = Fasting.status(status.fast, now: context.date)
+        EveryMinute(from: status.fast.start) { date in
+            let now = Fasting.status(status.fast, now: date)
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -57,10 +57,10 @@ struct FastRow: View {
                         Text(now.phase.detail).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                             .lineLimit(4)
                         if !now.goalReached, let next = now.phase.next, let at = now.nextPhaseAt, at < status.fast.goalEnd.addingTimeInterval(1) {
-                            Text("\(next.title) from \(Format.moment(at, now: context.date))").font(.caption.weight(.medium))
+                            Text("\(next.title) from \(Format.moment(at, now: date))").font(.caption.weight(.medium))
                                 .foregroundStyle(Ink.text)
                         } else if !now.goalReached {
-                            Text("Goal at \(Format.moment(status.fast.goalEnd, now: context.date))").font(.caption.weight(.medium))
+                            Text("Goal at \(Format.moment(status.fast.goalEnd, now: date))").font(.caption.weight(.medium))
                                 .foregroundStyle(Ink.text)
                         }
                     }
@@ -91,8 +91,8 @@ struct SinceLastMealRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if let lastMeal {
-                TimelineView(.periodic(from: lastMeal.end, by: 60)) { context in
-                    let elapsed = context.date.timeIntervalSince(lastMeal.end)
+                EveryMinute(from: lastMeal.end) { now in
+                    let elapsed = now.timeIntervalSince(lastMeal.end)
                     let band = GapBand.of(elapsed)
                     // The time since against five hours, the top of the band, on a thin ruler.
                     VStack(alignment: .leading, spacing: 4) {
