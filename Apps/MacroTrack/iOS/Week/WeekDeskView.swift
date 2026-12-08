@@ -17,8 +17,8 @@ struct WeekDeskView: View {
     var body: some View {
         NavigationStack {
             // A minute at a time: today's now line moves, and food logged for later becomes eaten.
-            TimelineView(.everyMinute) { context in
-                WeekPage(now: context.date, week: $week, selected: $selected, inspecting: $inspecting, drag: drag)
+            EveryMinute { now in
+                WeekPage(now: now, week: $week, selected: $selected, inspecting: $inspecting, drag: drag)
             }
         }
     }
