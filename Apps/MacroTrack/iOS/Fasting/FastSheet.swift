@@ -168,8 +168,8 @@ private struct RunningFast: View {
 
     var body: some View {
         Section {
-            TimelineView(.periodic(from: status.fast.start, by: 60)) { context in
-                let now = Fasting.status(status.fast, now: context.date)
+            EveryMinute(from: status.fast.start) { date in
+                let now = Fasting.status(status.fast, now: date)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(Format.duration(now.elapsed)).numeral(44).foregroundStyle(Ink.text)
                     Ruler(value: now.hours / max(1, status.fast.goalHours), height: 14)

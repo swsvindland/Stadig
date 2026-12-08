@@ -239,10 +239,10 @@ private struct LastMealGlanceView: View {
 
     var body: some View {
         let analysis = model.analysis
-        TimelineView(.everyMinute) { context in
+        EveryMinute { now in
             VStack(alignment: .leading, spacing: GlanceTiles.lineSpacing) {
                 if let fast = analysis?.fast?.fast {
-                    let status = Fasting.status(fast, now: context.date)
+                    let status = Fasting.status(fast, now: now)
                     Text("Fasting").eyebrow()
                     Spacer(minLength: 0)
                     DurationMeasure(interval: status.elapsed)
@@ -252,7 +252,7 @@ private struct LastMealGlanceView: View {
                 } else if let last = analysis?.lastMeal {
                     Text(GlanceTiles.since(last)).eyebrow()
                     Spacer(minLength: 0)
-                    DurationMeasure(interval: context.date.timeIntervalSince(last.end))
+                    DurationMeasure(interval: now.timeIntervalSince(last.end))
                     if let overnight = analysis?.eatingToday?.overnight {
                         Text("Overnight fast \(Format.duration(overnight.duration))").font(.caption).foregroundStyle(Ink.text3).lineLimit(2)
                     }
