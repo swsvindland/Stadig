@@ -53,6 +53,7 @@ Stadig Lift 1.1 and Stadig Macro 1.1, which `main` has built since 2026-11-25.
 - **Check-ins land on Mondays,** and the plan is looked at once a week, by the check-in, rather than every day. Today shows what the check-in found.
 - **Food search reads what's typed.** A brand and a name in any order, typos, the everyday food first for a plain search ("milk" is whole milk), amounts and shorthand ("2 eggs", "cup of rice") and whole sentences ("i had 2 eggs and toast").
 - Log's now line leads with Same as yesterday and your usual saved meals.
+- **One camera for barcodes and plates.** The camera on the food field opens on Barcode, with a Barcode | Photo switch under it. Photo takes the picture of your plate from the same camera, with a note if you like, or picks one from Photos, for Apple's model to read. A label photo is taken there too.
 
 #### Fixed
 
@@ -63,6 +64,7 @@ Stadig Lift 1.1 and Stadig Macro 1.1, which `main` has built since 2026-11-25.
 - Today's Weight tile opens Progress on the weight card.
 - A stack with every supplement paused still counts as a stack in Settings and on Plan.
 - Today no longer stutters while it scrolls.
+- The camera for a photo of your plate no longer opens black after the barcode scanner.
 
 ### The project
 
