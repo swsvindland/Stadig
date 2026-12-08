@@ -816,7 +816,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/LiftTrack.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/LiftTrack-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 208;
+				CURRENT_PROJECT_VERSION = 209;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 9HAG9PT8LJ;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
@@ -940,7 +940,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/LiftTrack.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/LiftTrack-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 208;
+				CURRENT_PROJECT_VERSION = 209;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 9HAG9PT8LJ;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;

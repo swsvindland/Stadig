@@ -1,6 +1,6 @@
 # App Store listing text
 
-What's entered in App Store Connect for each app's 1.0, English (U.S.), as of 2026-11-13. Each app has three 1.0 versions, iOS (with the Watch app), macOS and visionOS, and all three carry the same text below; screenshots differ per platform (`Store/README.md`). App Store Connect is the source of truth; change it there and here together. The copy comes from the site (`Site/src/content/site.ts`), so a claim that changes there changes here too. Limits: subtitle 30 characters, promotional text 170, keywords 100, description 4,000.
+What's entered in App Store Connect for each app's 1.0, English (U.S.), as of 2026-11-13. Each app has three versions, iOS (with the Watch app), macOS and visionOS (renumbered 1.1 on 2026-12-08, as it was never approved at 1.0), and all three carry the same text below; screenshots differ per platform (`Store/README.md`). App Store Connect is the source of truth; change it there and here together. The copy comes from the site (`Site/src/content/site.ts`), so a claim that changes there changes here too. Limits: subtitle 30 characters, promotional text 170, keywords 100, description 4,000.
 
 Both apps share these:
 
@@ -81,7 +81,7 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 6. Regulation and third-party material: Stadig Lift is a fitness app, not a medical device, and gives no medical advice. It contains no protected third-party material; its exercise library is our own.
 ```
 
-**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21. The visionOS versions still have the notes from before App Review asked):
+**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21):
 
 ```text
 Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Mac version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
@@ -93,6 +93,24 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 3. Setup and main features: launch the app and answer the onboarding questions (training days, session length, equipment, experience and goals). It writes the first session of a short assessment block. The sidebar holds Today; Plan, Program and the exercise Library under Training; and History, Progress and Body under Records. On Today, click Start session: each set comes filled in, and one click logs it and starts the rest timer. Settings is in the app menu (Command-comma). No login, credentials or sample files are needed.
 
 4. External services: none. There is no server of ours, and no third-party SDK, analytics, advertising or AI service. The app uses Apple frameworks only: CloudKit (the person's private iCloud database, to sync their own devices) and notifications (optional, for the rest timer). Apple Health isn't on the Mac, so the Mac app doesn't use HealthKit; its setup and Settings say so.
+
+5. Regions: the app works the same in every region. It is in English, with kilograms or pounds.
+
+6. Regulation and third-party material: Stadig Lift is a fitness app, not a medical device, and gives no medical advice. It contains no protected third-party material; its exercise library is our own.
+```
+
+**App Review notes, visionOS** (the same answers for Vision Pro, for the visionOS version renumbered 1.1, with a recording from Xcode's Apple Vision Pro simulator attached, `vision-pro-lift.mp4`, as the owner has no Vision Pro to record on):
+
+```text
+Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Apple Vision Pro version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
+
+1. Screen recording: attached. I don't own an Apple Vision Pro, so I can't record the app on a device; the recording is this version of the app running in Xcode's Apple Vision Pro simulator. It starts on Today and follows a training session: Start session, the warm-up sets, each set logged with one tap and rated (Easy, Just right or Missed), the rest timer between sets, Finish now from the session's menu, the check-in (energy, soreness and any joint pain), Save session, and the summary of what the session found, back on Today with the next session.
+
+2. Purpose and audience: Stadig Lift is a strength-training app for people who lift weights, from beginners to experienced lifters. It writes their training program, sets every weight, and adjusts each set to how the last one felt, so they don't have to plan their training or work out progression themselves.
+
+3. Setup and main features: launch the app and answer the onboarding questions (training days, session length, equipment, experience and goals). It writes the first session of a short assessment block. The tab ornament at the window's side holds Today, Training (Plan, Program and the exercise Library) and Records (History, Progress and Body). On Today, tap Start session: each set comes filled in, and one tap logs it and starts the rest timer. Settings is the gear at the top of Today. No login, credentials or sample files are needed.
+
+4. External services: none. There is no server of ours, and no third-party SDK, analytics, advertising or AI service. The app uses Apple frameworks only: CloudKit (the person's private iCloud database, to sync their own devices), HealthKit (optional) and notifications (optional, for the rest timer).
 
 5. Regions: the app works the same in every region. It is in English, with kilograms or pounds.
 
@@ -164,7 +182,7 @@ Stadig Macro is free, with no account, no sign-in and no in-app purchases. Every
 6. Regulation and third-party material: Stadig Macro is a nutrition app, not a medical device, and gives no medical advice. The food databases are used under their licenses above, credited at the end of the App Store description.
 ```
 
-**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21. The visionOS versions still have the notes from before App Review asked):
+**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21):
 
 ```text
 Stadig Macro is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Mac version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
@@ -178,6 +196,24 @@ Stadig Macro is free, with no account, no sign-in and no in-app purchases. Every
 4. External services: none of ours. There is no server, and no third-party SDK, analytics or advertising. The app uses Apple frameworks only: CloudKit (the person's private iCloud database, to sync their own devices), Vision (on-device text recognition for labels) and the Foundation Models framework (Apple Intelligence's on-device model, for photo and described meals). The model only names the foods and amounts; the nutrients always come from the food data, which comes from USDA FoodData Central (public domain), Open Food Facts (ODbL) and the NIH Dietary Supplement Label Database (public) and ships inside the app. The app makes no network requests for it. Apple Health isn't on the Mac, so the Mac app doesn't use HealthKit; its setup and Settings say so.
 
 5. Regions: the app works the same in every region, in English, with metric or US units. The one difference is Apple's: photo and described meals need Apple Intelligence, which isn't offered on every Mac or in every region. Where it's missing, those options say why and everything else works.
+
+6. Regulation and third-party material: Stadig Macro is a nutrition app, not a medical device, and gives no medical advice. The food databases are used under their licenses above, credited at the end of the App Store description.
+```
+
+**App Review notes, visionOS** (the same answers for Vision Pro, for the visionOS version renumbered 1.1, with a recording from Xcode's Apple Vision Pro simulator attached, `vision-pro-macro.mp4`, as the owner has no Vision Pro to record on):
+
+```text
+Stadig Macro is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Apple Vision Pro version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
+
+1. Screen recording: attached. I don't own an Apple Vision Pro, so I can't record the app on a device; the recording is this version of the app running in Xcode's Apple Vision Pro simulator. It starts on Today: three foods logged by typing a few letters in the field at the bottom of the window, then Progress, Plan and History, then the Log tab: a logged food opened and its amount changed, and another's amount typed in grams on the keypad.
+
+2. Purpose and audience: Stadig Macro is a nutrition tracker for adults who want to lose, gain or keep their weight. It works out the person's real maintenance calories from what they log and their weigh-ins, recommends a phase (cut, bulk, maintenance, recomp or a diet break) and adjusts their calorie and protein targets each week, instead of leaving them with a guessed target.
+
+3. Setup and main features: launch the app and answer the onboarding questions about the person and their goal; it opens on Today. The tab ornament at the window's side holds Today, Log, Week, Food (Foods and Meal Plan) and Review (Plan, Progress and History). Food is logged by tapping a usual food, by typing in the field at the bottom (for example "chick 200" and Return), from the Foods table, by typing a barcode, from a photo chosen from Photos or a file, or by saying or typing a meal in a sentence. A Nutrition Facts label is read from a photo or file, since the live camera scanner is only on iPhone and iPad. Weigh in on Today. Plan shows the phase and targets, and Progress shows the weight trend and the maintenance estimate. No login, credentials or sample files are needed; any photo of a meal or a Nutrition Facts label works.
+
+4. External services: none of ours. There is no server, and no third-party SDK, analytics or advertising. The app uses Apple frameworks only: CloudKit (the person's private iCloud database, to sync their own devices), HealthKit (optional), Vision (on-device text recognition for labels) and the Foundation Models framework (Apple Intelligence's on-device model, for photo and described meals). The model only names the foods and amounts; the nutrients always come from the food data, which comes from USDA FoodData Central (public domain), Open Food Facts (ODbL) and the NIH Dietary Supplement Label Database (public) and ships inside the app. The app makes no network requests for it.
+
+5. Regions: the app works the same in every region, in English, with metric or US units. The one difference is Apple's: photo and described meals need Apple Intelligence, which isn't offered on every device or in every region. Where it's missing, those options say why and everything else works.
 
 6. Regulation and third-party material: Stadig Macro is a nutrition app, not a medical device, and gives no medical advice. The food databases are used under their licenses above, credited at the end of the App Store description.
 ```
