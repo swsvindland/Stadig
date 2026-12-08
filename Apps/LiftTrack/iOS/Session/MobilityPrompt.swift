@@ -10,8 +10,8 @@ struct MobilityAsk: View {
 
     var body: some View {
         if let live = model.live {
-            TimelineView(.periodic(from: live.startedAt, by: 60)) { context in
-                if let text = model.mobilityPromptText(now: context.date) {
+            EveryMinute(from: live.startedAt) { now in
+                if let text = model.mobilityPromptText(now: now) {
                     MobilityPrompt(text: text, large: large, onDoIt: { model.acceptMobility() }, onSkip: { model.skipMobility() })
                 }
             }

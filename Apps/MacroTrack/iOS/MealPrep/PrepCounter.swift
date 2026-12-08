@@ -103,8 +103,8 @@ struct PrepCounter: View {
 
     /// How long it's taking, kept to the minute.
     var progressLine: some View {
-        TimelineView(.everyMinute) { context in
-            Text(Self.progress(run, now: context.date)).foregroundStyle(Ink.text2).lineLimit(1).minimumScaleFactor(0.8)
+        EveryMinute { now in
+            Text(Self.progress(run, now: now)).foregroundStyle(Ink.text2).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
