@@ -1,5 +1,3 @@
-import SystemCore
-
 /// What the food camera is doing: reading barcodes and labels live, or framing a photo of the plate.
 enum CameraMode: Hashable {
     case barcode, photo
@@ -43,5 +41,12 @@ enum CameraMode: Hashable {
         case .photo: problem ?? "Get the whole plate in the frame."
         case .barcode: labelShot ? "Fill the frame with the Nutrition Facts, then take the photo." : nil
         }
+    }
+
+    /// The barcode the food from a label shot is saved with: the one the catalogs didn't know, when
+    /// the shot came from its page, else one the camera saw and couldn't find before the shot was
+    /// asked for from ⋯. Either way it's the package's, so the next scan finds the food.
+    static func labelBarcode(missing: String?, seen: String?) -> String? {
+        missing ?? seen
     }
 }

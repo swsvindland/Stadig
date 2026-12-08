@@ -23,6 +23,8 @@ struct CameraLogView: View {
     var composer = false
     @State private var scanning = true
     @State private var manual = ""
+    /// A barcode the catalogs don't know: typed, read with a label, or seen by the camera before a
+    /// label shot. The food made from the label is saved with it.
     @State private var missing: String?
     @State private var readingLabel = false
     @State private var label: LabelResult?
@@ -43,6 +45,9 @@ struct CameraLogView: View {
     @State private var noting = false
     /// A still's being taken: the shutters wait, so a double tap reads once.
     @State private var taking = false
+    /// That still on its way, cancelled if the camera goes first (Done, a swipe down), so nothing is
+    /// read for a logger that's closed.
+    @State private var shot: Task<Void, Never>?
     /// The plate's photo, over "Working out your plate" while the model reads it.
     @State private var shown: CGImage?
 
@@ -73,7 +78,7 @@ struct CameraLogView: View {
             } else if LiveScan.isAvailable && (scanning || photo || labelShot) {
                 // Both modes and the label's shot are this one branch, so none of them restarts the camera.
                 LiveLabelScanner(
-                    kind: .food, lookup: lookup, finish: finish, paused: photo || labelShot,
+                    kind: .food, lookup: lookup, finish: finish, stills: true, paused: photo || labelShot,
                     hint: CameraMode.hint(CameraMode(session.mode), labelShot: labelShot, problem: session.readProblem),
                     menu: {
                         // Over the camera's corner, the light at the other. Barcode's own ways only on
@@ -82,6 +87,10 @@ struct CameraLogView: View {
                             Button("Type the barcode", systemImage: "keyboard") {
                                 labelShot = false
                                 scanning = false
+                                // The number field, even from an unknown barcode's label shot, and a code
+                                // the camera already found is looked up again when typed.
+                                missing = nil
+                                found = nil
                             }
                             Button("Photograph the label", systemImage: "camera") { labelShot = true }
                         }
@@ -96,8 +105,13 @@ struct CameraLogView: View {
         }
         // Back from the portion: scan the next thing.
         .onChange(of: session.portion) { _, now in if now == nil { scanID = UUID() } }
-        // The label's shot is Barcode's: a switch to Photo (or anywhere) ends it.
-        .onChange(of: session.mode) { labelShot = false }
+        // The label's shot is Barcode's: a switch to Photo (or anywhere) ends it. The note's line
+        // closes too, so the keyboard doesn't come back up on the other mode.
+        .onChange(of: session.mode) {
+            labelShot = false
+            noting = false
+        }
+        .onDisappear { shot?.cancel() }
         .animation(.snappy, value: found?.food.id)
         .animation(.snappy, value: logged)
         // Wherever the read was started from (the scanner's menu has no message of its own).
@@ -194,15 +208,14 @@ struct CameraLogView: View {
     }
 
     /// The plate's still from the running camera, read as a chosen photo is. A shot that lands after
-    /// a switch back to Barcode is dropped: the plate's read only on Photo.
+    /// a switch back to Barcode is dropped: the plate's read only on Photo. The note's line closes,
+    /// so the keyboard doesn't jump back up if the read fails and the camera returns.
     func takePlate(with shutter: StillShutter) {
-        guard !taking else { return }
-        taking = true
-        Task {
-            let image = await shutter.take(1280)
-            taking = false
+        noting = false
+        shoot(shutter, at: 1280) { image in
             guard photo else { return }
-            MealPhotoRead.start({ image }, note: note, session: session, model: model, shown: { shown = $0 })
+            MealPhotoRead.start(
+                { image }, note: note, noPhoto: "Couldn't take the photo. Try again.", session: session, model: model, shown: { shown = $0 })
         }
     }
 
@@ -216,16 +229,27 @@ struct CameraLogView: View {
     }
 
     /// The label's still from the running camera, read as a label photo always is, with the barcode
-    /// that wasn't found kept for the food it makes. A shot that lands after Cancel is dropped.
+    /// that wasn't found kept for the food it makes: the one typed, or the one the camera saw when
+    /// the shot came from ⋯, as it was at the tap. A shot that lands after Cancel is dropped.
     func takeLabel(with shutter: StillShutter) {
-        guard !taking else { return }
-        taking = true
-        Task {
-            let image = await shutter.take(2000)
-            taking = false
+        let seen = shutter.barcode
+        shoot(shutter, at: 2000) { image in
             guard labelShot else { return }
             labelShot = false
-            read { image }
+            read(seen: seen, noPhoto: "Couldn't take the photo. Try again.") { image }
+        }
+    }
+
+    /// Takes a still, once at a time, and hands it on unless the camera's view went while it was
+    /// being taken (the logger closed): a read started then would be for nobody.
+    func shoot(_ shutter: StillShutter, at maxDimension: Int, then use: @escaping @MainActor (CGImage?) -> Void) {
+        guard !taking else { return }
+        taking = true
+        shot = Task {
+            let image = await shutter.take(maxDimension)
+            taking = false
+            guard !Task.isCancelled else { return }
+            use(image)
         }
     }
 
@@ -318,8 +342,10 @@ struct CameraLogView: View {
         }
     }
 
-    /// Reads a photo of a label: loaded and downsampled off the main thread, then parsed.
-    func read(_ photo: @escaping () async throws -> CGImage?) {
+    /// Reads a photo of a label: loaded and downsampled off the main thread, then parsed. `seen` is a
+    /// barcode the camera saw, kept for the food when no unknown one was typed; `noPhoto` is what to
+    /// say when there's no picture.
+    func read(seen: String? = nil, noPhoto: String = "Couldn't open that photo. Try again.", _ photo: @escaping () async throws -> CGImage?) {
         error = nil
         readingLabel = true
         Task {
@@ -332,7 +358,7 @@ struct CameraLogView: View {
                 return
             }
             guard let cg = prepared else {
-                error = "Couldn't open that photo. Try again."
+                error = noPhoto
                 return
             }
             do {
@@ -340,6 +366,8 @@ struct CameraLogView: View {
                 if result.reading == nil {
                     error = "Couldn't read that label. Try again flat and in good light, or search by name."
                 } else {
+                    // The review saves the food with `missing`: here the barcode it's kept under.
+                    missing = CameraMode.labelBarcode(missing: missing, seen: seen)
                     label = result
                 }
             } catch {
