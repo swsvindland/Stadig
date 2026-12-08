@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// What changes by the minute on a page that scrolls (a fast's time, the time since a meal, the
-/// week desk's now line), drawn again each minute from a clock kept in state: on the clock's
-/// minute, or every minute from `start` where the time counts from one.
+/// What changes by the minute on a page that scrolls or beside one (a fast's time, the time since a
+/// meal, the week desk's now line, the session tape's start times, the clock in the mobility
+/// question), drawn again each minute from a clock kept in state: on the clock's minute, or every
+/// minute from `start` where the time counts from one. The same file in both apps: change both.
 ///
 /// Not `TimelineView`: on a page that scrolls, one has SwiftUI update the page on every frame of a
-/// scroll, since each frame's time reaches it, though what it shows changes once a minute. The
-/// last meal's tile on Today was half the main thread's work while the page scrolled, and the
-/// phone dropped frames and Vision Pro's window stuttered. A clock in state changes the page once.
+/// scroll, since each frame's time reaches it, though what it shows changes once a minute. Stadig
+/// Macro's last-meal tile was half Today's main-thread work while it scrolled (the phone dropped
+/// frames and Vision Pro's window stuttered), and Stadig Lift's session tape a third of the iPad
+/// scoreboard's. A clock in state changes the page once.
 struct EveryMinute<Content: View>: View {
     let start: Date?
     let content: (Date) -> Content
