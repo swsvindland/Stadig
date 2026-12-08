@@ -676,6 +676,46 @@ struct LoggerSessionTests {
         #expect(session.review != nil)
     }
 
+    /// Barcode and Photo are one camera: a photo's review waits while the other mode is looked at.
+    @Test func switchingToBarcodeKeepsAPhotoReview() throws {
+        let model = TestEnvironment().model()
+        model.onboard()
+        let session = LoggerSession(mode: .camera)
+        session.review = try review(model, mode: .camera)
+
+        session.mode = .scan
+        session.mode = .camera
+
+        #expect(session.review?.mode == .camera)
+        #expect(session.review?.items.count == 2)
+    }
+
+    /// Photo asked for from outside (the long press, the widget, a link) while the camera is on
+    /// Barcode: back on Photo, where its review is waiting.
+    @Test func askedForPhotoFromBarcodeGoesBackToAWaitingPhotoReview() throws {
+        let model = TestEnvironment().model()
+        model.onboard()
+        let session = LoggerSession(mode: .scan)
+        session.review = try review(model, mode: .camera)
+
+        session.go(to: .camera)
+
+        #expect(session.mode == .camera)
+        #expect(session.review?.mode == .camera)
+    }
+
+    @Test func switchingToBarcodeStopsAPhotoRead() throws {
+        let model = TestEnvironment().model()
+        let session = LoggerSession(mode: .camera)
+        session.startRead(.photo, model) { .nothing("") }
+        let read = try #require(session.read)
+
+        session.mode = .scan
+
+        #expect(read.isCancelled)
+        #expect(!session.reading)
+    }
+
     /// Asked for the way it's on from outside, as a widget can: what's there stays, a read included.
     @Test func askedForTheWayItsOnAReadCarriesOn() async throws {
         let model = TestEnvironment().model()
