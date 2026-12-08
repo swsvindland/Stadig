@@ -4,59 +4,90 @@ import NutritionEngine
 import SwiftUI
 import SystemCore
 
-/// Point at a barcode; the food lands as a card under the camera with the usual portion on a ruler,
-/// logged with one tap while the camera keeps looking for the next (the card opens the full amount
-/// for units and the rest). Codes the catalog doesn't know become a food from the label, read live
-/// as the camera moves over it (or from a photo), kept for next time.
-struct BarcodeLogView: View {
+/// The food camera, Barcode and Photo in one view, so the switch between them changes what the
+/// running camera does and never starts a second one on the same camera (which shows black).
+/// Barcode: point at a barcode; the food lands as a card under the camera with the usual portion on
+/// a ruler, logged with one tap while the camera keeps looking for the next (the card opens the full
+/// amount for units and the rest). Codes the catalog doesn't know become a food from the label, read
+/// live as the camera moves over it or from a still this camera takes, kept for next time. Photo:
+/// the camera reads nothing, and its shutter takes the plate for Apple's model (or one's chosen from
+/// Photos), then what it saw is checked and logged. Without a live camera (the Mac, Vision Pro) the
+/// barcode is typed, and Photo is the page that chooses a photo instead.
+struct CameraLogView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: LoggerSession
     /// A food's open over the pane: no camera behind it, reading what it sees for nobody.
     var covered = false
+    /// The phone's logger, where the switch sits under the camera. The pane's ribbon has its own.
+    var composer = false
     @State private var scanning = true
     @State private var manual = ""
     @State private var missing: String?
-    @State private var capturingLabel = false
     @State private var readingLabel = false
     @State private var label: LabelResult?
     @State private var error: String?
     /// A supplement the scan found: taken from here, or added to the stack.
     @State private var supplement: Supplement?
-    /// A fresh live scan each time one is returned to.
+    /// A fresh live scan each time one is returned to. Never changed by the switch, which would
+    /// start the camera again.
     @State private var scanID = UUID()
     /// A food a barcode found, with the amount on its card's ruler.
     @State private var found: FoundFood?
     /// What the last food logged from a card left, while the camera looks for the next.
     @State private var logged: String?
+    /// Framing the label for a still: reading holds until the shot or Cancel.
+    @State private var labelShot = false
+    /// What goes with the next photo of the plate, and whether its line is open.
+    @State private var note = ""
+    @State private var noting = false
+    /// A still's being taken: the shutters wait, so a double tap reads once.
+    @State private var taking = false
+    /// The plate's photo, over "Working out your plate" while the model reads it.
+    @State private var shown: CGImage?
+
+    /// Framing the plate: the camera shows, and nothing it sees is looked up.
+    var photo: Bool { CameraMode(session.mode) == .photo }
 
     var body: some View {
         Group {
-            if let supplement {
+            if photo, session.review != nil {
+                MealReviewView(session: session)
+            } else if photo, session.reading {
+                AnalyzingView(image: shown, engine: MealPhotoRead.engine(model))
+            } else if !photo, let supplement {
                 SupplementFoundView(supplement: supplement, took: session.backToSearch) {
                     self.supplement = nil
                     scanning = true
                 }
-            } else if let label {
+            } else if !photo, let label {
                 LabelReviewView(result: label, barcode: missing) { food in
                     session.portion = .add(food, source: .label)
                 }
-            } else if readingLabel {
+            } else if !photo, readingLabel {
                 ProgressView("Reading the label…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let missing {
+            } else if let missing, !labelShot, !photo {
                 notFound(missing)
             } else if covered {
                 Color.clear
-            } else if LiveScan.isAvailable && scanning {
+            } else if LiveScan.isAvailable && (scanning || photo || labelShot) {
+                // Both modes and the label's shot are this one branch, so none of them restarts the camera.
                 LiveLabelScanner(
-                    kind: .food, lookup: lookup, finish: finish,
+                    kind: .food, lookup: lookup, finish: finish, paused: photo || labelShot,
+                    hint: CameraMode.hint(CameraMode(session.mode), labelShot: labelShot, problem: session.readProblem),
                     menu: {
-                        // Over the camera's corner, the light at the other.
-                        Button("Type the barcode", systemImage: "keyboard") { scanning = false }
-                        Button("Photograph the label", systemImage: "camera") { capturingLabel = true }
+                        // Over the camera's corner, the light at the other. Barcode's own ways only on
+                        // Barcode: Photo looks nothing up.
+                        if !photo {
+                            Button("Type the barcode", systemImage: "keyboard") {
+                                labelShot = false
+                                scanning = false
+                            }
+                            Button("Photograph the label", systemImage: "camera") { labelShot = true }
+                        }
                         Button("Search by name", systemImage: "magnifyingglass") { session.backToSearch() }
                     },
-                    foot: { reading, _ in foot(reading: reading) }
+                    foot: { reading, shutter in foot(reading: reading, shutter: shutter) }
                 )
                 .id(scanID)
             } else {
@@ -65,6 +96,8 @@ struct BarcodeLogView: View {
         }
         // Back from the portion: scan the next thing.
         .onChange(of: session.portion) { _, now in if now == nil { scanID = UUID() } }
+        // The label's shot is Barcode's: a switch to Photo (or anywhere) ends it.
+        .onChange(of: session.mode) { labelShot = false }
         .animation(.snappy, value: found?.food.id)
         .animation(.snappy, value: logged)
         // Wherever the read was started from (the scanner's menu has no message of its own).
@@ -72,9 +105,6 @@ struct BarcodeLogView: View {
             Button("OK") { error = nil }
         } message: {
             Text(error ?? "")
-        }
-        .cameraCapture(isPresented: $capturingLabel) { photo in
-            if let photo { read { await photo.prepared(maxDimension: 2000) } }
         }
     }
 
@@ -108,10 +138,33 @@ struct BarcodeLogView: View {
 
     // MARK: Under the camera
 
-    /// The found food's card, or what the last one left, then the shutter for a plate. While the
-    /// label's card is up the shutter steps aside: a label's being read, not a plate.
+    /// Framing the label, its shutter and Cancel. Otherwise Photo's row (Photos, the shutter, a note),
+    /// or Barcode's found food's card or what the last one left; under them the switch on the phone,
+    /// else, on Barcode, what to point at (which steps aside while a card's up).
     @ViewBuilder
-    func foot(reading: Bool) -> some View {
+    func foot(reading: Bool, shutter: StillShutter) -> some View {
+        if labelShot {
+            LabelShutterBar(disabled: taking || !shutter.ready, take: { takeLabel(with: shutter) }, cancel: { labelShot = false })
+        } else {
+            if photo {
+                PlateShutterBar(
+                    note: $note, noting: $noting, disabled: taking || !shutter.ready, picked: { load in readPlate(load) },
+                    shoot: { takePlate(with: shutter) })
+            } else {
+                barcodeFoot(reading: reading)
+            }
+            if CameraMode.switchShows(composer: composer, canSeePhotos: model.ai.canSeePhotos, review: session.review) {
+                CameraModeSwitch(session: session)
+            } else if !photo, found == nil, !reading {
+                Text("Point at a barcode or the Nutrition Facts").font(.caption).foregroundStyle(Ink.text3)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// The found food's card, or what the last one left.
+    @ViewBuilder
+    func barcodeFoot(reading: Bool) -> some View {
         if let found {
             FoundFoodCard(
                 found: Binding(get: { self.found ?? found }, set: { self.found = $0 }),
@@ -138,30 +191,42 @@ struct BarcodeLogView: View {
             .accessibilityIdentifier("scan.logged")
             .transition(.opacity)
         }
-        if found == nil, !reading { shutter }
     }
 
-    /// A photo of the plate, where the device's model can read one; else what to point at.
-    var shutter: some View {
-        VStack(spacing: 8) {
-            if model.ai.canSeePhotos {
-                Button {
-                    session.mode = .camera
-                } label: {
-                    Circle().fill(Ink.text).frame(width: 64, height: 64)
-                        .padding(4)
-                        .overlay(Circle().stroke(Ink.text, lineWidth: 2))
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .hoverHighlight()
-                .accessibilityLabel("Snap your plate")
-                .accessibilityIdentifier("scan.plate")
-            }
-            Text(model.ai.canSeePhotos ? "Point at a barcode or label, or snap your plate" : "Point at a barcode or the Nutrition Facts")
-                .font(.caption).foregroundStyle(Ink.text3)
+    /// The plate's still from the running camera, read as a chosen photo is. A shot that lands after
+    /// a switch back to Barcode is dropped: the plate's read only on Photo.
+    func takePlate(with shutter: StillShutter) {
+        guard !taking else { return }
+        taking = true
+        Task {
+            let image = await shutter.take(1280)
+            taking = false
+            guard photo else { return }
+            MealPhotoRead.start({ image }, note: note, session: session, model: model, shown: { shown = $0 })
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    /// A photo chosen from Photos in place of the shutter's.
+    func readPlate(_ load: @escaping @Sendable () async throws -> Data?) {
+        MealPhotoRead.start(
+            {
+                guard let data = try await load() else { return nil }
+                return await PhotoInput.prepare(data, maxDimension: 1280)
+            }, note: note, session: session, model: model, shown: { shown = $0 })
+    }
+
+    /// The label's still from the running camera, read as a label photo always is, with the barcode
+    /// that wasn't found kept for the food it makes. A shot that lands after Cancel is dropped.
+    func takeLabel(with shutter: StillShutter) {
+        guard !taking else { return }
+        taking = true
+        Task {
+            let image = await shutter.take(2000)
+            taking = false
+            guard labelShot else { return }
+            labelShot = false
+            read { image }
+        }
     }
 
     func log(_ found: FoundFood) {
@@ -187,11 +252,16 @@ struct BarcodeLogView: View {
             Label("Not in the food database", systemImage: "barcode")
         } description: {
             Text(
-                "\(Camera.isAvailable ? "Photograph" : "Choose a photo of") the nutrition label and it's saved as your own food, so this barcode works next time."
+                "\(LiveScan.isAvailable ? "Photograph" : "Choose a photo of") the nutrition label and it's saved as your own food, so this barcode works next time."
             )
         } actions: {
-            if Camera.isAvailable {
-                Button("Photograph the label") { capturingLabel = true }.primaryAction()
+            if LiveScan.isAvailable {
+                // The live camera takes it (`missing` stays, so the food gets this barcode).
+                Button("Photograph the label") {
+                    labelShot = true
+                    scanning = true
+                }
+                .primaryAction()
             } else {
                 labelPhotoChoices
             }
