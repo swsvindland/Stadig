@@ -73,6 +73,9 @@ final class LiveScan {
     private(set) var panelLines: [String] = []
     private(set) var otherLines: [String] = []
     private(set) var finished = false
+    /// Held while the camera is in Photo mode: frames already in flight when it was picked land after
+    /// it, and a barcode in the plate must not be looked up.
+    var paused = false
     /// The model's name and brand for the product, once it has checked the text.
     private(set) var modelName: String?
     private(set) var modelBrand: String?
@@ -94,7 +97,7 @@ final class LiveScan {
     }
 
     func add(_ text: FrameText, parsed: Parsed, aspect: Double) {
-        guard !finished else { return }
+        guard !finished, !paused else { return }
         regions = text.regions
         frameAspect = aspect
         if let headline = text.headline { headlines[headline, default: 0] += 1 }
@@ -181,7 +184,7 @@ final class LiveScan {
     /// label makes.
     func barcodeSeen(_ code: String, _ symbology: Barcode.Symbology?) {
         let digits = code.filter(\.isNumber)
-        guard !finished, !digits.isEmpty, digits != newBarcode, Barcode.isValid(digits) else { return }
+        guard !finished, !paused, !digits.isEmpty, digits != newBarcode, Barcode.isValid(digits) else { return }
         if let outcome = lookup(digits, symbology) {
             end(outcome)
         } else {
