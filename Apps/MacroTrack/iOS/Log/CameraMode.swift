@@ -1,0 +1,45 @@
+import SystemCore
+
+/// What the food camera is doing: reading barcodes and labels live, or framing a photo of the plate.
+enum CameraMode: Hashable {
+    case barcode, photo
+
+    /// The camera and the photo library are both Photo; every other way reads as Barcode, the camera's
+    /// resting state.
+    init(_ mode: LogMode) {
+        self = mode.isPhoto ? .photo : .barcode
+    }
+
+    var logMode: LogMode {
+        switch self {
+        case .barcode: .scan
+        case .photo: .camera
+        }
+    }
+
+    /// Scan always opens the camera screen: without a camera it types the barcode. Photo opens it only
+    /// where there's a live camera; elsewhere the picker takes its place.
+    static func showsCamera(_ mode: LogMode, liveCamera: Bool) -> Bool {
+        switch mode {
+        case .scan: true
+        case .camera: liveCamera
+        case .search, .photoLibrary, .describe, .quickAdd: false
+        }
+    }
+
+    /// The switch sits on the phone's composer, where the model can see photos. A photo review still
+    /// waiting keeps it when the model can't, so the person can get back to Photo from Barcode. The
+    /// pane has its own ribbon.
+    static func switchShows(composer: Bool, canSeePhotos: Bool, review: MealReview?) -> Bool {
+        composer && (canSeePhotos || review?.mode.isPhoto == true)
+    }
+
+    /// The line under the viewfinder. Photo never looks anything up, so its line is the plate's, or
+    /// what went wrong reading the last one; Barcode only speaks once a label has been shot.
+    static func hint(_ mode: CameraMode, labelShot: Bool, problem: String?) -> String? {
+        switch mode {
+        case .photo: problem ?? "Get the whole plate in the frame."
+        case .barcode: labelShot ? "Fill the frame with the Nutrition Facts, then take the photo." : nil
+        }
+    }
+}
