@@ -18,11 +18,13 @@ enum CameraMode: Hashable {
     }
 
     /// Scan always opens the camera screen: without a camera it types the barcode. Photo opens it only
-    /// where there's a live camera; elsewhere the picker takes its place.
-    static func showsCamera(_ mode: LogMode, liveCamera: Bool) -> Bool {
+    /// where there's a live camera and Apple's model can see photos: without the model its shutter
+    /// could only fail, so the Photo page takes its place, saying why or holding a review still
+    /// waiting. Without a camera the picker does.
+    static func showsCamera(_ mode: LogMode, liveCamera: Bool, canSeePhotos: Bool) -> Bool {
         switch mode {
         case .scan: true
-        case .camera: liveCamera
+        case .camera: liveCamera && canSeePhotos
         case .search, .photoLibrary, .describe, .quickAdd: false
         }
     }
