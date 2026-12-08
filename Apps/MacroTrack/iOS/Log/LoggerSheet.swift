@@ -152,13 +152,15 @@ struct LoggerPane: View {
     }
 }
 
-/// Every way to log, in one place: search, scan, a photo, a description and quick add, each
-/// returning to the search. It holds no navigation of its own: a host gives it that, so a sheet and
-/// a pane can each show it. On a phone (`composer`) it's the composer opened: Today's typing header
-/// under where the foods go and Done, and at the foot the meal so far, the time and the composer's
-/// field, whose camera and microphone are the other ways (`LoggerComposer.swift`). In the pane its
-/// header is the search field (or the way's name) and Done, for a pointer and a keyboard, and the
-/// meal so far, the time and the ways to log sit together at the bottom.
+/// Every way to log, in one place: search, the camera (Barcode and Photo, one running camera where
+/// there's a live one), a photo chosen, a description and quick add, each returning to the search.
+/// It holds no navigation of its own: a host gives it that, so a sheet and a pane can each show it.
+/// On a phone (`composer`) it's the composer opened: Today's typing header under where the foods go
+/// and Done, and at the foot the meal so far, the time and the composer's field, whose camera and
+/// microphone are the other ways (`LoggerComposer.swift`); the camera's own switch goes between
+/// Barcode and Photo. In the pane its header is the search field (or the way's name) and Done, for a
+/// pointer and a keyboard, and the meal so far, the time and the ways to log sit together at the
+/// bottom, where the ribbon's Scan and Photo go to the one camera.
 struct LoggerContent: View {
     @Environment(AppModel.self) private var model
     let session: LoggerSession
@@ -192,8 +194,15 @@ struct LoggerContent: View {
     var method: some View {
         switch session.mode {
         case .search: SearchLogView(session: session, fromBottom: composer)
-        case .scan: BarcodeLogView(session: session, covered: covered)
-        case .camera, .photoLibrary: PhotoLogView(useCamera: session.mode == .camera, session: session)
+        case .scan, .camera, .photoLibrary:
+            // Scan and the camera's Photo are one view where there's a live camera, so the switch
+            // between them changes what its camera does without starting another. The photo library,
+            // and Photo without a live camera, are the page that chooses one.
+            if CameraMode.showsCamera(session.mode, liveCamera: LiveScan.isAvailable) {
+                CameraLogView(session: session, covered: covered, composer: composer)
+            } else {
+                PhotoLogView(useCamera: session.mode == .camera, session: session)
+            }
         case .describe: DescribeLogView(session: session)
         case .quickAdd: QuickAddView(draft: session.quickAddDraft, close: { session.backToSearch() })
         }

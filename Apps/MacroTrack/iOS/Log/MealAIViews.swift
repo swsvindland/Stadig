@@ -24,6 +24,42 @@ enum MealAIMessages {
     }
 }
 
+/// Reads a photo into the session's review, as `PhotoLogView` always has: loaded and downsampled off
+/// the main thread, shown while the model looks, then named. The camera's plate shutter and the Photo
+/// page both read through here, so a photo says the same whichever way it came in.
+@MainActor enum MealPhotoRead {
+    static func start(
+        _ photo: @escaping () async throws -> CGImage?, note: String, session: LoggerSession, model: AppModel,
+        shown: @escaping @MainActor (CGImage?) -> Void
+    ) {
+        shown(nil)
+        session.startRead(.photo, model) {
+            let prepared: CGImage?
+            do {
+                prepared = try await photo()
+            } catch {
+                return .nothing("Couldn't load that photo. If it's in iCloud, check your connection and try again.")
+            }
+            guard let cg = prepared else { return .nothing("Couldn't open that photo. Try another.") }
+            shown(cg)
+            do {
+                let result = try await model.ai.recognize(photo: cg, note: note.isEmpty ? nil : note, personal: model.personal)
+                if !result.isFood || result.items.isEmpty {
+                    return .nothing(result.scene.map { "That looks like \($0), not food." } ?? "Couldn't see any food in that photo.")
+                }
+                return .foods(result)
+            } catch {
+                return .nothing(MealAIMessages.text(for: error))
+            }
+        }
+    }
+
+    /// Where the model looks at a photo, for "Looking … " while it does.
+    static func engine(_ model: AppModel) -> String {
+        model.ai.availability.onDeviceVision ? "on your \(Platform.deviceName)" : "with Private Cloud Compute"
+    }
+}
+
 /// A photo of a meal: take it, pick it, choose a file or drop it on the window, then confirm what
 /// was seen.
 struct PhotoLogView: View {
@@ -39,8 +75,7 @@ struct PhotoLogView: View {
             if session.review != nil {
                 MealReviewView(session: session)
             } else if session.reading {
-                AnalyzingView(
-                    image: image, engine: model.ai.availability.onDeviceVision ? "on your \(Platform.deviceName)" : "with Private Cloud Compute")
+                AnalyzingView(image: image, engine: MealPhotoRead.engine(model))
             } else {
                 chooser
             }
@@ -131,26 +166,7 @@ struct PhotoLogView: View {
 
     /// Reads a photo: loaded and downsampled off the main thread, then named by the model.
     func analyze(_ photo: @escaping () async throws -> CGImage?) {
-        image = nil
-        session.startRead(.photo, model) {
-            let prepared: CGImage?
-            do {
-                prepared = try await photo()
-            } catch {
-                return .nothing("Couldn't load that photo. If it's in iCloud, check your connection and try again.")
-            }
-            guard let cg = prepared else { return .nothing("Couldn't open that photo. Try another.") }
-            image = cg
-            do {
-                let result = try await model.ai.recognize(photo: cg, note: note.isEmpty ? nil : note, personal: model.personal)
-                if !result.isFood || result.items.isEmpty {
-                    return .nothing(result.scene.map { "That looks like \($0), not food." } ?? "Couldn't see any food in that photo.")
-                }
-                return .foods(result)
-            } catch {
-                return .nothing(MealAIMessages.text(for: error))
-            }
-        }
+        MealPhotoRead.start(photo, note: note, session: session, model: model, shown: { image = $0 })
     }
 }
 
