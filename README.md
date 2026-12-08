@@ -134,6 +134,10 @@ Stadig is built with coding agents (Claude Code), and how that's done is part of
 - [.claude/skills/](.claude/skills) has the step-by-step skills: build and test, run an app in the simulator, add a feature, review a change, commit beside other sessions, release.
 - [agent-docs/](agent-docs/README.md) is what the agents write down as they go: every product call made without the owner's sign-off, and what was and wasn't checked by hand.
 
+## Contributing
+
+Bug reports, fixes and ideas are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has how to report a bug, set up and send a change, and [CHANGELOG.md](CHANGELOG.md) what changed in each version of the apps. A security problem goes privately, as [SECURITY.md](SECURITY.md) says.
+
 ## Licence
 
 Stadig Lift and Stadig Macro are copyright © 2026 Sam Svindland, and free software under the [GNU General Public License, version 3](LICENSE).
