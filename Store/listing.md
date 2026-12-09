@@ -1,6 +1,6 @@
 # App Store listing text
 
-What's entered in App Store Connect for each app's 1.0, English (U.S.), as of 2026-11-13. Each app has three versions, iOS (with the Watch app), macOS and visionOS (renumbered 1.1 on 2026-12-08, as it was never approved at 1.0), and all three carry the same text below; screenshots differ per platform (`Store/README.md`). App Store Connect is the source of truth; change it there and here together. The copy comes from the site (`Site/src/content/site.ts`), so a claim that changes there changes here too. Limits: subtitle 30 characters, promotional text 170, keywords 100, description 4,000.
+What's entered in App Store Connect for each app, English (U.S.): the 1.0 text as of 2026-11-13, and 1.1, set up on every platform on 2026-12-09 with the same text and a What's New. Each app has three versions, iOS (with the Watch app), macOS and visionOS (renumbered 1.1 on 2026-12-08, as it was never approved at 1.0), and all three carry the same text below; screenshots differ per platform (`Store/README.md`). App Store Connect is the source of truth; change it there and here together. The copy comes from the site (`Site/src/content/site.ts`), so a claim that changes there changes here too. Limits: subtitle 30 characters, promotional text 170, keywords 100, description 4,000.
 
 Both apps share these:
 
@@ -24,6 +24,25 @@ Both apps share these:
 - **Content rights:** no third-party content (the exercise library taken as our own; see `agent-docs/decisions.md`)
 - **Promotional text:** Your program, written for you. Every set filled in and adjusted to how the last one felt. Free, with no account and no ads, and it works offline.
 - **Keywords:** `workout,gym,weightlifting,RPE,progressive overload,deload,program,planner,powerlifting,log,tracker`
+
+**What's New in 1.1** (iOS and macOS, from the changelog's Unreleased; visionOS has none, as 1.1 is its first release there):
+
+```text
+Rest-pause and drop sets. In a block's hard weeks, an accessory's last two sets can become one styled set that counts as two. Settings → Training can turn them off.
+
+Sets that climb. A week that reads well earns another work set on a lift, up to a cap set by your nutrition phase.
+
+How was the week? Today asks how hard the sessions were, whether you recovered between them, and whether you went to your regular classes.
+
+Also new:
+• Lifts first: a session starts on its main lift, cardio follows, and mobility comes after the hour.
+• A lift's rest moves down to the rest you actually take, as long as your sets keep hitting their targets.
+• Replan rebuilds a block that's out of step with your settings or with Stadig Macro's plan.
+• Blocks follow Stadig Macro's plan, ending when its phase does.
+• Weight steps for one exercise, and supersets you can break up or turn off.
+
+Fixed: a typed weight stays as typed, and a session that hit all its reps no longer leads to a lighter one later in the block.
+```
 
 **Description:**
 
@@ -63,7 +82,7 @@ Stadig Lift is free, all of it. No account, no ads, no analytics and no third-pa
 Stadig is Norwegian for steady.
 ```
 
-**App Review notes, iOS** (the answers to App Review's 2.1 "Information Needed" of 2026-11-14, with a recording from an iPhone attached; entered 2026-11-18, approved, and released the same day):
+**App Review notes, iOS** (the answers to App Review's 2.1 "Information Needed" of 2026-11-14, with a recording from an iPhone attached; entered 2026-11-18, approved, and released the same day. 1.1 carries them with item 1 saying the recording is attached to version 1.0, which App Review approved on November 18, 2026):
 
 ```text
 Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch.
@@ -81,7 +100,7 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 6. Regulation and third-party material: Stadig Lift is a fitness app, not a medical device, and gives no medical advice. It contains no protected third-party material; its exercise library is our own.
 ```
 
-**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21):
+**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21 and approved. 1.1 carries them with item 1 saying the recording is attached to version 1.0, which App Review approved):
 
 ```text
 Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Mac version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
@@ -125,6 +144,23 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 - **Promotional text:** Learns your real maintenance from your weigh-ins and adjusts your targets every week. Log with one tap, a few letters, a scan or a photo. Free, no account, no ads.
 - **Keywords:** `calorie,counter,tracker,TDEE,maintenance,nutrition,food,diet,barcode,scanner,protein,cut,bulk,log`
 
+**What's New in 1.1** (iOS; the macOS text leaves out the camera line, as the Mac has no camera scanning; visionOS has none, as 1.1 is its first release there):
+
+```text
+Today is a dashboard: calories left, Up next, and tiles for weight, water, supplements and your last meal, then the week.
+
+A fat-loss plan that runs itself. With Leaner among your goals, the cut is paced by your waist and keeps calories at or above your resting burn. At each of Stadig Lift's deloads it decides whether to carry on, switch to a slow gain or finish.
+
+Also new:
+• Check-ins land on Mondays, and Today shows what they found.
+• Food search reads what's typed: a brand and a name in any order, typos, amounts and whole sentences.
+• One camera for barcodes and plates, with a Barcode | Photo switch.
+• Supplements has a tab while they're on.
+• Replan, Goals changed, Keep my plan, and a mini-cut's length.
+
+Fixed: food logged for later in the day counts toward that day everywhere, Log's suggestions catch up when you come back to the app, and Today fits the largest text sizes and scrolls smoothly.
+```
+
 **Description:**
 
 ```text
@@ -164,7 +200,7 @@ Stadig Macro is free, all of it. No account, no ads, no analytics and no third-p
 Food data from USDA FoodData Central, Open Food Facts (ODbL) and the NIH Dietary Supplement Label Database.
 ```
 
-**App Review notes, iOS** (the answers to App Review's 2.1 "Information Needed" of 2026-11-14, with a recording from an iPhone attached; entered 2026-11-18, approved, and released the same day):
+**App Review notes, iOS** (the answers to App Review's 2.1 "Information Needed" of 2026-11-14, with a recording from an iPhone attached; entered 2026-11-18, approved, and released the same day. 1.1 carries them with item 1 saying the recording is attached to version 1.0, which App Review approved on November 18, 2026):
 
 ```text
 Stadig Macro is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch.
@@ -182,7 +218,7 @@ Stadig Macro is free, with no account, no sign-in and no in-app purchases. Every
 6. Regulation and third-party material: Stadig Macro is a nutrition app, not a medical device, and gives no medical advice. The food databases are used under their licenses above, credited at the end of the App Store description.
 ```
 
-**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21):
+**App Review notes, macOS** (the same answers for the Mac app, with a recording from the Mac attached; submitted 2026-11-21 and approved. 1.1 carries them with item 1 saying the recording is attached to version 1.0, which App Review approved):
 
 ```text
 Stadig Macro is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Mac version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
