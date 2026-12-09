@@ -118,7 +118,7 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 6. Regulation and third-party material: Stadig Lift is a fitness app, not a medical device, and gives no medical advice. It contains no protected third-party material; its exercise library is our own.
 ```
 
-**App Review notes, visionOS** (the same answers for Vision Pro, for the visionOS version renumbered 1.1, with a recording from Xcode's Apple Vision Pro simulator attached, `vision-pro-lift.mp4`, as the owner has no Vision Pro to record on):
+**App Review notes, visionOS** (the same answers for Vision Pro, for the visionOS version renumbered 1.1, with a recording from Xcode's Apple Vision Pro simulator attached, `vision-pro-lift.mp4`, as the owner has no Vision Pro to record on; resubmitted with 1.1 on 2026-12-09, with the same answers as a reply to App Review, opening with a line that points to the notes and the attached recording):
 
 ```text
 Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Apple Vision Pro version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
@@ -236,7 +236,7 @@ Stadig Macro is free, with no account, no sign-in and no in-app purchases. Every
 6. Regulation and third-party material: Stadig Macro is a nutrition app, not a medical device, and gives no medical advice. The food databases are used under their licenses above, credited at the end of the App Store description.
 ```
 
-**App Review notes, visionOS** (the same answers for Vision Pro, for the visionOS version renumbered 1.1, with a recording from Xcode's Apple Vision Pro simulator attached, `vision-pro-macro.mp4`, as the owner has no Vision Pro to record on):
+**App Review notes, visionOS** (the same answers for Vision Pro, for the visionOS version renumbered 1.1, with a recording from Xcode's Apple Vision Pro simulator attached, `vision-pro-macro.mp4`, as the owner has no Vision Pro to record on; resubmitted with 1.1 on 2026-12-09, with the same answers as a reply to App Review, opening with a line that points to the notes and the attached recording):
 
 ```text
 Stadig Macro is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Apple Vision Pro version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
