@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift.shared
 import dev.svindland.stadig.lift.core.SampleSession
 import dev.svindland.stadig.lift.core.SetPrompt
 import org.swift.swiftkit.core.SwiftArena
+import java.time.ZoneId
 import java.util.Optional
 
 /**
@@ -90,3 +91,17 @@ private fun SetPrompt.toPrompt(): Prompt =
         loadKg = loadKg.let { if (it.isPresent) it.asDouble else null },
         isWarmup = isWarmup,
     )
+
+/**
+ * The sample session over the live Swift engine, starting now in the device's time zone: what each app's activity
+ * hands its ViewModel store, so a phone and a watch build it the same way.
+ */
+fun newSampleSessionViewModel(): SampleSessionViewModel {
+    val clock = { System.currentTimeMillis() }
+    val startMillis = clock()
+    val timeZoneID = ZoneId.systemDefault().id
+    return SampleSessionViewModel(
+        bridge = RealSessionBridge { arena -> SampleSession.init(startMillis, timeZoneID, arena) },
+        clock = clock,
+    )
+}

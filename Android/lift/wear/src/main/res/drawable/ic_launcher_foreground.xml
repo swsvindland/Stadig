@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The artwork (docs/images/lift-icon.png) at 72dp of the adaptive icon's 108: the part every launcher shape shows,
+    with the dumbbell well inside the 66dp safe zone. The rest is the background colour, the artwork's edge.
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher_foreground"
+    android:inset="16.667%" />

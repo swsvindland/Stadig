@@ -58,8 +58,12 @@ import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SampleSessionState
 import dev.svindland.stadig.lift.shared.SampleSessionViewModel
 import dev.svindland.stadig.lift.shared.SessionProblem
+import dev.svindland.stadig.lift.shared.detailRes
+import dev.svindland.stadig.lift.shared.formatLoad
+import dev.svindland.stadig.lift.shared.labelRes
+import dev.svindland.stadig.lift.shared.messageRes
 import java.text.NumberFormat
-import java.util.Locale
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The widest the content gets: on a tablet, a desktop window or an unfolded phone it sits centred at this. */
 private val MAX_CONTENT_WIDTH = 560.dp
@@ -116,10 +120,10 @@ private fun SetHero(prompt: Prompt) {
     val load = prompt.loadKg
     val spoken =
         if (load == null) {
-            pluralStringResource(R.plurals.set_spoken_bodyweight, prompt.targetReps, prompt.targetReps)
+            pluralStringResource(SharedR.plurals.set_spoken_bodyweight, prompt.targetReps, prompt.targetReps)
         } else {
             pluralStringResource(
-                R.plurals.set_spoken_load,
+                SharedR.plurals.set_spoken_load,
                 prompt.targetReps,
                 formatLoad(load, locale),
                 prompt.targetReps,
@@ -127,7 +131,7 @@ private fun SetHero(prompt: Prompt) {
         }
     val position =
         stringResource(
-            if (prompt.isWarmup) R.string.warmup_position else R.string.set_position,
+            if (prompt.isWarmup) SharedR.string.warmup_position else SharedR.string.set_position,
             prompt.setNumber,
             prompt.setCount,
         )
@@ -155,11 +159,11 @@ private fun SetHero(prompt: Prompt) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val reps = NumberFormat.getIntegerInstance(locale).format(prompt.targetReps)
-            val repsUnit = pluralStringResource(R.plurals.unit_reps, prompt.targetReps)
+            val repsUnit = pluralStringResource(SharedR.plurals.unit_reps, prompt.targetReps)
             if (load != null) {
                 Figure(
                     formatLoad(load, locale),
-                    stringResource(R.string.unit_kg),
+                    stringResource(SharedR.string.unit_kg),
                     base = 96.sp,
                     unitColor = Ink.text3.resolve(),
                 )
@@ -168,12 +172,12 @@ private fun SetHero(prompt: Prompt) {
                     repsUnit,
                     base = 56.sp,
                     unitColor = Ink.text2.resolve(),
-                    prefix = stringResource(R.string.times),
+                    prefix = stringResource(SharedR.string.times),
                 )
             } else {
                 Figure(reps, repsUnit, base = 96.sp, unitColor = Ink.text2.resolve())
                 Text(
-                    stringResource(R.string.bodyweight),
+                    stringResource(SharedR.string.bodyweight),
                     color = Ink.text2.resolve(),
                     style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
                 )
@@ -212,21 +216,6 @@ private fun Figure(
         )
     }
 }
-
-/**
- * A load as the person reads it: the locale's digits and separator, at most one decimal place ("62.5", "20").
- * Presentation only: the number is Swift's.
- */
-fun formatLoad(
-    kg: Double,
-    locale: Locale,
-): String =
-    NumberFormat
-        .getNumberInstance(locale)
-        .apply {
-            minimumFractionDigits = 0
-            maximumFractionDigits = 1
-        }.format(kg)
 
 /** Easy, Just right and Missed: three across, or Just right over the other two where the text is large. */
 @Composable
@@ -273,9 +262,9 @@ private fun RatingButton(
     modifier: Modifier = Modifier,
 ) {
     val filled = rating == Rating.JustRight
-    val label = stringResource(rating.label())
-    val detail = stringResource(rating.detail())
-    val spoken = stringResource(R.string.rating_spoken, label, detail)
+    val label = stringResource(rating.labelRes())
+    val detail = stringResource(rating.detailRes())
+    val spoken = stringResource(SharedR.string.rating_spoken, label, detail)
     val fill = if (filled) LocalAccent.current.resolve() else Ink.raised.resolve()
     val words = if (filled) Ink.onAccent.resolve() else Ink.text.resolve()
     val dot =
@@ -319,20 +308,6 @@ private fun RatingButton(
     }
 }
 
-private fun Rating.label(): Int =
-    when (this) {
-        Rating.Easy -> R.string.rating_easy
-        Rating.JustRight -> R.string.rating_just_right
-        Rating.Missed -> R.string.rating_missed
-    }
-
-private fun Rating.detail(): Int =
-    when (this) {
-        Rating.Easy -> R.string.rating_easy_detail
-        Rating.JustRight -> R.string.rating_just_right_detail
-        Rating.Missed -> R.string.rating_missed_detail
-    }
-
 @Composable
 private fun Complete() {
     Column(
@@ -343,7 +318,7 @@ private fun Complete() {
             .testTag("scoreboard.complete"),
     ) {
         Text(
-            stringResource(R.string.session_complete),
+            stringResource(SharedR.string.session_complete),
             color = Ink.text.resolve(),
             style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold),
         )
@@ -353,12 +328,7 @@ private fun Complete() {
 @Composable
 private fun Problem(problem: SessionProblem) {
     Text(
-        stringResource(
-            when (problem) {
-                SessionProblem.CouldNotStart -> R.string.error_could_not_start
-                SessionProblem.CouldNotLog -> R.string.error_could_not_log
-            },
-        ),
+        stringResource(problem.messageRes()),
         color = Ink.bad.resolve(),
         style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
         modifier = Modifier.testTag("scoreboard.error").semantics { liveRegion = LiveRegionMode.Polite },
@@ -374,7 +344,7 @@ private fun Progress(
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Ruler(fraction = done.toFloat() / total, color = LocalAccent.current.resolve())
         Text(
-            pluralStringResource(R.plurals.progress_sets, total, done, total),
+            pluralStringResource(SharedR.plurals.progress_sets, total, done, total),
             color = Ink.text3.resolve(),
             style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
         )
