@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Usage: Scripts/android.sh <function> [args]   (Scripts/build.sh android-* calls it)
-#   android_doctor        check the Android toolchain and print the command for each piece missing
+#   android_doctor [build|phone]  check the Android toolchain and print the command for each piece missing
+#                         (build: only what building needs; phone: and the emulator and the phone's image)
 #   android_swift         print the path of the Swift 6.4.3 toolchain's swift
 #   android_triple <abi>  print the Swift triple for an ABI (arm64-v8a, x86_64 or armeabi-v7a)
 #   android_packages [Package...]  build the shared packages and their tests for every ABI's triple
@@ -71,6 +72,11 @@ avd_image() {
   print ${image/arm64-v8a/$(test_abi)}
 }
 
+# The libraries every Android phone has, so a NEEDED entry with one of these names needs no copy: Bionic (libc,
+# libm, libdl), the log, libandroid and zlib. The current binaries (the four packages' tests, the probe and
+# the bridge) need only these.
+SYSTEM_LIBRARIES=(libc.so libm.so libdl.so liblog.so libandroid.so libz.so)
+
 # Prints "<console port>" for a role. Each checkout gets an even port from 5560 to 5680 picked by its
 # id (61 slots), so worktrees running side by side rarely meet; wear sits one port above the phone's
 # pair (console + adb port), so a checkout's two emulators don't share one. A busy port that isn't
@@ -117,8 +123,11 @@ android_serial() {
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
       print -u2 "== booting $name on $serial (log: $log)"
-      nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port -no-window -no-audio -no-snapshot-save -no-boot-anim \
-        >$log 2>&1 </dev/null &!
+      # On Linux CI there's no GPU: software rendering (swiftshader), and no snapshot to read or write, as the
+      # emulator's own headless-CI advice has it. The Mac's emulator uses the host GPU.
+      local -a flags=(-no-window -no-audio -no-snapshot-save -no-boot-anim)
+      [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -no-snapshot)
+      nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!
     fi
   fi
 
@@ -133,12 +142,25 @@ android_serial() {
     print -u2 "$serial is ${running:+running '$running', not '$name'}${running:-not answering (see $log)}"
     return 1
   fi
-  $adb -s $serial wait-for-device
+  # Bounded, so a hung boot fails the run with the emulator's own words instead of waiting for the job's
+  # timeout (wait-for-device has none). A cold x86_64 boot on CI takes a few minutes.
+  local limit=${ANDROID_BOOT_TIMEOUT:-600}
   tries=0
   until [[ $($adb -s $serial shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do
-    (( tries++ < 150 )) || { print -u2 "$name didn't finish booting in 5 minutes (see $log)"; return 1 }
+    (( tries++ * 2 < limit )) || {
+      print -u2 "$name didn't finish booting in $limit seconds; the end of $log:"
+      tail -40 $log >&2
+      return 1
+    }
     sleep 2
   done
+  # An emulator that was already running may be of another ABI than the tests are built for (an arm64 one left
+  # from a local run, say): the runners would fail to load with "exec format error", far from the cause.
+  local abi=$($adb -s $serial shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r')
+  if [[ $abi != $(test_abi) ]]; then
+    print -u2 "$serial ($name) runs $abi, but ANDROID_TEST_ABI is $(test_abi): stop it with $adb -s $serial emu kill, or set ANDROID_TEST_ABI=$abi"
+    return 1
+  fi
   print $serial
 }
 
@@ -182,8 +204,10 @@ ndk_readelf() {
 
 # Copies a binary's shared libraries, and theirs in turn, into a folder: each NEEDED entry is looked up
 # beside the file, in the Swift SDK's libraries (the Swift runtime, Foundation, Testing, ICU) and in the
-# NDK's (libc++_shared); anything none of them has (libc, libm, liblog) is the phone's own. Reading the
-# list from the binaries means a package that starts using another library needs no change here.
+# NDK's (libc++_shared); anything none of them has must be one of Android's own system libraries
+# (SYSTEM_LIBRARIES), and anything else fails: a library missing from an APK or a test push would otherwise
+# only show as a crash on the phone. Reading the list from the binaries means a package that starts using
+# another library of ours needs no change here; one that needs another system library adds it to the list.
 # Arguments: <triple> <folder> <file>...
 stage_libraries() {
   local triple=$1 stage=$2; shift 2
@@ -203,7 +227,11 @@ stage_libraries() {
         [[ -f $dir/$need ]] && { found=$dir/$need; break }
       done
       seen+=($need)
-      [[ -n $found ]] || continue
+      if [[ -z $found ]]; then
+        (( ${SYSTEM_LIBRARIES[(Ie)$need]} )) && continue
+        print -u2 "${file:t} needs $need, which is in none of ${file:h}, $libdir or the NDK's, and isn't one of Android's own (${(j:, :)SYSTEM_LIBRARIES}): it would be missing on the phone"
+        return 1
+      fi
       cp -f $found $stage/ && queue+=($found)
     done
   done
@@ -299,7 +327,13 @@ android_test_one() {
     output=$($adb -s $serial shell "cd $dest && TZ=$tz LD_LIBRARY_PATH=. ./$runner --testing-library swift-testing" 2>&1)
     rc=$?
     # A pass is one line per suite; on a failure show every issue, which the tail would cut off.
-    if (( rc == 0 )); then print -r -- $output | tail -3; else print -r -- $output | grep -E '✘|↳|Expectation'; fi
+    if (( rc == 0 )); then
+      print -r -- $output | tail -3
+    else
+      # The issues of a failing test; when there are none (a crash, a library that wouldn't load) the
+      # filter would print nothing, so show the end of the output instead.
+      print -r -- $output | grep -E '✘|↳|Expectation' || print -r -- $output | tail -40
+    fi
     (( rc == 0 )) || { print -u2 "$pkg: the tests failed under TZ=$tz"; return 1 }
     got=$(print -r -- $output | sed -n 's/.*Test run with \([0-9]*\) test.*/\1/p' | tail -1)
     if [[ $got != $expected ]]; then
@@ -315,7 +349,12 @@ android_test_one() {
 gradle_run() {
   [[ -n ${JAVA_HOME:-} ]] || { print -u2 "No JDK for Gradle (Scripts/build.sh android-doctor says how)"; return 1 }
   [[ -d $ANDROID_HOME ]] || { print -u2 "No Android SDK (Scripts/build.sh android-doctor says how)"; return 1 }
-  (cd Android && ./gradlew --warning-mode fail "$@")
+  # JDK 23+ warns, on every Gradle daemon start, that code in Gradle's dependencies uses sun.misc.Unsafe; the
+  # flag that silences it doesn't exist before 23, so org.gradle.jvmargs (gradle.properties) can't carry it.
+  local major=$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p') jvmargs
+  jvmargs=$(sed -n 's/^org.gradle.jvmargs=//p' Android/gradle.properties)
+  (( ${major:-0} >= 23 )) && jvmargs+=" --sun-misc-unsafe-memory-access=allow"
+  (cd Android && ./gradlew --warning-mode fail -Dorg.gradle.jvmargs="$jvmargs" "$@")
 }
 
 # The checks that decide whether Android code is fine, none needing a device: only what Google, Kotlin
@@ -430,7 +469,12 @@ android_setup() {
   ANDROID_NDK_HOME=$ndk $bundle/swift-android/scripts/setup-android-sdk.sh
 }
 
+# What a build needs (the toolchain, the SDK, the NDK and a JDK) is always checked. The argument says how much
+# more: "build" stops there (CI's build job has no emulator), "phone" adds the emulator and the phone's image at
+# ANDROID_TEST_ABI, and none also the watch's.
 android_doctor() {
+  local scope=${1:-all}
+  [[ $scope == (all|build|phone) ]] || { print -u2 "Usage: android_doctor [build|phone]"; return 2 }
   local missing=() swift_bin version home ndk tool revision name package bin image
   swift_bin=$(android_swift)
 
@@ -452,7 +496,7 @@ android_doctor() {
   ndk=$(ndk_home)
   revision=$(sed -n 's/^Pkg.Revision *= *//p' $ndk/source.properties 2>/dev/null)
   if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
-    missing+=("Android NDK r$ANDROID_NDK_MAJOR is missing at $ndk${revision:+ (found $revision)}: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"NDK (Side by side)\" $ANDROID_NDK_MAJOR.x (or, with cmdline-tools: sdkmanager \"ndk;$ANDROID_NDK_MAJOR.0.0\"; sdkmanager --list shows the exact version)")
+    missing+=("Android NDK r$ANDROID_NDK_MAJOR is missing at $ndk${revision:+ (found $revision)}: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"NDK (Side by side)\" $ANDROID_NDK_MAJOR.x (or, with cmdline-tools: sdkmanager \"ndk;$ANDROID_NDK_VERSION\")")
   fi
 
   local bundle=$(sdk_bundle)
@@ -464,7 +508,9 @@ android_doctor() {
     fi
   fi
 
-  for tool in adb:platform-tools emulator:emulator sdkmanager:cmdline-tools avdmanager:cmdline-tools; do
+  local tools=(adb:platform-tools sdkmanager:cmdline-tools avdmanager:cmdline-tools)
+  [[ $scope == build ]] || tools+=(emulator:emulator)
+  for tool in $tools; do
     name=${tool%%:*} package=${tool##*:}
     case $name in
       sdkmanager|avdmanager) bin=$ANDROID_HOME/cmdline-tools/latest/bin/$name ;;
@@ -480,7 +526,10 @@ android_doctor() {
   done
 
   # Images are checked by folder, so this works before cmdline-tools exists.
-  for image in $AVD_IMAGE $WEAR_AVD_IMAGE; do
+  local images=()
+  [[ $scope == build ]] || images+=($(avd_image phone))
+  [[ $scope == all ]] && images+=($(avd_image wear))
+  for image in $images; do
     [[ -d $ANDROID_HOME/${image//;//} ]] && continue
     missing+=("the emulator image $image is missing: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Platforms, tick \"Show Package Details\" and the image with id ${image#system-images;} (or sdkmanager \"$image\")")
   done

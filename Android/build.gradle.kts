@@ -26,6 +26,12 @@ dependencies {
     }
 }
 
+// ktlint's parser touches sun.misc.Unsafe, and JDK 23+ warns about it on every run. The flag that allows it
+// doesn't exist before JDK 23 (a JDK 17 refuses to start with it), so it goes only to a JVM that has it.
+fun JavaExec.unsafeMemoryAccessAllowed() {
+    if (JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_23)) jvmArgs("--sun-misc-unsafe-memory-access=allow")
+}
+
 // bridge/.build is SwiftPM's, with swift-java's checkout and its own Gradle files in it.
 val ktlintSources = listOf("**/*.kt", "**/*.kts", "!**/build/**", "!.gradle/**", "!.kotlin/**", "!bridge/.build/**")
 
@@ -34,8 +40,7 @@ tasks.register<JavaExec>("ktlintCheck") {
     description = "Checks every Kotlin file's formatting."
     classpath = ktlint
     mainClass = "com.pinterest.ktlint.Main"
-    // ktlint is JDK-bundled-parser code that touches sun.misc.Unsafe; JDK 24+ warns about it on every run.
-    jvmArgs("--sun-misc-unsafe-memory-access=allow")
+    unsafeMemoryAccessAllowed()
     args(ktlintSources)
 }
 
@@ -44,8 +49,7 @@ tasks.register<JavaExec>("ktlintFormat") {
     description = "Rewrites every Kotlin file to the formatter's style."
     classpath = ktlint
     mainClass = "com.pinterest.ktlint.Main"
-    // ktlint is JDK-bundled-parser code that touches sun.misc.Unsafe; JDK 24+ warns about it on every run.
-    jvmArgs("--sun-misc-unsafe-memory-access=allow")
+    unsafeMemoryAccessAllowed()
     args(listOf("--format") + ktlintSources)
 }
 

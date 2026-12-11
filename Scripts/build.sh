@@ -14,7 +14,7 @@
 #   ui <app> [device]    an app's UI tests, end to end (its UI test plan), on the same devices
 #                  ONLY=AppUITests runs just that class of a unit or ui run (or
 #                  ONLY=AppUITests/testName; separate several with commas)
-#   android-doctor check the Android toolchain and print the command for each piece missing
+#   android-doctor [build|phone]  check the Android toolchain and print the command for each piece missing
 #   android-packages [Package...]  build the shared packages and their tests for Android (every ABI)
 #   android-test [Package...]  run those packages' tests on an Android emulator (booted headless, left running),
 #                  under two time zones, and check each count against the Mac's (ANDROID_TEST_ABI: arm64-v8a, x86_64)
