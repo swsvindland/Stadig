@@ -38,8 +38,8 @@ abstract class CheckAllowedGroups : DefaultTask() {
     }
 }
 
-// A module with no Android release variant (a plain Kotlin one) has no such configuration: it checks its
-// runtimeClasspath instead.
+// The root applies this plugin to every module; it registers the check for Android applications and libraries,
+// the modules that ship (a plain Kotlin module would need its own case here).
 pluginManager.withPlugin("com.android.library") { registerCheck("releaseRuntimeClasspath") }
 pluginManager.withPlugin("com.android.application") { registerCheck("releaseRuntimeClasspath") }
 

@@ -12,4 +12,16 @@ class NumeralSizeTest {
 
     @Test
     fun smallNumeralFollowsBodyText() = assertEquals(34f, numeralSize(17f, 40f, 34f))
+
+    @Test
+    fun atDefaultFontScaleTheSizeIsTheBase() {
+        assertEquals(48f, numeralPoints(48f, 1f))
+        assertEquals(17f, numeralPoints(17f, 1f))
+    }
+
+    @Test
+    fun aHeroStopsAtHalfAgainAtTwiceTheFontScale() = assertEquals(72f, numeralPoints(48f, 2f))
+
+    @Test
+    fun aSmallNumeralFollowsTheScaledBodyAtTwiceTheFontScale() = assertEquals(34f, numeralPoints(17f, 2f))
 }

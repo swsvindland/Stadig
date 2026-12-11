@@ -30,6 +30,16 @@ fun numeralSize(
 ): Float = minOf(scaled, maxOf(base * 1.5f, bodySize))
 
 /**
+ * A numeral's size on screen, in dp, at a font scale: iOS's `NumeralStyle` gives `min(scaled, max(base * 1.5, body))`
+ * where `scaled` is the base grown by Dynamic Type and `body` is the body text grown the same way.
+ */
+fun numeralPoints(
+    base: Float,
+    fontScale: Float,
+    bodyBase: Float = BODY_SIZE,
+): Float = numeralSize(base = base, scaled = base * fontScale, bodySize = bodyBase * fontScale)
+
+/**
  * A hero number's style: heavy, tabular, tightly tracked. `base` is its size at the default font scale.
  * Set it on a one-line `Text`, or use [NumeralText], which also shrinks it to half to fit.
  */
@@ -39,10 +49,7 @@ fun numeralStyle(
     weight: FontWeight = FontWeight.Bold,
 ): TextStyle {
     val density = LocalDensity.current
-    val points =
-        with(density) {
-            numeralSize(base.toDp().value, base.toDp().value, BODY_SIZE.sp.toDp().value)
-        }
+    val points = numeralPoints(base.value, density.fontScale)
     return TextStyle(
         // Back to sp so the number lands at exactly `points` on screen whatever the font scale curve is.
         fontSize = with(density) { points.dp.toSp() },

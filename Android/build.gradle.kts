@@ -3,6 +3,12 @@ import org.gradle.api.tasks.JavaExec
 plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.compose) apply false
+    id("stadig.allowed-groups") apply false
+}
+
+// Every module gets the allowed-groups check, so a later app or Wear module can't leave it out.
+subprojects {
+    apply(plugin = "stadig.allowed-groups")
 }
 
 // The Kotlin formatter: ktlint's command line, resolved into a configuration of its own so it is
@@ -26,6 +32,8 @@ tasks.register<JavaExec>("ktlintCheck") {
     description = "Checks every Kotlin file's formatting."
     classpath = ktlint
     mainClass = "com.pinterest.ktlint.Main"
+    // ktlint is JDK-bundled-parser code that touches sun.misc.Unsafe; JDK 24+ warns about it on every run.
+    jvmArgs("--sun-misc-unsafe-memory-access=allow")
     args(ktlintSources)
 }
 
@@ -34,6 +42,8 @@ tasks.register<JavaExec>("ktlintFormat") {
     description = "Rewrites every Kotlin file to the formatter's style."
     classpath = ktlint
     mainClass = "com.pinterest.ktlint.Main"
+    // ktlint is JDK-bundled-parser code that touches sun.misc.Unsafe; JDK 24+ warns about it on every run.
+    jvmArgs("--sun-misc-unsafe-memory-access=allow")
     args(listOf("--format") + ktlintSources)
 }
 
