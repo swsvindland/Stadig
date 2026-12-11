@@ -6,7 +6,7 @@
 
 The tests run against the shared Swift runtime, not a static one: the Swift SDK for Android ships the Testing library only for the shared stdlib. The script pushes the runner, the tests' library, each `*.bundle` of resources and every `.so` they need (found by reading NEEDED entries, recursively) to `/data/local/tmp/stadig-<checkout>/<Package>/` and runs them with `LD_LIBRARY_PATH=.`.
 
-The time zone comes from `TZ` on the adb shell command line, because a Play image has no `adb root` to change the phone's own. Both Bionic's `date` and swift-foundation (`TimeZone.current`, `Calendar.current`, `DateFormatter`) follow it; the script checks `date` on every run.
+The time zone comes from `TZ` on the adb shell command line, because a Play image has no `adb root` to change the phone's own. Both Bionic's `date` and swift-foundation (`TimeZone.current`, `Calendar.current`, `DateFormatter`) follow it; the script checks `date`, and runs `Scripts/android-probe` (Foundation's zone and the hour of a fixed instant) before every pass, on every run.
 
 ## Portability notes
 

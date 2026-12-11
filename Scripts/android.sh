@@ -194,15 +194,47 @@ stage_libraries() {
   print -u2 "   libraries: ${(j: :)${(o)seen}}"
 }
 
+# Builds Scripts/android-probe, a one-file program that prints Foundation's current zone and the hour of a
+# fixed instant in it, and pushes it with its libraries to the emulator. Arguments: <serial>
+android_probe_push() {
+  local serial=$1 ck=$(checkout_id) triple=$(android_triple $(test_abi)) adb=$ANDROID_HOME/platform-tools/adb
+  local root=/tmp/system-android-$ck out stage=/tmp/system-android-$ck/stage/probe
+  print "== probe ($triple)"
+  $(android_swift) build --package-path Scripts/android-probe --scratch-path $root/probe/$triple \
+    --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple -Xswiftc -warnings-as-errors || return 1
+  out=$root/probe/$triple/out/Products/Debug-android-${triple%%-*}
+  rm -rf $stage; mkdir -p $stage; cp -f $out/probe $stage/
+  stage_libraries $triple $stage $out/probe || return 1
+  $adb -s $serial shell "rm -rf /data/local/tmp/stadig-$ck/probe && mkdir -p /data/local/tmp/stadig-$ck/probe" || return 1
+  $adb -s $serial push $stage/. /data/local/tmp/stadig-$ck/probe >/dev/null
+}
+
+# Fails, naming the zone, unless swift-foundation on the emulator sees the zone TZ names: the probe's hour
+# for the fixed instant is UTC's 10 and Los Angeles's 3. Without this a Foundation that ignored TZ would
+# run the second pass as a copy of the first. Arguments: <serial> <zone>
+android_probe_zone() {
+  local serial=$1 tz=$2 ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb want got
+  case $tz in
+    UTC) want="hour=10" ;;
+    America/Los_Angeles) want="hour=3" ;;
+    *) print -u2 "No expected hour for $tz"; return 2 ;;
+  esac
+  got=$($adb -s $serial shell "cd /data/local/tmp/stadig-$ck/probe && TZ=$tz LD_LIBRARY_PATH=. ./probe" 2>&1 | tr -d '\r')
+  print "   probe under TZ=$tz: $got"
+  case $tz in
+    UTC) [[ $got == zone=(UTC|GMT)\ $want ]] ;;
+    *) [[ $got == "zone=$tz $want" ]] ;;
+  esac || { print -u2 "Foundation doesn't follow TZ=$tz on the emulator: the probe printed '$got', wanted $want"; return 1 }
+}
+
 # Runs packages' tests on the emulator, once under each time zone, and compares the number of tests
 # with the Mac's. On the device the shared Swift runtime is pushed beside the test runner and found
 # with LD_LIBRARY_PATH (docs/android.md says why it isn't static).
 #
 # Time zones: TZ=UTC and TZ=America/Los_Angeles on the adb shell command line. Bionic honours TZ
-# (checked below against `date` on every run), and so does swift-foundation: a probe printing
-# TimeZone.current and a formatted date under each TZ, run on this emulator, showed the zone changing
-# (docs/android.md). This is a Play image: there is no `adb root`, so the phone's own zone isn't ours to
-# set, and with TZ nothing needs restoring.
+# (checked below against `date` on every run), and so does swift-foundation (android_probe_zone runs
+# Scripts/android-probe before every pass and fails if the zone or the hour is wrong). This is a Play
+# image: there is no `adb root`, so the phone's own zone isn't ours to set, and with TZ nothing needs restoring.
 android_test() {
   local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
   local -a pkgs=($@)
@@ -212,6 +244,7 @@ android_test() {
   local utc=$($adb -s $serial shell "TZ=UTC date -d @1781000000 +%H:%Z" | tr -d '\r')
   local la=$($adb -s $serial shell "TZ=America/Los_Angeles date -d @1781000000 +%H:%Z" | tr -d '\r')
   [[ $utc == 10:UTC && $la == 03:PDT ]] || { print -u2 "TZ doesn't change the phone's zone (UTC gave '$utc', Los Angeles '$la')"; return 1 }
+  android_probe_push $serial || return 1
   for pkg in $pkgs; do
     android_test_one $pkg $serial || failed=1
   done
@@ -246,6 +279,7 @@ android_test_one() {
 
   for tz in UTC America/Los_Angeles; do
     print "== $pkg under TZ=$tz"
+    android_probe_zone $serial $tz || return 1
     output=$($adb -s $serial shell "cd $dest && TZ=$tz LD_LIBRARY_PATH=. ./$runner --testing-library swift-testing" 2>&1)
     rc=$?
     # A pass is one line per suite; on a failure show every issue, which the tail would cut off.
