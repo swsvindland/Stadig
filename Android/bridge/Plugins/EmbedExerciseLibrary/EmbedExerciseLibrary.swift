@@ -18,8 +18,17 @@ struct EmbedExerciseLibrary: BuildToolPlugin {
             return []
         }
         let output = context.pluginWorkDirectoryURL.appending(path: "ExerciseLibraryJSON.swift")
-        // JSON never holds `"""#` or `\#`, the only things that end or escape a #"""-delimited string.
-        let script = ##"{ printf 'let exerciseLibraryJSON = #"""\n'; cat "$1"; printf '\n"""#\n'; } > "$2""##
+        // In a #"""-delimited string only `"""#` ends it and only `\#` starts an escape. JSON can't hold `"""` (a
+        // quote inside a JSON string is always escaped), but it can hold `\#`: a backslash before a `#` in some
+        // text is written `\\#`. Most characters after it would fail the compile, but some would compile into other
+        // text (`\#n` a newline, `\#(…)` an interpolation, `\#\` a backslash), so the build refuses the file.
+        let script = ##"""
+            if grep -qF '\#' "$1"; then
+              echo "error: $1 holds a backslash before a #, which the #-delimited string it is built into would read as an escape" >&2
+              exit 1
+            fi
+            { printf 'let exerciseLibraryJSON = #"""\n'; cat "$1"; printf '\n"""#\n'; } > "$2"
+            """##
         return [
             .buildCommand(
                 displayName: "Building library.json into \(target.name)", executable: URL(filePath: "/bin/sh"),
