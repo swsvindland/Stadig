@@ -25,7 +25,8 @@ dependencies {
     }
 }
 
-val ktlintSources = listOf("**/*.kt", "**/*.kts", "!**/build/**", "!.gradle/**", "!.kotlin/**")
+// bridge/.build is SwiftPM's, with swift-java's checkout and its own Gradle files in it.
+val ktlintSources = listOf("**/*.kt", "**/*.kts", "!**/build/**", "!.gradle/**", "!.kotlin/**", "!bridge/.build/**")
 
 tasks.register<JavaExec>("ktlintCheck") {
     group = "verification"

@@ -20,6 +20,7 @@
 #                  under two time zones, and check each count against the Mac's (ANDROID_TEST_ABI: arm64-v8a, x86_64)
 #   android-build  build the Android modules with Gradle and run their tests and Android Lint (no device)
 #   android-lint   Android Lint and the Kotlin formatter's check
+#   android-bridge-test  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac
 #   android-setup  link the Swift SDK for Android to the NDK, once the NDK is installed; safe to rerun
 #                  (android-* commands are Scripts/android.sh's functions; its header lists them)
 #   all            lint, every package's tests and every build above
@@ -45,7 +46,7 @@ DD=${DERIVED_DATA:-/tmp/system-dd-$CHECKOUT}
 STRICT=${STRICT:-0}
 STATUS=0
 PACKAGES=(Packages/*/Package.swift(:h:t))
-SWIFT_SOURCES=(Apps Packages Scripts)
+SWIFT_SOURCES=(Apps Packages Scripts Android/bridge)
 
 lint() {
   print "== swift-format lint"

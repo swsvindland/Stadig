@@ -12,6 +12,10 @@
 #   android_build         build the Android app modules with Gradle and run their JVM tests: the allowed-groups
 #                         check, a debug build, build-logic's tests, the modules' unit tests and Android Lint
 #   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: Android/gradlew ktlintFormat)
+#   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine; args go to swift test
+#   android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]  the bridge for Android, and what an
+#                         app packs with it (the :swift Gradle module calls this)
+#   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
 # android-versions.env. The Swift 6.4.3 toolchain is used by its path and never made the default
 # `swift`: Apple builds stay on Xcode's, and a second toolchain in PATH would change them silently.
@@ -177,7 +181,10 @@ ndk_readelf() {
 # Arguments: <triple> <folder> <file>...
 stage_libraries() {
   local triple=$1 stage=$2; shift 2
-  local libdir=$(sdk_libdir $triple) readelf=$(ndk_readelf) ndkabi=${${triple%%-*}/armv7/arm}
+  # The NDK keeps libc++_shared in a folder named for the ABI: arm-linux-androideabi for armv7, not
+  # arm-linux-android, so a wrong name would leave it out of the app without a word.
+  local libdir=$(sdk_libdir $triple) readelf=$(ndk_readelf) ndkabi=${triple%%-*}-linux-android
+  [[ $ndkabi == armv7-* ]] && ndkabi=arm-linux-androideabi
   local -a queue=($@) seen=()
   local file need found dir
   [[ -x $readelf ]] || { print -u2 "No llvm-readelf in the NDK at $(ndk_home)"; return 1 }
@@ -186,7 +193,7 @@ stage_libraries() {
     for need in $($readelf -d $file | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
       (( ${seen[(Ie)$need]} )) && continue
       found=""
-      for dir in ${file:h} $libdir $(ndk_home)/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$ndkabi-linux-android(N); do
+      for dir in ${file:h} $libdir $(ndk_home)/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$ndkabi(N); do
         [[ -f $dir/$need ]] && { found=$dir/$need; break }
       done
       seen+=($need)
@@ -316,6 +323,64 @@ android_lint() {
   gradle_run lint ktlintCheck
 }
 
+# The bridge's Swift tests (Android/bridge), on this machine, with the host's swift as the other packages'
+# tests are (Xcode's here; on Linux the one on PATH). No JDK is needed: swift-java's plugin carries its own
+# JNI headers and looks for JAVA_HOME only to compile Java callbacks, which LiftCore doesn't use.
+# STRICT=1 makes warnings errors.
+android_bridge_test() {
+  local host_swift=/usr/bin/swift flags=()
+  [[ $OS == Linux ]] && host_swift=swift
+  (( ${STRICT:-0} )) && flags=(-Xswiftc -warnings-as-errors)
+  $host_swift test --package-path Android/bridge $flags "$@"
+}
+
+# Builds the bridge (Android/bridge) for one ABI with the Swift SDK for Android, in debug or release, and copies
+# what an app packs into <jni-folder>/<abi>: libLiftCore.so and the libraries it needs in turn, found from its
+# NEEDED entries as android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU,
+# libc++_shared). With a fourth argument, also copies the Java classes jextract generated into that folder.
+# The :swift Gradle module calls it, once per ABI. Every ABI and both configurations share one scratch folder,
+# so swift-java's tools for this Mac are built once. Arguments: <abi> debug|release <jni-folder> [<java-folder>]
+android_bridge_build() {
+  local abi=${1:-} config=${2:-} jni=${3:-} java=${4:-} swift_bin=$(android_swift) triple bin
+  local scratch=/tmp/system-android-$(checkout_id)/bridge
+  triple=$(android_triple $abi) || return 2
+  [[ ($config == debug || $config == release) && -n $jni ]] || { print -u2 "Usage: android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]"; return 2 }
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
+    -c $config -Xswiftc -warnings-as-errors)
+  print "== bridge ($triple, $config)"
+  # swift-java's build runs `swift frontend -print-static-build-config`, taking swift from PATH. Building with
+  # this toolchain sets DEVELOPER_DIR to it, and /usr/bin/swift, which hands over to xcrun, fails there (the
+  # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only.
+  PATH=${swift_bin:h}:$PATH $swift_bin build $args || return 1
+  bin=$(PATH=${swift_bin:h}:$PATH $swift_bin build $args --show-bin-path) || return 1
+  rm -rf $jni/$abi && mkdir -p $jni/$abi || return 1
+  cp -f $bin/libLiftCore.so $jni/$abi/ || return 1
+  stage_libraries $triple $jni/$abi $bin/libLiftCore.so || return 1
+  if [[ -n $java ]]; then
+    local generated=$scratch/plugins/outputs/bridge/LiftCore/destination/JExtractSwiftPlugin/src/generated/java
+    [[ -d $generated ]] || { print -u2 "jextract wrote no Java at $generated"; return 1 }
+    rm -rf $java && mkdir -p $java && cp -R $generated/. $java/ || return 1
+  fi
+}
+
+# Copies swiftkit-core, the Java classes jextract's code calls (SwiftArena, SwiftError and the rest), out of
+# the swift-java checkout the bridge resolves to, into <folder>/java and <folder>/resources, once that
+# checkout is SWIFT_JAVA_VERSION's tag. swift-java doesn't publish swiftkit-core to Maven Central, so the
+# :swiftkit-core Gradle module compiles it from here: the same revision as the jextract that wrote the Java
+# calling it. Arguments: <folder>
+android_swiftkit_sources() {
+  local out=${1:-} swift_bin=$(android_swift) scratch=/tmp/system-android-$(checkout_id)/bridge checkout tag
+  [[ -n $out ]] || { print -u2 "Usage: android_swiftkit_sources <folder>"; return 2 }
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  $swift_bin package resolve --package-path Android/bridge --scratch-path $scratch || return 1
+  checkout=$scratch/checkouts/swift-java
+  tag=$(git -C $checkout describe --tags --exact-match 2>/dev/null)
+  [[ $tag == $SWIFT_JAVA_VERSION ]] || { print -u2 "swift-java resolved to ${tag:-an untagged revision}, not $SWIFT_JAVA_VERSION (Android/bridge/Package.resolved)"; return 1 }
+  rm -rf $out && mkdir -p $out || return 1
+  cp -R $checkout/SwiftKitCore/src/main/java $checkout/SwiftKitCore/src/main/resources $out/
+}
+
 # Where swiftpm keeps the installed Swift SDK for Android.
 sdk_bundle() {
   local root=${SWIFTPM_SDKS_DIR:-$HOME/Library/org.swift.swiftpm/swift-sdks}
@@ -434,6 +499,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_bridge_test|android_bridge_build|android_swiftkit_sources) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

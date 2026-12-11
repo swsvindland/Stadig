@@ -24,3 +24,5 @@ dependencyResolutionManagement {
 rootProject.name = "stadig-android"
 
 include(":design")
+include(":swiftkit-core")
+include(":swift")

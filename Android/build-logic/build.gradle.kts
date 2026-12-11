@@ -14,5 +14,9 @@ kotlin {
 }
 
 dependencies {
+    // Compile-only: the root build puts the Android and Kotlin plugins on the classpath (apply false), and the
+    // convention plugins use those, so there is one copy of each.
+    compileOnly(libs.android.gradle.plugin)
+    compileOnly(libs.kotlin.gradle.plugin.api)
     testImplementation(libs.junit)
 }
