@@ -20,6 +20,8 @@
 #                  under two time zones, and check each count against the Mac's (ANDROID_TEST_ABI: arm64-v8a, x86_64)
 #   android-build  build the Android modules with Gradle and run their tests and Android Lint (no device)
 #   android-lint   Android Lint and the Kotlin formatter's check
+#   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
+#                  the Swift's share (bundletool; slow the first time, not in CI)
 #   android-bridge-test  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac
 #   android-setup  link the Swift SDK for Android to the NDK, once the NDK is installed; safe to rerun
 #                  (android-* commands are Scripts/android.sh's functions; its header lists them)

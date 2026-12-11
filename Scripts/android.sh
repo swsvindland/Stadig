@@ -13,6 +13,8 @@
 #   android_build         build the Android app modules with Gradle and run their JVM tests: the allowed-groups
 #                         check, a debug build, build-logic's tests, the modules' unit tests and Android Lint
 #   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: Android/gradlew ktlintFormat)
+#   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
+#                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine; args go to swift test
 #   android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]  the bridge for Android, and what an
 #                         app packs with it (the :swift Gradle module calls this)
@@ -356,6 +358,12 @@ android_test_one() {
   done
 }
 
+# The major version of the JDK at JAVA_HOME (0 when there's none).
+java_major() {
+  local major=$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')
+  print ${major:-0}
+}
+
 # Runs Gradle in Android/ with the JDK and SDK found above, and the wrapper's own pinned distribution.
 # Nothing else is downloaded: dependencies come from Google Maven and Maven Central only.
 gradle_run() {
@@ -363,9 +371,8 @@ gradle_run() {
   [[ -d $ANDROID_HOME ]] || { print -u2 "No Android SDK (Scripts/build.sh android-doctor says how)"; return 1 }
   # JDK 23+ warns, on every Gradle daemon start, that code in Gradle's dependencies uses sun.misc.Unsafe; the
   # flag that silences it doesn't exist before 23, so org.gradle.jvmargs (gradle.properties) can't carry it.
-  local major=$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p') jvmargs
-  jvmargs=$(sed -n 's/^org.gradle.jvmargs=//p' Android/gradle.properties)
-  (( ${major:-0} >= 23 )) && jvmargs+=" --sun-misc-unsafe-memory-access=allow"
+  local jvmargs=$(sed -n 's/^org.gradle.jvmargs=//p' Android/gradle.properties)
+  (( $(java_major) >= 23 )) && jvmargs+=" --sun-misc-unsafe-memory-access=allow"
   (cd Android && ./gradlew --warning-mode fail -Dorg.gradle.jvmargs="$jvmargs" "$@")
 }
 
@@ -379,6 +386,81 @@ android_build() {
 android_lint() {
   gradle_run lint ktlintCheck
 }
+
+# Prints the path of Google's bundletool jar at BUNDLETOOL_VERSION, downloading it from its GitHub release the first
+# time into Android/build/bundletool (git-ignored), and checks it against BUNDLETOOL_SHA256 before every use. Google
+# publishes no checksum for it, so the pin is the SHA-256 GitHub records for the release's asset, which the
+# downloaded jar matched. A jar that doesn't match is never kept.
+bundletool_jar() {
+  local dir=Android/build/bundletool jar sum
+  jar=$dir/bundletool-all-$BUNDLETOOL_VERSION.jar
+  if [[ ! -f $jar ]]; then
+    print -u2 "== downloading bundletool $BUNDLETOOL_VERSION from $BUNDLETOOL_URL"
+    mkdir -p $dir && curl -fsSL -o $jar.part $BUNDLETOOL_URL || { rm -f $jar.part; return 1 }
+    mv $jar.part $jar
+  fi
+  sum=$(shasum -a 256 $jar | cut -d' ' -f1)
+  if [[ $sum != $BUNDLETOOL_SHA256 ]]; then
+    rm -f $jar
+    print -u2 "bundletool's jar has SHA-256 $sum, not the pinned $BUNDLETOOL_SHA256: deleted it"
+    return 1
+  fi
+  print -r -- $jar
+}
+
+# Prints, for Stadig Lift's phone and Wear apps, what Play would send one device of each ABI, and how much of that
+# is the Swift. It builds the release app bundles, has bundletool make the APKs Play would make from them (signed
+# with the debug key: the release build has no signing of its own yet) and asks it for each ABI's download size,
+# smallest and largest (they differ by screen density and language splits). The Swift share is that ABI's set of
+# the libraries :swift builds (the bridge, the Swift runtime, Foundation and ICU), as the bundle packs them, zipped at
+# -9: near what they add to the download. "Installed" is the same set unpacked, as it sits on the device.
+# MB is 1,000,000 bytes. Not in CI: the first release build of the Swift takes about 17 minutes.
+android_size() {
+  local jar java=$JAVA_HOME/bin/java keystore=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore
+  local work=/tmp/system-android-$(checkout_id)/size app label aab abi min max zipped unpacked name
+  local row='%-6s %-12s %15s %15s %19s %16s\n'
+  local -a jvm=() swift_dirs names
+  [[ -x $java ]] || { print -u2 "No JDK (Scripts/build.sh android-doctor says how)"; return 1 }
+  # bundletool's protobuf calls sun.misc.Unsafe, which JDK 23 and later warn about on every run.
+  (( $(java_major) >= 23 )) && jvm=(--sun-misc-unsafe-memory-access=allow)
+  jar=$(bundletool_jar) || return 1
+  print "== the release bundles (the Swift's first release build takes about 17 minutes)"
+  gradle_run -q :lift:app:bundleRelease :lift:wear:bundleRelease || return 1
+  # Android's tools make the debug key on the first debug build.
+  [[ -f $keystore ]] || { print -u2 "No debug key at $keystore: run Scripts/build.sh android-build once to make it"; return 1 }
+  rm -rf $work && mkdir -p $work || return 1
+
+  print "\nWhat one device downloads, from bundletool $BUNDLETOOL_VERSION's get-size (MB = 1,000,000 bytes)"
+  printf $row app ABI 'download (min)' 'download (max)' 'Swift .so (zip -9)' 'Swift installed'
+  for app in app wear; do
+    label=phone; [[ $app == wear ]] && label=Wear
+    aab=Android/lift/$app/build/outputs/bundle/release/$app-release.aab
+    [[ -f $aab ]] || { print -u2 "No bundle at $aab"; return 1 }
+    $java $jvm -jar $jar build-apks --bundle=$aab --output=$work/$app.apks --overwrite --ks=$keystore \
+      --ks-pass=pass:android --ks-key-alias=androiddebugkey --key-pass=pass:android || return 1
+    $java $jvm -jar $jar get-size total --apks=$work/$app.apks --dimensions=ABI >$work/$app.csv || return 1
+    unzip -q -o $aab 'base/lib/*' -d $work/$app || return 1
+    # The CSV is "ABI,MIN,MAX" and a row per ABI the bundle has.
+    while IFS=, read -r abi min max || [[ -n $abi ]]; do
+      max=${max%$'\r'}
+      [[ $abi == ABI ]] && continue
+      # The Swift libraries are the ones :swift built for this ABI, taken from the bundle (stripped, as they ship).
+      swift_dirs=(Android/swift/build/generated/jniLibs/buildSwiftRelease*/$abi(N/))
+      names=(${swift_dirs[1]:-/nonexistent}/*.so(N:t))
+      (( ${#names} )) || { print -u2 "$label: the bundle has an $abi split with no Swift in it, so a device with only $abi couldn't start the app"; return 1 }
+      for name in $names; do
+        [[ -f $work/$app/base/lib/$abi/$name ]] || { print -u2 "$label: $name isn't in the bundle's $abi libraries"; return 1 }
+      done
+      zip -q -9 -j $work/$app-$abi.zip $work/$app/base/lib/$abi/${^names} || return 1
+      zipped=$(wc -c <$work/$app-$abi.zip)
+      unpacked=$(cat $work/$app/base/lib/$abi/${^names} | wc -c)
+      printf $row $label $abi "$(megabytes $min)" "$(megabytes $max)" "$(megabytes $zipped)" "$(megabytes $unpacked)"
+    done <$work/$app.csv
+  done
+}
+
+# Bytes as megabytes (1,000,000 bytes) to one decimal.
+megabytes() { printf '%.1f MB' $(( $1 / 1e6 )) }
 
 # The bridge's Swift tests (Android/bridge), on this machine, with the host's swift as the other packages'
 # tests are (Xcode's here; on Linux the one on PATH). No JDK is needed: swift-java's plugin carries its own
@@ -570,6 +652,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_bridge_test|android_bridge_build|android_swiftkit_sources) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

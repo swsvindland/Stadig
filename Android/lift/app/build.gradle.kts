@@ -15,6 +15,12 @@ android {
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The ABIs the Swift is built for (ANDROID_ABIS in Scripts/android-versions.env), and no others: Compose's
+        // graphics-path packs an x86 library too, and with it the bundle offered x86 devices an app with no Swift in
+        // it, which couldn't start. Written out so Lint can see x86_64 is here for ChromeOS; Scripts/build.sh
+        // android-size fails if this lists an ABI the Swift isn't built for. (A debug build packs the Swift for the
+        // emulator's one ABI, whatever this says.)
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64", "armeabi-v7a") }
     }
 
     lint {
