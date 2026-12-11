@@ -16,6 +16,13 @@ fun Project.configureAndroidModule(android: CommonExtension) {
         version = release(37) { minorApiLevel = 0 }
     }
 
+    // Stripping a release build's native libraries happens in the application module, with the NDK it names, so every
+    // module sets it (a library's own setting is not read for the app): the NDK the Swift libraries were built with.
+    ndk()?.let { ndk ->
+        android.ndkPath = ndk.directory.path
+        android.ndkVersion = ndk.version
+    }
+
     // The API level the Swift triples are built for too (aarch64-unknown-linux-android31), so the two can't drift.
     android.defaultConfig.minSdk = androidVersions().pinned("ANDROID_MIN_API").toInt()
 

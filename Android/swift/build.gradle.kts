@@ -1,5 +1,4 @@
 import dev.svindland.stadig.buildlogic.androidVersions
-import dev.svindland.stadig.buildlogic.ndk
 import dev.svindland.stadig.buildlogic.pinned
 import javax.inject.Inject
 
@@ -12,11 +11,6 @@ plugins {
 
 android {
     namespace = "dev.svindland.stadig.swift"
-    // AGP strips the libraries' symbols with the NDK the script built them with.
-    ndk()?.let { ndk ->
-        ndkPath = ndk.directory.path
-        ndkVersion = ndk.version
-    }
 
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
