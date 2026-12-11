@@ -70,10 +70,9 @@ ndk_home() {
 # without admin rights, ~/Applications), or Homebrew's openjdk@17. The macOS
 # /usr/bin/java is a stub that has no runtime, so it never counts.
 java_home() {
-  local home
+  local home major
   for home in ${JAVA_HOME:-} "/Applications/Android Studio.app/Contents/jbr/Contents/Home" "$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home" /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /usr/lib/jvm/*(N/On); do
     [[ -n $home && -x $home/bin/java ]] || continue
-    local major
     major=$("$home/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')
     (( ${major:-0} >= 17 )) && { print -r -- $home; return }
   done
