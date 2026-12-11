@@ -112,7 +112,7 @@ android_serial() {
     # An AVD from another image (say the ABI changed), or a watch's made without its round profile, is recreated,
     # never reused.
     if $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
-      local config=~/.android/avd/$name.avd/config.ini
+      local config=$ANDROID_AVD_HOME/$name.avd/config.ini
       grep -q "^image.sysdir.1 *= *${image//;//}/" $config 2>/dev/null \
         && { [[ -z $device ]] || grep -q "^hw.device.name *= *$device\$" $config 2>/dev/null; } \
         || $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager delete avd -n $name >&2
@@ -120,6 +120,8 @@ android_serial() {
     if ! $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
       print -u2 "== creating AVD $name ($image)"
       print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
+      $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name \
+        || { print -u2 "avdmanager made no AVD $name in $ANDROID_AVD_HOME:"; ls -la $ANDROID_AVD_HOME >&2; return 1 }
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
       print -u2 "== booting $name on $serial (log: $log)"
@@ -140,6 +142,7 @@ android_serial() {
   done
   if [[ $running != $name ]]; then
     print -u2 "$serial is ${running:+running '$running', not '$name'}${running:-not answering (see $log)}"
+    [[ -z $running ]] && tail -40 $log >&2
     return 1
   fi
   # Bounded, so a hung boot fails the run with the emulator's own words instead of waiting for the job's
@@ -550,6 +553,10 @@ android_doctor() {
 # sdkmanager and avdmanager need JAVA_HOME and read ANDROID_HOME; export what was found so the functions
 # here, and Gradle and shells that call them, see the same JDK and SDK.
 export ANDROID_HOME
+# Where avdmanager writes AVDs and the emulator looks for them: named, so the two can't disagree (on a CI runner
+# avdmanager made one the emulator then couldn't find).
+export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+mkdir -p $ANDROID_AVD_HOME
 JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
