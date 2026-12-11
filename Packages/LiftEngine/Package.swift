@@ -10,7 +10,11 @@ let package = Package(
     products: [.library(name: "LiftEngine", targets: ["LiftEngine"])],
     dependencies: [.package(path: "../SystemCore"), .package(path: "../ExerciseLibrary")],
     targets: [
-        .target(name: "LiftEngine", dependencies: ["SystemCore", "ExerciseLibrary"]),
+        .target(
+            name: "LiftEngine",
+            dependencies: ["SystemCore", "ExerciseLibrary", .target(name: "CZlib", condition: .when(platforms: [.android, .linux]))]),
+        // The platform's zlib where Foundation has no compression of its own (Android); Apple platforms don't use it.
+        .systemLibrary(name: "CZlib"),
         // Fixtures: sessions as an earlier version saved them, which every later one must still read.
         .testTarget(name: "LiftEngineTests", dependencies: ["LiftEngine"], resources: [.copy("Fixtures")]),
     ],

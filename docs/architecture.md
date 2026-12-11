@@ -75,11 +75,27 @@ Scripts/              build.sh (build, lint, test), generate-project.py, xcode-c
                       and fetch/publish scripts, the icon drawers
 docs/                 How the apps work and how to build them
 agent-docs/           The working notes coding agents keep: calls to check, and what was verified
+Android/              Stadig on Android, in progress: the Gradle build, the bridge to the packages and the Compose
+                      screens (below, and docs/android.md)
 Site/                 stadig.dev, the marketing site (Astro; its own README)
 Store/                The App Store listing and screenshots: a storeassets project per app and Watch app
 .claude/              Skills and hooks for Claude Code sessions
-.github/workflows/    GitHub Actions: lint and package tests on every push, the site build
+.github/workflows/    GitHub Actions: lint and package tests on every push, the Android build, the site build
 ```
+
+## Android (in progress)
+
+Stadig Lift and Stadig Macro are coming to Android as Compose screens over the same packages, through a narrow bridge, so a rule is written once ([android.md](android.md) has the design's map and what's built). Kotlin holds screens, ViewModels and platform glue, never a rule: what an Android screen needs that the iOS app model works out moves into a package first. The packages build for Android unchanged but for a few `#if`s where Foundation differs there ([android.md](android.md#portability-notes)). So far SystemCore, ExerciseLibrary, LiftEngine and NutritionEngine build and pass their tests on Android; the others come with Stadig Macro.
+
+| Module | What it holds |
+|---|---|
+| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary and SystemCore: the coarse calls Stadig Lift's Kotlin makes, with Java generated for them by swift-java. Not one of the nine packages: no Apple app uses it. |
+| `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
+| `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
+| `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
+| `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: the ViewModel, the bridge's Kotlin side, the strings |
+| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone and on a watch (one sample screen each, for now) |
+| `Android/build-logic` | Gradle's convention plugins and the check that only allowed groups ship |
 
 ## How the apps talk to each other
 

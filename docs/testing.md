@@ -9,6 +9,10 @@ The logic is the product, so most tests live with the logic in the packages. The
 | Integration: an app's model over an in-memory store, everything it publishes to the shared container, cross-app contracts | `Apps/<App>/Tests` | Swift Testing, hosted in the app | `Scripts/build.sh unit lift\|macro`, on the Mac with `… mac` | none: Xcode Cloud has no Test action (`docs/ci-cd.md`); GitHub's `CI` by hand with **apps** |
 | End to end: first run and the tabs, on a simulator | `Apps/<App>/UITests` | XCTest (XCUITest) | `Scripts/build.sh ui lift\|macro`, the iPad layout with `… ipad` | none: run before a release; GitHub's `CI` by hand with **apps** |
 | Sanitizers: the package tests under TSan and ASan | | | `SANITIZE=thread Scripts/build.sh test` | GitHub, Mondays |
+| Android: the shared packages' tests on an emulator, under two time zones, with each package's test count equal to the host's | the same | Swift Testing | `Scripts/build.sh android-test [Package…]` (`docs/android.md`) | GitHub's `Android` workflow on an x86_64 emulator: Mondays, by hand, and on a push that changes its setup |
+| Android: the bridge's Swift side (`LiftCore`) | `Android/bridge/Tests` | Swift Testing | `Scripts/build.sh android-bridge-test` | GitHub's `Android` workflow, on a push that touches Android or the packages |
+| Android: ViewModels, the design's rules and the build's own checks, on the JVM over a fake bridge | `Android/*/src/test`, `Android/build-logic/src/test` | JUnit 4 | `Scripts/build.sh android-build` | the same |
+| Android: the bridge and the screens on a device (instrumented) | `Android/*/src/androidTest` | AndroidX Test, JUnit 4 | `./gradlew :swift:connectedDebugAndroidTest` (and `:lift:app:`, `:lift:wear:`) with `ANDROID_SERIAL` | none: by hand |
 | Catalog build: real packaged foods' serving fields and the portion each must get | `SERVING_SAMPLES` in `Scripts/food_catalog.py` | | `python3 Scripts/build-catalogs.py check`, and before every catalog build | |
 | Leaks: `leaks` on each app's seeded screens, counting only leaks whose allocation runs through the app's own code | `Scripts/leaks.sh`, `Scripts/classify-leaks.py` | | `Scripts/leaks.sh lift\|macro` after `Scripts/build.sh ios\|macro` | by hand, before a release |
 
@@ -35,6 +39,12 @@ The UI tests are few on purpose: first run and a seeded launch through every tab
 App tests run on a simulator of the checkout's own, "Stadig Tests <checkout>" (an iPhone Pro, created the first time; `Scripts/build.sh simulator` prints its UDID), with a DerivedData folder of its own, so they never take over a simulator or build another session is using. A device after the app picks another of the checkout's own: `ipad` ("Stadig iPad", a 13-inch iPad Pro, for the regular-width layouts), `vision` ("Stadig Vision") or `mac` (this Mac, with the app signed ad hoc; see [ci-cd.md](ci-cd.md)). `SIMULATOR=<udid>` and `DERIVED_DATA=<path>` override them. Every UI test runs on both. Failures print the path of the full log and leave an `.xcresult` next to it (open it in Xcode for screenshots of UI test failures).
 
 Opt-in reports: `SIM_DEBUG=1 swift test --filter simulationReport` (SystemCore), `PRINT_PROGRAMS=1 swift test` (LiftEngine), `PRINT_PLAN=1 swift test --filter SampleWeek` (MealPlanner), `MEAL_AI_EVAL=1 swift test --filter Evaluation` (FoodIntelligence, runs the real models on this Mac).
+
+## The Android tests
+
+The point of running the packages' tests on Android is that Foundation differs there (time zones, ICU, compression), so `android-test` checks it ran the same tests, not just that something passed. For each package it asks the host's `swift test list` how many tests there are (Xcode's swift on the Mac, the one on `PATH` on Linux, in a scratch folder so the package's own `.build` is left alone), runs the Android build of the tests under `TZ=UTC` and then `TZ=America/Los_Angeles`, and fails unless each run's "Test run with N tests" equals the host's count. Before each pass it runs `Scripts/android-probe` on the emulator and fails if Foundation's zone or the hour of a fixed instant isn't that zone's, so a zone that silently didn't take can't pass.
+
+The instrumented tests need a running emulator or device: `Scripts/android.sh android_serial phone` (or `wear`) boots this checkout's and prints its serial. Run them from `Android/` with `ANDROID_HOME` and `JAVA_HOME` set to what `android-doctor` found, for example `ANDROID_SERIAL=emulator-5650 ./gradlew :swift:connectedDebugAndroidTest`: the bridge's three (a whole session to its end, a rating Swift doesn't know arriving in Kotlin as `LiftCoreError`, and a missing load arriving as an empty `OptionalDouble`), the phone screen's two and the watch screen's one.
 
 ## The log path's budget
 

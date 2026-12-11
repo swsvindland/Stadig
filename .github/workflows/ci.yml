@@ -9,7 +9,13 @@ on:
     paths:
       - "Apps/**"
       - "Packages/**"
+      # The bridge's Swift, which the lint job checks with the rest.
+      - "Android/bridge/**"
       - "Scripts/**"
+      # Android's own scripts hold no Swift, and the Android workflow runs on them. (Scripts/android-probe is
+      # Swift, so it stays in.)
+      - "!Scripts/android.sh"
+      - "!Scripts/android-versions.env"
       - ".swift-format"
       - ".github/workflows/ci.yml"
   workflow_dispatch:

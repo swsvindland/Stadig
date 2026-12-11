@@ -1,0 +1,60 @@
+[versions]
+# AGP 9.5.3, the latest stable (Google Maven metadata); it takes Gradle 9.6 or newer and API level 37.
+agp = "9.5.3"
+# Kotlin 2.5.0 and the Compose compiler plugin of the same number (Maven Central metadata).
+kotlin = "2.5.0"
+# The Compose BOM, September 2026 (Google Maven metadata): Compose 1.12.1. The two newer ones (Compose 1.13) need
+# compileSdk 37.1, whose platform is not installed here, so this is the newest that builds against android-37.0.
+composeBom = "2026.09.00"
+# Compose 1.12 brings lifecycle 2.9.4, whose bundled lint.jar is built for another Lint than AGP 9.5.3's (Lint
+# reports it as ObsoleteLintCustomCheck). 2.10.0 is the lowest that loads cleanly (2.9.2 to 2.9.4 don't).
+lifecycle = "2.10.0"
+# Compose for Wear OS, the newest stable (Google Maven metadata, 2026-12-11: 1.8.0 is still alpha). It isn't in the
+# Compose BOM; it builds on Compose 1.10, which the BOM raises to 1.12.
+wearCompose = "1.7.2"
+junit = "4.13.2"
+# The activity's Compose host (setContent, edge to edge, predictive back), the newest stable (Google Maven metadata).
+activity = "1.13.0"
+# Kotlin's coroutines, the newest 1.10 (Maven Central metadata); the 1.11 line is left until something needs it.
+coroutines = "1.10.2"
+# Instrumented tests' runner and JUnit rules, the newest stable releases (Google Maven metadata); they never ship.
+androidxTestRunner = "1.7.0"
+androidxTestExtJunit = "1.3.0"
+# Espresso below 3.6.1 calls InputManager.getInstance, which Android 14 and later removed; Compose's test rule runs on it.
+espresso = "3.7.0"
+# The Drive folder check's sign-in (Identity.getAuthorizationClient), the newest stable (Google Maven metadata,
+# 2026-12-11: com/google/android/gms/play-services-auth). Only the driveCheck build types use it.
+playServicesAuth = "22.0.0"
+# A build tool: it checks the source and never reaches an app's classpath.
+ktlint = "1.8.0"
+
+[libraries]
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-wear-compose-material3 = { module = "androidx.wear.compose:compose-material3", version.ref = "wearCompose" }
+androidx-wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "lifecycle" }
+androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+junit = { module = "junit:junit", version.ref = "junit" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
+androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
+androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
+ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
+# build-logic compiles its convention plugins against these; the build itself gets them from the plugins below.
+android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+kotlin-gradle-plugin-api = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin-api", version.ref = "kotlin" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

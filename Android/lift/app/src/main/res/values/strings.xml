@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stadig Lift</string>
+
+    <!-- Over the three ratings. The watch has no room for it; its ratings say it by their place. -->
+    <string name="rating_prompt">How did it feel?</string>
+</resources>

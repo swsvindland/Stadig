@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before Compose draws. A watch's is dark whatever the setting (true black), so launch doesn't flash. -->
+    <style name="Theme.StadigLift" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+</resources>

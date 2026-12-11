@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ink.ground, light: the window's colour until the first frame, and the launcher icon's ground. -->
+    <color name="ground">#F4F2ED</color>
+    <color name="icon_background">#5E79E6</color>
+</resources>

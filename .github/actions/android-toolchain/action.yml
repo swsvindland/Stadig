@@ -1,0 +1,115 @@
+name: Android toolchain
+description: >-
+  Everything Scripts/android.sh needs on a Linux runner, at the versions in Scripts/android-versions.env: zsh and Swift's
+  Linux dependencies, the swift.org toolchain, the Swift SDK for Android, the NDK, a JDK and, for the emulator
+  job, KVM and the x86_64 system image. Both Android jobs use it, so they can't drift apart.
+
+inputs:
+  emulator:
+    description: Also set up KVM and the x86_64 phone image, for the emulator tests.
+    default: "false"
+  gradle-cache:
+    description: Cache Gradle's home (the build job's; the emulator job runs no Gradle).
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Read the pinned versions
+      shell: bash
+      run: |
+        # Scripts/android-versions.env is the one place a version is written; the cache keys below read it too.
+        source Scripts/android-versions.env
+        for key in SWIFT_ANDROID_VERSION SWIFT_ANDROID_SDK_URL SWIFT_ANDROID_SDK_CHECKSUM SWIFT_TOOLCHAIN_LINUX_URL ANDROID_NDK_VERSION AVD_IMAGE; do
+          echo "$key=${!key}" >> "$GITHUB_ENV"
+        done
+        echo "AVD_IMAGE_X86=${AVD_IMAGE/arm64-v8a/x86_64}" >> "$GITHUB_ENV"
+
+    - name: Install zsh and Swift's dependencies
+      shell: bash
+      run: |
+        # The scripts are zsh; the rest is swift.org's list for Ubuntu 24.04 (the toolchain below is built for it).
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends zsh binutils git gnupg2 libc6-dev libcurl4-openssl-dev libedit2 \
+          libgcc-13-dev libpython3-dev libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev pkg-config tzdata unzip zlib1g-dev
+
+    - name: Restore the Swift toolchain
+      id: toolchain-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/swift-toolchain
+        key: swift-toolchain-ubuntu24.04-${{ env.SWIFT_ANDROID_VERSION }}
+
+    - name: Install the Swift toolchain
+      if: steps.toolchain-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # swift.org's own tarball, checked against the signature swift.org publishes beside it, with the keys
+        # swift.org lists for its releases. Only a verified toolchain is ever cached.
+        work=$(mktemp -d)
+        curl -fsSL "$SWIFT_TOOLCHAIN_LINUX_URL" -o "$work/swift.tar.gz"
+        curl -fsSL "$SWIFT_TOOLCHAIN_LINUX_URL.sig" -o "$work/swift.tar.gz.sig"
+        curl -fsSL https://swift.org/keys/all-keys.asc | gpg --import -
+        gpg --verify "$work/swift.tar.gz.sig" "$work/swift.tar.gz"
+        mkdir -p ~/swift-toolchain
+        tar -xzf "$work/swift.tar.gz" -C ~/swift-toolchain --strip-components=1
+        rm -rf "$work"
+
+    - name: Put the Swift toolchain on PATH
+      shell: bash
+      run: |
+        # On Linux Scripts/android.sh takes the swift on PATH (android-doctor checks it is the pinned version).
+        echo "$HOME/swift-toolchain/usr/bin" >> "$GITHUB_PATH"
+
+    - name: Restore the Swift SDK for Android
+      id: sdk-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.config/swiftpm/swift-sdks
+        key: swift-sdk-android-${{ env.SWIFT_ANDROID_SDK_CHECKSUM }}
+
+    - name: Install the Swift SDK for Android
+      if: steps.sdk-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # swift sdk install checks the download against the pinned checksum.
+        swift sdk install "$SWIFT_ANDROID_SDK_URL" --checksum "$SWIFT_ANDROID_SDK_CHECKSUM"
+
+    - name: Set up the JDK
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "25"
+        cache: ${{ inputs.gradle-cache == 'true' && 'gradle' || '' }}
+
+    - name: Install the NDK
+      shell: bash
+      run: |
+        # The runner's own SDK, so accepting its licences here is the runner's, not anyone's machine. The
+        # runner image carries older NDKs; this one is the version the Swift libraries are built with.
+        sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+        "$sdkmanager" --licenses < <(printf 'y\n%.0s' {1..100}) > /dev/null
+        "$sdkmanager" --install "ndk;$ANDROID_NDK_VERSION" > /dev/null
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
+    - name: Link the Swift SDK to the NDK
+      shell: bash
+      run: Scripts/build.sh android-setup
+
+    - name: Enable KVM
+      if: inputs.emulator == 'true'
+      shell: bash
+      run: |
+        # GitHub's own instructions for hardware acceleration on its Linux runners.
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        ls -l /dev/kvm
+
+    - name: Install the emulator and its system image
+      if: inputs.emulator == 'true'
+      shell: bash
+      run: |
+        # AVD_IMAGE's id with x86_64 swapped in, which is what Scripts/android.sh creates the AVD from here.
+        # The emulator tests run it on KVM; the arm64 image is the Mac's.
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$AVD_IMAGE_X86" > /dev/null

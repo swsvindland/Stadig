@@ -24,11 +24,14 @@ open Apps/LiftTrack/LiftTrack.xcodeproj  # or Apps/MacroTrack/MacroTrack.xcodepr
 
 Simulator builds, and Mac builds through `Scripts/build.sh`, need no developer account. Launch a DEBUG build with `-inMemoryStore -seedSampleData` to see an app with data in it. [docs/building.md](docs/building.md) has the rest, including the optional food catalogs and building for your own devices.
 
+Android (in progress, in `Android/`) needs more: a second Swift toolchain, the Swift SDK for Android, the Android SDK and NDK. `Scripts/build.sh android-doctor` says what's missing and how to get it, and [docs/android.md](docs/android.md) has the commands (`android-test`, `android-build`, `android-lint` and the rest).
+
 ## Where code goes
 
 - **Logic lives in a package, with tests.** Rules, calculations, planning, parsing, anything with a right answer goes in the app's engine package (`LiftEngine`, `NutritionEngine`, …), or in `SystemCore` when both apps must agree. The apps hold views, the app model, platform glue (Health, notifications, the camera, widgets) and DEBUG seeding. [docs/architecture.md](docs/architecture.md) has what each package is for.
 - **One target per app, every platform.** Screens choose a layout by size class, and platform differences are spelled in `Platform/Adaptive.swift`, not scattered `#if`. Hardware a platform lacks gets that platform's substitute, never a dead control.
 - **No third-party dependencies**, in the apps or the packages. Apple frameworks only.
+- **On Android**, what ships comes only from Google's libraries, Kotlin's and the Swift project's (`swift-java`); the build fails on any other Maven group. Kotlin holds screens and platform glue, never a rule. The platform's zlib, which LiftEngine links on Android and Linux only, counts as a platform library like libc.
 - **Never edit `*.xcodeproj`, schemes or `*.xctestplan` by hand.** Change `Scripts/generate-project.py` and run it; CI fails if they drift. New files in an app's folders need nothing.
 - **What the two apps share is a contract.** Changing a payload in the shared container means a schema version bump and a migration test ([docs/shared-container.md](docs/shared-container.md)).
 
@@ -74,7 +77,7 @@ The full list is under "Swift and SwiftUI conventions" in [CLAUDE.md](CLAUDE.md)
 - Branch from `main` as `feature/<topic>` or `fix/<topic>` (in a fork, if you don't have write access), and open the pull request against `main`.
 - A commit's first line is a short summary, in the imperative, of what changed for the person using the app: "Keep what's typed in Log's composer when an iPad window narrows or widens". The body says why, and anything you didn't check.
 - The pull request says what changed for the person using the app, why, and which tests and builds you ran and which you didn't. A screen that changed gets a screenshot.
-- GitHub Actions lints, checks the generated projects and runs every package's tests with warnings as errors on every push. Nothing on CI builds the apps for a branch, so build them yourself before asking for a review.
+- GitHub Actions lints, checks the generated projects and runs every package's tests with warnings as errors on every push, and builds and checks Android when Android or the packages change. Nothing on CI builds the Apple apps for a branch, so build them yourself before asking for a review.
 - `main` is always shippable: every merge becomes an internal TestFlight build of both apps. Releases are cut from release branches ([docs/ci-cd.md](docs/ci-cd.md)).
 - Changes to the website are in `Site/` ([Site/README.md](Site/README.md)).
 

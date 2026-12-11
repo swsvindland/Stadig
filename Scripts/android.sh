@@ -1,0 +1,735 @@
+#!/bin/zsh
+# Usage: Scripts/android.sh <function> [args]   (Scripts/build.sh android-* calls it)
+#   android_doctor [build|phone]  check the Android toolchain and print the command for each piece missing
+#                         (build: only what building needs; phone: and the emulator and the phone's image)
+#   android_swift         print the path of the Swift 6.4.3 toolchain's swift
+#   android_triple <abi>  print the Swift triple for an ABI (arm64-v8a, x86_64 or armeabi-v7a)
+#   android_packages [Package...]  build the shared packages and their tests for every ABI's triple
+#   android_setup         link the Swift SDK for Android to the NDK (the one function that changes the SDK)
+#   android_serial phone|wear   print this checkout's emulator serial, booting it (headless) if needed; it stays
+#                         running for the next call: stop it with `adb -s <serial> emu kill`
+#   android_test [Package...]    run the packages' tests on that emulator under two time zones, and check
+#                         the count against the Mac's (ANDROID_TEST_ABI picks the ABI: arm64-v8a, or x86_64 on CI)
+#   android_build         build the Android app modules with Gradle and run their JVM tests: the allowed-groups
+#                         check, a debug build, build-logic's tests, the modules' unit tests and Android Lint
+#   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: android_gradle ktlintFormat)
+#   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
+#                         android_gradle :lift:app:signingReport, or ktlintFormat
+#   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
+#                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
+#   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine; args go to swift test
+#   android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]  the bridge for Android, and what an
+#                         app packs with it (the :swift Gradle module calls this)
+#   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
+#   android_prune <live checkout id>...  delete gone checkouts' emulators, AVDs and /tmp folders (Scripts/build.sh
+#                         prune calls it; DRY_RUN=1 lists them)
+# Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
+# android-versions.env. The Swift 6.4.3 toolchain is used by its path and never made the default
+# `swift`: Apple builds stay on Xcode's, and a second toolchain in PATH would change them silently.
+# SWIFT_ANDROID_TOOLCHAIN (a toolchain folder or its swift), ANDROID_HOME, ANDROID_NDK_HOME and
+# JAVA_HOME override where each piece is looked for. On Linux the toolchain is the swift on PATH.
+set -u
+HERE=${0:A:h}
+cd $HERE/..
+source $HERE/android-versions.env
+
+OS=$(uname -s)
+TOOLCHAIN_DIR=$HOME/Library/Developer/Toolchains/swift-$SWIFT_ANDROID_VERSION-RELEASE.xctoolchain
+# The SDK: the variables Android's own tools read, then Android Studio's default folder, then the one
+# the Homebrew cask android-commandlinetools fills.
+ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+if [[ -z $ANDROID_HOME ]]; then
+  for ANDROID_HOME in $HOME/Library/Android/sdk $HOME/Android/Sdk /opt/homebrew/share/android-commandlinetools; do
+    [[ -d $ANDROID_HOME ]] && break
+  done
+fi
+
+android_swift() {
+  local given=${SWIFT_ANDROID_TOOLCHAIN:-}
+  if [[ -n $given ]]; then
+    [[ -d $given ]] && print $given/usr/bin/swift || print $given
+  elif [[ $OS == Linux ]]; then
+    command -v swift
+  else
+    print $TOOLCHAIN_DIR/usr/bin/swift
+  fi
+}
+
+android_triple() {
+  case ${1:-} in
+    arm64-v8a) print aarch64-unknown-linux-android$ANDROID_MIN_API ;;
+    x86_64) print x86_64-unknown-linux-android$ANDROID_MIN_API ;;
+    armeabi-v7a) print armv7-unknown-linux-android$ANDROID_MIN_API ;;
+    *) print -u2 "Unknown ABI '${1:-}': choose one of $ANDROID_ABIS"; return 2 ;;
+  esac
+}
+
+# This checkout's id, as Scripts/build.sh computes CHECKOUT.
+checkout_id() { print -r -- $PWD | shasum | cut -c1-6 }
+
+# The ABI the emulator and the tests run on. arm64-v8a is this Mac's own; CI on Linux says x86_64.
+test_abi() { print ${ANDROID_TEST_ABI:-arm64-v8a} }
+
+# The emulator image for a role at the test ABI. The pinned ids are arm64-v8a; x86_64 is the same id
+# with the ABI swapped (installed on the CI runner, not here).
+avd_image() {
+  local image=$AVD_IMAGE
+  [[ ${1:-phone} == wear ]] && image=$WEAR_AVD_IMAGE
+  print ${image/arm64-v8a/$(test_abi)}
+}
+
+# The libraries every Android phone has, so a NEEDED entry with one of these names needs no copy: Bionic (libc,
+# libm, libdl), the log, libandroid and zlib. The current binaries (the four packages' tests, the probe and
+# the bridge) need only these.
+SYSTEM_LIBRARIES=(libc.so libm.so libdl.so liblog.so libandroid.so libz.so)
+
+# Prints "<console port>" for a role. Each checkout gets an even port from 5560 to 5680 picked by its
+# id (61 slots), so worktrees running side by side rarely meet; wear sits one port above the phone's
+# pair (console + adb port), so a checkout's two emulators don't share one. A busy port that isn't
+# this checkout's own emulator fails loudly in android_serial.
+emulator_port() {
+  local port=$(( 5560 + 2 * (16#$(checkout_id) % 61) ))
+  [[ ${1:-phone} == wear ]] && port=$(( port + 2 ))
+  print $port
+}
+
+# Prints this checkout's emulator serial for phone or wear, creating its AVD and booting it headless in
+# the background if needed, and returns once sys.boot_completed is 1. The emulator is left running for
+# the next call to reuse: stop it with `adb -s <serial> emu kill`. Every adb call names the serial.
+# Everything but the serial goes to stderr, so $(android_serial phone) is safe.
+android_serial() {
+  local role=${1:-phone}
+  [[ $role == phone || $role == wear ]] || { print -u2 "Usage: android_serial phone|wear"; return 2 }
+  local ck=$(checkout_id) image=$(avd_image $role) port=$(emulator_port $role)
+  local name=Stadig_Android_$ck  # avdmanager takes no spaces
+  [[ $role == wear ]] && name=Stadig_Wear_$ck
+  # The watch gets a round Wear device profile: without one the AVD is a 320x640 rectangle.
+  local device=""
+  [[ $role == wear ]] && device=wearos_large_round
+  local serial=emulator-$port adb=$ANDROID_HOME/platform-tools/adb
+  local log=/tmp/system-android-$ck/emulator-$role.log
+  [[ -d $ANDROID_HOME/${image//;//} ]] || { print -u2 "The emulator image $image isn't installed (Scripts/build.sh android-doctor says how)"; return 1 }
+  [[ -n ${JAVA_HOME:-} ]] || { print -u2 "No JDK for avdmanager (Scripts/build.sh android-doctor says how)"; return 1 }
+  mkdir -p ${log:h}
+  $adb start-server >&2 || return 1
+
+  local state=$($adb -s $serial get-state 2>/dev/null)
+  if [[ $state != device ]]; then
+    # An AVD from another image (say the ABI changed), or a watch's made without its round profile, is recreated,
+    # never reused.
+    if $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
+      local config=$ANDROID_AVD_HOME/$name.avd/config.ini
+      grep -q "^image.sysdir.1 *= *${image//;//}/" $config 2>/dev/null \
+        && { [[ -z $device ]] || grep -q "^hw.device.name *= *$device\$" $config 2>/dev/null; } \
+        || $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager delete avd -n $name >&2
+    fi
+    if ! $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
+      print -u2 "== creating AVD $name ($image)"
+      print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
+      # ANDROID_AVD_RAM (megabytes) overrides the image's default RAM: on CI the x86_64 Android 17 image's init
+      # was killed by the guest's own out-of-memory killer at boot, and the emulator rebooted in a loop.
+      if [[ -n ${ANDROID_AVD_RAM:-} ]]; then
+        local config=$ANDROID_AVD_HOME/$name.avd/config.ini
+        { grep -v '^hw.ramSize' $config; print hw.ramSize=$ANDROID_AVD_RAM; } >$config.new && mv $config.new $config
+      fi
+      $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name \
+        || { print -u2 "avdmanager made no AVD $name in $ANDROID_AVD_HOME:"; ls -la $ANDROID_AVD_HOME >&2; return 1 }
+    fi
+    if $adb -s $serial get-state >/dev/null 2>&1; then :; else
+      print -u2 "== booting $name on $serial (log: $log)"
+      # On Linux CI there's no GPU: software rendering (swiftshader). -show-kernel puts the guest kernel's log in
+      # the emulator's log, which CI keeps when a boot fails: it is what showed init killed for memory and the
+      # emulator rebooting in a loop. A CI runner's AVD is new each run, so it has no snapshot to read, and
+      # -no-snapshot-save keeps it from writing one. The Mac's emulator uses the host GPU.
+      local -a flags=(-no-window -no-audio -no-snapshot-save -no-boot-anim)
+      [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -show-kernel)
+      nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!
+    fi
+  fi
+
+  # A different AVD already on this port means another checkout hashed next to this one.
+  local running=""
+  local tries=0
+  while (( tries++ < 60 )) && [[ -z $running ]]; do
+    running=$($adb -s $serial emu avd name 2>/dev/null | head -1 | tr -d '\r')
+    [[ -n $running ]] || sleep 2
+  done
+  if [[ -z $running ]]; then
+    print -u2 "$serial is not answering (see $log)"
+    tail -40 $log >&2
+    return 1
+  elif [[ $running != $name ]]; then
+    print -u2 "$serial is running '$running', not '$name'"
+    return 1
+  fi
+  # Bounded, so a hung boot fails the run with the emulator's own words instead of waiting for the job's
+  # timeout (wait-for-device has none). A cold x86_64 boot on CI takes a few minutes.
+  local limit=${ANDROID_BOOT_TIMEOUT:-600}
+  tries=0
+  until [[ $($adb -s $serial shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do
+    (( tries++ * 2 < limit )) || {
+      print -u2 "$name didn't finish booting in $limit seconds. adb says:"
+      $adb devices -l >&2
+      print -u2 "get-state: $($adb -s $serial get-state 2>&1)  boot_completed: '$($adb -s $serial shell getprop sys.boot_completed 2>&1)'"
+      print -u2 "the end of $log:"
+      tail -40 $log >&2
+      return 1
+    }
+    sleep 2
+  done
+  # An emulator that was already running may be of another ABI than the tests are built for (an arm64 one left
+  # from a local run, say): the runners would fail to load with "exec format error", far from the cause.
+  local abi=$($adb -s $serial shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r')
+  if [[ $abi != $(test_abi) ]]; then
+    print -u2 "$serial ($name) runs $abi, but ANDROID_TEST_ABI is $(test_abi): stop it with $adb -s $serial emu kill, or set ANDROID_TEST_ABI=$abi"
+    return 1
+  fi
+  print $serial
+}
+
+# Builds one package, and its tests, for one ABI's triple with the Swift SDK for Android. Each package
+# and triple gets its own scratch folder, so the Mac's .build is never touched. No --static-swift-stdlib
+# (the Swift Android guide's flag for executables): the SDK ships the Testing module only for the
+# shared stdlib, so --build-tests can't import it with the static one.
+swift_package_build() {
+  local pkg=$1 abi=$2 swift_bin=$(android_swift) triple
+  triple=$(android_triple $abi) || return 2
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  print "== $pkg ($triple)"
+  $swift_bin build --package-path Packages/$pkg --scratch-path /tmp/system-android-$(checkout_id)/$pkg/$triple \
+    --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple --build-tests \
+    -Xswiftc -warnings-as-errors
+}
+
+# Builds each package, and its tests, for every ABI's triple.
+android_packages() {
+  local pkg abi failed=0
+  local -a pkgs=($@)
+  (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
+  for pkg in $pkgs; do
+    for abi in ${=ANDROID_ABIS//,/ }; do
+      swift_package_build $pkg $abi || failed=1
+    done
+  done
+  return $failed
+}
+
+# Where the Swift SDK for Android keeps its shared libraries (Swift runtime, Foundation, Testing) for a triple.
+sdk_libdir() {
+  print $(sdk_bundle)/swift-android/swift-resources/usr/lib/swift-${1%%-*}/android
+}
+
+# The NDK's llvm-readelf, which lists a binary's NEEDED libraries.
+ndk_readelf() {
+  local dirs=($(ndk_home)/toolchains/llvm/prebuilt/*/bin/llvm-readelf(N))
+  print $dirs[1]
+}
+
+# Copies a binary's shared libraries, and theirs in turn, into a folder: each NEEDED entry is looked up
+# beside the file, in the Swift SDK's libraries (the Swift runtime, Foundation, Testing, ICU) and in the
+# NDK's (libc++_shared); anything none of them has must be one of Android's own system libraries
+# (SYSTEM_LIBRARIES), and anything else fails: a library missing from an APK or a test push would otherwise
+# only show as a crash on the phone. Reading the list from the binaries means a package that starts using
+# another library of ours needs no change here; one that needs another system library adds it to the list.
+# Arguments: <triple> <folder> <file>...
+stage_libraries() {
+  local triple=$1 stage=$2; shift 2
+  # The NDK keeps libc++_shared in a folder named for the ABI: arm-linux-androideabi for armv7, not
+  # arm-linux-android, so a wrong name would leave it out of the app without a word.
+  local libdir=$(sdk_libdir $triple) readelf=$(ndk_readelf) ndkabi=${triple%%-*}-linux-android
+  [[ $ndkabi == armv7-* ]] && ndkabi=arm-linux-androideabi
+  local -a queue=($@) seen=()
+  local file need found dir
+  [[ -x $readelf ]] || { print -u2 "No llvm-readelf in the NDK at $(ndk_home)"; return 1 }
+  while (( ${#queue} )); do
+    file=$queue[1]; queue=(${queue[2,-1]})
+    for need in $($readelf -d $file | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+      (( ${seen[(Ie)$need]} )) && continue
+      found=""
+      for dir in ${file:h} $libdir $(ndk_home)/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$ndkabi(N); do
+        [[ -f $dir/$need ]] && { found=$dir/$need; break }
+      done
+      seen+=($need)
+      if [[ -z $found ]]; then
+        (( ${SYSTEM_LIBRARIES[(Ie)$need]} )) && continue
+        print -u2 "${file:t} needs $need, which is in none of ${file:h}, $libdir or the NDK's, and isn't one of Android's own (${(j:, :)SYSTEM_LIBRARIES}): it would be missing on the phone"
+        return 1
+      fi
+      cp -f $found $stage/ || return 1
+      queue+=($found)
+    done
+  done
+  print -u2 "   libraries: ${(j: :)${(o)seen}}"
+}
+
+# Builds Scripts/android-probe, a one-file program that prints Foundation's current zone and the hour of a
+# fixed instant in it, and pushes it with its libraries to the emulator. Arguments: <serial>
+android_probe_push() {
+  local serial=$1 ck=$(checkout_id) triple=$(android_triple $(test_abi)) adb=$ANDROID_HOME/platform-tools/adb
+  local root=/tmp/system-android-$ck out stage=/tmp/system-android-$ck/stage/probe
+  print "== probe ($triple)"
+  $(android_swift) build --package-path Scripts/android-probe --scratch-path $root/probe/$triple \
+    --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple -Xswiftc -warnings-as-errors || return 1
+  out=$root/probe/$triple/out/Products/Debug-android-${triple%%-*}
+  rm -rf $stage; mkdir -p $stage; cp -f $out/probe $stage/ || return 1
+  stage_libraries $triple $stage $out/probe || return 1
+  $adb -s $serial shell "rm -rf /data/local/tmp/stadig-$ck/probe && mkdir -p /data/local/tmp/stadig-$ck/probe" || return 1
+  $adb -s $serial push $stage/. /data/local/tmp/stadig-$ck/probe >/dev/null
+}
+
+# Fails, naming the zone, unless swift-foundation on the emulator sees the zone TZ names: the probe's hour
+# for the fixed instant is UTC's 10 and Los Angeles's 3. Without this a Foundation that ignored TZ would
+# run the second pass as a copy of the first. Arguments: <serial> <zone>
+android_probe_zone() {
+  local serial=$1 tz=$2 ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb want got
+  case $tz in
+    UTC) want="hour=10" ;;
+    America/Los_Angeles) want="hour=3" ;;
+    *) print -u2 "No expected hour for $tz"; return 2 ;;
+  esac
+  got=$($adb -s $serial shell "cd /data/local/tmp/stadig-$ck/probe && TZ=$tz LD_LIBRARY_PATH=. ./probe" 2>&1 | tr -d '\r')
+  print "   probe under TZ=$tz: $got"
+  case $tz in
+    UTC) [[ $got == zone=(UTC|GMT)\ $want ]] ;;
+    *) [[ $got == "zone=$tz $want" ]] ;;
+  esac || { print -u2 "Foundation doesn't follow TZ=$tz on the emulator: the probe printed '$got', wanted $want"; return 1 }
+}
+
+# Runs packages' tests on the emulator, once under each time zone, and compares the number of tests
+# with the Mac's. On the device the shared Swift runtime is pushed beside the test runner and found
+# with LD_LIBRARY_PATH (docs/android.md says why it isn't static).
+#
+# Time zones: TZ=UTC and TZ=America/Los_Angeles on the adb shell command line. Bionic honours TZ
+# (checked below against `date` on every run), and so does swift-foundation (android_probe_zone runs
+# Scripts/android-probe before every pass and fails if the zone or the hour is wrong). This is a Play
+# image: there is no `adb root`, so the phone's own zone isn't ours to set, and with TZ nothing needs restoring.
+android_test() {
+  local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
+  local -a pkgs=($@)
+  (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
+  serial=$(android_serial phone) || return 1
+  print "== emulator $serial (stop it with: $adb -s $serial emu kill)"
+  local utc=$($adb -s $serial shell "TZ=UTC date -d @1781000000 +%H:%Z" | tr -d '\r')
+  local la=$($adb -s $serial shell "TZ=America/Los_Angeles date -d @1781000000 +%H:%Z" | tr -d '\r')
+  [[ $utc == 10:UTC && $la == 03:PDT ]] || { print -u2 "TZ doesn't change the phone's zone (UTC gave '$utc', Los Angeles '$la')"; return 1 }
+  android_probe_push $serial || return 1
+  for pkg in $pkgs; do
+    android_test_one $pkg $serial || failed=1
+  done
+  return $failed
+}
+
+android_test_one() {
+  local pkg=$1 serial=$2 ck=$(checkout_id) abi=$(test_abi) adb=$ANDROID_HOME/platform-tools/adb
+  local triple=$(android_triple $abi) root=/tmp/system-android-$(checkout_id)
+  local dest=/data/local/tmp/stadig-$ck/$pkg runner="${1}Tests-test-runner" out stage expected got tz output rc
+
+  # The Mac's count first, on Xcode's swift in a scratch folder of its own (the Mac's .build is left alone).
+  # On Linux the host swift is the one on PATH.
+  local host_swift=/usr/bin/swift; [[ $OS == Linux ]] && host_swift=swift
+  mkdir -p $root
+  expected=$($host_swift test list --package-path Packages/$pkg --scratch-path $root/host/$pkg 2>$root/host-$pkg.log | grep -c '^[A-Za-z0-9_]*Tests\.')
+  (( expected > 0 )) || { print -u2 "$pkg: the host's swift test list found no tests (see $root/host-$pkg.log)"; return 1 }
+
+  swift_package_build $pkg $abi || return 1
+  out=$root/$pkg/$triple/out/Products/Debug-android-${triple%%-*}
+  [[ -x $out/$runner ]] || { print -u2 "$pkg: no $runner in $out"; return 1 }
+
+  # Stage the runner, the tests' library, every resource bundle (Bundle.module looks beside the
+  # executable) and the shared libraries, then push the lot.
+  stage=$root/stage/$pkg; rm -rf $stage; mkdir -p $stage
+  cp -f $out/$runner $out/${pkg}Tests.so $stage/ || return 1
+  local -a bundles=($out/*.bundle(N))
+  if (( ${#bundles} )); then cp -R $bundles $stage/ || return 1; fi
+  stage_libraries $triple $stage $out/$runner $out/${pkg}Tests.so || return 1
+  $adb -s $serial shell "rm -rf $dest && mkdir -p $dest" || return 1
+  $adb -s $serial push $stage/. $dest >/dev/null || return 1
+
+  for tz in UTC America/Los_Angeles; do
+    print "== $pkg under TZ=$tz"
+    android_probe_zone $serial $tz || return 1
+    output=$($adb -s $serial shell "cd $dest && TZ=$tz LD_LIBRARY_PATH=. ./$runner --testing-library swift-testing" 2>&1)
+    rc=$?
+    # A pass is one line per suite; on a failure show every issue, which the tail would cut off.
+    if (( rc == 0 )); then
+      print -r -- $output | tail -3
+    else
+      # The issues of a failing test; when there are none (a crash, a library that wouldn't load) the
+      # filter would print nothing, so show the end of the output instead.
+      print -r -- $output | grep -E '✘|↳|Expectation' || print -r -- $output | tail -40
+    fi
+    (( rc == 0 )) || { print -u2 "$pkg: the tests failed under TZ=$tz"; return 1 }
+    got=$(print -r -- $output | sed -n 's/.*Test run with \([0-9]*\) test.*/\1/p' | tail -1)
+    if [[ $got != $expected ]]; then
+      print -u2 "$pkg: Android ran ${got:-no} tests, the host lists $expected"
+      return 1
+    fi
+    print "$pkg: $got tests under TZ=$tz, as the host lists"
+  done
+}
+
+# The major version of the JDK at JAVA_HOME (0 when there's none).
+java_major() {
+  local major=$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')
+  print ${major:-0}
+}
+
+# Runs Gradle in Android/ with the JDK and SDK found above, and the wrapper's own pinned distribution.
+# Nothing else is downloaded: dependencies come from Google Maven and Maven Central only.
+gradle_run() {
+  [[ -n ${JAVA_HOME:-} ]] || { print -u2 "No JDK for Gradle (Scripts/build.sh android-doctor says how)"; return 1 }
+  [[ -d $ANDROID_HOME ]] || { print -u2 "No Android SDK (Scripts/build.sh android-doctor says how)"; return 1 }
+  # JDK 23+ warns, on every Gradle daemon start, that code in Gradle's dependencies uses sun.misc.Unsafe; the
+  # flag that silences it doesn't exist before 23, so org.gradle.jvmargs (gradle.properties) can't carry it.
+  local jvmargs=$(sed -n 's/^org.gradle.jvmargs=//p' Android/gradle.properties)
+  (( $(java_major) >= 23 )) && jvmargs+=" --sun-misc-unsafe-memory-access=allow"
+  (cd Android && ./gradlew --warning-mode fail -Dorg.gradle.jvmargs="$jvmargs" "$@")
+}
+
+# The checks that decide whether Android code is fine, none needing a device: only what Google, Kotlin
+# and the Swift project publish may ship; the debug build; build-logic's tests and the modules' own; Lint.
+android_build() {
+  gradle_run checkAllowedGroups buildLogicTest assembleDebug testDebugUnitTest lint
+}
+
+# Android Lint (warnings are errors) and the Kotlin formatter's check.
+android_lint() {
+  gradle_run lint ktlintCheck
+}
+
+# Any Gradle tasks, run as the commands above run them (the JDK and SDK found here, the wrapper's pinned Gradle), for
+# what no command names: Scripts/build.sh android-gradle :lift:app:signingReport. A bare ./gradlew in a shell has
+# no JAVA_HOME or ANDROID_HOME, and nothing writes local.properties. Arguments: Gradle's.
+android_gradle() {
+  gradle_run "$@"
+}
+
+# Prints the path of Google's bundletool jar at BUNDLETOOL_VERSION, downloading it from its GitHub release the first
+# time into Android/build/bundletool (git-ignored), and checks it against BUNDLETOOL_SHA256 before every use. Google
+# publishes no checksum for it, so the pin is the SHA-256 GitHub records for the release's asset, which the
+# downloaded jar matched. A jar that doesn't match is never kept.
+bundletool_jar() {
+  local dir=Android/build/bundletool jar sum
+  jar=$dir/bundletool-all-$BUNDLETOOL_VERSION.jar
+  if [[ ! -f $jar ]]; then
+    print -u2 "== downloading bundletool $BUNDLETOOL_VERSION from $BUNDLETOOL_URL"
+    mkdir -p $dir && curl -fsSL -o $jar.part $BUNDLETOOL_URL || { rm -f $jar.part; return 1 }
+    mv $jar.part $jar
+  fi
+  sum=$(shasum -a 256 $jar | cut -d' ' -f1)
+  if [[ $sum != $BUNDLETOOL_SHA256 ]]; then
+    rm -f $jar
+    print -u2 "bundletool's jar has SHA-256 $sum, not the pinned $BUNDLETOOL_SHA256: deleted it"
+    return 1
+  fi
+  print -r -- $jar
+}
+
+# Prints, for Stadig Lift's phone and Wear apps, what Play would send one device of each ABI, and how much of that
+# is the Swift. It builds the release app bundles, has bundletool make the APKs Play would make from them (signed
+# with the debug key: the release build has no signing of its own yet) and asks it for each ABI's download size,
+# smallest and largest (they differ by screen density and language splits). The Swift share is that ABI's set of
+# the libraries :swift builds (the bridge, the Swift runtime, Foundation and ICU), as the bundle packs them, zipped at
+# -9: near what they add to the download. "Installed" is the same set unpacked, as it sits on the device.
+# MB is 1,000,000 bytes. Not in CI: the first release build of the Swift takes about 17 minutes.
+android_size() {
+  local jar java=$JAVA_HOME/bin/java keystore=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore
+  local work=/tmp/system-android-$(checkout_id)/size app label aab abi min max zipped unpacked name
+  local row='%-6s %-12s %15s %15s %19s %16s\n'
+  local -a jvm=() swift_dirs names
+  [[ -x $java ]] || { print -u2 "No JDK (Scripts/build.sh android-doctor says how)"; return 1 }
+  # bundletool's protobuf calls sun.misc.Unsafe, which JDK 23 and later warn about on every run.
+  (( $(java_major) >= 23 )) && jvm=(--sun-misc-unsafe-memory-access=allow)
+  jar=$(bundletool_jar) || return 1
+  print "== the release bundles (the Swift's first release build takes about 17 minutes)"
+  gradle_run -q :lift:app:bundleRelease :lift:wear:bundleRelease || return 1
+  # Android's tools make the debug key on the first debug build.
+  [[ -f $keystore ]] || { print -u2 "No debug key at $keystore: run Scripts/build.sh android-build once to make it"; return 1 }
+  rm -rf $work && mkdir -p $work || return 1
+
+  print "\nWhat one device downloads, from bundletool $BUNDLETOOL_VERSION's get-size (MB = 1,000,000 bytes)"
+  printf $row app ABI 'download (min)' 'download (max)' 'Swift .so (zip -9)' 'Swift installed'
+  for app in app wear; do
+    label=phone; [[ $app == wear ]] && label=Wear
+    aab=Android/lift/$app/build/outputs/bundle/release/$app-release.aab
+    [[ -f $aab ]] || { print -u2 "No bundle at $aab"; return 1 }
+    $java $jvm -jar $jar build-apks --bundle=$aab --output=$work/$app.apks --overwrite --ks=$keystore \
+      --ks-pass=pass:android --ks-key-alias=androiddebugkey --key-pass=pass:android || return 1
+    $java $jvm -jar $jar get-size total --apks=$work/$app.apks --dimensions=ABI >$work/$app.csv || return 1
+    unzip -q -o $aab 'base/lib/*' -d $work/$app || return 1
+    # The CSV is "ABI,MIN,MAX" and a row per ABI the bundle has.
+    while IFS=, read -r abi min max || [[ -n $abi ]]; do
+      max=${max%$'\r'}
+      [[ $abi == ABI ]] && continue
+      # The Swift libraries are the ones :swift built for this ABI, taken from the bundle (stripped, as they ship).
+      swift_dirs=(Android/swift/build/generated/jniLibs/buildSwiftRelease*/$abi(N/))
+      names=(${swift_dirs[1]:-/nonexistent}/*.so(N:t))
+      (( ${#names} )) || { print -u2 "$label: the bundle has an $abi split with no Swift in it, so a device with only $abi couldn't start the app"; return 1 }
+      for name in $names; do
+        [[ -f $work/$app/base/lib/$abi/$name ]] || { print -u2 "$label: $name isn't in the bundle's $abi libraries"; return 1 }
+      done
+      zip -q -9 -j $work/$app-$abi.zip $work/$app/base/lib/$abi/${^names} || return 1
+      zipped=$(wc -c <$work/$app-$abi.zip)
+      unpacked=$(cat $work/$app/base/lib/$abi/${^names} | wc -c)
+      printf $row $label $abi "$(megabytes $min)" "$(megabytes $max)" "$(megabytes $zipped)" "$(megabytes $unpacked)"
+    done <$work/$app.csv
+  done
+}
+
+# Bytes as megabytes (1,000,000 bytes) to one decimal.
+megabytes() { printf '%.1f MB' $(( $1 / 1e6 )) }
+
+# The bridge's Swift tests (Android/bridge), on this machine, with the host's swift as the other packages'
+# tests are (Xcode's here; on Linux the one on PATH). No JDK is needed: swift-java's plugin carries its own
+# JNI headers and looks for JAVA_HOME only to compile Java callbacks, which LiftCore doesn't use.
+# STRICT=1 makes warnings errors.
+android_bridge_test() {
+  local host_swift=/usr/bin/swift flags=()
+  [[ $OS == Linux ]] && host_swift=swift
+  (( ${STRICT:-0} )) && flags=(-Xswiftc -warnings-as-errors)
+  $host_swift test --package-path Android/bridge $flags "$@"
+}
+
+# Builds the bridge (Android/bridge) for one ABI with the Swift SDK for Android, in debug or release, and copies
+# what an app packs into <jni-folder>/<abi>: libLiftCore.so and the libraries it needs in turn, found from its
+# NEEDED entries as android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU,
+# libc++_shared). With a fourth argument, also copies the Java classes jextract generated into that folder.
+# The :swift Gradle module calls it, once per ABI. Every ABI and both configurations share one scratch folder,
+# so swift-java's tools for this Mac are built once. Arguments: <abi> debug|release <jni-folder> [<java-folder>]
+android_bridge_build() {
+  local abi=${1:-} config=${2:-} jni=${3:-} java=${4:-} swift_bin=$(android_swift) triple bin
+  local scratch=/tmp/system-android-$(checkout_id)/bridge
+  triple=$(android_triple $abi) || return 2
+  [[ ($config == debug || $config == release) && -n $jni ]] || { print -u2 "Usage: android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]"; return 2 }
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
+    -c $config -Xswiftc -warnings-as-errors)
+  print "== bridge ($triple, $config)"
+  # swift-java's build runs `swift frontend -print-static-build-config`, taking swift from PATH. Building with
+  # this toolchain sets DEVELOPER_DIR to it, and /usr/bin/swift, which hands over to xcrun, fails there (the
+  # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only.
+  PATH=${swift_bin:h}:$PATH $swift_bin build $args || return 1
+  bin=$(PATH=${swift_bin:h}:$PATH $swift_bin build $args --show-bin-path) || return 1
+  rm -rf $jni/$abi && mkdir -p $jni/$abi || return 1
+  cp -f $bin/libLiftCore.so $jni/$abi/ || return 1
+  stage_libraries $triple $jni/$abi $bin/libLiftCore.so || return 1
+  if [[ -n $java ]]; then
+    local generated=$scratch/plugins/outputs/bridge/LiftCore/destination/JExtractSwiftPlugin/src/generated/java
+    [[ -d $generated ]] || { print -u2 "jextract wrote no Java at $generated"; return 1 }
+    rm -rf $java && mkdir -p $java && cp -R $generated/. $java/ || return 1
+  fi
+}
+
+# Copies swiftkit-core, the Java classes jextract's code calls (SwiftArena, SwiftError and the rest), out of
+# the swift-java checkout the bridge resolves to, into <folder>/java and <folder>/resources, once that
+# checkout is SWIFT_JAVA_VERSION's tag. swift-java doesn't publish swiftkit-core to Maven Central, so the
+# :swiftkit-core Gradle module compiles it from here: the same revision as the jextract that wrote the Java
+# calling it. Arguments: <folder>
+android_swiftkit_sources() {
+  local out=${1:-} swift_bin=$(android_swift) scratch=/tmp/system-android-$(checkout_id)/bridge checkout tag
+  [[ -n $out ]] || { print -u2 "Usage: android_swiftkit_sources <folder>"; return 2 }
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  $swift_bin package resolve --package-path Android/bridge --scratch-path $scratch || return 1
+  checkout=$scratch/checkouts/swift-java
+  tag=$(git -C $checkout describe --tags --exact-match 2>/dev/null)
+  [[ $tag == $SWIFT_JAVA_VERSION ]] || { print -u2 "swift-java resolved to ${tag:-an untagged revision}, not $SWIFT_JAVA_VERSION (Android/bridge/Package.resolved)"; return 1 }
+  rm -rf $out && mkdir -p $out || return 1
+  cp -R $checkout/SwiftKitCore/src/main/java $checkout/SwiftKitCore/src/main/resources $out/
+}
+
+# Deletes what Android work leaves behind for checkouts that are gone: their emulators (stopped first, since an
+# AVD in use can't be deleted), their AVDs (Stadig_Android_<checkout> and Stadig_Wear_<checkout>) and their
+# /tmp/system-android-<checkout> folders. Scripts/build.sh prune calls it with the ids of the checkouts that are
+# still there, this one among them; nothing named for one of those, and nothing not named Stadig_…, is touched.
+# DRY_RUN=1 lists and deletes nothing. Prints a line per thing found, and nothing at all when there's none, as on a
+# machine without the Android SDK. Arguments: <live checkout id>...
+android_prune() {
+  local dry=${DRY_RUN:-0} ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb
+  local avdmanager=$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager serial name file tries failed=0
+  local -a live=($@) names=()
+  # Without this checkout among them the list is wrong, and going on would take this checkout's own.
+  (( ${live[(Ie)$ck]} )) || { print -u2 "   this checkout ($ck) isn't among the live ones: deleting nothing"; return 1 }
+  if [[ -x $adb ]]; then
+    for serial in ${(f)"$($adb devices 2>/dev/null | sed -n 's/^\(emulator-[0-9]*\)[[:space:]].*/\1/p')"}; do
+      name=$($adb -s $serial emu avd name 2>/dev/null | head -1 | tr -d '\r')
+      [[ $name =~ '^Stadig_(Android|Wear)_([0-9a-f]{6})$' ]] || continue
+      (( ${live[(Ie)$match[2]]} )) && continue
+      print "   emulator $serial ($name)"
+      (( dry )) && continue
+      $adb -s $serial emu kill >/dev/null 2>&1 || failed=1
+      # It lets go of its AVD a moment after it leaves adb's list.
+      tries=0
+      while (( tries++ < 30 )) && $adb -s $serial get-state >/dev/null 2>&1; do sleep 1; done
+      sleep 2
+    done
+  fi
+  # An AVD is a folder and an .ini beside it; either can be left without the other.
+  names=($ANDROID_AVD_HOME/Stadig_*.(avd|ini)(N:t:r))
+  for name in ${(u)names}; do
+    [[ $name =~ '^Stadig_(Android|Wear)_([0-9a-f]{6})$' ]] || continue
+    (( ${live[(Ie)$match[2]]} )) && continue
+    # An emulator adb doesn't list (its server restarted, and it only looks for emulators on low ports) still has
+    # the AVD open: deleting it under a running emulator would break that emulator, so it stays, said.
+    if ps -Ao args= | grep -qE -- "-avd $name( |\$)"; then
+      print "   AVD $name, left: an emulator adb can't reach is running it (stop that process, then prune again)"
+      (( dry )) || failed=1
+      continue
+    fi
+    print "   AVD $name"
+    (( dry )) && continue
+    if [[ -f $ANDROID_AVD_HOME/$name.ini && -x $avdmanager && -n ${JAVA_HOME:-} ]]; then
+      $avdmanager delete avd -n $name >/dev/null || failed=1
+    else
+      # No avdmanager, or half an AVD it wouldn't know: its files are all there is.
+      rm -rf $ANDROID_AVD_HOME/$name.avd $ANDROID_AVD_HOME/$name.ini || failed=1
+    fi
+  done
+  for file in /tmp/system-android-*(N); do
+    [[ ${file:t} =~ '^system-android-([0-9a-f]{6})$' ]] || continue
+    (( ${live[(Ie)$match[1]]} )) && continue
+    print "   $file"
+    (( dry )) || rm -rf $file || failed=1
+  done
+  return $failed
+}
+
+# Where swiftpm keeps the installed Swift SDK for Android.
+sdk_bundle() {
+  local root=${SWIFTPM_SDKS_DIR:-$HOME/Library/org.swift.swiftpm/swift-sdks}
+  [[ $OS == Linux ]] && root=${SWIFTPM_SDKS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks}
+  print $root/$SWIFT_ANDROID_SDK_ID.artifactbundle
+}
+
+# The newest NDK of the pinned major under the SDK, unless ANDROID_NDK_HOME says where it is. Newest by number
+# (n), as build-logic's newestRelease compares them: by name, 30.0.9 would beat 30.0.16248370.
+ndk_home() {
+  [[ -n ${ANDROID_NDK_HOME:-} ]] && { print $ANDROID_NDK_HOME; return }
+  local dirs=($ANDROID_HOME/ndk/$ANDROID_NDK_MAJOR.*(N/nOn))
+  print ${dirs[1]:-$ANDROID_HOME/ndk/$ANDROID_NDK_MAJOR}
+}
+
+# A JDK 17 or newer: JAVA_HOME, Android Studio's bundled one (in /Applications or, when installed
+# without admin rights, ~/Applications), or Homebrew's openjdk@17. The macOS
+# /usr/bin/java is a stub that has no runtime, so it never counts.
+java_home() {
+  local home major
+  for home in ${JAVA_HOME:-} "/Applications/Android Studio.app/Contents/jbr/Contents/Home" "$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home" /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /usr/lib/jvm/*(N/On); do
+    [[ -n $home && -x $home/bin/java ]] || continue
+    major=$("$home/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')
+    (( ${major:-0} >= 17 )) && { print -r -- $home; return }
+  done
+  return 1
+}
+
+# The SDK's own script makes swift-android/ndk-sysroot out of symlinks into the NDK and links the
+# NDK's clang resources into the SDK; without it builds can't find the sysroot. It clears and
+# relinks, so running it again is safe. Rerun it after the NDK changes.
+android_setup() {
+  local ndk=$(ndk_home) bundle=$(sdk_bundle)
+  if [[ ! -f $ndk/source.properties ]]; then
+    print -u2 "No Android NDK at $ndk: install NDK r$ANDROID_NDK_MAJOR first (Scripts/build.sh android-doctor says how)"
+    return 1
+  fi
+  if [[ ! -x $bundle/swift-android/scripts/setup-android-sdk.sh ]]; then
+    print -u2 "The Swift SDK for Android isn't installed at $bundle (Scripts/build.sh android-doctor says how)"
+    return 1
+  fi
+  ANDROID_NDK_HOME=$ndk $bundle/swift-android/scripts/setup-android-sdk.sh
+}
+
+# What a build needs (the toolchain, the SDK, the NDK and a JDK) is always checked. The argument says how much
+# more: "build" stops there (CI's build job has no emulator), "phone" adds the emulator and the phone's image at
+# ANDROID_TEST_ABI, and none also the watch's.
+android_doctor() {
+  local scope=${1:-all}
+  [[ $scope == (all|build|phone) ]] || { print -u2 "Usage: android_doctor [build|phone]"; return 2 }
+  local missing=() swift_bin version home ndk tool revision name package bin image
+  swift_bin=$(android_swift)
+
+  if [[ ! -x $swift_bin ]]; then
+    if [[ $OS == Linux ]]; then
+      missing+=("the Swift $SWIFT_ANDROID_VERSION toolchain is not on PATH: install it from swift.org (swiftly install $SWIFT_ANDROID_VERSION)")
+    else
+      missing+=("the Swift $SWIFT_ANDROID_VERSION toolchain is missing at $TOOLCHAIN_DIR: curl -fLo /tmp/swift-toolchain.pkg $SWIFT_TOOLCHAIN_PKG_URL && pkgutil --check-signature /tmp/swift-toolchain.pkg, then, only if that says it is signed by Swift Open Source (team V9AUD2URP3, the team that signs the toolchain), installer -pkg /tmp/swift-toolchain.pkg -target CurrentUserHomeDirectory")
+    fi
+  else
+    version=$($swift_bin --version 2>&1 | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p' | head -1)
+    if [[ $version != $SWIFT_ANDROID_VERSION ]]; then
+      missing+=("the toolchain at $swift_bin is Swift ${version:-of unknown version}, but the Swift SDK for Android needs $SWIFT_ANDROID_VERSION (Swift ${version:-?} against $SWIFT_ANDROID_VERSION): unset SWIFT_ANDROID_TOOLCHAIN, or point it at the $SWIFT_ANDROID_VERSION toolchain")
+    elif ! $swift_bin sdk list 2>/dev/null | grep -qx $SWIFT_ANDROID_SDK_ID; then
+      missing+=("the Swift SDK $SWIFT_ANDROID_SDK_ID is not installed: $swift_bin sdk install $SWIFT_ANDROID_SDK_URL --checksum $SWIFT_ANDROID_SDK_CHECKSUM")
+    fi
+  fi
+
+  ndk=$(ndk_home)
+  revision=$(sed -n 's/^Pkg.Revision *= *//p' $ndk/source.properties 2>/dev/null)
+  if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
+    missing+=("Android NDK r$ANDROID_NDK_MAJOR is missing at $ndk${revision:+ (found $revision)}: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"NDK (Side by side)\" $ANDROID_NDK_MAJOR.x (or, with cmdline-tools: sdkmanager \"ndk;$ANDROID_NDK_VERSION\")")
+  fi
+
+  local bundle=$(sdk_bundle)
+  if [[ -d $bundle ]]; then
+    if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
+      missing+=("cannot check the Swift SDK's link to the NDK until NDK r$ANDROID_NDK_MAJOR is installed")
+    elif [[ $(readlink -f $bundle/swift-android/ndk-sysroot/usr/include 2>/dev/null) != ${ndk:A}/* ]]; then
+      missing+=("the Swift SDK is not linked to the NDK at $ndk: Scripts/build.sh android-setup (or ANDROID_NDK_HOME=$ndk $bundle/swift-android/scripts/setup-android-sdk.sh)")
+    fi
+  fi
+
+  local tools=(adb:platform-tools sdkmanager:cmdline-tools avdmanager:cmdline-tools)
+  [[ $scope == build ]] || tools+=(emulator:emulator)
+  for tool in $tools; do
+    name=${tool%%:*} package=${tool##*:}
+    case $name in
+      sdkmanager|avdmanager) bin=$ANDROID_HOME/cmdline-tools/latest/bin/$name ;;
+      adb) bin=$ANDROID_HOME/platform-tools/$name ;;
+      *) bin=$ANDROID_HOME/$name/$name ;;
+    esac
+    [[ -x $bin ]] && continue
+    if [[ $package == cmdline-tools ]]; then
+      missing+=("$name is missing from $ANDROID_HOME: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"Android SDK Command-line Tools (latest)\" (or without Studio: brew install --cask android-commandlinetools, and ANDROID_HOME=/opt/homebrew/share/android-commandlinetools)")
+    else
+      missing+=("$name is missing from $ANDROID_HOME: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"$package\"")
+    fi
+  done
+
+  # Images are checked by folder, so this works before cmdline-tools exists.
+  local images=()
+  [[ $scope == build ]] || images+=($(avd_image phone))
+  [[ $scope == all ]] && images+=($(avd_image wear))
+  for image in $images; do
+    [[ -d $ANDROID_HOME/${image//;//} ]] && continue
+    missing+=("the emulator image $image is missing: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Platforms, tick \"Show Package Details\" and the image with id ${image#system-images;} (or sdkmanager \"$image\")")
+  done
+
+  if ! home=$(java_home); then
+    missing+=("no JDK 17 or newer was found (JAVA_HOME, Android Studio's, or Homebrew's openjdk@17): brew install openjdk@17, or install Android Studio")
+  fi
+
+  if (( ${#missing} == 0 )); then
+    print "Android toolchain ready"
+  else
+    print "Android toolchain is missing ${#missing} thing(s):"
+    printf '  - %s\n' $missing
+  fi
+  # The SDK and JDK the scripts found, as a line to paste: Android's own tools run by hand (adb, apksigner, as
+  # agent-docs/verification.md's steps do) need them, and a shell has neither set by default.
+  print "The SDK and JDK the scripts use, for running Android's tools by hand:"
+  print "  export ANDROID_HOME=${(qq)ANDROID_HOME}${home:+ JAVA_HOME=${(qq)home}}"
+  (( ${#missing} == 0 ))
+}
+
+# sdkmanager and avdmanager need JAVA_HOME and read ANDROID_HOME; export what was found so the functions
+# here, and Gradle and shells that call them, see the same JDK and SDK.
+export ANDROID_HOME
+# Where avdmanager writes AVDs and the emulator looks for them: named, so the two can't disagree (on a CI runner
+# avdmanager made one the emulator then couldn't find).
+export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+[[ -d $ANDROID_HOME ]] && mkdir -p $ANDROID_AVD_HOME
+JAVA_HOME=$(java_home) && export JAVA_HOME
+
+(( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
+case $1 in
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_gradle|gradle_run|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
+  *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
+esac

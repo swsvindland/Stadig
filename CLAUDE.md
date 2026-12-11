@@ -18,9 +18,15 @@ Scripts/build.sh ui lift|macro [ipad|vision]        # an app's few UI tests, for
 Scripts/build.sh ios|watch|macro|macro-watch        # build an app for the iOS simulator (or a Watch app)
 Scripts/build.sh mac|vision lift|macro              # build an app for the Mac (runs on this Mac) or Vision Pro
 Scripts/leaks.sh lift|macro   # after a build: `leaks` on the app's seeded screens
-Scripts/build.sh prune        # after removing worktrees: delete their simulators and /tmp builds (DRY_RUN=1 lists them)
+Scripts/build.sh prune        # after removing worktrees: delete their simulators, /tmp builds and Android emulators and AVDs (DRY_RUN=1 lists them)
 Scripts/store-screenshots.sh [lift|macro]  # recapture App Store screenshots into Store/ (Store/README.md)
 python3 Scripts/generate-project.py    # after changing targets, settings, Info.plist keys or packages
+Scripts/build.sh android-doctor        # Android (docs/android.md): what the toolchain is missing, with how to get it
+Scripts/build.sh android-packages|android-test [Package]  # the packages for every Android ABI; their tests on an emulator, two time zones
+Scripts/build.sh android-build|android-lint  # Gradle: allowed groups, debug build, JVM tests, Lint; Lint and ktlint
+Scripts/build.sh android-bridge-test   # the bridge's Swift tests (Android/bridge)
+Scripts/build.sh android-gradle <task> # any Gradle task, with the SDK and JDK the scripts find (a bare ./gradlew has neither)
+Scripts/build.sh android-size          # release bundles: each ABI's download and the Swift's share (slow the first time)
 ```
 
 Before calling a change done: lint clean, zero warnings, and the tests for what you touched pass (the package's tests for engine changes; `unit` for the app you changed when its screens or model changed). A change to an app's screens builds for every platform it runs on (`mac` and `vision` too) and gets looked at in the running app (the `run-app` skill). UI tests are few on purpose: first run, a walk through the tabs and the store screenshots. They run before a release, on the iPhone and the iPad (the `release` skill), and with `ONLY=<TestClass> Scripts/build.sh ui <app>` after a change to onboarding. A new flow doesn't get a UI test: what it decides goes in a unit test. Say which you ran and which you didn't.
@@ -31,6 +37,7 @@ Before calling a change done: lint clean, zero warnings, and the tests for what 
 - **Logic lives in a package, with tests.** Rules, calculations, planning, parsing, anything with a right answer: the engine package for that app (`LiftEngine`, `NutritionEngine`, …), or `SystemCore` when both apps must agree (the stats both show are its `StatsBoard`). Apps hold views, the app model, platform glue (Health, notifications, camera, widgets) and DEBUG seeding.
 - **Shared contracts** between apps go through `SystemCore` models and `SystemStore`'s shared container, which `FamilySync` carries to the person's other devices through the family CloudKit container. Changing a published payload means a schema version bump and a migration test ([docs/shared-container.md](docs/shared-container.md) has the files).
 - **No third-party dependencies**, in apps or packages. Apple frameworks only.
+- **Android (in progress, `Android/`).** Compose screens over the same packages through the bridge in `Android/bridge`; Kotlin holds screens, ViewModels and platform glue, never a rule. What ships comes only from Google's libraries, Kotlin's and the Swift project's (`swift-java`), and `checkAllowedGroups` fails the build on any other Maven group. The platform's zlib, which LiftEngine links on Android and Linux only, counts as a platform library like libc. [docs/android.md](docs/android.md) has the rest.
 - **Never edit `*.xcodeproj`, schemes or `*.xctestplan` by hand.** `Scripts/generate-project.py` writes them (CI fails if they drift). New files in an app's folders need nothing: targets use synchronized folders.
 
 ## Swift and SwiftUI conventions
@@ -62,6 +69,7 @@ Two folders, for two readers. `docs/` is for people: how the apps work and how t
 - A product call made without the owner's sign-off: `agent-docs/decisions.md`. Don't bury decisions in code.
 - What was checked by hand on a simulator or device: `agent-docs/verification.md`.
 - New tests worth knowing about: `docs/package-tests.md`.
+- Android's behaviour, commands and portability notes: `docs/android.md`.
 - Build, CI or release changes: `docs/building.md`, `docs/ci-cd.md`, and this file. Both apps are free, with no purchase code; App Store Connect: `docs/app-store-connect.md`.
 - The look (palette, numerals, the ruler, Your shape, what each device is for): `docs/design.md`.
 - A package added, removed or given a new job: the table and diagram in `docs/architecture.md`, and the same diagram and the count in `README.md`.
@@ -73,13 +81,13 @@ Several Claude Code sessions often work in this repo at once, sharing one checko
 
 - Don't stage in the shared index and never `git add -A` or `git commit -a`: build commits from a private index (the `commit` skill has the steps), and commit only your own files.
 - Prefer a worktree for multi-file work (`.claude/worktrees/`).
-- Drive simulators by UDID, never `booted`. `Scripts/build.sh` gives each checkout its own DerivedData and its own simulators ("Stadig Tests", "Stadig iPad" and "Stadig Vision <checkout>"; `Scripts/build.sh simulator [ipad|vision]` prints the UDID), so sessions in different worktrees never collide. They outlive the worktree: run `Scripts/build.sh prune` after removing one. The Mac app launched for a check is yours to quit when done; `swift Scripts/window-shot.swift "<App>" out.png` captures just its window.
+- Drive simulators by UDID, never `booted`. `Scripts/build.sh` gives each checkout its own DerivedData and its own simulators ("Stadig Tests", "Stadig iPad" and "Stadig Vision <checkout>"; `Scripts/build.sh simulator [ipad|vision]` prints the UDID), so sessions in different worktrees never collide. They outlive the worktree, as do its Android emulators, AVDs and `/tmp/system-android-<checkout>`: run `Scripts/build.sh prune` after removing one. The Mac app launched for a check is yours to quit when done; `swift Scripts/window-shot.swift "<App>" out.png` captures just its window.
 - Don't reset, amend or rebase another session's commits.
 - Push your own branches and their pull requests without asking. Push to `main` only when the owner asks.
 
 ## CI/CD
 
-GitHub Actions lints and runs every package's tests on every push; Xcode Cloud archives `main` to TestFlight and builds nothing else (worktree, work and release branches start no build; a release branch is built by hand); it runs no Test actions, so nothing runs the app tests for you. Versions live in `VERSIONS` in the generator; build numbers are Xcode Cloud's. [docs/ci-cd.md](docs/ci-cd.md).
+GitHub Actions lints and runs every package's tests on every push, and the Android build when Android or the packages change (its emulator tests on Mondays); Xcode Cloud archives `main` to TestFlight and builds nothing else (worktree, work and release branches start no build; a release branch is built by hand); it runs no Test actions, so nothing runs the app tests for you. Versions live in `VERSIONS` in the generator; build numbers are Xcode Cloud's. [docs/ci-cd.md](docs/ci-cd.md).
 
 ## Skills
 

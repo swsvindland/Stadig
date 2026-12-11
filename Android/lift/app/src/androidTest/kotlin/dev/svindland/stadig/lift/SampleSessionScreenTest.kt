@@ -1,0 +1,61 @@
+package dev.svindland.stadig.lift
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+
+/** The screen on a device over the real Swift session: a rating moves on, and the same set survives a recreate. */
+class SampleSessionScreenTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun SemanticsNodeInteraction.words(): String =
+        fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
+    /** The eyebrow and the exercise together, which is what says which set this is. */
+    private fun set(): String =
+        rule.onNodeWithTag("scoreboard.eyebrow").words() + " | " + rule.onNodeWithTag("scoreboard.exercise").words()
+
+    /** Waits for the first prompt: the session is built off the main thread. */
+    private fun waitForTheSet() {
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("scoreboard.ratingOrange").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun tappingJustRightMovesOn() {
+        waitForTheSet()
+        val first = set()
+        rule.onNodeWithTag("scoreboard.ratingOrange").assertIsEnabled().performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { set() != first }
+        assertNotEquals(first, set())
+    }
+
+    @Test
+    fun recreateKeepsTheSet() {
+        waitForTheSet()
+        // Move off the first set, so a fresh session would show something else.
+        val first = set()
+        rule.onNodeWithTag("scoreboard.ratingGreen").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { set() != first }
+        val before = set()
+
+        rule.activityRule.scenario.recreate()
+        waitForTheSet()
+        assertEquals(before, set())
+    }
+}

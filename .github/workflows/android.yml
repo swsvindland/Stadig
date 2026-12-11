@@ -1,0 +1,131 @@
+# The Android build on Linux, which is free for a public repository (the Apple jobs in ci.yml are the ones
+# that cost): the shared packages cross-compiled for every ABI, the Gradle build, Lint and the bridge's tests.
+# `emulator-tests` boots an x86_64 emulator on KVM and runs the packages' tests on it; that is slower and
+# flakier, so it runs weekly, by hand, and on a push that changes this workflow or Scripts/android.sh, which
+# is how a change to either proves itself before it is merged (workflow_dispatch can't start a workflow that
+# isn't on the default branch yet). It builds nothing for release: the first release build took 17 minutes.
+# Zero warnings is enforced by the compilers (-warnings-as-errors, Lint's warningsAsErrors), not by reading
+# logs: jextract prints [warning] progress lines on a good build. See docs/ci-cd.md.
+name: Android
+
+on:
+  push:
+    paths:
+      - "Android/**"
+      - "Packages/**"
+      - "Scripts/android*"
+      - "Scripts/build.sh"
+      - ".github/workflows/android.yml"
+      - ".github/actions/android-toolchain/**"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays: the emulator tests
+
+concurrency:
+  # As ci.yml's: a feature branch keeps only its latest push's run, main and release branches get a run per
+  # commit, and scheduled and manual runs never cancel pushes.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && github.sha || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # ubuntu-24.04 rather than ubuntu-latest: the Swift toolchain is a tarball made for one Ubuntu release.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      STRICT: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Android toolchain
+        uses: ./.github/actions/android-toolchain
+        with:
+          gradle-cache: "true"
+
+      - name: Restore the bridge's Swift packages
+        uses: actions/cache@v6
+        with:
+          # swift-java and swift-syntax's checkouts, and the host tools built from them (about 100 seconds
+          # of a clean debug build). The folder is named for the checkout's path, which a runner keeps.
+          path: /tmp/system-android-*/bridge
+          key: bridge-${{ env.SWIFT_ANDROID_VERSION }}-${{ hashFiles('Android/bridge/Package.resolved') }}
+
+      - name: Doctor
+        run: Scripts/build.sh android-doctor build
+
+      - name: Shared packages for every ABI
+        run: Scripts/build.sh android-packages
+
+      - name: Bridge tests on the host
+        run: Scripts/build.sh android-bridge-test
+
+      - name: Gradle build, unit tests and Lint
+        run: Scripts/build.sh android-build
+
+      - name: The Kotlin formatter's check
+        # Only ktlint: android-build above ran Lint, and android-lint would run it again.
+        run: Scripts/android.sh gradle_run ktlintCheck
+
+  changes:
+    # Whether a push touched what the emulator tests prove, so the job below can skip the rest.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      emulator: ${{ steps.files.outputs.emulator }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RANGE: ${{ github.event.before }}...${{ github.sha }}
+        run: |
+          # A new branch has no "before" and a forced push's is gone: then there is no list, and the tests run.
+          # (gh prints the error body on stdout, so a failure has to clear the list, not just be ignored.)
+          files=$(gh api "repos/${{ github.repository }}/compare/$RANGE" --paginate --jq '.files[].filename' 2>/dev/null) || files=""
+          if [[ -z $files ]] || grep -qxE '\.github/workflows/android\.yml|\.github/actions/android-toolchain/.*|Scripts/android\.sh|Scripts/android-versions\.env' <<<"$files"; then
+            echo "emulator=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "emulator=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  emulator-tests:
+    needs: [changes]
+    # !cancelled() rather than the default: `changes` is skipped on a schedule or by hand, which would skip this with
+    # it. Unlike always(), it doesn't start the emulator for a run that was cancelled.
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.emulator == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Android toolchain
+        uses: ./.github/actions/android-toolchain
+        with:
+          emulator: "true"
+
+      - name: Doctor
+        env:
+          ANDROID_TEST_ABI: x86_64
+        run: Scripts/build.sh android-doctor phone
+
+      - name: Packages' tests on the emulator
+        env:
+          ANDROID_BOOT_TIMEOUT: "420"
+          ANDROID_AVD_RAM: "4096"
+          ANDROID_TEST_ABI: x86_64
+          STRICT: "1"
+        run: Scripts/build.sh android-test
+
+      - name: Keep the emulator's log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-log
+          path: /tmp/system-android-*/emulator-*.log
+          retention-days: 7
