@@ -33,7 +33,7 @@ Scripts/build.sh ui lift [ipad|vision]         # an app's UI tests
 ONLY=LaunchAndOnboardingUITests Scripts/build.sh ui lift   # one class of them
 Scripts/build.sh ios|watch|macro|macro-watch   # build one app for the iOS simulator (or a Watch app)
 Scripts/build.sh mac|vision lift    # build an app for the Mac (it runs on this Mac) or Vision Pro
-Scripts/build.sh android-doctor     # check the Android toolchain and print what to install (Android section below)
+Scripts/build.sh android-doctor [build|phone]  # check the Android toolchain and print what to install (Android section below); build skips the emulator
 Scripts/build.sh android-setup      # after installing the NDK: link the Swift SDK for Android to it
 Scripts/build.sh all                # lint, every package's tests, every app build
 Scripts/build.sh prune              # delete the simulators and /tmp builds of worktrees since removed (DRY_RUN=1 lists them)
@@ -60,6 +60,8 @@ What it needs:
 - in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools: "Android SDK Command-line Tools (latest)" (for `sdkmanager` and `avdmanager`), "NDK (Side by side)" 30.x, platform-tools and the emulator; under SDK Platforms, the phone and Wear OS emulator images (the ids are `AVD_IMAGE` and `WEAR_AVD_IMAGE` in the env file). With the command-line tools in place `sdkmanager` does the same by command, and without Studio `brew install --cask android-commandlinetools` plus `brew install openjdk@17` gives a setup that never opens a wizard.
 
 Once NDK r30 is installed, `Scripts/build.sh android-setup` runs the Swift SDK's own `setup-android-sdk.sh` against it, which links the NDK's sysroot and clang resources into the SDK; without that, Android builds can't find the sysroot. It is the one command that changes the SDK, it is safe to rerun (rerun it after the NDK changes), and the doctor only reports whether the link points into the NDK it found.
+
+On Linux (what CI runs, [ci-cd.md](ci-cd.md#android)) the same commands work with the toolchain on `PATH`, the SDK in `~/.config/swiftpm/swift-sdks`, and `ANDROID_HOME`, `ANDROID_NDK_HOME` and `JAVA_HOME` from the environment. Gradle runs on JDK 17 or newer; from JDK 23 the scripts add the flag that silences the `sun.misc.Unsafe` warnings (a direct `./gradlew` on JDK 23+ prints them). Without an NDK, Gradle's release packaging fails rather than pack the Swift libraries unstripped, and its debug packaging goes on (the Swift builds themselves need the NDK either way). `ANDROID_TEST_ABI=x86_64` runs the emulator tests on an x86_64 image; `ANDROID_BOOT_TIMEOUT` (seconds, 600) bounds the emulator's boot and `ANDROID_AVD_RAM` (megabytes) sets a new AVD's memory.
 
 The toolchain is used by its path, and the default `swift` stays Xcode's 6.4.2: making 6.4.3 the default (`swiftly use`, or `TOOLCHAINS` in a profile) would change what every Apple build compiles with, and the Swift SDK for Android only works with the matching 6.4.3. `SWIFT_ANDROID_TOOLCHAIN` points the scripts at another toolchain; the doctor names the mismatch when its version isn't 6.4.3. On Linux (CI) the toolchain is the `swift` on `PATH`.
 

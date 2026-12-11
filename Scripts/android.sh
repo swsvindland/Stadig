@@ -349,10 +349,10 @@ android_test_one() {
     (( rc == 0 )) || { print -u2 "$pkg: the tests failed under TZ=$tz"; return 1 }
     got=$(print -r -- $output | sed -n 's/.*Test run with \([0-9]*\) test.*/\1/p' | tail -1)
     if [[ $got != $expected ]]; then
-      print -u2 "$pkg: Android ran ${got:-no} tests, the Mac lists $expected"
+      print -u2 "$pkg: Android ran ${got:-no} tests, the host lists $expected"
       return 1
     fi
-    print "$pkg: $got tests under TZ=$tz, as on the Mac"
+    print "$pkg: $got tests under TZ=$tz, as the host lists"
   done
 }
 

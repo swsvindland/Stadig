@@ -6,7 +6,7 @@ Two systems share the work. **GitHub Actions** checks every push cheaply: format
 
 | Push to | GitHub Actions (`CI`) | Xcode Cloud |
 |---|---|---|
-| any branch (worktrees, `claude/…`, `feature/…`) | lint, the generator check, every package's tests with warnings as errors | nothing |
+| any branch (worktrees, `claude/…`, `feature/…`) | lint, the generator check, every package's tests with warnings as errors; `Android` too when Android files changed (below) | nothing |
 | `main` | the same | each app's `Default` workflow: archives for iOS, macOS and visionOS, then the iOS build to TestFlight (internal testers) |
 | `release/<app>-<version>` | the same | nothing on its own: start a build by hand (below) |
 
@@ -15,6 +15,26 @@ Xcode Cloud builds `main` and nothing else, on purpose (since 2026-11-30): pushe
 Also: on Mondays GitHub runs every package's tests under the thread and address sanitizers, and `CI` can be started by hand with **apps** ticked to build every app for every platform and run their unit (iPhone and Mac) and UI tests on GitHub (useful when Xcode Cloud's hours run low; about 25 macOS minutes per app, which a private repo on the free plan bills at ten times). `Site` tests the support form's function (`pnpm test`) and builds the marketing site on pushes that touch `Site/`.
 
 So nothing compiles the apps for a work branch: GitHub only lints and runs the package tests. Build the apps locally (`Scripts/build.sh ios|mac|vision`) before merging to `main`.
+
+## Android
+
+The `Android` workflow (`.github/workflows/android.yml`) runs on Linux, which is free for a public repository, and never on a Mac. Both jobs run on `ubuntu-24.04` (not `ubuntu-latest`: the Swift toolchain is a tarball made for one Ubuntu release) and set themselves up with one composite action, `.github/actions/android-toolchain`, so they can't drift apart. Every version it installs is read from `Scripts/android-versions.env`, the same file the scripts and Gradle read.
+
+| Job | When | What it runs |
+|---|---|---|
+| `build` | a push that touches `Android/`, `Packages/`, `Scripts/android*`, `Scripts/build.sh` or the workflow; by hand; Mondays | `android-doctor build`, `android-packages` (SystemCore, ExerciseLibrary, LiftEngine and NutritionEngine for every ABI, warnings as errors), `android-bridge-test`, `android-build` (allowed groups, a debug build, the Gradle unit tests, Lint with warnings as errors) and `android-lint` (with the Kotlin formatter's check), all with `STRICT=1` |
+| `emulator-tests` | Mondays; by hand; a push that changes the workflow, its action, `Scripts/android.sh` or the env file | `android-test` on an x86_64 emulator on KVM: each package's tests under two time zones, compared with the host's count |
+
+`build` takes about 26 minutes with cold caches and 12 to 18 with warm ones; `emulator-tests` about 9 (the emulator boots in under two minutes on KVM). The second runs on a push only when what it proves changed, so a change to the script or the workflow proves itself on its own branch: `workflow_dispatch` can't start a workflow that isn't on the default branch yet. There is no release build here (the first one took 17 minutes: the Swift libraries for three ABIs). Zero warnings comes from the compilers (`-warnings-as-errors`, Lint's `warningsAsErrors`); nothing greps the log, because jextract prints `[warning]` progress lines on a good build.
+
+What gets set up, and what is cached (all with `actions/cache`, keyed on the pins):
+
+- **Swift 6.4.3** from swift.org's Ubuntu 24.04 tarball, verified with the signature beside it against swift.org's published keys, then cached by version; on a hit nothing is downloaded. On Linux the scripts take the `swift` on `PATH`.
+- **The Swift SDK for Android**, `swift sdk install <url> --checksum <sum>` with both from the env file, cached by the checksum. It is linked to the NDK on every run (`android-setup`).
+- **NDK r30**, by the runner's `sdkmanager` at `ANDROID_NDK_VERSION`; licences are accepted for the runner's own SDK. The runner has older NDKs; `ANDROID_NDK_HOME` names this one, since the Swift libraries and Gradle's stripping must use the same.
+- **JDK 25** (Temurin, `actions/setup-java`), the major version of the JDK Android Studio bundles. Gradle's home is cached by `setup-java`, and `gradle/actions/wrapper-validation` checks the wrapper's jar.
+- **The bridge's Swift packages** (`Android/bridge`'s checkouts and the host tools built from swift-java and swift-syntax), keyed on `Android/bridge/Package.resolved`.
+- **For the emulator**: KVM (the udev rule GitHub documents), then the emulator and the x86_64 phone image, which is `AVD_IMAGE` with `x86_64` in place of `arm64-v8a`. The emulator starts with `-gpu swiftshader_indirect -no-window -no-audio -no-snapshot`, and the AVD gets 4 GB (`ANDROID_AVD_RAM`: with the image's default the guest's init was killed for memory and the emulator rebooted in a loop). A boot that takes longer than `ANDROID_BOOT_TIMEOUT` (420 seconds here) fails with what adb and the emulator's log say, and the log is kept as an artifact.
 
 ## Branches
 
