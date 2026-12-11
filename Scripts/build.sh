@@ -15,6 +15,7 @@
 #                  ONLY=AppUITests runs just that class of a unit or ui run (or
 #                  ONLY=AppUITests/testName; separate several with commas)
 #   android-doctor check the Android toolchain and print the command for each piece missing
+#   android-packages [Package...]  build the shared packages and their tests for Android (every ABI)
 #   android-setup  link the Swift SDK for Android to the NDK, once the NDK is installed; safe to rerun
 #                  (android-* commands are Scripts/android.sh's functions; its header lists them)
 #   all            lint, every package's tests and every build above

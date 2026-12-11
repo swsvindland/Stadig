@@ -137,15 +137,25 @@ public enum MirrorMessage: Codable, Sendable {
 /// zlib for what goes between the phone and the Watch: a session copy, the day's context.
 public enum LinkData {
     public static func compressed(_ data: Data) -> Data {
+        #if canImport(Darwin)
         (try? (data as NSData).compressed(using: .zlib) as Data) ?? data
+        #else
+        // NSData's compression is Apple's. The Watch link only exists between Apple devices, so
+        // elsewhere the data goes as it is.
+        data
+        #endif
     }
 
     /// The value from data compressed or not. Plain JSON can happen to inflate into something, so
     /// it's read as plain whenever the inflated bytes don't decode.
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data, with decoder: JSONDecoder) -> T? {
-        if let inflated = try? (data as NSData).decompressed(using: .zlib) as Data, let value = try? decoder.decode(type, from: inflated) {
+        #if canImport(Darwin)
+        if let inflated = try? (data as NSData).decompressed(using: .zlib) as Data,
+            let value = try? decoder.decode(type, from: inflated)
+        {
             return value
         }
+        #endif
         return try? decoder.decode(type, from: data)
     }
 }

@@ -3,6 +3,7 @@
 #   android_doctor        check the Android toolchain and print the command for each piece missing
 #   android_swift         print the path of the Swift 6.4.3 toolchain's swift
 #   android_triple <abi>  print the Swift triple for an ABI (arm64-v8a, x86_64 or armeabi-v7a)
+#   android_packages [Package...]  build the shared packages and their tests for every ABI's triple
 #   android_setup         link the Swift SDK for Android to the NDK (the one function that changes the SDK)
 #   android_serial phone|wear   print this checkout's emulator serial, booting it if needed
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
@@ -50,6 +51,28 @@ android_triple() {
 android_serial() {
   print -u2 "android_serial isn't implemented yet"
   return 1
+}
+
+# Builds each package, and its tests, for every ABI's triple with the Swift SDK for Android. Each package
+# and triple gets its own scratch folder, so the Mac's .build is never touched. No --static-swift-stdlib
+# (the Swift Android guide's flag for executables): the SDK ships the Testing module only for the
+# shared stdlib, so --build-tests can't import it with the static one.
+android_packages() {
+  local swift_bin=$(android_swift) checkout pkg abi triple failed=0
+  checkout=$(print -r -- $PWD | shasum | cut -c1-6)  # as Scripts/build.sh computes CHECKOUT
+  local -a pkgs=($@)
+  (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  for pkg in $pkgs; do
+    for abi in ${=ANDROID_ABIS//,/ }; do
+      triple=$(android_triple $abi) || return 2
+      print "== $pkg ($triple)"
+      $swift_bin build --package-path Packages/$pkg --scratch-path /tmp/system-android-$checkout/$pkg/$triple \
+        --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple --build-tests \
+        -Xswiftc -warnings-as-errors || failed=1
+    done
+  done
+  return $failed
 }
 
 # Where swiftpm keeps the installed Swift SDK for Android.
@@ -170,6 +193,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_setup|android_swift|android_triple|android_serial) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
