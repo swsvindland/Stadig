@@ -51,12 +51,12 @@ Builds print only errors and warnings, into a DerivedData folder of the checkout
 
 The shared packages cross-compile with the official Swift SDK for Android, and the Gradle build in `Android/` wraps them. `Scripts/build.sh android-doctor` checks the Mac and prints the exact command for each piece missing; run it first and after any pin changes. Every pinned version, URL and checksum is in `Scripts/android-versions.env`, and `Scripts/android.sh` (which `build.sh android-*` calls, and Gradle can call by function name) reads it.
 
-What it needs, all installed by command with no Android Studio setup wizard:
+What it needs:
 
 - the swift.org Swift 6.4.3 toolchain, installed for the current user into `~/Library/Developer/Toolchains` with `installer -pkg … -target CurrentUserHomeDirectory`;
 - the Swift SDK for Android (`swift sdk install <url> --checksum <sum>`, with the toolchain's own `swift`);
-- the Android command-line tools (`brew install --cask android-commandlinetools`, whose SDK folder is `/opt/homebrew/share/android-commandlinetools`; `ANDROID_HOME` overrides it, say to Android Studio's), then through `sdkmanager`: NDK r30, platform-tools, the emulator, platform 36 and the phone and Wear emulator images;
-- a JDK 17 or newer (`brew install openjdk@17`, or the one in Android Studio, or `JAVA_HOME`).
+- Android Studio, for its bundled JDK (the doctor looks in `/Applications` and `~/Applications`; any JDK 17 or newer in `JAVA_HOME`, or Homebrew's `openjdk@17`, also works) and its SDK, which the doctor finds at `$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, `~/Library/Android/sdk` (Studio's default) or Homebrew's `/opt/homebrew/share/android-commandlinetools`;
+- in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools: "Android SDK Command-line Tools (latest)" (for `sdkmanager` and `avdmanager`), "NDK (Side by side)" 30.x, platform-tools and the emulator; under SDK Platforms, the phone and Wear OS emulator images (the ids are `AVD_IMAGE` and `WEAR_AVD_IMAGE` in the env file). With the command-line tools in place `sdkmanager` does the same by command, and without Studio `brew install --cask android-commandlinetools` plus `brew install openjdk@17` gives a setup that never opens a wizard.
 
 The toolchain is used by its path, and the default `swift` stays Xcode's 6.4.2: making 6.4.3 the default (`swiftly use`, or `TOOLCHAINS` in a profile) would change what every Apple build compiles with, and the Swift SDK for Android only works with the matching 6.4.3. `SWIFT_ANDROID_TOOLCHAIN` points the scripts at another toolchain; the doctor names the mismatch when its version isn't 6.4.3. On Linux (CI) the toolchain is the `swift` on `PATH`.
 

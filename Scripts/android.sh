@@ -16,9 +16,14 @@ source $HERE/android-versions.env
 
 OS=$(uname -s)
 TOOLCHAIN_DIR=$HOME/Library/Developer/Toolchains/swift-$SWIFT_ANDROID_VERSION-RELEASE.xctoolchain
-# The folder the Homebrew cask android-commandlinetools fills; Android Studio's own SDK works too
-# when ANDROID_HOME names it.
-ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
+# The SDK: the variables Android's own tools read, then Android Studio's default folder, then the one
+# the Homebrew cask android-commandlinetools fills.
+ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+if [[ -z $ANDROID_HOME ]]; then
+  for ANDROID_HOME in $HOME/Library/Android/sdk $HOME/Android/Sdk /opt/homebrew/share/android-commandlinetools; do
+    [[ -d $ANDROID_HOME ]] && break
+  done
+fi
 
 android_swift() {
   local given=${SWIFT_ANDROID_TOOLCHAIN:-}
@@ -53,11 +58,12 @@ ndk_home() {
   print ${dirs[1]:-$ANDROID_HOME/ndk/$ANDROID_NDK_MAJOR}
 }
 
-# A JDK 17 or newer: JAVA_HOME, Android Studio's bundled one, or Homebrew's openjdk@17. The macOS
+# A JDK 17 or newer: JAVA_HOME, Android Studio's bundled one (in /Applications or, when installed
+# without admin rights, ~/Applications), or Homebrew's openjdk@17. The macOS
 # /usr/bin/java is a stub that has no runtime, so it never counts.
 java_home() {
   local home
-  for home in ${JAVA_HOME:-} "/Applications/Android Studio.app/Contents/jbr/Contents/Home" /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /usr/lib/jvm/*(N/On); do
+  for home in ${JAVA_HOME:-} "/Applications/Android Studio.app/Contents/jbr/Contents/Home" "$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home" /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /usr/lib/jvm/*(N/On); do
     [[ -n $home && -x $home/bin/java ]] || continue
     local major
     major=$("$home/bin/java" -version 2>&1 | sed -n '1s/.*version "\([0-9]*\).*/\1/p')
@@ -67,7 +73,7 @@ java_home() {
 }
 
 android_doctor() {
-  local missing=() swift_bin version home ndk tool revision name package bin
+  local missing=() swift_bin version home ndk tool revision name package bin image
   swift_bin=$(android_swift)
 
   if [[ ! -x $swift_bin ]]; then
@@ -88,7 +94,7 @@ android_doctor() {
   ndk=$(ndk_home)
   revision=$(sed -n 's/^Pkg.Revision *= *//p' $ndk/source.properties 2>/dev/null)
   if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
-    missing+=("Android NDK r$ANDROID_NDK_MAJOR is missing at $ndk${revision:+ (found $revision)}: sdkmanager --sdk_root=$ANDROID_HOME \"ndk;$ANDROID_NDK_MAJOR.0.0\" (sdkmanager --list shows the exact $ANDROID_NDK_MAJOR.x version)")
+    missing+=("Android NDK r$ANDROID_NDK_MAJOR is missing at $ndk${revision:+ (found $revision)}: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"NDK (Side by side)\" $ANDROID_NDK_MAJOR.x (or, with cmdline-tools: sdkmanager \"ndk;$ANDROID_NDK_MAJOR.0.0\"; sdkmanager --list shows the exact version)")
   fi
 
   for tool in adb:platform-tools emulator:emulator sdkmanager:cmdline-tools avdmanager:cmdline-tools; do
@@ -100,14 +106,21 @@ android_doctor() {
     esac
     [[ -x $bin ]] && continue
     if [[ $package == cmdline-tools ]]; then
-      missing+=("$name is missing from $ANDROID_HOME: brew install --cask android-commandlinetools (then sdkmanager --sdk_root=$ANDROID_HOME \"cmdline-tools;latest\" if it isn't at $ANDROID_HOME/cmdline-tools/latest)")
+      missing+=("$name is missing from $ANDROID_HOME: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"Android SDK Command-line Tools (latest)\" (or without Studio: brew install --cask android-commandlinetools, and ANDROID_HOME=/opt/homebrew/share/android-commandlinetools)")
     else
-      missing+=("$name is missing from $ANDROID_HOME: sdkmanager --sdk_root=$ANDROID_HOME \"$package\"")
+      missing+=("$name is missing from $ANDROID_HOME: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"$package\"")
     fi
   done
 
+  # Images are checked by folder, so this works before cmdline-tools exists. The Wear id is a best
+  # guess at the API level until one is installed: match it to the phone image's (Task 1 follow-up).
+  for image in $AVD_IMAGE $WEAR_AVD_IMAGE; do
+    [[ -d $ANDROID_HOME/${image//;//} ]] && continue
+    missing+=("the emulator image $image is missing: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Platforms, tick \"Show Package Details\" and the matching ${${image#*;*;}%%;*} image (or sdkmanager \"$image\")")
+  done
+
   if ! home=$(java_home); then
-    missing+=("no JDK 17 or newer was found (JAVA_HOME, Android Studio's, or Homebrew's openjdk@17): brew install openjdk@17")
+    missing+=("no JDK 17 or newer was found (JAVA_HOME, Android Studio's, or Homebrew's openjdk@17): brew install openjdk@17, or install Android Studio")
   fi
 
   if (( ${#missing} == 0 )); then
