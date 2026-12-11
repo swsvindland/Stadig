@@ -20,17 +20,20 @@
 #                  under two time zones, and check each count against the Mac's (ANDROID_TEST_ABI: arm64-v8a, x86_64)
 #   android-build  build the Android modules with Gradle and run their tests and Android Lint (no device)
 #   android-lint   Android Lint and the Kotlin formatter's check
+#   android-gradle <task>...  any Gradle tasks in Android/, with the JDK and SDK the other android-* commands use
+#                  (android-gradle :lift:app:signingReport; android-gradle ktlintFormat fixes Kotlin's formatting)
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
 #   android-bridge-test  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac
 #   android-setup  link the Swift SDK for Android to the NDK, once the NDK is installed; safe to rerun
 #                  (android-* commands are Scripts/android.sh's functions; its header lists them)
-#   all            lint, every package's tests and every build above
+#   all            lint, every package's tests, and every Apple app build above (no android-* command)
 #   simulator [device]   print this checkout's test simulator's UDID (creating it if needed):
 #                  iphone (the default), ipad or vision
 #   products [mac] print where this checkout's simulator (or Mac) builds land (the .app files)
 #   prune          delete the simulators, DerivedData, logs and results of checkouts that are gone
-#                  (worktrees since removed); DRY_RUN=1 lists them and deletes nothing
+#                  (worktrees since removed), and their Android emulators, AVDs and /tmp/system-android
+#                  folders; DRY_RUN=1 lists them and deletes nothing
 # <app> is lift or macro. Builds print only errors and warnings, into a DerivedData folder of
 # this checkout's own (/tmp/system-dd-<checkout>; DERIVED_DATA overrides it). Simulator work runs on
 # this checkout's own simulators ("Stadig Tests <checkout>", "Stadig iPad <checkout>" and "Stadig
@@ -189,9 +192,11 @@ build_macro_watch() {
 }
 
 # Removing a worktree leaves its simulators (this script's and store-screenshots.sh's, all named
-# "Stadig … <checkout>") and its /tmp/system-dd-<checkout> folders behind, a few gigabytes each. Only
-# this repository's worktrees count as checkouts, the main one included: a clone elsewhere on this Mac
-# would lose its simulators and builds, which come back the next time it runs.
+# "Stadig … <checkout>") and its /tmp/system-dd-<checkout> folders behind, a few gigabytes each, and
+# its Android work leaves emulators, AVDs and /tmp/system-android-<checkout> (Scripts/android.sh's
+# android_prune deletes those: it knows where the SDK and its tools are). Only this repository's
+# worktrees count as checkouts, the main one included: a clone elsewhere on this Mac would lose its
+# simulators and builds, which come back the next time it runs.
 prune() {
   local dry=${DRY_RUN:-0} live=() found=0 dir devices line udid state name file match
   print "== prune$( (( dry )) && print ' (dry run: nothing is deleted)')"
@@ -225,6 +230,9 @@ prune() {
     found=1
     (( dry )) || rm -rf $file || STATUS=1
   done
+  local android
+  android=$(Scripts/android.sh android_prune $live) || STATUS=1
+  [[ -n $android ]] && { print -r -- $android; found=1 }
   (( found )) || print "   nothing left behind"
 }
 
