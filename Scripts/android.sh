@@ -120,6 +120,12 @@ android_serial() {
     if ! $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
       print -u2 "== creating AVD $name ($image)"
       print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
+      # ANDROID_AVD_RAM (megabytes) overrides the image's default RAM: on CI the x86_64 Android 17 image's init
+      # was killed by the guest's own out-of-memory killer at boot, and the emulator rebooted in a loop.
+      if [[ -n ${ANDROID_AVD_RAM:-} ]]; then
+        local config=$ANDROID_AVD_HOME/$name.avd/config.ini
+        { grep -v '^hw.ramSize' $config; print hw.ramSize=$ANDROID_AVD_RAM; } >$config.new && mv $config.new $config
+      fi
       $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name \
         || { print -u2 "avdmanager made no AVD $name in $ANDROID_AVD_HOME:"; ls -la $ANDROID_AVD_HOME >&2; return 1 }
     fi

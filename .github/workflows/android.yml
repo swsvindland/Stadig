@@ -115,6 +115,7 @@ jobs:
       - name: Packages' tests on the emulator
         env:
           ANDROID_BOOT_TIMEOUT: "420"
+          ANDROID_AVD_RAM: "4096"
           ANDROID_TEST_ABI: x86_64
           STRICT: "1"
         run: Scripts/build.sh android-test
