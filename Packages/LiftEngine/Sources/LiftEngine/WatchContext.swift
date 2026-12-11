@@ -140,9 +140,8 @@ public enum LinkData {
         #if canImport(Darwin)
         (try? (data as NSData).compressed(using: .zlib) as Data) ?? data
         #else
-        // NSData's compression is Apple's. The Watch link only exists between Apple devices, so
-        // elsewhere the data goes as it is.
-        data
+        // Foundation elsewhere has no NSData compression: the platform's zlib writes the same raw deflate.
+        LinkZlib.packed(data) ?? data
         #endif
     }
 
@@ -153,6 +152,10 @@ public enum LinkData {
         if let inflated = try? (data as NSData).decompressed(using: .zlib) as Data,
             let value = try? decoder.decode(type, from: inflated)
         {
+            return value
+        }
+        #else
+        if let inflated = LinkZlib.unpacked(data), let value = try? decoder.decode(type, from: inflated) {
             return value
         }
         #endif

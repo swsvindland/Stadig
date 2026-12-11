@@ -5,7 +5,10 @@
 #   android_triple <abi>  print the Swift triple for an ABI (arm64-v8a, x86_64 or armeabi-v7a)
 #   android_packages [Package...]  build the shared packages and their tests for every ABI's triple
 #   android_setup         link the Swift SDK for Android to the NDK (the one function that changes the SDK)
-#   android_serial phone|wear   print this checkout's emulator serial, booting it if needed
+#   android_serial phone|wear   print this checkout's emulator serial, booting it (headless) if needed; it stays
+#                         running for the next call: stop it with `adb -s <serial> emu kill`
+#   android_test [Package...]    run the packages' tests on that emulator under two time zones, and check
+#                         the count against the Mac's (ANDROID_TEST_ABI picks the ABI: arm64-v8a, or x86_64 on CI)
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
 # android-versions.env. The Swift 6.4.3 toolchain is used by its path and never made the default
 # `swift`: Apple builds stay on Xcode's, and a second toolchain in PATH would change them silently.
@@ -47,32 +50,214 @@ android_triple() {
   esac
 }
 
-# Task 3 gives each checkout its own emulator and prints its serial.
-android_serial() {
-  print -u2 "android_serial isn't implemented yet"
-  return 1
+# This checkout's id, as Scripts/build.sh computes CHECKOUT.
+checkout_id() { print -r -- $PWD | shasum | cut -c1-6 }
+
+# The ABI the emulator and the tests run on. arm64-v8a is this Mac's own; CI on Linux says x86_64.
+test_abi() { print ${ANDROID_TEST_ABI:-arm64-v8a} }
+
+# The emulator image for a role at the test ABI. The pinned ids are arm64-v8a; x86_64 is the same id
+# with the ABI swapped (installed on the CI runner, not here).
+avd_image() {
+  local image=$AVD_IMAGE
+  [[ ${1:-phone} == wear ]] && image=$WEAR_AVD_IMAGE
+  print ${image/arm64-v8a/$(test_abi)}
 }
 
-# Builds each package, and its tests, for every ABI's triple with the Swift SDK for Android. Each package
+# Prints "<console port>" for a role. Each checkout gets an even port from 5560 to 5680 picked by its
+# id (61 slots), so worktrees running side by side rarely meet; wear sits one port above the phone's
+# pair (console + adb port), so a checkout's two emulators don't share one. A busy port that isn't
+# this checkout's own emulator fails loudly in android_serial.
+emulator_port() {
+  local port=$(( 5560 + 2 * (16#$(checkout_id) % 61) ))
+  [[ ${1:-phone} == wear ]] && port=$(( port + 2 ))
+  print $port
+}
+
+# Prints this checkout's emulator serial for phone or wear, creating its AVD and booting it headless in
+# the background if needed, and returns once sys.boot_completed is 1. The emulator is left running for
+# the next call to reuse: stop it with `adb -s <serial> emu kill`. Every adb call names the serial.
+# Everything but the serial goes to stderr, so $(android_serial phone) is safe.
+android_serial() {
+  local role=${1:-phone}
+  [[ $role == phone || $role == wear ]] || { print -u2 "Usage: android_serial phone|wear"; return 2 }
+  local ck=$(checkout_id) image=$(avd_image $role) port=$(emulator_port $role)
+  local name=Stadig_Android_$ck  # avdmanager takes no spaces
+  [[ $role == wear ]] && name=Stadig_Wear_$ck
+  local serial=emulator-$port adb=$ANDROID_HOME/platform-tools/adb
+  local log=/tmp/system-android-$ck/emulator-$role.log
+  [[ -d $ANDROID_HOME/${image//;//} ]] || { print -u2 "The emulator image $image isn't installed (Scripts/build.sh android-doctor says how)"; return 1 }
+  [[ -n ${JAVA_HOME:-} ]] || { print -u2 "No JDK for avdmanager (Scripts/build.sh android-doctor says how)"; return 1 }
+  mkdir -p ${log:h}
+  $adb start-server >&2 || return 1
+
+  local state=$($adb -s $serial get-state 2>/dev/null)
+  if [[ $state != device ]]; then
+    # An AVD from another image (say the ABI changed) is recreated, never reused.
+    if $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
+      grep -q "^image.sysdir.1 *= *${image//;//}/" ~/.android/avd/$name.avd/config.ini 2>/dev/null \
+        || $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager delete avd -n $name >&2
+    fi
+    if ! $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
+      print -u2 "== creating AVD $name ($image)"
+      print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image >&2 || return 1
+    fi
+    if $adb -s $serial get-state >/dev/null 2>&1; then :; else
+      print -u2 "== booting $name on $serial (log: $log)"
+      nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port -no-window -no-audio -no-snapshot-save -no-boot-anim \
+        >$log 2>&1 </dev/null &!
+    fi
+  fi
+
+  # A different AVD already on this port means another checkout hashed next to this one.
+  local running=""
+  local tries=0
+  while (( tries++ < 60 )) && [[ -z $running ]]; do
+    running=$($adb -s $serial emu avd name 2>/dev/null | head -1 | tr -d '\r')
+    [[ -n $running ]] || sleep 2
+  done
+  if [[ $running != $name ]]; then
+    print -u2 "$serial is ${running:+running '$running', not '$name'}${running:-not answering (see $log)}"
+    return 1
+  fi
+  $adb -s $serial wait-for-device
+  tries=0
+  until [[ $($adb -s $serial shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do
+    (( tries++ < 150 )) || { print -u2 "$name didn't finish booting in 5 minutes (see $log)"; return 1 }
+    sleep 2
+  done
+  print $serial
+}
+
+# Builds one package, and its tests, for one ABI's triple with the Swift SDK for Android. Each package
 # and triple gets its own scratch folder, so the Mac's .build is never touched. No --static-swift-stdlib
 # (the Swift Android guide's flag for executables): the SDK ships the Testing module only for the
 # shared stdlib, so --build-tests can't import it with the static one.
+android_build() {
+  local pkg=$1 abi=$2 swift_bin=$(android_swift) triple
+  triple=$(android_triple $abi) || return 2
+  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  print "== $pkg ($triple)"
+  $swift_bin build --package-path Packages/$pkg --scratch-path /tmp/system-android-$(checkout_id)/$pkg/$triple \
+    --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple --build-tests \
+    -Xswiftc -warnings-as-errors
+}
+
+# Builds each package, and its tests, for every ABI's triple.
 android_packages() {
-  local swift_bin=$(android_swift) checkout pkg abi triple failed=0
-  checkout=$(print -r -- $PWD | shasum | cut -c1-6)  # as Scripts/build.sh computes CHECKOUT
+  local pkg abi failed=0
   local -a pkgs=($@)
   (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
-  [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
   for pkg in $pkgs; do
     for abi in ${=ANDROID_ABIS//,/ }; do
-      triple=$(android_triple $abi) || return 2
-      print "== $pkg ($triple)"
-      $swift_bin build --package-path Packages/$pkg --scratch-path /tmp/system-android-$checkout/$pkg/$triple \
-        --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple --build-tests \
-        -Xswiftc -warnings-as-errors || failed=1
+      android_build $pkg $abi || failed=1
     done
   done
   return $failed
+}
+
+# Where the Swift SDK for Android keeps its shared libraries (Swift runtime, Foundation, Testing) for a triple.
+sdk_libdir() {
+  print $(sdk_bundle)/swift-android/swift-resources/usr/lib/swift-${1%%-*}/android
+}
+
+# The NDK's llvm-readelf, which lists a binary's NEEDED libraries.
+ndk_readelf() {
+  local dirs=($(ndk_home)/toolchains/llvm/prebuilt/*/bin/llvm-readelf(N))
+  print $dirs[1]
+}
+
+# Copies a binary's shared libraries, and theirs in turn, into a folder: each NEEDED entry is looked up
+# beside the file, in the Swift SDK's libraries (the Swift runtime, Foundation, Testing, ICU) and in the
+# NDK's (libc++_shared); anything none of them has (libc, libm, liblog) is the phone's own. Reading the
+# list from the binaries means a package that starts using another library needs no change here.
+# Arguments: <triple> <folder> <file>...
+stage_libraries() {
+  local triple=$1 stage=$2; shift 2
+  local libdir=$(sdk_libdir $triple) readelf=$(ndk_readelf) ndkabi=${${triple%%-*}/armv7/arm}
+  local -a queue=($@) seen=()
+  local file need found dir
+  [[ -x $readelf ]] || { print -u2 "No llvm-readelf in the NDK at $(ndk_home)"; return 1 }
+  while (( ${#queue} )); do
+    file=$queue[1]; queue=(${queue[2,-1]})
+    for need in $($readelf -d $file | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+      (( ${seen[(Ie)$need]} )) && continue
+      found=""
+      for dir in ${file:h} $libdir $(ndk_home)/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$ndkabi-linux-android(N); do
+        [[ -f $dir/$need ]] && { found=$dir/$need; break }
+      done
+      seen+=($need)
+      [[ -n $found ]] || continue
+      cp -f $found $stage/ && queue+=($found)
+    done
+  done
+  print -u2 "   libraries: ${(j: :)${(o)seen}}"
+}
+
+# Runs packages' tests on the emulator, once under each time zone, and compares the number of tests
+# with the Mac's. On the device the shared Swift runtime is pushed beside the test runner and found
+# with LD_LIBRARY_PATH (docs/android.md says why it isn't static).
+#
+# Time zones: TZ=UTC and TZ=America/Los_Angeles on the adb shell command line. Bionic honours TZ
+# (checked below against `date` on every run), and so does swift-foundation: a probe printing
+# TimeZone.current and a formatted date under each TZ, run on this emulator, showed the zone changing
+# (docs/android.md). This is a Play image: there is no `adb root`, so the phone's own zone isn't ours to
+# set, and with TZ nothing needs restoring.
+android_test() {
+  local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
+  local -a pkgs=($@)
+  (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
+  serial=$(android_serial phone) || return 1
+  print "== emulator $serial (stop it with: $adb -s $serial emu kill)"
+  local utc=$($adb -s $serial shell "TZ=UTC date -d @1781000000 +%H:%Z" | tr -d '\r')
+  local la=$($adb -s $serial shell "TZ=America/Los_Angeles date -d @1781000000 +%H:%Z" | tr -d '\r')
+  [[ $utc == 10:UTC && $la == 03:PDT ]] || { print -u2 "TZ doesn't change the phone's zone (UTC gave '$utc', Los Angeles '$la')"; return 1 }
+  for pkg in $pkgs; do
+    android_test_one $pkg $serial || failed=1
+  done
+  return $failed
+}
+
+android_test_one() {
+  local pkg=$1 serial=$2 ck=$(checkout_id) abi=$(test_abi) adb=$ANDROID_HOME/platform-tools/adb
+  local triple=$(android_triple $abi) root=/tmp/system-android-$(checkout_id)
+  local dest=/data/local/tmp/stadig-$ck/$pkg runner="${1}Tests-test-runner" out stage expected got tz output rc
+
+  # The Mac's count first, on Xcode's swift in a scratch folder of its own (the Mac's .build is left alone).
+  # On Linux the host swift is the one on PATH.
+  local host_swift=/usr/bin/swift; [[ $OS == Linux ]] && host_swift=swift
+  mkdir -p $root
+  expected=$($host_swift test list --package-path Packages/$pkg --scratch-path $root/host/$pkg 2>$root/host-$pkg.log | grep -c '^[A-Za-z0-9_]*Tests\.')
+  (( expected > 0 )) || { print -u2 "$pkg: the host's swift test list found no tests (see $root/host-$pkg.log)"; return 1 }
+
+  android_build $pkg $abi || return 1
+  out=$root/$pkg/$triple/out/Products/Debug-android-${triple%%-*}
+  [[ -x $out/$runner ]] || { print -u2 "$pkg: no $runner in $out"; return 1 }
+
+  # Stage the runner, the tests' library, every resource bundle (Bundle.module looks beside the
+  # executable) and the shared libraries, then push the lot.
+  stage=$root/stage/$pkg; rm -rf $stage; mkdir -p $stage
+  cp -f $out/$runner $out/${pkg}Tests.so $stage/
+  local -a bundles=($out/*.bundle(N))
+  (( ${#bundles} )) && cp -R $bundles $stage/
+  stage_libraries $triple $stage $out/$runner $out/${pkg}Tests.so || return 1
+  $adb -s $serial shell "rm -rf $dest && mkdir -p $dest" || return 1
+  $adb -s $serial push $stage/. $dest >/dev/null || return 1
+
+  for tz in UTC America/Los_Angeles; do
+    print "== $pkg under TZ=$tz"
+    output=$($adb -s $serial shell "cd $dest && TZ=$tz LD_LIBRARY_PATH=. ./$runner --testing-library swift-testing" 2>&1)
+    rc=$?
+    # A pass is one line per suite; on a failure show every issue, which the tail would cut off.
+    if (( rc == 0 )); then print -r -- $output | tail -3; else print -r -- $output | grep -E '✘|↳|Expectation'; fi
+    (( rc == 0 )) || { print -u2 "$pkg: the tests failed under TZ=$tz"; return 1 }
+    got=$(print -r -- $output | sed -n 's/.*Test run with \([0-9]*\) test.*/\1/p' | tail -1)
+    if [[ $got != $expected ]]; then
+      print -u2 "$pkg: Android ran ${got:-no} tests, the Mac lists $expected"
+      return 1
+    fi
+    print "$pkg: $got tests under TZ=$tz, as on the Mac"
+  done
 }
 
 # Where swiftpm keeps the installed Swift SDK for Android.
@@ -193,6 +378,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
