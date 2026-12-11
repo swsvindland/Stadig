@@ -74,7 +74,7 @@ fun WearSetContent(
         TransformingLazyColumn(
             state = listState,
             contentPadding = contentPadding,
-            modifier = Modifier.background(Ink.ground.resolve()),
+            modifier = Modifier.background(WEAR_GROUND),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -115,7 +115,11 @@ private fun SetHero(prompt: Prompt) {
             prompt.setNumber,
             prompt.setCount,
         )
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        Modifier.padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Eyebrow(position, Modifier.testTag("scoreboard.eyebrow"))
         // Shrinks to fit two lines rather than clipping: a long name never pushes the numbers off the screen.
         BasicText(
@@ -165,7 +169,7 @@ private fun Words(
 /**
  * One rating: a dot in its colour, the word and how it felt, never colour alone. Just right, the answer most sets
  * should get, is the filled accent button; the other two sit on the raised fill with their dot, as on the phone and
- * in the Watch app. The tag is the phone's: "scoreboard.rating" and the raw value, first letter capitalised.
+ * in the Watch app. The tag is the Watch app's identifier: "rating." and the raw value.
  */
 @Composable
 private fun RatingButton(
@@ -189,7 +193,7 @@ private fun RatingButton(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .testTag("scoreboard.rating${rating.raw.replaceFirstChar { it.uppercase() }}")
+                .testTag("rating.${rating.raw}")
                 .semantics { contentDescription = spoken },
         colors =
             if (filled) {

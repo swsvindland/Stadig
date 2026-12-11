@@ -91,6 +91,9 @@ android_serial() {
   local ck=$(checkout_id) image=$(avd_image $role) port=$(emulator_port $role)
   local name=Stadig_Android_$ck  # avdmanager takes no spaces
   [[ $role == wear ]] && name=Stadig_Wear_$ck
+  # The watch gets a round Wear device profile: without one the AVD is a 320x640 rectangle.
+  local device=""
+  [[ $role == wear ]] && device=wearos_large_round
   local serial=emulator-$port adb=$ANDROID_HOME/platform-tools/adb
   local log=/tmp/system-android-$ck/emulator-$role.log
   [[ -d $ANDROID_HOME/${image//;//} ]] || { print -u2 "The emulator image $image isn't installed (Scripts/build.sh android-doctor says how)"; return 1 }
@@ -100,14 +103,17 @@ android_serial() {
 
   local state=$($adb -s $serial get-state 2>/dev/null)
   if [[ $state != device ]]; then
-    # An AVD from another image (say the ABI changed) is recreated, never reused.
+    # An AVD from another image (say the ABI changed), or a watch's made without its round profile, is recreated,
+    # never reused.
     if $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
-      grep -q "^image.sysdir.1 *= *${image//;//}/" ~/.android/avd/$name.avd/config.ini 2>/dev/null \
+      local config=~/.android/avd/$name.avd/config.ini
+      grep -q "^image.sysdir.1 *= *${image//;//}/" $config 2>/dev/null \
+        && { [[ -z $device ]] || grep -q "^hw.device.name *= *$device\$" $config 2>/dev/null; } \
         || $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager delete avd -n $name >&2
     fi
     if ! $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name; then
       print -u2 "== creating AVD $name ($image)"
-      print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image >&2 || return 1
+      print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
       print -u2 "== booting $name on $serial (log: $log)"

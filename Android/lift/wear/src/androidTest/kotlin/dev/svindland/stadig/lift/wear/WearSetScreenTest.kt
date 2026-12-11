@@ -43,7 +43,7 @@ class WearSetScreenTest {
         val first = set()
         assertTrue("The first set names its exercise: $first", first.substringAfter(" | ").isNotBlank())
         rule
-            .onNodeWithTag("scoreboard.ratingOrange")
+            .onNodeWithTag("rating.orange")
             .performScrollTo()
             .assertIsEnabled()
             .performClick()

@@ -2,6 +2,8 @@ package dev.svindland.stadig.design
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import kotlin.math.pow
 
@@ -38,9 +40,22 @@ data class InkColor(
     }
 }
 
-/** The colour for the system's dark mode and contrast setting right now. */
+/**
+ * Forces dark (or light) for the colours below it, whatever the system says; null follows the system. A watch is
+ * dark in every setting, so Wear's theme provides true.
+ */
+val LocalInkDark: ProvidableCompositionLocal<Boolean?> = compositionLocalOf { null }
+
+/** Whether Ink's dark values apply: a forced appearance wins over the system's. */
+fun inkIsDark(
+    forced: Boolean?,
+    system: Boolean,
+): Boolean = forced ?: system
+
+/** The colour for the system's dark mode (or [LocalInkDark]) and contrast setting right now. */
 @Composable
-fun InkColor.resolve(): Color = at(dark = isSystemInDarkTheme(), increased = LocalIncreasedContrast.current)
+fun InkColor.resolve(): Color =
+    at(dark = inkIsDark(LocalInkDark.current, isSystemInDarkTheme()), increased = LocalIncreasedContrast.current)
 
 /**
  * Stadig's palette, the non-visionOS branches of `Ink` in Stadig.swift, value for value. There is no
