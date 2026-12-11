@@ -63,10 +63,16 @@ object DeviceZone {
         }
     }
 
-    /** For a change the process slept through (a receiver that didn't run): call from `onResume`. */
+    /**
+     * For a change the process slept through (a receiver that didn't run): call from `onResume`. The comparison reads
+     * the environment, so it runs on [SwiftThread] with every other `setenv`: Bionic's can move `environ`, and a
+     * `getenv` on the main thread meanwhile would read freed memory.
+     */
     fun check() {
-        val id = ZoneId.systemDefault().id
-        if (Os.getenv("TZ") != id) SwiftThread.scope.launch { apply(id) }
+        SwiftThread.scope.launch {
+            val id = ZoneId.systemDefault().id
+            if (Os.getenv("TZ") != id) apply(id)
+        }
     }
 
     /**

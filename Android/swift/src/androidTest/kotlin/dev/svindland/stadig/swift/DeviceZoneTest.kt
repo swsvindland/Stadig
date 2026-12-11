@@ -28,7 +28,7 @@ class DeviceZoneTest {
 
     @Test
     fun startSetsTZFromThePhonesZone() {
-        assertEquals(ZoneId.systemDefault().id, Os.getenv("TZ"))
+        assertEquals(ZoneId.systemDefault().id, runBlocking { withContext(SwiftThread.dispatcher) { Os.getenv("TZ") } })
         val swiftsZone = runBlocking { withContext(SwiftThread.dispatcher) { LiftCore.systemZoneChanged() } }
         assertEquals(ZoneId.systemDefault().id, swiftsZone)
     }

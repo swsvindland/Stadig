@@ -12,6 +12,11 @@ plugins {
 android {
     namespace = "dev.svindland.stadig.swift"
 
+    // SwiftThread logs through android.util.Log, which the unit tests' stub jar would otherwise throw on.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // swift-java's Android guide: R8 has to keep the generated classes, which Swift reaches through JNI by name.

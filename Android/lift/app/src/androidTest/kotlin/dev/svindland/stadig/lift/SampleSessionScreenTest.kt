@@ -9,6 +9,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import dev.svindland.stadig.swift.SwiftThread
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -64,6 +67,6 @@ class SampleSessionScreenTest {
     @Test
     fun theAppSetsTZBeforeSwift() {
         // LiftApplication ran DeviceZone.start before the activity existed.
-        assertEquals(ZoneId.systemDefault().id, Os.getenv("TZ"))
+        assertEquals(ZoneId.systemDefault().id, runBlocking { withContext(SwiftThread.dispatcher) { Os.getenv("TZ") } })
     }
 }
