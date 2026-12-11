@@ -124,7 +124,7 @@ android_doctor() {
   local bundle=$(sdk_bundle)
   if [[ -d $bundle ]]; then
     if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
-      print "  (cannot check the Swift SDK's link to the NDK until NDK r$ANDROID_NDK_MAJOR is installed)"
+      missing+=("cannot check the Swift SDK's link to the NDK until NDK r$ANDROID_NDK_MAJOR is installed")
     elif [[ $(readlink -f $bundle/swift-android/ndk-sysroot/usr/include 2>/dev/null) != ${ndk:A}/* ]]; then
       missing+=("the Swift SDK is not linked to the NDK at $ndk: Scripts/build.sh android-setup (or ANDROID_NDK_HOME=$ndk $bundle/swift-android/scripts/setup-android-sdk.sh)")
     fi
@@ -145,11 +145,10 @@ android_doctor() {
     fi
   done
 
-  # Images are checked by folder, so this works before cmdline-tools exists. The Wear id is a best
-  # guess at the API level until one is installed: match it to the phone image's (Task 1 follow-up).
+  # Images are checked by folder, so this works before cmdline-tools exists.
   for image in $AVD_IMAGE $WEAR_AVD_IMAGE; do
     [[ -d $ANDROID_HOME/${image//;//} ]] && continue
-    missing+=("the emulator image $image is missing: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Platforms, tick \"Show Package Details\" and the matching ${${image#*;*;}%%;*} image (or sdkmanager \"$image\")")
+    missing+=("the emulator image $image is missing: Android Studio > Settings > Languages & Frameworks > Android SDK > SDK Platforms, tick \"Show Package Details\" and the image with id ${image#system-images;} (or sdkmanager \"$image\")")
   done
 
   if ! home=$(java_home); then
@@ -164,6 +163,11 @@ android_doctor() {
   printf '  - %s\n' $missing
   return 1
 }
+
+# sdkmanager and avdmanager need JAVA_HOME and read ANDROID_HOME; export what was found so the functions
+# here, and Gradle and shells that call them, see the same JDK and SDK.
+export ANDROID_HOME
+JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
