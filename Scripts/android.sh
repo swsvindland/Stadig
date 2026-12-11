@@ -3,6 +3,7 @@
 #   android_doctor        check the Android toolchain and print the command for each piece missing
 #   android_swift         print the path of the Swift 6.4.3 toolchain's swift
 #   android_triple <abi>  print the Swift triple for an ABI (arm64-v8a, x86_64 or armeabi-v7a)
+#   android_setup         link the Swift SDK for Android to the NDK (the one function that changes the SDK)
 #   android_serial phone|wear   print this checkout's emulator serial, booting it if needed
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
 # android-versions.env. The Swift 6.4.3 toolchain is used by its path and never made the default
@@ -51,6 +52,13 @@ android_serial() {
   return 1
 }
 
+# Where swiftpm keeps the installed Swift SDK for Android.
+sdk_bundle() {
+  local root=${SWIFTPM_SDKS_DIR:-$HOME/Library/org.swift.swiftpm/swift-sdks}
+  [[ $OS == Linux ]] && root=${SWIFTPM_SDKS_DIR:-$HOME/.swiftpm/swift-sdks}
+  print $root/$SWIFT_ANDROID_SDK_ID.artifactbundle
+}
+
 # The newest NDK of the pinned major under the SDK, unless ANDROID_NDK_HOME says where it is.
 ndk_home() {
   [[ -n ${ANDROID_NDK_HOME:-} ]] && { print $ANDROID_NDK_HOME; return }
@@ -70,6 +78,22 @@ java_home() {
     (( ${major:-0} >= 17 )) && { print -r -- $home; return }
   done
   return 1
+}
+
+# The SDK's own script makes swift-android/ndk-sysroot out of symlinks into the NDK and links the
+# NDK's clang resources into the SDK; without it builds can't find the sysroot. It clears and
+# relinks, so running it again is safe. Rerun it after the NDK changes.
+android_setup() {
+  local ndk=$(ndk_home) bundle=$(sdk_bundle)
+  if [[ ! -f $ndk/source.properties ]]; then
+    print -u2 "No Android NDK at $ndk: install NDK r$ANDROID_NDK_MAJOR first (Scripts/build.sh android-doctor says how)"
+    return 1
+  fi
+  if [[ ! -x $bundle/swift-android/scripts/setup-android-sdk.sh ]]; then
+    print -u2 "The Swift SDK for Android isn't installed at $bundle (Scripts/build.sh android-doctor says how)"
+    return 1
+  fi
+  ANDROID_NDK_HOME=$ndk $bundle/swift-android/scripts/setup-android-sdk.sh
 }
 
 android_doctor() {
@@ -95,6 +119,15 @@ android_doctor() {
   revision=$(sed -n 's/^Pkg.Revision *= *//p' $ndk/source.properties 2>/dev/null)
   if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
     missing+=("Android NDK r$ANDROID_NDK_MAJOR is missing at $ndk${revision:+ (found $revision)}: in Android Studio, Settings > Languages & Frameworks > Android SDK > SDK Tools, tick \"NDK (Side by side)\" $ANDROID_NDK_MAJOR.x (or, with cmdline-tools: sdkmanager \"ndk;$ANDROID_NDK_MAJOR.0.0\"; sdkmanager --list shows the exact version)")
+  fi
+
+  local bundle=$(sdk_bundle)
+  if [[ -d $bundle ]]; then
+    if [[ $revision != $ANDROID_NDK_MAJOR.* ]]; then
+      print "  (cannot check the Swift SDK's link to the NDK until NDK r$ANDROID_NDK_MAJOR is installed)"
+    elif [[ $(readlink -f $bundle/swift-android/ndk-sysroot/usr/include 2>/dev/null) != ${ndk:A}/* ]]; then
+      missing+=("the Swift SDK is not linked to the NDK at $ndk: Scripts/build.sh android-setup (or ANDROID_NDK_HOME=$ndk $bundle/swift-android/scripts/setup-android-sdk.sh)")
+    fi
   fi
 
   for tool in adb:platform-tools emulator:emulator sdkmanager:cmdline-tools avdmanager:cmdline-tools; do
@@ -134,6 +167,6 @@ android_doctor() {
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_swift|android_triple|android_serial) "$@" ;;
+  android_doctor|android_setup|android_swift|android_triple|android_serial) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
