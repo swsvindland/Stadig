@@ -8,6 +8,10 @@ The tests run against the shared Swift runtime, not a static one: the Swift SDK 
 
 The time zone comes from `TZ` on the adb shell command line, because a Play image has no `adb root` to change the phone's own. Both Bionic's `date` and swift-foundation (`TimeZone.current`, `Calendar.current`, `DateFormatter`) follow it; the script checks `date`, and runs `Scripts/android-probe` (Foundation's zone and the hour of a fixed instant) before every pass, on every run.
 
+## The phone app
+
+`Android/lift/app` is Stadig Lift on a phone and `Android/lift/shared` what it and the Wear app will share. For now it is one screen: LiftCore's sample session, a set at a time, rated Easy, Just right or Missed. `SampleSessionViewModel` runs every call into the Swift session on one single-threaded dispatcher (the session isn't safe to share between threads) and ignores a rating that arrives while another is in flight; the session lives in a confined arena that the ViewModel closes on that same thread when it goes. `./gradlew :lift:app:connectedDebugAndroidTest` (with `ANDROID_SERIAL` set) runs the two screen tests, and `:lift:app:assembleRelease` builds the shrunk release APK, unsigned. The launcher icon is `docs/images/lift-icon.png` on a flat background, with a one-colour layer for themed icons.
+
 ## Portability notes
 
 What didn't compile for Android in the shared packages, and what replaced it. One line per fix.

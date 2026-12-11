@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stadig Lift</string>
+
+    <!-- The eyebrow over the exercise: which set of how many, counted apart for warm-ups. -->
+    <string name="set_position">Set %1$d of %2$d</string>
+    <string name="warmup_position">Warm-up %1$d of %2$d</string>
+
+    <string name="unit_kg">kg</string>
+    <!-- Between the load and the reps: "20 kg × 7 reps". -->
+    <string name="times">×</string>
+    <plurals name="unit_reps">
+        <item quantity="one">rep</item>
+        <item quantity="other">reps</item>
+    </plurals>
+    <!-- Shown in place of a load when the set has none to show. -->
+    <string name="bodyweight">Bodyweight</string>
+    <!-- The set as a screen reader says it. -->
+    <plurals name="set_spoken_load">
+        <item quantity="one">%1$s kilograms, %2$d rep</item>
+        <item quantity="other">%1$s kilograms, %2$d reps</item>
+    </plurals>
+    <plurals name="set_spoken_bodyweight">
+        <item quantity="one">Bodyweight, %1$d rep</item>
+        <item quantity="other">Bodyweight, %1$d reps</item>
+    </plurals>
+
+    <string name="rating_prompt">How did it feel?</string>
+    <string name="rating_easy">Easy</string>
+    <string name="rating_just_right">Just right</string>
+    <string name="rating_missed">Missed</string>
+    <string name="rating_easy_detail">3+ reps left</string>
+    <string name="rating_just_right_detail">0–2 reps left</string>
+    <string name="rating_missed_detail">Fell short</string>
+    <!-- A rating button as a screen reader says it: the word, then how it felt. -->
+    <string name="rating_spoken">%1$s: %2$s</string>
+
+    <plurals name="progress_sets">
+        <item quantity="one">%1$d of %2$d set done</item>
+        <item quantity="other">%1$d of %2$d sets done</item>
+    </plurals>
+    <string name="session_complete">Session complete</string>
+
+    <string name="error_could_not_start">Couldn\'t start the session. Close the app and open it again.</string>
+    <string name="error_could_not_log">Couldn\'t log that set. Try again.</string>
+</resources>

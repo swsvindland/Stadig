@@ -26,3 +26,5 @@ rootProject.name = "stadig-android"
 include(":design")
 include(":swiftkit-core")
 include(":swift")
+include(":lift:shared")
+include(":lift:app")
