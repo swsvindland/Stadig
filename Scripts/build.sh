@@ -14,6 +14,8 @@
 #   ui <app> [device]    an app's UI tests, end to end (its UI test plan), on the same devices
 #                  ONLY=AppUITests runs just that class of a unit or ui run (or
 #                  ONLY=AppUITests/testName; separate several with commas)
+#   android-doctor check the Android toolchain and print the command for each piece missing
+#                  (android-* commands are Scripts/android.sh's functions; its header lists them)
 #   all            lint, every package's tests and every build above
 #   simulator [device]   print this checkout's test simulator's UDID (creating it if needed):
 #                  iphone (the default), ipad or vision
@@ -236,6 +238,7 @@ case $WHAT in
   simulator) test_simulator ${2:-} ;;
   products) [[ ${2:-} == mac ]] && print $DD/Build/Products/Debug || print $DD/Build/Products/Debug-iphonesimulator ;;
   prune) prune ;;
+  android-*) shift; exec Scripts/android.sh android_${${WHAT#android-}//-/_} $@ ;;
   *) print -u2 "Unknown command '$WHAT' (see the top of Scripts/build.sh)"; exit 2 ;;
 esac
 exit $STATUS

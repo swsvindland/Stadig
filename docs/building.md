@@ -33,6 +33,7 @@ Scripts/build.sh ui lift [ipad|vision]         # an app's UI tests
 ONLY=LaunchAndOnboardingUITests Scripts/build.sh ui lift   # one class of them
 Scripts/build.sh ios|watch|macro|macro-watch   # build one app for the iOS simulator (or a Watch app)
 Scripts/build.sh mac|vision lift    # build an app for the Mac (it runs on this Mac) or Vision Pro
+Scripts/build.sh android-doctor     # check the Android toolchain and print what to install (Android section below)
 Scripts/build.sh all                # lint, every package's tests, every app build
 Scripts/build.sh prune              # delete the simulators and /tmp builds of worktrees since removed (DRY_RUN=1 lists them)
 Scripts/leaks.sh lift               # after building an app: run `leaks` on its seeded screens
@@ -45,6 +46,19 @@ python3 Scripts/popular-brands.py Apps/MacroTrack/Catalogs/off.db   # after rebu
 ```
 
 Builds print only errors and warnings, into a DerivedData folder of the checkout's own, and simulator work runs on simulators of the checkout's own ("Stadig Tests", "Stadig iPad" and "Stadig Vision"), created the first time. Nothing deletes them when a worktree is removed, and each checkout's come to a few gigabytes, so `Scripts/build.sh prune` deletes those of checkouts that are gone. The header of `Scripts/build.sh` has every command and option.
+
+## Android
+
+The shared packages cross-compile with the official Swift SDK for Android, and the Gradle build in `Android/` wraps them. `Scripts/build.sh android-doctor` checks the Mac and prints the exact command for each piece missing; run it first and after any pin changes. Every pinned version, URL and checksum is in `Scripts/android-versions.env`, and `Scripts/android.sh` (which `build.sh android-*` calls, and Gradle can call by function name) reads it.
+
+What it needs, all installed by command with no Android Studio setup wizard:
+
+- the swift.org Swift 6.4.3 toolchain, installed for the current user into `~/Library/Developer/Toolchains` with `installer -pkg … -target CurrentUserHomeDirectory`;
+- the Swift SDK for Android (`swift sdk install <url> --checksum <sum>`, with the toolchain's own `swift`);
+- the Android command-line tools (`brew install --cask android-commandlinetools`, whose SDK folder is `/opt/homebrew/share/android-commandlinetools`; `ANDROID_HOME` overrides it, say to Android Studio's), then through `sdkmanager`: NDK r30, platform-tools, the emulator, platform 36 and the phone and Wear emulator images;
+- a JDK 17 or newer (`brew install openjdk@17`, or the one in Android Studio, or `JAVA_HOME`).
+
+The toolchain is used by its path, and the default `swift` stays Xcode's 6.4.2: making 6.4.3 the default (`swiftly use`, or `TOOLCHAINS` in a profile) would change what every Apple build compiles with, and the Swift SDK for Android only works with the matching 6.4.3. `SWIFT_ANDROID_TOOLCHAIN` points the scripts at another toolchain; the doctor names the mismatch when its version isn't 6.4.3. On Linux (CI) the toolchain is the `swift` on `PATH`.
 
 ## The Xcode projects are generated
 
