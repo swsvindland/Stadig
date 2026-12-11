@@ -22,6 +22,12 @@ android {
 dependencies {
     // The generated classes' signatures name swiftkit-core's (SwiftArena, SwiftError), so callers need it too.
     api(project(":swiftkit-core"))
+    // SwiftThread's dispatcher and DeviceZone's flow are coroutines; callers' signatures name both.
+    api(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+    testImplementation(kotlin("test-junit"))
+    testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

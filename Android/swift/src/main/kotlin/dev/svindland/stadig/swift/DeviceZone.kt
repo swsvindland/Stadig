@@ -1,0 +1,84 @@
+package dev.svindland.stadig.swift
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.system.Os
+import android.util.Log
+import dev.svindland.stadig.lift.core.LiftCore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.ZoneId
+
+/**
+ * Keeps Foundation on the phone's time zone. An app's process has no `TZ`, and without one Foundation follows
+ * neither the phone's zone nor its daylight saving, so "today" would be wrong. Kotlin sets `TZ` and then tells
+ * Swift to drop the zone and calendar it cached.
+ *
+ * The first `setenv` runs in [start], from `Application.onCreate`, before any Swift loads, so nothing can be
+ * reading the environment. Every later one runs on [SwiftThread] right before the call that tells Foundation,
+ * so `setenv` never races Foundation's `getenv`.
+ */
+object DeviceZone {
+    private const val TAG = "DeviceZone"
+
+    private val current = MutableStateFlow(ZoneId.systemDefault().id)
+
+    /** The zone Foundation uses, as Swift last said: what ViewModels watch to recompute "today". */
+    val zone: StateFlow<String> = current.asStateFlow()
+
+    private var started = false
+
+    private val receiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                // The extra comes first: ActivityThread resets the JVM's default zone on this same broadcast, and
+                // ZoneId.systemDefault() can still be the old zone when this receiver runs.
+                val id = intent.getStringExtra(Intent.EXTRA_TIMEZONE) ?: ZoneId.systemDefault().id
+                SwiftThread.scope.launch { apply(id) }
+            }
+        }
+
+    /** Sets `TZ` from the phone's zone, synchronously, and listens for changes. Safe to call again. */
+    @Synchronized
+    fun start(context: Context) {
+        if (started) return
+        started = true
+        Os.setenv("TZ", ZoneId.systemDefault().id, true)
+        val application = context.applicationContext
+        val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
+        // System broadcasts arrive whatever the flag says; API 33 and later ask for it to be spelled out.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            application.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            application.registerReceiver(receiver, filter)
+        }
+    }
+
+    /** For a change the process slept through (a receiver that didn't run): call from `onResume`. */
+    fun check() {
+        val id = ZoneId.systemDefault().id
+        if (Os.getenv("TZ") != id) SwiftThread.scope.launch { apply(id) }
+    }
+
+    /**
+     * Makes [zoneId] the zone Foundation uses and returns the zone Foundation says it now has. Device tests in other
+     * modules set a zone through this too.
+     */
+    suspend fun apply(zoneId: String): String =
+        withContext(SwiftThread.dispatcher) {
+            Os.setenv("TZ", zoneId, true)
+            val answer = LiftCore.systemZoneChanged()
+            if (answer != zoneId) Log.w(TAG, "Foundation doesn't know the zone $zoneId and uses $answer")
+            current.value = answer
+            answer
+        }
+}

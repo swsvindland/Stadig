@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.shared.newSampleSessionViewModel
+import dev.svindland.stadig.swift.DeviceZone
 
 /** Stadig Lift on a phone: for now one screen, a sample session over the Swift engine, a set at a time. */
 class MainActivity : ComponentActivity() {
@@ -22,5 +23,11 @@ class MainActivity : ComponentActivity() {
                 SampleSessionScreen(model)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A zone change the process slept through: the broadcast only reaches a running process.
+        DeviceZone.check()
     }
 }

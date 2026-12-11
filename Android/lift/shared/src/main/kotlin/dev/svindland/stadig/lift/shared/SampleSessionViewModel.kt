@@ -3,10 +3,9 @@ package dev.svindland.stadig.lift.shared
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,8 +46,8 @@ data class SampleSessionState(
 
 /**
  * Stadig Lift's sample session, one set at a time. Swift's session isn't safe to share between threads, so every
- * call into it (building it, `current`, `log`, the progress reads) runs on one single-threaded dispatcher, off the
- * main thread, and one at a time: a rating that arrives while another is in flight is ignored, not queued.
+ * call into it (building it, `current`, `log`, the progress reads) runs on SwiftThread, the process's one Swift
+ * thread, off the main thread, and one at a time: a rating that arrives while another is in flight is ignored, not queued.
  *
  * The ViewModel outlives a configuration change (a rotation, a resize, a recreated activity), so the session and
  * its place in it do too. A process that Android kills starts a new session: nothing is stored yet (Stadig Lift on
@@ -57,8 +56,7 @@ data class SampleSessionState(
 class SampleSessionViewModel(
     private val bridge: SessionBridge,
     private val clock: () -> Long,
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val bridgeDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    private val bridgeDispatcher: CoroutineDispatcher = SwiftThread.dispatcher,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SampleSessionState())
     val state: StateFlow<SampleSessionState> = mutableState.asStateFlow()

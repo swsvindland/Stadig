@@ -15,6 +15,8 @@
 #   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: android_gradle ktlintFormat)
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
+#   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests
+#                         (default :swift :lift:app) with Gradle's connectedDebugAndroidTest on it
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine; args go to swift test
@@ -397,6 +399,19 @@ android_lint() {
   gradle_run lint ktlintCheck
 }
 
+# The device tests of the modules named (default :swift and :lift:app) on this checkout's phone emulator, which is
+# booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
+# device or emulator on the machine never runs them.
+android_connected() {
+  local serial module
+  serial=$(android_serial phone) || return 1
+  local -a modules=("$@")
+  (( ${#modules} )) || modules=(:swift :lift:app)
+  local -a tasks=()
+  for module in $modules; do tasks+=("${module}:connectedDebugAndroidTest"); done
+  ANDROID_SERIAL=$serial gradle_run $tasks
+}
+
 # Any Gradle tasks, run as the commands above run them (the JDK and SDK found here, the wrapper's pinned Gradle), for
 # what no command names: Scripts/build.sh android-gradle :lift:app:signingReport. A bare ./gradlew in a shell has
 # no JAVA_HOME or ANDROID_HOME, and nothing writes local.properties. Arguments: Gradle's.
@@ -730,6 +745,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_gradle|gradle_run|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

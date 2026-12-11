@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.wear.compose.material3.AppScaffold
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.lift.shared.newSampleSessionViewModel
+import dev.svindland.stadig.swift.DeviceZone
 
 /** Stadig Lift on a watch: the phone's sample session over the same Swift engine, a set at a time. */
 class WearActivity : ComponentActivity() {
@@ -21,5 +22,11 @@ class WearActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A zone change the process slept through: the broadcast only reaches a running process.
+        DeviceZone.check()
     }
 }

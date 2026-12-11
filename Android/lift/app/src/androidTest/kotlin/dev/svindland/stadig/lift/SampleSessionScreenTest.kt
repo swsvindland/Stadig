@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import android.system.Os
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -12,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
+import java.time.ZoneId
 
 /** The screen on a device over the real Swift session: a rating moves on, and the same set survives a recreate. */
 class SampleSessionScreenTest {
@@ -57,5 +59,11 @@ class SampleSessionScreenTest {
         rule.activityRule.scenario.recreate()
         waitForTheSet()
         assertEquals(before, set())
+    }
+
+    @Test
+    fun theAppSetsTZBeforeSwift() {
+        // LiftApplication ran DeviceZone.start before the activity existed.
+        assertEquals(ZoneId.systemDefault().id, Os.getenv("TZ"))
     }
 }
