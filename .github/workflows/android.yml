@@ -68,8 +68,9 @@ jobs:
       - name: Gradle build, unit tests and Lint
         run: Scripts/build.sh android-build
 
-      - name: Lint and the Kotlin formatter
-        run: Scripts/build.sh android-lint
+      - name: The Kotlin formatter's check
+        # Only ktlint: android-build above ran Lint, and android-lint would run it again.
+        run: Scripts/android.sh gradle_run ktlintCheck
 
   changes:
     # Whether a push touched what the emulator tests prove, so the job below can skip the rest.
@@ -95,8 +96,9 @@ jobs:
 
   emulator-tests:
     needs: [changes]
-    # always(): `changes` is skipped on a schedule or by hand, which would skip this with it.
-    if: always() && (github.event_name != 'push' || needs.changes.outputs.emulator == 'true')
+    # !cancelled() rather than the default: `changes` is skipped on a schedule or by hand, which would skip this with
+    # it. Unlike always(), it doesn't start the emulator for a run that was cancelled.
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.emulator == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
