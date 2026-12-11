@@ -18,9 +18,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -75,18 +77,32 @@ class DriveCheckActivity : ComponentActivity() {
 
     @Composable
     private fun DriveCheckScreen() {
-        var result by remember { mutableStateOf(getString(R.string.drive_check_idle)) }
-        var busy by remember { mutableStateOf(false) }
-        var pending by remember { mutableStateOf<Action?>(null) }
+        // Saved (a String, a Boolean and an enum, which a Bundle holds), so turning the phone while Google's consent
+        // screen is up keeps what was asked for, and the answer still runs it.
+        var result by rememberSaveable { mutableStateOf(getString(R.string.drive_check_idle)) }
+        var busy by rememberSaveable { mutableStateOf(false) }
+        var pending by rememberSaveable { mutableStateOf<Action?>(null) }
+        // Not saved: Google's authorize call and a request run in this activity's scope and end with it.
+        var working by remember { mutableStateOf(false) }
+        // So a screen that comes back busy, with no consent outstanding and nothing running, has nothing on its way:
+        // free the buttons and say so. An answer to the consent is handed over before this runs, and starts work.
+        LaunchedEffect(Unit) {
+            if (busy && pending == null && !working) {
+                busy = false
+                result = getString(R.string.drive_check_interrupted)
+            }
+        }
 
         fun run(
             action: Action,
             token: String,
         ) {
+            working = true
             result = getString(R.string.drive_check_working)
             lifecycleScope.launch {
                 result = withContext(Dispatchers.IO) { perform(action, token) }
                 busy = false
+                working = false
             }
         }
 
@@ -94,7 +110,11 @@ class DriveCheckActivity : ComponentActivity() {
             rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { outcome ->
                 val action = pending
                 pending = null
-                if (action == null) return@rememberLauncherForActivityResult
+                if (action == null) {
+                    // Nothing was waiting for this answer: don't leave the buttons off for it.
+                    busy = false
+                    return@rememberLauncherForActivityResult
+                }
                 try {
                     val authorized =
                         Identity
@@ -116,6 +136,7 @@ class DriveCheckActivity : ComponentActivity() {
 
         fun start(action: Action) {
             busy = true
+            working = true
             result = getString(R.string.drive_check_authorizing)
             val request =
                 AuthorizationRequest
@@ -130,16 +151,19 @@ class DriveCheckActivity : ComponentActivity() {
                     val token = authorized.accessToken
                     if (authorized.hasResolution() && intent != null) {
                         pending = action
+                        working = false
                         consent.launch(IntentSenderRequest.Builder(intent.intentSender).build())
                     } else if (token != null) {
                         run(action, token)
                     } else {
                         result = getString(R.string.drive_check_auth_cancelled)
                         busy = false
+                        working = false
                     }
                 }.addOnFailureListener { e ->
                     result = getString(R.string.drive_check_auth_failed, e.message ?: e.javaClass.simpleName)
                     busy = false
+                    working = false
                 }
         }
 
@@ -183,6 +207,9 @@ class DriveCheckActivity : ComponentActivity() {
             }
         } catch (e: IOException) {
             getString(R.string.drive_check_network_failed, e.message ?: e.javaClass.simpleName)
+        } catch (e: JSONException) {
+            // A success whose body isn't Drive's JSON, such as a Wi-Fi sign-in page: org.json's words quote its start.
+            getString(R.string.drive_check_unreadable, e.message ?: e.javaClass.simpleName)
         }
 
     private fun write(token: String): String {

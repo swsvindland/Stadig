@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.lift.core.SampleSession
 import dev.svindland.stadig.lift.core.SetPrompt
+import org.swift.swiftkit.core.ClosableSwiftArena
 import org.swift.swiftkit.core.SwiftArena
 import java.time.ZoneId
 import java.util.Optional
@@ -37,9 +38,10 @@ interface SessionBridge {
     /** Sets done and sets in the whole session. */
     val progress: Pair<Int, Int>
 
+    /** Whether every set has been logged: Swift's answer, which the screen shows as it is. */
     val isComplete: Boolean
 
-    /** Frees what Swift holds for the session. The bridge is not used afterwards. */
+    /** Frees what Swift holds for the session. The bridge is not used afterwards; a second call does nothing. */
     fun close() {}
 }
 
@@ -55,8 +57,11 @@ interface SessionBridge {
 class RealSessionBridge(
     private val open: (SwiftArena) -> SampleSession,
 ) : SessionBridge {
-    private val arena = SwiftArena.ofConfined()
-    private val session by lazy { open(arena) }
+    // Made with the session, on the first call, so on the dispatcher's thread like every use and the close, not on
+    // the main thread that built the ViewModel: a confined arena belongs to one thread, should swift-java start
+    // checking. Kept if open fails, so a second try doesn't leave the first arena behind.
+    private var arena: ClosableSwiftArena? = null
+    private val session by lazy { open(arena ?: SwiftArena.ofConfined().also { arena = it }) }
 
     override fun current(): Prompt? = read { scratch -> session.current(scratch) }
 
@@ -78,7 +83,9 @@ class RealSessionBridge(
         get() = session.isComplete
 
     override fun close() {
-        arena.close()
+        // Closing a confined arena twice throws, and before the first call there is none to close.
+        arena?.close()
+        arena = null
     }
 }
 

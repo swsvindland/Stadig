@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,8 +33,8 @@ enum class SessionProblem {
 }
 
 /**
- * What the screen shows. [prompt] is null before the session has loaded and once it's complete ([isComplete]
- * tells those apart); [busy] while the bridge is working.
+ * What the screen shows. [prompt] is null before the session has loaded and once it's complete ([isComplete], the
+ * session's own answer, tells those apart); [busy] while the bridge is working.
  */
 data class SampleSessionState(
     val prompt: Prompt? = null,
@@ -41,9 +42,8 @@ data class SampleSessionState(
     val total: Int = 0,
     val busy: Boolean = true,
     val error: SessionProblem? = null,
-) {
-    val isComplete: Boolean get() = prompt == null && total > 0 && done == total
-}
+    val isComplete: Boolean = false,
+)
 
 /**
  * Stadig Lift's sample session, one set at a time. Swift's session isn't safe to share between threads, so every
@@ -66,8 +66,7 @@ class SampleSessionViewModel(
     init {
         viewModelScope.launch {
             try {
-                val (prompt, progress) = withContext(bridgeDispatcher) { bridge.current() to bridge.progress }
-                mutableState.value = SampleSessionState(prompt, progress.first, progress.second, busy = false)
+                mutableState.value = withContext(bridgeDispatcher) { bridge.settled(bridge.current()) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -84,9 +83,7 @@ class SampleSessionViewModel(
         val now = clock()
         viewModelScope.launch {
             try {
-                val (prompt, progress) =
-                    withContext(bridgeDispatcher) { bridge.log(rating.raw, now) to bridge.progress }
-                mutableState.value = SampleSessionState(prompt, progress.first, progress.second, busy = false)
+                mutableState.value = withContext(bridgeDispatcher) { bridge.settled(bridge.log(rating.raw, now)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -98,7 +95,27 @@ class SampleSessionViewModel(
 
     override fun onCleared() {
         // viewModelScope is cancelled by now, and a call may still be inside the bridge. Closing goes through the same
-        // dispatcher, behind it, so Swift's memory is freed from the one thread that touches it.
-        CoroutineScope(bridgeDispatcher).launch { bridge.close() }
+        // dispatcher, behind it, so Swift's memory is freed from the one thread that touches it. Nothing waits on this
+        // scope, so a throw from close would reach the thread's handler and end the app: it's logged instead.
+        CoroutineScope(bridgeDispatcher).launch {
+            try {
+                bridge.close()
+            } catch (failure: Exception) {
+                Log.w(TAG, "Couldn't free the Swift session", failure)
+            }
+        }
     }
+
+    private companion object {
+        const val TAG = "SampleSessionViewModel"
+    }
+}
+
+/**
+ * The state after a call into the session returned [prompt]: the rest is read from the bridge too, so this runs on
+ * the bridge's dispatcher. Whether the session is complete is Swift's answer, not worked out here.
+ */
+private fun SessionBridge.settled(prompt: Prompt?): SampleSessionState {
+    val (done, total) = progress
+    return SampleSessionState(prompt, done, total, busy = false, isComplete = isComplete)
 }

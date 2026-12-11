@@ -12,6 +12,11 @@
         <item quantity="one">rep</item>
         <item quantity="other">reps</item>
     </plurals>
+    <!-- The reps after a load on the watch, in one line: "× 7 reps". %1$s is the count, as the locale writes it. -->
+    <plurals name="times_reps">
+        <item quantity="one">× %1$s rep</item>
+        <item quantity="other">× %1$s reps</item>
+    </plurals>
     <!-- Shown in place of a load when the set has none to show. -->
     <string name="bodyweight">Bodyweight</string>
     <!-- The set as a screen reader says it. -->

@@ -1,3 +1,6 @@
+import dev.svindland.stadig.buildlogic.androidVersions
+import dev.svindland.stadig.buildlogic.pinned
+
 plugins {
     id("stadig.android-application")
     alias(libs.plugins.kotlin.compose)
@@ -17,9 +20,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The ABIs the Swift is built for (ANDROID_ABIS in Scripts/android-versions.env), and no others: Compose's
         // graphics-path packs an x86 library too, and with it the bundle offered x86 devices an app with no Swift in
-        // it, which couldn't start. Written out so Lint can see x86_64 is here for ChromeOS; Scripts/build.sh
-        // android-size fails if this lists an ABI the Swift isn't built for. (A debug build packs the Swift for the
-        // emulator's one ABI, whatever this says.)
+        // it, which couldn't start. Written out so Lint can see x86_64 is here for ChromeOS, and checked against
+        // ANDROID_ABIS below. (A debug build packs the Swift for the emulator's one ABI, whatever this says.)
         ndk { abiFilters += listOf("arm64-v8a", "x86_64", "armeabi-v7a") }
     }
 
@@ -56,6 +58,20 @@ android {
                 manifest.srcFile("src/drivecheck/AndroidManifest.xml")
             }
         }
+    }
+}
+
+// The list above against ANDROID_ABIS, both ways, whenever the build is configured: an ABI the Swift isn't built for
+// would offer devices an app that can't start, and one left out would drop devices the Swift runs on.
+run {
+    val packed = android.defaultConfig.ndk.abiFilters
+    val built = androidVersions().pinned("ANDROID_ABIS").split(' ').filter { it.isNotBlank() }
+    if (packed != built.toSet()) {
+        throw GradleException(
+            "Stadig Lift's phone app packs the ABIs $packed, but the Swift is built for $built " +
+                "(ANDROID_ABIS in Scripts/android-versions.env): not built ${packed - built}, " +
+                "not packed ${built - packed}. Make the abiFilters in Android/lift/app/build.gradle.kts match.",
+        )
     }
 }
 

@@ -143,14 +143,13 @@ private fun SetHero(prompt: Prompt) {
             verticalAlignment = Alignment.Bottom,
         ) {
             val reps = NumberFormat.getIntegerInstance(locale).format(prompt.targetReps)
-            val repsUnit = pluralStringResource(SharedR.plurals.unit_reps, prompt.targetReps)
             if (load != null) {
                 NumeralText(formatLoad(load, locale), base = 44.sp, modifier = Modifier.alignByBaseline())
                 Words(stringResource(SharedR.string.unit_kg))
-                Words(stringResource(SharedR.string.times) + " " + reps + " " + repsUnit, Ink.text2.resolve())
+                Words(pluralStringResource(SharedR.plurals.times_reps, prompt.targetReps, reps), Ink.text2.resolve())
             } else {
                 NumeralText(reps, base = 44.sp, modifier = Modifier.alignByBaseline())
-                Words(repsUnit)
+                Words(pluralStringResource(SharedR.plurals.unit_reps, prompt.targetReps))
             }
         }
         if (load == null) Words(stringResource(SharedR.string.bodyweight), Ink.text2.resolve())

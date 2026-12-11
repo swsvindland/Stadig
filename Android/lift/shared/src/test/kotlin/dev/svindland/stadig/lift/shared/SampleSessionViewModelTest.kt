@@ -20,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -77,6 +78,23 @@ class SampleSessionViewModelTest {
             val end = model.state.value
             assertNull(end.prompt)
             assertTrue(end.isComplete)
+        }
+
+    @Test
+    fun whetherTheSessionIsCompleteIsTheBridgesAnswer() =
+        runTest {
+            // No prompt and every set done, yet the bridge says not complete: the screen must say what Swift says.
+            val bridge = FakeBridge(PROMPTS).apply { complete = false }
+            val model = viewModel(bridge)
+            model.state.first { it.prompt != null && !it.busy }
+            repeat(PROMPTS.size) { index ->
+                model.rate(Rating.Easy)
+                model.state.first { it.done == index + 1 && !it.busy }
+            }
+            val end = model.state.value
+            assertNull(end.prompt)
+            assertEquals(end.total, end.done)
+            assertFalse(end.isComplete)
         }
 
     @Test
@@ -162,9 +180,10 @@ class SampleSessionViewModelTest {
             model.state.first { it.prompt != null && !it.busy }
             model.rate(Rating.Easy)
             model.state.first { it.done == 1 && !it.busy }
-            // Only the dispatcher's one thread, and not this test's.
+            // Only the dispatcher's one thread, and not this test's. The threads themselves are compared:
+            // Thread.threadId() needs JDK 19, and the floor is 17.
             assertEquals(1, bridge.threads.size)
-            assertTrue(Thread.currentThread().threadId() !in bridge.threads)
+            assertTrue(Thread.currentThread() !in bridge.threads)
         }
 
     /** A bridge over a list of prompts. Calls are counted, can be held inside, and can fail. */
@@ -174,7 +193,7 @@ class SampleSessionViewModelTest {
         val logged = mutableListOf<Pair<String, Long>>()
         val threads =
             java.util.concurrent.ConcurrentHashMap
-                .newKeySet<Long>()
+                .newKeySet<Thread>()
         val enteredLog = CountDownLatch(1)
         val closed = CountDownLatch(1)
 
@@ -196,7 +215,7 @@ class SampleSessionViewModelTest {
         @Volatile var failedCalls = 0
 
         private fun enter() {
-            threads += Thread.currentThread().threadId()
+            threads += Thread.currentThread()
             failure?.let {
                 failedCalls += 1
                 throw it
@@ -228,8 +247,11 @@ class SampleSessionViewModelTest {
         override val progress: Pair<Int, Int>
             get() = index to prompts.size
 
+        /** What isComplete says, when a test wants it to differ from the count. */
+        @Volatile var complete: Boolean? = null
+
         override val isComplete: Boolean
-            get() = index >= prompts.size
+            get() = complete ?: (index >= prompts.size)
 
         override fun close() {
             closed.countDown()
