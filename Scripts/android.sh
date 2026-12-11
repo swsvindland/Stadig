@@ -128,7 +128,7 @@ android_serial() {
       # On Linux CI there's no GPU: software rendering (swiftshader), and no snapshot to read or write, as the
       # emulator's own headless-CI advice has it. The Mac's emulator uses the host GPU.
       local -a flags=(-no-window -no-audio -no-snapshot-save -no-boot-anim)
-      [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -no-snapshot)
+      [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -no-snapshot -show-kernel)
       nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!
     fi
   fi
@@ -151,7 +151,10 @@ android_serial() {
   tries=0
   until [[ $($adb -s $serial shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do
     (( tries++ * 2 < limit )) || {
-      print -u2 "$name didn't finish booting in $limit seconds; the end of $log:"
+      print -u2 "$name didn't finish booting in $limit seconds. adb says:"
+      $adb devices -l >&2
+      print -u2 "get-state: $($adb -s $serial get-state 2>&1)  boot_completed: '$($adb -s $serial shell getprop sys.boot_completed 2>&1)'"
+      print -u2 "the end of $log:"
       tail -40 $log >&2
       return 1
     }
