@@ -1,0 +1,45 @@
+import org.gradle.api.tasks.JavaExec
+
+plugins {
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+}
+
+// The Kotlin formatter: ktlint's command line, resolved into a configuration of its own so it is
+// never on a module's classpath, and so never in the app (checkAllowedGroups looks at what ships).
+val ktlint =
+    configurations.create("ktlint") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+
+dependencies {
+    ktlint(libs.ktlint) {
+        artifact { classifier = "all" }
+    }
+}
+
+val ktlintSources = listOf("**/*.kt", "**/*.kts", "!**/build/**", "!.gradle/**", "!.kotlin/**")
+
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    description = "Checks every Kotlin file's formatting."
+    classpath = ktlint
+    mainClass = "com.pinterest.ktlint.Main"
+    args(ktlintSources)
+}
+
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Rewrites every Kotlin file to the formatter's style."
+    classpath = ktlint
+    mainClass = "com.pinterest.ktlint.Main"
+    args(listOf("--format") + ktlintSources)
+}
+
+// build-logic is an included build, so its tests run only when something asks.
+tasks.register("buildLogicTest") {
+    group = "verification"
+    description = "Runs build-logic's tests."
+    dependsOn(gradle.includedBuild("build-logic").task(":test"))
+}

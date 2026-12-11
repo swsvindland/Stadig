@@ -1,0 +1,23 @@
+[versions]
+# AGP 9.5.3, the latest stable (Google Maven metadata); it takes Gradle 9.6 or newer and API level 37.
+agp = "9.5.3"
+# Kotlin 2.5.0 and the Compose compiler plugin of the same number (Maven Central metadata).
+kotlin = "2.5.0"
+# The Compose BOM, September 2026 (Google Maven metadata): Compose 1.12.1. The two newer ones (Compose 1.13) need
+# compileSdk 37.1, whose platform is not installed here, so this is the newest that builds against android-37.0.
+composeBom = "2026.09.00"
+junit = "4.13.2"
+# A build tool: it checks the source and never reaches an app's classpath.
+ktlint = "1.8.0"
+
+[libraries]
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+junit = { module = "junit:junit", version.ref = "junit" }
+ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
+
+[plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

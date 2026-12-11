@@ -1,0 +1,82 @@
+package dev.svindland.stadig.design
+
+import android.app.UiModeManager
+import android.content.Context
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+
+/** The running app's accent; the screens read it for links, fills and rulers. */
+val LocalAccent: ProvidableCompositionLocal<InkColor> = compositionLocalOf { Ink.lift }
+
+/** Whether the person turned the system's contrast up (Android 14's contrast setting at its high step). */
+val LocalIncreasedContrast: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
+
+/** Android's contrast setting, 0 to 1 in three steps; 0.5 is its "medium", which is where "increased" starts. */
+private const val INCREASED_CONTRAST = 0.5f
+
+private fun increasedContrast(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+    val modes = context.getSystemService(UiModeManager::class.java) ?: return false
+    return modes.contrast >= INCREASED_CONTRAST
+}
+
+/**
+ * Material 3 restyled from [Ink] with no dynamic colour: the ground and card fills, the accent for
+ * primary, the word greys for text and the hairline for outlines.
+ */
+@Composable
+fun StadigTheme(
+    accent: InkColor,
+    onAccent: InkColor = Ink.onAccent,
+    content: @Composable () -> Unit,
+) {
+    val dark = isSystemInDarkTheme()
+    val increased = increasedContrast(LocalContext.current)
+
+    fun InkColor.c() = at(dark, increased)
+    val scheme =
+        if (dark) {
+            darkColorScheme(
+                primary = accent.c(),
+                onPrimary = onAccent.c(),
+                background = Ink.ground.c(),
+                onBackground = Ink.text.c(),
+                surface = Ink.ground.c(),
+                onSurface = Ink.text.c(),
+                onSurfaceVariant = Ink.text2.c(),
+                surfaceVariant = Ink.raised.c(),
+                surfaceContainer = Ink.surface.c(),
+                surfaceContainerHigh = Ink.raised.c(),
+                outline = Ink.text3.c(),
+                outlineVariant = Ink.hairline.c(),
+                error = Ink.bad.c(),
+            )
+        } else {
+            lightColorScheme(
+                primary = accent.c(),
+                onPrimary = onAccent.c(),
+                background = Ink.ground.c(),
+                onBackground = Ink.text.c(),
+                surface = Ink.ground.c(),
+                onSurface = Ink.text.c(),
+                onSurfaceVariant = Ink.text2.c(),
+                surfaceVariant = Ink.raised.c(),
+                surfaceContainer = Ink.surface.c(),
+                surfaceContainerHigh = Ink.raised.c(),
+                outline = Ink.text3.c(),
+                outlineVariant = Ink.hairline.c(),
+                error = Ink.bad.c(),
+            )
+        }
+    CompositionLocalProvider(LocalAccent provides accent, LocalIncreasedContrast provides increased) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
+}

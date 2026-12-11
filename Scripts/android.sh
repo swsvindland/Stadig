@@ -9,6 +9,9 @@
 #                         running for the next call: stop it with `adb -s <serial> emu kill`
 #   android_test [Package...]    run the packages' tests on that emulator under two time zones, and check
 #                         the count against the Mac's (ANDROID_TEST_ABI picks the ABI: arm64-v8a, or x86_64 on CI)
+#   android_build         build the Android app modules with Gradle and run their JVM tests: the allowed-groups
+#                         check, a debug build, build-logic's tests, the modules' unit tests and Android Lint
+#   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: Android/gradlew ktlintFormat)
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
 # android-versions.env. The Swift 6.4.3 toolchain is used by its path and never made the default
 # `swift`: Apple builds stay on Xcode's, and a second toolchain in PATH would change them silently.
@@ -133,7 +136,7 @@ android_serial() {
 # and triple gets its own scratch folder, so the Mac's .build is never touched. No --static-swift-stdlib
 # (the Swift Android guide's flag for executables): the SDK ships the Testing module only for the
 # shared stdlib, so --build-tests can't import it with the static one.
-android_build() {
+swift_package_build() {
   local pkg=$1 abi=$2 swift_bin=$(android_swift) triple
   triple=$(android_triple $abi) || return 2
   [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
@@ -150,7 +153,7 @@ android_packages() {
   (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
   for pkg in $pkgs; do
     for abi in ${=ANDROID_ABIS//,/ }; do
-      android_build $pkg $abi || failed=1
+      swift_package_build $pkg $abi || failed=1
     done
   done
   return $failed
@@ -263,7 +266,7 @@ android_test_one() {
   expected=$($host_swift test list --package-path Packages/$pkg --scratch-path $root/host/$pkg 2>$root/host-$pkg.log | grep -c '^[A-Za-z0-9_]*Tests\.')
   (( expected > 0 )) || { print -u2 "$pkg: the host's swift test list found no tests (see $root/host-$pkg.log)"; return 1 }
 
-  android_build $pkg $abi || return 1
+  swift_package_build $pkg $abi || return 1
   out=$root/$pkg/$triple/out/Products/Debug-android-${triple%%-*}
   [[ -x $out/$runner ]] || { print -u2 "$pkg: no $runner in $out"; return 1 }
 
@@ -292,6 +295,25 @@ android_test_one() {
     fi
     print "$pkg: $got tests under TZ=$tz, as on the Mac"
   done
+}
+
+# Runs Gradle in Android/ with the JDK and SDK found above, and the wrapper's own pinned distribution.
+# Nothing else is downloaded: dependencies come from Google Maven and Maven Central only.
+gradle_run() {
+  [[ -n ${JAVA_HOME:-} ]] || { print -u2 "No JDK for Gradle (Scripts/build.sh android-doctor says how)"; return 1 }
+  [[ -d $ANDROID_HOME ]] || { print -u2 "No Android SDK (Scripts/build.sh android-doctor says how)"; return 1 }
+  (cd Android && ./gradlew --warning-mode fail "$@")
+}
+
+# The checks that decide whether Android code is fine, none needing a device: only what Google, Kotlin
+# and the Swift project publish may ship; the debug build; build-logic's tests and the modules' own; Lint.
+android_build() {
+  gradle_run checkAllowedGroups buildLogicTest assembleDebug testDebugUnitTest lint
+}
+
+# Android Lint (warnings are errors) and the Kotlin formatter's check.
+android_lint() {
+  gradle_run lint ktlintCheck
 }
 
 # Where swiftpm keeps the installed Swift SDK for Android.
@@ -412,6 +434,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
