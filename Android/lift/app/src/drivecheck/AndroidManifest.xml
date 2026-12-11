@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Only the Drive check's builds reach the network; the release and debug builds don't ask for it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!-- The check is the launcher entry here: the app's own screen loses its entry in these builds. -->
+        <activity
+            android:name="dev.svindland.stadig.lift.MainActivity"
+            android:exported="true">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <activity
+            android:name=".drivecheck.DriveCheckActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drive_check_title">Drive folder check</string>
+    <string name="drive_check_package">Package: %1$s</string>
+    <string name="drive_check_write">Write marker</string>
+    <string name="drive_check_list">List markers</string>
+    <string name="drive_check_idle">Nothing run yet.</string>
+    <string name="drive_check_working">Working…</string>
+    <string name="drive_check_authorizing">Asking Google for access to the app data folder…</string>
+    <string name="drive_check_auth_failed">Google would not authorize this build: %1$s</string>
+    <string name="drive_check_auth_cancelled">Authorization was cancelled.</string>
+    <string name="drive_check_network_failed">The request did not complete: %1$s</string>
+    <string name="drive_check_http_failed">Drive answered HTTP %1$d: %2$s</string>
+    <string name="drive_check_written">Wrote %1$s (HTTP %2$d).</string>
+    <string name="drive_check_listed">In the app data folder:\n%1$s</string>
+    <string name="drive_check_none">No markers in the app data folder.</string>
+</resources>

@@ -28,6 +28,28 @@ android {
             // R8 rules the libraries don't carry themselves.
             proguardFiles("proguard-rules.pro")
         }
+        // The Drive folder check (src/drivecheck): two debug-signed builds that differ in package id, to see
+        // whether two apps under one Cloud project share Drive's appDataFolder. Never minified, never shipped.
+        // The libraries have no such build types, so they resolve to their debug variants.
+        create("driveCheckA") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+        }
+        create("driveCheckB") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".drivecheck"
+            matchingFallbacks += "debug"
+        }
+    }
+
+    sourceSets {
+        for (name in listOf("driveCheckA", "driveCheckB")) {
+            getByName(name) {
+                kotlin.directories.add("src/drivecheck/kotlin")
+                res.directories.add("src/drivecheck/res")
+                manifest.srcFile("src/drivecheck/AndroidManifest.xml")
+            }
+        }
     }
 }
 
@@ -42,6 +64,10 @@ dependencies {
         // Raises what Compose brings (see libs.versions.toml); it adds nothing the app wouldn't have.
         implementation(libs.androidx.lifecycle.runtime)
     }
+
+    // Only the Drive check's builds: nothing else in the app reaches Google Play services.
+    "driveCheckAImplementation"(libs.play.services.auth)
+    "driveCheckBImplementation"(libs.play.services.auth)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
