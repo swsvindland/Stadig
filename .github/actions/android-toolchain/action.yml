@@ -65,7 +65,7 @@ runs:
       id: sdk-cache
       uses: actions/cache@v6
       with:
-        path: ~/.swiftpm/swift-sdks
+        path: ~/.config/swiftpm/swift-sdks
         key: swift-sdk-android-${{ env.SWIFT_ANDROID_SDK_CHECKSUM }}
 
     - name: Install the Swift SDK for Android
@@ -88,7 +88,7 @@ runs:
         # The runner's own SDK, so accepting its licences here is the runner's, not anyone's machine. The
         # runner image carries older NDKs; this one is the version the Swift libraries are built with.
         sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
-        "$sdkmanager" --licenses < <(yes) > /dev/null
+        "$sdkmanager" --licenses < <(printf 'y\n%.0s' {1..100}) > /dev/null
         "$sdkmanager" --install "ndk;$ANDROID_NDK_VERSION" > /dev/null
         echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
 

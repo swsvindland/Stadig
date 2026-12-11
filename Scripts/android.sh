@@ -429,7 +429,7 @@ android_swiftkit_sources() {
 # Where swiftpm keeps the installed Swift SDK for Android.
 sdk_bundle() {
   local root=${SWIFTPM_SDKS_DIR:-$HOME/Library/org.swift.swiftpm/swift-sdks}
-  [[ $OS == Linux ]] && root=${SWIFTPM_SDKS_DIR:-$HOME/.swiftpm/swift-sdks}
+  [[ $OS == Linux ]] && root=${SWIFTPM_SDKS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks}
   print $root/$SWIFT_ANDROID_SDK_ID.artifactbundle
 }
 

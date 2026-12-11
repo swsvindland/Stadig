@@ -85,7 +85,8 @@ jobs:
           RANGE: ${{ github.event.before }}...${{ github.sha }}
         run: |
           # A new branch has no "before" and a forced push's is gone: then there is no list, and the tests run.
-          files=$(gh api "repos/${{ github.repository }}/compare/$RANGE" --paginate --jq '.files[].filename' 2>/dev/null || true)
+          # (gh prints the error body on stdout, so a failure has to clear the list, not just be ignored.)
+          files=$(gh api "repos/${{ github.repository }}/compare/$RANGE" --paginate --jq '.files[].filename' 2>/dev/null) || files=""
           if [[ -z $files ]] || grep -qxE '\.github/workflows/android\.yml|\.github/actions/android-toolchain/.*|Scripts/android\.sh|Scripts/android-versions\.env' <<<"$files"; then
             echo "emulator=true" >> "$GITHUB_OUTPUT"
           else
