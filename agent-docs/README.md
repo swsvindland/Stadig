@@ -4,6 +4,7 @@ The working notes that coding agents keep while they work on Stadig. They're wri
 
 - [decisions.md](decisions.md): product calls an agent made without the owner's sign-off, the most recent near the top, each with what was decided, why, and what's still open. "You" in an entry is the owner; "mine to check" and "yours to check" say whose review it's waiting on.
 - [verification.md](verification.md): the latest full check, what was checked by hand on a simulator or a device, and what hasn't been yet.
+- [android-foundation-report.md](android-foundation-report.md): the Android foundation phase's report to the owner (2026-12-11): each check's result, the sizes, the bridge, and the go or no-go recommendation. Behaviour and commands are in [docs/android.md](../docs/android.md).
 
 ## Keeping them
 

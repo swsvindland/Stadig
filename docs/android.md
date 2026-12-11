@@ -1,8 +1,91 @@
 # Android
 
+Stadig Lift and Stadig Macro are coming to Android: Compose screens over the same Swift packages the Apple apps use, through a narrow bridge. It's in progress. Phase 0 (the foundation) is built: the toolchain, the packages' tests on an emulator, the bridge, one Stadig Lift screen on a phone and on a watch, and the Drive check. What it found, and the go or no-go call it asks of the owner, is in [the foundation report](../agent-docs/android-foundation-report.md); the design is `docs/superpowers/specs/2026-12-11-android-design.md`.
+
+## What stands in for what
+
+The design's map. Today only the packages, a first screen and the Wear shell exist; the rest is the plan, phase by phase.
+
+| On iOS | On Android |
+|---|---|
+| The logic packages | The same packages, compiled for Android |
+| SwiftUI screens, one target per app | Compose screens, one app per product, adaptive across phone, foldable, tablet and Googlebook |
+| Apple's model: Photo, Describe, plan requests, suggestion order | Gemini Nano through ML Kit's GenAI Prompt API, on phones that have it; elsewhere the word rules, as on an iPhone without Apple Intelligence |
+| Vision: barcodes and label text, live | CameraX with ML Kit's barcode scanning and text recognition (bundled models, so they work offline), on any phone |
+| HealthKit (`HealthBridge`) | Health Connect |
+| Live Activities (rest timer, fast) | An ongoing notification, shown as a Live Update on Android 16 and later |
+| Widgets | Home-screen widgets (Glance) |
+| Watch apps and complications | Wear OS apps with tiles and complications; heart rate from Health Services |
+| WatchConnectivity | The Wear Data Layer (`DataClient`, `MessageClient`) |
+| The App Group container | Each app's published files, served to the other through a content provider guarded by a signature permission |
+| Darwin notifications between the apps | `ContentObserver` on the provider's URIs |
+| CloudKit | Optional sync through Drive's app data folder |
+| iCloud keeping data on a new phone | Android's own backup (Auto Backup) |
+| URL schemes (`macrotrack://scan` …) | Deep links and app shortcuts on the launcher icon |
+| Control Center controls | Quick Settings tiles |
+| Siri and Shortcuts | Nothing (a known gap, below) |
+| iPad, Mac and Vision Pro layouts | The wide layouts on unfolded foldables, tablets and Googlebooks |
+
+## Where it lives
+
+```
+Android/              one Gradle build (Kotlin DSL)
+  bridge/             the Swift side of the bridge: a Swift package with LiftCore, over the engine packages
+  swift/              :swift, which builds the bridge for each ABI and packs its .so files and the Java jextract writes
+  swiftkit-core/      :swiftkit-core, the Java those generated classes call, compiled from the pinned swift-java's source
+  design/             Stadig's components in Compose (Ink, the numerals, the ruler, the card), for both apps
+  lift/shared         what Stadig Lift's phone and Wear apps share: the ViewModel, the bridge's Kotlin side, strings
+  lift/app, lift/wear Stadig Lift on a phone, and on a watch
+  build-logic/        the convention plugins and the allowed-groups check, with their tests
+```
+
+`Packages/` is where it was: a package gains `#if` for Android only where Foundation differs (the notes at the end). `docs/architecture.md` has the same list.
+
+## Commands
+
+```sh
+Scripts/build.sh android-doctor [build|phone]   # what's installed and what isn't, with the command for each piece
+Scripts/build.sh android-setup                  # after installing the NDK: link the Swift SDK for Android to it
+Scripts/build.sh android-packages [Package]     # SystemCore, ExerciseLibrary, LiftEngine and NutritionEngine for every ABI
+Scripts/build.sh android-test [Package]         # their tests on this checkout's emulator, under two time zones
+Scripts/build.sh android-bridge-test            # the bridge's Swift tests, on this Mac
+Scripts/build.sh android-build                  # Gradle: allowed groups, the debug build, the JVM tests, Lint
+Scripts/build.sh android-lint                   # Lint and the Kotlin formatter's check (Android/gradlew ktlintFormat fixes)
+Scripts/build.sh android-size                   # the release bundles' download size per ABI, and the Swift's share
+```
+
+[building.md](building.md#android) has what to install, and [ci-cd.md](ci-cd.md#android) what CI runs. `Scripts/android.sh` holds the functions; its header lists them all. Every pin is in `Scripts/android-versions.env`.
+
+`android-size` builds Stadig Lift's release bundles (`bundleRelease`, phone and Wear), has Google's bundletool make the APKs Play would make from them (signed with the debug key, since the release build has no signing of its own yet), and prints for each ABI the download's smallest and largest size and the Swift's share: the libraries `:swift` builds for that ABI (the bridge, swift-java's runtime, the Swift runtime, Foundation, ICU and libc++), as the bundle packs them, zipped at `-9`, and unpacked as they sit on the device. It fails if the bundle has an ABI with no Swift in it. bundletool comes from its GitHub release at `BUNDLETOOL_VERSION` into `Android/build/bundletool` (git-ignored), and its SHA-256 is checked before every use. Google publishes no checksum for the jar, so the pin is the one GitHub records for the release's asset. It isn't in CI: the first release build of the Swift for three ABIs takes about 17 minutes.
+
+## What may ship
+
+Only Google's libraries (AndroidX and Jetpack, Compose, Play services' identity and authorization, ML Kit, Health Connect, the Wear OS libraries and Play Asset Delivery), Kotlin's, and the Swift project's own (`swift-java`). SQLite compiled from its public-domain source joins them for the Swift side on Android when Stadig Macro's catalogs need it. Test and build tools that don't ship (AndroidX Test, JUnit, the Android Gradle Plugin, ktlint) follow the platform's standard. `checkAllowedGroups` (in `android-build`, so in CI) fails the build when any module's release runtime classpath has a Maven group outside the list in `build-logic`. Two things sit beside the rule:
+
+- **zlib** is the platform's own, like libc: the NDK ships it, every Android phone has it, and LiftEngine links it (`CZlib`) only on Android and Linux, for the Watch link's compression. It's not a dependency.
+- **swiftkit-core** isn't on Maven Central (swift-java doesn't publish it yet), so `:swiftkit-core` compiles it from the swift-java checkout the bridge resolves, refusing anything but the pinned tag. Nothing new ships: it's the same revision as the jextract that writes the Java calling it.
+
+Repositories are Google Maven and Maven Central only (the Gradle Plugin Portal for plugins), and AGP never downloads SDK packages (`android.builder.sdkDownload=false`).
+
+## The bridge
+
+`Android/bridge` is a Swift package with one library, `LiftCore`, over LiftEngine, ExerciseLibrary and SystemCore. swift-java's jextract (0.7.0, JNI mode) writes Java classes for its public API into `dev.svindland.stadig.lift.core`, and `:swift` builds it with the Swift SDK for Android for each ABI (debug: the emulator's one, `ANDROID_TEST_ABI`; release: all three), packs `libLiftCore.so` with every library it needs (found from the NEEDED entries, as the test runner's are), and compiles the generated Java.
+
+For now it carries one thing, `SampleSession`: a real `LiveSession` over a sample program, which the phone and Wear screens take a set at a time. What jextract made of it:
+
+- **A class** (`SampleSession`) is a Java class holding the Swift object, with a static `init(…)` and a method per Swift method.
+- **A struct** (`SetPrompt`) is a Java class whose fields are getters (and setters, for `var`s). Each getter is a JNI call into Swift's memory, and there's no public constructor.
+- **Optionals**: `Double?` is `OptionalDouble`, a `SetPrompt?` is `Optional<SetPrompt>`.
+- **An enum with payloads, thrown with typed throws** (`LiftCoreError`) is a checked Java exception, `LiftCoreError extends SwiftError`, with a discriminator and a sealed `Case` of records holding each payload. Kotlin catches it as `LiftCoreError`.
+- **Strings** cross both ways as `String`. Dates cross as milliseconds since 1970 and the time zone as its id, and `now` is always passed in.
+- **Memory**: every object Swift returns lives in a `SwiftArena`. `RealSessionBridge` keeps the session in a confined arena that it closes when the ViewModel goes, and reads each prompt in a short-lived arena of its own, copying it into a Kotlin `Prompt` before the arena closes, so no Swift object reaches a screen.
+- **Threads**: the session isn't safe to share, so every call (and the close) runs on the ViewModel's one single-threaded dispatcher, off the main thread.
+
+The ViewModel speaks `Prompt`, a Kotlin data class with the same six fields, rather than the generated `SetPrompt`: a JVM unit test can't make a `SetPrompt` without the native library, so the tests (over a fake bridge) need a type of their own. Whether phase 1 keeps generated types for its data or passes JSON is in the foundation report.
+
 ## Running the package tests
 
-`Scripts/build.sh android-test [Package…]` runs SystemCore, ExerciseLibrary, LiftEngine and NutritionEngine (or the ones named) on this checkout's emulator, `Stadig_Android_<checkout>`, which it creates and boots headless the first time and leaves running (`adb -s <serial> emu kill` stops it; `Scripts/android.sh android_serial phone` prints the serial). Each suite runs twice, with `TZ=UTC` and `TZ=America/Los_Angeles`, and the run fails unless the number of tests equals what `swift test list` gives on the Mac. `ANDROID_TEST_ABI` picks the ABI (arm64-v8a by default; CI on Linux uses x86_64).
+`Scripts/build.sh android-test [Package…]` runs SystemCore, ExerciseLibrary, LiftEngine and NutritionEngine (or the ones named) on this checkout's emulator, `Stadig_Android_<checkout>`, which it creates and boots headless the first time and leaves running (`adb -s <serial> emu kill` stops it; `Scripts/android.sh android_serial phone` prints the serial). Each suite runs twice, with `TZ=UTC` and `TZ=America/Los_Angeles`, and the run fails unless the number of tests equals what `swift test list` gives on the host (the Mac here, Linux in CI). `ANDROID_TEST_ABI` picks the ABI (arm64-v8a by default; CI on Linux uses x86_64).
 
 The tests run against the shared Swift runtime, not a static one: the Swift SDK for Android ships the Testing library only for the shared stdlib. The script pushes the runner, the tests' library, each `*.bundle` of resources and every `.so` they need (found by reading NEEDED entries, recursively) to `/data/local/tmp/stadig-<checkout>/<Package>/` and runs them with `LD_LIBRARY_PATH=.`.
 
@@ -10,11 +93,13 @@ The time zone comes from `TZ` on the adb shell command line, because a Play imag
 
 ## The phone app
 
-`Android/lift/app` is Stadig Lift on a phone and `Android/lift/shared` what it and the Wear app share: the ViewModel, the bridge, `formatLoad` and the strings both screens say. For now it is one screen: LiftCore's sample session, a set at a time, rated Easy, Just right or Missed. `SampleSessionViewModel` runs every call into the Swift session on one single-threaded dispatcher (the session isn't safe to share between threads) and ignores a rating that arrives while another is in flight; the session lives in a confined arena that the ViewModel closes on that same thread when it goes. `./gradlew :lift:app:connectedDebugAndroidTest` (with `ANDROID_SERIAL` set) runs the two screen tests, and `:lift:app:assembleRelease` builds the shrunk release APK, unsigned. The launcher icon is `docs/images/lift-icon.png` on a flat background, with a one-colour layer for themed icons.
+`Android/lift/app` is Stadig Lift on a phone and `Android/lift/shared` what it and the Wear app share: the ViewModel, the bridge, `formatLoad` and the strings both screens say. For now it is one screen: LiftCore's sample session, a set at a time, rated Easy, Just right or Missed. `SampleSessionViewModel` runs every call into the Swift session on one single-threaded dispatcher (the session isn't safe to share between threads) and ignores a rating that arrives while another is in flight; the session lives in a confined arena that the ViewModel closes on that same thread when it goes. `./gradlew :lift:app:connectedDebugAndroidTest` (with `ANDROID_SERIAL` set) runs the two screen tests, and `:lift:app:assembleRelease` builds the shrunk release APK, unsigned. It packs only the ABIs the Swift is built for (`ANDROID_ABIS`, written out in its `abiFilters`): Compose's graphics-path library also comes for x86, and without the filter Play would offer an x86 device an app with no Swift in it. The launcher icon is `docs/images/lift-icon.png` on a flat background, with a one-colour layer for themed icons.
+
+Two more build types, `driveCheckA` and `driveCheckB` (`src/drivecheck`), are a debug-signed screen for checking that two apps under one Google Cloud project share Drive's app data folder, which the sync design rests on. Only they have `play-services-auth` and the `INTERNET` permission; the release and debug builds have neither. The steps are in `agent-docs/verification.md`, waiting on the owner's Google account.
 
 ## The Wear app
 
-`Android/lift/wear` is Stadig Lift on a watch, with the phone app's application id so both are one app on Play. It shows the same sample session through the same `SampleSessionViewModel` and `RealSessionBridge`: the eyebrow, the exercise, the load as a numeral, then Easy, Just right and Missed in the Watch app's order (Just right in the middle, in the accent), and a ruler. The screen is Compose for Wear OS (`androidx.wear.compose` 1.7.2, the newest stable; it isn't in the Compose BOM) in a `TransformingLazyColumn` under `ScreenScaffold`, so the crown scrolls it. Colours are `Ink` through a Wear Material 3 colour scheme (`WearTheme`), with no dynamic colour. A release APK packs arm64-v8a and armeabi-v7a only (about 69 and 66 MB of Swift libraries). `Scripts/android.sh android_serial wear` boots this checkout's Wear emulator, and `ANDROID_SERIAL=<serial> ./gradlew :lift:wear:connectedDebugAndroidTest` runs its test.
+`Android/lift/wear` is Stadig Lift on a watch, with the phone app's application id so both are one app on Play. It shows the same sample session through the same `SampleSessionViewModel` and `RealSessionBridge`: the eyebrow, the exercise, the load as a numeral, then Easy, Just right and Missed in the Watch app's order (Just right in the middle, in the accent), and a ruler. The screen is Compose for Wear OS (`androidx.wear.compose` 1.7.2, the newest stable; it isn't in the Compose BOM) in a `TransformingLazyColumn` under `ScreenScaffold`, so the crown scrolls it. Colours are `Ink` through a Wear Material 3 colour scheme (`WearTheme`), with no dynamic colour, and always dark on true black, as the Watch app paints (`:design`'s `LocalInkDark`; the phone follows the system). Its ratings carry the Watch app's identifiers, `rating.green`, `rating.orange` and `rating.red`. A release packs arm64-v8a and armeabi-v7a only: about 27 MB to download on either, of which the Swift is 26 MB (72 and 69 MB installed). `Scripts/android.sh android_serial wear` boots this checkout's Wear emulator, and `ANDROID_SERIAL=<serial> ./gradlew :lift:wear:connectedDebugAndroidTest` runs its test.
 
 ## Portability notes
 
@@ -22,3 +107,8 @@ What didn't compile for Android in the shared packages, and what replaced it. On
 
 - `LiftEngine/WatchContext.swift`: `NSData.compressed` and `decompressed` (zlib) don't exist in Foundation on Android. They stay on Apple platforms under `#if canImport(Darwin)`; elsewhere `LinkZlib.swift` does the same raw deflate (what Apple's `.zlib` writes and reads, so either side unpacks the other's messages) through the platform's own zlib, a `CZlib` system-library target the NDK provides like libc and only Android and Linux link. Passing the data on uncompressed broke the test that a session message stays under 16 000 bytes (28 433 without compression).
 - `ExerciseLibrary`'s `library.json`, read through `Bundle.module`: the accessor looks for `ExerciseLibrary_ExerciseLibrary.bundle` beside the app or the library, an Android app loads its libraries from inside the APK and has no such folder, so the first `ExerciseCatalog()` stops the process (`Fatal error: unable to find bundle named ExerciseLibrary_ExerciseLibrary`). The bridge (`Android/bridge`) doesn't call it: its `EmbedExerciseLibrary` plugin builds the file into LiftCore as a string and LiftCore decodes its catalog from that (a test checks it equals `ExerciseLibrary.bundled`). `.embedInCode` would do the same as an array of 340 000 bytes, which took over three minutes to compile before it was stopped. `ExerciseSearch` still reads `ExerciseLibrary.byID`, so search on Android needs the same before an app uses it.
+
+## Known gaps
+
+- **Wear OS 3 watches can't install it.** `minSdk` is 31 (Android 12): the Swift is built for API 31, the floor swift-java's generated code is reported to need, and Wear OS 3 is API 30. Wear OS 4 (API 33) and later can, which is every Pixel Watch (the first one's last update left it on Wear OS 5.1) and Samsung's from the Galaxy Watch4 on. The watches left on Wear OS 3 are older ones such as Fossil's Gen 6 family.
+- **Siri and Shortcuts have no counterpart.** Android's route for voice into apps is limited and in flux, and Gemini Nano won't run in the background, so "log this description" from a voice assistant can't carry over. The widgets, launcher shortcuts and Quick Settings tiles will cover the quick ways in.
