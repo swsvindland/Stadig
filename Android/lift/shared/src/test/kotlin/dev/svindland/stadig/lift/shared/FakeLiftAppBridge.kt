@@ -19,9 +19,12 @@ class FakeLiftAppBridge : LiftAppBridge {
     val onboardingAnswers = ConcurrentLinkedQueue<BridgeResult<OnboardingScreen>>()
     val completeAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
+    val todayAnswers = ConcurrentLinkedQueue<BridgeResult<TodayScreen>>()
+
     val statusCalls = mutableListOf<StatusCall>()
     val onboardingCalls = mutableListOf<OnboardingRequest>()
     val completeCalls = mutableListOf<OnboardingAnswers>()
+    val todayCalls = mutableListOf<StatusCall>()
     var closed = 0
 
     /** While set, a status call waits for it before it answers. */
@@ -29,6 +32,9 @@ class FakeLiftAppBridge : LiftAppBridge {
 
     /** The next onboarding call waits for it before it returns its answer (the answer is chosen when the call arrives); then it clears. */
     @Volatile var onboardingHold: CompletableDeferred<Unit>? = null
+
+    /** The next today call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var todayHold: CompletableDeferred<Unit>? = null
 
     private var lastStatus: BridgeResult<AppStatus>? = null
 
@@ -63,6 +69,18 @@ class FakeLiftAppBridge : LiftAppBridge {
     ): BridgeResult<AppStatus> {
         completeCalls += answers
         return checkNotNull(completeAnswers.poll()) { "No complete answer queued" }
+    }
+
+    override suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> {
+        todayCalls += StatusCall(nowMillis, zoneId)
+        val gate = todayHold
+        todayHold = null
+        val answer = checkNotNull(todayAnswers.poll()) { "No today answer queued" }
+        gate?.await()
+        return answer
     }
 
     override fun close() {

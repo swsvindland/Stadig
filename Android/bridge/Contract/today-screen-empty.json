@@ -1,0 +1,48 @@
+{
+  "hasBlock" : false,
+  "today" : "2026-12-12",
+  "week" : [
+    {
+      "day" : "2026-12-07",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-08",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-09",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-10",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-11",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-12",
+      "isToday" : true,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-13",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    }
+  ]
+}

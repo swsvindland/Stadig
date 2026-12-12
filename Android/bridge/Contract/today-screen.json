@@ -1,0 +1,73 @@
+{
+  "hasBlock" : true,
+  "note" : {
+    "kind" : "restDay",
+    "nextDay" : "2026-10-22",
+    "text" : "Keep it easy."
+  },
+  "session" : {
+    "blockWeek" : 2,
+    "checkIn" : true,
+    "exerciseCount" : 9,
+    "heatMinutes" : 10,
+    "heatName" : "sauna",
+    "liftNames" : [
+      "squat",
+      "bench press",
+      "row"
+    ],
+    "minutes" : 55,
+    "mobilityMinutes" : 9,
+    "moreLifts" : 3,
+    "sessionCount" : 4,
+    "sessionIndex" : 2,
+    "sets" : 19,
+    "stage" : "week",
+    "title" : "Upper A"
+  },
+  "today" : "2026-10-21",
+  "week" : [
+    {
+      "day" : "2026-10-19",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : true
+    },
+    {
+      "day" : "2026-10-20",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-10-21",
+      "isToday" : true,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-10-22",
+      "isToday" : false,
+      "planned" : true,
+      "trained" : false
+    },
+    {
+      "day" : "2026-10-23",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-10-24",
+      "isToday" : false,
+      "planned" : true,
+      "trained" : false
+    },
+    {
+      "day" : "2026-10-25",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    }
+  ]
+}

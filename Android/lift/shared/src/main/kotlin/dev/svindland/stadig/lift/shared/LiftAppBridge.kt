@@ -35,6 +35,12 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<AppStatus>
 
+    /** Today for the moment and zone: the date, the week, today's session and its note. An empty screen before onboarding. */
+    suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen>
+
     /** Frees what Swift holds. Call it on SwiftThread; the bridge isn't used afterwards, and a second call does nothing. */
     fun close()
 }
@@ -74,6 +80,12 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(answers)
             bridgeJson<AppStatus>(app.use { it.completeOnboarding(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> =
+        swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(nowMillis, zoneId) }) }
 
     override fun close() = app.close()
 

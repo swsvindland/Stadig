@@ -139,6 +139,27 @@ class ContractTest {
     }
 
     @Test
+    fun todayScreenDecodes() {
+        assertEquals(TODAY, BridgeJson.decodeFromString<TodayScreen>(resource("today-screen.json")))
+    }
+
+    @Test
+    fun todayEncodingGivesTheContractBack() {
+        assertEncodesTo("today-screen.json", TODAY)
+    }
+
+    @Test
+    fun emptyTodayDecodes() {
+        assertEquals(EMPTY_TODAY, BridgeJson.decodeFromString<TodayScreen>(resource("today-screen-empty.json")))
+    }
+
+    @Test
+    fun emptyTodayEncodingGivesTheContractBack() {
+        // No session or note key at all, as Swift leaves a nil out.
+        assertEncodesTo("today-screen-empty.json", EMPTY_TODAY)
+    }
+
+    @Test
     fun kotlinHasNoFieldTheFilesLack() {
         val status = keys("app-status.json")
         assertFields<AppStatus>(status)
@@ -169,6 +190,14 @@ class ContractTest {
         // The external load is the one with an amount.
         assertFields<LoadView>(prompt.child("load"))
 
+        val today = keys("today-screen.json")
+        assertFields<TodayScreen>(today)
+        assertFields<WeekDayView>(today.element("week", 0))
+        assertFields<TodaySession>(today.child("session"))
+        assertFields<TodayNote>(today.child("note"))
+        // The empty screen leaves its session and note out: the rest is every other field.
+        assertEquals(today.keys - setOf("session", "note"), keys("today-screen-empty.json").keys)
+
         val history = keys("history-screen.json")
         assertFields<HistoryScreen>(history)
         assertFields<HistoryRow>(history.element("sessions", 0))
@@ -192,6 +221,10 @@ class ContractTest {
         assertNoDefaults<LoadView>()
         assertNoDefaults<HistoryScreen>()
         assertNoDefaults<HistoryRow>()
+        assertNoDefaults<TodayScreen>()
+        assertNoDefaults<WeekDayView>()
+        assertNoDefaults<TodaySession>()
+        assertNoDefaults<TodayNote>()
         // And a missing key that isn't nullable is refused rather than filled in; a nullable one reads as null.
         val withoutDone = resource("session-screen.json").replace(Regex("\"done\" : \\d+,"), "")
         assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(withoutDone) }
@@ -335,6 +368,60 @@ class ContractTest {
                             sets = 18,
                         ),
                     ),
+            )
+
+        /** Swift's `TodayScreen.contractFull`. */
+        val TODAY =
+            TodayScreen(
+                today = "2026-10-21",
+                week =
+                    listOf(
+                        WeekDayView("2026-10-19", trained = true, planned = false, isToday = false),
+                        WeekDayView("2026-10-20", trained = false, planned = false, isToday = false),
+                        WeekDayView("2026-10-21", trained = false, planned = false, isToday = true),
+                        WeekDayView("2026-10-22", trained = false, planned = true, isToday = false),
+                        WeekDayView("2026-10-23", trained = false, planned = false, isToday = false),
+                        WeekDayView("2026-10-24", trained = false, planned = true, isToday = false),
+                        WeekDayView("2026-10-25", trained = false, planned = false, isToday = false),
+                    ),
+                session =
+                    TodaySession(
+                        title = "Upper A",
+                        minutes = 55,
+                        sessionIndex = 2,
+                        sessionCount = 4,
+                        stage = "week",
+                        blockWeek = 2,
+                        checkIn = true,
+                        liftNames = listOf("squat", "bench press", "row"),
+                        moreLifts = 3,
+                        exerciseCount = 9,
+                        sets = 19,
+                        mobilityMinutes = 9,
+                        heatName = "sauna",
+                        heatMinutes = 10,
+                    ),
+                note = TodayNote(kind = "restDay", nextDay = "2026-10-22", text = "Keep it easy."),
+                hasBlock = true,
+            )
+
+        /** Swift's `TodayScreen.contractEmpty`. */
+        val EMPTY_TODAY =
+            TodayScreen(
+                today = "2026-12-12",
+                week =
+                    (7..13).map {
+                        WeekDayView(
+                            "2026-12-%02d".format(it),
+                            trained = false,
+                            planned = false,
+                            isToday =
+                                it == 12,
+                        )
+                    },
+                session = null,
+                note = null,
+                hasBlock = false,
             )
 
         /** Swift's `[LoadView].contractEveryKind`. */

@@ -65,4 +65,11 @@
 
     <string name="onboarding_experience_title">How long have you been lifting?</string>
     <string name="onboarding_experience_detail">Newer lifters tend to underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
+
+    <!-- Today (TodayView.swift's words). -->
+    <string name="today_title">Today</string>
+    <string name="today_minutes">~%1$d min</string>
+    <string name="today_no_block">No block yet</string>
+    <string name="today_week">This week</string>
+    <string name="today_problem">Couldn\'t load Today.</string>
 </resources>

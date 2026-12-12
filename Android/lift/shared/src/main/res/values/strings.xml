@@ -87,4 +87,36 @@
     <string name="onboarding_plan_one">Your plan is built around it.</string>
     <string name="onboarding_plan_two">Your plan will balance both.</string>
     <string name="onboarding_plan_many">Your plan will balance them.</string>
+    <!-- Today, iOS's words (TodayView.swift): the hero's eyebrow, "Session 2 of 4 · Block week 2 · Check-in". -->
+    <string name="today_joined">%1$s · %2$s</string>
+    <string name="today_session_of">Session %1$d of %2$d</string>
+    <string name="today_next_session">Next session</string>
+    <string name="today_stage_assessment">Assessment</string>
+    <string name="today_stage_deload">Deload</string>
+    <string name="today_stage_week">Block week %1$d</string>
+    <string name="today_check_in">Check-in</string>
+    <!-- The hero's contents line: "Squat, bench press, row and 3 more · 19 sets · +9 min mobility · 10 min sauna". -->
+    <plurals name="today_and_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <plurals name="today_exercises">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <plurals name="today_sets">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+    <string name="today_mobility">+%1$d min mobility</string>
+    <string name="today_heat_minutes">%1$d min %2$s</string>
+    <!-- The line under the hero. -->
+    <string name="today_note_rest_day">Rest day. Next planned: %1$s. Train today if you like; the plan just moves along.</string>
+    <string name="today_note_rest_day_no_day">Rest day. Train today if you like; the plan just moves along.</string>
+    <string name="today_note_nothing_expected">Nothing is expected today. If you train anyway, keep it easy.</string>
+    <!-- What the week strip says to a screen reader: "trained Monday, Tuesday; planned Thursday". -->
+    <string name="today_week_trained">trained %1$s</string>
+    <string name="today_week_planned">planned %1$s</string>
+    <string name="today_week_joined">%1$s; %2$s</string>
+    <string name="today_week_nothing">Nothing planned</string>
 </resources>

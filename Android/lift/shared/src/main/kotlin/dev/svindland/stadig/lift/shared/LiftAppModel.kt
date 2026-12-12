@@ -104,6 +104,9 @@ class LiftAppModel(
     suspend fun onboarding(request: OnboardingRequest): BridgeResult<OnboardingScreen> =
         bridge.onboarding(request, clock(), zone.value)
 
+    /** Today's screen, with the clock and zone of now. */
+    suspend fun today(): BridgeResult<TodayScreen> = bridge.today(clock(), zone.value)
+
     /** Finishes onboarding; when it works, the state is [AppState.Ready] with the new status. A failure leaves the state as it was. */
     suspend fun completeOnboarding(answers: OnboardingAnswers): BridgeResult<AppStatus> {
         val result = bridge.completeOnboarding(answers, clock(), zone.value)

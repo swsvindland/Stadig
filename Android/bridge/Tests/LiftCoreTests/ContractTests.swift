@@ -79,6 +79,25 @@ extension LiftCoreSuites {
             try check(try OnboardingScreen.contractBodyStep(), against: "onboarding-screen.json")
         }
 
+        @Test func todayScreenMatchesTheContract() throws {
+            try check(TodayScreen.contractFull, against: "today-screen.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("today-screen.json"))
+            let screen = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            let session = try #require(screen["session"] as? [String: Any])
+            for key in ["sessionIndex", "stage", "blockWeek", "mobilityMinutes", "heatName", "heatMinutes"] { #expect(session[key] != nil, "\(key)") }
+            let note = try #require(screen["note"] as? [String: Any])
+            #expect(note["nextDay"] != nil && note["text"] != nil)
+        }
+
+        @Test func emptyTodayMatchesTheContract() throws {
+            try check(TodayScreen.contractEmpty, against: "today-screen-empty.json")
+            // Nothing planned: no session and no note, left out rather than written as null.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("today-screen-empty.json"))
+            let keys = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any]).keys
+            #expect(!keys.contains("session") && !keys.contains("note"))
+        }
+
         @Test func everyReadingMapsToAKind() {
             #expect(LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
             #expect(LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
@@ -128,6 +147,33 @@ extension HistoryScreen {
 extension AppStatus {
     /// A person who has set up, five writes in: `app-status.json`, and Kotlin's fixture too.
     static let contractOnboarded = AppStatus(onboarded: true, revision: 5, today: "2026-12-12")
+}
+
+extension TodayScreen {
+    /// A Monday session with every optional present, on the week of 2026-10-19: `today-screen.json`, and Kotlin's fixture
+    /// too. (`nextDay` and `text` never go together in a real note; the file holds both so each key is named.)
+    static let contractFull = TodayScreen(
+        today: "2026-10-21",
+        week: [
+            WeekDayView(day: "2026-10-19", trained: true, planned: false, isToday: false),
+            WeekDayView(day: "2026-10-20", trained: false, planned: false, isToday: false),
+            WeekDayView(day: "2026-10-21", trained: false, planned: false, isToday: true),
+            WeekDayView(day: "2026-10-22", trained: false, planned: true, isToday: false),
+            WeekDayView(day: "2026-10-23", trained: false, planned: false, isToday: false),
+            WeekDayView(day: "2026-10-24", trained: false, planned: true, isToday: false),
+            WeekDayView(day: "2026-10-25", trained: false, planned: false, isToday: false),
+        ],
+        session: TodaySession(
+            title: "Upper A", minutes: 55, sessionIndex: 2, sessionCount: 4, stage: "week", blockWeek: 2, checkIn: true,
+            liftNames: ["squat", "bench press", "row"], moreLifts: 3, exerciseCount: 9, sets: 19, mobilityMinutes: 9, heatName: "sauna",
+            heatMinutes: 10),
+        note: TodayNote(kind: "restDay", nextDay: "2026-10-22", text: "Keep it easy."), hasBlock: true)
+
+    /// Before onboarding: the week alone, with no block. `today-screen-empty.json`.
+    static let contractEmpty = TodayScreen(
+        today: "2026-12-12",
+        week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
+        session: nil, note: nil, hasBlock: false)
 }
 
 extension OnboardingAnswers {

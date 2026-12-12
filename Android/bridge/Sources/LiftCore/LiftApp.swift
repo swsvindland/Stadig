@@ -59,6 +59,13 @@ public final class LiftApp {
         return BridgeJSON.string(status(moment))
     }
 
+    /// Today for the moment and zone given, as `BridgeJSON` of a `TodayScreen`: today's date and week, the session the
+    /// block plans for it and the note under it. Before onboarding there's a week and nothing else. Nothing is saved.
+    public func todayJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        return BridgeJSON.string(TodayScreen(try current(moment), today: moment.today))
+    }
+
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
     /// is saved.
     public func onboardingJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
