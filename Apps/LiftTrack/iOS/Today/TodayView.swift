@@ -106,7 +106,7 @@ struct TodayView: View {
             banners(analysis)
             hero(analysis, plan: plan)
             if let plan, let next = analysis.next,
-                let note = dayNote(plan: plan, next: next, life: analysis.life, skipping: assessmentNote == nil ? 0 : 1)
+                let note = dayNote(plan: plan, next: next, life: analysis.life)
             {
                 Text(note).font(.footnote).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
@@ -134,7 +134,7 @@ struct TodayView: View {
                     banners(analysis)
                     hero(analysis, plan: plan)
                     if let plan, let next = analysis.next,
-                        let note = dayNote(plan: plan, next: next, life: analysis.life, skipping: assessmentNote == nil ? 0 : 1)
+                        let note = dayNote(plan: plan, next: next, life: analysis.life)
                     {
                         Text(note).font(.footnote).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
@@ -260,14 +260,16 @@ struct TodayView: View {
     }
 
     /// The one line said under the hero, when the day needs it: a rest day, a day off, or the plan's
-    /// first note (less the one `skipping` leaves to the assessment's page). The rest of the plan's
+    /// first note (less the assessment's own, which goes on its page). The rest of the plan's
     /// notes open the session's whole list; what moved to later is a row of its own.
-    private func dayNote(plan: SessionPlan, next: NextSession, life: LifeModeEffects, skipping: Int) -> String? {
-        if !next.scheduledToday, let day = next.nextDay, life.trainingExpected {
-            return "Rest day. Next planned: \(Format.day(day, style: .dateTime.weekday(.wide))). Train today if you like; the plan just moves along."
+    private func dayNote(plan: SessionPlan, next: NextSession, life: LifeModeEffects) -> String? {
+        switch DayNote.note(plan: plan, next: next, life: life) {
+        case .restDay(let day):
+            "Rest day. Next planned: \(Format.day(day, style: .dateTime.weekday(.wide))). Train today if you like; the plan just moves along."
+        case .nothingExpected: "Nothing is expected today. If you train anyway, keep it easy."
+        case .plan(let note): note
+        case nil: nil
         }
-        if !life.trainingExpected { return "Nothing is expected today. If you train anyway, keep it easy." }
-        return plan.notes.dropFirst(skipping).first
     }
 
     /// The assessment, Do this next, a plan out of step, the gym's sauna question, later today, steps
@@ -493,24 +495,24 @@ enum HeroInk {
     #endif
 }
 
-/// The hero's lines about a planned session.
+/// The hero's lines about a planned session: LiftEngine's `HeroFacts`, in words.
 enum HeroLine {
     /// "Session 3 of 4 · Block week 2", "Assessment", "Deload · Check-in".
     static func eyebrow(plan: SessionPlan, next: NextSession) -> String {
+        let facts = HeroFacts.eyebrow(plan: plan, next: next)
         var parts: [String] = []
-        if next.scheduledToday {
-            parts.append("Session \(min(next.doneThisWeek + 1, max(1, next.plannedThisWeek))) of \(next.plannedThisWeek)")
+        if let index = facts.sessionIndex {
+            parts.append("Session \(index) of \(facts.sessionCount)")
         } else {
             parts.append("Next session")
         }
-        if plan.assessment {
-            parts.append("Assessment")
-        } else if plan.deload {
-            parts.append("Deload")
-        } else if let week = plan.week {
-            parts.append("Block week \(week + 1)")
+        switch facts.stage {
+        case .assessment: parts.append("Assessment")
+        case .deload: parts.append("Deload")
+        case .week(let week): parts.append("Block week \(week)")
+        case nil: break
         }
-        if plan.checkIn { parts.append("Check-in") }
+        if facts.checkIn { parts.append("Check-in") }
         return parts.joined(separator: " · ")
     }
 
@@ -518,41 +520,34 @@ enum HeroLine {
     /// name of what they score (the exercise's own name where that's taken or there's none), and how
     /// many lifts more.
     static func contents(plan: SessionPlan, catalog: ExerciseCatalog, names count: Int = 3) -> String {
-        let lifts = plan.items.filter(\.isStrength).filter { $0.block == .main || $0.block == .accessory }
-        var names: [String] = []
-        for lift in lifts.prefix(count) {
-            let exercise = catalog.resolve(lift.exerciseID)
-            let short = exercise.strength?.category.label ?? exercise.name
-            names.append(names.contains(short.lowercased()) ? exercise.name.lowercased() : short.lowercased())
-        }
-        var line = names.joined(separator: ", ")
+        let facts = HeroFacts.contents(plan: plan, catalog: catalog, names: count)
+        var line = facts.liftNames.joined(separator: ", ")
         if let first = line.first { line = first.uppercased() + line.dropFirst() }
-        // Lifting sets, as the summary counts them: warm-up drills, mobility and conditioning aren't sets,
-        // and a rest-pause or drop set is the two it stands in for.
-        let sets = plan.items.filter(\.isStrength).flatMap(\.workSets).reduce(0) { $0 + $1.volumeSets }
-        if lifts.isEmpty {
-            line = "\(plan.items.count) \(plan.items.count == 1 ? "exercise" : "exercises")"
-        } else if lifts.count > names.count {
-            line += " and \(lifts.count - names.count) more"
+        if facts.liftNames.isEmpty {
+            line = "\(facts.exerciseCount) \(facts.exerciseCount == 1 ? "exercise" : "exercises")"
+        } else if facts.moreLifts > 0 {
+            line += " and \(facts.moreLifts) more"
         }
-        return sets > 0 ? "\(line) · \(sets) sets" : line
+        return facts.sets > 0 ? "\(line) · \(facts.sets) sets" : line
     }
 
     /// ["+9 min mobility", "10 min sauna"]: the optional extras after the hour, in the session's order.
     static func after(plan: SessionPlan, catalog: ExerciseCatalog) -> [String] {
-        [mobility(plan: plan), heat(plan: plan, catalog: catalog)].compactMap { $0 }
+        let extras = HeroFacts.extras(plan: plan, catalog: catalog)
+        return [mobility(extras.mobilityMinutes), heat(extras.heat)].compactMap { $0 }
     }
 
     /// "+9 min mobility", where the session offers the block.
-    static func mobility(plan: SessionPlan) -> String? {
-        Format.mobilityExtra(minutes: plan.mobilityMinutes)
-    }
+    static func mobility(plan: SessionPlan) -> String? { mobility(HeroFacts.mobilityMinutes(plan: plan)) }
 
     /// "10 min sauna": the room the session ends with, where the gym has one.
-    static func heat(plan: SessionPlan, catalog: ExerciseCatalog) -> String? {
-        guard let item = plan.items.first(where: { $0.block == .recovery }) else { return nil }
-        let name = catalog.resolve(item.exerciseID).name.lowercased()
-        return item.seconds.map { "\($0 / 60) min \(name)" } ?? name
+    static func heat(plan: SessionPlan, catalog: ExerciseCatalog) -> String? { heat(HeroFacts.heat(plan: plan, catalog: catalog)) }
+
+    private static func mobility(_ minutes: Int?) -> String? { minutes.flatMap { Format.mobilityExtra(minutes: $0) } }
+
+    private static func heat(_ heat: HeroFacts.Heat?) -> String? {
+        guard let heat else { return nil }
+        return heat.minutes.map { "\($0) min \(heat.name)" } ?? heat.name
     }
 }
 
@@ -810,16 +805,10 @@ struct WeekStripDay: Identifiable, Hashable {
 extension AppModel {
     /// Monday to Sunday of this week: the days trained, and the training days from today on.
     var weekStrip: [WeekStripDay] {
-        let monday = today.adding(days: 1 - today.weekday.rawValue)
-        let sunday = monday.adding(days: 6)
-        let trained = Set(sessions.lazy.map(\.day).filter { $0 >= monday && $0 <= sunday })
-        let training = Set(profile?.schedule.trainingDays ?? [])
-        return (0..<7).map { offset in
-            let day = monday.adding(days: offset)
-            let done = trained.contains(day)
-            return WeekStripDay(
-                day: day, number: Format.day(day, style: .dateTime.day()), trained: done,
-                planned: !done && day >= today && training.contains(day.weekday), isToday: day == today)
+        ThisWeek.days(sessions: sessions, trainingDays: profile?.schedule.trainingDays ?? [], today: today).map { entry in
+            WeekStripDay(
+                day: entry.day, number: Format.day(entry.day, style: .dateTime.day()), trained: entry.trained, planned: entry.planned,
+                isToday: entry.isToday)
         }
     }
 }
