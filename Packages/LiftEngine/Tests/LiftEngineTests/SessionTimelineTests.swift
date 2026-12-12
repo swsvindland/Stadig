@@ -97,4 +97,31 @@ struct SessionTimelineTests {
         #expect(timeline.starts[live.items[0].id] == start)
         #expect(timeline.starts[live.items[1].id] == start)
     }
+
+    @Test("a superset is timed as it runs: the walk to the partner, the rest after the pair, one setup")
+    func supersetTime() {
+        // Curl: 45 s to set up the pair, then 3 × (10 reps at 3 s + 15 s, and 20 s over to the fly) = 195 s.
+        // Fly: 3 × (13 reps at 3 s + 15 s, and the 60 s rest) = 342 s, less the last rest.
+        let live = session([
+            item("db-curl", load: 12, range: RepRange(8, 12), rest: 60, group: 1),
+            item("cable-fly", load: 15, range: RepRange(10, 15), rest: 60, group: 1),
+        ])
+        #expect(live.timeline(now: start).doneBy == start.addingTimeInterval(45 + 195 + 342 - 60))
+        #expect(live.plan.estimatedMinutes == Int((Double(45 + 195 + 342) / 60).rounded()))
+        // Two curls left and three flies: only the two the flies answer are a walk.
+        var going = live
+        going.log(item: 0, set: 0, reps: 10, loadKg: 12, rating: .orange, environment: environment, now: start)
+        going.endRest(now: start)
+        // The pair is set up already, so the fly's start costs nothing more.
+        #expect(going.timeline(now: start).doneBy == start.addingTimeInterval(2 * 65 + 342 - 60))
+    }
+
+    @Test("pairs count only the work sets a partner's set answers")
+    func partnered() {
+        let curl = item("db-curl", sets: 4, load: 12, range: RepRange(8, 12), rest: 60, group: 1)
+        let fly = item("cable-fly", sets: 2, load: 15, range: RepRange(10, 15), rest: 60, group: 1)
+        let row = item("barbell-row", load: 60, range: RepRange(6, 10), rest: 120)
+        let counts = PlannedItem.partnered([curl, fly, row].map { ($0, $0.sets) })
+        #expect(counts == [curl.id: 2])
+    }
 }

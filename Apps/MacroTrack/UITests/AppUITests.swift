@@ -62,8 +62,7 @@ nonisolated final class AppUITests: XCTestCase {
         app.closeNumberPad()
         app.element("onboarding.continue").tap()
 
-        app.element("onboarding.history.none").waitToAppear().tap()
-        app.element("onboarding.weight").type("181.4")
+        app.element("onboarding.weight").waitToAppear().type("181.4")
         app.closeNumberPad()
         app.element("onboarding.continue").tap()
 

@@ -13,7 +13,6 @@ struct OnboardingView: View {
     @State private var step = Step.welcome
     @State private var profile = SharedProfile(goals: [], experience: .intermediate, createdBy: .macroTrack)
     @State private var reused = false
-    @State private var history = DietHistory.none
     @State private var weightText = ""
     @State private var heightText = ""
     /// Health's weight, kept in kg so it reads right in whichever units are chosen.
@@ -26,7 +25,7 @@ struct OnboardingView: View {
     @State private var settingTargets = false
     @State private var ownTargets: MacroTargets?
 
-    enum Step: Int { case welcome, about, eating, health, start }
+    enum Step: Int { case welcome, about, weight, health, start }
 
     var body: some View {
         NavigationStack {
@@ -36,7 +35,7 @@ struct OnboardingView: View {
                     switch step {
                     case .welcome: welcome
                     case .about: about
-                    case .eating: eating
+                    case .weight: weight
                     case .health: health
                     case .start: start
                     }
@@ -53,10 +52,10 @@ struct OnboardingView: View {
                 reused = true
             }
             #if DEBUG
-            // -onboardingStep about|eating|health|start opens that step, for checking it; the start
+            // -onboardingStep about|weight|health|start opens that step, for checking it; the start
             // needs a weight, so it gets 82 kg.
             if let name = LaunchOptions.current.value(after: "-onboardingStep"),
-                let open = [Step.about, .eating, .health, .start].first(where: { "\($0)" == name })
+                let open = [Step.about, .weight, .health, .start].first(where: { "\($0)" == name })
             {
                 if open == .start, weightText.isEmpty { weightText = healthText(82) }
                 step = open
@@ -119,7 +118,7 @@ struct OnboardingView: View {
             }
             Spacer()
             Button {
-                step = reused ? .eating : .about
+                step = reused ? .weight : .about
             } label: {
                 Text("Get started").frame(maxWidth: .infinity)
             }
@@ -143,7 +142,7 @@ struct OnboardingView: View {
                 if let h = Format.parse(heightText), h > 0 {
                     profile.heightCm = profile.units.length.toCentimetres(h)
                 }
-                step = .eating
+                step = .weight
             }
         }
     }
@@ -214,10 +213,13 @@ struct OnboardingView: View {
         }
     }
 
-    var eating: some View {
+    /// Today's weight, the starting point's. Setup doesn't ask how the person has been eating: the
+    /// assessment starts at maintenance whatever it was, and learns the real one. Settings' Lately
+    /// has it for someone coming off months of dieting, and the check-ins learn it in time.
+    var weight: some View {
         Form {
-            pageTitle("Eating lately")
-            Group { eatingSections }.inkRows()
+            pageTitle("Your weight")
+            Group { weightSection }.inkRows()
         }
         .inkForm()
         .safeAreaInset(edge: .bottom) {
@@ -225,27 +227,7 @@ struct OnboardingView: View {
         }
     }
 
-    @ViewBuilder
-    var eatingSections: some View {
-        Section {
-            ForEach(DietHistory.allCases) { option in
-                Button {
-                    history = option
-                } label: {
-                    HStack {
-                        Text(option.label)
-                        Spacer()
-                        if history == option { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
-                    }
-                }
-                .foregroundStyle(.primary)
-                .accessibilityIdentifier("onboarding.history.\(option.rawValue)")
-            }
-        } header: {
-            Text("Lately you've been…").eyebrow()
-        } footer: {
-            Text("Months of dieting usually lowers maintenance. Knowing that changes the first recommendation.")
-        }
+    var weightSection: some View {
         Section {
             HStack {
                 Text("Weight today")
@@ -429,8 +411,8 @@ struct OnboardingView: View {
         switch step {
         case .welcome: break
         case .about: step = .welcome
-        case .eating: step = reused ? .welcome : .about
-        case .health: step = .eating
+        case .weight: step = reused ? .welcome : .about
+        case .health: step = .weight
         case .start: step = .health
         }
     }
@@ -483,6 +465,6 @@ struct OnboardingView: View {
         // picker, so its year is kept as it is unless there's none.
         if !reused || profile.birthYear == nil { profile.birthYear = birthYear }
         model.completeOnboarding(
-            profile: profile, history: history, weightKg: weightKg, own: own.map { ($0, startingPoint?.kcal ?? $0.kcal) })
+            profile: profile, weightKg: weightKg, own: own.map { ($0, startingPoint?.kcal ?? $0.kcal) })
     }
 }

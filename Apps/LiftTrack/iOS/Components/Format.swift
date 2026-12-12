@@ -119,7 +119,7 @@ enum Format {
     static func mobilityExtra(minutes: Int) -> String? { minutes > 0 ? "+\(minutes) min mobility" : nil }
 
     /// " · +10 min mobility" after a day's minutes, or nothing when the day (shown in session order,
-    /// `AppModel.inSessionOrder(_:)`) offers none.
+    /// `AppModel.inSessionOrder(_:minutes:)`) offers none.
     static func mobilityNote(_ day: PlannedDay) -> String { mobilityExtra(minutes: day.mobilityMinutes).map { " · \($0)" } ?? "" }
 
     static func mobility(_ value: Double, _ test: MobilityTest) -> String {

@@ -131,7 +131,8 @@ struct PlanningTests {
     func planShowsTheSessionsOrder() throws {
         let model = TestApp().onboarded()
         let day = try #require(model.analysis?.next?.day)
-        let shown = model.inSessionOrder(day)
+        let minutes = try #require(model.analysis?.next?.mesocycle.minutesPerSession)
+        let shown = model.inSessionOrder(day, minutes: minutes)
         #expect(shown.blocks.allSatisfy { $0.kind != .warmup && $0.kind != .limiter })
         #expect(shown.mobilityMinutes > 0)
         #expect(Format.mobilityNote(shown) == " · +\(shown.mobilityMinutes) min mobility")
@@ -140,7 +141,7 @@ struct PlanningTests {
         var settings = model.settings
         settings.offersMobility = false
         model.save(settings: settings)
-        let off = model.inSessionOrder(day)
+        let off = model.inSessionOrder(day, minutes: minutes)
         #expect(off.blocks.allSatisfy { $0.kind != .cooldown })
         #expect(off.minutes == shown.minutes, "mobility is outside the time either way")
         #expect(Format.mobilityNote(off).isEmpty)
@@ -345,7 +346,8 @@ struct PlanningTests {
         #expect(try #require(model.plan()).items.allSatisfy { $0.supersetGroup == nil })
         #expect(try #require(model.replanTarget).drift.contains(.supersets(minutes: 30)))
         // Every screen shows a stored day as `inSessionOrder` gives it: no letters, partners or pills.
-        #expect(mesocycle.days.allSatisfy { model.inSessionOrder($0).slots.allSatisfy { $0.supersetGroup == nil } })
+        #expect(
+            mesocycle.days.allSatisfy { model.inSessionOrder($0, minutes: mesocycle.minutesPerSession).slots.allSatisfy { $0.supersetGroup == nil } })
         #expect(letters(model, mesocycle).allSatisfy { $0.isEmpty })
 
         settings.pairsSupersets = true

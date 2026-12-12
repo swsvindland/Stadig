@@ -106,8 +106,9 @@ struct SessionOrderTests {
         #expect(ProgramGenerator.cardioWindow(minutes: 45, raised: false) == 8...12)
         #expect(ProgramGenerator.cardioWindow(minutes: 60, raised: false) == 10...20)
         #expect(ProgramGenerator.cardioWindow(minutes: 60, raised: true) == 10...25)
-        #expect(ProgramGenerator.cardioWindow(minutes: 90, raised: false) == 15...25)
-        #expect(ProgramGenerator.cardioWindow(minutes: 120, raised: false) == 20...30)
+        // Past an hour a session aims for the hour, and cardio has the hour's slice.
+        #expect(ProgramGenerator.cardioWindow(minutes: 90, raised: false) == 10...20)
+        #expect(ProgramGenerator.cardioWindow(minutes: 120, raised: true) == 10...25)
     }
 
     @Test func anHourIsLiftsThenTwentyMinutesOfCardioThenMobility() {
@@ -208,9 +209,10 @@ struct SessionOrderTests {
         for day in ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 45, goals: [.stronger]))).days {
             #expect(Self.blockStretches(day) == Self.stretches(for: day.strengthSlots), "\(day.name)")
         }
-        // A full day cut to 45 minutes stretches what's left of it.
-        let full = try #require(ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 90))).days.first)
-        let cut = ProgramGenerator.refit(full, minutes: 45, input: Fixture.input(Fixture.profile(days: 4, minutes: 45)))
+        // A full day cut to 45 minutes stretches what's left of it: a six-day week's hour-long push day
+        // loses a lift whose muscles had a stretch.
+        let full = try #require(ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 6, minutes: 60))).days.first)
+        let cut = ProgramGenerator.refit(full, minutes: 45, input: Fixture.input(Fixture.profile(days: 6, minutes: 45)))
         #expect(cut.strengthSlots.count < full.strengthSlots.count)
         #expect(Self.blockStretches(cut) == Self.stretches(for: cut.strengthSlots))
         #expect(Self.blockStretches(cut) != Self.stretches(for: full.strengthSlots))
