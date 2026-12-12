@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,15 +45,17 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.lift.shared.Prompt
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SampleSessionState
 import dev.svindland.stadig.lift.shared.SampleSessionViewModel
 import dev.svindland.stadig.lift.shared.SessionProblem
+import dev.svindland.stadig.lift.shared.SetView
+import dev.svindland.stadig.lift.shared.Strings
 import dev.svindland.stadig.lift.shared.detailRes
-import dev.svindland.stadig.lift.shared.formatLoad
 import dev.svindland.stadig.lift.shared.labelRes
+import dev.svindland.stadig.lift.shared.line
 import dev.svindland.stadig.lift.shared.messageRes
+import dev.svindland.stadig.lift.shared.watchParts
 import java.text.NumberFormat
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -60,13 +63,14 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 @Composable
 fun WearSetScreen(model: SampleSessionViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
-    WearSetContent(state = state, onRate = model::rate)
+    WearSetContent(state = state, onRate = model::rate, onRetry = model::retry)
 }
 
 @Composable
 fun WearSetContent(
     state: SampleSessionState,
     onRate: (Rating) -> Unit,
+    onRetry: () -> Unit,
 ) {
     val listState = rememberTransformingLazyColumnState()
     ScreenScaffold(scrollState = listState) { contentPadding ->
@@ -78,42 +82,50 @@ fun WearSetContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val prompt = state.prompt
+            val screen = state.screen
+            val prompt = screen?.prompt
             if (prompt != null) {
                 item { SetHero(prompt) }
-            } else if (state.isComplete) {
+            } else if (screen?.isComplete == true) {
                 item { Complete() }
             }
             state.error?.let { problem -> item { Problem(problem) } }
+            if (state.error == SessionProblem.CouldNotStart) item { Retry(enabled = !state.busy, onRetry = onRetry) }
             if (prompt != null) {
                 // Easy above, Just right in the middle in the accent, Missed below: the Watch app's order.
                 for (rating in Rating.entries) item { RatingButton(rating, enabled = !state.busy, onRate = onRate) }
             }
-            if (state.total > 0) item { Progress(done = state.done, total = state.total) }
+            if (screen != null && screen.total > 0) item { Progress(done = screen.done, total = screen.total) }
         }
     }
 }
 
+/** The strings the shared load words are looked up in: this composition's, so a change of locale reaches them. */
 @Composable
-private fun SetHero(prompt: Prompt) {
+private fun strings(): Strings {
+    val resources = LocalResources.current
+    return Strings { id, args -> resources.getString(id, *args) }
+}
+
+@Composable
+private fun SetHero(prompt: SetView) {
     val locale = LocalConfiguration.current.locales[0]
-    val load = prompt.loadKg
+    val strings = strings()
+    // The Watch app's set face: the load as a numeral and the word beside it, whatever its kind ("70 kg", "BW
+    // bodyweight", "– pick a weight"), then the reps.
+    val load = prompt.load.watchParts(locale, strings)
+    val line = prompt.load.line(locale, strings)
     val spoken =
-        if (load == null) {
-            pluralStringResource(SharedR.plurals.set_spoken_bodyweight, prompt.targetReps, prompt.targetReps)
+        if (line == null) {
+            pluralStringResource(SharedR.plurals.set_spoken_reps, prompt.targetReps, prompt.targetReps)
         } else {
-            pluralStringResource(
-                SharedR.plurals.set_spoken_load,
-                prompt.targetReps,
-                formatLoad(load, locale),
-                prompt.targetReps,
-            )
+            pluralStringResource(SharedR.plurals.set_spoken_load, prompt.targetReps, line, prompt.targetReps)
         }
     val position =
         stringResource(
-            if (prompt.isWarmup) SharedR.string.warmup_position else SharedR.string.set_position,
-            prompt.setNumber,
-            prompt.setCount,
+            if (prompt.position.warmup) SharedR.string.warmup_position else SharedR.string.set_position,
+            prompt.position.number,
+            prompt.position.count,
         )
     Column(
         Modifier.padding(top = 8.dp),
@@ -138,21 +150,17 @@ private fun SetHero(prompt: Prompt) {
             autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 18.sp),
         )
         Row(
-            Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
+            Modifier
+                .testTag("scoreboard.set")
+                .semantics(mergeDescendants = true) { contentDescription = spoken },
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             val reps = NumberFormat.getIntegerInstance(locale).format(prompt.targetReps)
-            if (load != null) {
-                NumeralText(formatLoad(load, locale), base = 44.sp, modifier = Modifier.alignByBaseline())
-                Words(stringResource(SharedR.string.unit_kg))
-                Words(pluralStringResource(SharedR.plurals.times_reps, prompt.targetReps, reps), Ink.text2.resolve())
-            } else {
-                NumeralText(reps, base = 44.sp, modifier = Modifier.alignByBaseline())
-                Words(pluralStringResource(SharedR.plurals.unit_reps, prompt.targetReps))
-            }
+            NumeralText(load.numeral, base = 44.sp, modifier = Modifier.alignByBaseline())
+            Words(load.words)
+            Words(pluralStringResource(SharedR.plurals.times_reps, prompt.targetReps, reps), Ink.text2.resolve())
         }
-        if (load == null) Words(stringResource(SharedR.string.bodyweight), Ink.text2.resolve())
     }
 }
 
@@ -233,6 +241,25 @@ private fun Problem(problem: SessionProblem) {
         textAlign = TextAlign.Center,
         style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
         modifier = Modifier.testTag("scoreboard.error").semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** Under the message when the session couldn't be read: asks Swift for it again. */
+@Composable
+private fun Retry(
+    enabled: Boolean,
+    onRetry: () -> Unit,
+) {
+    Button(
+        onClick = onRetry,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().testTag("session.retry"),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = Ink.raised.resolve(),
+                contentColor = Ink.text.resolve(),
+            ),
+        label = { Text(stringResource(SharedR.string.try_again), maxLines = 1) },
     )
 }
 

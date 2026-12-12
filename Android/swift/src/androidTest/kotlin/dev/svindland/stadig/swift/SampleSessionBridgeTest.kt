@@ -3,7 +3,7 @@ package dev.svindland.stadig.swift
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.svindland.stadig.lift.core.LiftCoreError
 import dev.svindland.stadig.lift.core.SampleSession
-import dev.svindland.stadig.lift.core.SetPrompt
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -13,8 +13,10 @@ import org.junit.runner.RunWith
 import org.swift.swiftkit.core.SwiftArena
 
 /**
- * LiftEngine's live session called from Kotlin on a device, through the classes jextract generates: the bridge
- * end to end. The session and its numbers are the Swift tests' (Android/bridge/Tests/LiftCoreTests).
+ * LiftEngine's live session called from Kotlin on a device, through the classes jextract generates: the bridge end to
+ * end. The session and its numbers are the Swift tests' (Android/bridge/Tests/LiftCoreTests). The screen crosses as
+ * JSON; this module has no Lift types, so it reads it with org.json, and :lift:app's BridgeContractDeviceTest decodes
+ * it into them.
  */
 @RunWith(AndroidJUnit4::class)
 class SampleSessionBridgeTest {
@@ -23,61 +25,73 @@ class SampleSessionBridgeTest {
 
     private fun session(): SampleSession = SampleSession.init(START, ZONE, arena)
 
-    /** Every set's prompt, logging each with one rating a minute and a half after the last: SampleSessionTests.run. */
+    /** Every screen, logging each set with one rating a minute and a half after the last: SampleSessionTests.run. */
     private fun run(
         session: SampleSession,
         rating: String,
-    ): List<SetPrompt> {
-        val prompts = mutableListOf<SetPrompt>()
-        var prompt = session.current(arena)
+    ): List<JSONObject> {
+        val screens = mutableListOf(JSONObject(session.screen()))
         var calls = 0L
-        while (prompt.isPresent && calls < 200) {
-            prompts += prompt.get()
+        while (screens.last().has("prompt") && calls < 200) {
             calls += 1
-            prompt = session.log(rating, START + calls * 90_000, arena)
+            screens += JSONObject(session.log(rating, START + calls * 90_000))
         }
-        return prompts
+        return screens
     }
 
     @Test
     fun runsToCompletionOnDevice() {
-        val session = session()
-        assertTrue(session.title.isNotEmpty())
-        assertFalse(session.isComplete)
-        val prompts = run(session, "green")
-        assertTrue(session.isComplete)
-        assertFalse(session.current(arena).isPresent)
-        assertTrue(prompts.size < 200)
-        assertTrue(prompts.all { it.exerciseName.isNotEmpty() && it.targetReps > 0 })
-        assertTrue(prompts.all { it.setNumber >= 1 && it.setNumber <= it.setCount })
-        assertEquals(session.setsTotal, session.setsDone)
-        assertEquals(prompts.size, session.setsTotal)
+        val screens = run(session(), "green")
+        val first = screens.first()
+        val last = screens.last()
+        assertTrue(first.getString("title").isNotEmpty())
+        assertFalse(first.getBoolean("isComplete"))
+        assertTrue(last.getBoolean("isComplete"))
+        assertTrue(screens.size < 200)
+        assertEquals(last.getInt("total"), last.getInt("done"))
+        val prompts = screens.filter { it.has("prompt") }.map { it.getJSONObject("prompt") }
+        assertEquals(last.getInt("total"), prompts.size)
+        assertTrue(prompts.all { it.getString("exerciseName").isNotEmpty() && it.getInt("targetReps") > 0 })
+        assertTrue(
+            prompts.all { prompt ->
+                val position = prompt.getJSONObject("position")
+                position.getInt("number") in 1..position.getInt("count")
+            },
+        )
     }
 
     @Test
     fun unknownRatingThrowsInKotlin() {
         val session = session()
-        val before = session.current(arena).get()
-        val error = assertThrows(LiftCoreError::class.java) { session.log("purple", START + 90_000, arena) }
+        val before = session.screen()
+        val error = assertThrows(LiftCoreError::class.java) { session.log("purple", START + 90_000) }
         assertEquals(LiftCoreError.Discriminator.UNKNOWNRATING, error.discriminator)
         assertEquals("purple", error.asUnknownRating.get().arg0)
-        // Nothing was logged: the same set is still next.
-        assertEquals(0, session.setsDone)
-        val after = session.current(arena).get()
-        assertEquals(before.exerciseName, after.exerciseName)
-        assertEquals(before.setNumber, after.setNumber)
-        assertEquals(before.isWarmup, after.isWarmup)
+        // Nothing was logged: the same screen, byte for byte.
+        assertEquals(before, session.screen())
+        assertEquals(0, JSONObject(session.screen()).getInt("done"))
     }
 
     @Test
-    fun optionalLoadCrossesTheBridge() {
-        val prompts = run(session(), "green")
-        // SampleSessionTests.runsToCompletion counts the same: 15 sets with no load, 12 with one.
-        assertEquals(15, prompts.count { !it.loadKg.isPresent })
-        assertEquals(12, prompts.count { it.loadKg.isPresent })
+    fun unknownRatingIsATypedResult() {
+        val session = session()
+        // What every app's bridge does with it: a problem a screen can say, never a throw.
+        val result = bridgeCall("SampleSessionBridgeTest") { session.log("purple", START + 90_000) }
+        assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), result)
+        assertEquals(BridgeResult.Ok(session.screen()), bridgeCall("SampleSessionBridgeTest") { session.screen() })
+    }
+
+    @Test
+    fun loadsCrossAsKinds() {
+        val prompts = run(session(), "green").mapNotNull { it.optJSONObject("prompt")?.getJSONObject("load") }
+        // SampleSessionTests.loadsCrossAsKinds counts the same: 15 sets with no number, 12 with one. Swift leaves a nil
+        // amount out, as BridgeJson expects.
+        assertEquals(15, prompts.count { !it.has("amount") })
+        assertEquals(12, prompts.count { it.has("amount") })
+        assertTrue(prompts.all { it.getString("unit") == "kg" })
         val first = prompts.first()
-        assertTrue(first.isWarmup)
-        assertEquals(20.0, first.loadKg.asDouble, 0.0)
+        assertEquals("external", first.getString("kind"))
+        assertEquals(20.0, first.getDouble("amount"), 0.0)
     }
 
     private companion object {

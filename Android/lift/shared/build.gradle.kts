@@ -1,11 +1,20 @@
 plugins {
     id("stadig.android-library")
+    // SessionScreen.kt's types, which decode the JSON Swift sends.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // What Stadig Lift's phone app and its Wear app both use: the session's ViewModel and the bridge it talks to,
 // which hold no screens, so neither app drags the other's UI in.
 android {
     namespace = "dev.svindland.stadig.lift.shared"
+
+    sourceSets {
+        // The golden files Swift's ContractTests write, so ContractTest reads the very same bytes.
+        getByName("test") {
+            resources.directories.add(rootDir.resolve("bridge/Contract").path)
+        }
+    }
 }
 
 dependencies {

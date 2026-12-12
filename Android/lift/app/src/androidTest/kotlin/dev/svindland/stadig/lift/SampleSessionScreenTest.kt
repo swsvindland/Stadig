@@ -8,12 +8,14 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.ZoneId
@@ -28,6 +30,16 @@ class SampleSessionScreenTest {
             .config
             .getOrNull(SemanticsProperties.Text)
             ?.joinToString { it.text }
+            .orEmpty()
+
+    /** The set's load and reps as a screen reader says them, which is the words the figure shows. */
+    private fun spoken(): String =
+        rule
+            .onNodeWithTag("scoreboard.set")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString()
             .orEmpty()
 
     /** The eyebrow and the exercise together, which is what says which set this is. */
@@ -48,6 +60,22 @@ class SampleSessionScreenTest {
         rule.onNodeWithTag("scoreboard.ratingOrange").assertIsEnabled().performClick()
         rule.waitUntil(timeoutMillis = 10_000) { set() != first }
         assertNotEquals(first, set())
+    }
+
+    @Test
+    fun loadsReadInTheirKindsWords() {
+        waitForTheSet()
+        // A novice's first set is a warm-up with a weight on the bar: a number and its unit.
+        assertTrue(rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Warm-up 1 of ", ignoreCase = true))
+        assertTrue("The first set says ${spoken()}", Regex("""\d+(\.\d+)? kg, \d+ reps?""").matches(spoken()))
+        // The first work set's weight is still to be found, and it says so in words, under the reps.
+        while (!rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Set 1 of ", ignoreCase = true)) {
+            val before = set()
+            rule.onNodeWithTag("scoreboard.ratingOrange").performClick()
+            rule.waitUntil(timeoutMillis = 10_000) { set() != before }
+        }
+        assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
+        rule.onNodeWithText("Pick a weight").assertExists()
     }
 
     @Test

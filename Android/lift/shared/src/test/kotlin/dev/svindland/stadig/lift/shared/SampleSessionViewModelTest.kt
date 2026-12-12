@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -12,22 +14,23 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The ViewModel over a fake bridge: what a rating does to the state, that a second one waits its turn, and what
- * a failing bridge becomes. The bridge's work runs on a real thread of its own, as it does in the app; only Main
- * is the test's.
+ * The ViewModel over a fake bridge: what a rating does to the state, that a second one waits its turn, and what a
+ * failed call becomes. The bridge's work runs on a real thread of its own, as it does in the app; only Main is the
+ * test's.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SampleSessionViewModelTest {
@@ -49,60 +52,44 @@ class SampleSessionViewModelTest {
     ) = SampleSessionViewModel(bridge, now, dispatcher)
 
     @Test
-    fun ratingAdvancesToTheNextPrompt() =
+    fun ratingAdvancesToTheNextScreen() =
         runTest {
-            val bridge = FakeBridge(PROMPTS)
+            val bridge = FakeBridge()
             val model = viewModel(bridge)
-            val first = model.state.first { it.prompt != null && !it.busy }
-            assertEquals(PROMPTS[0], first.prompt)
-            assertEquals(0, first.done)
-            assertEquals(3, first.total)
+            val first = model.state.first { it.screen != null && !it.busy }
+            assertEquals(SCREENS[0], first.screen)
 
             model.rate(Rating.JustRight)
-            val next = model.state.first { it.done == 1 && !it.busy }
-            assertEquals(PROMPTS[1], next.prompt)
-            assertEquals(null, next.error)
-            // The rating's raw value and the clock's time are what crossed.
-            assertEquals(listOf("orange" to NOW), bridge.logged)
+            val next = model.state.first { it.screen?.done == 1 && !it.busy }
+            assertEquals(SCREENS[1], next.screen)
+            assertNull(next.error)
+            // The rating and the clock's time are what crossed.
+            assertEquals(listOf(Rating.JustRight to NOW), bridge.logged.toList())
         }
 
     @Test
     fun theLastRatingLeavesNoPromptAndASessionThatIsComplete() =
         runTest {
-            val model = viewModel(FakeBridge(PROMPTS))
-            model.state.first { it.prompt != null && !it.busy }
-            repeat(PROMPTS.size) { index ->
+            val model = viewModel(FakeBridge())
+            model.state.first { it.screen != null && !it.busy }
+            repeat(SCREENS.size - 1) { index ->
                 model.rate(Rating.Easy)
-                model.state.first { it.done == index + 1 && !it.busy }
+                model.state.first { it.screen?.done == index + 1 && !it.busy }
             }
-            val end = model.state.value
-            assertNull(end.prompt)
-            assertTrue(end.isComplete)
-        }
-
-    @Test
-    fun whetherTheSessionIsCompleteIsTheBridgesAnswer() =
-        runTest {
-            // No prompt and every set done, yet the bridge says not complete: the screen must say what Swift says.
-            val bridge = FakeBridge(PROMPTS).apply { complete = false }
-            val model = viewModel(bridge)
-            model.state.first { it.prompt != null && !it.busy }
-            repeat(PROMPTS.size) { index ->
-                model.rate(Rating.Easy)
-                model.state.first { it.done == index + 1 && !it.busy }
-            }
-            val end = model.state.value
-            assertNull(end.prompt)
-            assertEquals(end.total, end.done)
-            assertFalse(end.isComplete)
+            val end = model.state.value.screen
+            assertNull(end?.prompt)
+            assertEquals(true, end?.isComplete)
+            // With nothing left to log, a rating does nothing.
+            model.rate(Rating.Easy)
+            assertEquals(SCREENS.last(), model.state.value.screen)
         }
 
     @Test
     fun secondRatingWhileBusyIsIgnored() =
         runTest {
-            val bridge = FakeBridge(PROMPTS)
+            val bridge = FakeBridge()
             val model = viewModel(bridge)
-            model.state.first { it.prompt != null && !it.busy }
+            model.state.first { it.screen != null && !it.busy }
 
             // The first rating is inside the bridge and held there: a call really in flight.
             bridge.holdLogs()
@@ -114,60 +101,101 @@ class SampleSessionViewModelTest {
             model.rate(Rating.Missed)
             bridge.releaseLogs()
 
-            model.state.first { it.done == 1 && !it.busy }
-            assertEquals(listOf("orange"), bridge.logged.map { it.first })
+            model.state.first { it.screen?.done == 1 && !it.busy }
+            assertEquals(listOf(Rating.JustRight), bridge.logged.map { it.first })
             assertEquals(1, bridge.maxLogsAtOnce)
         }
 
     @Test
-    fun bridgeErrorBecomesAMessage() =
+    fun aFailedLogShowsSwiftsStateAgain() =
         runTest {
-            val bridge = FakeBridge(PROMPTS)
+            val bridge = FakeBridge()
             val model = viewModel(bridge)
-            val before = model.state.first { it.prompt != null && !it.busy }
+            model.state.first { it.screen != null && !it.busy }
 
-            // Whatever the bridge throws: a LiftCoreError (a checked exception from Swift) or anything else.
-            bridge.failure = IOException("not for the screen")
+            // Swift said no, and what it has now differs from what the screen showed: the screen shows Swift's.
+            val swiftsNow = SCREENS[0].copy(done = 6)
+            bridge.logResults += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            bridge.screenResults += BridgeResult.Ok(swiftsNow)
             model.rate(Rating.JustRight)
             val failed = model.state.first { it.error != null && !it.busy }
             assertEquals(SessionProblem.CouldNotLog, failed.error)
-            assertEquals(before.prompt, failed.prompt)
-            assertEquals(before.done, failed.done)
-
-            bridge.failure = IllegalStateException("nor this")
-            model.rate(Rating.Easy)
-            // The message was cleared and set again: wait for the second failure by the call it made.
-            model.state.first { it.error != null && !it.busy && bridge.failedCalls == 2 }
-            assertEquals(before.prompt, model.state.value.prompt)
+            assertEquals(swiftsNow, failed.screen)
 
             // The next rating clears the message and goes through.
-            bridge.failure = null
             model.rate(Rating.JustRight)
-            val recovered = model.state.first { it.done == 1 && !it.busy }
+            val recovered = model.state.first { it.screen?.done == 1 && !it.busy }
             assertNull(recovered.error)
-            assertEquals(PROMPTS[1], recovered.prompt)
+            assertEquals(SCREENS[1], recovered.screen)
         }
 
     @Test
-    fun aSessionThatCannotStartSaysSo() =
+    fun aLogAndAReadThatBothFailShowNoStaleScreen() =
         runTest {
-            val bridge = FakeBridge(PROMPTS).apply { failure = IOException("no zone") }
+            val bridge = FakeBridge()
             val model = viewModel(bridge)
-            val state = model.state.first { !it.busy }
-            assertEquals(SessionProblem.CouldNotStart, state.error)
-            assertNull(state.prompt)
+            model.state.first { it.screen != null && !it.busy }
+
+            bridge.logResults += BridgeResult.Failed(BridgeProblem.Unexpected)
+            bridge.screenResults += BridgeResult.Failed(BridgeProblem.Unexpected)
+            model.rate(Rating.JustRight)
+            val failed = model.state.first { it.error != null && !it.busy }
+            assertNull(failed.screen)
+            assertEquals(SessionProblem.CouldNotStart, failed.error)
+
+            // Which a retry reads again.
+            model.retry()
+            val back = model.state.first { it.screen != null && !it.busy }
+            assertEquals(SCREENS[0], back.screen)
+            assertNull(back.error)
+        }
+
+    @Test
+    fun aSessionThatCouldNotStartCanRetry() =
+        runTest {
+            val bridge = FakeBridge()
+            bridge.screenResults += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = viewModel(bridge)
+            val failed = model.state.first { !it.busy }
+            assertEquals(SessionProblem.CouldNotStart, failed.error)
+            assertNull(failed.screen)
             // With nothing to rate, a rating does nothing.
             model.rate(Rating.JustRight)
             assertEquals(0, bridge.logged.size)
+
+            model.retry()
+            val started = model.state.first { it.screen != null && !it.busy }
+            assertEquals(SCREENS[0], started.screen)
+            assertNull(started.error)
+            assertEquals(2, bridge.screenCalls.get())
+        }
+
+    @Test
+    fun retryDoesNothingWhileBusyOrStarted() =
+        runTest {
+            val bridge = FakeBridge()
+            // The first read is held inside the bridge, so the session is still starting.
+            bridge.holdScreens()
+            val model = viewModel(bridge)
+            assertTrue(bridge.enteredScreen.await(5, TimeUnit.SECONDS), "the first read never reached the bridge")
+            assertTrue(model.state.value.busy)
+            model.retry()
+            bridge.releaseScreens()
+
+            model.state.first { it.screen != null && !it.busy }
+            model.retry()
+            model.rate(Rating.Easy)
+            model.state.first { it.screen?.done == 1 && !it.busy }
+            assertEquals(1, bridge.screenCalls.get())
         }
 
     @Test
     fun theBridgeIsClosedWhenTheViewModelGoes() =
         runTest {
-            val bridge = FakeBridge(PROMPTS)
+            val bridge = FakeBridge()
             val store = ViewModelStore()
             val factory = viewModelFactory { initializer { viewModel(bridge) } }
-            ViewModelProvider.create(store, factory)[SampleSessionViewModel::class].state.first { it.prompt != null }
+            ViewModelProvider.create(store, factory)[SampleSessionViewModel::class].state.first { it.screen != null }
             store.clear()
             assertTrue(bridge.closed.await(5, TimeUnit.SECONDS), "the bridge was not closed")
         }
@@ -175,83 +203,83 @@ class SampleSessionViewModelTest {
     @Test
     fun everyBridgeCallRunsOnTheOneThread() =
         runTest {
-            val bridge = FakeBridge(PROMPTS)
+            val bridge = FakeBridge()
             val model = viewModel(bridge)
-            model.state.first { it.prompt != null && !it.busy }
+            model.state.first { it.screen != null && !it.busy }
             model.rate(Rating.Easy)
-            model.state.first { it.done == 1 && !it.busy }
+            model.state.first { it.screen?.done == 1 && !it.busy }
+            // A failed log reads the screen again, on the same thread.
+            bridge.logResults += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            model.rate(Rating.Easy)
+            model.state.first { it.error != null && !it.busy }
             // Only the dispatcher's one thread, and not this test's. The threads themselves are compared:
             // Thread.threadId() needs JDK 19, and the floor is 17.
+            assertEquals(2, bridge.screenCalls.get())
             assertEquals(1, bridge.threads.size)
             assertTrue(Thread.currentThread() !in bridge.threads)
         }
 
-    /** A bridge over a list of prompts. Calls are counted, can be held inside, and can fail. */
-    private class FakeBridge(
-        private val prompts: List<Prompt>,
-    ) : SessionBridge {
-        val logged = mutableListOf<Pair<String, Long>>()
-        val threads =
-            java.util.concurrent.ConcurrentHashMap
-                .newKeySet<Thread>()
+    /**
+     * A bridge over [SCREENS], a set further on with each log. A test can queue the results the next calls give
+     * instead, and hold a call inside.
+     */
+    private class FakeBridge : SessionBridge {
+        val logged = ConcurrentLinkedQueue<Pair<Rating, Long>>()
+        val threads: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
+        val screenResults = ConcurrentLinkedQueue<BridgeResult<SessionScreen>>()
+        val logResults = ConcurrentLinkedQueue<BridgeResult<SessionScreen>>()
+        val screenCalls = AtomicInteger()
         val enteredLog = CountDownLatch(1)
+        val enteredScreen = CountDownLatch(1)
         val closed = CountDownLatch(1)
 
-        @Volatile var failure: Exception? = null
+        @Volatile private var logGate: CountDownLatch? = null
 
-        @Volatile private var gate: CountDownLatch? = null
-        private var inLog = 0
+        @Volatile private var screenGate: CountDownLatch? = null
 
         @Volatile var maxLogsAtOnce = 0
 
-        private var index = 0
+        private var inLog = 0
+
+        @Volatile private var index = 0
 
         fun holdLogs() {
-            gate = CountDownLatch(1)
+            logGate = CountDownLatch(1)
         }
 
-        fun releaseLogs() = gate?.countDown()
+        fun releaseLogs() = logGate?.countDown()
 
-        @Volatile var failedCalls = 0
+        fun holdScreens() {
+            screenGate = CountDownLatch(1)
+        }
 
-        private fun enter() {
+        fun releaseScreens() = screenGate?.countDown()
+
+        override fun screen(): BridgeResult<SessionScreen> {
             threads += Thread.currentThread()
-            failure?.let {
-                failedCalls += 1
-                throw it
-            }
-        }
-
-        override fun current(): Prompt? {
-            enter()
-            return prompts.getOrNull(index)
+            screenCalls.incrementAndGet()
+            enteredScreen.countDown()
+            screenGate?.await(5, TimeUnit.SECONDS)
+            return screenResults.poll() ?: BridgeResult.Ok(SCREENS[index])
         }
 
         override fun log(
-            rating: String,
+            rating: Rating,
             nowMillis: Long,
-        ): Prompt? {
-            enter()
+        ): BridgeResult<SessionScreen> {
+            threads += Thread.currentThread()
             synchronized(this) {
                 inLog += 1
                 maxLogsAtOnce = maxOf(maxLogsAtOnce, inLog)
             }
             enteredLog.countDown()
-            gate?.await(5, TimeUnit.SECONDS)
+            logGate?.await(5, TimeUnit.SECONDS)
             synchronized(this) { inLog -= 1 }
+            logResults.poll()?.let { return it }
             logged += rating to nowMillis
-            index += 1
-            return prompts.getOrNull(index)
+            index = minOf(index + 1, SCREENS.lastIndex)
+            return BridgeResult.Ok(SCREENS[index])
         }
-
-        override val progress: Pair<Int, Int>
-            get() = index to prompts.size
-
-        /** What isComplete says, when a test wants it to differ from the count. */
-        @Volatile var complete: Boolean? = null
-
-        override val isComplete: Boolean
-            get() = complete ?: (index >= prompts.size)
 
         override fun close() {
             closed.countDown()
@@ -260,11 +288,23 @@ class SampleSessionViewModelTest {
 
     private companion object {
         const val NOW = 1_765_400_000_000L
-        val PROMPTS =
+
+        private fun screen(
+            done: Int,
+            prompt: SetView?,
+        ) = SessionScreen(title = "Upper A", prompt = prompt, done = done, total = 3, isComplete = prompt == null)
+
+        private fun kg(amount: Double) = LoadView(LoadKind.External, amount, WeightUnit.Kg)
+
+        private val bodyweight = LoadView(LoadKind.Bodyweight, unit = WeightUnit.Kg)
+
+        /** Three sets and the end: a warm-up with a load, a work set, a bodyweight set. */
+        val SCREENS =
             listOf(
-                Prompt("Back squat", setNumber = 1, setCount = 2, targetReps = 8, loadKg = 20.0, isWarmup = true),
-                Prompt("Back squat", setNumber = 1, setCount = 3, targetReps = 5, loadKg = 62.5, isWarmup = false),
-                Prompt("Push-up", setNumber = 1, setCount = 3, targetReps = 10, loadKg = null, isWarmup = false),
+                screen(0, SetView("Back squat", SetPositionView(true, 1, 1), 8, kg(20.0))),
+                screen(1, SetView("Back squat", SetPositionView(false, 1, 1), 5, kg(62.5))),
+                screen(2, SetView("Push-up", SetPositionView(false, 1, 1), 10, bodyweight)),
+                screen(3, null),
             )
     }
 }

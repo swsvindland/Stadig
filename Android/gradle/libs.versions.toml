@@ -17,6 +17,10 @@ junit = "4.13.2"
 activity = "1.13.0"
 # Kotlin's coroutines, the newest 1.10 (Maven Central metadata); the 1.11 line is left until something needs it.
 coroutines = "1.10.2"
+# Kotlin's JSON, for the screen state Swift sends across the bridge: 1.13.0, the newest stable (Maven Central metadata,
+# 2026-12-11), built on Kotlin 2.4.10, which Kotlin 2.5.0's compiler and serialization plugin read. 1.12.0 wrapped
+# serializers' exceptions in its own; 1.13.0 took that back.
+kotlinxSerialization = "1.13.0"
 # Instrumented tests' runner and JUnit rules, the newest stable releases (Google Maven metadata); they never ship.
 androidxTestRunner = "1.7.0"
 androidxTestExtJunit = "1.3.0"
@@ -42,6 +46,7 @@ androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "lifecycle" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 junit = { module = "junit:junit", version.ref = "junit" }
@@ -58,3 +63,4 @@ kotlin-gradle-plugin-api = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

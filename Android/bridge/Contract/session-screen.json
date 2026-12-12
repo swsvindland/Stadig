@@ -1,0 +1,20 @@
+{
+  "done" : 5,
+  "isComplete" : false,
+  "prompt" : {
+    "exerciseName" : "Barbell bench press",
+    "load" : {
+      "amount" : 82.5,
+      "kind" : "external",
+      "unit" : "kg"
+    },
+    "position" : {
+      "count" : 3,
+      "number" : 2,
+      "warmup" : false
+    },
+    "targetReps" : 8
+  },
+  "title" : "Upper A",
+  "total" : 27
+}

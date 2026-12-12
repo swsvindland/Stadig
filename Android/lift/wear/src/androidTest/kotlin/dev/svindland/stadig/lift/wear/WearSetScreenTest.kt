@@ -26,6 +26,19 @@ class WearSetScreenTest {
             ?.joinToString { it.text }
             .orEmpty()
 
+    /** The set's load and reps as a screen reader says them. */
+    private fun spoken(): String =
+        rule
+            .onNodeWithTag("scoreboard.set")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString()
+            .orEmpty()
+
+    /** The numeral and the words beside it, as the face shows them. */
+    private fun face(): String = rule.onNodeWithTag("scoreboard.set").words()
+
     /** The eyebrow and the exercise together, which is what says which set this is. */
     private fun set(): String =
         rule.onNodeWithTag("scoreboard.eyebrow").words() + " | " + rule.onNodeWithTag("scoreboard.exercise").words()
@@ -49,5 +62,21 @@ class WearSetScreenTest {
             .performClick()
         rule.waitUntil(timeoutMillis = 10_000) { set() != first }
         assertNotEquals(first, set())
+    }
+
+    @Test
+    fun loadsReadAsTheWatchAppShowsThem() {
+        waitForTheSet()
+        // A novice's first set is a warm-up with a weight on the bar: the numeral and its unit.
+        assertTrue("The first set says ${spoken()}", Regex("""\d+(\.\d+)? kg, \d+ reps?""").matches(spoken()))
+        assertTrue("The first set shows ${face()}", Regex("""\d+(\.\d+)?, kg, × \d+ reps?""").matches(face()))
+        // The first work set's weight is still to be found: the Watch app's dash and its words.
+        while (!rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Set 1 of ", ignoreCase = true)) {
+            val before = set()
+            rule.onNodeWithTag("rating.orange").performScrollTo().performClick()
+            rule.waitUntil(timeoutMillis = 10_000) { set() != before }
+        }
+        assertTrue("The first work set shows ${face()}", face().startsWith("–, pick a weight, × "))
+        assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
     }
 }

@@ -29,6 +29,8 @@ dependencies {
     api(project(":swiftkit-core"))
     // SwiftThread's dispatcher and DeviceZone's flow are coroutines; callers' signatures name both.
     api(libs.kotlinx.coroutines.android)
+    // Bridge.kt's BridgeJson, which every app's bridge decodes Swift's screen state with.
+    api(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
     testImplementation(kotlin("test-junit"))

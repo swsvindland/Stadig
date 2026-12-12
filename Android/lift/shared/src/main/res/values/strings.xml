@@ -5,7 +5,9 @@
     <string name="set_position">Set %1$d of %2$d</string>
     <string name="warmup_position">Warm-up %1$d of %2$d</string>
 
+    <!-- After a number, wherever a load shows: "82.5 kg". -->
     <string name="unit_kg">kg</string>
+    <string name="unit_lb">lb</string>
     <!-- Between the load and the reps: "20 kg × 7 reps". -->
     <string name="times">×</string>
     <plurals name="unit_reps">
@@ -17,16 +19,45 @@
         <item quantity="one">× %1$s rep</item>
         <item quantity="other">× %1$s reps</item>
     </plurals>
-    <!-- Shown in place of a load when the set has none to show. -->
+
+    <!-- A load in one line, iOS's words (Format.load). %1$s is the number as the locale writes it, %2$s the unit
+         (unit_kg, unit_lb). Said to a screen reader before the reps (set_spoken_load), on the phone and the watch,
+         which show the number large instead. -->
+    <string name="load_external">%1$s %2$s</string>
+    <!-- One dumbbell or kettlebell, of two. -->
+    <string name="load_each">%1$s %2$s each</string>
+    <!-- Weight added to the body: a belt or a vest. -->
+    <string name="load_added">+%1$s %2$s</string>
+    <!-- Weight taken off the body: an assisted pull-up machine, a band. -->
+    <string name="load_assist">%1$s %2$s assist</string>
+    <!-- A set whose weight is still to be found: on the phone, under the reps; to a screen reader on both. -->
+    <string name="pick_weight">Pick a weight</string>
+    <!-- Bodyweight work with nothing added: on the phone, under the reps; to a screen reader on both. -->
     <string name="bodyweight">Bodyweight</string>
-    <!-- The set as a screen reader says it. -->
+
+    <!-- The number in a load with weight added, on the phone's big figure and the watch's numeral: "+10". -->
+    <string name="load_added_numeral">+%1$s</string>
+    <!-- The words beside a load's number, on the phone's big figure and the watch's set face (WatchFormat.loadParts).
+         %1$s is the unit (unit_kg, unit_lb): "kg each", "kg added", "kg assist". -->
+    <string name="load_word_each">%1$s each</string>
+    <string name="load_word_added">%1$s added</string>
+    <string name="load_word_assist">%1$s assist</string>
+    <!-- The watch's numeral and the word beside it for bodyweight work with nothing added: "BW", "bodyweight". -->
+    <string name="load_bodyweight_short">BW</string>
+    <string name="bodyweight_word">bodyweight</string>
+    <!-- The watch's numeral and the word beside it for a weight still to be found: "–", "pick a weight". -->
+    <string name="no_load_numeral">–</string>
+    <string name="pick_weight_word">pick a weight</string>
+
+    <!-- The set as a screen reader says it: the load in one line (load_external and the rest), then the reps. -->
     <plurals name="set_spoken_load">
-        <item quantity="one">%1$s kilograms, %2$d rep</item>
-        <item quantity="other">%1$s kilograms, %2$d reps</item>
+        <item quantity="one">%1$s, %2$d rep</item>
+        <item quantity="other">%1$s, %2$d reps</item>
     </plurals>
-    <plurals name="set_spoken_bodyweight">
-        <item quantity="one">Bodyweight, %1$d rep</item>
-        <item quantity="other">Bodyweight, %1$d reps</item>
+    <!-- The same for an exercise with no load to speak of. -->
+    <plurals name="set_spoken_reps">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
     </plurals>
 
     <string name="rating_easy">Easy</string>
@@ -46,4 +77,6 @@
 
     <string name="error_could_not_start">Couldn\'t start the session. Close the app and open it again.</string>
     <string name="error_could_not_log">Couldn\'t log that set. Try again.</string>
+    <!-- The button under error_could_not_start, on the phone and the watch, which asks Swift for the session again. -->
+    <string name="try_again">Try again</string>
 </resources>

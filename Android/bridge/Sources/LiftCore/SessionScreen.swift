@@ -1,0 +1,92 @@
+import ExerciseLibrary
+import LiftEngine
+import SystemCore
+
+// What Stadig Lift's session screen shows, as Kotlin receives it: `BridgeJSON` of these values, decoded into
+// `SessionScreen.kt`'s mirror of them. Internal, so jextract makes no Java for them; the golden files in
+// `Android/bridge/Contract` hold the two sides to one shape (ContractTests says how to change it). Every
+// number and word choice is made here or in LiftEngine: Kotlin only prints them.
+
+/// The session at one moment: the set in front of the person, and how far along they are.
+struct SessionScreen: Codable, Equatable {
+    var title: String
+    /// The next open set, warm-ups included; nil once the session is complete.
+    var prompt: SetView?
+    /// Every set the session walks through, warm-ups included, so the two meet once it's complete.
+    var done: Int
+    var total: Int
+    /// LiftEngine's answer, which the screen shows as it is.
+    var isComplete: Bool
+}
+
+/// One set as the person sees it before doing it.
+struct SetView: Codable, Equatable {
+    var exerciseName: String
+    var position: PositionView
+    var targetReps: Int
+    var load: LoadView
+}
+
+/// Which set this is, as LiftEngine's `SetPosition` counts it: "Warm-up 1 of 2", "Set 2 of 3".
+struct PositionView: Codable, Equatable {
+    var warmup: Bool
+    /// 1-based within its group.
+    var number: Int
+    var count: Int
+}
+
+/// A load as LiftEngine's `LoadReading` reads it: the kind picks the words, and the amount, in `unit`, is the
+/// number, unrounded (each platform prints at most two decimals).
+struct LoadView: Codable, Equatable {
+    enum Kind: String, Codable {
+        /// No load yet: "Pick a weight".
+        case pick
+        /// Bodyweight-plus or assisted at 0 kg or less: "Bodyweight".
+        case bodyweight
+        /// `LoadBasis.none`: no words on the phone, though the watch's numeral shows the amount.
+        case none
+        case external
+        case perHand
+        case added
+        case assisted
+    }
+
+    var kind: Kind
+    /// Nil for the kinds that are words alone (pick, bodyweight).
+    var amount: Double?
+    /// `WeightUnit`'s raw value: "kg" or "lb".
+    var unit: String
+}
+
+extension PositionView {
+    init(_ position: SetPosition) {
+        self.init(warmup: position.isWarmup, number: position.number, count: position.count)
+    }
+}
+
+extension LoadView {
+    init(_ reading: LoadReading, unit: WeightUnit) {
+        let kind: Kind =
+            switch reading {
+            case .pickWeight: .pick
+            case .bodyweight: .bodyweight
+            case .unloaded: .none
+            case .external: .external
+            case .perHand: .perHand
+            case .added: .added
+            case .assisted: .assisted
+            }
+        self.init(kind: kind, amount: reading.amount, unit: unit.rawValue)
+    }
+}
+
+extension SetView {
+    /// Set `index` of `item`, its load read in `unit` by how the exercise is loaded, as iOS's `Format.load` reads it.
+    init(item: LiveItem, set index: Int, catalog: ExerciseCatalog, unit: WeightUnit) {
+        let exercise = catalog.resolve(item.exerciseID)
+        let prescription = item.sets[index].prescription
+        self.init(
+            exerciseName: exercise.name, position: PositionView(SetPosition(index, in: item.sets)), targetReps: prescription.targetReps,
+            load: LoadView(LoadReading(kg: prescription.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit))
+    }
+}

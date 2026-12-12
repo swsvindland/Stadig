@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,14 +54,16 @@ import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.lift.shared.Prompt
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SampleSessionState
 import dev.svindland.stadig.lift.shared.SampleSessionViewModel
 import dev.svindland.stadig.lift.shared.SessionProblem
+import dev.svindland.stadig.lift.shared.SetView
+import dev.svindland.stadig.lift.shared.Strings
 import dev.svindland.stadig.lift.shared.detailRes
-import dev.svindland.stadig.lift.shared.formatLoad
+import dev.svindland.stadig.lift.shared.figure
 import dev.svindland.stadig.lift.shared.labelRes
+import dev.svindland.stadig.lift.shared.line
 import dev.svindland.stadig.lift.shared.messageRes
 import java.text.NumberFormat
 import dev.svindland.stadig.lift.shared.R as SharedR
@@ -75,13 +78,14 @@ private const val STACKED_FONT_SCALE = 1.5f
 @Composable
 fun SampleSessionScreen(model: SampleSessionViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
-    SampleSessionContent(state = state, onRate = model::rate)
+    SampleSessionContent(state = state, onRate = model::rate, onRetry = model::retry)
 }
 
 @Composable
 fun SampleSessionContent(
     state: SampleSessionState,
     onRate: (Rating) -> Unit,
+    onRetry: () -> Unit,
 ) {
     Box(
         Modifier
@@ -99,41 +103,49 @@ fun SampleSessionContent(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val prompt = state.prompt
+            val screen = state.screen
+            val prompt = screen?.prompt
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (prompt != null) {
                     SetHero(prompt)
-                } else if (state.isComplete) {
+                } else if (screen?.isComplete == true) {
                     Complete()
                 }
             }
             state.error?.let { Problem(it) }
+            if (state.error == SessionProblem.CouldNotStart) Retry(enabled = !state.busy, onRetry = onRetry)
             if (prompt != null) Ratings(enabled = !state.busy, onRate = onRate)
-            Progress(done = state.done, total = state.total)
+            if (screen != null) Progress(done = screen.done, total = screen.total)
         }
     }
 }
 
+/** The strings the shared load words are looked up in: this composition's, so a change of locale reaches them. */
 @Composable
-private fun SetHero(prompt: Prompt) {
+private fun strings(): Strings {
+    val resources = LocalResources.current
+    return Strings { id, args -> resources.getString(id, *args) }
+}
+
+@Composable
+private fun SetHero(prompt: SetView) {
     val locale = LocalConfiguration.current.locales[0]
-    val load = prompt.loadKg
+    val strings = strings()
+    // A load with a number is the big figure, split as iOS's scoreboard splits it. One that is words alone ("Pick a
+    // weight", "Bodyweight") goes under the reps, and one with no load to speak of says nothing.
+    val line = prompt.load.line(locale, strings)
+    val figure = prompt.load.figure(locale, strings)
     val spoken =
-        if (load == null) {
-            pluralStringResource(SharedR.plurals.set_spoken_bodyweight, prompt.targetReps, prompt.targetReps)
+        if (line == null) {
+            pluralStringResource(SharedR.plurals.set_spoken_reps, prompt.targetReps, prompt.targetReps)
         } else {
-            pluralStringResource(
-                SharedR.plurals.set_spoken_load,
-                prompt.targetReps,
-                formatLoad(load, locale),
-                prompt.targetReps,
-            )
+            pluralStringResource(SharedR.plurals.set_spoken_load, prompt.targetReps, line, prompt.targetReps)
         }
     val position =
         stringResource(
-            if (prompt.isWarmup) SharedR.string.warmup_position else SharedR.string.set_position,
-            prompt.setNumber,
-            prompt.setCount,
+            if (prompt.position.warmup) SharedR.string.warmup_position else SharedR.string.set_position,
+            prompt.position.number,
+            prompt.position.count,
         )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Eyebrow(position, Modifier.testTag("scoreboard.eyebrow"))
@@ -155,18 +167,14 @@ private fun SetHero(prompt: Prompt) {
         Column(
             Modifier
                 .padding(top = 8.dp)
+                .testTag("scoreboard.set")
                 .semantics(mergeDescendants = true) { contentDescription = spoken },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val reps = NumberFormat.getIntegerInstance(locale).format(prompt.targetReps)
             val repsUnit = pluralStringResource(SharedR.plurals.unit_reps, prompt.targetReps)
-            if (load != null) {
-                Figure(
-                    formatLoad(load, locale),
-                    stringResource(SharedR.string.unit_kg),
-                    base = 96.sp,
-                    unitColor = Ink.text3.resolve(),
-                )
+            if (figure != null) {
+                Figure(figure.numeral, figure.words, base = 96.sp, unitColor = Ink.text3.resolve())
                 Figure(
                     reps,
                     repsUnit,
@@ -176,11 +184,13 @@ private fun SetHero(prompt: Prompt) {
                 )
             } else {
                 Figure(reps, repsUnit, base = 96.sp, unitColor = Ink.text2.resolve())
-                Text(
-                    stringResource(SharedR.string.bodyweight),
-                    color = Ink.text2.resolve(),
-                    style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
-                )
+                if (line != null) {
+                    Text(
+                        line,
+                        color = Ink.text2.resolve(),
+                        style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
         }
     }
@@ -333,6 +343,32 @@ private fun Problem(problem: SessionProblem) {
         style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
         modifier = Modifier.testTag("scoreboard.error").semantics { liveRegion = LiveRegionMode.Polite },
     )
+}
+
+/** Under the message when the session couldn't be read: asks Swift for it again. */
+@Composable
+private fun Retry(
+    enabled: Boolean,
+    onRetry: () -> Unit,
+) {
+    Box(
+        Modifier
+            .testTag("session.retry")
+            .alpha(if (enabled) 1f else 0.5f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Ink.raised.resolve())
+            .clickable(enabled = enabled, role = Role.Button, onClick = onRetry)
+            .heightIn(min = 56.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(SharedR.string.try_again),
+            color = Ink.text.resolve(),
+            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+        )
+    }
 }
 
 @Composable

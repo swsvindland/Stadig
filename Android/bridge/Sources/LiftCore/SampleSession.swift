@@ -11,36 +11,14 @@ public enum LiftCoreError: Error, Equatable {
     case unknownTimeZone(String)
 }
 
-/// One set as the person sees it before doing it.
-public struct SetPrompt: Equatable, Sendable {
-    public var exerciseName: String
-    /// 1-based, counted apart for warm-ups and work as the Watch counts them: "Warm-up 1 of 2", "Set 2 of 3".
-    public var setNumber: Int32
-    public var setCount: Int32
-    public var targetReps: Int32
-    /// Nil when the set has no load to show: a bodyweight set, or a weight still to be found.
-    public var loadKg: Double?
-    public var isWarmup: Bool
-}
-
-extension SetPrompt {
-    init(item: LiveItem, set index: Int, catalog: ExerciseCatalog) {
-        let prescription = item.sets[index].prescription
-        let warmup = prescription.kind == .warmup
-        let group = item.sets.indices.filter { (item.sets[$0].prescription.kind == .warmup) == warmup }
-        self.init(
-            exerciseName: catalog.resolve(item.exerciseID).name, setNumber: Int32(clamping: (group.firstIndex(of: index) ?? 0) + 1),
-            setCount: Int32(clamping: group.count), targetReps: Int32(clamping: prescription.targetReps), loadKg: prescription.loadKg,
-            isWarmup: warmup)
-    }
-}
-
 /// A novice's first assessment day, built as LiftEngineTests' `liveSessionAdaptsAndRecords` builds one, and
 /// run set by set: Stadig Lift on Android shows it before it has a store of its own. Times cross as
 /// milliseconds since 1970, as Java keeps them. Not safe to share between threads: one caller at a time.
 public final class SampleSession {
     private var live: LiveSession
     private let environment: SessionEnvironment
+    /// The sample lifter's, so every load on the screen is in kilograms.
+    private let unit = SampleData.profile.units.weight
 
     public init(startMillis: Int64, timeZoneID: String) throws(LiftCoreError) {
         guard let zone = TimeZone(identifier: timeZoneID) else { throw .unknownTimeZone(timeZoneID) }
@@ -54,30 +32,28 @@ public final class SampleSession {
         environment = SampleData.environment(context)
     }
 
-    public var title: String { live.plan.title }
+    /// The screen as it stands, as `BridgeJSON` of a `SessionScreen`: what Kotlin decodes.
+    public func screen() -> String { BridgeJSON.string(state) }
 
-    public var isComplete: Bool { live.isComplete }
-
-    /// Every set the session walks through, warm-ups included, so the two meet once it's complete.
-    public var setsDone: Int32 { Int32(clamping: live.items.reduce(0) { $0 + $1.sets.count { !$0.isOpen } }) }
-
-    public var setsTotal: Int32 { Int32(clamping: live.items.reduce(0) { $0 + $1.sets.count }) }
-
-    /// The next open set, warm-ups included; nil once complete.
-    public func current() -> SetPrompt? {
-        guard let (item, set) = live.current else { return nil }
-        return SetPrompt(item: live.items[item], set: set, catalog: environment.catalog)
+    /// Logs the current set at its prescribed reps and load, and returns the screen after it. Once the session is
+    /// complete there is nothing to log, and the screen comes back as it was.
+    public func log(rating: String, nowMillis: Int64) throws(LiftCoreError) -> String {
+        guard let rated = SetRating(rawValue: rating) else { throw .unknownRating(rating) }
+        if let (item, set) = live.current {
+            let prescription = live.items[item].sets[set].prescription
+            live.log(
+                item: item, set: set, reps: prescription.targetReps, loadKg: prescription.loadKg, rating: rated,
+                seconds: prescription.seconds, environment: environment, now: Self.date(nowMillis))
+        }
+        return screen()
     }
 
-    /// Logs the current set at its prescribed reps and load. Returns the next prompt.
-    public func log(rating: String, nowMillis: Int64) throws(LiftCoreError) -> SetPrompt? {
-        guard let rated = SetRating(rawValue: rating) else { throw .unknownRating(rating) }
-        guard let (item, set) = live.current else { return nil }
-        let prescription = live.items[item].sets[set].prescription
-        live.log(
-            item: item, set: set, reps: prescription.targetReps, loadKg: prescription.loadKg, rating: rated, seconds: prescription.seconds,
-            environment: environment, now: Self.date(nowMillis))
-        return current()
+    /// The screen as a value; `screen()` is its JSON.
+    var state: SessionScreen {
+        let prompt = live.current.map { SetView(item: live.items[$0.item], set: $0.set, catalog: environment.catalog, unit: unit) }
+        return SessionScreen(
+            title: live.plan.title, prompt: prompt, done: live.items.reduce(0) { $0 + $1.sets.count { !$0.isOpen } },
+            total: live.items.reduce(0) { $0 + $1.sets.count }, isComplete: live.isComplete)
     }
 
     private static func date(_ millis: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(millis) / 1000) }

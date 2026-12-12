@@ -1,0 +1,72 @@
+import Foundation
+import Testing
+
+@testable import LiftCore
+
+/// The screen state Kotlin decodes, held to the golden files in `Android/bridge/Contract`. Kotlin's
+/// ContractTest reads the same files on the JVM, and BridgeContractDeviceTest decodes a whole session on a
+/// device, so a field renamed, added or dropped on one side fails a test before it reaches a screen.
+///
+/// The files change only one way: change the types here, run `UPDATE_CONTRACT=1 Scripts/build.sh
+/// android-bridge-test`, which has the two file tests write the files instead of comparing them, read the
+/// diff, and change Kotlin's types to match (`SessionScreen.kt`).
+@Suite("The bridge's contract")
+struct ContractTests {
+    static let contract = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()  // LiftCoreTests
+        .deletingLastPathComponent()  // Tests
+        .deletingLastPathComponent()  // bridge
+        .appendingPathComponent("Contract")
+
+    /// Set by hand to change the contract on purpose: never in CI.
+    static let updating = ProcessInfo.processInfo.environment["UPDATE_CONTRACT"] == "1"
+
+    /// `screen` as the bridge writes it, against the file `name`: byte for byte, and decoded back.
+    private func check(_ screen: SessionScreen, against name: String) throws {
+        let file = Self.contract.appendingPathComponent(name)
+        let expected = BridgeJSON.pretty(screen) + "\n"
+        if Self.updating {
+            try Data(expected.utf8).write(to: file, options: .atomic)
+        }
+        let bytes = try Data(contentsOf: file)
+        #expect(bytes == Data(expected.utf8), "Contract/\(name) should read:\n\(expected)")
+        #expect(try JSONDecoder().decode(SessionScreen.self, from: bytes) == screen)
+    }
+
+    @Test func midSessionScreenMatchesTheContract() throws {
+        try check(.contractMidSession, against: "session-screen.json")
+    }
+
+    @Test func completeScreenMatchesTheContract() throws {
+        try check(.contractComplete, against: "session-screen-complete.json")
+        // A nil prompt is left out, not written as null: Kotlin's BridgeJson reads a missing key as null.
+        let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("session-screen-complete.json"))
+        let keys = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any]).keys
+        #expect(!keys.contains("prompt"))
+    }
+
+    @Test func everyReadingMapsToAKind() {
+        #expect(LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
+        #expect(LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
+        // No words for it, but the watch's numeral still shows what was set (P14).
+        #expect(LoadView(.unloaded(40), unit: .kg) == LoadView(kind: .none, amount: 40, unit: "kg"))
+        #expect(LoadView(.external(82.5), unit: .kg) == LoadView(kind: .external, amount: 82.5, unit: "kg"))
+        #expect(LoadView(.perHand(12), unit: .kg) == LoadView(kind: .perHand, amount: 12, unit: "kg"))
+        #expect(LoadView(.added(10), unit: .kg) == LoadView(kind: .added, amount: 10, unit: "kg"))
+        #expect(LoadView(.assisted(20), unit: .kg) == LoadView(kind: .assisted, amount: 20, unit: "kg"))
+        #expect(LoadView(.external(220.5), unit: .lb) == LoadView(kind: .external, amount: 220.5, unit: "lb"))
+    }
+}
+
+extension SessionScreen {
+    /// The second work set of a bench press, five sets in: what `session-screen.json` holds, and Kotlin's fixture too.
+    static let contractMidSession = SessionScreen(
+        title: "Upper A",
+        prompt: SetView(
+            exerciseName: "Barbell bench press", position: PositionView(warmup: false, number: 2, count: 3), targetReps: 8,
+            load: LoadView(kind: .external, amount: 82.5, unit: "kg")),
+        done: 5, total: 27, isComplete: false)
+
+    /// Every set logged: `session-screen-complete.json`.
+    static let contractComplete = SessionScreen(title: "Upper A", prompt: nil, done: 27, total: 27, isComplete: true)
+}

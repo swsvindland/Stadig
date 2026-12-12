@@ -1,22 +1,15 @@
 package dev.svindland.stadig.lift.shared
 
-import java.text.NumberFormat
-import java.util.Locale
-
 /**
- * A load as the person reads it: the locale's digits and separator, at most one decimal place ("62.5", "20").
- * Presentation only: the number is Swift's.
+ * Looks up a string resource with its format arguments: `Resources.getString` on a screen, the module's own strings.xml
+ * in a test. Which words a screen shows is decided in this module, where the tests reach it; the screens only look up.
  */
-fun formatLoad(
-    kg: Double,
-    locale: Locale,
-): String =
-    NumberFormat
-        .getNumberInstance(locale)
-        .apply {
-            minimumFractionDigits = 0
-            maximumFractionDigits = 1
-        }.format(kg)
+fun interface Strings {
+    fun get(
+        id: Int,
+        vararg args: Any,
+    ): String
+}
 
 /** The string resource that names a rating, for both Stadig Lift screens. */
 fun Rating.labelRes(): Int =

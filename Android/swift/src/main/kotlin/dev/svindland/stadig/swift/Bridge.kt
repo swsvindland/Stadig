@@ -1,0 +1,81 @@
+package dev.svindland.stadig.swift
+
+import android.util.Log
+import dev.svindland.stadig.lift.core.LiftCoreError
+import kotlinx.serialization.json.Json
+
+/**
+ * What a call into Swift gave: its value, or a problem a screen can say in words. Nothing a bridge does throws into a
+ * screen: Swift's typed errors and anything else that goes wrong arrive as [Failed].
+ */
+sealed interface BridgeResult<out T> {
+    data class Ok<out T>(
+        val value: T,
+    ) : BridgeResult<T>
+
+    data class Failed(
+        val problem: BridgeProblem,
+    ) : BridgeResult<Nothing>
+}
+
+/** The few kinds of failure a screen tells apart. */
+enum class BridgeProblem {
+    /** Kotlin sent a word Swift has no meaning for: a bug on this side, not the person's doing. */
+    InvalidInput,
+
+    /** The store couldn't be read or written (M1b's store). */
+    Storage,
+
+    /** The store was written by a newer version of the app (M1b's store). */
+    NewerData,
+
+    /** Anything else: a Swift error with no type, JSON that doesn't match the contract, a library that didn't load. */
+    Unexpected,
+}
+
+/**
+ * How every bridge reads the screen state Swift sends (BridgeJSON.swift): strictly, so a key one side has and the
+ * other doesn't fails to decode rather than being dropped. Swift leaves a nil out, and Kotlin writes a null the same
+ * way, so a missing key is a null.
+ */
+val BridgeJson: Json =
+    Json {
+        ignoreUnknownKeys = false
+        explicitNulls = false
+    }
+
+/**
+ * The problem a screen shows for LiftCore's error. Exhaustive over the generated discriminator, so a case added in
+ * Swift fails this compile until it's given one. Reading the discriminator is a call into Swift: run this on
+ * [SwiftThread], as [bridgeCall] does.
+ */
+fun LiftCoreError.problem(): BridgeProblem =
+    when (discriminator) {
+        LiftCoreError.Discriminator.UNKNOWNRATING -> BridgeProblem.InvalidInput
+
+        LiftCoreError.Discriminator.UNKNOWNTIMEZONE -> BridgeProblem.InvalidInput
+
+        // Java's type allows it; the generated getter indexes the enum, so it never happens.
+        null -> BridgeProblem.Unexpected
+    }
+
+/**
+ * Runs [call], a call into Swift and what reads its answer, and returns its value, or the problem it threw: LiftCore's
+ * error through [problem], anything else as [BridgeProblem.Unexpected]. Each failure is logged under [tag], so it
+ * isn't lost when the screen shows only words. Call it on [SwiftThread], where every Swift call runs: reading the
+ * error and logging it call into Swift too.
+ */
+fun <T> bridgeCall(
+    tag: String,
+    call: () -> T,
+): BridgeResult<T> =
+    try {
+        BridgeResult.Ok(call())
+    } catch (error: LiftCoreError) {
+        val problem = error.problem()
+        Log.w(tag, "Swift said no: ${error.discriminator}, shown as $problem", error)
+        BridgeResult.Failed(problem)
+    } catch (failure: Exception) {
+        Log.w(tag, "A call into Swift failed", failure)
+        BridgeResult.Failed(BridgeProblem.Unexpected)
+    }
