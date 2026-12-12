@@ -1,11 +1,11 @@
 # stadig.dev
 
-The marketing site for Stadig (Stadig Lift and Stadig Macro). Astro, static output, zero client-side JavaScript, deployed on Vercel, with one Vercel function behind the support form.
+The marketing site for Stadig (the free Stadig Lift and Stadig Macro, and the paid Stadig Premium). Astro, static output, zero client-side JavaScript, deployed on Vercel, with one Vercel function behind the support form.
 
 ```sh
 pnpm install
 pnpm dev        # http://localhost:4321
-pnpm test       # the support form's function (Node's own test runner)
+pnpm test       # the support form's function and the copy's promises (Node's own test runner)
 pnpm build      # dist/
 pnpm preview
 ```
@@ -17,14 +17,15 @@ pnpm preview
 ## Where things live
 
 - `src/content/site.ts` is the only place copy lives. Every page, the JSON-LD, `llms.txt` and `llms-full.txt` render from it, so the site, Google and language models all read the same facts. Edit copy there. Each app's entry carries its whole page: hero screens, the three-word interface, a day or a session, how it works, the paper "in detail" list, progress, what's free and the other app.
-- `src/styles/global.css` holds the tokens (the apps' palette: `--lift` ultramarine, `--macro` leaf; `.paper` flips a section to the light theme and re-resolves the app's accent) and every layout rule. Components carry no styles of their own.
+- `src/styles/global.css` holds the tokens (the apps' palette: `--lift` ultramarine, `--macro` leaf, `--premium` orchid, Stadig Premium's own; `.paper` flips a section to the light theme and re-resolves the app's accent) and every layout rule. Components carry no styles of their own.
 - `src/components/`: `BigRuler` (the 0–100 ruler, filled or empty), `Reading` (a giant numeral with its name and trend word), `Rule` (a section's ruler edge and label), `Figure` (a real screen in a device edge, or Watch faces), `ScoreShape` (Your shape, the six scores as a hexagon), `Free` (the "Free. All of it." section), `StoreButton`, `Header`, `Footer`.
 - `src/pages/[app].astro` builds the app pages from `apps`: `/lift` and `/macro`.
+- `src/pages/premium.astro` builds `/premium` from `premium` in `site.ts`, kept apart from `apps`.
 - `src/layouts/Base.astro` carries the head: canonical, Open Graph, Twitter, theme colour, and the Organization and WebSite JSON-LD on every page. Pages add SoftwareApplication (free: `price` 0), FAQPage and BreadcrumbList.
 - `src/pages/llms.txt.ts` and `llms-full.txt.ts` follow the llms.txt convention for LLM crawlers and answer engines. `public/robots.txt` explicitly allows them.
 - `public/shots/` holds the apps' real screens, captured on the iPhone simulator (1206 × 2622) and the Watch, in dark mode: the iPhone ones resized to 624 wide (twice the largest size shown) with the status bar painted out in the screen's own ink, then WebP at quality 80, each under 60 KB. Images are cached for a year as immutable (`vercel.json`), so each capture is named with a hash of its contents (`lift-today.527cb3cf.webp`: `shasum` of the file, first 8 characters), and a recapture gets new names.
   To recapture: this checkout's simulator (`Scripts/build.sh simulator`) in dark mode with `xcrun simctl status_bar <udid> override --time 9:41`, and a 46 mm Series 11 or 12 Watch simulator (416 × 496, kept as captured). Stadig Lift launches with `-inMemoryStore -seedSampleData` plus `-startSession -sessionAt set|rest`, `-tab progress -yourShape` or `-exercise barbell-bench-press`; its Watch with `-sampleContext -sampleScreen rating|rest` (`-sampleRestElapsed 80` shows the level part way). Stadig Macro launches with `-inMemoryStore -seedSampleData -seedPlan` (plus `-seedToday`, `-tab plan` or `-tab progress -showShape`), and `SIMCTL_CHILD_TZ` set to a zone where it's lunchtime, or past 5 PM for What fits tonight; its Watch with `-seedHour 10` (and `-page logAgain`). The typed screens ("chick 200", "2 eggs, toast, coffee") need a throwaway XCUITest, since no launch argument types into the composer.
-- `public/og.png` (the home page), `og-lift.png` and `og-macro.png` (one per app page, picked by slug) come from `sh scripts/og.sh` (needs `rsvg-convert`): the mark and "Stadig", a headline, a line under it and the ruler with a reading, on the ink ground. Re-run it if the mark, a name or a headline changes. The icons and `favicon.ico` were rendered from the same mark with `rsvg-convert`.
+- `public/og.png` (the home page), `og-lift.png` and `og-macro.png` (one per app page, picked by slug) and `og-premium.png` (`/premium`) come from `sh scripts/og.sh` (needs `rsvg-convert`): the mark and "Stadig", a headline, a line under it and the ruler with a reading, on the ink ground. Re-run it if the mark, a name or a headline changes. The icons and `favicon.ico` were rendered from the same mark with `rsvg-convert`.
 
 ## What the site says
 

@@ -368,6 +368,66 @@ export const apps: App[] = [
 
 export const appBySlug = (slug: App["slug"]) => apps.find((a) => a.slug === slug)!;
 
+/** Stadig Premium: the paid app, with its own page. Kept apart from `apps`, which drives the free apps' pages. */
+export type Premium = {
+  slug: "premium"; name: string; short: string; oneLiner: string; description: string;
+  headline: string; lede: string; platforms: string[]; operatingSystem: string; category: string;
+  get: { store: "App Store" | "Google Play"; label: string; url: string | null }[];
+  soon: string; price: string; hero: Figure[];
+  adds: { eyebrow: string; title: string; items: Feature[]; figures: Figure[] };
+  trial: { eyebrow: string; value: string; name: string; label: string; title: string; body: string };
+  free: { eyebrow: string; title: string; body: string; more: string };
+  offers: { name: string; price: string; priceCurrency: string }[] | null;
+};
+
+export const premium: Premium = {
+  slug: "premium",
+  name: "Stadig Premium",
+  short: "Training and nutrition",
+  oneLiner: "Stadig on iPhone, Android and the web, with an account.",
+  description:
+    "Stadig Premium is the paid Stadig app for iPhone, Android and the web: training and nutrition in one app, with an account. Your history is kept on a server, so a lost phone loses nothing. It adds photo and description logging with frontier AI models on any phone, a live food database with restaurants, AI meal prep and programs you write yourself.",
+  headline: "One account. Every phone. The web too.",
+  lede: "Stadig Premium is training and nutrition in one app. It re-plans your next set from how the last one felt, counts down the calories left in your day, moves your targets each week, and keeps all of it under your account.",
+  platforms: ["iPhone", "Android", "Web"],
+  operatingSystem: "iOS, Android, Web",
+  category: "HealthApplication",
+  get: [
+    { store: "App Store", label: "Stadig Premium on the App Store", url: null },
+    { store: "Google Play", label: "Stadig Premium on Google Play", url: null },
+  ],
+  soon: "Coming soon",
+  price: "21 days of everything, free. Then a subscription on iPhone and Android.",
+  hero: [],
+  adds: {
+    eyebrow: "What it adds",
+    title: "What the free apps can't do.",
+    items: [
+      { title: "Your history, on a server", body: "Every set, meal and weigh-in is kept under your account. Lose the phone, sign in on the next one, and it's all there." },
+      { title: "A photo or a sentence, on any phone", body: "Frontier AI models read a meal photo or a description and match it to real foods, on any phone the app runs on." },
+      { title: "A live food database", body: "Search a live global food database with restaurant meals, and scan barcodes." },
+      { title: "AI meal prep", body: "A week of real recipes sized to your targets, with steps, storage and reheating, meals around your training days, a remix when you want something else, and one grocery list on every device." },
+      { title: "Programs you write", body: "Start from a program in the store, or write your own, day by day and exercise by exercise." },
+    ],
+    figures: [],
+  },
+  trial: {
+    eyebrow: "The trial",
+    value: "21",
+    name: "days free",
+    label: "21 days free",
+    title: "Try all of it first.",
+    body: "21 days of everything, counted from the day you make your account, with nothing to cancel. On iPhone and Android it's then a monthly or yearly subscription. Your account works on the web too.",
+  },
+  free: {
+    eyebrow: "Stadig Lift and Stadig Macro",
+    title: "Rather keep it on your own devices?",
+    body: "Stadig Lift and Stadig Macro are free and open source, with no account and no server, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is closed source, and runs on a server and other companies' services: that's what puts it on Android and the web, and keeps your history when a phone is lost.",
+    more: "What Stadig Premium shares with them, and what it trades",
+  },
+  offers: null,
+};
+
 /** The home page's chapter on Stadig Macro: the facts beside its two screens. */
 export const macroFacts = [
   { n: "1", unit: "tap", body: "logs what you usually eat around now." },
@@ -613,6 +673,7 @@ export const nav = [
   { href: "/macro", label: "Stadig Macro" },
   { href: "/#scores", label: "Scores" },
   { href: "/#free", label: "Free" },
+  { href: "/premium", label: "Premium" },
   { href: "/principles", label: "Principles" },
   { href: "/faq", label: "FAQ" },
 ];

@@ -4,7 +4,7 @@ import { nav, brand } from "../content/site";
 import { cleanPath } from "../lib/path";
 const path = cleanPath(Astro.url.pathname);
 // "Get the apps" goes to the buttons on this page if it has them, else the home page's.
-const get = path === "/" || path === "/lift" || path === "/macro" ? "#get" : "/#get";
+const get = path === "/" || path === "/lift" || path === "/macro" || path === "/premium" ? "#get" : "/#get";
 const current = (href: string) => (href === path ? "page" : undefined);
 ---
 <header class="wrap nav">

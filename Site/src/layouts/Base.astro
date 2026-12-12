@@ -11,8 +11,8 @@ interface Props {
   jsonLd?: Record<string, unknown>[];
   ogImage?: string;
   titleSuffix?: boolean;
-  /** The app whose accent the page wears: "lift" (the default) or "macro". */
-  accent?: "lift" | "macro";
+  /** The app whose accent the page wears: "lift" (the default), "macro" or "premium". */
+  accent?: "lift" | "macro" | "premium";
   /** Kept out of search: pages only reached by doing something (the support form's replies). */
   noindex?: boolean;
 }

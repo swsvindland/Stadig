@@ -1,6 +1,6 @@
 /* Stadig, "Steady Instrument": an ink ground, warm paper type, oversized numerals and tick rulers.
    Designed at 1440 and fluid down to 390. The page is a ruler: it opens on one and closes on one.
-   Tokens are the apps' own (Components/Stadig.swift); .paper flips a section to the light theme. */
+   Tokens are the apps' own (Components/Stadig.swift), plus orchid, Stadig Premium's own; .paper flips a section to the light theme. */
 
 :root {
   color-scheme: dark;
@@ -20,6 +20,8 @@
   --lift-ink: #0b1030;
   --macro: #3ecf8e;
   --macro-ink: #04291a;
+  --premium: #cf8bff;
+  --premium-ink: #0d0e10;
   --accent: var(--lift);
   --accent-ink: var(--lift-ink);
   --accent-soft: rgba(109, 139, 255, 0.16);
@@ -49,6 +51,8 @@
   --lift-ink: #ffffff;
   --macro: #12804f;
   --macro-ink: #ffffff;
+  --premium: #7e34c9;
+  --premium-ink: #ffffff;
   --accent: var(--lift);
   --accent-ink: var(--lift-ink);
   --accent-soft: rgba(51, 85, 224, 0.1);
@@ -69,6 +73,15 @@
 }
 .macro .paper {
   --accent-soft: rgba(18, 128, 79, 0.1);
+}
+.premium,
+.premium .paper {
+  --accent: var(--premium);
+  --accent-ink: var(--premium-ink);
+  --accent-soft: rgba(207, 139, 255, 0.16);
+}
+.premium .paper {
+  --accent-soft: rgba(126, 52, 201, 0.1);
 }
 
 *,
