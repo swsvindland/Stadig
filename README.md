@@ -47,6 +47,8 @@ This repository is everything behind them: both apps, the packages that hold the
 </tr>
 </table>
 
+Stadig Premium, a separate paid app for iPhone, Android and the web, is closed source and not in this repository: [stadig.dev/premium](https://stadig.dev/premium).
+
 <p align="center">
   <img src="docs/images/lift-mac.webp" width="49%" alt="Stadig Lift's Today on the Mac: the week, today's session and four scores">
   <img src="docs/images/macro-mac.webp" width="49%" alt="Stadig Macro's Today on the Mac: calories left, the day's meals and what to do next">
