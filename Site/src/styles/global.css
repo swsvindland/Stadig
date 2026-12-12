@@ -1322,6 +1322,14 @@ span.btn.soon.accent {
   text-decoration-thickness: 2px;
   text-underline-offset: 0.2em;
 }
+/* Stadig Premium's privacy and terms pages (Legal.astro): the rows sit right under their ruler, as on /privacy, and
+   the date the ruler shows on wide screens is repeated under the lede on narrow ones, where the ruler hides it. */
+.legal .terms {
+  margin-top: 0;
+}
+.legal .updated {
+  display: none;
+}
 
 /* ---------- the support form: laid out like .terms, a label and its control per row ---------- */
 .form {
@@ -1652,6 +1660,9 @@ button.btn:active {
   .terms > div,
   .frow {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .legal .updated {
+    display: flex;
   }
   .flab {
     padding-top: 0;

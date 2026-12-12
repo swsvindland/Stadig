@@ -1,7 +1,7 @@
 ---
 import Logo from "./Logo.astro";
 import Ticks from "./Ticks.astro";
-import { brand, apps, premium } from "../content/site";
+import { brand, apps, premium, premiumLinks } from "../content/site";
 ---
 <footer class="wrap foot">
   <Ticks />
@@ -21,6 +21,7 @@ import { brand, apps, premium } from "../content/site";
       <a href="/faq">FAQ</a>
       <a href="/support">Support</a>
       <a href="/privacy">Privacy</a>
+      {premiumLinks.map((l) => <a href={l.href}>{l.label}</a>)}
       <a href={brand.source} rel="noopener">Source</a>
     </nav>
     <nav class="footcol" aria-label="For machines">

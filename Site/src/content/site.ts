@@ -718,9 +718,9 @@ export const freeSection = {
   data: (name: string) => `${name}: no account. Your data stays on your devices and in your own iCloud.`,
 };
 
-/** Page-level copy that lives in the .astro pages' heads. */
 export const llmsSource = `Source of Stadig Lift and Stadig Macro: ${brand.source} (open source, ${brand.license})`;
 
+/** Page-level copy that lives in the .astro pages' heads. */
 export const pageCopy = {
   app: {
     other: `The other free ${brand.name} app`,
@@ -742,3 +742,201 @@ export const pageCopy = {
     checked: "Each of these can be checked. Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are open source, under the",
   },
 };
+
+/** A row on a legal page. The body may hold `[text](href)` links, to `/…` or `https://…` only. */
+export type LegalItem = { term: string; body: string };
+/** Stadig Premium's privacy and terms pages, which Legal.astro renders the way privacy.astro lays out the free apps'. */
+export type LegalPage = {
+  title: string;
+  h1: string;
+  description: string;
+  updated: string;
+  lede: string;
+  sections: { label: string; items: LegalItem[] }[];
+};
+
+// The owner's best-guess answers, not a lawyer's: agent-docs/decisions.md says what to revisit before launch.
+export const premiumPrivacy: LegalPage = {
+  title: "Stadig Premium privacy",
+  h1: "What Stadig Premium keeps, and who sees it.",
+  description: "What Stadig Premium, the paid app, keeps under your account, which services receive what, and how to delete all of it.",
+  updated: "Last updated 12 December 2026",
+  lede: "Stadig Premium, the paid app, has an account and a server, so it keeps more than Stadig Lift and Stadig Macro, which have their own [privacy page](/privacy). That page also covers this website and the support form.",
+  sections: [
+    {
+      label: "What it keeps",
+      items: [
+        {
+          term: "Your account",
+          body: "Your email address, and when you joined and last signed in. Your name, if you give one, and your Apple or Google sign-in are kept by Clerk, below.",
+        },
+        {
+          term: "What you log",
+          body: "Your setup (sex, height, goal and units) and everything you log: training, food, weights, measurements, supplements, soreness, meal plans and progress photos.",
+        },
+        {
+          term: "Apple Health and Health Connect",
+          body: "With your permission, Premium reads your weight and steps, and writes your weight and each day's calories, protein, carbs and fat. The weights it reads are saved to your account. Health data is never used for ads and never sold.",
+        },
+        {
+          term: "Purchases",
+          body: "Apple or Google take the payment. Premium sees whether you're subscribed and until when, never your card details.",
+        },
+      ],
+    },
+    {
+      label: "Who receives what",
+      items: [
+        {
+          term: "Clerk",
+          body: "Sign-in. Your email, your name if you give one, your Apple or Google sign-in if you use one, and each sign-in's device and IP address, for security.",
+        },
+        {
+          term: "RevenueCat",
+          body: "Subscriptions. Your account's random ID (not your email), your IP address and the stores' receipts. On iPhone, also Apple's ad attribution token, which says whether you came from an App Store search ad.",
+        },
+        {
+          term: "PostHog",
+          body: "Product analytics, on iPhone and Android only; the web app sends none. It receives your IP address, your account's ID, the screens you open, the buttons you tap (never their text or anything you type), events such as a food logged or a workout finished, crashes, the app version, and your device's model, OS, language and time zone. An event may carry a choice like the goal you picked, never a food, a weight or a measurement. PostHog also picks which version of a screen you see when one is being tried out. PostHog may also use your IP address to work out a rough location, such as your country or city.",
+        },
+        {
+          term: "OpenRouter",
+          body: "Passes requests to an AI model provider. A meal photo or description goes with the names, brands and usual portions of foods you've logged recently. A meal-prep request carries each meal's calorie and macro targets, your diet choices and notes, anything you ask for in a remix, and the names of foods you've logged recently. It never receives your name or email. A photo's location data is removed first, and Premium doesn't keep the photo. Depending on which provider handles a request, it may be kept, or used to improve that provider's models, under the provider's own terms.",
+        },
+        {
+          term: "A food database provider",
+          body: "What you search for, the barcodes you scan, and the names of foods found in a photo, a description or a meal plan. Premium's server asks it, so it never gets your account details.",
+        },
+        {
+          term: "Laravel Cloud",
+          body: "Runs Premium's server, so it receives every request the app makes, with your IP address. Its server logs are kept for a limited time set by Laravel Cloud.",
+        },
+        {
+          term: "Neon",
+          body: "The database, where your account and everything you log are kept, apart from the progress photos themselves, which are in Cloudflare R2. Backups and restore history are kept for up to 30 days.",
+        },
+        {
+          term: "Cloudflare R2",
+          body: "Progress photos, stored privately without their location data, and shown only through links that expire after 6 hours. The app loads them straight from Cloudflare, which sees your IP address.",
+        },
+        {
+          term: "Vercel",
+          body: "Serves the web app's files, so it receives the IP address of anyone who opens the web app.",
+        },
+      ],
+    },
+    {
+      label: "How long, and deleting it",
+      items: [
+        {
+          term: "How long",
+          body: "Premium keeps your data until you delete your account. The server's logs and the database's backups last as long as the rows above say, and the services above keep their own records under their own terms.",
+        },
+        {
+          term: "Deleting your account",
+          body: "Go to Settings, then Delete account: it deletes your account, everything you've logged and every progress photo at once, and removes your sign-in. If your sign-in is deleted any other way, your account and data go with it. Your records at PostHog and RevenueCat aren't deleted with it; ask through the support page and they will be.",
+        },
+        {
+          term: "A copy of your data",
+          body: "Ask through the support page and you'll get a copy of your data.",
+        },
+      ],
+    },
+    {
+      label: "The rest",
+      items: [
+        { term: "Who runs it", body: "Stadig Premium is run by Sam Svindland." },
+        { term: "No ads, no selling", body: "Premium shows no ads and never sells your data." },
+        { term: "Children", body: "Premium isn't for anyone under 18: its calorie targets and meal plans are made for adults." },
+        {
+          term: "Where it's processed",
+          body: "Mostly in the United States. Cloudflare and the AI providers may handle your data in other countries.",
+        },
+        { term: "Changes", body: "The “Last updated” date at the top says when this page last changed." },
+        { term: "Contact", body: "Questions about your data, or a request to delete it: [the support page](/support)." },
+      ],
+    },
+  ],
+};
+
+export const premiumTerms: LegalPage = {
+  title: "Stadig Premium terms",
+  h1: "The terms, plainly.",
+  description: "Stadig Premium's terms: the 21-day trial, how the subscription renews and how to cancel it, and the rules for using the app.",
+  updated: "Last updated 12 December 2026",
+  lede: "These are the terms for Stadig Premium, the paid app, on iPhone, Android and the web. Stadig Lift and Stadig Macro are separate apps, and these terms don't cover them.",
+  sections: [
+    {
+      label: "The app",
+      items: [
+        { term: "Who makes it", body: "Stadig Premium is made by Sam Svindland." },
+        {
+          term: "Your account",
+          body: "One account per person. Keep your sign-in safe: you're responsible for what happens under your account. You need to be at least 18 to make one.",
+        },
+      ],
+    },
+    {
+      label: "Subscriptions",
+      items: [
+        {
+          term: "The trial",
+          body: "The 21-day trial is part of the app, not a store trial: it starts when you make your account, needs no subscription, and never turns into a paid one by itself. If a subscription in the App Store or Google Play comes with a free trial or an introductory price of its own, it turns into a paid subscription unless you cancel at least 24 hours before it ends.",
+        },
+        { term: "Paying", body: "Payment is charged to your Apple ID or Google Play account when you confirm the purchase." },
+        {
+          term: "Renewing",
+          body: "A subscription renews automatically unless you turn off auto-renew at least 24 hours before the end of the current period. Your account is charged for the renewal within 24 hours before the end of the current period.",
+        },
+        {
+          term: "Cancelling",
+          body: "Manage or cancel a subscription in your App Store or Google Play account settings. Cancelling stops the next renewal, and you keep access until the end of the period you paid for. Deleting the app or your account doesn't cancel it.",
+        },
+        { term: "Refunds", body: "Refunds are handled by Apple or Google, under their own policies." },
+        { term: "Prices", body: "Prices are shown in the app before you buy, and change only as the stores' rules allow." },
+        { term: "Without a subscription", body: "What's available without a subscription may change." },
+      ],
+    },
+    {
+      label: "Using it",
+      items: [
+        {
+          term: "Not medical advice",
+          body: "Premium is for general fitness. It isn't medical advice, and it doesn't diagnose or treat anything. Talk to a doctor before a big change to how you eat or train, especially with a health condition.",
+        },
+        { term: "AI estimates", body: "What a photo or a description gives you is an estimate. Check it before you log it." },
+        { term: "Your data", body: "It's yours. Premium uses it to run the service, as the [privacy page](/premium/privacy) says." },
+        { term: "Fair use", body: "No abuse, no automated scraping, and no attacks on the service." },
+      ],
+    },
+    {
+      label: "The rest",
+      items: [
+        {
+          term: "The App Store",
+          body: "Apple's [Licensed Application End User License Agreement](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) also applies to copies from the App Store, and Google Play's terms apply to purchases on Google Play.",
+        },
+        {
+          term: "Ending",
+          body: "You can delete your account at any time. An account that abuses the service may be suspended. If the service closes, you'll get at least 30 days' notice, and can ask for a copy of your data before it does.",
+        },
+        {
+          term: "Warranty and liability",
+          body: "Premium is provided as it is. Its maker works to keep it running and accurate but can't promise either, beyond what the law requires. As far as the law allows, its maker isn't liable for indirect or consequential losses, and total liability is limited to what you paid for Premium in the 12 months before the claim. Nothing here takes away a right the law doesn't let a contract take away.",
+        },
+        {
+          term: "Governing law",
+          body: "These terms are governed by the law of the place where Stadig Premium's maker is based, without taking away any protection the law where you live gives you.",
+        },
+        { term: "Changes", body: "If these terms change, the “Last updated” date at the top changes with them." },
+        { term: "Contact", body: "Questions about these terms: [the support page](/support)." },
+      ],
+    },
+  ],
+};
+
+/** The footer's links to the two pages, after Privacy. */
+export const premiumLinks = [
+  { href: "/premium/privacy", label: "Premium privacy" },
+  { href: "/premium/terms", label: "Premium terms" },
+];

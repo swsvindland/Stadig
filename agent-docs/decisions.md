@@ -2,6 +2,17 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Stadig Premium's privacy and terms pages** (2026-12-12). stadig.dev/premium/privacy and stadig.dev/premium/terms went in with your best-guess answers, not a lawyer's. Before Stadig Premium launches, revisit them with a lawyer.
+  - **In particular.**
+    - The warranty and liability wording, the governing law, and where the maker is based: the terms say the law of the place where the maker is based, and neither page says where that is yet.
+    - Rights for people in the EU and the UK.
+    - US consumer-health-data notices.
+    - The minimum age, set at 18 because Stadig Premium's calorie targets and meal plans are made for adults (you said 16 or 18).
+  - **Lines that describe today's setup, and change when it does.**
+    - The analytics service may work out a rough location from your IP address.
+    - AI providers may keep requests, or train on them, under their own terms.
+    - The analytics and subscription services' records survive an account deletion until someone asks through the support page.
+    - The backup and log windows: backups and restore history for up to 30 days, and server logs for as long as the server's host keeps them.
 - **Stadig Premium on the site** (2026-12-12). stadig.dev now shows Stadig Premium, the separate paid app for iPhone, Android and the web, beside the free apps, and every free-app promise names Stadig Lift and Stadig Macro.
   - **Your calls.**
     - Stadig Premium is its own `premium` export in `Site/src/content/site.ts`, not a third entry in `apps`, so the free apps' pages, store buttons and scores keep their shape.

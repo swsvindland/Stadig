@@ -89,3 +89,35 @@ test("the home page's Premium section says which apps are open source", () => {
 test("the llms summary says what's free, what's paid and what's open source", () => {
   for (const s of ["Stadig Lift", "Stadig Macro", "Stadig Premium", "closed source", "shares the first three"]) assert.ok(site.llmsSummary.includes(s), s);
 });
+
+const legal = () => [site.premiumPrivacy, site.premiumTerms];
+const bodies = () => legal().flatMap((p) => [p.lede, ...p.sections.flatMap((s) => s.items.map((i) => i.body))]);
+
+test("Premium's privacy page says what each service receives, and how to delete it all", () => {
+  const terms = site.premiumPrivacy.sections.flatMap((s) => s.items.map((i) => i.term));
+  for (const name of ["Clerk", "RevenueCat", "PostHog", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "A food database provider"]) {
+    assert.ok(terms.includes(name), name);
+  }
+  assert.match(JSON.stringify(site.premiumPrivacy), /Settings, then Delete account/);
+});
+
+test("the terms say how the subscription renews and how to cancel it", () => {
+  const t = JSON.stringify(site.premiumTerms);
+  for (const clause of ["renews automatically", "at least 24 hours before", "within 24 hours before", "doesn't cancel it", "21-day trial"]) assert.ok(t.includes(clause), clause);
+});
+
+// A path on this site, or https. Not "//host" or "/\host", which browsers read as another host.
+const safeHref = /^(\/(?![\/\\])|https:\/\/)/;
+
+test("links in the legal and principles text go to this site or to https", () => {
+  for (const text of [...bodies(), site.principlesPremium, site.pageCopy.support.security]) {
+    for (const part of linkParts(text)) if (part.href) assert.match(part.href, safeHref, part.href);
+  }
+  for (const href of ["//evil.example", "/\\evil.example", "javascript:alert(1)", "premium/privacy", "http://example.com"]) {
+    assert.doesNotMatch(href, safeHref, href);
+  }
+});
+
+test("the Premium legal pages carry no unanswered owner question", () => {
+  for (const page of legal()) assert.doesNotMatch(JSON.stringify(page), /\[\[owner/);
+});
