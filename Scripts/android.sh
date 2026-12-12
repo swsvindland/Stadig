@@ -8,6 +8,7 @@
 #   android_setup         link the Swift SDK for Android to the NDK (the one function that changes the SDK)
 #   android_serial phone|wear   print this checkout's emulator serial, booting it (headless) if needed; it stays
 #                         running for the next call: stop it with `adb -s <serial> emu kill`
+#                         (ANDROID_AVD_LEVEL=min: the phone at API 31, its own AVD and port)
 #   android_test [Package...]    run the packages' tests on that emulator under two time zones, and check
 #                         the count against the Mac's (ANDROID_TEST_ABI picks the ABI: arm64-v8a, or x86_64 on CI)
 #   android_build         build the Android app modules with Gradle and run their JVM tests: the allowed-groups
@@ -73,9 +74,11 @@ checkout_id() { print -r -- $PWD | shasum | cut -c1-6 }
 test_abi() { print ${ANDROID_TEST_ABI:-arm64-v8a} }
 
 # The emulator image for a role at the test ABI. The pinned ids are arm64-v8a; x86_64 is the same id
-# with the ABI swapped (installed on the CI runner, not here).
+# with the ABI swapped (installed on the CI runner, not here). ANDROID_AVD_LEVEL=min asks for the phone image
+# at the app's minimum API level (AVD_IMAGE_MIN) instead of the current one, to prove nothing needs a newer one.
 avd_image() {
   local image=$AVD_IMAGE
+  [[ ${ANDROID_AVD_LEVEL:-current} == min ]] && image=$AVD_IMAGE_MIN
   [[ ${1:-phone} == wear ]] && image=$WEAR_AVD_IMAGE
   print ${image/arm64-v8a/$(test_abi)}
 }
@@ -87,11 +90,13 @@ SYSTEM_LIBRARIES=(libc.so libm.so libdl.so liblog.so libandroid.so libz.so)
 
 # Prints "<console port>" for a role. Each checkout gets an even port from 5560 to 5680 picked by its
 # id (61 slots), so worktrees running side by side rarely meet; wear sits one port above the phone's
-# pair (console + adb port), so a checkout's two emulators don't share one. A busy port that isn't
-# this checkout's own emulator fails loudly in android_serial.
+# pair (console + adb port), so a checkout's two emulators don't share one, and the minimum-level phone sits
+# two above that, so it can run beside the current one. A busy port that isn't this checkout's own emulator
+# fails loudly in android_serial.
 emulator_port() {
   local port=$(( 5560 + 2 * (16#$(checkout_id) % 61) ))
   [[ ${1:-phone} == wear ]] && port=$(( port + 2 ))
+  [[ ${1:-phone} == phone && ${ANDROID_AVD_LEVEL:-current} == min ]] && port=$(( port + 4 ))
   print $port
 }
 
@@ -104,6 +109,7 @@ android_serial() {
   [[ $role == phone || $role == wear ]] || { print -u2 "Usage: android_serial phone|wear"; return 2 }
   local ck=$(checkout_id) image=$(avd_image $role) port=$(emulator_port $role)
   local name=Stadig_Android_$ck  # avdmanager takes no spaces
+  [[ $role == phone && ${ANDROID_AVD_LEVEL:-current} == min ]] && name=Stadig_AndroidMin_$ck
   [[ $role == wear ]] && name=Stadig_Wear_$ck
   # The watch gets a round Wear device profile: without one the AVD is a 320x640 rectangle.
   local device=""
@@ -188,6 +194,8 @@ android_serial() {
     print -u2 "$serial ($name) runs $abi, but ANDROID_TEST_ABI is $(test_abi): stop it with $adb -s $serial emu kill, or set ANDROID_TEST_ABI=$abi"
     return 1
   fi
+  # What CI's log shows for the minimum level: the API the tests really ran on.
+  print -u2 "== $name: API $($adb -s $serial shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
   print $serial
 }
 
@@ -620,7 +628,7 @@ android_swiftkit_sources() {
 }
 
 # Deletes what Android work leaves behind for checkouts that are gone: their emulators (stopped first, since an
-# AVD in use can't be deleted), their AVDs (Stadig_Android_<checkout> and Stadig_Wear_<checkout>) and their
+# AVD in use can't be deleted), their AVDs (Stadig_Android_<checkout>, Stadig_AndroidMin_<checkout> and Stadig_Wear_<checkout>) and their
 # /tmp/system-android-<checkout> folders. Scripts/build.sh prune calls it with the ids of the checkouts that are
 # still there, this one among them; nothing named for one of those, and nothing not named Stadig_…, is touched.
 # DRY_RUN=1 lists and deletes nothing. Prints a line per thing found, and nothing at all when there's none, as on a
@@ -634,7 +642,7 @@ android_prune() {
   if [[ -x $adb ]]; then
     for serial in ${(f)"$($adb devices 2>/dev/null | sed -n 's/^\(emulator-[0-9]*\)[[:space:]].*/\1/p')"}; do
       name=$($adb -s $serial emu avd name 2>/dev/null | head -1 | tr -d '\r')
-      [[ $name =~ '^Stadig_(Android|Wear)_([0-9a-f]{6})$' ]] || continue
+      [[ $name =~ '^Stadig_(Android|AndroidMin|Wear)_([0-9a-f]{6})$' ]] || continue
       (( ${live[(Ie)$match[2]]} )) && continue
       print "   emulator $serial ($name)"
       (( dry )) && continue
@@ -648,7 +656,7 @@ android_prune() {
   # An AVD is a folder and an .ini beside it; either can be left without the other.
   names=($ANDROID_AVD_HOME/Stadig_*.(avd|ini)(N:t:r))
   for name in ${(u)names}; do
-    [[ $name =~ '^Stadig_(Android|Wear)_([0-9a-f]{6})$' ]] || continue
+    [[ $name =~ '^Stadig_(Android|AndroidMin|Wear)_([0-9a-f]{6})$' ]] || continue
     (( ${live[(Ie)$match[2]]} )) && continue
     # An emulator adb doesn't list (its server restarted, and it only looks for emulators on low ports) still has
     # the AVD open: deleting it under a running emulator would break that emulator, so it stays, said.

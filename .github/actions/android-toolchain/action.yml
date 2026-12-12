@@ -8,8 +8,11 @@ inputs:
   emulator:
     description: Also set up KVM and the x86_64 phone image, for the emulator tests.
     default: "false"
+  avd-level:
+    description: Which phone image the emulator job installs, current (AVD_IMAGE) or min (AVD_IMAGE_MIN, the app's minimum API level).
+    default: current
   gradle-cache:
-    description: Cache Gradle's home (the build job's; the emulator job runs no Gradle).
+    description: Cache Gradle's home (for a job that runs Gradle, as both do now).
     default: "false"
 
 runs:
@@ -20,10 +23,13 @@ runs:
       run: |
         # Scripts/android-versions.env is the one place a version is written; the cache keys below read it too.
         source Scripts/android-versions.env
-        for key in SWIFT_ANDROID_VERSION SWIFT_ANDROID_SDK_URL SWIFT_ANDROID_SDK_CHECKSUM SWIFT_TOOLCHAIN_LINUX_URL ANDROID_NDK_VERSION AVD_IMAGE; do
+        for key in SWIFT_ANDROID_VERSION SWIFT_ANDROID_SDK_URL SWIFT_ANDROID_SDK_CHECKSUM SWIFT_TOOLCHAIN_LINUX_URL SWIFT_SIGNING_KEY_FINGERPRINT ANDROID_NDK_VERSION AVD_IMAGE AVD_IMAGE_MIN; do
           echo "$key=${!key}" >> "$GITHUB_ENV"
         done
-        echo "AVD_IMAGE_X86=${AVD_IMAGE/arm64-v8a/x86_64}" >> "$GITHUB_ENV"
+        # The image the emulator job installs, at the x86_64 ABI the runner's KVM runs (the env file's are the Mac's arm64).
+        image=$AVD_IMAGE
+        [[ "${{ inputs.avd-level }}" == min ]] && image=$AVD_IMAGE_MIN
+        echo "AVD_IMAGE_X86=${image/arm64-v8a/x86_64}" >> "$GITHUB_ENV"
 
     - name: Install zsh and Swift's dependencies
       shell: bash
@@ -38,19 +44,31 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/swift-toolchain
-        key: swift-toolchain-ubuntu24.04-${{ env.SWIFT_ANDROID_VERSION }}
+        key: swift-toolchain-ubuntu24.04-${{ env.SWIFT_ANDROID_VERSION }}-${{ env.SWIFT_SIGNING_KEY_FINGERPRINT }}
 
     - name: Install the Swift toolchain
       if: steps.toolchain-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        # swift.org's own tarball, checked against the signature swift.org publishes beside it, with the keys
-        # swift.org lists for its releases. Only a verified toolchain is ever cached.
+        # swift.org's own tarball, checked against the signature swift.org publishes beside it. The keys come from
+        # swift.org into a keyring of their own, but a valid signature isn't enough: any key in that file would pass.
+        # The signature has to be by the one key pinned in Scripts/android-versions.env (VALIDSIG's last field is the
+        # primary key's fingerprint, even when a subkey signed). Only a verified toolchain is ever cached.
         work=$(mktemp -d)
         curl -fsSL "$SWIFT_TOOLCHAIN_LINUX_URL" -o "$work/swift.tar.gz"
         curl -fsSL "$SWIFT_TOOLCHAIN_LINUX_URL.sig" -o "$work/swift.tar.gz.sig"
+        export GNUPGHOME="$work/gnupg"
+        mkdir -m 700 "$GNUPGHOME"
         curl -fsSL https://swift.org/keys/all-keys.asc | gpg --import -
-        gpg --verify "$work/swift.tar.gz.sig" "$work/swift.tar.gz"
+        status=$(gpg --status-fd 1 --verify "$work/swift.tar.gz.sig" "$work/swift.tar.gz") || { echo "$status"; echo "::error::gpg did not verify the Swift toolchain's signature"; exit 1; }
+        echo "$status"
+        signer=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' <<<"$status")
+        if [[ $signer != "$SWIFT_SIGNING_KEY_FINGERPRINT" ]]; then
+          echo "::error::The toolchain is signed by key '${signer:-none}', not the pinned $SWIFT_SIGNING_KEY_FINGERPRINT (SWIFT_SIGNING_KEY_FINGERPRINT in Scripts/android-versions.env)"
+          exit 1
+        fi
+        echo "Signature verified: $signer"
+        unset GNUPGHOME
         mkdir -p ~/swift-toolchain
         tar -xzf "$work/swift.tar.gz" -C ~/swift-toolchain --strip-components=1
         rm -rf "$work"
@@ -110,6 +128,6 @@ runs:
       if: inputs.emulator == 'true'
       shell: bash
       run: |
-        # AVD_IMAGE's id with x86_64 swapped in, which is what Scripts/android.sh creates the AVD from here.
-        # The emulator tests run it on KVM; the arm64 image is the Mac's.
+        # AVD_IMAGE's (or, at avd-level min, AVD_IMAGE_MIN's) id with x86_64 swapped in, which is what
+        # Scripts/android.sh creates the AVD from here. The emulator tests run it on KVM; the arm64 image is the Mac's.
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$AVD_IMAGE_X86" > /dev/null

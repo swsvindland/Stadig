@@ -1,6 +1,7 @@
 # The Android build on Linux, which is free for a public repository (the Apple jobs in ci.yml are the ones
 # that cost): the shared packages cross-compiled for every ABI, the Gradle build, Lint and the bridge's tests.
-# `emulator-tests` boots an x86_64 emulator on KVM and runs the packages' tests on it; that is slower and
+# `emulator-tests` boots an x86_64 emulator on KVM, at the newest API level and at the app's minimum (31), and runs
+# the packages' tests and the app's device tests on each; that is slower and
 # flakier, so it runs weekly, by hand, and on a push that changes this workflow or Scripts/android.sh, which
 # is how a change to either proves itself before it is merged (workflow_dispatch can't start a workflow that
 # isn't on the default branch yet). It builds nothing for release: the first release build took 17 minutes.
@@ -95,12 +96,21 @@ jobs:
           fi
 
   emulator-tests:
+    name: emulator-tests (${{ matrix.level }})
     needs: [changes]
     # !cancelled() rather than the default: `changes` is skipped on a schedule or by hand, which would skip this with
     # it. Unlike always(), it doesn't start the emulator for a run that was cancelled.
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.emulator == 'true') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 120
+    strategy:
+      # current is the newest API level, min the app's minimum (ANDROID_MIN_API): the two prove the code needs
+      # nothing newer than that. One failing doesn't hide the other.
+      fail-fast: false
+      matrix:
+        level: [current, min]
+    env:
+      ANDROID_AVD_LEVEL: ${{ matrix.level }}
     steps:
       - uses: actions/checkout@v5
 
@@ -108,6 +118,15 @@ jobs:
         uses: ./.github/actions/android-toolchain
         with:
           emulator: "true"
+          avd-level: ${{ matrix.level }}
+          gradle-cache: "true"
+
+      - name: Restore the bridge's Swift packages
+        uses: actions/cache@v6
+        with:
+          # As in build: the device tests build the bridge, which resolves swift-java and swift-syntax.
+          path: /tmp/system-android-*/bridge
+          key: bridge-${{ env.SWIFT_ANDROID_VERSION }}-${{ hashFiles('Android/bridge/Package.resolved') }}
 
       - name: Doctor
         env:
@@ -123,10 +142,19 @@ jobs:
           STRICT: "1"
         run: Scripts/build.sh android-test
 
+      - name: The app's device tests on the emulator
+        env:
+          ANDROID_BOOT_TIMEOUT: "420"
+          ANDROID_AVD_RAM: "4096"
+          ANDROID_EMULATOR_TIMEZONE: America/New_York
+          ANDROID_TEST_ABI: x86_64
+          STRICT: "1"
+        run: Scripts/build.sh android-connected
+
       - name: Keep the emulator's log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-log
+          name: emulator-log-${{ matrix.level }}
           path: /tmp/system-android-*/emulator-*.log
           retention-days: 7
