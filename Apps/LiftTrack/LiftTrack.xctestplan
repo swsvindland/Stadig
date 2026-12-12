@@ -20,6 +20,7 @@
   },
   "testTargets": [
     {
+      "parallelizable": false,
       "target": {
         "containerPath": "container:LiftTrack.xcodeproj",
         "identifier": "4C1FFFEF6665F6AB5E063486",

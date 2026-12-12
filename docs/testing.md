@@ -18,7 +18,7 @@ The logic is the product, so most tests live with the logic in the packages. The
 
 What the package tests cover, suite by suite, is in [package-tests.md](package-tests.md).
 
-Stadig Macro's app tests run one at a time (`parallelizable` in its test plan, from the generator). Nearly all of them are on the main actor, so Swift Testing starting them together only queues them for it with each one's clock already running: a test's `eventually`, or the plan's 120-second allowance, could run out behind the rest of the suite. A run took 133 s with 45 timeouts that way, and takes 19 s now.
+The app tests of Stadig Lift and Stadig Macro run one at a time (`parallelizable` in their test plans, from the generator). Nearly all of them are on the main actor, so Swift Testing starting them together only queues them for it with each one's clock already running: a test's `eventually`, or the plan's 120-second allowance, could run out behind the rest of the suite. Macro's run took 133 s with 45 timeouts that way, and takes 19 s now; Lift's failed with 14 timeouts at a load average of 66 on the base, and passes in about 23 s.
 
 ## Running tests
 
