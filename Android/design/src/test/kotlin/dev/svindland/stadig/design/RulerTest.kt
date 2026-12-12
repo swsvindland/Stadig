@@ -1,7 +1,10 @@
 package dev.svindland.stadig.design
 
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class RulerTest {
     @Test
@@ -27,4 +30,23 @@ class RulerTest {
 
     @Test
     fun percentIsRounded() = assertEquals(43, rulerPercentValue(0.425f))
+
+    @Test
+    fun markerIsCentredOnItsFraction() = assertEquals(99f, rulerMarkerLeft(200f, 0.5f, 2f))
+
+    @Test
+    fun markerIsClamped() {
+        assertEquals(199f, rulerMarkerLeft(200f, 1.5f, 2f))
+        assertEquals(-1f, rulerMarkerLeft(200f, -0.2f, 2f))
+    }
+
+    @Test
+    fun markerThatIsNotANumberReadsAsZero() = assertEquals(-1f, rulerMarkerLeft(200f, Float.NaN, 2f))
+
+    @Test
+    fun ticksNeedDivisionsAndHeight() {
+        assertTrue(rulerDrawsTicks(10, 14.dp))
+        assertFalse(rulerDrawsTicks(10, 6.dp))
+        assertFalse(rulerDrawsTicks(1, 14.dp))
+    }
 }

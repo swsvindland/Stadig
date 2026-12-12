@@ -9,8 +9,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 /** The running app's accent; the screens read it for links, fills and rulers. */
@@ -22,10 +25,29 @@ val LocalIncreasedContrast: ProvidableCompositionLocal<Boolean> = compositionLoc
 /** Android's contrast setting, 0 to 1 in three steps; 0.5 is its "medium", which is where "increased" starts. */
 private const val INCREASED_CONTRAST = 0.5f
 
-private fun increasedContrast(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
-    val modes = context.getSystemService(UiModeManager::class.java) ?: return false
-    return modes.contrast >= INCREASED_CONTRAST
+internal fun isIncreasedContrast(contrast: Float): Boolean = contrast >= INCREASED_CONTRAST
+
+/**
+ * The contrast setting, read once and then followed: a listener (API 34 and later; below it the setting
+ * doesn't exist) updates the state and goes when the theme leaves the composition.
+ */
+@Composable
+private fun rememberIncreasedContrast(context: Context): Boolean {
+    val state = remember { mutableStateOf(false) }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        DisposableEffect(context) {
+            val modes = context.getSystemService(UiModeManager::class.java)
+            if (modes == null) {
+                onDispose {}
+            } else {
+                state.value = isIncreasedContrast(modes.contrast)
+                val listener = UiModeManager.ContrastChangeListener { state.value = isIncreasedContrast(it) }
+                modes.addContrastChangeListener(context.mainExecutor, listener)
+                onDispose { modes.removeContrastChangeListener(listener) }
+            }
+        }
+    }
+    return state.value
 }
 
 /**
@@ -39,7 +61,7 @@ fun StadigTheme(
     content: @Composable () -> Unit,
 ) {
     val dark = isSystemInDarkTheme()
-    val increased = increasedContrast(LocalContext.current)
+    val increased = rememberIncreasedContrast(LocalContext.current)
 
     fun InkColor.c() = at(dark, increased)
     val scheme =
