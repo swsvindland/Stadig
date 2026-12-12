@@ -42,18 +42,6 @@ nonisolated extension CheckIn: @retroactive StoredRecord {
     public static var schemaVersion: Int { 1 }
 }
 
-nonisolated extension LifeModeRecord: @retroactive StoredRecord {
-    public static var kind: String { "life-mode" }
-    /// 2 added the period's `deletedAt` (a delete is a tombstone that syncs): a version that only
-    /// knows 1 would read a deleted period as live, so it leaves these out. 1 needs no change.
-    public static var schemaVersion: Int { 2 }
-}
-
-nonisolated extension ProfileRecord: @retroactive StoredRecord {
-    public static var kind: String { "profile" }
-    public static var schemaVersion: Int { 1 }
-}
-
 nonisolated extension Supplement: @retroactive StoredRecord {
     public static var kind: String { "supplement" }
     public static var schemaVersion: Int { 1 }

@@ -91,7 +91,7 @@ val androidScript = repository.resolve("Scripts/android.sh")
 val swiftSources =
     files(
         fileTree(rootDir.resolve("bridge")) { exclude(".build/**", ".swiftpm/**") },
-        listOf("SystemCore", "ExerciseLibrary", "LiftEngine").map { name ->
+        listOf("SystemCore", "SystemRecords", "ExerciseLibrary", "LiftEngine").map { name ->
             fileTree(repository.resolve("Packages/$name")) { include("Package.swift", "Sources/**") }
         },
         androidScript,

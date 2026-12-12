@@ -13,6 +13,7 @@ flowchart TB
 
   subgraph training["Training"]
     LiftEngine --> ExerciseLibrary
+    LiftEngine --> SystemRecords
   end
 
   subgraph nutrition["Nutrition"]
@@ -40,10 +41,10 @@ flowchart TB
 |---|---|
 | `SystemCore` | Shared models and every rule that must give the same answer everywhere, the stats both apps show (`StatsBoard`) among them |
 | `ExerciseLibrary` | 332 tagged exercises, substitutions, injury filtering, drills |
-| `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors |
+| `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors, and the kinds and versions of the two records both apps keep (life mode, profile) |
 | `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (and `FamilySync`, which carries it to the person's other devices), backups, CSV |
 | `HealthBridge` | HealthKit read and write, and the Watch's live workout session |
-| `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis |
+| `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, and Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records) |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |
 | `FoodIntelligence` | Meal photos, descriptions and label photos through Apple's models; nutrients from the catalog |
