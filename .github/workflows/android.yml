@@ -151,6 +151,15 @@ jobs:
           STRICT: "1"
         run: Scripts/build.sh android-connected
 
+      - name: Keep the device tests' reports
+        # Gradle's log only says "There were failing tests"; the report names which and why.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-test-reports-${{ matrix.level }}
+          path: Android/*/*/build/reports/androidTests/ Android/*/build/reports/androidTests/
+          retention-days: 7
+
       - name: Keep the emulator's log
         if: failure()
         uses: actions/upload-artifact@v4
