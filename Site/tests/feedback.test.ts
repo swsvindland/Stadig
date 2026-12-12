@@ -92,12 +92,29 @@ test("a filled-in trap is told it worked and files nothing", async (t) => {
   assert.equal(gh.calls.length, 0);
 });
 
+test("a Stadig Premium report from an Android phone is labelled Stadig Premium", async (t) => {
+  quiet(t);
+  const gh = github(201);
+  await handle(post({ ...report, app: "premium", device: "android" }), config, gh.send);
+  assert.deepEqual(gh.calls[0].payload.labels, ["Stadig Premium", "bug"]);
+  const body = String(gh.calls[0].payload.body);
+  assert.ok(body.includes("**App:** Stadig Premium"));
+  assert.ok(body.includes("**Device:** Android"));
+});
+
+test("a report from the web app says so", async (t) => {
+  quiet(t);
+  const gh = github(201);
+  await handle(post({ ...report, app: "premium", device: "web" }), config, gh.send);
+  assert.ok(String(gh.calls[0].payload.body).includes("**Device:** Web browser"));
+});
+
 test("anything the form wouldn't send is refused without reaching GitHub", async (t) => {
   const log = quiet(t);
   const bad: Record<string, string>[] = [
     { ...report, app: "other" },
     { ...report, kind: "" },
-    { ...report, device: "android" },
+    { ...report, device: "toaster" },
     { ...report, version: "1.0; rm -rf" },
     { ...report, version: "1".repeat(limits.version + 1) },
     { ...report, summary: "   " },

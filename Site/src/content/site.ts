@@ -716,6 +716,10 @@ export const freeSection = {
 
 /** Page-level copy that lives in the .astro pages' heads. */
 export const pageCopy = {
+  support: {
+    description: `Report a problem with Stadig Lift, Stadig Macro or Stadig Premium, suggest an idea or ask a question. It goes straight to ${brand.publisher}, who makes them.`,
+    security: `For a security problem, this form is private, or you can [report it privately on GitHub](${brand.security}), where the [source for Stadig Lift and Stadig Macro](${brand.source}) is.`,
+  },
   faq: {
     description: "Questions about Stadig Lift, Stadig Macro and Stadig Premium: what each costs, the six scores, offline use, privacy, devices and the ideas behind them.",
   },
