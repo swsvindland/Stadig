@@ -103,7 +103,22 @@ runs:
       with:
         distribution: temurin
         java-version: "25"
-        cache: ${{ inputs.gradle-cache == 'true' && 'gradle' || '' }}
+
+    - name: Restore Gradle's dependencies
+      if: inputs.gradle-cache == 'true'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper/dists
+        # setup-java's own `cache: gradle` restores only on an exact key, so any change to a *.gradle.kts file fetched every
+        # dependency again, and Maven Central's 429s failed four runs. The restore key takes the last cache by prefix instead:
+        # a changed build file fetches only the difference, and the new key saves the result. Only downloaded artifacts are
+        # cached (not the build output), and dependency verification still checks every one against
+        # Android/gradle/verification-metadata.xml when Gradle resolves it, whether it came from this cache or the network.
+        key: gradle-${{ runner.os }}-${{ hashFiles('Android/**/*.gradle.kts', 'Android/gradle/libs.versions.toml', 'Android/gradle/wrapper/gradle-wrapper.properties', 'Android/gradle/verification-metadata.xml', 'Android/build-logic/**/*.kts') }}
+        restore-keys: |
+          gradle-${{ runner.os }}-
 
     - name: Install the NDK
       shell: bash
