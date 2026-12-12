@@ -14,8 +14,9 @@ import kotlin.test.assertFailsWith
 
 /**
  * Kotlin's half of the bridge's contract, against the golden files Swift's ContractTests write
- * (Android/bridge/Contract, this module's test resources): each file decodes strictly into the same values as Swift's
- * fixtures, and those values encode back to the file, numbers compared by value. With Swift's byte comparison, that fails a field renamed, added
+ * (Android/bridge/Contract, this module's test resources): each file (the session's screens, every load, the history)
+ * decodes strictly into the same values as Swift's fixtures, and those values encode back to the file, numbers
+ * compared by value. With Swift's byte comparison, that fails a field renamed, added
  * or dropped on either side, and a load kind or unit that one side names differently or doesn't have
  * (load-views.json holds every kind and both units). A field Kotlin adds that may be missing (with a default, or
  * nullable) isn't caught: the files decode without it, and it encodes to nothing.
@@ -83,9 +84,21 @@ class ContractTest {
     }
 
     @Test
+    fun historyScreenDecodes() {
+        assertEquals(HISTORY, BridgeJson.decodeFromString<HistoryScreen>(resource("history-screen.json")))
+    }
+
+    @Test
+    fun historyEncodingGivesTheContractBack() {
+        assertEncodesTo("history-screen.json", HISTORY)
+    }
+
+    @Test
     fun anUnknownKeyFailsToDecode() {
         val extra = resource("session-screen.json").replaceFirst("{", "{\n  \"extra\" : 1,")
         assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(extra) }
+        val extraInARow = resource("history-screen.json").replaceFirst("\"day\"", "\"extra\" : 1,\n      \"day\"")
+        assertFailsWith<SerializationException> { BridgeJson.decodeFromString<HistoryScreen>(extraInARow) }
     }
 
     @Test
@@ -130,6 +143,26 @@ class ContractTest {
 
         /** Swift's `SessionScreen.contractComplete`. */
         val COMPLETE = SessionScreen(title = "Upper A", prompt = null, done = 27, total = 27, isComplete = true)
+
+        /** Swift's `HistoryScreen.contractTwoSessions`. */
+        val HISTORY =
+            HistoryScreen(
+                sessions =
+                    listOf(
+                        HistoryRow(
+                            id = "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+                            title = "Upper A",
+                            day = "2026-06-10",
+                            sets = 15,
+                        ),
+                        HistoryRow(
+                            id = "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80",
+                            title = "Lower A",
+                            day = "2026-06-08",
+                            sets = 18,
+                        ),
+                    ),
+            )
 
         /** Swift's `[LoadView].contractEveryKind`. */
         val EVERY_KIND =

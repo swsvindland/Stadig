@@ -3,25 +3,36 @@ import Foundation
 import LiftEngine
 import SystemCore
 
-/// What can go wrong at the bridge: a word from the other side that LiftEngine has no meaning for.
+/// What can go wrong at the bridge: a word from the other side that LiftEngine has no meaning for, or a store that
+/// couldn't be read or written. Kotlin maps each case to a `BridgeProblem` (`Bridge.kt`'s `problem()`).
 public enum LiftCoreError: Error, Equatable {
     /// Not one of SetRating's raw values ("green", "orange", "red").
     case unknownRating(String)
     /// Not a time zone identifier Foundation knows ("Europe/Oslo").
     case unknownTimeZone(String)
+    /// The store's file couldn't be opened, read or written: SQLite's or the file system's words, for the log.
+    case storage(String)
+    /// The store's file was written by a newer version of the app. It isn't opened or changed.
+    case newerData
 }
 
 /// A novice's first assessment day, built as LiftEngineTests' `liveSessionAdaptsAndRecords` builds one, and
-/// run set by set: Stadig Lift on Android shows it before it has a store of its own. Times cross as
-/// milliseconds since 1970, as Java keeps them. Not safe to share between threads: one caller at a time.
+/// run set by set: Stadig Lift on Android shows it before it has programs of its own, and keeps it once finished
+/// (`finish(into:nowMillis:)`). Times cross as milliseconds since 1970, as Java keeps them. Not safe to share
+/// between threads: one caller at a time.
 public final class SampleSession {
-    private var live: LiveSession
-    private let environment: SessionEnvironment
+    // Internal, not public, so jextract gives Java none of them; `finish` (SampleSession+Store.swift) reads the live
+    // session and the zone.
+    var live: LiveSession
+    let environment: SessionEnvironment
     /// The sample lifter's, so every load on the screen is in kilograms.
-    private let unit = SampleData.profile.units.weight
+    let unit = SampleData.profile.units.weight
+    /// The zone the session started in, which its record keeps, so its day stays put when the phone travels.
+    let zone: TimeZone
 
     public init(startMillis: Int64, timeZoneID: String) throws(LiftCoreError) {
         guard let zone = TimeZone(identifier: timeZoneID) else { throw .unknownTimeZone(timeZoneID) }
+        self.zone = zone
         let now = Self.date(startMillis)
         let day = Day(now, timeZone: zone)
         let catalog = ExerciseCatalog()
@@ -56,5 +67,5 @@ public final class SampleSession {
             total: live.items.reduce(0) { $0 + $1.sets.count }, isComplete: live.isComplete)
     }
 
-    private static func date(_ millis: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(millis) / 1000) }
+    static func date(_ millis: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(millis) / 1000) }
 }

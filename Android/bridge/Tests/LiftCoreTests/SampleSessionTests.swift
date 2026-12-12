@@ -16,8 +16,9 @@ extension LiftCoreSuites {
         }
 
         /// Every screen, from the first to the last, logging each set with one rating a minute and a half after the
-        /// one before. BridgeContractDeviceTest and SampleSessionBridgeTest run the same loop on Android.
-        static func run(_ session: SampleSession, rating: String) throws -> [SessionScreen] {
+        /// one before, from `start`, the instant the session started. BridgeContractDeviceTest and
+        /// SampleSessionBridgeTest run the same loop on Android.
+        static func run(_ session: SampleSession, rating: String, start: Int64 = SampleSessionTests.start) throws -> [SessionScreen] {
             var screens = [try decode(session.screen())]
             var calls: Int64 = 0
             while screens.last?.prompt != nil, calls < 200 {

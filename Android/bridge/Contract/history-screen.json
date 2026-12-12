@@ -1,0 +1,16 @@
+{
+  "sessions" : [
+    {
+      "day" : "2026-06-10",
+      "id" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+      "sets" : 15,
+      "title" : "Upper A"
+    },
+    {
+      "day" : "2026-06-08",
+      "id" : "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80",
+      "sets" : 18,
+      "title" : "Lower A"
+    }
+  ]
+}

@@ -33,7 +33,8 @@ interface SessionBridge {
  * first use, so on SwiftThread rather than the main thread that built the ViewModel.
  *
  * The session lives in one confined arena, closed by [close]. A screen crosses as a string, so no Swift object reaches
- * Kotlin past the call. (A confined arena in swiftkit-core 0.7.0 doesn't check the thread; it only closes. The
+ * Kotlin past the call. A finished session is saved through [RealStoreBridge.finish], which says how the session's
+ * arena and the store's relate. (A confined arena in swiftkit-core 0.7.0 doesn't check the thread; it only closes. The
  * one-thread rule is SwiftThread's.)
  */
 class RealSessionBridge(
@@ -63,6 +64,15 @@ class RealSessionBridge(
             check(!closed) { "The session was closed" }
             BridgeJson.decodeFromString<SessionScreen>(call())
         }
+
+    /**
+     * [call] with Swift's session, opened if this is its first use: how [RealStoreBridge.finish] reaches it, so the
+     * session's own check applies. Throws after [close]; call it inside a `bridgeCall`, on SwiftThread.
+     */
+    internal fun <T> withSession(call: (SampleSession) -> T): T {
+        check(!closed) { "The session was closed" }
+        return call(session)
+    }
 
     override fun close() {
         // Closing a confined arena twice throws, and before the first call there is none to close.

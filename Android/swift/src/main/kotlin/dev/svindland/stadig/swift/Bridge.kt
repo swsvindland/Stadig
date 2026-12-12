@@ -23,10 +23,10 @@ enum class BridgeProblem {
     /** Kotlin sent a word Swift has no meaning for: a bug on this side, not the person's doing. */
     InvalidInput,
 
-    /** The store couldn't be read or written (M1b's store). */
+    /** The store couldn't be opened, read or written (LiftCoreError.storage, with SQLite's words in the log). */
     Storage,
 
-    /** The store was written by a newer version of the app (M1b's store). */
+    /** The store's file was written by a newer version of the app, and is left as it was (LiftCoreError.newerData). */
     NewerData,
 
     /** Anything else: a Swift error with no type, JSON that doesn't match the contract, a library that didn't load. */
@@ -54,6 +54,10 @@ fun LiftCoreError.problem(): BridgeProblem =
         LiftCoreError.Discriminator.UNKNOWNRATING -> BridgeProblem.InvalidInput
 
         LiftCoreError.Discriminator.UNKNOWNTIMEZONE -> BridgeProblem.InvalidInput
+
+        LiftCoreError.Discriminator.STORAGE -> BridgeProblem.Storage
+
+        LiftCoreError.Discriminator.NEWERDATA -> BridgeProblem.NewerData
 
         // Java's type allows it; the generated getter indexes the enum, so it never happens.
         null -> BridgeProblem.Unexpected

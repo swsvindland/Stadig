@@ -5,10 +5,10 @@ import Testing
 @testable import LiftCore
 
 extension LiftCoreSuites {
-    /// The screen state Kotlin decodes, held to the golden files in `Android/bridge/Contract`: the two screens,
-    /// and every load kind and unit by the name it crosses as. Kotlin's ContractTest reads the same files on the
-    /// JVM, and BridgeContractDeviceTest decodes a whole session on a device, so a field or a name renamed, added
-    /// or dropped on one side fails a test before it reaches a screen.
+    /// The screen state Kotlin decodes, held to the golden files in `Android/bridge/Contract`: the session's two
+    /// screens, every load kind and unit by the name it crosses as, and the history. Kotlin's ContractTest reads the
+    /// same files on the JVM, and on a device BridgeContractDeviceTest decodes a whole session and LiftStoreDeviceTest
+    /// the history, so a field or a name renamed, added or dropped on one side fails a test before it reaches a screen.
     ///
     /// The files change only one way: change the types here, run `UPDATE_CONTRACT=1 Scripts/build.sh
     /// android-bridge-test`, which has the file tests write the files instead of comparing them, read the diff,
@@ -55,6 +55,10 @@ extension LiftCoreSuites {
             #expect(Set([LoadView].contractEveryKind.map(\.unit)) == Set(WeightUnit.allCases.map(\.rawValue)))
         }
 
+        @Test func historyScreenMatchesTheContract() throws {
+            try check(HistoryScreen.contractTwoSessions, against: "history-screen.json")
+        }
+
         @Test func everyReadingMapsToAKind() {
             #expect(LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
             #expect(LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
@@ -91,6 +95,14 @@ extension SessionScreen {
 
     /// Every set logged: `session-screen-complete.json`.
     static let contractComplete = SessionScreen(title: "Upper A", prompt: nil, done: 27, total: 27, isComplete: true)
+}
+
+extension HistoryScreen {
+    /// Two finished sessions, newest first: `history-screen.json`, and Kotlin's fixture too.
+    static let contractTwoSessions = HistoryScreen(sessions: [
+        HistoryRow(id: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", title: "Upper A", day: "2026-06-10", sets: 15),
+        HistoryRow(id: "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80", title: "Lower A", day: "2026-06-08", sets: 18),
+    ])
 }
 
 extension [LoadView] {
