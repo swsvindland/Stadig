@@ -163,6 +163,8 @@ The items that need your word:
 
 What this phase leaves for the next, first item first. Each is small; the first must land before any screen shows a day.
 
+M1a did items 1 to 11 below: see its entry in [decisions.md](decisions.md) for the calls and [verification.md](verification.md) for what was run.
+
 1. **Time zones.** Set `TZ` from `ZoneId.systemDefault()` with `android.system.Os.setenv` before Swift loads, and again on `ACTION_TIMEZONE_CHANGED`; or take `.current` out of every bridged path. Add a probe pass with `TZ` unset that compares Foundation's zone with `getprop persist.sys.timezone`, so the fix is checked as the `TZ` passes are.
 2. **Resources.** ExerciseLibrary's catalog in a form an Android app can load (the bridge's embedded copy is the stopgap), before a screen reaches `ExerciseSearch`; FoodDatabase's databases by path for phase 3.
 3. **Loads and set numbers into LiftEngine.** `Format.load` and the set numbering move into the package, and the load's basis and unit cross the bridge. Today Android's `formatLoad` allows 1 decimal and has no basis; iOS's allows 2 and says "each", "assist" and "+10 kg".
@@ -187,4 +189,5 @@ For phase 6, with the store listing: open-source notices for ICU, the Swift runt
 - Any API level but 37: every run, phone, Wear and the packages' tests, used API 37 images, and `minSdk` is 31. Lint's `NewApi` check covers the Android modules, but `:swiftkit-core` is a plain Java library compiled at release 17, so Lint never checks it against API 31. An API 31 run is on phase 1's list, and is also what proves R13.
 - JDK 17. It is the floor the doctor accepts and the bytecode the build targets, but every run so far, here and in CI, used JDK 25.
 - Foundation's time zone in an app process, with `TZ` unset (above): seen once, in task 3's probe, and not checked against the phone's setting.
+- Items 1 to 11 of "Phase 1, in order" were done by M1a, so what this list says about them (time zones, API 31) is answered in [decisions.md](decisions.md)'s M1a entry.
 - Stadig Macro's packages on Android (SystemStore, FoodDatabase, FoodIntelligence, MealPlanner, HealthBridge): none was built for Android in this phase.

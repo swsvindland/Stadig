@@ -3,8 +3,8 @@
 # `emulator-tests` boots an x86_64 emulator on KVM, at the newest API level and at the app's minimum (31), and runs
 # the packages' tests and the app's device tests on each; that is slower and
 # flakier, so it runs weekly, by hand, and on a push that changes this workflow or Scripts/android.sh, which
-# is how a change to either proves itself before it is merged (workflow_dispatch can't start a workflow that
-# isn't on the default branch yet). It builds nothing for release: the first release build took 17 minutes.
+# is how a change to either proves itself before it is merged (workflow_dispatch also starts it, from any
+# branch, now that the file is on main). It builds nothing for release: the first release build took 17 minutes.
 # Zero warnings is enforced by the compilers (-warnings-as-errors, Lint's warningsAsErrors), not by reading
 # logs: jextract prints [warning] progress lines on a good build. See docs/ci-cd.md.
 name: Android
