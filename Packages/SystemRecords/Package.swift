@@ -8,11 +8,30 @@ import PackageDescription
 let package = Package(
     name: "SystemRecords",
     platforms: [.iOS(.v26), .watchOS(.v26), .macOS(.v26), .visionOS(.v26)],
-    products: [.library(name: "SystemRecords", targets: ["SystemRecords"])],
+    products: [
+        .library(name: "SystemRecords", targets: ["SystemRecords"]),
+        .library(name: "CSQLite", targets: ["CSQLite"]),
+    ],
     dependencies: [.package(path: "../SystemCore")],
     targets: [
         .target(name: "SystemRecords", dependencies: ["SystemCore"]),
-        .testTarget(name: "SystemRecordsTests", dependencies: ["SystemRecords", "SystemCore"]),
+        // SQLite's public-domain amalgamation, unedited (Scripts/android.sh android_sqlite_update fetches it, pinned by
+        // SHA3-256), for Android and Linux only: Apple builds use the system's SQLite and never compile this.
+        .target(
+            name: "CSQLite",
+            cSettings: [
+                .define("SQLITE_ENABLE_FTS5"),
+                .define("SQLITE_TEMP_STORE", to: "3"),
+                .define("SQLITE_OMIT_LOAD_EXTENSION"),
+                .define("SQLITE_DQS", to: "0"),
+                .define("SQLITE_DEFAULT_WAL_SYNCHRONOUS", to: "1"),
+                .define("SQLITE_OMIT_DEPRECATED"),
+                // Warnings in SQLite's own source, which is never edited here; these two names are all clang finds in it.
+                .unsafeFlags(["-Wno-shorten-64-to-32", "-Wno-ambiguous-macro"]),
+            ]),
+        .testTarget(
+            name: "SystemRecordsTests",
+            dependencies: ["SystemRecords", "SystemCore", .target(name: "CSQLite", condition: .when(platforms: [.android, .linux]))]),
     ],
     swiftLanguageModes: [.v6]
 )

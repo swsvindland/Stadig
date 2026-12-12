@@ -51,15 +51,19 @@ runs:
       shell: bash
       run: |
         # swift.org's own tarball, checked against the signature swift.org publishes beside it. The keys come from
-        # swift.org into a keyring of their own, but a valid signature isn't enough: any key in that file would pass.
+        # the file beside this action into a keyring of their own, but a valid signature isn't enough: any key in that file would pass.
         # The signature has to be by the one key pinned in Scripts/android-versions.env (VALIDSIG's last field is the
         # primary key's fingerprint, even when a subkey signed). Only a verified toolchain is ever cached.
         work=$(mktemp -d)
-        curl -fsSL "$SWIFT_TOOLCHAIN_LINUX_URL" -o "$work/swift.tar.gz"
-        curl -fsSL "$SWIFT_TOOLCHAIN_LINUX_URL.sig" -o "$work/swift.tar.gz.sig"
+        curl -fsSL --retry 3 --retry-all-errors "$SWIFT_TOOLCHAIN_LINUX_URL" -o "$work/swift.tar.gz"
+        curl -fsSL --retry 3 --retry-all-errors "$SWIFT_TOOLCHAIN_LINUX_URL.sig" -o "$work/swift.tar.gz.sig"
         export GNUPGHOME="$work/gnupg"
         mkdir -m 700 "$GNUPGHOME"
-        curl -fsSL https://swift.org/keys/all-keys.asc | gpg --import -
+        # swift.org's key list is kept in the repo, unedited: fetching it from swift.org failed often from CI runners (an empty
+        # reply, which gpg reports as no OpenPGP data). The trust is not in the file but in the VALIDSIG check below, which
+        # names the one pinned fingerprint. When swift.org rotates its key, refresh swift-all-keys.asc and
+        # SWIFT_SIGNING_KEY_FINGERPRINT together.
+        gpg --import "$GITHUB_ACTION_PATH/swift-all-keys.asc"
         status=$(gpg --status-fd 1 --verify "$work/swift.tar.gz.sig" "$work/swift.tar.gz") || { echo "$status"; echo "::error::gpg did not verify the Swift toolchain's signature"; exit 1; }
         echo "$status"
         signer=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' <<<"$status")

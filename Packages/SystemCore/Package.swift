@@ -10,7 +10,8 @@ let package = Package(
     platforms: [.iOS(.v26), .watchOS(.v26), .macOS(.v26), .visionOS(.v26)],
     products: [.library(name: "SystemCore", targets: ["SystemCore"])],
     targets: [
-        .target(name: "SystemCore"),
+        // liblog is where StadigLogger writes on Android (Apple platforms use os).
+        .target(name: "SystemCore", linkerSettings: [.linkedLibrary("log", .when(platforms: [.android]))]),
         .testTarget(name: "SystemCoreTests", dependencies: ["SystemCore"]),
     ],
     swiftLanguageModes: [.v6]

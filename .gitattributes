@@ -1,3 +1,6 @@
 # Test fixtures written as bytes (LiftEngine's link-note.apple-zlib.bin, raw deflate from Apple's Foundation):
 # never converted, diffed or merged as text.
 *.bin binary
+
+# SQLite's amalgamation, vendored unedited (Scripts/android.sh android_sqlite_update): not reviewed or diffed.
+Packages/SystemRecords/Sources/CSQLite/** linguist-vendored -diff

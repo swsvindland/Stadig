@@ -24,6 +24,8 @@
 #   android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]  the bridge for Android, and what an
 #                         app packs with it (the :swift Gradle module calls this)
 #   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
+#   android_sqlite_update  download the pinned SQLite amalgamation (android-versions.env), check its size and SHA3-256,
+#                         and put its sqlite3.c and sqlite3.h into SystemRecords' CSQLite target
 #   android_prune <live checkout id>...  delete gone checkouts' emulators, AVDs and /tmp folders (Scripts/build.sh
 #                         prune calls it; DRY_RUN=1 lists them)
 # Runs one function, so Gradle and shells can call it. Every pinned version, URL and checksum is in
@@ -220,7 +222,7 @@ swift_package_build() {
 android_packages() {
   local pkg abi failed=0
   local -a pkgs=($@)
-  (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
+  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine)
   for pkg in $pkgs; do
     for abi in ${=ANDROID_ABIS//,/ }; do
       swift_package_build $pkg $abi || failed=1
@@ -367,7 +369,7 @@ android_probe_zone() {
 android_test() {
   local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
   local -a pkgs=($@)
-  (( ${#pkgs} )) || pkgs=(SystemCore ExerciseLibrary LiftEngine NutritionEngine)
+  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine)
   serial=$(android_serial phone) || return 1
   print "== emulator $serial (stop it with: $adb -s $serial emu kill)"
   local utc=$($adb -s $serial shell "TZ=UTC date -d @1781000000 +%H:%Z" | tr -d '\r')
@@ -407,11 +409,13 @@ android_test_one() {
   stage_libraries $triple $stage $out/$runner $out/${pkg}Tests.so || return 1
   $adb -s $serial shell "rm -rf $dest && mkdir -p $dest" || return 1
   $adb -s $serial push $stage/. $dest >/dev/null || return 1
+  # Android has no /tmp, and Foundation's temporary directory reads TMPDIR: the tests get a folder of their own.
+  $adb -s $serial shell "mkdir -p $dest/tmp" || return 1
 
   for tz in UTC America/Los_Angeles; do
     print "== $pkg under TZ=$tz"
     android_probe_zone $serial $tz || return 1
-    output=$($adb -s $serial shell "cd $dest && TZ=$tz LD_LIBRARY_PATH=. ./$runner --testing-library swift-testing" 2>&1)
+    output=$($adb -s $serial shell "cd $dest && TZ=$tz TMPDIR=$dest/tmp LD_LIBRARY_PATH=. ./$runner --testing-library swift-testing" 2>&1)
     rc=$?
     # A pass is one line per suite; on a failure show every issue, which the tail would cut off.
     if (( rc == 0 )); then
@@ -429,6 +433,30 @@ android_test_one() {
     fi
     print "$pkg: $got tests under TZ=$tz, as the host lists"
   done
+}
+
+# Fetches the SQLite amalgamation pinned in android-versions.env and puts sqlite3.c and sqlite3.h where
+# SystemRecords' CSQLite target compiles them, unedited. The zip's size and SHA3-256 are checked before anything is
+# unpacked, and a mismatch deletes it. It is unpacked into a fresh folder, only the two files are copied out, and
+# nothing in the archive runs. To move to a new version: take the URL, size and SHA3-256 from sqlite.org/download.html,
+# put them in the env file (with SQLITE_VERSION, and the version check in SQLiteTests), and run this.
+android_sqlite_update() {
+  local work zip=sqlite-amalgamation.zip dest=Packages/SystemRecords/Sources/CSQLite size sum src
+  work=$(mktemp -d "${TMPDIR:-/tmp}/stadig-sqlite.XXXXXX") || return 1
+  curl -fsSL --retry 3 --retry-all-errors -o $work/$zip $SQLITE_AMALGAMATION_URL || { rm -rf $work; print -u2 "Couldn't download $SQLITE_AMALGAMATION_URL"; return 1 }
+  size=$(wc -c <$work/$zip | tr -d ' ')
+  sum=$(python3 -I -c 'import hashlib,sys;print(hashlib.sha3_256(open(sys.argv[1],"rb").read()).hexdigest())' $work/$zip)
+  if [[ $size != $SQLITE_AMALGAMATION_SIZE || $sum != $SQLITE_AMALGAMATION_SHA3 ]]; then
+    print -u2 "The SQLite download is $size bytes with SHA3-256 $sum; android-versions.env pins $SQLITE_AMALGAMATION_SIZE and $SQLITE_AMALGAMATION_SHA3"
+    rm -rf $work
+    return 1
+  fi
+  mkdir $work/unpacked && unzip -q $work/$zip -d $work/unpacked || { rm -rf $work; return 1 }
+  src=$work/unpacked/sqlite-amalgamation-${SQLITE_AMALGAMATION_URL:t:r:s/sqlite-amalgamation-/}
+  [[ -f $src/sqlite3.c && -f $src/sqlite3.h ]] || { print -u2 "No sqlite3.c and sqlite3.h in $src"; rm -rf $work; return 1 }
+  mkdir -p $dest/include && cp -f $src/sqlite3.c $dest/sqlite3.c && cp -f $src/sqlite3.h $dest/include/sqlite3.h || { rm -rf $work; return 1 }
+  rm -rf $work
+  print "SQLite $SQLITE_VERSION: $dest/sqlite3.c and $dest/include/sqlite3.h ($size bytes, SHA3-256 checked)"
 }
 
 # The major version of the JDK at JAVA_HOME (0 when there's none).
@@ -834,6 +862,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
