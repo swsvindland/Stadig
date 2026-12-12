@@ -23,6 +23,30 @@ struct FormatTests {
         #expect(Format.load(100, unit: .lb) == "220.46 lb")
     }
 
+    @Test("Every basis, unit and edge of a load reads the same as it always has")
+    func loadsInEveryBasis() {
+        for basis in [LoadBasis.external, .perHand, .bodyweightPlus, .assisted, .none] {
+            #expect(Format.load(nil, unit: .kg, basis: basis) == "Pick a weight")
+            #expect(Format.load(nil, unit: .lb, basis: basis) == "Pick a weight")
+        }
+        #expect(Format.load(0, unit: .kg) == "0 kg")
+        #expect(Format.load(-5, unit: .kg) == "-5 kg")
+        #expect(Format.load(12, unit: .kg, basis: .perHand) == "12 kg each")
+        #expect(Format.load(100, unit: .lb, basis: .perHand) == "220.46 lb each")
+        #expect(Format.load(0, unit: .kg, basis: .perHand) == "0 kg each")
+        #expect(Format.load(0, unit: .kg, basis: .bodyweightPlus) == "Bodyweight")
+        #expect(Format.load(-5, unit: .kg, basis: .bodyweightPlus) == "Bodyweight")
+        #expect(Format.load(10, unit: .kg, basis: .bodyweightPlus) == "+10 kg")
+        #expect(Format.load(10, unit: .lb, basis: .bodyweightPlus) == "+22.05 lb")
+        #expect(Format.load(0, unit: .kg, basis: .assisted) == "Bodyweight")
+        #expect(Format.load(-5, unit: .kg, basis: .assisted) == "Bodyweight")
+        #expect(Format.load(20, unit: .kg, basis: .assisted) == "20 kg assist")
+        #expect(Format.load(20, unit: .lb, basis: .assisted) == "44.09 lb assist")
+        #expect(Format.load(40, unit: .kg, basis: .none) == "")
+        #expect(Format.load(40, unit: .lb, basis: .none) == "")
+        #expect(Format.load(0, unit: .kg, basis: .none) == "")
+    }
+
     @Test("Weights and lengths in the person's units, a dash when unknown")
     func weightsAndLengths() {
         #expect(Format.weight(82.46, unit: .kg) == "82.5 kg")

@@ -11,27 +11,27 @@ enum WatchFormat {
 
     /// "82.5 kg"; "20 kg each" per hand; bodyweight work "Bodyweight" or "+10 kg"; assisted "20 kg assist".
     static func load(_ kg: Double?, unit: WeightUnit, basis: LoadBasis) -> String {
-        guard let kg else { return "Pick a weight" }
-        let value = "\(number(unit.fromKilograms(kg))) \(unit.symbol)"
-        switch basis {
-        case .external: return value
-        case .perHand: return "\(value) each"
-        case .bodyweightPlus: return kg <= 0 ? "Bodyweight" : "+\(value)"
-        case .assisted: return kg <= 0 ? "Bodyweight" : "\(value) assist"
-        case .none: return ""
+        switch LoadReading(kg: kg, unit: unit, basis: basis) {
+        case .pickWeight: return "Pick a weight"
+        case .bodyweight: return "Bodyweight"
+        case .unloaded: return ""
+        case .added(let amount): return "+\(number(amount)) \(unit.symbol)"
+        case .assisted(let amount): return "\(number(amount)) \(unit.symbol) assist"
+        case .perHand(let amount): return "\(number(amount)) \(unit.symbol) each"
+        case .external(let amount): return "\(number(amount)) \(unit.symbol)"
         }
     }
 
     /// The load as the set face's big number and the word under it: ("70", "kg"), ("20", "kg each"),
     /// ("+10", "kg added"), ("20", "kg assist"), ("BW", "bodyweight"); ("–", "pick a weight") with none.
     static func loadParts(_ kg: Double?, unit: WeightUnit, basis: LoadBasis) -> (value: String, unit: String) {
-        guard let kg else { return ("–", "pick a weight") }
-        let value = number(unit.fromKilograms(kg))
-        switch basis {
-        case .external, .none: return (value, unit.symbol)
-        case .perHand: return (value, "\(unit.symbol) each")
-        case .bodyweightPlus: return kg <= 0 ? ("BW", "bodyweight") : ("+\(value)", "\(unit.symbol) added")
-        case .assisted: return kg <= 0 ? ("BW", "bodyweight") : (value, "\(unit.symbol) assist")
+        switch LoadReading(kg: kg, unit: unit, basis: basis) {
+        case .pickWeight: return ("–", "pick a weight")
+        case .bodyweight: return ("BW", "bodyweight")
+        case .external(let amount), .unloaded(let amount): return (number(amount), unit.symbol)
+        case .perHand(let amount): return (number(amount), "\(unit.symbol) each")
+        case .added(let amount): return ("+\(number(amount))", "\(unit.symbol) added")
+        case .assisted(let amount): return (number(amount), "\(unit.symbol) assist")
         }
     }
 
@@ -101,10 +101,8 @@ enum WatchFormat {
 
     /// "Warm-up 1 of 2" or "Set 2 of 3": warm-ups and work are counted apart.
     static func setPosition(_ index: Int, in sets: [LiveSet]) -> String {
-        let warmup = sets[index].prescription.kind == .warmup
-        let group = sets.indices.filter { (sets[$0].prescription.kind == .warmup) == warmup }
-        let position = (group.firstIndex(of: index) ?? 0) + 1
-        return warmup ? "Warm-up \(position) of \(group.count)" : "Set \(position) of \(group.count)"
+        let position = SetPosition(index, in: sets)
+        return position.isWarmup ? "Warm-up \(position.number) of \(position.count)" : "Set \(position.number) of \(position.count)"
     }
 
     /// What a set asks for, in a few words.

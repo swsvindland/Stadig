@@ -11,14 +11,14 @@ enum Format {
 
     /// "82.5 kg"; bodyweight exercises read "Bodyweight" or "+10 kg", assisted "−20 kg assist".
     static func load(_ kg: Double?, unit: WeightUnit, basis: LoadBasis = .external) -> String {
-        guard let kg else { return "Pick a weight" }
-        let value = number(unit.fromKilograms(kg), digits: 2)
-        switch basis {
-        case .bodyweightPlus: return kg <= 0 ? "Bodyweight" : "+\(value) \(unit.symbol)"
-        case .assisted: return kg <= 0 ? "Bodyweight" : "\(value) \(unit.symbol) assist"
-        case .none: return ""
-        case .perHand: return "\(value) \(unit.symbol) each"
-        case .external: return "\(value) \(unit.symbol)"
+        switch LoadReading(kg: kg, unit: unit, basis: basis) {
+        case .pickWeight: return "Pick a weight"
+        case .bodyweight: return "Bodyweight"
+        case .unloaded: return ""
+        case .added(let amount): return "+\(number(amount, digits: 2)) \(unit.symbol)"
+        case .assisted(let amount): return "\(number(amount, digits: 2)) \(unit.symbol) assist"
+        case .perHand(let amount): return "\(number(amount, digits: 2)) \(unit.symbol) each"
+        case .external(let amount): return "\(number(amount, digits: 2)) \(unit.symbol)"
         }
     }
 
