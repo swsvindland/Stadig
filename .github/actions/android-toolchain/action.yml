@@ -44,7 +44,8 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/swift-toolchain
-        key: swift-toolchain-ubuntu24.04-${{ env.SWIFT_ANDROID_VERSION }}-${{ env.SWIFT_SIGNING_KEY_FINGERPRINT }}
+        # The key list and the fingerprint are in the key, so changing either re-downloads and re-verifies.
+        key: swift-toolchain-ubuntu24.04-${{ env.SWIFT_ANDROID_VERSION }}-${{ env.SWIFT_SIGNING_KEY_FINGERPRINT }}-${{ hashFiles('.github/actions/android-toolchain/swift-all-keys.asc') }}
 
     - name: Install the Swift toolchain
       if: steps.toolchain-cache.outputs.cache-hit != 'true'
