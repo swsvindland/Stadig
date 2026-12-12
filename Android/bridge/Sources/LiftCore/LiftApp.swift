@@ -27,6 +27,9 @@ public final class LiftApp {
     /// Whether this handle has saved the gym and the settings that mark the person onboarded: what makes the block
     /// follow, whatever the store says now (the settings are in it).
     private var savedSettings = false
+    /// The id of the gym this handle saved, so a retry after a failure before the settings were saved updates that row
+    /// rather than adding a second gym.
+    private var savedGymID: UUID?
 
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
@@ -104,8 +107,9 @@ public final class LiftApp {
             try reload(moment)
         }
         if !savedSettings {
-            let gym = OnboardingCompletion.gym(
+            var gym = OnboardingCompletion.gym(
                 equipment: records.profile.equipment, unit: records.profile.units.weight, rooms: records.rooms, now: moment.now)
+            if let savedGymID { gym.id = savedGymID }
             let stored = try all(LiftSettings.self)
             // Nil when the store already says the person is onboarded (a file that was set up before): nothing more to do.
             guard
@@ -114,6 +118,7 @@ public final class LiftApp {
                     now: moment.now)
             else { return BridgeJSON.string(status(moment)) }
             try save([gym])
+            savedGymID = gym.id
             try save([settings])
             savedSettings = true
             try reload(moment)

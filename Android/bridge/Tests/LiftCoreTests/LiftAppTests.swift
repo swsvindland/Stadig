@@ -126,6 +126,28 @@ extension LiftCoreSuites {
             #expect(try app.database.all(LiftSettings.self).count == 1)
         }
 
+        @Test func aFinishThatFailedBetweenTheGymAndTheSettingsKeepsOneGym() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            app.beforeSave = { type in
+                if type == LiftSettings.self { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+            }
+            #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+            #expect(try app.database.all(Gym.self).count == 1)
+            #expect(try app.database.all(LiftSettings.self).isEmpty)
+            let gymID = try #require(try app.database.all(Gym.self).first).id
+
+            app.beforeSave = nil
+            let status = try Self.finish(app, nowMillis: Self.noon + 60_000)
+            #expect(status.onboarded)
+            let gyms = try app.database.all(Gym.self)
+            #expect(gyms.count == 1)
+            #expect(gyms.first?.id == gymID)
+            #expect(try app.database.get(LiftSettings.self, id: LiftSettings.singletonID)?.gymID == gymID)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            #expect(try app.database.all(ProfileRecord.self).count == 1)
+            #expect(try app.database.all(MeasurementRecord.self).count == 1)
+        }
+
         @Test func aFinishThatFailedAtTheStartIsRetriedFromTheStart() throws {
             let app = try LiftApp(path: "", inMemory: true)
             app.database.nextCommitFailure = .database(code: 13, message: "disk full")
