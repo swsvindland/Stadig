@@ -686,7 +686,7 @@ export const homeFree = {
 
 /** The Free section's three lines, about the app or apps it's on. */
 export const freeSection = {
-  label: (name: string) => `What ${name} costs: nothing`,
+  label: (name: string) => `What ${name} ${name.includes(" and ") ? "cost" : "costs"}: nothing`,
   note: (name: string) => `${name}: no price, no tiers, nothing to unlock.`,
   data: (name: string) => `${name}: no account. Your data stays on your devices and in your own iCloud.`,
 };

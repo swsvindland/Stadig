@@ -56,6 +56,11 @@ test("the Free section names the app it's about", () => {
   }
 });
 
+test("the Free section's label agrees in number", () => {
+  assert.equal(site.freeSection.label("Stadig Lift"), "What Stadig Lift costs: nothing");
+  assert.equal(site.freeSection.label("Stadig Lift and Stadig Macro"), "What Stadig Lift and Stadig Macro cost: nothing");
+});
+
 test("the FAQ says what each app costs and which are open source", () => {
   const answer = (q: string) => site.faq.find((f) => f.q === q)!.a;
   for (const name of ["Stadig Lift", "Stadig Macro", "Stadig Premium"]) assert.ok(answer("What does it cost?").includes(name), name);
