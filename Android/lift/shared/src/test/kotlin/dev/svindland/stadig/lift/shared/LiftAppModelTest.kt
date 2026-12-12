@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,6 +11,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
@@ -174,13 +176,17 @@ class LiftAppModelTest {
     private class Built(
         val choice: LiftStoreChoice,
         val model: LiftAppModel,
+        val bridge: FakeLiftAppBridge,
     )
+
+    /** The close runs on SwiftThread, so wait for the work queued there before it. */
+    private suspend fun swiftThreadIdle() = withContext(SwiftThread.dispatcher) {}
 
     private fun TestScope.models(built: MutableList<Built>) =
         LiftModels { choice ->
             val bridge = FakeLiftAppBridge().also { it.statusAnswers += ok(onboarded = true) }
             LiftAppModel(bridge, { now }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)))
-                .also { built += Built(choice, it) }
+                .also { built += Built(choice, it, bridge) }
         }
 
     @Test
@@ -192,6 +198,8 @@ class LiftAppModelTest {
             assertSame(first, models.model(LiftStoreChoice.InMemory, freshLaunch = false))
             assertSame(first, models.model(LiftStoreChoice.File, freshLaunch = false))
             assertEquals(1, built.size)
+            swiftThreadIdle()
+            assertEquals(0, built.single().bridge.closed)
         }
 
     @Test
@@ -203,6 +211,8 @@ class LiftAppModelTest {
             val second = models.model(LiftStoreChoice.InMemory, freshLaunch = true)
             assertNotSame(first, second)
             assertEquals(listOf(LiftStoreChoice.InMemory, LiftStoreChoice.InMemory), built.map { it.choice })
+            swiftThreadIdle()
+            assertEquals(listOf(1, 0), built.map { it.bridge.closed })
         }
 
     @Test
@@ -221,6 +231,28 @@ class LiftAppModelTest {
                 listOf(LiftStoreChoice.File, LiftStoreChoice.InMemory, LiftStoreChoice.File),
                 built.map { it.choice },
             )
+            swiftThreadIdle()
+            // The file model kept by the second call isn't closed; the memory one and the first file one are, once each.
+            assertEquals(listOf(1, 1, 0), built.map { it.bridge.closed })
+        }
+
+    @Test
+    fun aModelLetGoReadsNothingAndPublishesNothing() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            fake.hold = CompletableDeferred()
+            val model = model()
+            advanceUntilIdle()
+            assertEquals(AppState.Opening, model.state.value)
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.close()
+            fake.hold?.complete(Unit)
+            advanceUntilIdle()
+            // The read that was under way finished after the close and published nothing.
+            assertEquals(AppState.Opening, model.state.value)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(1, fake.statusCalls.size)
         }
 
     private fun screenFor(answers: OnboardingAnswers) =

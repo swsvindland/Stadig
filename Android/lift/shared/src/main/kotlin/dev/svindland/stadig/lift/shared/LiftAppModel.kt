@@ -46,6 +46,7 @@ class LiftAppModel(
 
     private var reading = false
     private var readAgain = false
+    private var closed = false
     private val watchingTheZone: Job
 
     init {
@@ -68,6 +69,7 @@ class LiftAppModel(
      * when it ends, so a zone that changed meanwhile is never missed.
      */
     fun refresh() {
+        if (closed) return
         if (reading) {
             readAgain = true
             return
@@ -78,7 +80,7 @@ class LiftAppModel(
                 do {
                     readAgain = false
                     readOnce()
-                } while (readAgain)
+                } while (readAgain && !closed)
             } finally {
                 reading = false
             }
@@ -87,7 +89,9 @@ class LiftAppModel(
 
     private suspend fun readOnce() {
         if (current.value is AppState.Failed) current.value = AppState.Opening
-        current.value = bridge.status(clock(), zone.value).asState()
+        val answer = bridge.status(clock(), zone.value).asState()
+        // A model let go while the read was under way publishes nothing: a screen still holding it keeps what it showed.
+        if (!closed) current.value = answer
     }
 
     private fun BridgeResult<AppStatus>.asState(): AppState =
@@ -103,7 +107,7 @@ class LiftAppModel(
     /** Finishes onboarding; when it works, the state is [AppState.Ready] with the new status. A failure leaves the state as it was. */
     suspend fun completeOnboarding(answers: OnboardingAnswers): BridgeResult<AppStatus> {
         val result = bridge.completeOnboarding(answers, clock(), zone.value)
-        if (result is BridgeResult.Ok) current.value = AppState.Ready(result.value)
+        if (result is BridgeResult.Ok && !closed) current.value = AppState.Ready(result.value)
         return result
     }
 
@@ -135,6 +139,7 @@ class LiftAppModel(
 
     /** Stops following the zone and has the bridge free what Swift holds, on SwiftThread after any call under way. */
     fun close() {
+        closed = true
         watchingTheZone.cancel()
         SwiftThread.scope.launch { bridge.close() }
     }
@@ -149,7 +154,8 @@ enum class LiftStoreChoice { File, InMemory }
  * - a recreate (rotation, a resize) keeps the model it has;
  * - a fresh launch that wants [LiftStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
  * - a fresh launch that wants [LiftStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
- * [build] makes a model for a choice; [closeModel] frees one that is let go (the app's closes it on SwiftThread).
+ * [build] makes a model for a choice; a model let go is closed with [LiftAppModel.close], which frees its bridge on
+ * SwiftThread.
  */
 class LiftModels(
     private val build: (LiftStoreChoice) -> LiftAppModel,

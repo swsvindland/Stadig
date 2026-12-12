@@ -38,5 +38,7 @@ class LiftApplication : Application() {
     fun model(
         store: LiftStoreChoice,
         freshLaunch: Boolean,
-    ): LiftAppModel = models.model(store, freshLaunch)
+    ): LiftAppModel =
+        // A release build never takes an in-memory store, whatever the caller passes: the person's data is the file's.
+        models.model(if (BuildConfig.DEBUG) store else LiftStoreChoice.File, freshLaunch)
 }

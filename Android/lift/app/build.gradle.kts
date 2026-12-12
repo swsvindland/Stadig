@@ -10,6 +10,9 @@ plugins {
 android {
     namespace = "dev.svindland.stadig.lift"
 
+    // BuildConfig.DEBUG: LiftApplication and the launch arguments read debug-only switches only when it is true.
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
         applicationId = "dev.svindland.stadig.lift"
         // The level Play asks of new apps (Android 16).

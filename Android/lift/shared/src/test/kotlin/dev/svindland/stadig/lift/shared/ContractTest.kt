@@ -176,12 +176,36 @@ class ContractTest {
 
     @Test
     fun noDtoHasADefaultValue() {
-        // The golden objects above have every key, so a field missing from one of them would fail to decode: this
-        // shows the other half, that a missing key which isn't nullable is refused rather than filled in.
+        // Nullable without a default isn't optional in the descriptor, so any optional element is a default added.
+        assertNoDefaults<AppStatus>()
+        assertNoDefaults<OnboardingRequest>()
+        assertNoDefaults<TypedText>()
+        assertNoDefaults<OnboardingAnswers>()
+        assertNoDefaults<RecurringAnswer>()
+        assertNoDefaults<ChoiceOption>()
+        assertNoDefaults<Bounds>()
+        assertNoDefaults<ShownMeasures>()
+        assertNoDefaults<OnboardingScreen>()
+        assertNoDefaults<SessionScreen>()
+        assertNoDefaults<SetView>()
+        assertNoDefaults<SetPositionView>()
+        assertNoDefaults<LoadView>()
+        assertNoDefaults<HistoryScreen>()
+        assertNoDefaults<HistoryRow>()
+        // And a missing key that isn't nullable is refused rather than filled in; a nullable one reads as null.
         val withoutDone = resource("session-screen.json").replace(Regex("\"done\" : \\d+,"), "")
         assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(withoutDone) }
-        val noPromptKey = resource("session-screen-complete.json")
-        assertEquals(null, BridgeJson.decodeFromString<SessionScreen>(noPromptKey).prompt)
+        assertEquals(null, BridgeJson.decodeFromString<SessionScreen>(resource("session-screen-complete.json")).prompt)
+    }
+
+    private inline fun <reified T> assertNoDefaults() {
+        val descriptor = serializer<T>().descriptor
+        val optional = (0 until descriptor.elementsCount).filter { descriptor.isElementOptional(it) }
+        assertEquals(
+            emptyList(),
+            optional.map { "${descriptor.serialName}.${descriptor.getElementName(it)}" },
+            "Contract DTOs have no default values",
+        )
     }
 
     private fun keys(file: String): JsonObject = BridgeJson.parseToJsonElement(resource(file)).jsonObject
