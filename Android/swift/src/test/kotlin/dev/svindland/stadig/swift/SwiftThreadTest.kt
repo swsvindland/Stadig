@@ -56,4 +56,20 @@ class SwiftThreadTest {
             assertFalse(SwiftThread.isCurrent())
             assertTrue(withContext(SwiftThread.dispatcher) { SwiftThread.isCurrent() })
         }
+
+    @Test
+    fun anErrorInAJobIsReportedNotUncaught() =
+        runBlocking {
+            // A LinkageError isn't an Exception: a library that failed to load fails a job this way.
+            val reported = CopyOnWriteArrayList<Throwable>()
+            val before = SwiftThread.failureLog
+            SwiftThread.failureLog = { reported += it }
+            try {
+                SwiftThread.scope.launch { throw UnsatisfiedLinkError("no libLiftCore") }.join()
+            } finally {
+                SwiftThread.failureLog = before
+            }
+            assertEquals(1, reported.size)
+            assertTrue(reported.single() is UnsatisfiedLinkError)
+        }
 }

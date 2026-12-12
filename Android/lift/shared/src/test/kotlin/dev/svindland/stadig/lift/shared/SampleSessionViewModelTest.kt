@@ -205,10 +205,10 @@ class SampleSessionViewModelTest {
         }
 
     @Test
-    fun aFailingCloseLeavesTheSwiftThreadRunning() =
+    fun aFailingCloseStillClosesAndLeavesLaterJobsRunning() =
         runTest {
-            // A LinkageError isn't an Exception: the library that failed to load fails its close the same way. The
-            // scope's handler logs it (SwiftThreadTest checks that), so nothing reaches the thread's uncaught handler.
+            // The close is attempted and a later job still runs. That the scope reports an Error such as this one,
+            // rather than leaving it uncaught, is SwiftThreadTest.anErrorInAJobIsReportedNotUncaught's.
             val bridge = FakeBridge(dispatcher).apply { closeFailure = UnsatisfiedLinkError("no libLiftCore") }
             val store = ViewModelStore()
             val factory = viewModelFactory { initializer { viewModel(bridge) } }

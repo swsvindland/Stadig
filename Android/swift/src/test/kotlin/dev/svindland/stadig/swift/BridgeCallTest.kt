@@ -41,7 +41,7 @@ class BridgeCallTest {
         )
         assertEquals(
             BridgeResult.Failed(BridgeProblem.Unexpected),
-            bridgeCall(TAG) { require(false) { "An external load carries an amount" } },
+            bridgeCall(TAG) { throw IllegalArgumentException("An external load carries an amount") },
         )
     }
 
