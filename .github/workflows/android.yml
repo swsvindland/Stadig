@@ -157,7 +157,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: device-test-reports-${{ matrix.level }}
-          path: Android/*/*/build/reports/androidTests/ Android/*/build/reports/androidTests/
+          path: |
+            Android/*/*/build/reports/androidTests/
+            Android/*/build/reports/androidTests/
           retention-days: 7
 
       - name: Keep the emulator's log
