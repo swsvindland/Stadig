@@ -1,0 +1,339 @@
+import Foundation
+import SystemCore
+import SystemRecords
+
+let databaseLog = StadigLogger(subsystem: "dev.svindland.stadig", category: "records")
+
+/// One app's records in a SQLite file: `RecordStore`'s rows, rules and API, for Swift on Android (and
+/// any platform without SwiftData). Not thread-safe: one caller at a time (the bridge's Swift thread).
+///
+/// The same rows as SwiftData's `RecordRow` (`kind`, `uuid`, `updatedAt`, `schemaVersion`, `payload`,
+/// `tombstone`), one per record, and the same decisions: every newest-wins rule is `RecordRules`'.
+/// Unlike `RecordStore`, which logs a failed save and carries on, this throws, so a screen can say so.
+public final class RecordDatabase {
+    /// `PRAGMA user_version` of a file this version of the app writes.
+    public static let fileVersion = 1
+
+    private let connection: SQLiteConnection
+    /// Tests: the next write batch rolls back at its commit and throws this.
+    var nextCommitFailure: SystemStoreError?
+
+    /// Creates the file and its table, or opens them. A file whose `user_version` is newer than
+    /// `fileVersion` was written by a newer app: that throws `.newerDatabase` before anything is
+    /// written, so the file (and its `-wal` and `-shm`) stays as it was.
+    public init(url: URL) throws(SystemStoreError) {
+        let path = url.path(percentEncoded: false)
+        if FileManager.default.fileExists(atPath: path) {
+            // Looked at without locks, and closed before anything that changes the file: setting WAL mode
+            // on an existing file rewrites its header, and even a plain read of a WAL file makes `-shm`.
+            // A version still only in the `-wal` is caught by `prepare`, before it writes.
+            let check = try SQLiteConnection(path: path, immutable: true)
+            let stored = try check.queryInt("PRAGMA user_version") ?? 0
+            check.close()
+            guard stored <= Int64(Self.fileVersion) else {
+                throw SystemStoreError.newerDatabase(stored: Int(stored), known: Self.fileVersion)
+            }
+        } else {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            } catch {
+                throw SystemStoreError.database(code: 14, message: "Couldn't create the folder: \(error.localizedDescription)")
+            }
+        }
+        connection = try SQLiteConnection(path: path)
+        try Self.prepare(connection, wal: true)
+    }
+
+    private init(memory: SQLiteConnection) throws(SystemStoreError) {
+        connection = memory
+        try Self.prepare(connection, wal: false)
+    }
+
+    /// A database that lives only as long as the object.
+    public static func inMemory() throws(SystemStoreError) -> RecordDatabase {
+        try RecordDatabase(memory: SQLiteConnection(path: ":memory:"))
+    }
+
+    private static func prepare(_ connection: SQLiteConnection, wal: Bool) throws(SystemStoreError) {
+        // Re-read through this connection: the file may have changed since the check, and a file
+        // that is newer still isn't touched.
+        let stored = try connection.queryInt("PRAGMA user_version") ?? 0
+        guard stored <= Int64(fileVersion) else {
+            connection.close()
+            throw SystemStoreError.newerDatabase(stored: Int(stored), known: fileVersion)
+        }
+        do throws(SystemStoreError) {
+            if wal { try connection.exec("PRAGMA journal_mode = WAL") }
+            try connection.exec("PRAGMA synchronous = NORMAL")
+            try connection.exec(
+                """
+                BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS record (
+                    kind TEXT NOT NULL, uuid TEXT NOT NULL, updatedAt INTEGER NOT NULL, schemaVersion INTEGER NOT NULL,
+                    payload BLOB NOT NULL, tombstone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, uuid)) WITHOUT ROWID;
+                PRAGMA user_version = \(fileVersion);
+                COMMIT;
+                """)
+        } catch {
+            // Closing rolls back whatever the failed setup left open.
+            connection.close()
+            throw error
+        }
+    }
+
+    deinit { connection.close() }
+
+    // MARK: Reading
+
+    /// Every live record of a type: decoded, migrated if stored at an older schema version,
+    /// deletions excluded. Newest first. Records written by a newer app version (a schema version
+    /// this type doesn't know), and ones that won't decode, are left out.
+    public func all<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> [T] {
+        let decoder = SystemJSON.decoder()
+        let live = try versions(of: T.kind).filter { !$0.deleted }.sorted { RecordOrder($0).comesBefore(RecordOrder($1)) }
+        return live.compactMap { Self.decode(T.self, $0, decoder) }
+    }
+
+    /// The ids of the records of a type whose copy is a deletion. A record that's only missing, or
+    /// that this app version can't read, isn't among them.
+    public func deletedIDs<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> Set<UUID> {
+        Set(try versions(of: T.kind).filter(\.deleted).map(\.uuid))
+    }
+
+    /// One record, or nil if it doesn't exist, was deleted, or can't be read by this app version.
+    public func get<T: StoredRecord>(_ type: T.Type, id: UUID) throws(SystemStoreError) -> T? {
+        guard let current = try stored(kind: T.kind, id: id) else { return nil }
+        return Self.decode(T.self, current, SystemJSON.decoder())
+    }
+
+    // MARK: Writing
+
+    /// Upserts by (kind, id). A record older than the stored copy (by `updatedAt`, to the
+    /// millisecond) is ignored, as is a write over a copy saved by a newer app version. The batch is
+    /// one transaction: if the commit fails, none of it is written.
+    public func save<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) {
+        guard !records.isEmpty else { return }
+        let encoder = SystemJSON.encoder()
+        try transaction { () throws(SystemStoreError) in
+            for record in records {
+                var stamped = record
+                stamped.updatedAt = record.updatedAt.roundedToMilliseconds
+                let payload: Data
+                do {
+                    payload = try encoder.encode(stamped)
+                } catch {
+                    databaseLog.error(
+                        "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)"
+                    )
+                    continue
+                }
+                let incoming = RecordVersion(
+                    kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt,
+                    schemaVersion: T.schemaVersion, payload: payload, deleted: false)
+                // A row per record, so the copy that speaks for it is the one row.
+                let current = try stored(kind: T.kind, id: record.id)
+                switch RecordRules.save(incoming, over: current, knownSchema: T.schemaVersion) {
+                case .write: break
+                case .olderThanStored:
+                    databaseLog.debug("Ignored an older \(T.kind, privacy: .public) \(record.id, privacy: .public)")
+                    continue
+                case .newerSchemaStored:
+                    databaseLog.notice(
+                        "Not overwriting \(T.kind, privacy: .public) \(record.id, privacy: .public): stored at schema \(current?.schemaVersion ?? 0), this app knows \(T.schemaVersion)"
+                    )
+                    continue
+                }
+                try write(incoming)
+            }
+        }
+    }
+
+    /// Saves records just made, with ids nothing else has, and returns them as stored (dates to the
+    /// millisecond). A record whose id is somehow taken follows the same newest-wins order as an
+    /// import (the older copy loses), where `RecordStore` would keep both as duplicate rows.
+    @discardableResult
+    public func insert<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> [T] {
+        guard !records.isEmpty else { return [] }
+        let encoder = SystemJSON.encoder()
+        let decoder = SystemJSON.decoder()
+        var result: [T] = []
+        try transaction { () throws(SystemStoreError) in
+            result = []
+            for record in records {
+                var stamped = record
+                stamped.updatedAt = record.updatedAt.roundedToMilliseconds
+                let payload: Data
+                do {
+                    payload = try encoder.encode(stamped)
+                } catch {
+                    databaseLog.error(
+                        "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)"
+                    )
+                    continue
+                }
+                let version = RecordVersion(
+                    kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt, schemaVersion: T.schemaVersion, payload: payload,
+                    deleted: false)
+                if let current = try stored(kind: T.kind, id: record.id), !RecordRules.importReplaces(version, over: current) { continue }
+                try write(version)
+                if let saved = Self.decode(T.self, version, decoder) { result.append(saved) }
+            }
+        }
+        return result
+    }
+
+    /// Soft delete: the record's row keeps its place with `tombstone` set, the payload cleared and
+    /// `updatedAt` moved past the last edit, so the deletion beats older copies. One transaction.
+    public func delete<T: StoredRecord>(_ type: T.Type, ids: some Collection<UUID>, now: Date) throws(SystemStoreError) {
+        guard !ids.isEmpty else { return }
+        try transaction { () throws(SystemStoreError) in
+            for id in Set(ids) {
+                guard let current = try stored(kind: T.kind, id: id), RecordRules.needsTombstone([current]) else { continue }
+                try write(
+                    RecordVersion(
+                        kind: T.kind, uuid: id, updatedAt: RecordRules.deletionStamp(now: now, after: current),
+                        schemaVersion: T.schemaVersion, payload: Data(), deleted: true))
+            }
+        }
+    }
+
+    /// Removes every row of every kind.
+    public func eraseAll() throws(SystemStoreError) {
+        try transaction { () throws(SystemStoreError) in try connection.run("DELETE FROM record") }
+    }
+
+    // MARK: Backup
+
+    /// The whole database (one entry per record, deletions included so they carry over) as a
+    /// readable `BackupFile` JSON, with no shared files: the shared container isn't this store's.
+    public func exportBackup(app: AppID, created: Date) throws(SystemStoreError) -> Data {
+        let records = try allVersions().sorted(by: RecordRules.backupOrder).map(BackupRecord.init)
+        let file = BackupFile(app: app, created: created, records: records, shared: [:])
+        do {
+            return try SystemJSON.encoder(pretty: true).encode(file)
+        } catch {
+            throw SystemStoreError.database(code: 1, message: "Couldn't write the backup: \(error.localizedDescription)")
+        }
+    }
+
+    /// Merges a backup into the database: for each record the newest wins (a deletion in the backup
+    /// that is newer than the stored copy deletes it). Payloads keep their schema version and migrate
+    /// whenever they're read. Throws, changing nothing, if the data isn't a backup, comes from a newer
+    /// app version, or was written by another app than `app`. It writes no shared files: that is the
+    /// content provider's job, in a later milestone. The summary counts live records restored or updated.
+    @discardableResult
+    public func importBackup(_ data: Data, app: AppID) throws(SystemStoreError) -> BackupSummary {
+        let file: BackupFile
+        do {
+            file = try BackupFile(data: data)
+        } catch let error as SystemStoreError {
+            throw error
+        } catch {
+            throw SystemStoreError.notABackup
+        }
+        guard file.app == app else { throw SystemStoreError.backupFromOtherApp(file.app) }
+        var summary = BackupSummary()
+        try transaction { () throws(SystemStoreError) in
+            summary = BackupSummary()
+            for record in file.records {
+                let incoming = RecordVersion(record)
+                guard RecordRules.importReplaces(incoming, over: try stored(kind: record.kind, id: record.uuid)) else { continue }
+                try write(incoming)
+                if !incoming.deleted {
+                    summary.records += 1
+                    summary.kinds[incoming.kind, default: 0] += 1
+                }
+            }
+        }
+        databaseLog.notice("Imported a backup from \(file.app.rawValue, privacy: .public): \(summary.records) records")
+        return summary
+    }
+
+    // MARK: Internals
+
+    /// Runs `body` in one transaction: committed if it returns, rolled back if it or the commit throws.
+    private func transaction(_ body: () throws(SystemStoreError) -> Void) throws(SystemStoreError) {
+        try connection.exec("BEGIN IMMEDIATE")
+        var failure: SystemStoreError?
+        do throws(SystemStoreError) {
+            try body()
+            if let injected = nextCommitFailure {
+                nextCommitFailure = nil
+                throw injected
+            }
+            try connection.exec("COMMIT")
+        } catch {
+            failure = error
+        }
+        guard let failure else { return }
+        do throws(SystemStoreError) {
+            try connection.exec("ROLLBACK")
+        } catch {
+            databaseLog.error("Couldn't roll back: \(String(describing: error), privacy: .public)")
+        }
+        throw failure
+    }
+
+    private static let columns = "kind, uuid, updatedAt, schemaVersion, payload, tombstone"
+
+    private static func version(_ row: SQLiteRow) -> RecordVersion? {
+        guard let uuid = UUID(uuidString: row.text(1)) else {
+            databaseLog.error("Skipped a \(row.text(0), privacy: .public) row with an id that isn't a UUID")
+            return nil
+        }
+        return RecordVersion(
+            kind: row.text(0), uuid: uuid, updatedAt: Date(wholeMilliseconds: row.int(2)), schemaVersion: Int(row.int(3)),
+            payload: row.blob(4), deleted: row.int(5) != 0)
+    }
+
+    private func versions(of kind: String) throws(SystemStoreError) -> [RecordVersion] {
+        var found: [RecordVersion] = []
+        try connection.query("SELECT \(Self.columns) FROM record WHERE kind = ?1", [.text(kind)]) { row in
+            if let version = Self.version(row) { found.append(version) }
+        }
+        return found
+    }
+
+    private func allVersions() throws(SystemStoreError) -> [RecordVersion] {
+        var found: [RecordVersion] = []
+        try connection.query("SELECT \(Self.columns) FROM record") { row in
+            if let version = Self.version(row) { found.append(version) }
+        }
+        return found
+    }
+
+    private func stored(kind: String, id: UUID) throws(SystemStoreError) -> RecordVersion? {
+        var found: RecordVersion?
+        try connection.query(
+            "SELECT \(Self.columns) FROM record WHERE kind = ?1 AND uuid = ?2", [.text(kind), .text(id.uuidString)]
+        ) { row in
+            found = Self.version(row)
+        }
+        return found
+    }
+
+    private func write(_ version: RecordVersion) throws(SystemStoreError) {
+        try connection.run(
+            """
+            INSERT INTO record (kind, uuid, updatedAt, schemaVersion, payload, tombstone) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            ON CONFLICT (kind, uuid) DO UPDATE SET
+                updatedAt = excluded.updatedAt, schemaVersion = excluded.schemaVersion,
+                payload = excluded.payload, tombstone = excluded.tombstone
+            """,
+            [
+                .text(version.kind), .text(version.uuid.uuidString), .integer(version.updatedAt.wholeMilliseconds),
+                .integer(Int64(version.schemaVersion)), .blob(version.payload), .integer(version.deleted ? 1 : 0),
+            ])
+    }
+
+    private static func decode<T: StoredRecord>(_ type: T.Type, _ version: RecordVersion, _ decoder: JSONDecoder) -> T? {
+        guard !version.deleted else { return nil }
+        do {
+            return try RecordCoding.decode(T.self, payload: version.payload, schemaVersion: version.schemaVersion, decoder: decoder)
+        } catch {
+            databaseLog.error(
+                "Couldn't read \(T.kind, privacy: .public) \(version.uuid, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+}

@@ -11,6 +11,7 @@ let package = Package(
     products: [
         .library(name: "SystemRecords", targets: ["SystemRecords"]),
         .library(name: "CSQLite", targets: ["CSQLite"]),
+        .library(name: "SQLiteStore", targets: ["SQLiteStore"]),
     ],
     dependencies: [.package(path: "../SystemCore")],
     targets: [
@@ -29,9 +30,17 @@ let package = Package(
                 // Warnings in SQLite's own source, which is never edited here; these two names are all clang finds in it.
                 .unsafeFlags(["-Wno-shorten-64-to-32", "-Wno-ambiguous-macro"]),
             ]),
+        // RecordDatabase: the records in a SQLite file, for Swift on Android.
+        .target(
+            name: "SQLiteStore",
+            dependencies: [
+                "SystemRecords", "SystemCore",
+                .target(name: "CSQLite", condition: .when(platforms: [.android, .linux])),
+            ],
+            linkerSettings: [.linkedLibrary("sqlite3", .when(platforms: [.macOS, .iOS, .watchOS, .visionOS]))]),
         .testTarget(
             name: "SystemRecordsTests",
-            dependencies: ["SystemRecords", "SystemCore", .target(name: "CSQLite", condition: .when(platforms: [.android, .linux]))]),
+            dependencies: ["SystemRecords", "SystemCore", "SQLiteStore", .target(name: "CSQLite", condition: .when(platforms: [.android, .linux]))]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -11,7 +11,9 @@ let package = Package(
     dependencies: [.package(path: "../SystemCore"), .package(path: "../SystemRecords")],
     targets: [
         .target(name: "SystemStore", dependencies: ["SystemCore", "SystemRecords"]),
-        .testTarget(name: "SystemStoreTests", dependencies: ["SystemStore", "SystemCore"]),
+        .testTarget(
+            name: "SystemStoreTests",
+            dependencies: ["SystemStore", "SystemCore", .product(name: "SQLiteStore", package: "SystemRecords")]),
     ],
     swiftLanguageModes: [.v6]
 )

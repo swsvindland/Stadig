@@ -19,6 +19,10 @@ public enum SystemStoreError: Error, LocalizedError, Sendable, Equatable {
     case payloadNotAnObject(kind: String)
     /// A shared-container path that is empty, absolute or climbs out of the container.
     case invalidPath(String)
+    /// SQLite refused a call, with its code and its own words.
+    case database(code: Int32, message: String)
+    /// The database file was written by a newer version of the app; it isn't opened or changed.
+    case newerDatabase(stored: Int, known: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -38,6 +42,10 @@ public enum SystemStoreError: Error, LocalizedError, Sendable, Equatable {
             "A \(kind) record is damaged."
         case .invalidPath(let path):
             "\"\(path)\" isn't a valid shared file path."
+        case .database:
+            "The data couldn't be read or saved."
+        case .newerDatabase:
+            "This data was saved by a newer version of the app. Update the app to open it."
         }
     }
 }

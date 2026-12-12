@@ -1,0 +1,152 @@
+import Foundation
+import SystemCore
+import Testing
+
+@testable import SQLiteStore
+@testable import SystemRecords
+
+/// RecordDatabase's rules, on an in-memory database and on files.
+@Suite("RecordDatabase")
+struct RecordDatabaseTests {
+    private func lift(_ name: String, at date: Date, id: UUID = UUID()) -> Lift { Lift(id: id, name: name, updatedAt: date) }
+
+    private func backup(_ database: RecordDatabase) throws -> BackupFile {
+        try BackupFile(data: database.exportBackup(app: .liftTrack, created: t))
+    }
+
+    @Test func savesAndReadsNewestFirst() throws {
+        let database = try RecordDatabase.inMemory()
+        let old = lift("old", at: t)
+        let new = lift("new", at: ms(t, 5))
+        try database.save([old, new])
+        #expect(try database.all(Lift.self) == [new, old])
+        #expect(try database.get(Lift.self, id: old.id) == old)
+        #expect(try database.get(Lift.self, id: UUID()) == nil)
+    }
+
+    @Test func anOlderSaveIsIgnored() throws {
+        let database = try RecordDatabase.inMemory()
+        let current = lift("current", at: ms(t, 10))
+        try database.save([current])
+        var older = current
+        older.name = "older"
+        older.updatedAt = ms(t, 9)
+        try database.save([older])
+        #expect(try database.all(Lift.self) == [current])
+        var same = current
+        same.name = "same millisecond"
+        try database.save([same])
+        #expect(try database.get(Lift.self, id: current.id)?.name == "same millisecond")
+    }
+
+    @Test func aDeleteIsATombstone() throws {
+        let database = try RecordDatabase.inMemory()
+        let kept = lift("kept", at: t)
+        let gone = lift("gone", at: t)
+        try database.save([kept, gone])
+        try database.delete(Lift.self, ids: [gone.id, UUID()], now: ms(t, 100))
+        #expect(try database.all(Lift.self) == [kept])
+        #expect(try database.deletedIDs(Lift.self) == [gone.id])
+        #expect(try database.get(Lift.self, id: gone.id) == nil)
+        let tombstone = try #require(try backup(database).records.first { $0.uuid == gone.id })
+        #expect(tombstone.deleted)
+        #expect(tombstone.payload.isEmpty)
+        #expect(tombstone.updatedAt == ms(t, 100))
+        // Deleting again changes nothing, and a deletion never lands before the last edit.
+        try database.delete(Lift.self, ids: [gone.id], now: ms(t, 500))
+        #expect(try backup(database).records.first { $0.uuid == gone.id }?.updatedAt == ms(t, 100))
+        let late = lift("late", at: ms(t, 1000))
+        try database.save([late])
+        try database.delete(Lift.self, ids: [late.id], now: t)
+        #expect(try backup(database).records.first { $0.uuid == late.id }?.updatedAt == ms(t, 1001))
+    }
+
+    @Test func aSaveInADeletionsMillisecondWins() throws {
+        let database = try RecordDatabase.inMemory()
+        let record = lift("first", at: t)
+        try database.save([record])
+        try database.delete(Lift.self, ids: [record.id], now: t)
+        // The deletion is stamped a millisecond past the edit; a save in that millisecond is later.
+        var again = record
+        again.name = "again"
+        again.updatedAt = ms(t, 1)
+        try database.save([again])
+        #expect(try database.all(Lift.self) == [again])
+        #expect(try database.deletedIDs(Lift.self).isEmpty)
+    }
+
+    @Test func insertReturnsWhatWasStored() throws {
+        let database = try RecordDatabase.inMemory()
+        let exact = Date(timeIntervalSince1970: 1_781_000_000.123_456)
+        let stored = try database.insert([lift("a", at: exact)])
+        #expect(stored.count == 1)
+        #expect(stored[0].updatedAt == Date(wholeMilliseconds: 1_781_000_000_123))
+        #expect(try database.all(Lift.self) == stored)
+        #expect(try database.insert([Lift]()).isEmpty)
+    }
+
+    @Test func aFailedCommitWritesNothing() throws {
+        let database = try RecordDatabase.inMemory()
+        let before = lift("before", at: t)
+        try database.save([before])
+        database.nextCommitFailure = .database(code: 13, message: "full")
+        #expect(throws: SystemStoreError.database(code: 13, message: "full")) {
+            try database.save([lift("a", at: ms(t, 1)), lift("b", at: ms(t, 2)), lift("c", at: ms(t, 3))])
+        }
+        #expect(try database.all(Lift.self) == [before])
+        let after = lift("after", at: ms(t, 4))
+        try database.save([after])
+        #expect(try database.all(Lift.self) == [after, before])
+    }
+
+    @Test func reopensAfterARolledBackSave() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/records.sqlite")
+        var database: RecordDatabase? = try RecordDatabase(url: url)
+        let kept = lift("kept", at: t)
+        try database?.save([kept])
+        database?.nextCommitFailure = .database(code: 13, message: "full")
+        #expect(throws: SystemStoreError.self) { try database?.save([lift("lost", at: ms(t, 1))]) }
+        database = nil
+        let reopened = try RecordDatabase(url: url)
+        #expect(try reopened.all(Lift.self) == [kept])
+        let next = lift("next", at: ms(t, 2))
+        try reopened.save([next])
+        #expect(try reopened.all(Lift.self) == [next, kept])
+    }
+
+    @Test func eraseAllEmptiesEveryKind() throws {
+        let database = try RecordDatabase.inMemory()
+        try database.save([lift("a", at: t)])
+        let other = BackupFile(
+            app: .liftTrack, created: t,
+            records: [BackupRecord(kind: "settings", uuid: UUID(), updatedAt: t, schemaVersion: 1, payload: Data("{}".utf8), deleted: false)])
+        try database.importBackup(SystemJSON.encoder().encode(other), app: .liftTrack)
+        try database.delete(Lift.self, ids: try database.all(Lift.self).map(\.id), now: t)
+        try database.eraseAll()
+        #expect(try backup(database).records.isEmpty)
+        #expect(try database.all(Lift.self).isEmpty)
+        #expect(try database.deletedIDs(Lift.self).isEmpty)
+    }
+
+    @Test func aBackupFromAnotherAppIsRefused() throws {
+        let database = try RecordDatabase.inMemory()
+        let macro = try SystemJSON.encoder().encode(BackupFile(app: .macroTrack, created: t, records: []))
+        #expect(throws: SystemStoreError.backupFromOtherApp(.macroTrack)) { try database.importBackup(macro, app: .liftTrack) }
+        #expect(throws: SystemStoreError.notABackup) { try database.importBackup(Data("nope".utf8), app: .liftTrack) }
+    }
+
+    @Test func aBackupRoundTripsAndEmptyPayloadsSurvive() throws {
+        let database = try RecordDatabase.inMemory()
+        let a = lift("a", at: t)
+        let b = lift("b", at: ms(t, 1))
+        try database.save([a, b])
+        try database.delete(Lift.self, ids: [b.id], now: ms(t, 50))
+        let data = try database.exportBackup(app: .liftTrack, created: t)
+        let copy = try RecordDatabase.inMemory()
+        let summary = try copy.importBackup(data, app: .liftTrack)
+        #expect(summary == BackupSummary(records: 1, kinds: ["lift": 1], sharedFiles: 0))
+        #expect(try backup(copy).records.map(\.uuid) == backup(database).records.map(\.uuid))
+        #expect(try copy.all(Lift.self) == [a])
+        #expect(try copy.deletedIDs(Lift.self) == [b.id])
+    }
+}
