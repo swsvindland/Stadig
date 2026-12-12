@@ -23,7 +23,7 @@ flowchart TB
   end
 
   subgraph shared["Both apps"]
-    SystemStore
+    SystemStore --> SystemRecords
     HealthBridge
   end
 
@@ -40,7 +40,8 @@ flowchart TB
 |---|---|
 | `SystemCore` | Shared models and every rule that must give the same answer everywhere, the stats both apps show (`StatsBoard`) among them |
 | `ExerciseLibrary` | 332 tagged exercises, substitutions, injury filtering, drills |
-| `SystemStore` | Each app's CloudKit-synced database, the shared App Group container (and `FamilySync`, which carries it to the person's other devices), backups, CSV |
+| `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors |
+| `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (and `FamilySync`, which carries it to the person's other devices), backups, CSV |
 | `HealthBridge` | HealthKit read and write, and the Watch's live workout session |
 | `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
@@ -89,7 +90,7 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 
 | Module | What it holds |
 |---|---|
-| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary and SystemCore: the coarse calls Stadig Lift's Kotlin makes, with Java generated for them by swift-java. Not one of the nine packages: no Apple app uses it. |
+| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary and SystemCore: the coarse calls Stadig Lift's Kotlin makes, with Java generated for them by swift-java. Not one of the ten packages: no Apple app uses it. |
 | `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |

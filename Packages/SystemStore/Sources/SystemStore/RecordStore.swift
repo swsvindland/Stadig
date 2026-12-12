@@ -3,6 +3,9 @@ import OSLog
 import Observation
 import SwiftData
 import SystemCore
+import SystemRecords
+
+let storeLog = Logger(subsystem: "dev.svindland.stadig", category: "store")
 
 /// An app's own database: every record kind in one SwiftData model, synced through the app's
 /// private CloudKit database when it can be, and readable as plain `StoredRecord` values.
@@ -245,8 +248,8 @@ public final class RecordStore {
     /// One record, or nil if it doesn't exist, was deleted, or can't be read by this app version.
     public func get<T: StoredRecord>(_ type: T.Type, id: UUID) -> T? {
         _ = revision
-        guard let row = Self.newest(fetchRows(kind: T.kind, uuid: id)) else { return nil }
-        return Self.decode(T.self, RecordVersion(row), SystemJSON.decoder())
+        guard let version = Self.newest(fetchRows(kind: T.kind, uuid: id)) else { return nil }
+        return Self.decode(T.self, version, SystemJSON.decoder())
     }
 
     // MARK: Writing
@@ -282,21 +285,17 @@ public final class RecordStore {
             let incoming = RecordVersion(
                 kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt,
                 schemaVersion: T.schemaVersion, payload: payload, deleted: false)
-            if let current = Self.newest(rows).map(RecordVersion.init) {
-                // A save in a deletion's own millisecond wins, unlike in `precedes`: it was made after
-                // the delete (an edit made before it is stamped earlier), as when Stadig Macro's
-                // `setState` deletes a day's status and saves it again under the same id. Writing it
-                // into every row of the record replaces the tombstone, so other devices agree.
-                if incoming.updatedAt.wholeMilliseconds < current.updatedAt.wholeMilliseconds {
-                    storeLog.debug("Ignored an older \(T.kind, privacy: .public) \(record.id, privacy: .public)")
-                    continue
-                }
-                if !current.deleted && current.schemaVersion > T.schemaVersion {
-                    storeLog.notice(
-                        "Not overwriting \(T.kind, privacy: .public) \(record.id, privacy: .public): stored at schema \(current.schemaVersion), this app knows \(T.schemaVersion)"
-                    )
-                    continue
-                }
+            let current = Self.newest(rows)
+            switch RecordRules.save(incoming, over: current, knownSchema: T.schemaVersion) {
+            case .write: break
+            case .olderThanStored:
+                storeLog.debug("Ignored an older \(T.kind, privacy: .public) \(record.id, privacy: .public)")
+                continue
+            case .newerSchemaStored:
+                storeLog.notice(
+                    "Not overwriting \(T.kind, privacy: .public) \(record.id, privacy: .public): stored at schema \(current?.schemaVersion ?? 0), this app knows \(T.schemaVersion)"
+                )
+                continue
             }
             let result = write(incoming, into: rows, context: context)
             rowsByID[record.id] = result.rows
@@ -357,10 +356,8 @@ public final class RecordStore {
         var changes = 0
         for id in Set(ids) {
             let rows = rowsByID[id] ?? (bulk ? [] : fetchRows(kind: T.kind, uuid: id))
-            guard let current = Self.newest(rows).map(RecordVersion.init),
-                rows.contains(where: { !$0.tombstone || !$0.payload.isEmpty })
-            else { continue }
-            let stamp = Date(wholeMilliseconds: max(Date().wholeMilliseconds, current.updatedAt.wholeMilliseconds + 1))
+            guard let current = Self.newest(rows), RecordRules.needsTombstone(rows.map(RecordVersion.init)) else { continue }
+            let stamp = RecordRules.deletionStamp(now: Date(), after: current)
             let tombstone = RecordVersion(
                 kind: T.kind, uuid: id, updatedAt: stamp, schemaVersion: T.schemaVersion,
                 payload: Data(), deleted: true)
@@ -433,7 +430,7 @@ public final class RecordStore {
             newest[key] = version
         }
         return newest.values
-            .sorted { ($0.kind, $0.updatedAt, $0.uuid.uuidString) < ($1.kind, $1.updatedAt, $1.uuid.uuidString) }
+            .sorted(by: RecordRules.backupOrder)
             .map(BackupRecord.init)
     }
 
@@ -467,7 +464,7 @@ public final class RecordStore {
             let incoming = RecordVersion(record)
             let key = RowKey(kind: record.kind, uuid: record.uuid)
             let rows = rowsByKey[key] ?? []
-            if let current = Self.newest(rows).map(RecordVersion.init), !current.precedes(incoming) { continue }
+            guard RecordRules.importReplaces(incoming, over: Self.newest(rows)) else { continue }
             let result = write(incoming, into: rows, context: context)
             rowsByKey[key] = result.rows
             guard result.changed else { continue }
@@ -508,8 +505,8 @@ public final class RecordStore {
     }
 
     /// The row that speaks for a record when CloudKit has delivered more than one.
-    private static func newest(_ rows: [RecordRow]) -> RecordRow? {
-        rows.max { RecordVersion($0).precedes(RecordVersion($1)) }
+    private static func newest(_ rows: [RecordRow]) -> RecordVersion? {
+        RecordRules.newest(rows.map(RecordVersion.init))
     }
 
     private func fetchRows(kind: String, uuid: UUID? = nil) -> [RecordRow] {
@@ -793,28 +790,6 @@ public final class RecordStore {
     func uncachedAll<T: StoredRecord>(_ type: T.Type) -> [T] { decodeAll(T.self).records }
 
     var storeFileURL: URL? { storeURL }
-}
-
-struct RowKey: Hashable {
-    var kind: String
-    var uuid: UUID
-}
-
-/// Where a record sits in `all`: the newest `updatedAt` (its row's) first, ties broken by the id's
-/// string, descending, so every read lists the same records in the same order.
-struct RecordOrder {
-    var updatedAt: Date
-    var uuid: UUID
-
-    init(_ version: RecordVersion) {
-        updatedAt = version.updatedAt
-        uuid = version.uuid
-    }
-
-    func comesBefore(_ other: RecordOrder) -> Bool {
-        if updatedAt != other.updatedAt { return updatedAt > other.updatedAt }
-        return uuid.uuidString > other.uuid.uuidString
-    }
 }
 
 /// A kind's decoded `all`, patched without knowing its record type, as a remote change does.

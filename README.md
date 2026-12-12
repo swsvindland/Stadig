@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Two free fitness apps for iPhone, iPad, Mac, Apple Vision Pro and Apple Watch.</b><br>
-  Native SwiftUI over nine local Swift packages. No account, no server, no third-party code. All of it is here.
+  Native SwiftUI over ten local Swift packages. No account, no server, no third-party code. All of it is here.
 </p>
 
 <p align="center">
@@ -59,7 +59,7 @@ This repository is everything behind them: both apps, the packages that hold the
 ## What's in here for a developer
 
 - **One target, five platforms.** Each app is a single multiplatform SwiftUI target for iPhone, iPad, the Mac and Apple Vision Pro, with a Watch app beside it. Screens choose a layout by size class, and what differs between platforms is spelled in one file, not scattered through `#if`.
-- **The logic is in packages, with tests.** Rules, calculations, planning and parsing live in nine local Swift packages; the apps are thin shells of views over them. The packages carry more than 1,000 tests, among them simulated users who train for twelve weeks through the real progression code.
+- **The logic is in packages, with tests.** Rules, calculations, planning and parsing live in ten local Swift packages; the apps are thin shells of views over them. The packages carry more than 1,000 tests, among them simulated users who train for twelve weeks through the real progression code.
 - **No dependencies and no backend.** Apple frameworks only. A person's data stays on their devices and in their own iCloud, and the two apps share through an App Group container with versioned payloads.
 - **Offline food catalogs.** USDA FoodData Central, Open Food Facts and the NIH supplement label database, built by scripts in this repo, with search, barcodes and label reading on the device.
 - **Apple's models for logging.** A photo or a spoken sentence becomes a meal through Apple's Foundation Models framework, on the device or with Private Cloud Compute. The model only names the foods and the amounts; the nutrients always come from the catalog.
@@ -84,7 +84,7 @@ flowchart TB
   end
 
   subgraph shared["Both apps"]
-    SystemStore
+    SystemStore --> SystemRecords
     HealthBridge
   end
 

@@ -1,7 +1,4 @@
 import Foundation
-import OSLog
-
-let storeLog = Logger(subsystem: "dev.svindland.stadig", category: "store")
 
 /// The JSON coding every System payload, shared file and backup uses.
 ///
@@ -35,14 +32,15 @@ public enum SystemJSON {
 
 extension Date {
     /// Whole milliseconds since 1970: the precision every newest-wins comparison uses.
-    var wholeMilliseconds: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
+    public var wholeMilliseconds: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
 
-    init(wholeMilliseconds: Int64) {
+    /// The date `wholeMilliseconds` after 1970.
+    public init(wholeMilliseconds: Int64) {
         self.init(timeIntervalSince1970: Double(wholeMilliseconds) / 1000)
     }
 
     /// This date, rounded to the millisecond, as it reads back after a round trip through SystemJSON.
-    var roundedToMilliseconds: Date { Date(wholeMilliseconds: wholeMilliseconds) }
+    public var roundedToMilliseconds: Date { Date(wholeMilliseconds: wholeMilliseconds) }
 }
 
 /// Any JSON value, so a backup can embed payloads and shared files as readable JSON instead of base64.

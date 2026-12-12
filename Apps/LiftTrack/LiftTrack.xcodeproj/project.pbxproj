@@ -20,6 +20,7 @@
 		4C1F7B7EA507411B3F7725C5 /* LiftEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1F2201F2C7E64C3222C40E /* LiftEngine */; };
 		4C1F835F934A900ADAF00E66 /* ExerciseLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1F79889302F3CA596230B7 /* ExerciseLibrary */; };
 		4C1F8B78A2B0888568C4814C /* LiftTrackWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4C1FAED2321BE701EE35872F /* LiftTrackWatch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4C1FDE5F08EEFA0FB6581691 /* SystemRecords in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1FD77CC0C63D449A29373B /* SystemRecords */; };
 		4C1FF7F19E0EE2376E01A1DC /* LiftEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 4C1F305888CE3E3240BEC7D3 /* LiftEngine */; };
 /* End PBXBuildFile section */
 
@@ -177,6 +178,7 @@
 			files = (
 				4C1F1C3629994C194D6A0BDE /* SystemCore in Frameworks */,
 				4C1F835F934A900ADAF00E66 /* ExerciseLibrary in Frameworks */,
+				4C1FDE5F08EEFA0FB6581691 /* SystemRecords in Frameworks */,
 				4C1F5FCDACFB001F7DD83488 /* SystemStore in Frameworks */,
 				4C1F4B0B49702571024D9A55 /* HealthBridge in Frameworks */,
 				4C1FF7F19E0EE2376E01A1DC /* LiftEngine in Frameworks */,
@@ -361,6 +363,7 @@
 			packageProductDependencies = (
 				4C1F1B7767CCDD2222A06DE6 /* SystemCore */,
 				4C1F79889302F3CA596230B7 /* ExerciseLibrary */,
+				4C1FD77CC0C63D449A29373B /* SystemRecords */,
 				4C1F7C3A652CBE38F5E1A2FA /* SystemStore */,
 				4C1F2908801A952F633063C1 /* HealthBridge */,
 				4C1F305888CE3E3240BEC7D3 /* LiftEngine */,
@@ -460,6 +463,7 @@
 			packageReferences = (
 				4C1F899B3627BF5839E0B44B /* XCLocalSwiftPackageReference "../../Packages/SystemCore" */,
 				4C1FA6FD3602A53A0B303F33 /* XCLocalSwiftPackageReference "../../Packages/ExerciseLibrary" */,
+				4C1F2E1DC920973177214BE6 /* XCLocalSwiftPackageReference "../../Packages/SystemRecords" */,
 				4C1FA07496BCCFCC81C8E8A6 /* XCLocalSwiftPackageReference "../../Packages/SystemStore" */,
 				4C1FA55B00C9069C9ECE4AB8 /* XCLocalSwiftPackageReference "../../Packages/HealthBridge" */,
 				4C1F92C28AFE0D69C08AA0B2 /* XCLocalSwiftPackageReference "../../Packages/LiftEngine" */,
@@ -1202,6 +1206,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		4C1F2E1DC920973177214BE6 /* XCLocalSwiftPackageReference "../../Packages/SystemRecords" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/SystemRecords;
+		};
 		4C1F899B3627BF5839E0B44B /* XCLocalSwiftPackageReference "../../Packages/SystemCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../Packages/SystemCore;
@@ -1274,6 +1282,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 4C1FA6FD3602A53A0B303F33 /* XCLocalSwiftPackageReference "../../Packages/ExerciseLibrary" */;
 			productName = ExerciseLibrary;
+		};
+		4C1FD77CC0C63D449A29373B /* SystemRecords */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4C1F2E1DC920973177214BE6 /* XCLocalSwiftPackageReference "../../Packages/SystemRecords" */;
+			productName = SystemRecords;
 		};
 		4C1FF8092AAE5CB7705BBE92 /* SystemCore */ = {
 			isa = XCSwiftPackageProductDependency;

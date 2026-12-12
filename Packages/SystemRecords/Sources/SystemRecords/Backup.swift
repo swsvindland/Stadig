@@ -88,7 +88,8 @@ public struct BackupRecord: Codable, Sendable {
         self.deleted = deleted
     }
 
-    init(_ version: RecordVersion) {
+    /// The backup's copy of a version of a record.
+    public init(_ version: RecordVersion) {
         self.init(
             kind: version.kind, uuid: version.uuid, updatedAt: version.updatedAt, schemaVersion: version.schemaVersion,
             payload: version.payload, deleted: version.deleted)
@@ -120,7 +121,8 @@ public struct BackupRecord: Codable, Sendable {
 }
 
 extension RecordVersion {
-    init(_ record: BackupRecord) {
+    /// The version of a record a backup holds.
+    public init(_ record: BackupRecord) {
         self.init(
             kind: record.kind, uuid: record.uuid, updatedAt: record.updatedAt, schemaVersion: record.schemaVersion,
             payload: record.payload, deleted: record.deleted)

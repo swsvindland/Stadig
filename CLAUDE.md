@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Stadig ("The System"): two fitness apps (Stadig Lift and Stadig Macro), each one multiplatform SwiftUI target for iPhone, iPad, the Mac and Apple Vision Pro (each with a Watch app), as thin shells over nine local Swift packages, plus the marketing site in `Site/`. The design doc ("The System — Hub Design") is the source of truth for product behaviour; it isn't in the repo, so `docs/lift.md` and `docs/macro.md` are its record here. [docs/architecture.md](docs/architecture.md) has the layout and [docs/building.md](docs/building.md) the commands.
+Stadig ("The System"): two fitness apps (Stadig Lift and Stadig Macro), each one multiplatform SwiftUI target for iPhone, iPad, the Mac and Apple Vision Pro (each with a Watch app), as thin shells over ten local Swift packages, plus the marketing site in `Site/`. The design doc ("The System — Hub Design") is the source of truth for product behaviour; it isn't in the repo, so `docs/lift.md` and `docs/macro.md` are its record here. [docs/architecture.md](docs/architecture.md) has the layout and [docs/building.md](docs/building.md) the commands.
 
 Names: anything a person reads (app text, Info.plist, the store listing, the site, docs) says Stadig Lift and Stadig Macro, never "Lift Track", "Macro Track" or "The System"; the family is Stadig. Code keeps its old names (`Apps/LiftTrack`, `LiftEngine`, `AppID.liftTrack`, `SystemCore`), and identifiers (bundle IDs, the App Group, CloudKit containers) never change.
 

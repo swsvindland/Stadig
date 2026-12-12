@@ -239,7 +239,7 @@ lift_watch = watch_app("Stadig Lift", "dev.svindland.stadig.lift.watchkitapp", "
 
 lift_watch_widgets = watch_widgets("Stadig Lift", "dev.svindland.stadig.lift.watchkitapp.widgets")
 
-LIFT_PACKAGES = ["SystemCore", "ExerciseLibrary", "SystemStore", "HealthBridge", "LiftEngine"]
+LIFT_PACKAGES = ["SystemCore", "ExerciseLibrary", "SystemRecords", "SystemStore", "HealthBridge", "LiftEngine"]
 lift_embeds = [
     # (host, embedded, phase name, dstSubfolderSpec, dstPath, platform filter or None for every platform)
     ("LiftTrack", "LiftTrackWidgets", "Embed Foundation Extensions", 13, "", None),
@@ -302,7 +302,7 @@ macro_widgets = dict(swift_common, **ios_widgets_common, **{
     "PRODUCT_BUNDLE_IDENTIFIER": "dev.svindland.stadig.macro.widgets",
 })
 
-MACRO_PACKAGES = ["SystemCore", "SystemStore", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodIntelligence", "MealPlanner"]
+MACRO_PACKAGES = ["SystemCore", "SystemRecords", "SystemStore", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodIntelligence", "MealPlanner"]
 
 # The Watch app reads and writes the same CloudKit records as the phone (Records/), with no food
 # catalog: an entry carries its own numbers, and FoodIntelligence and MealPlanner don't build for
@@ -330,7 +330,7 @@ MACRO = {
         ("MacroTrackWidgets", "MacroTrackWidgets.appex", "com.apple.product-type.app-extension", "wrapper.app-extension",
          macro_widgets, ["Widgets", "Shared"], ["SystemCore", "NutritionEngine"]),
         ("MacroTrackWatch", "MacroTrackWatch.app", "com.apple.product-type.application", "wrapper.application", macro_watch,
-         ["Watch", "WatchShared", "Records"], ["SystemCore", "SystemStore", "NutritionEngine"]),
+         ["Watch", "WatchShared", "Records"], ["SystemCore", "SystemRecords", "SystemStore", "NutritionEngine"]),
         ("MacroTrackWatchWidgets", "MacroTrackWatchWidgets.appex", "com.apple.product-type.app-extension",
          "wrapper.app-extension", macro_watch_widgets, ["WatchWidgets", "WatchShared"], ["SystemCore", "NutritionEngine"]),
     ] + test_targets("MacroTrack", "dev.svindland.stadig.macro"),
