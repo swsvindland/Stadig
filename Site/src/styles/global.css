@@ -1290,6 +1290,10 @@ span.btn.soon.accent {
   padding: clamp(22px, 2.4vw, 34px) 0;
   border-top: 1px solid var(--hair);
 }
+.numbered .stack {
+  align-items: flex-start;
+  gap: 10px;
+}
 .numbered .fn {
   color: var(--accent);
   font-size: clamp(44px, 4.4vw, 64px);

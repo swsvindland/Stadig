@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as site from "../src/content/site.ts";
+import { linkParts } from "../src/lib/links.ts";
 
 test("Stadig Premium's page says what it is and what it adds", () => {
   const { premium } = site;
@@ -66,4 +67,21 @@ test("the FAQ says what each app costs and which are open source", () => {
   for (const name of ["Stadig Lift", "Stadig Macro", "Stadig Premium"]) assert.ok(answer("What does it cost?").includes(name), name);
   assert.match(answer("What does it cost?"), /21 days/);
   assert.match(answer("Is it open source?"), /Stadig Premium is closed source\./);
+});
+
+test("linkParts lifts [text](href) out of plain text", () => {
+  assert.deepEqual(linkParts("See [the policy](/premium/privacy)."), [{ text: "See " }, { text: "the policy", href: "/premium/privacy" }, { text: "." }]);
+  assert.deepEqual(linkParts("[a](/a)[b](https://b.example)"), [{ text: "a", href: "/a" }, { text: "b", href: "https://b.example" }]);
+  assert.deepEqual(linkParts("No links here"), [{ text: "No links here" }]);
+});
+
+test("Stadig Premium shares the first three principles and trades the other four", () => {
+  const titles = (s: "shares" | "trades") => site.principles.filter((p) => p.premium === s).map((p) => p.title);
+  assert.deepEqual(titles("shares"), ["Prescribe, don't describe", "Real-world tests, not time in the app", "No XP and no streaks"]);
+  assert.deepEqual(titles("trades"), ["Offline first", "Private by construction", "Free, all of it", "No third-party code"]);
+});
+
+test("the home page's Premium section says which apps are open source", () => {
+  assert.match(site.homePremium.body, /Stadig Lift and Stadig Macro are free and open source/);
+  assert.match(site.homePremium.body, /closed source/);
 });

@@ -7,7 +7,7 @@ import Figure from "../components/Figure.astro";
 import StoreButton from "../components/StoreButton.astro";
 import ScoreShape from "../components/ScoreShape.astro";
 import Free from "../components/Free.astro";
-import { brand, apps, appBySlug, homeFigures, macroFacts, scores, scoreRows, different, everything, homeFree, trendTone } from "../content/site";
+import { brand, apps, appBySlug, homeFigures, macroFacts, scores, scoreRows, different, everything, homeFree, homePremium, trendTone } from "../content/site";
 
 const lift = appBySlug("lift");
 const macro = appBySlug("macro");
@@ -160,6 +160,19 @@ const jsonLd = apps.map((a) => ({
   </section>
 
   <Free name="Stadig Lift and Stadig Macro" aside={homeFree.aside} title={homeFree.title} items={everything} legend lede={homeFree.lede} />
+
+  <section class="wrap sec premium" id="premium" aria-labelledby="premium-title">
+    <Rule label={homePremium.label} aside={homePremium.aside} dot="var(--premium)" />
+    <div class="head">
+      <h2 class="h2" id="premium-title">{homePremium.title}</h2>
+      <div class="headcopy">
+        <p class="lede">{homePremium.body}</p>
+        <div class="cta">
+          <a class="more" href="/premium">{homePremium.more} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section class="wrap finale" aria-labelledby="close-title">
     <Rule label={`${brand.name} · ${brand.pronunciation} · ${brand.meaning.replace(/\.$/, "")}`} />

@@ -1,7 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
 import Rule from "../components/Rule.astro";
-import { brand, pageCopy, principles, scoreRows } from "../content/site";
+import { linkParts } from "../lib/links";
+import { brand, pageCopy, principles, principleScope, principlesPremium, scoreRows } from "../content/site";
 const description = pageCopy.principles.description;
 const appNames = { lift: "Stadig Lift", macro: "Stadig Macro" } as const;
 ---
@@ -14,9 +15,12 @@ const appNames = { lift: "Stadig Lift", macro: "Stadig Macro" } as const;
     </div>
     <ol class="numbered">
       {principles.map((p, i) => (
-        <li><span class="fn" aria-hidden="true">{i + 1}</span><h2 class="h3">{p.title}</h2><p class="lede">{p.body}</p></li>
+        <li><span class="fn" aria-hidden="true">{i + 1}</span><div class="stack"><h2 class="h3">{p.title}</h2><span class="chip">{p.premium === "shares" ? <i style="background:var(--premium)"></i> : <><i style="background:var(--lift)"></i><i style="background:var(--macro)"></i></>}{principleScope[p.premium]}</span></div><p class="lede">{p.body}</p></li>
       ))}
     </ol>
+    <p class="lede" style="margin-top:var(--gap-l);max-width:36em">
+      {linkParts(principlesPremium).map((part) => part.href ? <a class="inline-link" href={part.href}>{part.text}</a> : part.text)}
+    </p>
     <p class="lede" style="margin-top:var(--gap-l);max-width:36em">
       {pageCopy.principles.checked} <span style="white-space:nowrap">{brand.license}</span>.
       <a class="inline-link" href={brand.source} rel="noopener">Read the source</a>

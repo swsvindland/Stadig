@@ -570,33 +570,56 @@ export const everything: { name: string; apps: ("lift" | "macro")[] }[] = [
 export const principles = [
   {
     title: "Prescribe, don't describe",
+    premium: "shares" as "shares" | "trades",
     body: "A chart tells you what happened. Stadig apps tell you what to do next. Every insight ends in one concrete action, and the plan is written for you, with a Why if you want it.",
   },
   {
     title: "Real-world tests, not time in the app",
+    premium: "shares" as "shares" | "trades",
     body: "Strength moves on lifts, Endurance on heart-rate benchmarks, Agility on mobility tests, Physique on the tape. Opening the app or time spent in it moves nothing.",
   },
   {
     title: "No XP and no streaks",
+    premium: "shares" as "shares" | "trades",
     body: "Discipline is a rolling four-week adherence rate with an 80 to 90 percent target band. Above it earns nothing extra, and one miss barely dents it. Rest is part of the plan. A day you didn't log is unknown, not a failure.",
   },
   {
     title: "Offline first",
+    premium: "trades" as "shares" | "trades",
     body: "The exercise library and the food and supplement catalogs ship inside Stadig Lift and Stadig Macro. They work on a plane and in a basement gym. iCloud sync is there for your own devices.",
   },
   {
     title: "Private by construction",
+    premium: "trades" as "shares" | "trades",
     body: "Stadig Lift and Stadig Macro have no account and no analytics. Your data lives on your devices and in your iCloud. Where they use a language model, it's Apple's on-device model, or Private Cloud Compute only when you allow it. Progress photos are never analysed.",
   },
   {
     title: "Free, all of it",
+    premium: "trades" as "shares" | "trades",
     body: "Stadig Lift and Stadig Macro are free: every plan, every target, every way to log. Nothing to unlock, no tiers and no ads. Export and backups are built in, so your data is always yours to take.",
   },
   {
     title: "No third-party code",
+    premium: "trades" as "shares" | "trades",
     body: "Stadig Lift and Stadig Macro are Swift, SwiftUI, SwiftData and Apple's frameworks. No SDKs phoning home, no trackers, nothing to break when a vendor changes terms.",
   },
 ];
+
+export const principleScope = {
+  shares: "Stadig Premium too",
+  trades: "Stadig Lift and Stadig Macro only",
+};
+
+export const principlesPremium =
+  "Stadig Premium, the paid app, follows the first three. It trades the other four for an account, a server and paid AI: it needs a connection, keeps your history on its server, costs a subscription after its trial, and runs on other companies' services, which [its privacy page](/premium/privacy) names.";
+
+export const homePremium = {
+  label: "Stadig Premium",
+  aside: "Paid · Closed source",
+  title: "Want an account, Android or the web? That's Stadig Premium.",
+  body: "Stadig Lift and Stadig Macro are free and open source, and they stay that way. Stadig Premium is a separate app, paid and closed source: training and nutrition in one, on iPhone, Android and the web, with your history kept on a server.",
+  more: "How Stadig Premium works",
+};
 
 export const together = [
   {
