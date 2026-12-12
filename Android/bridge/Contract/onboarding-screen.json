@@ -1,0 +1,367 @@
+{
+  "activities" : [
+    {
+      "id" : "running",
+      "label" : "Running"
+    },
+    {
+      "id" : "cycling",
+      "label" : "Cycling"
+    },
+    {
+      "id" : "spin",
+      "label" : "Spin class"
+    },
+    {
+      "id" : "swimming",
+      "label" : "Swimming"
+    },
+    {
+      "id" : "rowing",
+      "label" : "Rowing"
+    },
+    {
+      "id" : "walking",
+      "label" : "Walking"
+    },
+    {
+      "id" : "hiking",
+      "label" : "Hiking"
+    },
+    {
+      "id" : "stairs",
+      "label" : "Stairs"
+    },
+    {
+      "id" : "bjj",
+      "label" : "BJJ"
+    },
+    {
+      "id" : "muayThai",
+      "label" : "Muay Thai"
+    },
+    {
+      "id" : "boxing",
+      "label" : "Boxing"
+    },
+    {
+      "id" : "wrestling",
+      "label" : "Wrestling"
+    },
+    {
+      "id" : "judo",
+      "label" : "Judo"
+    },
+    {
+      "id" : "mma",
+      "label" : "MMA"
+    },
+    {
+      "id" : "yoga",
+      "label" : "Yoga"
+    },
+    {
+      "id" : "hotYoga",
+      "label" : "Hot yoga"
+    },
+    {
+      "id" : "pilates",
+      "label" : "Pilates"
+    },
+    {
+      "id" : "mobility",
+      "label" : "Mobility"
+    },
+    {
+      "id" : "hiit",
+      "label" : "HIIT"
+    },
+    {
+      "id" : "climbing",
+      "label" : "Climbing"
+    },
+    {
+      "id" : "teamSport",
+      "label" : "Team sport"
+    },
+    {
+      "id" : "racquet",
+      "label" : "Racquet sport"
+    },
+    {
+      "id" : "dance",
+      "label" : "Dance"
+    },
+    {
+      "id" : "strength",
+      "label" : "Other strength training"
+    },
+    {
+      "id" : "other",
+      "label" : "Other"
+    }
+  ],
+  "activityMinutes" : {
+    "lower" : 15,
+    "step" : 15,
+    "upper" : 240
+  },
+  "answers" : {
+    "birthYear" : 1990,
+    "bodyweightKg" : 80.5,
+    "daysPerWeek" : 3,
+    "equipment" : "fullGym",
+    "experience" : "intermediate",
+    "focus" : [
+      "arms",
+      "glutes"
+    ],
+    "goals" : [
+      "stronger",
+      "leaner"
+    ],
+    "heightCm" : 180,
+    "lengthUnit" : "cm",
+    "minutesPerSession" : 45,
+    "phase" : "maintaining",
+    "preferredDays" : [
+      1,
+      3,
+      5
+    ],
+    "recurring" : [
+      {
+        "activity" : "bjj",
+        "id" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "intensity" : 7,
+        "minutes" : 60,
+        "timeOfDay" : "evening",
+        "weekdays" : [
+          2,
+          4
+        ]
+      }
+    ],
+    "rooms" : [
+      "sauna"
+    ],
+    "sex" : "male",
+    "shouldersCm" : 120,
+    "waistCm" : 84,
+    "weightUnit" : "kg"
+  },
+  "assessmentWeeks" : 4,
+  "birthYears" : {
+    "lower" : 1926,
+    "step" : 1,
+    "upper" : 2016
+  },
+  "canContinue" : true,
+  "count" : 9,
+  "dayOptions" : [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "equipment" : [
+    {
+      "detail" : "Barbells, racks with safeties, machines, cables and cardio.",
+      "id" : "fullGym",
+      "label" : "Full gym"
+    },
+    {
+      "detail" : "A rack with safeties, a barbell, dumbbells and a pull-up bar.",
+      "id" : "homeGym",
+      "label" : "Home gym"
+    },
+    {
+      "detail" : "Light dumbbells, a bench, maybe a cable or a treadmill.",
+      "id" : "hotelGym",
+      "label" : "Hotel gym"
+    },
+    {
+      "detail" : "A floor and a wall.",
+      "id" : "bodyweightOnly",
+      "label" : "Bodyweight only"
+    }
+  ],
+  "experience" : [
+    {
+      "id" : "novice",
+      "label" : "Under a year"
+    },
+    {
+      "id" : "intermediate",
+      "label" : "1–3 years"
+    },
+    {
+      "id" : "experienced",
+      "label" : "3+ years"
+    }
+  ],
+  "focus" : [
+    {
+      "id" : "shoulders",
+      "label" : "Shoulders"
+    },
+    {
+      "id" : "chest",
+      "label" : "Chest"
+    },
+    {
+      "id" : "back",
+      "label" : "Back"
+    },
+    {
+      "id" : "arms",
+      "label" : "Arms"
+    },
+    {
+      "id" : "core",
+      "label" : "Core"
+    },
+    {
+      "id" : "glutes",
+      "label" : "Glutes"
+    },
+    {
+      "id" : "thighs",
+      "label" : "Thighs"
+    },
+    {
+      "id" : "calves",
+      "label" : "Calves"
+    }
+  ],
+  "focusFull" : true,
+  "goals" : [
+    {
+      "detail" : "Lift more on the big lifts.",
+      "id" : "stronger",
+      "label" : "Stronger"
+    },
+    {
+      "detail" : "Better engine for sport, class and life.",
+      "id" : "fitter",
+      "label" : "Fitter"
+    },
+    {
+      "detail" : "Lose fat, keep the muscle. Visible abs.",
+      "id" : "leaner",
+      "label" : "Leaner"
+    },
+    {
+      "detail" : "Build muscle and strength together.",
+      "id" : "biggerAndStronger",
+      "label" : "Bigger and stronger"
+    },
+    {
+      "detail" : "Feel good, sleep well, keep it sustainable.",
+      "id" : "healthier",
+      "label" : "Healthier overall"
+    },
+    {
+      "detail" : "Move freely; fix what's tight.",
+      "id" : "moreMobile",
+      "label" : "More mobile"
+    }
+  ],
+  "intensity" : {
+    "lower" : 1,
+    "step" : 1,
+    "upper" : 10
+  },
+  "isLast" : false,
+  "minuteOptions" : [
+    30,
+    45,
+    60,
+    75,
+    90
+  ],
+  "newActivity" : {
+    "activity" : "bjj",
+    "id" : "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80",
+    "intensity" : 8,
+    "minutes" : 60,
+    "timeOfDay" : "evening",
+    "weekdays" : [
+      2,
+      4
+    ]
+  },
+  "phases" : [
+    {
+      "id" : "cutting",
+      "label" : "Cutting"
+    },
+    {
+      "id" : "maintaining",
+      "label" : "Maintaining"
+    },
+    {
+      "id" : "bulking",
+      "label" : "Bulking"
+    },
+    {
+      "id" : "notSure",
+      "label" : "Not sure"
+    }
+  ],
+  "pickedGoalLabels" : [
+    "Stronger",
+    "Leaner"
+  ],
+  "position" : 7,
+  "reusedProfile" : false,
+  "rooms" : [
+    {
+      "id" : "sauna",
+      "label" : "Sauna"
+    },
+    {
+      "id" : "steamRoom",
+      "label" : "Steam room"
+    }
+  ],
+  "sessionLength" : "Lifts, then up to 12 minutes of cardio.",
+  "sexes" : [
+    {
+      "id" : "male",
+      "label" : "Male"
+    },
+    {
+      "id" : "female",
+      "label" : "Female"
+    },
+    {
+      "id" : "unspecified",
+      "label" : "Prefer not to say"
+    }
+  ],
+  "shown" : {
+    "bodyweight" : 80.5,
+    "height" : 180,
+    "shoulders" : 120,
+    "waist" : 84
+  },
+  "step" : "body",
+  "timesOfDay" : [
+    {
+      "id" : "morning",
+      "label" : "Morning"
+    },
+    {
+      "id" : "midday",
+      "label" : "Midday"
+    },
+    {
+      "id" : "evening",
+      "label" : "Evening"
+    }
+  ],
+  "typedInvalid" : false
+}

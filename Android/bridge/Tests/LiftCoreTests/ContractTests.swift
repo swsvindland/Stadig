@@ -1,4 +1,5 @@
 import Foundation
+import LiftEngine
 import SystemCore
 import Testing
 
@@ -59,6 +60,25 @@ extension LiftCoreSuites {
             try check(HistoryScreen.contractTwoSessions, against: "history-screen.json")
         }
 
+        @Test func appStatusMatchesTheContract() throws {
+            try check(AppStatus.contractOnboarded, against: "app-status.json")
+        }
+
+        @Test func onboardingRequestMatchesTheContract() throws {
+            try check(OnboardingRequest.contractBodyStep, against: "onboarding-request.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("onboarding-request.json"))
+            let request = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            let answers = try #require(request["answers"] as? [String: Any])
+            #expect(request["typed"] != nil)
+            for key in ["phase", "birthYear", "heightCm", "bodyweightKg", "waistCm", "shouldersCm"] { #expect(answers[key] != nil, "\(key)") }
+            #expect((answers["recurring"] as? [Any])?.count == 1)
+        }
+
+        @Test func onboardingScreenMatchesTheContract() throws {
+            try check(try OnboardingScreen.contractBodyStep(), against: "onboarding-screen.json")
+        }
+
         @Test func everyReadingMapsToAKind() {
             #expect(LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
             #expect(LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
@@ -103,6 +123,47 @@ extension HistoryScreen {
         HistoryRow(id: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", title: "Upper A", day: "2026-06-10", sets: 15),
         HistoryRow(id: "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80", title: "Lower A", day: "2026-06-08", sets: 18),
     ])
+}
+
+extension AppStatus {
+    /// A person who has set up, five writes in: `app-status.json`, and Kotlin's fixture too.
+    static let contractOnboarded = AppStatus(onboarded: true, revision: 5, today: "2026-12-12")
+}
+
+extension OnboardingAnswers {
+    /// A 3-day, 45-minute person in kilograms and centimetres with every optional answered and one class outside the
+    /// gym: what the contract's request and screen hold.
+    static let contractPerson = OnboardingAnswers(
+        goals: ["stronger", "leaner"], focus: ["arms", "glutes"], daysPerWeek: 3, minutesPerSession: 45, preferredDays: [1, 3, 5],
+        equipment: "fullGym", weightUnit: "kg", lengthUnit: "cm", rooms: ["sauna"], experience: "intermediate",
+        recurring: [
+            RecurringAnswer(
+                id: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", activity: "bjj", weekdays: [2, 4], minutes: 60, intensity: 7,
+                timeOfDay: "evening")
+        ], sex: "male", birthYear: 1990, heightCm: 180, bodyweightKg: 80.5, waistCm: 84, shouldersCm: 120, phase: "maintaining")
+}
+
+extension OnboardingRequest {
+    /// Moving on from the body step after typing a weight with a decimal comma: `onboarding-request.json`, and Kotlin's
+    /// fixture too.
+    static let contractBodyStep = OnboardingRequest(
+        step: "body", move: 1, answers: .contractPerson, typed: TypedText(field: "bodyweight", text: "80,5"), healthAvailable: false,
+        localeID: "nb-NO")
+}
+
+extension OnboardingScreen {
+    /// The body step of `OnboardingAnswers.contractPerson`, as the app builds it: `onboarding-screen.json`, and Kotlin's
+    /// fixture too. Only the id of the activity "add" starts from is set here, where the app draws a new one, so the file
+    /// is the same every time.
+    static func contractBodyStep() throws -> OnboardingScreen {
+        let day = Day(year: 2026, month: 12, day: 12)
+        let records = try OnboardingRecords(.contractPerson, today: day, now: Date(timeIntervalSince1970: 1_797_076_800))
+        var screen = OnboardingScreen(
+            step: .body, guide: OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: false), records: records,
+            typedInvalid: false, today: day)
+        screen.newActivity.id = "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80"
+        return screen
+    }
 }
 
 extension [LoadView] {

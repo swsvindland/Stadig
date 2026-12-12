@@ -1,0 +1,274 @@
+import Foundation
+import LiftEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import LiftCore
+@testable import SQLiteStore
+
+extension LiftCoreSuites {
+    /// Stadig Lift's app model through the bridge: the status of a new store, finishing onboarding into the assessment
+    /// block (once, and again after a failure), and the ways a call is refused. The same calls run on Android in
+    /// LiftAppDeviceTest.
+    @Suite("Lift app")
+    struct LiftAppTests {
+        /// 2026-12-12 12:00 UTC.
+        static let noon: Int64 = 1_797_076_800_000
+        static let oslo = "Europe/Oslo"
+        static let noonDate = Date(timeIntervalSince1970: 1_797_076_800)
+        static let december12 = Day(year: 2026, month: 12, day: 12)
+
+        /// A person who has answered every question onboarding asks, with a weight on the tape.
+        static let answers = OnboardingAnswers(
+            goals: ["stronger"], focus: [], daysPerWeek: 3, minutesPerSession: 45, preferredDays: [], equipment: "fullGym",
+            weightUnit: "kg", lengthUnit: "cm", rooms: [], experience: "novice", recurring: [], sex: "male", birthYear: 1990,
+            heightCm: 180, bodyweightKg: 80, waistCm: nil, shouldersCm: nil, phase: nil)
+
+        static func json(_ value: some Encodable) -> String { BridgeJSON.string(value) }
+
+        static func status(_ json: String) throws -> AppStatus {
+            try JSONDecoder().decode(AppStatus.self, from: Data(json.utf8))
+        }
+
+        static func finish(_ app: LiftApp, _ answers: OnboardingAnswers = answers, nowMillis: Int64 = noon) throws -> AppStatus {
+            try status(app.completeOnboarding(answersJSON: json(answers), nowMillis: nowMillis, zoneID: oslo))
+        }
+
+        /// `body` with a file path in a folder of its own.
+        private func withFolder<Result>(_ body: (String) throws -> Result) throws -> Result {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LiftAppTests-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            return try body(folder.appendingPathComponent("lift.sqlite").path)
+        }
+
+        @Test func aNewStoreIsNotOnboarded() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            #expect(try app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo) == #"{"onboarded":false,"revision":0,"today":"2026-12-12"}"#)
+        }
+
+        @Test func finishingOnboardingStartsTheAssessment() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let status = try Self.finish(app)
+            #expect(status.onboarded)
+            #expect(status.revision > 0)
+            #expect(status.today == "2026-12-12")
+
+            let blocks = try app.database.all(Mesocycle.self)
+            #expect(blocks.count == 1)
+            let block = try #require(blocks.first)
+            #expect(block.block.kind == .assessment)
+            #expect(block.block.start == Self.december12)
+            #expect(block.createdAt == Self.noonDate)
+
+            let settings = try #require(try app.database.get(LiftSettings.self, id: LiftSettings.singletonID))
+            #expect(settings.onboardedAt == Self.noonDate)
+            #expect(settings.assessmentStart == Self.december12)
+            // The status a later call gives is the same one, and the handle's own reading agrees.
+            #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)) == status)
+            #expect(app.read?.analysis?.mesocycle?.id == block.id)
+        }
+
+        @Test func theRecordsAreStampedWithTheMomentGiven() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try Self.finish(app)
+            let profile = try #require(try app.database.all(ProfileRecord.self).first).profile
+            #expect(profile.createdAt == Self.noonDate)
+            #expect(profile.updatedAt == Self.noonDate)
+            #expect(profile.createdBy == .liftTrack)
+            #expect(profile.birthYear == 1990)
+            #expect(profile.heightCm == 180)
+            let gym = try #require(try app.database.all(Gym.self).first)
+            #expect(gym.updatedAt == Self.noonDate)
+            let tape = try #require(try app.database.all(MeasurementRecord.self).first)
+            #expect(tape.updatedAt == Self.noonDate)
+            #expect(tape.measurements.weightKg == 80)
+            #expect(tape.measurements.day == Self.december12)
+        }
+
+        @Test func finishingTwiceMakesOneBlock() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let first = try Self.finish(app)
+            // A double tap, or a retry after an answer that didn't arrive: the same answers again, a little later.
+            let second = try Self.finish(app, nowMillis: Self.noon + 60_000)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            #expect(try app.database.all(ProfileRecord.self).count == 1)
+            #expect(try app.database.all(MeasurementRecord.self).count == 1)
+            #expect(try app.database.all(Gym.self).count == 1)
+            #expect(try app.database.all(LiftSettings.self).count == 1)
+            // Nothing was written the second time.
+            #expect(second.revision == first.revision)
+        }
+
+        @Test func aFailedFinishCanBeRetriedIntoABlock() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            // The block's commit fails: the person is set up, and has no block.
+            app.beforeSave = { type in
+                if type == Mesocycle.self { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+            }
+            let error = #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+            guard case .storage = error else {
+                Issue.record("Expected .storage, got \(String(describing: error))")
+                return
+            }
+            #expect(try app.database.all(Mesocycle.self).isEmpty)
+            #expect(try app.database.all(LiftSettings.self).count == 1)
+
+            // Again, with the store working: the block comes, and nothing else is saved twice.
+            app.beforeSave = nil
+            let status = try Self.finish(app, nowMillis: Self.noon + 60_000)
+            #expect(status.onboarded)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            #expect(try app.database.all(ProfileRecord.self).count == 1)
+            #expect(try app.database.all(MeasurementRecord.self).count == 1)
+            #expect(try app.database.all(Gym.self).count == 1)
+            #expect(try app.database.all(LiftSettings.self).count == 1)
+        }
+
+        @Test func aFinishThatFailedAtTheStartIsRetriedFromTheStart() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+            #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+            #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)).onboarded == false)
+
+            let status = try Self.finish(app)
+            #expect(status.onboarded)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            #expect(try app.database.all(ProfileRecord.self).count == 1)
+            #expect(try app.database.all(MeasurementRecord.self).count == 1)
+        }
+
+        @Test func aStoreSetUpBeforeGetsNoSecondBlock() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            // Another device finished first: its settings are here, and its block has not arrived yet.
+            let earlier = Date(timeIntervalSince1970: 1_797_000_000)
+            try app.database.save([LiftSettings(id: LiftSettings.singletonID, onboardedAt: earlier, updatedAt: earlier)])
+            let status = try Self.finish(app)
+            #expect(status.onboarded)
+            #expect(try app.database.all(Mesocycle.self).isEmpty)
+        }
+
+        @Test func aNewerFileIsNewerData() throws {
+            try withFolder { path in
+                // What a newer Stadig Lift would leave: a file at a version this one doesn't know.
+                let newer = try SQLiteConnection(path: path)
+                try newer.exec("PRAGMA user_version = 2")
+                newer.close()
+                let before = try Data(contentsOf: URL(fileURLWithPath: path))
+                #expect(throws: LiftCoreError.newerData) { try LiftApp(path: path, inMemory: false) }
+                #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == before)
+            }
+        }
+
+        @Test func anUnopenablePathIsStorage() {
+            let error = #expect(throws: LiftCoreError.self) { try LiftApp(path: "/nonexistent/dir/lift.sqlite", inMemory: false) }
+            guard case .storage(let message) = error else {
+                Issue.record("Expected .storage, got \(String(describing: error))")
+                return
+            }
+            #expect(!message.isEmpty)
+        }
+
+        @Test func aFileKeepsWhatWasFinished() throws {
+            try withFolder { path in
+                let status = try Self.finish(LiftApp(path: path, inMemory: false))
+                let reopened = try LiftApp(path: path, inMemory: false)
+                // A new handle starts counting its own writes, and reads the same person.
+                let again = try Self.status(reopened.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo))
+                #expect(again == AppStatus(onboarded: true, revision: 0, today: status.today))
+            }
+        }
+
+        @Test func badJSONIsAnInvalidRequest() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let calls: [() throws -> String] = [
+                { try app.completeOnboarding(answersJSON: "{", nowMillis: Self.noon, zoneID: Self.oslo) },
+                { try app.onboardingJSON(requestJSON: "{", nowMillis: Self.noon, zoneID: Self.oslo) },
+            ]
+            for call in calls {
+                let error = #expect(throws: LiftCoreError.self) { try call() }
+                guard case .invalidRequest(let words) = error else {
+                    Issue.record("Expected .invalidRequest, got \(String(describing: error))")
+                    return
+                }
+                #expect(!words.isEmpty)
+            }
+            #expect(try app.database.all(ProfileRecord.self).isEmpty)
+        }
+
+        @Test func anUnknownNameIsAnInvalidRequest() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            var unknown = Self.answers
+            unknown.goals = ["richer"]
+            #expect(throws: LiftCoreError.invalidRequest("Unknown goal 'richer'")) { try Self.finish(app, unknown) }
+            // Nothing was saved from answers that could not be read.
+            #expect(try app.database.all(ProfileRecord.self).isEmpty)
+
+            let step = OnboardingRequest(step: "dinner", move: 0, answers: nil, typed: nil, healthAvailable: false, localeID: "en-US")
+            #expect(throws: LiftCoreError.invalidRequest("Unknown step 'dinner'")) {
+                try app.onboardingJSON(requestJSON: Self.json(step), nowMillis: Self.noon, zoneID: Self.oslo)
+            }
+        }
+
+        @Test func anUnknownZoneIsRefused() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            #expect(throws: LiftCoreError.unknownTimeZone("Mars/Base")) { try app.statusJSON(nowMillis: Self.noon, zoneID: "Mars/Base") }
+            #expect(throws: LiftCoreError.unknownTimeZone("Mars/Base")) {
+                try app.completeOnboarding(answersJSON: Self.json(Self.answers), nowMillis: Self.noon, zoneID: "Mars/Base")
+            }
+        }
+
+        @Test func theDayFollowsTheZone() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            // 2026-12-12 23:30 UTC: already the 13th in Oslo, still the 12th in Los Angeles.
+            let late: Int64 = 1_797_118_200_000
+            #expect(try Self.status(app.statusJSON(nowMillis: late, zoneID: "Europe/Oslo")).today == "2026-12-13")
+            #expect(try Self.status(app.statusJSON(nowMillis: late, zoneID: "America/Los_Angeles")).today == "2026-12-12")
+        }
+
+        @Test func theBlockStartsOnTheDayInTheZonePassed() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let late: Int64 = 1_797_118_200_000
+            _ = try app.completeOnboarding(answersJSON: Self.json(Self.answers), nowMillis: late, zoneID: "America/Los_Angeles")
+            let block = try #require(try app.database.all(Mesocycle.self).first)
+            #expect(block.block.start == Self.december12)
+        }
+
+        @Test func theAnalysisIsDoneAgainWhenTheDayMovesOn() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try Self.finish(app)
+            #expect(app.read?.analysedOn == Self.december12)
+            // Later the same day: the analysis is kept.
+            _ = try app.statusJSON(nowMillis: Self.noon + 3_600_000, zoneID: Self.oslo)
+            #expect(app.read?.analysedOn == Self.december12)
+            // Midnight in Oslo has passed.
+            let next = try Self.status(app.statusJSON(nowMillis: Self.noon + 86_400_000, zoneID: Self.oslo))
+            #expect(next.today == "2026-12-13")
+            #expect(app.read?.analysedOn == Day(year: 2026, month: 12, day: 13))
+        }
+
+        @Test func twoMomentsOnTheSameDayGiveTheSameAnalysis() throws {
+            // Two handles set up the same person eight hours apart: nothing in the analysis reads the wall clock.
+            struct Seen: Equatable {
+                var dayName: String?
+                var doneThisWeek: Int?
+                var phase: PhaseKind?
+                var loadingWeeks: Int?
+                var start: Day?
+            }
+            func analysed(at millis: Int64) throws -> Seen {
+                let app = try LiftApp(path: "", inMemory: true)
+                _ = try Self.finish(app, nowMillis: millis)
+                let analysis = try #require(app.read?.analysis)
+                return Seen(
+                    dayName: analysis.next?.day.name, doneThisWeek: analysis.next?.doneThisWeek, phase: analysis.phase.kind,
+                    loadingWeeks: analysis.block?.loadingWeeks, start: analysis.block?.start)
+            }
+            let morning = try analysed(at: Self.noon - 4 * 3_600_000)
+            let evening = try analysed(at: Self.noon + 4 * 3_600_000)
+            #expect(morning == evening)
+            #expect(morning.dayName != nil)
+        }
+    }
+}

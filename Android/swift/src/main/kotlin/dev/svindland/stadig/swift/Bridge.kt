@@ -60,6 +60,8 @@ fun LiftCoreError.problem(): BridgeProblem =
 
         LiftCoreError.Discriminator.NEWERDATA -> BridgeProblem.NewerData
 
+        LiftCoreError.Discriminator.INVALIDREQUEST -> BridgeProblem.InvalidInput
+
         // Java's type allows it; the generated getter indexes the enum, so it never happens.
         null -> BridgeProblem.Unexpected
     }

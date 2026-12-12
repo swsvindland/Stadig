@@ -14,6 +14,9 @@ public enum LiftCoreError: Error, Equatable {
     case storage(String)
     /// The store's file was written by a newer version of the app. It isn't opened or changed.
     case newerData
+    /// A request that isn't what the bridge sends: JSON that doesn't decode, or a step or name LiftEngine has no
+    /// meaning for. The words are the decoder's or the name's, for the log.
+    case invalidRequest(String)
 }
 
 /// A novice's first assessment day, built as LiftEngineTests' `liveSessionAdaptsAndRecords` builds one, and
