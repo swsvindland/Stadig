@@ -506,7 +506,10 @@ android_size() {
   # A folder of its own, so two runs (or two checkouts) never share one, removed when the function returns.
   work=$(mktemp -d "${TMPDIR:-/tmp}/stadig-size.XXXXXX") || return 1
   setopt localtraps
-  trap "rm -rf ${(q)work}" EXIT
+  trap "[[ -n ${(q)work} ]] && rm -rf ${(q)work}" EXIT
+  # Ctrl-C and kill don't run the EXIT trap in a function, so they remove it too, and the run still ends non-zero.
+  trap "[[ -n ${(q)work} ]] && rm -rf ${(q)work}; return 130" INT
+  trap "[[ -n ${(q)work} ]] && rm -rf ${(q)work}; return 143" TERM
 
   print "\nWhat one device downloads, from bundletool $BUNDLETOOL_VERSION's get-size (MB = 1,000,000 bytes)"
   printf $row app ABI 'download (min)' 'download (max)' 'Swift .so (zip -9)' 'Swift installed'
