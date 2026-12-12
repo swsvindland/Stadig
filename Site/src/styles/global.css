@@ -1515,7 +1515,8 @@ button.btn:active {
 }
 @media (max-width: 940px) {
   .links {
-    gap: 14px;
+    gap: 12px;
+    font-size: 14px;
   }
 }
 @media (max-width: 860px) {
