@@ -52,4 +52,10 @@ struct SharedProfileTests {
         #expect(own.sharing(over: edited, writtenBy: .liftTrack, now: now) == nil)
         #expect(own.sharing(over: edited, writtenBy: .macroTrack, now: now) != nil, "another app's copy still gets repaired")
     }
+
+    @Test func cardOrderHasEveryGoalOnce() {
+        #expect(OutcomeGoal.cardOrder == [.stronger, .fitter, .leaner, .biggerAndStronger, .healthier, .moreMobile])
+        #expect(Set(OutcomeGoal.cardOrder) == Set(OutcomeGoal.allCases))
+        #expect(OutcomeGoal.cardOrder.count == OutcomeGoal.allCases.count)
+    }
 }

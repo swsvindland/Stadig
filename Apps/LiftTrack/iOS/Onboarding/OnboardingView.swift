@@ -10,12 +10,8 @@ import SystemCore
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
 
-    enum Step: Int, CaseIterable {
-        case welcome, goals, focus, schedule, equipment, experience, outside, body, phase, health, ready
-    }
-
     @Environment(\.dynamicTypeSize) private var dynamicType
-    @State private var step: Step = .welcome
+    @State private var step: OnboardingStep = .welcome
     @State private var profile = SharedProfile(createdBy: .liftTrack)
     @State private var settings = LiftSettings()
     @State private var bodyweight: Double?
@@ -25,13 +21,9 @@ struct OnboardingView: View {
     /// A sauna or steam room where they train: no preset assumes one.
     @State private var rooms: Set<Apparatus> = []
 
-    private var steps: [Step] {
-        Step.allCases.filter { step in
-            if step == .phase { return model.nutrition == nil }
-            // The focus is Stadig Lift's own, so it's asked even when the shared setup is reused.
-            if reusedProfile { return [.welcome, .focus, .equipment, .phase, .health, .ready].contains(step) }
-            return true
-        }
+    /// Health is available on every Apple platform the app runs on; Android leaves its step out.
+    private var guide: OnboardingGuide {
+        OnboardingGuide(reusedProfile: reusedProfile, nutritionPlanned: model.nutrition != nil, healthAvailable: true)
     }
 
     var body: some View {
@@ -56,7 +48,7 @@ struct OnboardingView: View {
             }
             #if DEBUG
             // `-onboardingStep goals` opens on that step, to check it without tapping through.
-            if let name = LaunchOptions.current.value(after: "-onboardingStep"), let shown = Step.allCases.first(where: { "\($0)" == name }) {
+            if let name = LaunchOptions.current.value(after: "-onboardingStep"), let shown = OnboardingStep(rawValue: name) {
                 step = shown
             }
             #endif
@@ -85,10 +77,7 @@ struct OnboardingView: View {
 
     /// Back, and how far along: "2 of 9". The welcome isn't counted.
     private var topBar: some View {
-        // By order, so a step that dropped out of the list (Stadig Macro took the phase) still has a place.
-        let position = steps.lastIndex { $0.rawValue <= step.rawValue } ?? 0
-        let count = steps.count - 1
-        return StepBar(step: position, count: count) { move(-1) }
+        StepBar(step: guide.position(of: step), count: guide.count) { move(-1) }
             .padding(.horizontal)
             .padding(.top, 8)
             .readableWidth(620)
@@ -137,17 +126,10 @@ struct OnboardingView: View {
         .accessibilityIdentifier("onboarding.next")
     }
 
-    private var canContinue: Bool {
-        switch step {
-        case .goals: !profile.goals.isEmpty
-        default: true
-        }
-    }
+    private var canContinue: Bool { OnboardingGuide.canContinue(step, goals: profile.goals) }
 
-    /// By step order, not position in the list: the list can change under the current step (Stadig
-    /// Macro set up meanwhile drops the phase question), and that step still needs a way on.
     private func move(_ direction: Int) {
-        let next = direction > 0 ? steps.first { $0.rawValue > step.rawValue } : steps.last { $0.rawValue < step.rawValue }
+        let next = direction > 0 ? guide.step(after: step) : guide.step(before: step)
         if let next { step = next }
     }
 
@@ -219,12 +201,8 @@ struct OnboardingView: View {
                     title: region.label, detail: region.focusDetail, selected: selected,
                     identifier: "onboarding.focus\(region.rawValue.identifierSuffix)"
                 ) {
-                    // Checked here too: quick taps can land before the row shows as full.
-                    if selected {
-                        settings.focus.remove(region)
-                    } else if settings.focus.count < LiftSettings.focusLimit {
-                        settings.focus.insert(region)
-                    }
+                    // The rule checks the limit too: quick taps can land before the row shows as full.
+                    settings.focus = OnboardingGuide.toggling(region, in: settings.focus)
                 }
                 .disabled(full)
                 .opacity(full ? 0.5 : 1)
@@ -237,14 +215,16 @@ struct OnboardingView: View {
             header("When can you train?", "Stadig Lift fits every session into the time you have.")
             VStack(alignment: .leading, spacing: 12) {
                 CardTitle("Days a week", detail: "\(profile.schedule.daysPerWeek) sessions")
-                InkSegmented(options: (1...6).map { (value: $0, label: "\($0)") }, selection: $profile.schedule.daysPerWeek)
+                InkSegmented(options: OnboardingGuide.dayOptions.map { (value: $0, label: "\($0)") }, selection: $profile.schedule.daysPerWeek)
                     .accessibilityLabel("Days a week")
             }
             .card()
             VStack(alignment: .leading, spacing: 12) {
                 CardTitle("Longest session", detail: "minutes")
-                InkSegmented(options: [30, 45, 60, 75, 90].map { (value: $0, label: "\($0)") }, selection: $profile.schedule.minutesPerSession)
-                    .accessibilityLabel("Longest session, in minutes")
+                InkSegmented(
+                    options: OnboardingGuide.minuteOptions.map { (value: $0, label: "\($0)") }, selection: $profile.schedule.minutesPerSession
+                )
+                .accessibilityLabel("Longest session, in minutes")
                 Text(SessionLength.summary(minutes: profile.schedule.minutesPerSession, goals: profile.goals, settings: settings))
                     .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
             }
@@ -436,12 +416,8 @@ struct OnboardingView: View {
     }
 
     private func finish() {
-        var gym = Gym.preset(profile.equipment, unit: profile.units.weight).answeringRecovery(rooms)
-        gym.name = profile.equipment.label
-        var measurements: BodyMeasurements?
-        if bodyweight != nil || waist != nil || shoulders != nil {
-            measurements = BodyMeasurements(day: .today, weightKg: bodyweight, shouldersCm: shoulders, waistCm: waist)
-        }
+        let gym = OnboardingCompletion.gym(equipment: profile.equipment, unit: profile.units.weight, rooms: rooms)
+        let measurements = OnboardingCompletion.measurements(weightKg: bodyweight, waistCm: waist, shouldersCm: shoulders, on: .today)
         model.completeOnboarding(profile: profile, settings: settings, gym: gym, measurements: measurements)
     }
 }
@@ -665,9 +641,6 @@ struct WeightField: View {
 }
 
 extension OutcomeGoal {
-    /// The order the design lays the goals out in, two by two: strength and fitness first.
-    static let cardOrder: [OutcomeGoal] = [.stronger, .fitter, .leaner, .biggerAndStronger, .healthier, .moreMobile]
-
     /// The goal in a few words, for its card in the grid.
     var shortDetail: String {
         switch self {

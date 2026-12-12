@@ -746,16 +746,10 @@ final class AppModel {
         share(profile)
         if let measurements, !measurements.isEmpty { store.save(MeasurementRecord(measurements)) }
         reload()
-        guard !store.all(LiftSettings.self).contains(where: { $0.onboardedAt != nil }) else { return }
-        var settings = settings
-        // Under the one id every device uses, so two devices set up apart converge on the newest.
-        settings.id = LiftSettings.singletonID
-        settings.gymID = gym.id
-        settings.onboardedAt = Date()
-        // A block that synced in ahead of its settings carries on, counted from its start.
-        settings.assessmentStart = mesocycles.map(\.block.start).min() ?? .today
-        if settings.selfReportedPhase != nil { settings.selfReportedPhaseSince = .today }
-        settings.updatedAt = Date()
+        guard
+            let settings = OnboardingCompletion.settings(
+                settings, gym: gym, stored: store.all(LiftSettings.self), mesocycles: mesocycles, today: .today, now: Date())
+        else { return }
         store.save(gym)
         store.save(settings)
         reload()

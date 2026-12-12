@@ -72,6 +72,11 @@ public enum OutcomeGoal: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+extension OutcomeGoal {
+    /// The order the design lays the goals out in, two by two: strength and fitness first.
+    public static let cardOrder: [OutcomeGoal] = [.stronger, .fitter, .leaner, .biggerAndStronger, .healthier, .moreMobile]
+}
+
 public struct GoalEmphasis: Hashable, Codable, Sendable {
     public var strength: Double
     public var hypertrophy: Double

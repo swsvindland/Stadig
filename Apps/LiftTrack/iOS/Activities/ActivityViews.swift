@@ -59,7 +59,7 @@ struct OutsideActivitiesEditor: View {
                 }
             }
             Button {
-                editing = RecurringActivity(activity: .bjj, weekdays: [.tuesday, .thursday], minutes: 60)
+                editing = RecurringActivity.starter
             } label: {
                 Label("Add an activity", systemImage: "plus").frame(maxWidth: .infinity)
             }
@@ -75,7 +75,7 @@ struct OutsideActivitiesEditor: View {
         // `-addActivity` opens a new regular activity's editor, as Add an activity does.
         .onAppear {
             if LaunchOptions.current.has("-addActivity") {
-                editing = RecurringActivity(activity: .bjj, weekdays: [.tuesday, .thursday], minutes: 60)
+                editing = RecurringActivity.starter
             }
         }
         #endif
@@ -124,8 +124,10 @@ struct RecurringEditor: View {
                         Text("Time of day").eyebrow()
                     }
                     Section {
-                        Stepper("\(item.minutes) minutes", value: $item.minutes, in: 15...240, step: 15)
-                        Stepper("Effort \(item.intensity) of 10", value: $item.intensity, in: 1...10)
+                        Stepper(
+                            "\(item.minutes) minutes", value: $item.minutes, in: RecurringActivity.editorMinutes,
+                            step: RecurringActivity.editorMinuteStep)
+                        Stepper("Effort \(item.intensity) of 10", value: $item.intensity, in: RecurringActivity.editorIntensity)
                     }
                 }
                 .inkRows()
