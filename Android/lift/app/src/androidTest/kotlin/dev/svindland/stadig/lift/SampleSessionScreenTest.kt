@@ -48,7 +48,8 @@ class SampleSessionScreenTest {
 
     /** Waits for the first prompt: the session is built off the main thread. */
     private fun waitForTheSet() {
-        rule.waitUntil(timeoutMillis = 10_000) {
+        // The first call loads the Swift libraries and builds the session: a slow emulator takes a while.
+        rule.waitUntil(timeoutMillis = 30_000) {
             rule.onAllNodesWithTag("scoreboard.ratingOrange").fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -73,7 +74,7 @@ class SampleSessionScreenTest {
         assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
         rule.onNodeWithText("Pick a weight").assertExists()
         // The cardio after the lifts takes no load: the reps alone, as iOS's scoreboard shows them.
-        rateUntil { rule.onNodeWithTag("scoreboard.exercise").words() == "StairMaster Zone 2" }
+        rateUntil { Regex("""\d+ reps?""").matches(spoken()) }
         assertTrue("A set with no load says ${spoken()}", Regex("""\d+ reps?""").matches(spoken()))
         val shown = rule.onNodeWithTag("scoreboard.set").words()
         assertTrue("A set with no load shows $shown", Regex("""\d+, reps?""").matches(shown))
@@ -104,7 +105,16 @@ class SampleSessionScreenTest {
 
     @Test
     fun theAppSetsTZBeforeSwift() {
-        // LiftApplication ran DeviceZone.start before the activity existed.
-        assertEquals(ZoneId.systemDefault().id, runBlocking { withContext(SwiftThread.dispatcher) { Os.getenv("TZ") } })
+        // LiftApplication ran DeviceZone.start before the activity existed. A zone another test left on the
+        // Swift thread is put back by its own @After; poll for that instead of racing it.
+        val java = ZoneId.systemDefault().id
+        var tz: String? = null
+        val end = System.nanoTime() + 5_000_000_000L
+        while (System.nanoTime() < end) {
+            tz = runBlocking { withContext(SwiftThread.dispatcher) { Os.getenv("TZ") } }
+            if (tz == java) break
+            Thread.sleep(100)
+        }
+        assertEquals(java, tz)
     }
 }

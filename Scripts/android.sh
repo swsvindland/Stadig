@@ -96,7 +96,10 @@ SYSTEM_LIBRARIES=(libc.so libm.so libdl.so liblog.so libandroid.so libz.so)
 emulator_port() {
   local port=$(( 5560 + 2 * (16#$(checkout_id) % 61) ))
   [[ ${1:-phone} == wear ]] && port=$(( port + 2 ))
-  [[ ${1:-phone} == phone && ${ANDROID_AVD_LEVEL:-current} == min ]] && port=$(( port + 4 ))
+  # +4 can pass the emulator's ceiling (5682) for a high slot, so it wraps back into the even range
+  # 5554-5682 (65 ports, a span of 130): the wrapped port is 4 from this checkout's phone port and 2 from
+  # its wear port, never equal to either.
+  [[ ${1:-phone} == phone && ${ANDROID_AVD_LEVEL:-current} == min ]] && port=$(( 5554 + (port + 4 - 5554) % 130 ))
   print $port
 }
 
@@ -289,13 +292,22 @@ android_probe_push() {
   $adb -s $serial push $stage/. /data/local/tmp/stadig-$ck/probe >/dev/null
 }
 
+# Prints a zone id with the names of UTC made one: Foundation says "GMT" for a phone set to UTC, where Android
+# says "UTC" or "Etc/UTC", and they are the same zone. Argument: <zone id>
+zone_name() {
+  case $1 in
+    UTC|Etc/UTC|GMT|Etc/GMT|Etc/UCT|UCT|Zulu|Etc/Zulu) print UTC ;;
+    *) print -r -- $1 ;;
+  esac
+}
+
 # Fails, naming the zone, unless swift-foundation on the emulator sees the zone TZ names: the probe's hour
 # for the fixed instant is UTC's 10 and Los Angeles's 3. Without this a Foundation that ignored TZ would
 # run the second pass as a copy of the first. Arguments: <serial> <zone>
 #
 # Two more passes use the phone's own zone (persist.sys.timezone): `phone` sets TZ from it, as the apps do
 # (DeviceZone), and must agree with the device's `date`; `unset` runs with no TZ and reports whether
-# Foundation follows the phone by itself. It differs before Swift 6.5, so it fails only from 6.5 on.
+# Foundation follows the phone by itself. It differs before Swift 6.5, which is expected to read the phone's zone itself (unverified), so it fails only from 6.5 on.
 android_probe_zone() {
   local serial=$1 tz=$2 ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb want got prop hour
   if [[ $tz == phone || $tz == unset ]]; then
@@ -307,13 +319,15 @@ android_probe_zone() {
       want="zone=$prop hour=$(( 10#$hour ))"
       got=$($adb -s $serial shell "TZ=$prop; export TZ; $run" 2>&1 | tr -d '\r')
       print "   probe under the phone's zone (TZ=$prop): $got"
-      [[ $got == $want ]] || { print -u2 "Foundation doesn't follow TZ=$prop (the phone's zone): the probe printed '$got', wanted '$want'"; return 1 }
+      local got_zone=${${got#zone=}%% hour=*} got_rest=${got##* hour=}
+      [[ $(zone_name $got_zone) == $(zone_name $prop) && $got_rest == $(( 10#$hour )) ]] || { print -u2 "Foundation doesn't follow TZ=$prop (the phone's zone): the probe printed '$got', wanted '$want'"; return 1 }
       return 0
     fi
     hour=$($adb -s $serial shell "date -d @1781000000 +%H" | tr -d '\r')
     want="zone=$prop hour=$(( 10#$hour ))"
     got=$($adb -s $serial shell "unset TZ; $run" 2>&1 | tr -d '\r')
-    if [[ $got == $want ]]; then
+    local got_zone=${${got#zone=}%% hour=*} got_rest=${got##* hour=}
+    if [[ $(zone_name $got_zone) == $(zone_name $prop) && $got_rest == $(( 10#$hour )) ]]; then
       print "   probe without TZ: matches"
       return 0
     fi
@@ -324,7 +338,7 @@ android_probe_zone() {
       print -u2 "Foundation doesn't follow the phone's zone without TZ, which Swift 6.5 should"
       return 1
     fi
-    print "   probe without TZ: $msg (expected before Swift 6.5, which reads the phone's zone itself: the apps set TZ, DeviceZone)"
+    print "   probe without TZ: $msg (expected before Swift 6.5, which is expected to read the phone's zone itself, unverified: the apps set TZ, DeviceZone)"
     return 0
   fi
   case $tz in

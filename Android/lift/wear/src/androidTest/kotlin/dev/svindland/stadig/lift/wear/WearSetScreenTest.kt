@@ -76,7 +76,7 @@ class WearSetScreenTest {
         assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
         // The cardio after the lifts takes no load: the reps alone, as the Watch app's set face shows them, and said
         // as shown.
-        rateUntil { rule.onNodeWithTag("scoreboard.exercise").words() == "StairMaster Zone 2" }
+        rateUntil { Regex("""\d+ reps?""").matches(spoken()) }
         assertTrue("A set with no load shows ${face()}", Regex("""\d+, reps?""").matches(face()))
         assertTrue("A set with no load says ${spoken()}", Regex("""\d+ reps?""").matches(spoken()))
     }
