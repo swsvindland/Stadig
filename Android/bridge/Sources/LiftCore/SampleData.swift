@@ -10,16 +10,6 @@ import SystemCore
 enum SampleData {
     static let bodyweightKg = 80.0
 
-    /// ExerciseLibrary's entries, decoded once from the copy of library.json built into LiftCore: on Android,
-    /// `ExerciseLibrary.bundled` can't find its file (the EmbedExerciseLibrary plugin says why).
-    static let library: [Exercise] = {
-        do {
-            return try JSONDecoder().decode([Exercise].self, from: Data(exerciseLibraryJSON.utf8))
-        } catch {
-            preconditionFailure("The library.json built into LiftCore doesn't decode: \(error)")
-        }
-    }()
-
     static let profile = SharedProfile(
         goals: [.biggerAndStronger], schedule: TrainingSchedule(daysPerWeek: 4, minutesPerSession: 60), equipment: .fullGym,
         experience: .novice, recurring: [], sex: .male, birthYear: 1992, heightCm: 180, units: UnitPreference(weight: .kg, length: .cm),

@@ -1,3 +1,7 @@
+// Written by Scripts/build_library.py from its tables. Do not edit it: change the script and rerun it.
+// swift-format-ignore-file
+
+let libraryJSON = #"""
 [
  {
   "id": "barbell-bench-press",
@@ -20235,3 +20239,4 @@
   "custom": false
  }
 ]
+"""#

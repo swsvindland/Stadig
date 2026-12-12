@@ -46,7 +46,7 @@ public final class SampleSession {
         guard let zone = TimeZone(identifier: timeZoneID) else { throw .unknownTimeZone(timeZoneID) }
         let now = Self.date(startMillis)
         let day = Day(now, timeZone: zone)
-        let catalog = ExerciseCatalog(exercises: SampleData.library)
+        let catalog = ExerciseCatalog()
         let program = ProgramGenerator.generate(SampleData.input(catalog: catalog, start: day))
         let context = SampleData.context(catalog: catalog)
         guard let first = program.days.first else { preconditionFailure("The sample program has no days") }

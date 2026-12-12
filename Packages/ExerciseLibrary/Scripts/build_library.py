@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Sources/ExerciseLibrary/Resources/library.json.
+"""Builds Sources/ExerciseLibrary/LibraryJSON.swift: the catalog as JSON inside a raw string.
 
 Inputs:
   - Scripts/legacy_library.json: the previous app's 258 rep-based exercises (frozen; ids, names,
@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LEGACY = HERE / "legacy_library.json"
-OUT = HERE.parent / "Sources" / "ExerciseLibrary" / "Resources" / "library.json"
+OUT = HERE.parent / "Sources" / "ExerciseLibrary" / "LibraryJSON.swift"
 
 MACHINES = {"machine", "cable", "plateLoaded", "smith"}
 FREE_WEIGHTS = {"barbell", "ezBar", "trapBar", "dumbbell", "kettlebell"}
@@ -689,10 +689,10 @@ def warmup(ident, name, cue, **kw):
 
 # In routine order: general openers, then upper-day moves, then lower-day moves.
 WARMUPS = [
-    warmup("easy-bike-warmup", "5-Minute Easy Bike", "Easy spin, conversational; just get warm.",
-           aliases=["Bike Warm-Up", "Easy Bike"], equipment="bike", joints="knee:1", seconds=300, fatigue=(0.03, 0.05, 0.3)),
-    warmup("easy-row-warmup", "5-Minute Easy Row", "Easy strokes, legs then back then arms; build gently.",
-           aliases=["Rower Warm-Up", "Easy Row"], equipment="rower", joints="knee:1 lowerBack:1", seconds=300,
+    warmup("easy-bike-warmup", "Easy Bike", "Easy spin, conversational; just get warm.",
+           aliases=["Bike Warm-Up", "5-Minute Easy Bike"], equipment="bike", joints="knee:1", seconds=300, fatigue=(0.03, 0.05, 0.3)),
+    warmup("easy-row-warmup", "Easy Row", "Easy strokes, legs then back then arms; build gently.",
+           aliases=["Row Warm-Up", "5-Minute Easy Row"], equipment="rower", joints="knee:1 lowerBack:1", seconds=300,
            fatigue=(0.03, 0.05, 0.3)),
     # Upper days
     warmup("arm-circles", "Arm Circles", "Small to big circles, forwards then backwards.", aliases=["Arm Swings"],
@@ -827,6 +827,30 @@ CONDITIONING = [
 ]
 
 
+# Heat after training, where the gym has it: no load, no fatigue, a clock only.
+RECOVERY = [
+    light("sauna", "Sauna", "recovery", "Sit or lie on a lower bench to start; leave if you feel dizzy or unwell. A big glass of water afterwards.",
+          aliases=["Dry Sauna", "Finnish Sauna"], apparatus=["sauna"], seconds=900, fatigue=(0.0, 0.0, 0.0), rest=0),
+    light("steam-room", "Steam Room", "recovery", "Shorter than a sauna: the wet heat feels hotter. Leave if you feel dizzy; drink water afterwards.",
+          aliases=["Steam Bath", "Hammam"], apparatus=["steamRoom"], seconds=600, fatigue=(0.0, 0.0, 0.0), rest=0),
+]
+
+
+def swift_source(entries):
+    """The Swift file holding the catalog. The JSON sits in a #\"\"\"-delimited raw string, where only
+    `\\#` starts an escape and only `\"\"\"#` ends the literal. JSON can't hold the second (a quote inside a
+    string is always escaped) but it can hold a backslash before a #, which would be read as an escape
+    (some would compile into other text), so this refuses either rather than write a broken file."""
+    text = json.dumps(entries, indent=1, ensure_ascii=False)
+    if "\\#" in text or '\"\"\"#' in text:
+        sys.exit('the catalog holds a backslash before a # or the end of a raw string, which LibraryJSON.swift cannot hold')
+    return (
+        "// Written by Scripts/build_library.py from its tables. Do not edit it: change the script and rerun it.\n"
+        "// swift-format-ignore-file\n\n"
+        'let libraryJSON = #"""\n' + text + '\n"""#\n'
+    )
+
+
 def main():
     legacy = json.loads(LEGACY.read_text())
     tags = parse_tags()
@@ -842,7 +866,7 @@ def main():
 
     entries = [strength_entry(e, tags[e["id"]]) for e in legacy]
     entries += [strength_entry(e, tags[e["id"]]) for e in NEW_STRENGTH]
-    entries += MOBILITY + WARMUPS + STRETCHES + CONDITIONING
+    entries += MOBILITY + WARMUPS + STRETCHES + CONDITIONING + RECOVERY
 
     ids = [e["id"] for e in entries]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
@@ -850,7 +874,7 @@ def main():
         sys.exit(f"duplicate ids: {dupes}")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(entries, indent=1, ensure_ascii=False) + "\n")
+    OUT.write_text(swift_source(entries))
     counts = {}
     for e in entries:
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1

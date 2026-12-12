@@ -64,13 +64,6 @@ struct SampleSessionTests {
         #expect(session.setsDone == 0)
     }
 
-    /// The copy of library.json built into LiftCore, which Android reads in place of ExerciseLibrary's bundle,
-    /// is the library itself.
-    @Test func builtInLibraryIsTheBundledOne() {
-        #expect(!SampleData.library.isEmpty)
-        #expect(SampleData.library == ExerciseLibrary.bundled)
-    }
-
     @Test func unknownTimeZoneThrows() {
         #expect(throws: LiftCoreError.unknownTimeZone("Mars/Base")) {
             try SampleSession(startMillis: Self.start, timeZoneID: "Mars/Base")

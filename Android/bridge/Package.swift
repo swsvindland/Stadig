@@ -24,8 +24,7 @@ let package = Package(
             ],
             // Read by the plugin, not compiled.
             exclude: ["swift-java.config"],
-            plugins: [.plugin(name: "JExtractSwiftPlugin", package: "swift-java"), "EmbedExerciseLibrary"]),
-        .plugin(name: "EmbedExerciseLibrary", capability: .buildTool()),
+            plugins: [.plugin(name: "JExtractSwiftPlugin", package: "swift-java")]),
         .testTarget(name: "LiftCoreTests", dependencies: ["LiftCore", "ExerciseLibrary"]),
     ],
     swiftLanguageModes: [.v6]

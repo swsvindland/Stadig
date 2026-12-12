@@ -89,7 +89,7 @@ The partial library from the first pass (258 exercises, every id kept) is now fu
 - load basis
 - default rest and reps by goal
 
-Injury filtering is deterministic: an exercise is excluded when it stresses the injured joint at or above a threshold set by severity, and the person can add exercises back or take more out. `Scripts/build_library.py` regenerates `library.json` from frozen source tags.
+Injury filtering is deterministic: an exercise is excluded when it stresses the injured joint at or above a threshold set by severity, and the person can add exercises back or take more out. The catalog is built into ExerciseLibrary's code as `Sources/ExerciseLibrary/LibraryJSON.swift` (the JSON inside a raw string, so there is no resource bundle for an Android app to miss). `Scripts/build_library.py` writes that file from its tables and the frozen source tags; it is the only copy, so change the script and rerun it, never the file.
 
 ## SystemStore
 

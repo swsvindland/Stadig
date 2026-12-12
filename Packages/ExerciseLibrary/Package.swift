@@ -10,7 +10,7 @@ let package = Package(
     products: [.library(name: "ExerciseLibrary", targets: ["ExerciseLibrary"])],
     dependencies: [.package(path: "../SystemCore")],
     targets: [
-        .target(name: "ExerciseLibrary", dependencies: ["SystemCore"], resources: [.process("Resources")]),
+        .target(name: "ExerciseLibrary", dependencies: ["SystemCore"]),
         .testTarget(name: "ExerciseLibraryTests", dependencies: ["ExerciseLibrary"]),
     ],
     swiftLanguageModes: [.v6]
