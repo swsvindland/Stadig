@@ -2,12 +2,16 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.BridgeJson
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.serializer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,8 +22,9 @@ import kotlin.test.assertFailsWith
  * decodes strictly into the same values as Swift's fixtures, and those values encode back to the file, numbers
  * compared by value. With Swift's byte comparison, that fails a field renamed, added
  * or dropped on either side, and a load kind or unit that one side names differently or doesn't have
- * (load-views.json holds every kind and both units). A field Kotlin adds that may be missing (with a default, or
- * nullable) isn't caught: the files decode without it, and it encodes to nothing.
+ * (load-views.json holds every kind and both units). A field Kotlin adds that may be missing (nullable) would decode
+ * the files and encode to nothing, so [kotlinHasNoFieldTheFilesLack] checks each type's field names against the keys of
+ * an object in the files that has them all.
  */
 class ContractTest {
     private fun resource(name: String): String =
@@ -94,6 +99,105 @@ class ContractTest {
     }
 
     @Test
+    fun appStatusDecodes() {
+        assertEquals(APP_STATUS, BridgeJson.decodeFromString<AppStatus>(resource("app-status.json")))
+    }
+
+    @Test
+    fun encodingGivesTheAppStatusBack() {
+        assertEncodesTo("app-status.json", APP_STATUS)
+    }
+
+    @Test
+    fun onboardingRequestDecodes() {
+        assertEquals(REQUEST, BridgeJson.decodeFromString<OnboardingRequest>(resource("onboarding-request.json")))
+    }
+
+    @Test
+    fun encodingGivesTheOnboardingRequestBack() {
+        assertEncodesTo("onboarding-request.json", REQUEST)
+    }
+
+    @Test
+    fun onboardingScreenDecodes() {
+        val screen = BridgeJson.decodeFromString<OnboardingScreen>(resource("onboarding-screen.json"))
+        assertEquals("body", screen.step)
+        assertEquals(REQUEST.answers, screen.answers)
+        assertEquals(listOf("Stronger", "Leaner"), screen.pickedGoalLabels)
+        assertEquals(ShownMeasures(height = 180.0, bodyweight = 80.5, waist = 84.0, shoulders = 120.0), screen.shown)
+        assertEquals(Bounds(lower = 1926, upper = 2016, step = 1), screen.birthYears)
+        // Goals and equipment carry a detail; the rest leave the key out, which reads as null.
+        assertEquals("Lift more on the big lifts.", screen.goals.first().detail)
+        assertEquals(null, screen.focus.first().detail)
+        assertEquals(25, screen.activities.size)
+    }
+
+    @Test
+    fun encodingGivesTheOnboardingScreenBack() {
+        val screen = BridgeJson.decodeFromString<OnboardingScreen>(resource("onboarding-screen.json"))
+        assertEncodesTo("onboarding-screen.json", screen)
+    }
+
+    @Test
+    fun kotlinHasNoFieldTheFilesLack() {
+        val status = keys("app-status.json")
+        assertFields<AppStatus>(status)
+
+        val request = keys("onboarding-request.json")
+        assertFields<OnboardingRequest>(request)
+        assertFields<TypedText>(request.child("typed"))
+        val answers = request.child("answers")
+        assertFields<OnboardingAnswers>(answers)
+        assertFields<RecurringAnswer>(answers.element("recurring", 0))
+
+        val screen = keys("onboarding-screen.json")
+        assertFields<OnboardingScreen>(screen)
+        assertFields<OnboardingAnswers>(screen.child("answers"))
+        assertFields<RecurringAnswer>(screen.child("newActivity"))
+        assertFields<Bounds>(screen.child("activityMinutes"))
+        assertFields<Bounds>(screen.child("intensity"))
+        assertFields<Bounds>(screen.child("birthYears"))
+        assertFields<ShownMeasures>(screen.child("shown"))
+        // The goals carry a detail, so one of them has every key an option has.
+        assertFields<ChoiceOption>(screen.element("goals", 0))
+
+        val session = keys("session-screen.json")
+        assertFields<SessionScreen>(session)
+        val prompt = session.child("prompt")
+        assertFields<SetView>(prompt)
+        assertFields<SetPositionView>(prompt.child("position"))
+        // The external load is the one with an amount.
+        assertFields<LoadView>(prompt.child("load"))
+
+        val history = keys("history-screen.json")
+        assertFields<HistoryScreen>(history)
+        assertFields<HistoryRow>(history.element("sessions", 0))
+    }
+
+    @Test
+    fun noDtoHasADefaultValue() {
+        // The golden objects above have every key, so a field missing from one of them would fail to decode: this
+        // shows the other half, that a missing key which isn't nullable is refused rather than filled in.
+        val withoutDone = resource("session-screen.json").replace(Regex("\"done\" : \\d+,"), "")
+        assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(withoutDone) }
+        val noPromptKey = resource("session-screen-complete.json")
+        assertEquals(null, BridgeJson.decodeFromString<SessionScreen>(noPromptKey).prompt)
+    }
+
+    private fun keys(file: String): JsonObject = BridgeJson.parseToJsonElement(resource(file)).jsonObject
+
+    private fun JsonObject.child(key: String): JsonObject = getValue(key).jsonObject
+
+    private fun JsonObject.element(
+        key: String,
+        index: Int,
+    ): JsonObject = getValue(key).jsonArray[index].jsonObject
+
+    private inline fun <reified T> assertFields(json: JsonObject) {
+        assertEquals(json.keys, serializer<T>().descriptor.elementNames.toSet(), "${T::class.simpleName}'s fields")
+    }
+
+    @Test
     fun anUnknownKeyFailsToDecode() {
         val extra = resource("session-screen.json").replaceFirst("{", "{\n  \"extra\" : 1,")
         assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(extra) }
@@ -125,6 +229,51 @@ class ContractTest {
     }
 
     private companion object {
+        val APP_STATUS = AppStatus(onboarded = true, revision = 5, today = "2026-12-12")
+
+        /** The recurring answer in the request and screen goldens. */
+        val RECURRING =
+            RecurringAnswer(
+                id = "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+                activity = "bjj",
+                weekdays = listOf(2, 4),
+                minutes = 60,
+                intensity = 7,
+                timeOfDay = "evening",
+            )
+
+        val ANSWERS =
+            OnboardingAnswers(
+                goals = listOf("stronger", "leaner"),
+                focus = listOf("arms", "glutes"),
+                daysPerWeek = 3,
+                minutesPerSession = 45,
+                preferredDays = listOf(1, 3, 5),
+                equipment = "fullGym",
+                weightUnit = "kg",
+                lengthUnit = "cm",
+                rooms = listOf("sauna"),
+                experience = "intermediate",
+                recurring = listOf(RECURRING),
+                sex = "male",
+                birthYear = 1990,
+                heightCm = 180.0,
+                bodyweightKg = 80.5,
+                waistCm = 84.0,
+                shouldersCm = 120.0,
+                phase = "maintaining",
+            )
+
+        val REQUEST =
+            OnboardingRequest(
+                step = "body",
+                move = 1,
+                answers = ANSWERS,
+                typed = TypedText(field = "bodyweight", text = "80,5"),
+                healthAvailable = false,
+                localeID = "nb-NO",
+            )
+
         /** Swift's `SessionScreen.contractMidSession`. */
         val MID_SESSION =
             SessionScreen(

@@ -327,7 +327,7 @@ class SampleSessionViewModelTest {
 
         private fun kg(amount: Double) = LoadView(LoadKind.External, amount, WeightUnit.Kg)
 
-        private val bodyweight = LoadView(LoadKind.Bodyweight, unit = WeightUnit.Kg)
+        private val bodyweight = LoadView(LoadKind.Bodyweight, amount = null, unit = WeightUnit.Kg)
 
         /** Three sets and the end: a warm-up with a load, a work set, a bodyweight set. */
         val SCREENS =

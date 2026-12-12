@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 data class SessionScreen(
     val title: String,
     /** The next open set, warm-ups included; null once the session is complete. */
-    val prompt: SetView? = null,
+    val prompt: SetView?,
     /** Sets logged and sets in the whole session, warm-ups included, so the two meet once it's complete. */
     val done: Int,
     val total: Int,
@@ -46,7 +46,7 @@ data class SetPositionView(
 @Serializable
 data class LoadView(
     val kind: LoadKind,
-    val amount: Double? = null,
+    val amount: Double?,
     val unit: WeightUnit,
 ) {
     init {
