@@ -20,14 +20,19 @@ public final class RecordDatabase {
 
     /// Creates the file and its table, or opens them. A file whose `user_version` is newer than
     /// `fileVersion` was written by a newer app: that throws `.newerDatabase` before anything is
-    /// written, so the file (and its `-wal` and `-shm`) stays as it was.
+    /// written: the main file and its `-wal` stay byte for byte as they were. (Looking at a file whose
+    /// `-wal` holds commits can make a `-shm` beside it; that is only SQLite's index of the `-wal`.)
     public init(url: URL) throws(SystemStoreError) {
         let path = url.path(percentEncoded: false)
         if FileManager.default.fileExists(atPath: path) {
-            // Looked at without locks, and closed before anything that changes the file: setting WAL mode
-            // on an existing file rewrites its header, and even a plain read of a WAL file makes `-shm`.
-            // A version still only in the `-wal` is caught by `prepare`, before it writes.
-            let check = try SQLiteConnection(path: path, immutable: true)
+            // Looked at read-only, and closed before anything that changes the file: setting WAL mode on an
+            // existing file rewrites its header. With commits in a `-wal` (a killed process leaves them) the
+            // version may be only there, and only a connection that reads the `-wal` sees it; a read-only
+            // one never checkpoints it into the main file. Without them the lock-free look suffices and
+            // makes no `-shm` at all.
+            let walPath = path + "-wal"
+            let walSize = (try? FileManager.default.attributesOfItem(atPath: walPath)[.size] as? Int) ?? nil
+            let check = try SQLiteConnection(path: path, immutable: (walSize ?? 0) == 0, readOnly: true)
             let stored = try check.queryInt("PRAGMA user_version") ?? 0
             check.close()
             guard stored <= Int64(Self.fileVersion) else {
@@ -54,9 +59,9 @@ public final class RecordDatabase {
         try RecordDatabase(memory: SQLiteConnection(path: ":memory:"))
     }
 
-    private static func prepare(_ connection: SQLiteConnection, wal: Bool) throws(SystemStoreError) {
-        // Re-read through this connection: the file may have changed since the check, and a file
-        // that is newer still isn't touched.
+    /// The version is read again here, through the connection that will write: a guard for a file that
+    /// changed since the look above (another process), so an older app never stamps its version over a newer one.
+    static func prepare(_ connection: SQLiteConnection, wal: Bool) throws(SystemStoreError) {
         let stored = try connection.queryInt("PRAGMA user_version") ?? 0
         guard stored <= Int64(fileVersion) else {
             connection.close()

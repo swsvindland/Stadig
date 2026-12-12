@@ -44,7 +44,8 @@ final class SQLiteConnection {
     /// Opens `path` (a file, or ":memory:"). `immutable` opens an existing file read-only and without
     /// locks, so not even a `-shm` file is made beside a file in WAL mode (and anything still only in
     /// its `-wal` isn't seen). It is for looking at a file before deciding to touch it.
-    init(path: String, immutable: Bool = false, createIfMissing: Bool = true) throws(SystemStoreError) {
+    /// `readOnly` alone reads through the `-wal` without ever checkpointing it.
+    init(path: String, immutable: Bool = false, readOnly: Bool = false, createIfMissing: Bool = true) throws(SystemStoreError) {
         var flags: Int32 = SQLITE_OPEN_NOMUTEX
         var target = path
         if immutable {
@@ -54,6 +55,8 @@ final class SQLiteConnection {
             components.queryItems = [URLQueryItem(name: "immutable", value: "1")]
             target = components.string ?? "file:\(path)?immutable=1"
             flags |= SQLITE_OPEN_READONLY | SQLITE_OPEN_URI
+        } else if readOnly {
+            flags |= SQLITE_OPEN_READONLY
         } else {
             flags |= SQLITE_OPEN_READWRITE
             if createIfMissing { flags |= SQLITE_OPEN_CREATE }

@@ -78,6 +78,51 @@ struct RecordDatabaseUpgradeTests {
         return files
     }
 
+    /// A newer app killed mid-run: its `user_version` is only in the `-wal`. The refusal leaves the main file
+    /// and the `-wal` byte for byte as they were (a `-shm` may appear: it is only an index of the `-wal`).
+    @Test func aNewerVersionStillInTheWalIsRefusedAndNotCheckpointed() throws {
+        let url = temporaryFile()
+        do {
+            let database = try RecordDatabase(url: url)
+            try database.save([Lift(name: "kept", updatedAt: t)])
+        }
+        let writer = try SQLiteConnection(path: url.path(percentEncoded: false))
+        defer { writer.close() }
+        try writer.exec("PRAGMA journal_mode = WAL")
+        try writer.exec("PRAGMA wal_autocheckpoint = 0")
+        try writer.exec("PRAGMA user_version = 2")
+        // What a killed process leaves: copy the files while the writer is still open.
+        let copy = temporaryFile()
+        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for suffix in ["", "-wal"] {
+            try FileManager.default.copyItem(
+                atPath: url.path(percentEncoded: false) + suffix, toPath: copy.path(percentEncoded: false) + suffix)
+        }
+        let walBefore = try Data(contentsOf: URL(filePath: copy.path(percentEncoded: false) + "-wal"))
+        #expect(!walBefore.isEmpty)
+        let mainBefore = try Data(contentsOf: copy)
+        #expect(throws: SystemStoreError.newerDatabase(stored: 2, known: 1)) { try RecordDatabase(url: copy) }
+        #expect(try Data(contentsOf: copy) == mainBefore)
+        #expect(try Data(contentsOf: URL(filePath: copy.path(percentEncoded: false) + "-wal")) == walBefore)
+    }
+
+    /// The re-read in `prepare` guards a file that turned newer after the look in `init`; no input reaches it
+    /// through `init(url:)` any more, so it is called directly.
+    @Test func prepareRefusesANewerFileBeforeAnyWrite() throws {
+        let url = temporaryFile()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let first = try SQLiteConnection(path: url.path(percentEncoded: false))
+        try first.exec("PRAGMA user_version = 2")
+        first.close()
+        let before = try Data(contentsOf: url)
+        let connection = try SQLiteConnection(path: url.path(percentEncoded: false))
+        #expect(throws: SystemStoreError.newerDatabase(stored: 2, known: 1)) { try RecordDatabase.prepare(connection, wal: true) }
+        #expect(try Data(contentsOf: url) == before)
+        #expect(try raw(url).queryInt("SELECT count(*) FROM sqlite_master") == 0)
+    }
+
+    private func raw(_ url: URL) throws -> SQLiteConnection { try SQLiteConnection(path: url.path(percentEncoded: false)) }
+
     @Test func aFileWithoutTheTableGetsIt() throws {
         let url = temporaryFile()
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
