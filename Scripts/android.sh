@@ -145,6 +145,8 @@ android_serial() {
       # -no-snapshot-save keeps it from writing one. The Mac's emulator uses the host GPU.
       local -a flags=(-no-window -no-audio -no-snapshot-save -no-boot-anim)
       [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -show-kernel)
+      # A new emulator boots in this zone (CI uses a daylight-saving one); a running emulator keeps its own.
+      [[ -n ${ANDROID_EMULATOR_TIMEZONE:-} ]] && flags+=(-timezone $ANDROID_EMULATOR_TIMEZONE)
       nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!
     fi
   fi
@@ -282,8 +284,41 @@ android_probe_push() {
 # Fails, naming the zone, unless swift-foundation on the emulator sees the zone TZ names: the probe's hour
 # for the fixed instant is UTC's 10 and Los Angeles's 3. Without this a Foundation that ignored TZ would
 # run the second pass as a copy of the first. Arguments: <serial> <zone>
+#
+# Two more passes use the phone's own zone (persist.sys.timezone): `phone` sets TZ from it, as the apps do
+# (DeviceZone), and must agree with the device's `date`; `unset` runs with no TZ and reports whether
+# Foundation follows the phone by itself. It differs before Swift 6.5, so it fails only from 6.5 on.
 android_probe_zone() {
-  local serial=$1 tz=$2 ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb want got
+  local serial=$1 tz=$2 ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb want got prop hour
+  if [[ $tz == phone || $tz == unset ]]; then
+    local run="cd /data/local/tmp/stadig-$ck/probe && LD_LIBRARY_PATH=. ./probe"
+    prop=$($adb -s $serial shell getprop persist.sys.timezone | tr -d '\r')
+    [[ -n $prop ]] || { print -u2 "The phone has no persist.sys.timezone"; return 1 }
+    if [[ $tz == phone ]]; then
+      hour=$($adb -s $serial shell "TZ=$prop date -d @1781000000 +%H" | tr -d '\r')
+      want="zone=$prop hour=$(( 10#$hour ))"
+      got=$($adb -s $serial shell "TZ=$prop; export TZ; $run" 2>&1 | tr -d '\r')
+      print "   probe under the phone's zone (TZ=$prop): $got"
+      [[ $got == $want ]] || { print -u2 "Foundation doesn't follow TZ=$prop (the phone's zone): the probe printed '$got', wanted '$want'"; return 1 }
+      return 0
+    fi
+    hour=$($adb -s $serial shell "date -d @1781000000 +%H" | tr -d '\r')
+    want="zone=$prop hour=$(( 10#$hour ))"
+    got=$($adb -s $serial shell "unset TZ; $run" 2>&1 | tr -d '\r')
+    if [[ $got == $want ]]; then
+      print "   probe without TZ: matches"
+      return 0
+    fi
+    local msg="differs: Foundation says ${${got#zone=}/ hour=/ }, the phone $prop $(( 10#$hour ))"
+    autoload -Uz is-at-least
+    if is-at-least 6.5 $SWIFT_ANDROID_VERSION; then
+      print "   probe without TZ: $msg"
+      print -u2 "Foundation doesn't follow the phone's zone without TZ, which Swift 6.5 should"
+      return 1
+    fi
+    print "   probe without TZ: $msg (expected before Swift 6.5, which reads the phone's zone itself: the apps set TZ, DeviceZone)"
+    return 0
+  fi
   case $tz in
     UTC) want="hour=10" ;;
     America/Los_Angeles) want="hour=3" ;;
@@ -305,6 +340,8 @@ android_probe_zone() {
 # (checked below against `date` on every run), and so does swift-foundation (android_probe_zone runs
 # Scripts/android-probe before every pass and fails if the zone or the hour is wrong). This is a Play
 # image: there is no `adb root`, so the phone's own zone isn't ours to set, and with TZ nothing needs restoring.
+# Once per run, before the packages, two passes use the phone's own zone: with TZ set from it (as the apps do) and
+# with TZ unset. A new emulator boots in $ANDROID_EMULATOR_TIMEZONE when that's set; a running one keeps its zone.
 android_test() {
   local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
   local -a pkgs=($@)
@@ -315,6 +352,8 @@ android_test() {
   local la=$($adb -s $serial shell "TZ=America/Los_Angeles date -d @1781000000 +%H:%Z" | tr -d '\r')
   [[ $utc == 10:UTC && $la == 03:PDT ]] || { print -u2 "TZ doesn't change the phone's zone (UTC gave '$utc', Los Angeles '$la')"; return 1 }
   android_probe_push $serial || return 1
+  android_probe_zone $serial phone || return 1
+  android_probe_zone $serial unset || return 1
   for pkg in $pkgs; do
     android_test_one $pkg $serial || failed=1
   done
@@ -745,6 +784,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
