@@ -152,6 +152,11 @@ class LiftAppDeviceTest {
                 assertFalse(comma.typedInvalid)
                 assertEquals("en-US 80,5", 80.5, comma.answers.bodyweightKg ?: Double.NaN, 0.0)
 
+                // Another script's digits and decimal mark read the same.
+                val arabic = typed("en-US", "bodyweight", "٨٠٫٥")
+                assertFalse(arabic.typedInvalid)
+                assertEquals("en-US ٨٠٫٥", 80.5, arabic.answers.bodyweightKg ?: Double.NaN, 0.0)
+
                 // Whatever follows the number is refused, not dropped.
                 val units = typed("en-US", "bodyweight", "80kg")
                 assertTrue(units.typedInvalid)

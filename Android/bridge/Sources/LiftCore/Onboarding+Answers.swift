@@ -120,15 +120,15 @@ struct OnboardingRecords {
         return digits.reduce(0) { $0 * 10 + $1 }
     }
 
-    /// A decimal number, read whole: decimal digits (any script's own) and at most one decimal mark, which is "." or ",":
+    /// A decimal number, read whole: decimal digits (any script's own) and at most one decimal mark, which is ".", "," or the Arabic "٫" (U+066B):
     /// a phone's number keyboard often offers the one the locale doesn't use. No grouping, no sign, no exponent, no
     /// trailing letters: "80kg", "80.5.1" and "1e2" are not numbers.
     ///
     /// Read by hand rather than by `NumberFormatter`, which on Android reads "80.5" as 80 under nb-NO and stops there.
     private static func parse(_ text: String, as: Double.Type) -> Double? {
-        let marks = text.filter { $0 == "." || $0 == "," }
-        guard marks.count <= 1 else { return nil }
-        let parts = text.split(omittingEmptySubsequences: false) { $0 == "." || $0 == "," }.map(String.init)
+        let isMark = { (character: Character) in character == "." || character == "," || character == "\u{066B}" }
+        guard text.filter(isMark).count <= 1 else { return nil }
+        let parts = text.split(omittingEmptySubsequences: false, whereSeparator: isMark).map(String.init)
         guard let whole = digits(parts[0], allowEmpty: parts.count > 1), let fraction = parts.count > 1 ? digits(parts[1]) : [],
             whole.count + fraction.count <= 15
         else { return nil }

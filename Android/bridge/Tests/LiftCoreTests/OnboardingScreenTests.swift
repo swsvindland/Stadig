@@ -85,7 +85,7 @@ extension LiftCoreSuites {
             #expect(try self.screen("focus", answers: three).focusFull == false)
         }
 
-        @Test func aDecimalCommaReadsInItsLocale() throws {
+        @Test func eitherDecimalMarkReads() throws {
             let typed = try typing("bodyweight", "80,5", locale: "nb-NO")
             #expect(typed.answers.bodyweightKg == 80.5)
             #expect(typed.shown.bodyweight == 80.5)
@@ -102,6 +102,14 @@ extension LiftCoreSuites {
                 let typed = try typing("bodyweight", text, locale: "en-US")
                 #expect(typed.typedInvalid, "\(text)")
                 #expect(typed.answers.bodyweightKg == nil)
+            }
+        }
+
+        @Test func theArabicDecimalMarkAndDigitsRead() throws {
+            for text in ["٨٠٫٥", "80٫5"] {
+                let typed = try typing("bodyweight", text, locale: "en-US")
+                #expect(typed.answers.bodyweightKg == 80.5, "\(text)")
+                #expect(!typed.typedInvalid)
             }
         }
 

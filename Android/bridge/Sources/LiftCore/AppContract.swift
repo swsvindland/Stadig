@@ -24,10 +24,10 @@ struct OnboardingRequest: Codable, Equatable {
     var move: Int
     /// Nil on the first request: Swift starts from fresh answers.
     var answers: OnboardingAnswers?
-    /// One field the person just typed in, which Swift parses in `localeID`'s number format.
+    /// One field the person just typed in, which Swift reads whole: decimal digits in any script and one decimal mark, '.', ',' or '٫'.
     var typed: TypedText?
     var healthAvailable: Bool
-    /// A language tag ("nb-NO"): its number format reads what is typed, and its region picks the first units.
+    /// A language tag ("nb-NO"): its region picks the first units. What is typed reads the same in every locale.
     var localeID: String
 }
 
