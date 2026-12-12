@@ -92,6 +92,33 @@ extension LiftCoreSuites {
             #expect(!typed.typedInvalid)
         }
 
+        @Test func aNumberIsReadWholeInEitherDecimalMark() throws {
+            for (locale, text) in [("nb-NO", "80.5"), ("en-US", "80,5"), ("de-DE", "80.5"), ("de-DE", "80,5"), ("en-GB", " 80.5 ")] {
+                let typed = try typing("bodyweight", text, locale: locale, answers: Self.answers)
+                #expect(typed.answers.bodyweightKg == 80.5, "\(text) in \(locale)")
+                #expect(!typed.typedInvalid)
+            }
+            for text in ["80kg", "80.5kg", "80.5.1", "8,0.5", "1e2", "80 5"] {
+                let typed = try typing("bodyweight", text, locale: "en-US")
+                #expect(typed.typedInvalid, "\(text)")
+                #expect(typed.answers.bodyweightKg == nil)
+            }
+        }
+
+        @Test func aYearIsDigitsOnly() throws {
+            for text in ["1992abc", "1,80", "1,992", "1992.0", "19 92"] {
+                let typed = try typing("birthYear", text, locale: "en-US")
+                #expect(typed.typedInvalid, "\(text)")
+                #expect(typed.answers.birthYear == nil)
+            }
+        }
+
+        @Test func aMoveOfMoreThanOneIsRefused() throws {
+            for move in [2, -2, Int.min, Int.max] {
+                #expect(throws: LiftCoreError.invalidRequest("A move is -1, 0 or 1, not \(move)")) { try screen("goals", move: move) }
+            }
+        }
+
         @Test func poundsAreStoredInKilograms() throws {
             var pounds = Self.answers
             pounds.weightUnit = "lb"

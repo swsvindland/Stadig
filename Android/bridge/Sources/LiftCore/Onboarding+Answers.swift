@@ -75,7 +75,7 @@ struct OnboardingRecords {
     }
 
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text
-    /// that isn't a number in the locale's format, or a birth year outside `plausibleBirthYears`, leaves the field
+    /// that isn't wholly a number (in the locale's format, or with the other decimal mark), or a birth year outside `plausibleBirthYears`, leaves the field
     /// empty and is refused, so what the screen shows never disagrees with what is kept.
     mutating func apply(_ typed: TypedText, locale: Locale, today: Day) throws(LiftCoreError) -> Bool {
         let text = typed.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -85,7 +85,7 @@ struct OnboardingRecords {
                 profile.birthYear = nil
                 return false
             }
-            // No grouping: "1,992" is not a year, whatever the locale does with a comma.
+            // Digits only: "1,992" is not a year, whatever the locale does with a comma.
             let year = Self.parse(text, as: Int.self, locale: locale)
             if let year, SharedProfile.plausibleBirthYears(on: today).contains(year) {
                 profile.birthYear = year
@@ -113,14 +113,36 @@ struct OnboardingRecords {
 
     // MARK: Reading what the person typed
 
-    /// A number as the locale writes it, and nothing else: no trailing letters, and no grouping, so a decimal comma
-    /// reads in the locales that use one. Nil when it isn't one (a refused answer is a value here, not a failure).
+    /// A whole number, read whole: digits only (the locale's own digits too), so "1,992", "1992abc" and "1,80" are not
+    /// years. Nil when it isn't one (a refused answer is a value here, not a failure).
     private static func parse(_ text: String, as: Int.Type, locale: Locale) -> Int? {
-        try? Int(text, format: .number.grouping(.never).locale(locale), lenient: false)
+        guard !text.isEmpty, text.allSatisfy(\.isNumber) else { return nil }
+        let formatter = numberFormatter(locale)
+        formatter.allowsFloats = false
+        return formatter.number(from: text)?.intValue
     }
 
+    /// A decimal number, read whole: all of the text must be the number, with no grouping. The locale's own decimal mark
+    /// reads first; failing that, the other of "." and "," reads as the decimal mark when it is the only mark in the
+    /// text, since a phone's number keyboard often offers one the locale doesn't use. "80kg" and "80.5.1" are not numbers.
     private static func parse(_ text: String, as: Double.Type, locale: Locale) -> Double? {
-        try? Double(text, format: .number.grouping(.never).locale(locale), lenient: false)
+        // Digits and marks only: the formatter would read "1e2" as a hundred.
+        guard !text.isEmpty, text.allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }) else { return nil }
+        let formatter = numberFormatter(locale)
+        if let value = formatter.number(from: text)?.doubleValue { return value }
+        let own = formatter.decimalSeparator ?? "."
+        let marks = text.filter { $0 == "." || $0 == "," }
+        guard marks.count == 1, let other = marks.first, String(other) != own else { return nil }
+        return formatter.number(from: text.replacingOccurrences(of: String(other), with: own))?.doubleValue
+    }
+
+    private static func numberFormatter(_ locale: Locale) -> NumberFormatter {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.isLenient = false
+        formatter.usesGroupingSeparator = false
+        return formatter
     }
 
     /// A measurement worth keeping: a number above nothing, and not past what a tape or a scale could say.

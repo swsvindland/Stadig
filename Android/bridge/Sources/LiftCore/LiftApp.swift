@@ -31,6 +31,13 @@ public final class LiftApp {
     /// rather than adding a second gym.
     private var savedGymID: UUID?
 
+    /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never
+    /// plans from what was there before the write that did land.
+    private var stale = false
+
+    /// Tests: called at the start of every read of the store; an error it returns fails that read.
+    var beforeRead: (() -> LiftCoreError?)?
+
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
 
@@ -70,6 +77,7 @@ public final class LiftApp {
 
         let guide = OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: request.healthAvailable)
         var arrived = step
+        guard (-1...1).contains(request.move) else { throw .invalidRequest("A move is -1, 0 or 1, not \(request.move)") }
         // A forward move holds while the step needs an answer; a move past either end stays where it is.
         for _ in 0..<abs(request.move) {
             if request.move > 0 {
@@ -151,7 +159,12 @@ public final class LiftApp {
     }
 
     private func status(_ moment: Moment) -> AppStatus {
-        let onboarded = read.map { LiftReading.onboarded(profile: $0.profile, settings: $0.settings) } ?? false
+        // Not while a finish is half done: the settings are saved and the block isn't, and a screen that read "onboarded"
+        // now would leave onboarding before its retry. A store set up before this handle (no flag) reads as it is.
+        let onboarded =
+            read.map {
+                LiftReading.onboarded(profile: $0.profile, settings: $0.settings) && !(savedSettings && $0.mesocycles.isEmpty)
+            } ?? false
         return AppStatus(onboarded: onboarded, revision: revision, today: moment.today.iso)
     }
 
@@ -188,7 +201,7 @@ public final class LiftApp {
 
     /// The first read, and the analysis again once the day in the zone has moved on.
     private func refresh(_ moment: Moment) throws(LiftCoreError) {
-        guard let read else { return try reload(moment) }
+        guard let read, !stale else { return try reload(moment) }
         if read.analysedOn != moment.today { try recompute(moment) }
     }
 
@@ -209,6 +222,7 @@ public final class LiftApp {
 
     /// Reads every record again, then analyses them.
     private func reload(_ moment: Moment) throws(LiftCoreError) {
+        if let failure = beforeRead?() { throw failure }
         let profile = LiftReading.profile(try all(ProfileRecord.self))
         let settings = LiftReading.settings(try all(LiftSettings.self))
         let gym = LiftReading.gym(try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference()).gym
@@ -221,6 +235,7 @@ public final class LiftApp {
             mesocycles: LiftReading.mesocycles(try all(Mesocycle.self)), weeks: LiftReading.weeks(try all(WeekAnswers.self)),
             lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)])),
             analysedOn: moment.today)
+        stale = false
         try recompute(moment)
     }
 
@@ -257,5 +272,6 @@ public final class LiftApp {
             throw LiftCoreError(error)
         }
         revision += 1
+        stale = true
     }
 }

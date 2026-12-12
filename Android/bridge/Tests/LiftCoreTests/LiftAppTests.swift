@@ -148,6 +148,39 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        @Test func theStatusIsNotOnboardedWhileAFinishIsHalfDone() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            app.beforeSave = { type in
+                if type == Mesocycle.self { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+            }
+            #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+            // Settings are saved, the block isn't: a refresh now must not leave onboarding before the retry.
+            #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)).onboarded == false)
+            app.beforeSave = nil
+            #expect(try Self.finish(app).onboarded)
+            #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)).onboarded)
+        }
+
+        @Test func aRetryPlansFromTheRecordsThatWereSaved() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            // The settings and the gym commit, then the read after them fails.
+            var failNextRead = false
+            app.beforeSave = { type in if type == LiftSettings.self { failNextRead = true } }
+            app.beforeRead = {
+                defer { failNextRead = false }
+                return failNextRead ? .storage("read failed") : nil
+            }
+            #expect(throws: LiftCoreError.storage("read failed")) { try Self.finish(app) }
+
+            app.beforeSave = nil
+            #expect(try Self.finish(app).onboarded)
+            let gym = try #require(try app.database.all(Gym.self).first)
+            #expect(app.read?.gym.id == gym.id)
+            #expect(app.read?.settings.onboardedAt == Self.noonDate)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            #expect(try app.database.all(Gym.self).count == 1)
+        }
+
         @Test func aFinishThatFailedAtTheStartIsRetriedFromTheStart() throws {
             let app = try LiftApp(path: "", inMemory: true)
             app.database.nextCommitFailure = .database(code: 13, message: "disk full")
@@ -291,6 +324,12 @@ extension LiftCoreSuites {
             let evening = try analysed(at: Self.noon + 4 * 3_600_000)
             #expect(morning == evening)
             #expect(morning.dayName != nil)
+            // Years from the real date, so a clock read somewhere in the analysis would show.
+            let later: Int64 = 1_938_000_000_000
+            let early = try analysed(at: later)
+            let afterwards = try analysed(at: later + 4 * 3_600_000)
+            #expect(early == afterwards)
+            #expect(early.start == Day(Date(timeIntervalSince1970: 1_938_000_000), timeZone: TimeZone(identifier: Self.oslo) ?? .gmt))
         }
     }
 }

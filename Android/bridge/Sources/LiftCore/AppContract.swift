@@ -128,7 +128,7 @@ struct OnboardingScreen: Codable, Equatable {
     var sexes: [ChoiceOption]
     var activities: [ChoiceOption]
     var timesOfDay: [ChoiceOption]
-    /// What "add" starts a new recurring activity from.
+    /// What "add" starts a new recurring activity from. Its id is drawn fresh on every screen.
     var newActivity: RecurringAnswer
     var activityMinutes: Bounds
     var intensity: Bounds
