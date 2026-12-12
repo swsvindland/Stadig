@@ -108,7 +108,8 @@ public enum SetStyles {
         history: [String: [LoggedSet]]
     ) -> [UUID: [Int: SetStyle]] {
         let block = mesocycle.block
-        // In the order the session runs, as the planner sees it: the cap goes to the latest.
+        // In the order the session runs, as the planner sees it: the cap goes to the latest. Only
+        // accessories are styled, so whether the session's length offers mobility changes nothing here.
         let slots = day.inSessionOrder(offeringMobility: settings.offersMobility).blocks.flatMap { planBlock in
             planBlock.slots.map { SessionPlanner.ResolvedSlot(block: planBlock.kind, slot: $0, exercise: catalog.resolve($0.exerciseID)) }
         }

@@ -16,4 +16,4 @@ export const levels = [
 ];
 
 /** The paper-shade accents, for the dots on the light buttons. */
-export const buttonDot = { lift: "#3355e0", macro: "#12804f" } as const;
+export const buttonDot = { lift: "#3355e0", macro: "#12804f", premium: "#7e34c9" } as const;

@@ -50,7 +50,7 @@ The full list is under "Swift and SwiftUI conventions" in [CLAUDE.md](CLAUDE.md)
 
 ## Names
 
-- Anything a person reads (app text, the store listing, the site, the docs) says **Stadig Lift** and **Stadig Macro**, and Stadig for the family. Code keeps its older names (`Apps/LiftTrack`, `LiftEngine`), and identifiers (bundle IDs, the App Group, iCloud containers) never change.
+- Anything a person reads (app text, the store listing, the site, the docs) says **Stadig Lift** and **Stadig Macro** (and **Stadig Premium**, the paid app, which is closed source and isn't in this repo), and Stadig for the family. Code keeps its older names (`Apps/LiftTrack`, `LiftEngine`), and identifiers (bundle IDs, the App Group, iCloud containers) never change.
 - No other fitness brand's name, or the names of its programs, apps, coaches or methods, appears anywhere in the repo: code, comments, tests, docs, commit messages and pull requests. Say what the idea is in plain words. Published science by its authors' names (Mifflin–St Jeor) and the data sources the apps credit (USDA, Open Food Facts) are fine.
 
 ## Tests

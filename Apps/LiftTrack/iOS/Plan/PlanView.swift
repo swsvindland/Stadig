@@ -497,7 +497,7 @@ struct DayCard: View {
 
     var body: some View {
         // A handful of blocks: cheap enough to put in order here, for every caller alike.
-        let shown = model.inSessionOrder(day)
+        let shown = model.inSessionOrder(day, minutes: mesocycle.minutesPerSession)
         let styleLines = model.styleLines(for: day, of: mesocycle)
         let name = Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
         VStack(alignment: .leading, spacing: 8) {
@@ -544,7 +544,7 @@ struct DayCard: View {
             // it's said here from the gym. Mobility is said beside the time, as an extra after the hour.
             let extras =
                 shown.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }.map { "\($0.kind.label) \($0.minutes) min" }
-                + (model.heatOffer.map { ["\($0.room.name) after, \($0.minutes) min"] } ?? [])
+                + (model.heatOffer(minutes: mesocycle.minutesPerSession).map { ["\($0.room.name) after, \($0.minutes) min"] } ?? [])
             if !extras.isEmpty {
                 Text(extras.joined(separator: " · ")).font(.caption).foregroundStyle(Ink.text3)
             }
@@ -572,7 +572,7 @@ struct DayDetail: View {
             let stored = mesocycle.days.first(where: { $0.id == route.dayID })
         {
             // As the session will run it: a day stored before the new order loses its warm-up here too.
-            let day = model.inSessionOrder(stored)
+            let day = model.inSessionOrder(stored, minutes: mesocycle.minutesPerSession)
             let styleLines = model.styleLines(for: stored, of: mesocycle)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -589,7 +589,7 @@ struct DayDetail: View {
                             ForEach(block.slots) { slot in row(slot, styleLine: styleLines[slot.id]) }
                         }
                     }
-                    if let heat = model.heatOffer {
+                    if let heat = model.heatOffer(minutes: mesocycle.minutesPerSession) {
                         RowCard(title: SessionBlockKind.recovery.label, detail: "Optional", minHeight: 48) { heatRow(heat) }
                     }
                     if !day.overflow.isEmpty {

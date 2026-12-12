@@ -121,7 +121,7 @@ struct GeneratorTests {
         }
     }
 
-    @Test func thirtyMinutesFoldsWarmupAndMobilityIn() {
+    @Test func thirtyMinutesIsTheLiftsAlone() {
         let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 3, minutes: 30)))
         for day in m.days {
             #expect(!day.blocks.contains { $0.kind == .warmup || $0.kind == .limiter })
@@ -129,21 +129,24 @@ struct GeneratorTests {
             #expect(main.count <= 2)
             #expect(main.first?.restFiller != nil)
             #expect(day.minutes <= 30)
+            // The lifts alone: no cardio, not even as a quest. The mobility block is built, as it is
+            // with mobility off, but no session this short offers it (`SessionLength`).
             #expect(!day.blocks.contains { $0.kind == .conditioning })
-            #expect(day.overflow.contains { $0.kind == .conditioning })
+            #expect(day.overflow.isEmpty)
             #expect(day.blocks.last?.kind == .cooldown)
         }
         if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil { print(Fixture.describe(m)) }
     }
 
-    @Test func ninetyMinutesGivesCardioTwentyFiveAndNoWarmup() {
+    @Test func ninetyMinutesAimsForTheHourWithItsCardioAndNoWarmup() {
         let m = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 90)))
         for day in m.days {
             #expect(!day.blocks.contains { $0.kind == .warmup || $0.kind == .limiter })
-            #expect(day.minutes <= 90, "\(day.name) is \(day.minutes) min")
+            #expect(day.minutes <= 60, "\(day.name) is \(day.minutes) min")
         }
+        #expect(m.minutesPerSession == 90, "the most a session can run, kept for Replan")
         #expect(m.days.contains { !Fixture.borrowed($0) })
-        for day in m.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 25, "\(day.name)") }
+        for day in m.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 20, "\(day.name)") }
         if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil { print(Fixture.describe(m)) }
     }
 

@@ -47,12 +47,15 @@ struct GymFloorTests {
                 }
             }
         }
-        // An hour and a half is more lifting than an hour, not just a longer StairMaster.
-        func workSets(_ minutes: Int) -> Int {
+        // An hour and a half is the longest a session can run, not a time to fill: the block's first
+        // weeks are an hour's lifting, and the weeks it builds to are more lifting, not a longer
+        // StairMaster.
+        func workSets(_ minutes: Int, week: Int) -> Int {
             ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: minutes))).days
-                .flatMap(\.strengthSlots).map { $0.sets(week: 0) }.reduce(0, +)
+                .flatMap(\.strengthSlots).map { $0.sets(week: week) }.reduce(0, +)
         }
-        #expect(workSets(90) > workSets(60))
+        #expect(workSets(90, week: 0) == workSets(60, week: 0))
+        #expect(workSets(90, week: 3) > workSets(60, week: 3))
     }
 
     @Test("an exercise can be done now, ahead of the plan, with its superset partner")
@@ -263,15 +266,17 @@ struct GymFloorTests {
         let bjj = RecurringActivity(activity: .bjj, weekdays: [.monday, .tuesday, .thursday, .saturday], minutes: 90, intensity: 8)
         let busy = Fixture.profile(days: 4, minutes: 90, recurring: [bjj])
         let calm = Fixture.profile(days: 4, minutes: 90)
+        // The weeks the block builds to may run past the hour, to 90 minutes, but only on recovery left over.
         func sets(_ profile: SharedProfile) -> Int {
-            ProgramGenerator.generate(Fixture.input(profile)).days.flatMap(\.strengthSlots).map { $0.sets(week: 0) }.reduce(0, +)
+            ProgramGenerator.generate(Fixture.input(profile)).days.flatMap(\.strengthSlots).map { $0.sets(week: 3) }.reduce(0, +)
         }
         #expect(sets(busy) < sets(calm), "four BJJ sessions a week leave less room for lifting")
         let m = ProgramGenerator.generate(Fixture.input(busy))
         #expect(m.days.flatMap(\.strengthSlots).allSatisfy { $0.sets(week: 0) >= 2 })
-        let plan = SessionPlanner.plan(m.days[0], of: m, on: Fixture.start, context: context(busy))
-        if plan.estimatedMinutes <= 80 {
-            #expect(plan.notes.contains { $0.contains("under your 90") && $0.contains("outside the gym") }, "\(plan.notes)")
-        }
+        // A day short of the hour it aims for says why, outside training included.
+        var short = m.days[0]
+        short.blocks = short.blocks.filter { $0.kind == .main }
+        let plan = SessionPlanner.plan(short, of: m, on: Fixture.start, context: context(busy))
+        #expect(plan.notes.contains { $0.contains("under the hour sessions aim for") && $0.contains("outside the gym") }, "\(plan.notes)")
     }
 }

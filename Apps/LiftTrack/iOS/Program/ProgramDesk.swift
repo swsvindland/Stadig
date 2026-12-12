@@ -191,6 +191,8 @@ struct DeskContent {
     let nowIndex: Int?
     /// Every row in order, for ↑ and ↓.
     let order: [UUID]
+    /// The sauna or steam room after each session, where the gym has one and the block's are an hour or more.
+    let heat: HeatDose.Offer?
 
     func row(_ id: UUID) -> ProgramRow? {
         for day in days {
@@ -231,13 +233,14 @@ struct DeskContent {
         }
         nowIndex = weeks.firstIndex { $0 == nowWeek }
         unit = model.gym.unit
+        heat = model.heatOffer(minutes: mesocycle.minutesPerSession)
 
         let next = current ? model.plan() : nil
         let records = current ? model.sessions : []
         let strength = model.analysis?.strength
         // Each day as its session will run, as Plan shows it. The ids are kept, so the ledgers below
         // still find each day's sessions and each slot's sets.
-        let ordered = mesocycle.days.map { model.inSessionOrder($0) }
+        let ordered = mesocycle.days.map { model.inSessionOrder($0, minutes: mesocycle.minutesPerSession) }
         let rows = ProgramRows.days(
             ordered, of: mesocycle, nextDayID: current ? model.analysis?.next?.day.id : nil, catalog: model.catalog,
             avoid: model.settings.avoid)
@@ -369,7 +372,7 @@ private struct DaySection<Menu: View>: View {
             ForEach(day.extras, id: \.kind) { extra in
                 ExtrasLine(kind: extra.kind, rows: extra.rows, selection: $selection)
             }
-            if let heat = model.heatOffer { HeatLine(offer: heat) }
+            if let heat = content.heat { HeatLine(offer: heat) }
         }
         .padding(.horizontal, 6)
         .padding(.top, 3)
@@ -724,7 +727,7 @@ private struct QuietRow: View {
     }
 }
 
-/// The sauna or steam room after every session where the gym has one. It's no slot of the
+/// The sauna or steam room after every session where the gym has one, from an hour. It's no slot of the
 /// program's (each session adds it), so it's said, with nothing to select.
 private struct HeatLine: View {
     let offer: HeatDose.Offer

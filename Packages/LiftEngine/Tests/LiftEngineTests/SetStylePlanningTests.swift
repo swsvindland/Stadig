@@ -94,15 +94,19 @@ struct SetStylePlanningTests {
     }
 
     @Test func stylesShortenTheEstimateButNotTheUnderTimeNote() throws {
-        // Four evenings of BJJ leave a 90-minute day well short of its time (with no mobility block to
-        // fill it), so the note is there to judge.
-        let bjj = RecurringActivity(activity: .bjj, weekdays: [.monday, .tuesday, .thursday, .saturday], minutes: 90, intensity: 8)
+        // A 45-minute block's day planned against an hour is well short of its time (with no mobility
+        // block to fill it), so the note is there to judge.
         var settings = LiftSettings()
         settings.offersMobility = false
         var off = settings
         off.plansSetStyles = false
-        let on = try StyledDay(settings: settings, minutes: 90, recurring: [bjj]).hardWeek
-        let straight = try StyledDay(settings: off, minutes: 90, recurring: [bjj]).hardWeek
+        func hardWeek(_ settings: LiftSettings) throws -> SessionPlan {
+            var fixture = try StyledDay(settings: settings, minutes: 45)
+            fixture.mesocycle.minutesPerSession = 60
+            return fixture.hardWeek
+        }
+        let on = try hardWeek(settings)
+        let straight = try hardWeek(off)
         #expect(on.estimatedMinutes < straight.estimatedMinutes)
         // Judged as if the sets were straight: the same minutes, not the styled day's fewer.
         let under = { (p: SessionPlan) in p.notes.first { $0.hasPrefix("About ") } }

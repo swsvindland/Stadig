@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { brand, apps, principles, scores, together, faq } from "../content/site";
+import { llmsSource, brand, apps, premium, principleScope, principles, scores, together, faq } from "../content/site";
 
 export const GET: APIRoute = () => {
   const out: string[] = [];
@@ -11,9 +11,9 @@ export const GET: APIRoute = () => {
     "",
     `${brand.name} is pronounced ${brand.pronunciation} and is ${brand.meaning} Website: ${brand.domain}. Support and contact: ${brand.domain}/support. Made by ${brand.publisher}.`,
     "",
-    `Price: both apps are free, all of it. No account, no ads.`,
+    `Price: ${brand.price}`,
     "",
-    `Source: ${brand.source} (open source, ${brand.license})`,
+    llmsSource,
   );
 
   h("## The six scores");
@@ -27,7 +27,7 @@ export const GET: APIRoute = () => {
   together.forEach((t) => out.push(`- **${t.title}** ${t.body}`));
 
   h("## Principles");
-  principles.forEach((p, i) => out.push(`${i + 1}. **${p.title}.** ${p.body}`));
+  principles.forEach((p, i) => out.push(`${i + 1}. **${p.title}.** ${p.body} (${principleScope[p.premium]})`));
 
   for (const a of apps) {
     h(`# ${a.name}`);
@@ -45,6 +45,15 @@ export const GET: APIRoute = () => {
     out.push(a.free.items.join(", ") + ".");
     out.push("", `Keywords: ${a.keywords.join(", ")}`);
   }
+
+  h(`# ${premium.name}`);
+  out.push(`URL: ${brand.domain}/premium`, `Platforms: ${premium.platforms.join(", ")}`, `Price: ${premium.price}`, "", premium.description, "", premium.lede);
+  h(`## ${premium.adds.title}`);
+  premium.adds.items.forEach((i) => out.push(`- **${i.title}.** ${i.body}`));
+  h(`## ${premium.trial.title}`);
+  out.push(premium.trial.body);
+  h(`## ${premium.free.title}`);
+  out.push(premium.free.body);
 
   h("# FAQ");
   faq.forEach((f) => out.push(`**Q: ${f.q}**`, "", `A: ${f.a}`, ""));

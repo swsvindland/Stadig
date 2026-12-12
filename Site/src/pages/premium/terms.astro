@@ -1,0 +1,6 @@
+---
+import Base from "../../layouts/Base.astro";
+import Legal from "../../components/Legal.astro";
+import { premiumTerms as page } from "../../content/site";
+---
+<Base title={page.title} description={page.description} ogImage="/og-premium.png" accent="premium"><Legal page={page} /></Base>

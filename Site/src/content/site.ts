@@ -6,21 +6,25 @@ export const brand = {
   domain: "https://stadig.dev",
   tagline: "Six scores that move when you do the work.",
   description:
-    "Stadig is two free apps for iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Lift plans your strength training set by set; Stadig Macro learns your real maintenance and adjusts your nutrition targets every week. Both score the result out of 100. No account, no ads, and they work offline.",
-  lede: "Stadig is two apps. Stadig Lift plans your training, set by set. Stadig Macro works out your real maintenance and adjusts your targets every week. Both score the result out of 100.",
+    "Stadig makes fitness apps. Stadig Lift and Stadig Macro are free and open source, for iPhone, iPad, Mac, Apple Vision Pro and Apple Watch: Stadig Lift plans your strength training set by set; Stadig Macro learns your real maintenance and adjusts your nutrition targets every week. Both score the result out of 100, with no account and no ads, and they work offline. Stadig Premium is the paid app, for iPhone, Android and the web, with an account.",
+  lede: "Two free apps. Stadig Lift plans your training, set by set. Stadig Macro works out your real maintenance and adjusts your targets every week. Both score the result out of 100.",
   pronunciation: "STAH-dig",
   meaning: "Norwegian for steady.",
   publisher: "Sam Svindland",
   platforms: ["iPhone", "iPad", "Mac", "Apple Vision Pro", "Apple Watch"],
   // The line under every App Store button.
-  free: "Free and open source. No account.",
+  free: "Stadig Lift and Stadig Macro are free and open source. No account.",
   // Where the source is and the licence it's under: the Free section's "Read the source", the
   // footer's "Source", the FAQ, the privacy and principles pages, and the llms files.
   source: "https://github.com/swsvindland/Stadig",
   license: "GPL-3.0",
+  price: "Stadig Lift and Stadig Macro are free, all of it, with no account and no ads. Stadig Premium is a subscription on iPhone and Android, after 21 days of everything free.",
   // SECURITY.md as GitHub shows it, with the private "Report a vulnerability" button: the support page.
   security: "https://github.com/swsvindland/Stadig/security/policy",
 };
+
+/** The one-paragraph summary at the top of llms.txt. */
+export const llmsSummary = `${brand.name} (pronounced ${brand.pronunciation}) is ${brand.meaning} Stadig Lift and Stadig Macro are free, all of it, with no account and no ads, and open source under the ${brand.license} (${brand.source}). They follow seven principles: prescribe don't describe; real-world tests over time in the app; no XP and no streaks; offline first; private by construction; free, all of it; no third-party code. Stadig Premium, the paid app for iPhone, Android and the web, is closed source and shares the first three. Six scores (Strength, Physique, Endurance, Agility, Vitality and Discipline), each 0 to 100, are drawn together as "your shape". Made by ${brand.publisher}.`;
 
 /** A phone screenshot: 624 × 1357, the status bar painted out. */
 export type Shot = { src: string; alt: string };
@@ -368,6 +372,66 @@ export const apps: App[] = [
 
 export const appBySlug = (slug: App["slug"]) => apps.find((a) => a.slug === slug)!;
 
+/** Stadig Premium: the paid app, with its own page. Kept apart from `apps`, which drives the free apps' pages. */
+export type Premium = {
+  slug: "premium"; name: string; short: string; oneLiner: string; description: string;
+  headline: string; lede: string; platforms: string[]; operatingSystem: string; category: string;
+  get: { store: "App Store" | "Google Play"; label: string; url: string | null }[];
+  soon: string; price: string; hero: Figure[];
+  adds: { eyebrow: string; title: string; items: Feature[]; figures: Figure[] };
+  trial: { eyebrow: string; value: string; name: string; label: string; title: string; body: string };
+  free: { eyebrow: string; title: string; body: string; more: string };
+  offers: { name: string; price: string; priceCurrency: string }[] | null;
+};
+
+export const premium: Premium = {
+  slug: "premium",
+  name: "Stadig Premium",
+  short: "Training and nutrition",
+  oneLiner: "Stadig on iPhone, Android and the web, with an account.",
+  description:
+    "Stadig Premium is the paid Stadig app for iPhone, Android and the web: training and nutrition in one app, with an account. Your history is kept on a server, so a lost phone loses nothing. It adds photo and description logging with frontier AI models on any phone, a live food database with restaurants, AI meal prep and programs you write yourself.",
+  headline: "One account. Every phone. The web too.",
+  lede: "Stadig Premium is training and nutrition in one app. It re-plans your next set from how the last one felt, counts down the calories left in your day, moves your targets each week, and keeps all of it under your account.",
+  platforms: ["iPhone", "Android", "Web"],
+  operatingSystem: "iOS, Android, Web",
+  category: "HealthApplication",
+  get: [
+    { store: "App Store", label: "Stadig Premium on the App Store", url: null },
+    { store: "Google Play", label: "Stadig Premium on Google Play", url: null },
+  ],
+  soon: "Coming soon",
+  price: "21 days of everything, free. Then a subscription on iPhone and Android.",
+  hero: [],
+  adds: {
+    eyebrow: "What it adds",
+    title: "What the free apps can't do.",
+    items: [
+      { title: "Your history, on a server", body: "Every set, meal and weigh-in is kept under your account, not in iCloud. Lose the phone, sign in on the next one, iPhone or Android, and it's all there." },
+      { title: "A photo or a sentence, on any phone", body: "Frontier AI models read a meal photo or a description and match it to real foods, on any phone the app runs on." },
+      { title: "A live food database", body: "Search a live global food database with restaurant meals, and scan barcodes." },
+      { title: "AI meal prep", body: "A week of real recipes sized to your targets, with steps, storage and reheating, meals around your training days, a remix when you want something else, and one grocery list on every device." },
+      { title: "Programs you write", body: "Start from a program in the store, or write your own, day by day and exercise by exercise." },
+    ],
+    figures: [],
+  },
+  trial: {
+    eyebrow: "The trial",
+    value: "21",
+    name: "days free",
+    label: "21 days free",
+    title: "Try all of it first.",
+    body: "21 days of everything, counted from the day you make your account, with nothing to cancel. On iPhone and Android it's then a monthly or yearly subscription. Your account works on the web too.",
+  },
+  free: {
+    eyebrow: "Stadig Lift and Stadig Macro",
+    title: "Rather keep it on your own devices?",
+    body: "Stadig Lift and Stadig Macro are free and open source, with no account and no server, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is closed source, and runs on a server and other companies' services: that's what puts it on Android and the web, and keeps your history under your account instead of in iCloud.",
+    more: "What Stadig Premium shares with them, and what it trades",
+  },
+  offers: null,
+};
+
 /** The home page's chapter on Stadig Macro: the facts beside its two screens. */
 export const macroFacts = [
   { n: "1", unit: "tap", body: "logs what you usually eat around now." },
@@ -481,7 +545,7 @@ export const different = [
   },
   {
     title: "No account. No ads.",
-    body: "Nothing to sign up for, no analytics and no third-party code. Your data lives on your devices and in your own iCloud.",
+    body: "Stadig Lift and Stadig Macro have nothing to sign up for, no analytics and no third-party code. Your data lives on your devices and in your own iCloud.",
   },
   {
     title: "No streaks to protect.",
@@ -489,7 +553,7 @@ export const different = [
   },
   {
     title: "It works offline.",
-    body: "The exercise library and the food and supplement catalogs ship inside the apps. They work on a plane and in a basement gym.",
+    body: "The exercise library and the food and supplement catalogs ship inside Stadig Lift and Stadig Macro. They work on a plane and in a basement gym.",
   },
 ];
 
@@ -510,33 +574,56 @@ export const everything: { name: string; apps: ("lift" | "macro")[] }[] = [
 export const principles = [
   {
     title: "Prescribe, don't describe",
+    premium: "shares" as "shares" | "trades",
     body: "A chart tells you what happened. Stadig apps tell you what to do next. Every insight ends in one concrete action, and the plan is written for you, with a Why if you want it.",
   },
   {
     title: "Real-world tests, not time in the app",
+    premium: "shares" as "shares" | "trades",
     body: "Strength moves on lifts, Endurance on heart-rate benchmarks, Agility on mobility tests, Physique on the tape. Opening the app or time spent in it moves nothing.",
   },
   {
     title: "No XP and no streaks",
+    premium: "shares" as "shares" | "trades",
     body: "Discipline is a rolling four-week adherence rate with an 80 to 90 percent target band. Above it earns nothing extra, and one miss barely dents it. Rest is part of the plan. A day you didn't log is unknown, not a failure.",
   },
   {
     title: "Offline first",
-    body: "The exercise library and the food and supplement catalogs ship inside the apps. They work on a plane and in a basement gym. iCloud sync is there for your own devices.",
+    premium: "trades" as "shares" | "trades",
+    body: "The exercise library and the food and supplement catalogs ship inside Stadig Lift and Stadig Macro. They work on a plane and in a basement gym. iCloud sync is there for your own devices.",
   },
   {
     title: "Private by construction",
-    body: "No account. No analytics. Your data lives on your devices and in your iCloud. Where an app uses a language model, it's Apple's on-device model, or Private Cloud Compute only when you allow it. Progress photos are never analysed.",
+    premium: "trades" as "shares" | "trades",
+    body: "Stadig Lift and Stadig Macro have no account and no analytics. Your data lives on your devices and in your iCloud. Where they use a language model, it's Apple's on-device model, or Private Cloud Compute only when you allow it. Progress photos are never analysed.",
   },
   {
     title: "Free, all of it",
-    body: "Both apps are free: every plan, every target, every way to log. Nothing to unlock, no tiers and no ads. Export and backups are built in, so your data is always yours to take.",
+    premium: "trades" as "shares" | "trades",
+    body: "Stadig Lift and Stadig Macro are free: every plan, every target, every way to log. Nothing to unlock, no tiers and no ads. Export and backups are built in, so your data is always yours to take.",
   },
   {
     title: "No third-party code",
-    body: "Swift, SwiftUI, SwiftData and Apple's frameworks. No SDKs phoning home, no trackers, nothing to break when a vendor changes terms.",
+    premium: "trades" as "shares" | "trades",
+    body: "Stadig Lift and Stadig Macro are Swift, SwiftUI, SwiftData and Apple's frameworks. No SDKs phoning home, no trackers, nothing to break when a vendor changes terms.",
   },
 ];
+
+export const principleScope = {
+  shares: "Stadig Premium too",
+  trades: "Stadig Lift and Stadig Macro only",
+};
+
+export const principlesPremium =
+  "Stadig Premium, the paid app, follows the first three. It trades the other four for an account, a server and paid AI: it needs a connection, keeps your history on its server, costs a subscription after its trial, and runs on other companies' services, which [its privacy page](/premium/privacy) names.";
+
+export const homePremium = {
+  label: "Stadig Premium",
+  aside: "Paid · Closed source",
+  title: "Want an account, Android or the web? That's Stadig Premium.",
+  body: "Stadig Lift and Stadig Macro are free and open source, and they stay that way. Stadig Premium is a separate app, paid and closed source: training and nutrition in one, on iPhone, Android and the web, with your history kept on a server.",
+  more: "How Stadig Premium works",
+};
 
 export const together = [
   {
@@ -560,15 +647,15 @@ export const together = [
 export const faq = [
   {
     q: "What is Stadig?",
-    a: "Stadig is two free apps for training and nutrition on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch: Stadig Lift and Stadig Macro. They share one idea: use your own data to prescribe the next thing to do, instead of charting what you did. The name is Norwegian for steady.",
+    a: "Stadig is a small family of training and nutrition apps. Stadig Lift and Stadig Macro are free, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is the paid one: training and nutrition in one app, on iPhone, Android and the web, with an account. They share one idea: use your own data to prescribe the next thing to do, instead of charting what you did. The name is Norwegian for steady.",
   },
   {
     q: "What does it cost?",
-    a: "Nothing. Both apps are free, all of it: every plan, every target, every way to log. There's nothing to unlock, no ads and no account.",
+    a: "Stadig Lift and Stadig Macro cost nothing, all of it: every plan, every target, every way to log, with nothing to unlock, no ads and no account. Stadig Premium is a subscription: 21 days of everything free from the day you make your account, then monthly or yearly on iPhone and Android.",
   },
   {
     q: "Is it open source?",
-    a: "Yes. Both apps, the Swift packages they're built on and this website are at github.com/swsvindland/Stadig, under the GPL-3.0 licence.",
+    a: "Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are open source, under the GPL-3.0 licence, at github.com/swsvindland/Stadig. Stadig Premium is closed source.",
   },
   {
     q: "Do I need both apps?",
@@ -580,11 +667,11 @@ export const faq = [
   },
   {
     q: "Do the apps work offline?",
-    a: "Yes. The exercise library and the food and supplement catalogs ship inside the apps. Sync between your own devices uses iCloud when you're online.",
+    a: "Stadig Lift and Stadig Macro do: the exercise library and the food and supplement catalogs ship inside them, and sync between your own devices uses iCloud when you're online. Stadig Premium keeps your history on its server, so it needs a connection.",
   },
   {
     q: "Where does my data go?",
-    a: "Your devices and your private iCloud database. There is no account and no analytics. Stadig Macro's photo and label reading uses Apple's on-device model, and Apple's Private Cloud Compute only when you turn that on.",
+    a: "In Stadig Lift and Stadig Macro: your devices and your private iCloud database. There is no account and no analytics. Stadig Macro's photo and label reading uses Apple's on-device model, and Apple's Private Cloud Compute only when you turn that on. Stadig Premium keeps your data on its server under your account; stadig.dev/premium/privacy says who else receives what.",
   },
   {
     q: "What does \"prescribe, don't describe\" mean?",
@@ -596,11 +683,11 @@ export const faq = [
   },
   {
     q: "What devices are supported?",
-    a: "Both run on iPhone, iPad, Mac and Apple Vision Pro, and both have Apple Watch apps. On the iPad and the Mac each does more than on the phone: Stadig Lift lays out your program and exercise library, and Stadig Macro compares foods and plans the week. Your data syncs between your devices through iCloud.",
+    a: "Stadig Lift and Stadig Macro run on iPhone, iPad, Mac and Apple Vision Pro, and both have Apple Watch apps. On the iPad and the Mac each does more than on the phone: Stadig Lift lays out your program and exercise library, and Stadig Macro compares foods and plans the week. Your data syncs between your devices through iCloud. Stadig Premium runs on iPhone, Android and the web.",
   },
   {
     q: "Which AI models do the apps use?",
-    a: "Only Apple's. Stadig Macro uses the on-device Foundation Model to name foods and amounts from a photo, a sentence or a label scan. The nutrients always come from the offline catalog. No third-party AI service ever sees your data.",
+    a: "Stadig Lift and Stadig Macro use only Apple's. Stadig Macro uses the on-device Foundation Model to name foods and amounts from a photo, a sentence or a label scan, the nutrients always come from the offline catalog, and no third-party AI service ever sees your data. Stadig Premium sends a meal photo or description, and meal-prep requests, to frontier models from other companies; its privacy page says what they receive.",
   },
   {
     q: "How do I pronounce Stadig?",
@@ -613,6 +700,243 @@ export const nav = [
   { href: "/macro", label: "Stadig Macro" },
   { href: "/#scores", label: "Scores" },
   { href: "/#free", label: "Free" },
+  { href: "/premium", label: "Premium" },
   { href: "/principles", label: "Principles" },
   { href: "/faq", label: "FAQ" },
+];
+
+export const homeFree = {
+  aside: "Stadig Lift and Stadig Macro",
+  title: "Everything in Stadig Lift and Stadig Macro",
+  lede: "Stadig Lift and Stadig Macro are free, every part of them: the plans, the adaptive targets, deloads and life modes. No account, and no ads.",
+};
+
+/** The Free section's three lines, about the app or apps it's on. */
+export const freeSection = {
+  label: (name: string) => `What ${name} ${name.includes(" and ") ? "cost" : "costs"}: nothing`,
+  note: (name: string) => `${name}: no price, no tiers, nothing to unlock.`,
+  data: (name: string) => `${name}: no account. Your data stays on your devices and in your own iCloud.`,
+};
+
+export const llmsSource = `Source of Stadig Lift and Stadig Macro: ${brand.source} (open source, ${brand.license})`;
+
+/** Page-level copy that lives in the .astro pages' heads. */
+export const pageCopy = {
+  app: {
+    other: `The other free ${brand.name} app`,
+  },
+  support: {
+    description: `Report a problem with Stadig Lift, Stadig Macro or Stadig Premium, suggest an idea or ask a question. It goes straight to ${brand.publisher}, who makes them.`,
+    security: `For a security problem, this form is private, or you can [report it privately on GitHub](${brand.security}), where the [source for Stadig Lift and Stadig Macro](${brand.source}) is.`,
+  },
+  faq: {
+    description: "Questions about Stadig Lift, Stadig Macro and Stadig Premium: what each costs, the six scores, offline use, privacy, devices and the ideas behind them.",
+  },
+  privacy: {
+    description: "How Stadig Lift, Stadig Macro and this website handle your data: no accounts, no analytics, no third-party SDKs, everything on your devices and in your iCloud.",
+  },
+  principles: {
+    description:
+      "The seven principles behind Stadig Lift and Stadig Macro: prescribe don't describe, real-world tests, no XP or streaks, offline first, private by construction, free all of it, no third-party code. Which of them Stadig Premium shares. And the six scores, with what moves each one.",
+    lede: `${brand.name} is Norwegian for steady. The apps are built for the long game: years of training and eating, not a thirty-day challenge. These are the rules Stadig Lift and Stadig Macro follow, and the ones new work is checked against.`,
+    checked: "Each of these can be checked. Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are open source, under the",
+  },
+};
+
+/** A row on a legal page. The body may hold `[text](href)` links, to `/…` or `https://…` only. */
+export type LegalItem = { term: string; body: string };
+/** Stadig Premium's privacy and terms pages, which Legal.astro renders the way privacy.astro lays out the free apps'. */
+export type LegalPage = {
+  title: string;
+  h1: string;
+  description: string;
+  updated: string;
+  lede: string;
+  sections: { label: string; items: LegalItem[] }[];
+};
+
+// The owner's best-guess answers, not a lawyer's: agent-docs/decisions.md says what to revisit before launch.
+export const premiumPrivacy: LegalPage = {
+  title: "Stadig Premium privacy",
+  h1: "What Stadig Premium keeps, and who sees it.",
+  description: "What Stadig Premium, the paid app, keeps under your account, which services receive what, and how to delete all of it.",
+  updated: "Last updated 12 December 2026",
+  lede: "Stadig Premium, the paid app, has an account and a server, so it keeps more than Stadig Lift and Stadig Macro, which have their own [privacy page](/privacy). That page also covers this website and the support form.",
+  sections: [
+    {
+      label: "What it keeps",
+      items: [
+        {
+          term: "Your account",
+          body: "Your email address, and when you joined and last signed in. Your name, if you give one, and your Apple or Google sign-in are kept by Clerk, below.",
+        },
+        {
+          term: "What you log",
+          body: "Your setup (sex, height, goal and units) and everything you log: training, food, weights, measurements, supplements, soreness, meal plans and progress photos.",
+        },
+        {
+          term: "Apple Health and Health Connect",
+          body: "With your permission, Premium reads your weight and steps, and writes your weight and each day's calories, protein, carbs and fat. The weights it reads are saved to your account. Health data is never used for ads and never sold.",
+        },
+        {
+          term: "Purchases",
+          body: "Apple or Google take the payment. Premium sees whether you're subscribed and until when, never your card details.",
+        },
+      ],
+    },
+    {
+      label: "Who receives what",
+      items: [
+        {
+          term: "Clerk",
+          body: "Sign-in. Your email, your name if you give one, your Apple or Google sign-in if you use one, and each sign-in's device and IP address, for security.",
+        },
+        {
+          term: "RevenueCat",
+          body: "Subscriptions. Your account's random ID (not your email), your IP address and the stores' receipts. On iPhone, also Apple's ad attribution token, which says whether you came from an App Store search ad.",
+        },
+        {
+          term: "PostHog",
+          body: "Product analytics, on iPhone and Android only; the web app sends none. It receives your IP address, your account's ID, the screens you open, the buttons you tap (never their text or anything you type), events such as a food logged or a workout finished, crashes, the app version, and your device's model, OS, language and time zone. An event may carry a choice like the goal you picked, never a food, a weight or a measurement. PostHog also picks which version of a screen you see when one is being tried out. PostHog may also use your IP address to work out a rough location, such as your country or city.",
+        },
+        {
+          term: "OpenRouter",
+          body: "Passes requests to an AI model provider. A meal photo or description goes with the names, brands and usual portions of foods you've logged recently. A meal-prep request carries each meal's calorie and macro targets, your diet choices and notes, anything you ask for in a remix, and the names of foods you've logged recently. It never receives your name or email. A photo's location data is removed first, and Premium doesn't keep the photo. Depending on which provider handles a request, it may be kept, or used to improve that provider's models, under the provider's own terms.",
+        },
+        {
+          term: "A food database provider",
+          body: "What you search for, the barcodes you scan, and the names of foods found in a photo, a description or a meal plan. Premium's server asks it, so it never gets your account details.",
+        },
+        {
+          term: "Laravel Cloud",
+          body: "Runs Premium's server, so it receives every request the app makes, with your IP address. Its server logs are kept for a limited time set by Laravel Cloud.",
+        },
+        {
+          term: "Neon",
+          body: "The database, where your account and everything you log are kept, apart from the progress photos themselves, which are in Cloudflare R2. Backups and restore history are kept for up to 30 days.",
+        },
+        {
+          term: "Cloudflare R2",
+          body: "Progress photos, stored privately without their location data, and shown only through links that expire after 6 hours. The app loads them straight from Cloudflare, which sees your IP address.",
+        },
+        {
+          term: "Vercel",
+          body: "Serves the web app's files, so it receives the IP address of anyone who opens the web app.",
+        },
+      ],
+    },
+    {
+      label: "How long, and deleting it",
+      items: [
+        {
+          term: "How long",
+          body: "Premium keeps your data until you delete your account. The server's logs and the database's backups last as long as the rows above say, and the services above keep their own records under their own terms.",
+        },
+        {
+          term: "Deleting your account",
+          body: "Go to Settings, then Delete account: it deletes your account, everything you've logged and every progress photo at once, and removes your sign-in. If your sign-in is deleted any other way, your account and data go with it. Your records at PostHog and RevenueCat aren't deleted with it; ask through the support page and they will be.",
+        },
+        {
+          term: "A copy of your data",
+          body: "Ask through the support page and you'll get a copy of your data.",
+        },
+      ],
+    },
+    {
+      label: "The rest",
+      items: [
+        { term: "Who runs it", body: "Stadig Premium is run by Sam Svindland." },
+        { term: "No ads, no selling", body: "Premium shows no ads and never sells your data." },
+        { term: "Children", body: "Premium isn't for anyone under 18: its calorie targets and meal plans are made for adults." },
+        {
+          term: "Where it's processed",
+          body: "Mostly in the United States. Cloudflare and the AI providers may handle your data in other countries.",
+        },
+        { term: "Changes", body: "The “Last updated” date at the top says when this page last changed." },
+        { term: "Contact", body: "Questions about your data, or a request to delete it: [the support page](/support)." },
+      ],
+    },
+  ],
+};
+
+export const premiumTerms: LegalPage = {
+  title: "Stadig Premium terms",
+  h1: "The terms, plainly.",
+  description: "Stadig Premium's terms: the 21-day trial, how the subscription renews and how to cancel it, and the rules for using the app.",
+  updated: "Last updated 12 December 2026",
+  lede: "These are the terms for Stadig Premium, the paid app, on iPhone, Android and the web. Stadig Lift and Stadig Macro are separate apps, and these terms don't cover them.",
+  sections: [
+    {
+      label: "The app",
+      items: [
+        { term: "Who makes it", body: "Stadig Premium is made by Sam Svindland." },
+        {
+          term: "Your account",
+          body: "One account per person. Keep your sign-in safe: you're responsible for what happens under your account. You need to be at least 18 to make one.",
+        },
+      ],
+    },
+    {
+      label: "Subscriptions",
+      items: [
+        {
+          term: "The trial",
+          body: "The 21-day trial is part of the app, not a store trial: it starts when you make your account, needs no subscription, and never turns into a paid one by itself. If a subscription in the App Store or Google Play comes with a free trial or an introductory price of its own, it turns into a paid subscription unless you cancel at least 24 hours before it ends.",
+        },
+        { term: "Paying", body: "Payment is charged to your Apple ID or Google Play account when you confirm the purchase." },
+        {
+          term: "Renewing",
+          body: "A subscription renews automatically unless you turn off auto-renew at least 24 hours before the end of the current period. Your account is charged for the renewal within 24 hours before the end of the current period.",
+        },
+        {
+          term: "Cancelling",
+          body: "Manage or cancel a subscription in your App Store or Google Play account settings. Cancelling stops the next renewal, and you keep access until the end of the period you paid for. Deleting the app or your account doesn't cancel it.",
+        },
+        { term: "Refunds", body: "Refunds are handled by Apple or Google, under their own policies." },
+        { term: "Prices", body: "Prices are shown in the app before you buy, and change only as the stores' rules allow." },
+        { term: "Without a subscription", body: "What's available without a subscription may change." },
+      ],
+    },
+    {
+      label: "Using it",
+      items: [
+        {
+          term: "Not medical advice",
+          body: "Premium is for general fitness. It isn't medical advice, and it doesn't diagnose or treat anything. Talk to a doctor before a big change to how you eat or train, especially with a health condition.",
+        },
+        { term: "AI estimates", body: "What a photo or a description gives you is an estimate. Check it before you log it." },
+        { term: "Your data", body: "It's yours. Premium uses it to run the service, as the [privacy page](/premium/privacy) says." },
+        { term: "Fair use", body: "No abuse, no automated scraping, and no attacks on the service." },
+      ],
+    },
+    {
+      label: "The rest",
+      items: [
+        {
+          term: "The App Store",
+          body: "Apple's [Licensed Application End User License Agreement](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) also applies to copies from the App Store, and Google Play's terms apply to purchases on Google Play.",
+        },
+        {
+          term: "Ending",
+          body: "You can delete your account at any time. An account that abuses the service may be suspended. If the service closes, you'll get at least 30 days' notice, and can ask for a copy of your data before it does.",
+        },
+        {
+          term: "Warranty and liability",
+          body: "Premium is provided as it is. Its maker works to keep it running and accurate but can't promise either, beyond what the law requires. As far as the law allows, its maker isn't liable for indirect or consequential losses, and total liability is limited to what you paid for Premium in the 12 months before the claim. Nothing here takes away a right the law doesn't let a contract take away.",
+        },
+        {
+          term: "Governing law",
+          body: "These terms are governed by the law of the place where Stadig Premium's maker is based, without taking away any protection the law where you live gives you.",
+        },
+        { term: "Changes", body: "If these terms change, the “Last updated” date at the top changes with them." },
+        { term: "Contact", body: "Questions about these terms: [the support page](/support)." },
+      ],
+    },
+  ],
+};
+
+/** The footer's links to the two pages, after Privacy. */
+export const premiumLinks = [
+  { href: "/premium/privacy", label: "Premium privacy" },
+  { href: "/premium/terms", label: "Premium terms" },
 ];

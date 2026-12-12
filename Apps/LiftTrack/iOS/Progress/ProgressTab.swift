@@ -586,8 +586,15 @@ struct EnduranceCard: View {
             }
             .font(.subheadline)
             if analysis.engineLagging {
-                Label("Under an hour of easy cardio a week: cardio after lifting gets five more minutes.", systemImage: "arrow.right.circle")
-                    .font(.footnote)
+                // Sessions too short for cardio have no slice to raise (`SessionLength`).
+                let cardio = SessionLength.hasCardio(minutes: model.profile?.schedule.minutesPerSession ?? SessionLength.hour)
+                Label(
+                    cardio
+                        ? "Under an hour of easy cardio a week: cardio after lifting gets five more minutes."
+                        : "Under an hour of easy cardio a week. Sessions of 45 minutes or more give cardio time for it.",
+                    systemImage: "arrow.right.circle"
+                )
+                .font(.footnote)
             }
         }
         .card()

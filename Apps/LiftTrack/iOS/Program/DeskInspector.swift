@@ -125,7 +125,7 @@ struct SlotInspector: View {
     @ViewBuilder
     private var restLines: some View {
         // The day as every screen shows it: while supersets are off, it has no partners.
-        let slots = model.inSessionOrder(day).slots
+        let slots = model.inSessionOrder(day, minutes: mesocycle.minutesPerSession).slots
         let group = slots.first { $0.id == slot.id }?.supersetGroup
         let partners = group == nil ? [] : slots.filter { $0.id != slot.id && $0.supersetGroup == group }
         RowCard(minHeight: 40) {
@@ -256,7 +256,7 @@ private struct RefitCard: View {
             InkSegmented(options: [(0, "Planned")] + [30, 45, 60, 90].map { ($0, "\($0) min") }, selection: $minutes)
                 .accessibilityIdentifier("program.refitMinutes")
             // In the order the session runs, as Plan shows the day: no Superset pill while supersets are off.
-            let shown = (minutes == 0 ? day : refit).map { model.inSessionOrder($0) }
+            let shown = (minutes == 0 ? day : refit).map { model.inSessionOrder($0, minutes: minutes == 0 ? mesocycle.minutesPerSession : minutes) }
             if let shown {
                 ForEach(shown.blocks) { block in
                     VStack(alignment: .leading, spacing: 4) {

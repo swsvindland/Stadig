@@ -1,0 +1,34 @@
+---
+// Stadig Premium's privacy and terms pages, laid out as privacy.astro lays out the free apps': the title and date on a
+// ruler, the h1 and lede, then a ruled section of term rows for each part. Bodies may hold [text](href) links.
+// The ruler's date is hidden on narrow screens, so the intro repeats it there (`.legal .updated` in global.css).
+import Rule from "./Rule.astro";
+import { linkParts } from "../lib/links";
+import type { LegalPage } from "../content/site";
+const { page } = Astro.props as { page: LegalPage };
+const rel = (href: string) => (href.startsWith("https://") ? "noopener" : undefined);
+---
+<section class="wrap page legal" aria-labelledby="legal-title">
+  <Rule label={page.title} aside={page.updated} />
+  <div class="intro">
+    <h1 class="h1" id="legal-title">{page.h1}</h1>
+    <p class="lede">
+      {linkParts(page.lede).map((part) => part.href ? <a class="inline-link" href={part.href} rel={rel(part.href)}>{part.text}</a> : part.text)}
+    </p>
+    <p class="eye updated">{page.updated}</p>
+  </div>
+</section>
+{page.sections.map((s, i) => (
+  <section class="wrap sec legal" aria-labelledby={`legal-${i + 1}`}>
+    <Rule label={s.label} />
+    <h2 class="sr" id={`legal-${i + 1}`}>{s.label}</h2>
+    <div class="terms">
+      {s.items.map((x) => (
+        <div>
+          <h3 class="h3">{x.term}</h3>
+          <p class="lede">{linkParts(x.body).map((part) => part.href ? <a href={part.href} rel={rel(part.href)}>{part.text}</a> : part.text)}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+))}

@@ -1,14 +1,15 @@
 ---
 import Base from "../layouts/Base.astro";
 import Rule from "../components/Rule.astro";
-import { brand } from "../content/site";
+import { linkParts } from "../lib/links";
+import { brand, pageCopy } from "../content/site";
 import { choices, limits, trap } from "../../api/feedback";
 // A plain form posting to api/feedback.ts, which files it as an issue in a private repository.
 // The choices and limits come from the function, so the page offers exactly what it accepts.
 ---
 <Base
   title="Support"
-  description={`Report a problem with Stadig Lift or Stadig Macro, suggest an idea or ask a question. It goes straight to ${brand.publisher}, who makes them.`}
+  description={pageCopy.support.description}
 >
   <section class="wrap page" aria-labelledby="support-title">
     <Rule label="Support" />
@@ -20,8 +21,7 @@ import { choices, limits, trap } from "../../api/feedback";
           who makes the apps. Leave an email if you'd like a reply.
         </p>
         <p class="lede">
-          For a security problem, this form is private, or you can <a class="inline-link" href={brand.security} rel="noopener">report it privately on GitHub</a>,
-          where the <a class="inline-link" href={brand.source} rel="noopener">source for both apps</a> is.
+          {linkParts(pageCopy.support.security).map((part) => part.href ? <a class="inline-link" href={part.href} rel="noopener">{part.text}</a> : part.text)}
         </p>
       </div>
     </div>
@@ -32,7 +32,7 @@ import { choices, limits, trap } from "../../api/feedback";
         <div class="choices">
           {
             choices.app.map((c) => (
-              <label class:list={["choice", c.value === "macro" && "macro"]}>
+              <label class:list={["choice", (c.value === "macro" || c.value === "premium") && c.value]}>
                 <input type="radio" name="app" value={c.value} required />
                 <span>{c.label}</span>
               </label>

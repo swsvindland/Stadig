@@ -768,8 +768,8 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             !warmup || items[current.item].sets[current.set].prescription.kind == .warmup
         {
             rest = RestState(
-                started: now, plan: RestPlan(target: 20, minimum: 0, heartRateGuided: false), itemID: item.id,
-                endsAt: now.addingTimeInterval(20), preSetHeartRate: nil, filler: nil)
+                started: now, plan: RestPlan(target: PlannedItem.partnerRestSeconds, minimum: 0, heartRateGuided: false), itemID: item.id,
+                endsAt: now.addingTimeInterval(TimeInterval(PlannedItem.partnerRestSeconds)), preSetHeartRate: nil, filler: nil)
             return
         }
         let plan = item.plan.rest
