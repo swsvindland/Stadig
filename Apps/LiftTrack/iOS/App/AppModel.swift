@@ -125,6 +125,10 @@ final class AppModel {
 
     // Derived.
     private(set) var analysis: LiftAnalysis?
+    /// What the decisions below (`generate`, `plan`, `gymForToday`) are made from, built in
+    /// `recompute()` with the analysis (every change to its parts goes through `reload()`). Stored,
+    /// not computed: `gymForToday` is read for every set drawn. Nil without a profile.
+    private(set) var snapshot: LiftSnapshot?
     /// What Replan would rebuild now, and what no longer fits it (`Replan.target`): the block waiting
     /// for its start, or else the one running now while it's loading. Nil while a session is under
     /// way: it's saved to the block it started in, and a replan after it starts tomorrow.
@@ -272,7 +276,7 @@ final class AppModel {
         }
     }
 
-    var onboarded: Bool { profile != nil && settings.onboardedAt != nil }
+    var onboarded: Bool { LiftReading.onboarded(profile: profile, settings: settings) }
 
     var units: UnitPreference { profile?.units ?? .regional }
 
@@ -284,31 +288,28 @@ final class AppModel {
     func reload() {
         reloads += 1
         let profileChanged = needsReading(ProfileRecord.self)
-        if profileChanged { profile = store.all(ProfileRecord.self).first?.profile }
+        if profileChanged { profile = LiftReading.profile(store.all(ProfileRecord.self)) }
         let settingsChanged = needsReading(LiftSettings.self)
         if settingsChanged {
-            // The record under the fixed id, which every device saves new settings under; settings
-            // saved before it keep their own id, and the newest of those counts until there's one.
-            let all = store.all(LiftSettings.self)
-            settings = all.first { $0.id == LiftSettings.singletonID } ?? all.first ?? LiftSettings(id: LiftSettings.singletonID)
+            settings = LiftReading.settings(store.all(LiftSettings.self))
         }
         if needsReading(Gym.self) || settingsChanged || profileChanged {
-            let gyms = store.all(Gym.self)
-            gym = gyms.first { $0.id == settings.gymID } ?? gyms.first ?? Gym.preset(profile?.equipment ?? .fullGym, unit: units.weight)
-            gymIsSaved = gyms.contains { $0.id == gym.id }
+            let read = LiftReading.gym(store.all(Gym.self), settings: settings, profile: profile, units: units)
+            gym = read.gym
+            gymIsSaved = read.isSaved
         }
         let sessionsChanged = needsReading(SessionRecord.self)
-        if sessionsChanged { sessions = store.all(SessionRecord.self).sorted { $0.start < $1.start } }
+        if sessionsChanged { sessions = LiftReading.sessions(store.all(SessionRecord.self)) }
         let activitiesChanged = needsReading(ActivityRecord.self)
-        if activitiesChanged { activities = store.all(ActivityRecord.self).map(\.log).sorted { $0.start < $1.start } }
+        if activitiesChanged { activities = LiftReading.activities(store.all(ActivityRecord.self)) }
         if needsReading(MeasurementRecord.self) {
-            measurements = store.all(MeasurementRecord.self).map(\.measurements).sorted { $0.day < $1.day }
+            measurements = LiftReading.measurements(store.all(MeasurementRecord.self))
         }
-        if needsReading(ProgressPhoto.self) { photos = store.all(ProgressPhoto.self).sorted { $0.day < $1.day } }
-        if needsReading(MobilityRecord.self) { mobility = store.all(MobilityRecord.self).map(\.result).sorted { $0.day < $1.day } }
-        if needsReading(BenchmarkRecord.self) { benchmarks = store.all(BenchmarkRecord.self).map(\.result).sorted { $0.day < $1.day } }
-        if needsReading(WeekAnswers.self) { weeks = store.all(WeekAnswers.self).sorted { $0.week < $1.week } }
-        if needsReading(Mesocycle.self) { mesocycles = store.all(Mesocycle.self).sorted { $0.block.start < $1.block.start } }
+        if needsReading(ProgressPhoto.self) { photos = LiftReading.photos(store.all(ProgressPhoto.self)) }
+        if needsReading(MobilityRecord.self) { mobility = LiftReading.mobility(store.all(MobilityRecord.self)) }
+        if needsReading(BenchmarkRecord.self) { benchmarks = LiftReading.benchmarks(store.all(BenchmarkRecord.self)) }
+        if needsReading(WeekAnswers.self) { weeks = LiftReading.weeks(store.all(WeekAnswers.self)) }
+        if needsReading(Mesocycle.self) { mesocycles = LiftReading.mesocycles(store.all(Mesocycle.self)) }
         readShared(recompute: false)
         recompute()
         // After the analysis: the top sets are read with the trust it rebuilt from these sessions.
@@ -372,7 +373,7 @@ final class AppModel {
                 appLog.error("Couldn't share the life modes: \(error.localizedDescription)")
             }
         }
-        return merged.live.map { $0.normalized() }
+        return LiftReading.lifeModesInForce(merged)
     }
 
     var state: LiftState? {
@@ -389,12 +390,16 @@ final class AppModel {
         today = .today
         guard let state else {
             analysis = nil
+            snapshot = nil
             replanFound = nil
             heatOffer = nil
             return
         }
         let analysis = Analyst.analyse(state)
         self.analysis = analysis
+        snapshot = LiftSnapshot(
+            profile: state.profile, settings: settings, gym: gym, catalog: catalog, mesocycles: mesocycles, nutrition: nutrition,
+            analysis: analysis, bodyweightKg: state.effectiveBodyweight, today: today)
         replanFound = Replan.target(
             current: analysis.mesocycle, block: analysis.block, upcoming: analysis.upcoming, sessions: state.sessions,
             schedule: state.profile.schedule, phases: nutrition?.plan ?? [], settings: state.settings, today: today)
@@ -768,17 +773,8 @@ final class AppModel {
     /// that phase (`BlockScheduler.fit`). Only without one does the phase set the length. A replan of
     /// the block running now keeps its turn of size and strength.
     func generate(kind: BlockKind, start: Day, phase: NutritionPhase? = nil, replanning target: ReplanTarget? = nil) -> Mesocycle {
-        guard let profile else { fatalError("generate before onboarding") }
-        let fit = kind == .assessment ? nil : BlockScheduler.fit(start: start, phases: nutrition?.plan ?? [], experience: profile.experience)
-        let phase = fit?.phase ?? phase ?? analysis?.phase ?? .assumedMaintenance
-        let weeks =
-            kind == .assessment
-            ? (profile.experience.assessmentWeeks)
-            : fit?.loadingWeeks ?? BlockScheduler.loadingWeeks(phase: phase.effects, experience: profile.experience)
-        var input = generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: weeks, phase: phase)
-        input.fit = fit
-        if let target, !target.waiting { input.keepFocus = target.mesocycle.focus }
-        return ProgramGenerator.generate(input)
+        guard let snapshot else { fatalError("generate before onboarding") }
+        return snapshot.generate(kind: kind, start: start, phase: phase, replanning: target)
     }
 
     /// Everything the generator weighs, from what's known now: a new block and a day refitted to
@@ -787,14 +783,13 @@ final class AppModel {
         profile: SharedProfile, gym: Gym, kind: BlockKind, start: Day, loadingWeeks: Int,
         phase: NutritionPhase
     ) -> GeneratorInput {
-        GeneratorInput(
-            profile: profile, settings: settings, gym: gym, catalog: catalog, kind: kind, start: start, loadingWeeks: loadingWeeks, phase: phase,
-            strength: analysis?.strength, physique: analysis?.physique, agility: analysis?.agility, endurance: analysis?.endurance,
-            fatigue: analysis?.fatigue, injuries: analysis?.life.injuries ?? [],
-            // The block running now, not one already accepted to follow it.
-            previous: analysis?.mesocycle ?? mesocycles.last,
-            stalled: Set(analysis?.stalls.filter { $0.reading == .programming }.map(\.exerciseID) ?? []),
-            trust: analysis?.trust ?? TrustState(experience: profile.experience))
+        // Before onboarding there's no snapshot, and nothing analysed either: the parts the caller named are all it weighs.
+        let snapshot =
+            snapshot
+            ?? LiftSnapshot(
+                profile: profile, settings: settings, gym: gym, catalog: catalog, mesocycles: mesocycles, nutrition: nutrition, analysis: nil,
+                bodyweightKg: nil, today: today)
+        return snapshot.generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: loadingWeeks, phase: phase)
     }
 
     /// Takes the early deload the Fatigue Budget offers: its dates, worked out in the stored block's
@@ -945,50 +940,14 @@ final class AppModel {
     /// Thermometers read in Fahrenheit where weights are in pounds.
     var fahrenheit: Bool { (profile?.units.weight ?? gym.unit) == .lb }
 
-    var gymForToday: Gym {
-        guard let profile, let analysis else { return gym }
-        let context = PlanningContext(
-            catalog: catalog, gym: gym, profile: profile, settings: settings, trust: analysis.trust,
-            phase: analysis.phase, life: analysis.life, history: [:], bodyweightKg: nil, enduranceScore: nil,
-            sessionIndexInWeek: 0)
-        return context.todaysGym
-    }
+    var gymForToday: Gym { snapshot?.gymForToday ?? gym }
 
     /// Today's session from the program, fitted to the minutes available if they differ.
-    func plan(minutes: Int? = nil) -> SessionPlan? {
-        guard let next = analysis?.next else { return nil }
-        return plan(next.day, of: next, minutes: minutes, sessionIndexInWeek: next.doneThisWeek)
-    }
+    func plan(minutes: Int? = nil) -> SessionPlan? { snapshot?.plan(minutes: minutes) }
 
     /// The session after today's in the program, planned as things stand: the Watch goes on to it
     /// once it has done today's, when it hasn't heard from here since (the phone left at home).
-    func followingPlan() -> SessionPlan? {
-        guard let next = analysis?.next else { return nil }
-        return plan(next.followingDay, of: next, minutes: nil, sessionIndexInWeek: next.doneThisWeek + 1)
-    }
-
-    private func plan(_ planned: PlannedDay, of next: NextSession, minutes: Int?, sessionIndexInWeek: Int) -> SessionPlan? {
-        guard let profile, let analysis else { return nil }
-        var day = planned
-        var minutesAvailable = minutes
-        if let cap = analysis.life.maxMinutes { minutesAvailable = min(minutesAvailable ?? cap, cap) }
-        if let minutesAvailable, minutesAvailable != next.mesocycle.minutesPerSession {
-            var input = generatorInput(
-                profile: profile, gym: gymForToday, kind: next.mesocycle.block.kind, start: next.mesocycle.block.start,
-                loadingWeeks: next.mesocycle.block.loadingWeeks, phase: analysis.phase)
-            input.profile.schedule.minutesPerSession = minutesAvailable
-            day = ProgramGenerator.refit(planned, minutes: minutesAvailable, input: input)
-        }
-        var context = PlanningContext(
-            catalog: catalog, gym: gym, profile: profile, settings: settings, trust: analysis.trust,
-            phase: analysis.phase, life: analysis.life, history: analysis.history,
-            bodyweightKg: state?.effectiveBodyweight, enduranceScore: analysis.endurance.score,
-            sessionIndexInWeek: sessionIndexInWeek)
-        context.adopt(analysis)
-        // The day's minutes, as asked or as the program sets them, so mobility is offered against the time set aside.
-        return SessionPlanner.plan(
-            day, of: next.mesocycle, on: today, context: context, budgetMinutes: minutesAvailable ?? next.mesocycle.minutesPerSession)
-    }
+    func followingPlan() -> SessionPlan? { snapshot?.followingPlan() }
 
     /// Whether the menu's "Start Today's Session" can: no session running and a block to plan from.
     var canStartToday: Bool { live == nil && analysis?.next != nil }

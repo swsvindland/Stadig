@@ -1,7 +1,8 @@
 import Foundation
 import SystemCore
 
-/// The bundled library, decoded once from `libraryJSON`, a string built into the code (`LibraryJSON.swift`, written by `Scripts/build_library.py`). It isn't a resource file, so an app with no resource bundle, such as one on Android, can load it.
+/// The bundled library, decoded once from `libraryJSON`, a string built into the code (`LibraryJSON.swift`, written by
+/// `Scripts/build_library.py`). It isn't a resource file, so an app with no resource bundle, such as one on Android, can load it.
 public enum ExerciseLibrary {
     /// Bumped whenever entries are added or retagged.
     public static let version: Int = 2
