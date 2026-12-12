@@ -33,3 +33,32 @@ test("Premium's prices, once given, are decimal strings with a currency code", (
 test("the nav reaches Premium", () => {
   assert.deepEqual(site.nav.find((n) => n.href === "/premium"), { href: "/premium", label: "Premium" });
 });
+
+const promise = /\bfree\b(?![- ]weight)|no account|nothing to sign up|no analytics|third-party|no tiers|nothing to unlock|no ads|offline/i;
+const namesBoth = (s: string) => s.includes("Stadig Lift") && s.includes("Stadig Macro");
+const familyLines = () => [
+  site.brand.description, site.brand.lede, site.brand.free,
+  site.homeFree.aside, site.homeFree.title, site.homeFree.lede,
+  ...site.different.map((d) => `${d.title} ${d.body}`),
+  ...site.principles.map((p) => `${p.title} ${p.body}`),
+  ...site.faq.map((f) => `${f.q} ${f.a}`),
+  site.pageCopy.faq.description, site.pageCopy.privacy.description,
+  site.pageCopy.principles.description, site.pageCopy.principles.lede, site.pageCopy.principles.checked,
+];
+
+test("every family-level free-app promise names Stadig Lift and Stadig Macro", () => {
+  for (const line of familyLines()) if (promise.test(line)) assert.ok(namesBoth(line), line);
+});
+
+test("the Free section names the app it's about", () => {
+  for (const name of ["Stadig Lift", "Stadig Macro", "Stadig Lift and Stadig Macro"]) {
+    for (const line of [site.freeSection.label(name), site.freeSection.note(name), site.freeSection.data(name)]) assert.ok(line.includes(name), line);
+  }
+});
+
+test("the FAQ says what each app costs and which are open source", () => {
+  const answer = (q: string) => site.faq.find((f) => f.q === q)!.a;
+  for (const name of ["Stadig Lift", "Stadig Macro", "Stadig Premium"]) assert.ok(answer("What does it cost?").includes(name), name);
+  assert.match(answer("What does it cost?"), /21 days/);
+  assert.match(answer("Is it open source?"), /Stadig Premium is closed source\./);
+});

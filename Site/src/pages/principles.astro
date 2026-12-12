@@ -1,8 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
 import Rule from "../components/Rule.astro";
-import { brand, principles, scoreRows } from "../content/site";
-const description = `The seven principles behind ${brand.name}'s apps: prescribe don't describe, real-world tests, no XP or streaks, offline first, private by construction, free all of it, no third-party code. And the six scores, with what moves each one.`;
+import { brand, pageCopy, principles, scoreRows } from "../content/site";
+const description = pageCopy.principles.description;
 const appNames = { lift: "Stadig Lift", macro: "Stadig Macro" } as const;
 ---
 <Base title="Principles" description={description}>
@@ -10,7 +10,7 @@ const appNames = { lift: "Stadig Lift", macro: "Stadig Macro" } as const;
     <Rule label="Principles" aside={`${brand.pronunciation} · ${brand.meaning.replace(/\.$/, "")}`} />
     <div class="intro">
       <h1 class="h1" id="principles-title">Steady, by design.</h1>
-      <p class="lede">{brand.name} is Norwegian for steady. The apps are built for the long game: years of training and eating, not a thirty-day challenge. These are the rules both apps follow, and the ones new work is checked against.</p>
+      <p class="lede">{pageCopy.principles.lede}</p>
     </div>
     <ol class="numbered">
       {principles.map((p, i) => (
@@ -18,7 +18,7 @@ const appNames = { lift: "Stadig Lift", macro: "Stadig Macro" } as const;
       ))}
     </ol>
     <p class="lede" style="margin-top:var(--gap-l);max-width:36em">
-      Each of these can be checked. Both apps, the Swift packages they're built on and this website are open source, under the <span style="white-space:nowrap">{brand.license}</span>.
+      {pageCopy.principles.checked} <span style="white-space:nowrap">{brand.license}</span>.
       <a class="inline-link" href={brand.source} rel="noopener">Read the source</a>
     </p>
   </section>

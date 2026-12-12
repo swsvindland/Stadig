@@ -1,10 +1,27 @@
 ---
 import Base from "../layouts/Base.astro";
 import Rule from "../components/Rule.astro";
-import { brand, faq } from "../content/site";
-// The answers are plain text (they're the JSON-LD too), so the repository's address in one is
-// turned into a link here.
+import { brand, faq, pageCopy } from "../content/site";
+// The answers are plain text (they're the JSON-LD too), so the repository's address in one, and
+// Stadig Premium's privacy page's, are turned into links here.
 const sourceHost = brand.source.replace(/^https:\/\//, "");
+const premiumPrivacyHost = `${brand.domain.replace(/^https:\/\//, "")}/premium/privacy`;
+const links = [
+  { host: sourceHost, href: brand.source, external: true },
+  { host: premiumPrivacyHost, href: "/premium/privacy", external: false },
+];
+type Piece = { text: string; href?: string; external?: boolean };
+// Splits an answer into text and link pieces, in the order they appear.
+const pieces = (answer: string): Piece[] => {
+  let out: Piece[] = [{ text: answer }];
+  for (const l of links) {
+    out = out.flatMap((piece) => {
+      if (piece.href) return [piece];
+      return piece.text.split(l.host).flatMap((text, j): Piece[] => (j === 0 ? [{ text }] : [{ text: l.host, href: l.href, external: l.external }, { text }]));
+    });
+  }
+  return out;
+};
 const jsonLd = [
   {
     "@context": "https://schema.org",
@@ -13,7 +30,7 @@ const jsonLd = [
   },
 ];
 ---
-<Base title="FAQ" description={`Questions about ${brand.name}, Stadig Lift and Stadig Macro: what they cost, the six scores, offline use, privacy, devices and the ideas behind them.`} jsonLd={jsonLd}>
+<Base title="FAQ" description={pageCopy.faq.description} jsonLd={jsonLd}>
   <section class="wrap page" aria-labelledby="faq-title">
     <Rule label="FAQ" aside={`${faq.length} questions`} />
     <div class="intro">
@@ -25,7 +42,7 @@ const jsonLd = [
         <details open={i < 4}>
           <summary>{f.q}</summary>
           <p class="lede ans">
-            {f.a.split(sourceHost).map((part, j) => (j === 0 ? part : <><a class="inline-link" href={brand.source} rel="noopener">{sourceHost}</a>{part}</>))}
+            {pieces(f.a).map((piece) => (piece.href ? <a class="inline-link" href={piece.href} rel={piece.external ? "noopener" : undefined}>{piece.text}</a> : piece.text))}
           </p>
         </details>
       ))}

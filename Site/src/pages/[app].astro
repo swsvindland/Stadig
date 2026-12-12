@@ -126,7 +126,7 @@ const jsonLd = [
     </div>
   </section>
 
-  <Free title={`Everything in ${app.name}`} items={app.free.items.map((name) => ({ name }))} lede={app.free.lede}>
+  <Free name={app.name} title={`Everything in ${app.name}`} items={app.free.items.map((name) => ({ name }))} lede={app.free.lede}>
     {app.appStoreUrl && <div class="cta" style="margin-top:clamp(32px,4vw,56px)"><StoreButton app={app} accent here /></div>}
   </Free>
 

@@ -7,7 +7,7 @@ import Figure from "../components/Figure.astro";
 import StoreButton from "../components/StoreButton.astro";
 import ScoreShape from "../components/ScoreShape.astro";
 import Free from "../components/Free.astro";
-import { brand, apps, appBySlug, homeFigures, macroFacts, scores, scoreRows, different, everything, trendTone } from "../content/site";
+import { brand, apps, appBySlug, homeFigures, macroFacts, scores, scoreRows, different, everything, homeFree, trendTone } from "../content/site";
 
 const lift = appBySlug("lift");
 const macro = appBySlug("macro");
@@ -159,7 +159,7 @@ const jsonLd = apps.map((a) => ({
     </ul>
   </section>
 
-  <Free aside="Both apps" title="Everything in both apps" items={everything} legend lede="Both apps are free, every part of them: the plans, the adaptive targets, deloads and life modes. No account, and no ads." />
+  <Free name="Stadig Lift and Stadig Macro" aside={homeFree.aside} title={homeFree.title} items={everything} legend lede={homeFree.lede} />
 
   <section class="wrap finale" aria-labelledby="close-title">
     <Rule label={`${brand.name} · ${brand.pronunciation} · ${brand.meaning.replace(/\.$/, "")}`} />

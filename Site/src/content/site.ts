@@ -6,14 +6,14 @@ export const brand = {
   domain: "https://stadig.dev",
   tagline: "Six scores that move when you do the work.",
   description:
-    "Stadig is two free apps for iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Lift plans your strength training set by set; Stadig Macro learns your real maintenance and adjusts your nutrition targets every week. Both score the result out of 100. No account, no ads, and they work offline.",
-  lede: "Stadig is two apps. Stadig Lift plans your training, set by set. Stadig Macro works out your real maintenance and adjusts your targets every week. Both score the result out of 100.",
+    "Stadig makes fitness apps. Stadig Lift and Stadig Macro are free and open source, for iPhone, iPad, Mac, Apple Vision Pro and Apple Watch: Stadig Lift plans your strength training set by set; Stadig Macro learns your real maintenance and adjusts your nutrition targets every week. Both score the result out of 100, with no account and no ads, and they work offline. Stadig Premium is the paid app, for iPhone, Android and the web, with an account.",
+  lede: "Two free apps. Stadig Lift plans your training, set by set. Stadig Macro works out your real maintenance and adjusts your targets every week. Both score the result out of 100.",
   pronunciation: "STAH-dig",
   meaning: "Norwegian for steady.",
   publisher: "Sam Svindland",
   platforms: ["iPhone", "iPad", "Mac", "Apple Vision Pro", "Apple Watch"],
   // The line under every App Store button.
-  free: "Free and open source. No account.",
+  free: "Stadig Lift and Stadig Macro are free and open source. No account.",
   // Where the source is and the licence it's under: the Free section's "Read the source", the
   // footer's "Source", the FAQ, the privacy and principles pages, and the llms files.
   source: "https://github.com/swsvindland/Stadig",
@@ -541,7 +541,7 @@ export const different = [
   },
   {
     title: "No account. No ads.",
-    body: "Nothing to sign up for, no analytics and no third-party code. Your data lives on your devices and in your own iCloud.",
+    body: "Stadig Lift and Stadig Macro have nothing to sign up for, no analytics and no third-party code. Your data lives on your devices and in your own iCloud.",
   },
   {
     title: "No streaks to protect.",
@@ -549,7 +549,7 @@ export const different = [
   },
   {
     title: "It works offline.",
-    body: "The exercise library and the food and supplement catalogs ship inside the apps. They work on a plane and in a basement gym.",
+    body: "The exercise library and the food and supplement catalogs ship inside Stadig Lift and Stadig Macro. They work on a plane and in a basement gym.",
   },
 ];
 
@@ -582,19 +582,19 @@ export const principles = [
   },
   {
     title: "Offline first",
-    body: "The exercise library and the food and supplement catalogs ship inside the apps. They work on a plane and in a basement gym. iCloud sync is there for your own devices.",
+    body: "The exercise library and the food and supplement catalogs ship inside Stadig Lift and Stadig Macro. They work on a plane and in a basement gym. iCloud sync is there for your own devices.",
   },
   {
     title: "Private by construction",
-    body: "No account. No analytics. Your data lives on your devices and in your iCloud. Where an app uses a language model, it's Apple's on-device model, or Private Cloud Compute only when you allow it. Progress photos are never analysed.",
+    body: "Stadig Lift and Stadig Macro have no account and no analytics. Your data lives on your devices and in your iCloud. Where they use a language model, it's Apple's on-device model, or Private Cloud Compute only when you allow it. Progress photos are never analysed.",
   },
   {
     title: "Free, all of it",
-    body: "Both apps are free: every plan, every target, every way to log. Nothing to unlock, no tiers and no ads. Export and backups are built in, so your data is always yours to take.",
+    body: "Stadig Lift and Stadig Macro are free: every plan, every target, every way to log. Nothing to unlock, no tiers and no ads. Export and backups are built in, so your data is always yours to take.",
   },
   {
     title: "No third-party code",
-    body: "Swift, SwiftUI, SwiftData and Apple's frameworks. No SDKs phoning home, no trackers, nothing to break when a vendor changes terms.",
+    body: "Stadig Lift and Stadig Macro are Swift, SwiftUI, SwiftData and Apple's frameworks. No SDKs phoning home, no trackers, nothing to break when a vendor changes terms.",
   },
 ];
 
@@ -620,15 +620,15 @@ export const together = [
 export const faq = [
   {
     q: "What is Stadig?",
-    a: "Stadig is two free apps for training and nutrition on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch: Stadig Lift and Stadig Macro. They share one idea: use your own data to prescribe the next thing to do, instead of charting what you did. The name is Norwegian for steady.",
+    a: "Stadig is a small family of training and nutrition apps. Stadig Lift and Stadig Macro are free, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is the paid one: both in one app, on iPhone, Android and the web, with an account. They share one idea: use your own data to prescribe the next thing to do, instead of charting what you did. The name is Norwegian for steady.",
   },
   {
     q: "What does it cost?",
-    a: "Nothing. Both apps are free, all of it: every plan, every target, every way to log. There's nothing to unlock, no ads and no account.",
+    a: "Stadig Lift and Stadig Macro cost nothing, all of it: every plan, every target, every way to log, with nothing to unlock, no ads and no account. Stadig Premium is a subscription: 21 days of everything free from the day you make your account, then monthly or yearly on iPhone and Android.",
   },
   {
     q: "Is it open source?",
-    a: "Yes. Both apps, the Swift packages they're built on and this website are at github.com/swsvindland/Stadig, under the GPL-3.0 licence.",
+    a: "Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are, at github.com/swsvindland/Stadig, under the GPL-3.0 licence. Stadig Premium is closed source.",
   },
   {
     q: "Do I need both apps?",
@@ -640,11 +640,11 @@ export const faq = [
   },
   {
     q: "Do the apps work offline?",
-    a: "Yes. The exercise library and the food and supplement catalogs ship inside the apps. Sync between your own devices uses iCloud when you're online.",
+    a: "Stadig Lift and Stadig Macro do: the exercise library and the food and supplement catalogs ship inside them, and sync between your own devices uses iCloud when you're online. Stadig Premium keeps your history on its server, so it needs a connection.",
   },
   {
     q: "Where does my data go?",
-    a: "Your devices and your private iCloud database. There is no account and no analytics. Stadig Macro's photo and label reading uses Apple's on-device model, and Apple's Private Cloud Compute only when you turn that on.",
+    a: "In Stadig Lift and Stadig Macro: your devices and your private iCloud database. There is no account and no analytics. Stadig Macro's photo and label reading uses Apple's on-device model, and Apple's Private Cloud Compute only when you turn that on. Stadig Premium keeps your data on its server under your account; stadig.dev/premium/privacy says who else receives what.",
   },
   {
     q: "What does \"prescribe, don't describe\" mean?",
@@ -656,11 +656,11 @@ export const faq = [
   },
   {
     q: "What devices are supported?",
-    a: "Both run on iPhone, iPad, Mac and Apple Vision Pro, and both have Apple Watch apps. On the iPad and the Mac each does more than on the phone: Stadig Lift lays out your program and exercise library, and Stadig Macro compares foods and plans the week. Your data syncs between your devices through iCloud.",
+    a: "Stadig Lift and Stadig Macro run on iPhone, iPad, Mac and Apple Vision Pro, and both have Apple Watch apps. On the iPad and the Mac each does more than on the phone: Stadig Lift lays out your program and exercise library, and Stadig Macro compares foods and plans the week. Your data syncs between your devices through iCloud. Stadig Premium runs on iPhone, Android and the web.",
   },
   {
     q: "Which AI models do the apps use?",
-    a: "Only Apple's. Stadig Macro uses the on-device Foundation Model to name foods and amounts from a photo, a sentence or a label scan. The nutrients always come from the offline catalog. No third-party AI service ever sees your data.",
+    a: "Stadig Lift and Stadig Macro use only Apple's. Stadig Macro uses the on-device Foundation Model to name foods and amounts from a photo, a sentence or a label scan, the nutrients always come from the offline catalog, and no third-party AI service ever sees your data. Stadig Premium sends a meal photo or description, and meal-prep requests, to frontier models from other companies; its privacy page says what they receive.",
   },
   {
     q: "How do I pronounce Stadig?",
@@ -677,3 +677,32 @@ export const nav = [
   { href: "/principles", label: "Principles" },
   { href: "/faq", label: "FAQ" },
 ];
+
+export const homeFree = {
+  aside: "Stadig Lift and Stadig Macro",
+  title: "Everything in Stadig Lift and Stadig Macro",
+  lede: "Stadig Lift and Stadig Macro are free, every part of them: the plans, the adaptive targets, deloads and life modes. No account, and no ads.",
+};
+
+/** The Free section's three lines, about the app or apps it's on. */
+export const freeSection = {
+  label: (name: string) => `What ${name} costs: nothing`,
+  note: (name: string) => `${name}: no price, no tiers, nothing to unlock.`,
+  data: (name: string) => `${name}: no account. Your data stays on your devices and in your own iCloud.`,
+};
+
+/** Page-level copy that lives in the .astro pages' heads. */
+export const pageCopy = {
+  faq: {
+    description: "Questions about Stadig Lift, Stadig Macro and Stadig Premium: what each costs, the six scores, offline use, privacy, devices and the ideas behind them.",
+  },
+  privacy: {
+    description: "How Stadig Lift, Stadig Macro and this website handle your data: no accounts, no analytics, no third-party SDKs, everything on your devices and in your iCloud.",
+  },
+  principles: {
+    description:
+      "The seven principles behind Stadig Lift and Stadig Macro: prescribe don't describe, real-world tests, no XP or streaks, offline first, private by construction, free all of it, no third-party code. Which of them Stadig Premium shares. And the six scores, with what moves each one.",
+    lede: `${brand.name} is Norwegian for steady. The apps are built for the long game: years of training and eating, not a thirty-day challenge. These are the rules Stadig Lift and Stadig Macro follow, and the ones new work is checked against.`,
+    checked: "Each of these can be checked. Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are open source, under the",
+  },
+};
