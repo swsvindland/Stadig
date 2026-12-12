@@ -84,11 +84,11 @@ struct OnboardingTests {
 
     @Test func theGymIsThePresetWithTheRooms() {
         var expected = Gym.preset(.homeGym, unit: .lb).answeringRecovery([.sauna])
-        let gym = OnboardingCompletion.gym(equipment: .homeGym, unit: .lb, rooms: [.sauna])
+        let gym = OnboardingCompletion.gym(equipment: .homeGym, unit: .lb, rooms: [.sauna], now: Self.now)
         #expect(gym.name == EquipmentAccess.homeGym.label)
         expected.id = gym.id
         expected.name = gym.name
-        expected.updatedAt = gym.updatedAt
+        expected.updatedAt = Self.now
         #expect(gym == expected)
     }
 
@@ -104,7 +104,7 @@ struct OnboardingTests {
     }
 
     @Test func settingsAreUnderTheFixedID() throws {
-        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [])
+        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [], now: Self.now)
         let s = try #require(OnboardingCompletion.settings(LiftSettings(), gym: gym, stored: [], mesocycles: [], today: Self.today, now: Self.now))
         #expect(s.id == LiftSettings.singletonID)
         #expect(s.gymID == gym.id)
@@ -118,7 +118,7 @@ struct OnboardingTests {
         let m = Mesocycle(
             block: TrainingBlock(kind: .assessment, start: start, loadingWeeks: 2), split: .fullBody, days: [], priorities: [],
             rationale: Rationale(headline: ""), minutesPerSession: 60, phase: .assumedMaintenance)
-        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [])
+        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [], now: Self.now)
         let s = try #require(OnboardingCompletion.settings(LiftSettings(), gym: gym, stored: [], mesocycles: [m], today: Self.today, now: Self.now))
         #expect(s.assessmentStart == start)
     }
@@ -126,7 +126,7 @@ struct OnboardingTests {
     @Test func aPhaseGivenIsDatedToday() throws {
         var answers = LiftSettings()
         answers.selfReportedPhase = .cutting
-        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [])
+        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [], now: Self.now)
         let s = try #require(OnboardingCompletion.settings(answers, gym: gym, stored: [], mesocycles: [], today: Self.today, now: Self.now))
         #expect(s.selfReportedPhaseSince == Self.today)
     }
@@ -134,7 +134,7 @@ struct OnboardingTests {
     @Test func onboardedElsewhereSavesNoSettings() {
         var other = LiftSettings()
         other.onboardedAt = Self.now
-        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [])
+        let gym = OnboardingCompletion.gym(equipment: .fullGym, unit: .kg, rooms: [], now: Self.now)
         #expect(OnboardingCompletion.settings(LiftSettings(), gym: gym, stored: [other], mesocycles: [], today: Self.today, now: Self.now) == nil)
     }
 }

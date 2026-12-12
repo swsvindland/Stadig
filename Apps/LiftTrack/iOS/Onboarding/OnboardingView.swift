@@ -416,7 +416,7 @@ struct OnboardingView: View {
     }
 
     private func finish() {
-        let gym = OnboardingCompletion.gym(equipment: profile.equipment, unit: profile.units.weight, rooms: rooms)
+        let gym = OnboardingCompletion.gym(equipment: profile.equipment, unit: profile.units.weight, rooms: rooms, now: Date())
         let measurements = OnboardingCompletion.measurements(weightKg: bodyweight, waistCm: waist, shouldersCm: shoulders, on: .today)
         model.completeOnboarding(profile: profile, settings: settings, gym: gym, measurements: measurements)
     }

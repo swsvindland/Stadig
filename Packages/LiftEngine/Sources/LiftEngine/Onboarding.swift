@@ -6,8 +6,22 @@ import SystemCore
 public enum OnboardingStep: String, CaseIterable, Codable, Sendable, Comparable {
     case welcome, goals, focus, schedule, equipment, experience, outside, body, phase, health, ready
 
-    public static func < (a: OnboardingStep, b: OnboardingStep) -> Bool {
-        allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
+    public static func < (a: OnboardingStep, b: OnboardingStep) -> Bool { a.order < b.order }
+
+    private var order: Int {
+        switch self {
+        case .welcome: 0
+        case .goals: 1
+        case .focus: 2
+        case .schedule: 3
+        case .equipment: 4
+        case .experience: 5
+        case .outside: 6
+        case .body: 7
+        case .phase: 8
+        case .health: 9
+        case .ready: 10
+        }
     }
 }
 
@@ -87,10 +101,11 @@ public struct OnboardingGuide: Hashable, Sendable {
 
 /// The records onboarding ends with.
 public enum OnboardingCompletion {
-    /// The preset for the equipment, answering the recovery rooms, named for the equipment.
-    public static func gym(equipment: EquipmentAccess, unit: WeightUnit, rooms: Set<Apparatus>) -> Gym {
+    /// The preset for the equipment, answering the recovery rooms, named for the equipment, saved at `now`.
+    public static func gym(equipment: EquipmentAccess, unit: WeightUnit, rooms: Set<Apparatus>, now: Date) -> Gym {
         var gym = Gym.preset(equipment, unit: unit).answeringRecovery(rooms)
         gym.name = equipment.label
+        gym.updatedAt = now
         return gym
     }
 
