@@ -88,6 +88,7 @@ flowchart TB
     HealthBridge
   end
 
+  LiftEngine --> SystemRecords
   Lift --> training
   Lift --> shared
   Macro --> nutrition
