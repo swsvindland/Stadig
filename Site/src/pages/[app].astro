@@ -6,7 +6,7 @@ import Reading from "../components/Reading.astro";
 import Figure from "../components/Figure.astro";
 import StoreButton from "../components/StoreButton.astro";
 import Free from "../components/Free.astro";
-import { brand, apps, phoneSize, type App } from "../content/site";
+import { brand, apps, pageCopy, phoneSize, type App } from "../content/site";
 
 export function getStaticPaths() {
   return apps.map((app) => ({ params: { app: app.slug }, props: { app } }));
@@ -131,7 +131,7 @@ const jsonLd = [
   </Free>
 
   <section class={`wrap sec ${other.slug}`} aria-labelledby="other-title">
-    <Rule label={`The other ${brand.name} app`} aside={other.short} dot={`var(--${other.slug})`} />
+    <Rule label={pageCopy.app.other} aside={other.short} dot={`var(--${other.slug})`} />
     <div class="other">
       <div class="stack">
         <h2 class="h2" id="other-title">{app.other.title}</h2>

@@ -17,7 +17,7 @@ export const GET: APIRoute = () => {
     `## Company`,
     ``,
     `- [Principles](${brand.domain}/principles): ${pageCopy.principles.description}`,
-    `- [FAQ](${brand.domain}/faq): Cost, the six scores, offline use, privacy, devices, and the ideas behind the apps.`,
+    `- [FAQ](${brand.domain}/faq): ${pageCopy.faq.description}`,
     `- [Support](${brand.domain}/support): Report a problem, suggest an idea or ask a question.`,
     `- [Privacy](${brand.domain}/privacy): ${pageCopy.privacy.description}`,
     ``,

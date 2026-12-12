@@ -407,7 +407,7 @@ export const premium: Premium = {
     eyebrow: "What it adds",
     title: "What the free apps can't do.",
     items: [
-      { title: "Your history, on a server", body: "Every set, meal and weigh-in is kept under your account. Lose the phone, sign in on the next one, and it's all there." },
+      { title: "Your history, on a server", body: "Every set, meal and weigh-in is kept under your account, not in iCloud. Lose the phone, sign in on the next one, iPhone or Android, and it's all there." },
       { title: "A photo or a sentence, on any phone", body: "Frontier AI models read a meal photo or a description and match it to real foods, on any phone the app runs on." },
       { title: "A live food database", body: "Search a live global food database with restaurant meals, and scan barcodes." },
       { title: "AI meal prep", body: "A week of real recipes sized to your targets, with steps, storage and reheating, meals around your training days, a remix when you want something else, and one grocery list on every device." },
@@ -426,7 +426,7 @@ export const premium: Premium = {
   free: {
     eyebrow: "Stadig Lift and Stadig Macro",
     title: "Rather keep it on your own devices?",
-    body: "Stadig Lift and Stadig Macro are free and open source, with no account and no server, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is closed source, and runs on a server and other companies' services: that's what puts it on Android and the web, and keeps your history when a phone is lost.",
+    body: "Stadig Lift and Stadig Macro are free and open source, with no account and no server, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is closed source, and runs on a server and other companies' services: that's what puts it on Android and the web, and keeps your history under your account instead of in iCloud.",
     more: "What Stadig Premium shares with them, and what it trades",
   },
   offers: null,
@@ -647,7 +647,7 @@ export const together = [
 export const faq = [
   {
     q: "What is Stadig?",
-    a: "Stadig is a small family of training and nutrition apps. Stadig Lift and Stadig Macro are free, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is the paid one: both in one app, on iPhone, Android and the web, with an account. They share one idea: use your own data to prescribe the next thing to do, instead of charting what you did. The name is Norwegian for steady.",
+    a: "Stadig is a small family of training and nutrition apps. Stadig Lift and Stadig Macro are free, on iPhone, iPad, Mac, Apple Vision Pro and Apple Watch. Stadig Premium is the paid one: training and nutrition in one app, on iPhone, Android and the web, with an account. They share one idea: use your own data to prescribe the next thing to do, instead of charting what you did. The name is Norwegian for steady.",
   },
   {
     q: "What does it cost?",
@@ -655,7 +655,7 @@ export const faq = [
   },
   {
     q: "Is it open source?",
-    a: "Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are, at github.com/swsvindland/Stadig, under the GPL-3.0 licence. Stadig Premium is closed source.",
+    a: "Stadig Lift, Stadig Macro, the Swift packages they're built on and this website are open source, under the GPL-3.0 licence, at github.com/swsvindland/Stadig. Stadig Premium is closed source.",
   },
   {
     q: "Do I need both apps?",
@@ -719,7 +719,12 @@ export const freeSection = {
 };
 
 /** Page-level copy that lives in the .astro pages' heads. */
+export const llmsSource = `Source of Stadig Lift and Stadig Macro: ${brand.source} (open source, ${brand.license})`;
+
 export const pageCopy = {
+  app: {
+    other: `The other free ${brand.name} app`,
+  },
   support: {
     description: `Report a problem with Stadig Lift, Stadig Macro or Stadig Premium, suggest an idea or ask a question. It goes straight to ${brand.publisher}, who makes them.`,
     security: `For a security problem, this form is private, or you can [report it privately on GitHub](${brand.security}), where the [source for Stadig Lift and Stadig Macro](${brand.source}) is.`,

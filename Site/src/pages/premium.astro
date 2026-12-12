@@ -24,7 +24,7 @@ const jsonLd = [
         .map((s) => `${brand.domain}${s.src}`);
       return shots.length ? { screenshot: shots } : {};
     })(),
-    ...(premium.offers
+    ...(premium.offers?.length
       ? { offers: premium.offers.map((o) => ({ "@type": "Offer", name: o.name, price: o.price, priceCurrency: o.priceCurrency })) }
       : {}),
   },
@@ -78,9 +78,13 @@ const jsonLd = [
 
   <section class="wrap sec top" aria-labelledby="trial-title">
     <Rule label={premium.trial.eyebrow} />
-    <Reading value={premium.trial.value} name={premium.trial.name} label={premium.trial.label} />
-    <h2 class="h2" id="trial-title">{premium.trial.title}</h2>
-    <p class="lede">{premium.trial.body}</p>
+    <div class="freehead">
+      <Reading value={premium.trial.value} name={premium.trial.name} label={premium.trial.label} />
+      <div class="headone">
+        <h2 class="h2" id="trial-title">{premium.trial.title}</h2>
+        <p class="lede">{premium.trial.body}</p>
+      </div>
+    </div>
   </section>
 
   <section class="wrap sec" aria-labelledby="free-title">

@@ -19,11 +19,11 @@ const appNames = { lift: "Stadig Lift", macro: "Stadig Macro" } as const;
       ))}
     </ol>
     <p class="lede" style="margin-top:var(--gap-l);max-width:36em">
-      {linkParts(principlesPremium).map((part) => part.href ? <a class="inline-link" href={part.href}>{part.text}</a> : part.text)}
-    </p>
-    <p class="lede" style="margin-top:var(--gap-l);max-width:36em">
       {pageCopy.principles.checked} <span style="white-space:nowrap">{brand.license}</span>.
       <a class="inline-link" href={brand.source} rel="noopener">Read the source</a>
+    </p>
+    <p class="lede" style="margin-top:var(--gap-l);max-width:36em">
+      {linkParts(principlesPremium).map((part) => part.href ? <a class="inline-link" href={part.href}>{part.text}</a> : part.text)}
     </p>
   </section>
 

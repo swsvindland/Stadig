@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { brand, apps, premium, principleScope, principles, scores, together, faq } from "../content/site";
+import { llmsSource, brand, apps, premium, principleScope, principles, scores, together, faq } from "../content/site";
 
 export const GET: APIRoute = () => {
   const out: string[] = [];
@@ -13,7 +13,7 @@ export const GET: APIRoute = () => {
     "",
     `Price: ${brand.price}`,
     "",
-    `Source: ${brand.source} (open source, ${brand.license})`,
+    llmsSource,
   );
 
   h("## The six scores");

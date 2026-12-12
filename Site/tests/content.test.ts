@@ -35,7 +35,7 @@ test("the nav reaches Premium", () => {
   assert.deepEqual(site.nav.find((n) => n.href === "/premium"), { href: "/premium", label: "Premium" });
 });
 
-const promise = /\bfree\b(?![- ]weight)|no account|nothing to sign up|no analytics|third-party|no tiers|nothing to unlock|no ads|offline/i;
+const promise = /\bfree\b(?![- ]weight)|no account|nothing to sign up|no analytics|third-party|no tiers|nothing to unlock|no ads|offline|open source/i;
 const namesBoth = (s: string) => s.includes("Stadig Lift") && s.includes("Stadig Macro");
 const familyLines = () => [
   site.brand.description, site.brand.lede, site.brand.free, site.brand.price, site.llmsSummary,

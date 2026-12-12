@@ -24,9 +24,9 @@
   <img src="docs/images/macro-plan.webp" width="23%" alt="Stadig Macro's Plan: a cut, week 1 of 4, at 2,200 kcal a day, and the year ahead">
 </p>
 
-**Stadig** (STAH-dig, Norwegian for steady) is a small family of fast, offline-first fitness apps. They don't just chart trends. They tell you what to do next, and every insight ends in a concrete action.
+**Stadig** (STAH-dig, Norwegian for steady) is a small family of fitness apps. Stadig Lift and Stadig Macro, the two in this repository, are fast and offline-first. They don't just chart trends. They tell you what to do next, and every insight ends in a concrete action.
 
-This repository is everything behind them: both apps, the packages that hold their logic, the tests, the build scripts, the App Store listing and the website.
+This repository is everything behind Stadig Lift and Stadig Macro: both apps, the packages that hold their logic, the tests, the build scripts, the App Store listing and the website.
 
 ## The apps
 
