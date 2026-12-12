@@ -142,7 +142,7 @@ struct CatalogTests {
                 pool.read { connection in
                     entered.add()
                     // Each holds its connection until all have one, so eight are open at once.
-                    for _ in 0..<10_000 where entered.current < threads { usleep(1000) }
+                    for _ in 0..<10_000 where entered.current < threads { Thread.sleep(forTimeInterval: 0.001) }
                     try connection.query("SELECT count(*) FROM foods") { _ in }
                 }
                 done.leave()
@@ -186,6 +186,15 @@ struct CatalogTests {
         #expect(barcodeKey("42104964") == "00000042104964")
         #expect(barcodeKey("") == nil)
         #expect(barcodeKey(nil) == nil)
+    }
+
+    @Test("a missing catalog searches what is there")
+    func aMissingCatalogSearchesWhatIsThere() {
+        let noOFF = FoodCatalog(usda: Catalogs.usdaURL, off: URL(fileURLWithPath: "/nonexistent/off.db"), region: "us")
+        #expect(!noOFF.search("chicken breast").isEmpty)
+        #expect(!noOFF.hasPackagedFoods)
+        let noUSDA = FoodCatalog(usda: URL(fileURLWithPath: "/nonexistent/usda.db"), off: nil, region: "us")
+        #expect(noUSDA.search("chicken").isEmpty)
     }
 
     @Test("the bundled USDA catalog opens in place with its provenance")

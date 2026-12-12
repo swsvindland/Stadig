@@ -1,9 +1,14 @@
 import Foundation
-import SQLite3
 import SystemCore
 import Testing
 
 @testable import FoodDatabase
+
+#if canImport(SQLite3)
+import SQLite3
+#else
+import CSQLite
+#endif
 
 @Suite("Supplements")
 struct SupplementTests {

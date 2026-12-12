@@ -7,7 +7,8 @@ import Foundation
 /// are skipped when it isn't there.
 enum Catalogs {
     static let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    static let usdaURL = package.appending(path: "Sources/FoodDatabase/Resources/usda.db")
+    // A missing bundle is a programmer error in a test; found wherever the test bundle is (the emulator too).
+    static let usdaURL = FoodCatalog.bundledUSDA!
 
     static let offURL: URL? = {
         let path =

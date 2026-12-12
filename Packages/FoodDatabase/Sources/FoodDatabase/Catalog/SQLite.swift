@@ -1,9 +1,14 @@
 import Foundation
-import SQLite3
 import Synchronization
-import os
+import SystemCore
 
-let catalogLog = Logger(subsystem: "dev.svindland.stadig.macro", category: "catalog")
+#if canImport(SQLite3)
+import SQLite3
+#else
+import CSQLite
+#endif
+
+let catalogLog = StadigLogger(subsystem: "dev.svindland.stadig.macro", category: "catalog")
 
 /// A value bound to a statement parameter.
 enum SQLValue {

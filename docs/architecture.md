@@ -87,7 +87,7 @@ Store/                The App Store listing and screenshots: a storeassets proje
 
 ## Android (in progress)
 
-Stadig Lift and Stadig Macro are coming to Android as Compose screens over the same packages, through a narrow bridge, so a rule is written once ([android.md](android.md) has the design's map and what's built). Kotlin holds screens, ViewModels and platform glue, never a rule: what an Android screen needs that the iOS app model works out moves into a package first. The packages build for Android unchanged but for a few `#if`s where Foundation differs there ([android.md](android.md#portability-notes)). So far SystemCore, ExerciseLibrary, LiftEngine and NutritionEngine build and pass their tests on Android; the others come with Stadig Macro.
+Stadig Lift and Stadig Macro are coming to Android as Compose screens over the same packages, through a narrow bridge, so a rule is written once ([android.md](android.md) has the design's map and what's built). Kotlin holds screens, ViewModels and platform glue, never a rule: what an Android screen needs that the iOS app model works out moves into a package first. The packages build for Android unchanged but for a few `#if`s where Foundation differs there ([android.md](android.md#portability-notes)). So far SystemCore, SystemRecords, ExerciseLibrary, LiftEngine, NutritionEngine and FoodDatabase build and pass their tests on Android; the others come with Stadig Macro.
 
 | Module | What it holds |
 |---|---|

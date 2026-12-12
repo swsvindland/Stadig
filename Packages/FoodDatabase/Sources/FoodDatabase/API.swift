@@ -59,10 +59,18 @@ public final class FoodCatalog: Sendable {
         }
     }
 
+    /// The USDA catalog bundled with this package.
+    static var bundledUSDA: URL? { Bundle.module.url(forResource: "usda", withExtension: "db") }
+
     /// USDA from this package, plus `off.db` from the app bundle when it ships one.
+    ///
+    /// Never call this from an Android app: `Bundle.module` stops the process there, since its accessor
+    /// wants a `<Package>_<Target>.bundle` beside the app and an APK has none. Android opens
+    /// `FoodCatalog(usda:off:region:)` on files it ships as assets (M5); the package tests on the emulator
+    /// are fine, because the runner stages the bundles.
     public static func standard(region: String = Locale.current.region?.identifier.lowercased() ?? "us") -> FoodCatalog {
         FoodCatalog(
-            usda: Bundle.module.url(forResource: "usda", withExtension: "db"),
+            usda: bundledUSDA,
             off: Bundle.main.url(forResource: "off", withExtension: "db"), region: region)
     }
 

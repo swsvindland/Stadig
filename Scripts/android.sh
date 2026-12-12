@@ -222,7 +222,7 @@ swift_package_build() {
 android_packages() {
   local pkg abi failed=0
   local -a pkgs=($@)
-  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine)
+  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine FoodDatabase)
   for pkg in $pkgs; do
     for abi in ${=ANDROID_ABIS//,/ }; do
       swift_package_build $pkg $abi || failed=1
@@ -369,7 +369,7 @@ android_probe_zone() {
 android_test() {
   local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
   local -a pkgs=($@)
-  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine)
+  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine FoodDatabase)
   serial=$(android_serial phone) || return 1
   print "== emulator $serial (stop it with: $adb -s $serial emu kill)"
   local utc=$($adb -s $serial shell "TZ=UTC date -d @1781000000 +%H:%Z" | tr -d '\r')
