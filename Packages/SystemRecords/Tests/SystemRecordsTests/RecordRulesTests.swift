@@ -28,6 +28,33 @@ struct RecordRulesTests {
         #expect(RecordRules.newest([RecordVersion]()) == nil)
     }
 
+    /// Each tiebreak outranks the ones after it: a swap of any two in `precedes` fails one of these.
+    @Test func eachTiebreakOutranksTheNext() {
+        // The millisecond outranks deletion: an old tombstone loses to a newer live copy.
+        let oldGone = version(at: ms(t, -1), deleted: true)
+        let newLive = version(at: t)
+        #expect(RecordRules.newest([oldGone, newLive]) == newLive)
+        #expect(RecordRules.newest([newLive, oldGone]) == newLive)
+        // ...and a newer tombstone beats an older live copy.
+        let newGone = version(at: t, deleted: true)
+        let oldLive = version(at: ms(t, -1))
+        #expect(RecordRules.newest([oldLive, newGone]) == newGone)
+        // The millisecond outranks the schema: an older v3 loses to a newer v1.
+        let oldV3 = version(at: ms(t, -1), schema: 3)
+        let newV1 = version(at: t, schema: 1)
+        #expect(RecordRules.newest([oldV3, newV1]) == newV1)
+        #expect(RecordRules.newest([newV1, oldV3]) == newV1)
+        // Deletion outranks the schema: a deleted v1 beats a live v2 in the same millisecond.
+        let deletedV1 = version(at: t, deleted: true, schema: 1)
+        let liveV2 = version(at: t, schema: 2)
+        #expect(RecordRules.newest([liveV2, deletedV1]) == deletedV1)
+        #expect(RecordRules.newest([deletedV1, liveV2]) == deletedV1)
+        // The schema outranks the bytes: a higher schema with lesser bytes wins.
+        let lowBytesV2 = version(at: t, schema: 2, payload: "{\"a\":1}")
+        let highBytesV1 = version(at: t, schema: 1, payload: "{\"z\":1}")
+        #expect(RecordRules.newest([highBytesV1, lowBytesV2]) == lowBytesV2)
+    }
+
     @Test func anOlderSaveIsIgnored() {
         let stored = version(at: t)
         let incoming = version(at: ms(t, -1))
@@ -67,6 +94,9 @@ struct RecordRulesTests {
         #expect(!RecordRules.importReplaces(version(at: ms(t, -1)), over: stored))
         #expect(RecordRules.importReplaces(version(at: ms(t, 1)), over: stored))
         #expect(RecordRules.importReplaces(stored, over: nil))
+        // A newer live copy restores over an older deletion, and an older one doesn't.
+        #expect(RecordRules.importReplaces(version(at: ms(t, 1)), over: version(at: t, deleted: true)))
+        #expect(!RecordRules.importReplaces(version(at: ms(t, -1)), over: version(at: t, deleted: true)))
     }
 
     @Test func backupOrderSortsByKindThenTimeThenID() {
