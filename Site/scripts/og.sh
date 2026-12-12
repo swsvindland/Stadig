@@ -62,3 +62,4 @@ SVG
 card og.png "#6d8bff" 57 2 "Six scores that move" "when you do the work." "Stadig Lift and Stadig Macro. Both free."
 card og-lift.png "#6d8bff" 57 2 "Stadig Lift" "" "A program that writes itself around you."
 card og-macro.png "#3ecf8e" 92 0 "Stadig Macro" "" "Spend less time in your food app."
+card og-premium.png "#cf8bff" 57 2 "Stadig Premium" "" "Stadig on iPhone, Android and the web."

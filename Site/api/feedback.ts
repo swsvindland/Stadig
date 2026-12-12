@@ -13,6 +13,7 @@ export const choices = {
   app: [
     { value: "lift", label: "Stadig Lift", tag: "Stadig Lift" },
     { value: "macro", label: "Stadig Macro", tag: "Stadig Macro" },
+    { value: "premium", label: "Stadig Premium", tag: "Stadig Premium" },
     { value: "site", label: "This website", tag: "website" },
   ],
   kind: [
@@ -26,6 +27,8 @@ export const choices = {
     { value: "mac", label: "Mac" },
     { value: "vision", label: "Apple Vision Pro" },
     { value: "watch", label: "Apple Watch" },
+    { value: "android", label: "Android" },
+    { value: "web", label: "Web browser" },
   ],
 } satisfies Record<string, Choice[]>;
 

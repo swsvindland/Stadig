@@ -3,20 +3,21 @@
 // the licence and the link to the source under the heading (brand.source in content/site.ts).
 import Rule from "./Rule.astro";
 import Reading from "./Reading.astro";
-import { brand } from "../content/site";
+import { brand, freeSection } from "../content/site";
 interface Props {
+  name: string;
   aside?: string;
   lede: string;
   title: string;
   items: { name: string; apps?: ("lift" | "macro")[] }[];
   legend?: boolean;
 }
-const { aside, lede, title, items, legend = false } = Astro.props;
+const { name, aside, lede, title, items, legend = false } = Astro.props;
 ---
 <section class="wrap sec" id="free" aria-labelledby="free-title">
   <Rule label="Free" aside={aside} />
   <div class="freehead">
-    <Reading value="0" name="to pay" label="What it costs: nothing">No price, no tiers, nothing to unlock.</Reading>
+    <Reading value="0" name="to pay" label={freeSection.label(name)}>{freeSection.note(name)}</Reading>
     <div class="headone">
       <h2 class="h2" id="free-title"><span class="block">Free.</span><span class="block">All of it.</span></h2>
       <p class="lede">{lede}</p>
@@ -45,7 +46,7 @@ const { aside, lede, title, items, legend = false } = Astro.props;
   <div class="two">
     <div class="kv">
       <span class="eye">Your data</span>
-      <p class="lede">No account. It stays on your devices and in your own iCloud.</p>
+      <p class="lede">{freeSection.data(name)}</p>
     </div>
     <div class="kv">
       <span class="eye">Every device</span>

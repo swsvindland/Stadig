@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import Rule from "../components/Rule.astro";
-import { brand } from "../content/site";
+import { brand, pageCopy } from "../content/site";
 const apps = [
   {
     term: "Storage",
@@ -26,7 +26,7 @@ const apps = [
   },
 ];
 ---
-<Base title="Privacy" description={`How ${brand.name}'s apps and website handle your data: no accounts, no analytics, no third-party SDKs, everything on your devices and in your iCloud.`}>
+<Base title="Privacy" description={pageCopy.privacy.description}>
   <section class="wrap page" aria-labelledby="privacy-title">
     <Rule label="Privacy" aside="Last updated 25 November 2026" />
     <div class="intro">
