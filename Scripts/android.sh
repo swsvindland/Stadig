@@ -488,9 +488,13 @@ bundletool_jar() {
 # MB is 1,000,000 bytes. Not in CI: the first release build of the Swift takes about 17 minutes.
 android_size() {
   local jar java=$JAVA_HOME/bin/java keystore=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore
-  local work=/tmp/system-android-$(checkout_id)/size app label aab abi min max zipped unpacked name
+  local work app label aab abi min max zipped unpacked name tool
   local row='%-6s %-12s %15s %15s %19s %16s\n'
-  local -a jvm=() swift_dirs names
+  local -a jvm=() swift_dirs names abis
+  # Before any build: the bundle's libraries are zipped and unzipped here, and bundletool's jar is checked with shasum.
+  for tool in zip unzip shasum; do
+    command -v $tool >/dev/null || { print -u2 "android-size needs $tool (macOS ships it; on Linux: apt-get install zip unzip perl)"; return 1 }
+  done
   [[ -x $java ]] || { print -u2 "No JDK (Scripts/build.sh android-doctor says how)"; return 1 }
   # bundletool's protobuf calls sun.misc.Unsafe, which JDK 23 and later warn about on every run.
   (( $(java_major) >= 23 )) && jvm=(--sun-misc-unsafe-memory-access=allow)
@@ -499,7 +503,10 @@ android_size() {
   gradle_run -q :lift:app:bundleRelease :lift:wear:bundleRelease || return 1
   # Android's tools make the debug key on the first debug build.
   [[ -f $keystore ]] || { print -u2 "No debug key at $keystore: run Scripts/build.sh android-build once to make it"; return 1 }
-  rm -rf $work && mkdir -p $work || return 1
+  # A folder of its own, so two runs (or two checkouts) never share one, removed when the function returns.
+  work=$(mktemp -d "${TMPDIR:-/tmp}/stadig-size.XXXXXX") || return 1
+  setopt localtraps
+  trap "rm -rf ${(q)work}" EXIT
 
   print "\nWhat one device downloads, from bundletool $BUNDLETOOL_VERSION's get-size (MB = 1,000,000 bytes)"
   printf $row app ABI 'download (min)' 'download (max)' 'Swift .so (zip -9)' 'Swift installed'
@@ -509,6 +516,11 @@ android_size() {
     [[ -f $aab ]] || { print -u2 "No bundle at $aab"; return 1 }
     $java $jvm -jar $jar build-apks --bundle=$aab --output=$work/$app.apks --overwrite --ks=$keystore \
       --ks-pass=pass:android --ks-key-alias=androiddebugkey --key-pass=pass:android || return 1
+    # The wear app has no x86_64 build (R19); every other ABI the build makes must have a split.
+    abis=(${=ANDROID_ABIS//,/ })
+    [[ $app == wear ]] && abis=(${abis:#x86_64})
+    mkdir -p $work/$app-apks && unzip -q -o $work/$app.apks -d $work/$app-apks || return 1
+    size_check_splits $work/$app-apks $abis || return 1
     $java $jvm -jar $jar get-size total --apks=$work/$app.apks --dimensions=ABI >$work/$app.csv || return 1
     unzip -q -o $aab 'base/lib/*' -d $work/$app || return 1
     # The CSV is "ABI,MIN,MAX" and a row per ABI the bundle has.
@@ -528,6 +540,19 @@ android_size() {
       printf $row $label $abi "$(megabytes $min)" "$(megabytes $max)" "$(megabytes $zipped)" "$(megabytes $unpacked)"
     done <$work/$app.csv
   done
+}
+
+# size_check_splits <apks-folder> <abi>...: fails, naming each ABI that has no split APK in the folder bundletool's
+# .apks unpacked to. bundletool names a split after its ABI with "-" as "_" (splits/base-arm64_v8a.apk).
+size_check_splits() {
+  local dir=$1 abi
+  local -a found missing=()
+  shift
+  for abi in "$@"; do
+    found=($dir/**/*-${abi//-/_}.apk(N))
+    (( ${#found} )) || missing+=($abi)
+  done
+  (( ${#missing} == 0 )) || { print -u2 "No split APK for ${(j: and :)missing} in $dir: the bundle has no such ABI, so a device with it couldn't install the app"; return 1 }
 }
 
 # Bytes as megabytes (1,000,000 bytes) to one decimal.
@@ -784,6 +809,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
