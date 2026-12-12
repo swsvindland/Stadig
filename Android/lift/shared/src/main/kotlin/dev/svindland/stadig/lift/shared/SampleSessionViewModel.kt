@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,8 +121,12 @@ class SampleSessionViewModel(
     override fun onCleared() {
         // viewModelScope is cancelled by now, and a call may still be inside the bridge. Closing goes through the same
         // dispatcher, behind it, so Swift's memory is freed from the one thread that touches it. Nothing waits on this
-        // scope, so a throw from close would reach the thread's handler and end the app: it's logged instead.
-        CoroutineScope(bridgeDispatcher).launch {
+        // scope, so a throw from close would reach the thread's handler and end the app: the handler logs it instead,
+        // and so does the catch for the failures a Kotlin caller can name.
+        CoroutineScope(
+            bridgeDispatcher +
+                CoroutineExceptionHandler { _, failure -> Log.e(TAG, "Couldn't free the Swift session", failure) },
+        ).launch {
             try {
                 bridge.close()
             } catch (failure: Exception) {

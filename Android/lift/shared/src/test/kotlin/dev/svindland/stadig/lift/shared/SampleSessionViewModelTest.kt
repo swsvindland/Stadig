@@ -201,6 +201,52 @@ class SampleSessionViewModelTest {
         }
 
     @Test
+    fun aFailingCloseNeverReachesTheThreadsHandler() =
+        runTest {
+            val uncaught = CountDownLatch(1)
+            val thread =
+                Executors.newSingleThreadExecutor {
+                    Thread(it, "bridge-test-close").apply {
+                        setUncaughtExceptionHandler {
+                            _,
+                            _,
+                            ->
+                            uncaught.countDown()
+                        }
+                    }
+                }
+            try {
+                // A LinkageError isn't an Exception: the library that failed to load fails its close the same way.
+                val bridge = FakeBridge().apply { closeFailure = UnsatisfiedLinkError("no libLiftCore") }
+                val store = ViewModelStore()
+                val factory =
+                    viewModelFactory {
+                        initializer {
+                            SampleSessionViewModel(
+                                bridge,
+                                { NOW },
+                                thread.asCoroutineDispatcher(),
+                            )
+                        }
+                    }
+                ViewModelProvider
+                    .create(
+                        store,
+                        factory,
+                    )[SampleSessionViewModel::class]
+                    .state
+                    .first { it.screen != null }
+                store.clear()
+                assertTrue(bridge.closed.await(5, TimeUnit.SECONDS), "close was never called")
+                // The handler would have run by now: close's throw happens before the latch above counts down.
+                Thread.sleep(200)
+                assertEquals(1, uncaught.count, "a failing close reached the thread's uncaught handler")
+            } finally {
+                thread.shutdownNow()
+            }
+        }
+
+    @Test
     fun everyBridgeCallRunsOnTheOneThread() =
         runTest {
             val bridge = FakeBridge()
@@ -281,8 +327,11 @@ class SampleSessionViewModelTest {
             return BridgeResult.Ok(SCREENS[index])
         }
 
+        @Volatile var closeFailure: Throwable? = null
+
         override fun close() {
             closed.countDown()
+            closeFailure?.let { throw it }
         }
     }
 

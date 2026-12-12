@@ -23,13 +23,20 @@ import java.time.ZoneId
  * The first `setenv` runs in [start], from `Application.onCreate`, before any Swift loads, so nothing can be
  * reading the environment. Every later one runs on [SwiftThread] right before the call that tells Foundation,
  * so `setenv` never races Foundation's `getenv`.
+ *
+ * A process-lifetime singleton on purpose: its receiver is registered on the application context in [start]
+ * and never unregistered, because the zone has to be followed for as long as the process lives and there is
+ * no owner whose end would be the right time to stop.
  */
 object DeviceZone {
     private const val TAG = "DeviceZone"
 
     private val current = MutableStateFlow(ZoneId.systemDefault().id)
 
-    /** The zone Foundation uses, as Swift last said: what ViewModels watch to recompute "today". */
+    /**
+     * The zone Foundation uses: what ViewModels watch to recompute "today". It starts as Kotlin's own id
+     * (`ZoneId.systemDefault()`), and from the first [apply] it is the id Swift last said.
+     */
     val zone: StateFlow<String> = current.asStateFlow()
 
     private var started = false

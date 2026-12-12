@@ -43,6 +43,7 @@ class RealSessionBridge(
     // that built the ViewModel: a confined arena belongs to one thread, should swift-java start checking. Kept if open
     // fails, so a second try doesn't leave the first arena behind.
     private var arena: ClosableSwiftArena? = null
+    private var closed = false
     private val session by lazy { open(arena ?: SwiftArena.ofConfined().also { arena = it }) }
 
     override fun screen(): BridgeResult<SessionScreen> = decoded { session.screen() }
@@ -54,13 +55,18 @@ class RealSessionBridge(
 
     /**
      * Swift's answer, decoded. A LiftCoreError (an unknown zone while opening, a rating Swift doesn't know), JSON that
-     * breaks the contract, or anything else becomes a [BridgeResult.Failed], logged.
+     * breaks the contract, a call after [close], or anything else becomes a [BridgeResult.Failed], logged.
      */
     private fun decoded(call: () -> String): BridgeResult<SessionScreen> =
-        bridgeCall(TAG) { BridgeJson.decodeFromString<SessionScreen>(call()) }
+        bridgeCall(TAG) {
+            // After close() the session's memory is freed: a call must fail here, not reach it.
+            check(!closed) { "The session was closed" }
+            BridgeJson.decodeFromString<SessionScreen>(call())
+        }
 
     override fun close() {
         // Closing a confined arena twice throws, and before the first call there is none to close.
+        closed = true
         arena?.close()
         arena = null
     }
