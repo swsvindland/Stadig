@@ -70,6 +70,19 @@ Only Google's libraries (AndroidX and Jetpack, Compose, Play services' identity 
 
 Repositories are Google Maven and Maven Central only (the Gradle Plugin Portal for plugins), and AGP never downloads SDK packages (`android.builder.sdkDownload=false`).
 
+### Dependency verification
+
+`Android/gradle/verification-metadata.xml` holds a SHA-256 for every artifact Gradle resolves, and Gradle fails the build with "Dependency verification failed" when one differs or is missing (signatures aren't checked). After changing a dependency, a plugin or the Gradle or AGP version, regenerate it by running every task the scripts and CI run, with `--write-verification-metadata sha256`:
+
+```sh
+Scripts/build.sh android-gradle --write-verification-metadata sha256 checkAllowedGroups buildLogicTest assembleDebug \
+  assembleDebugAndroidTest testDebugUnitTest lint ktlintCheck bundleRelease :lift:app:assembleDriveCheckA :lift:app:assembleDriveCheckB :lift:app:signingReport
+```
+
+Read the diff before committing it: a new checksum for a version that didn't change is a warning, not something to accept. Some artifacts differ by OS, and a Mac resolves only its own. AGP's `aapt2` has an `osx` jar in the file, and CI on Linux needs the `linux` one, which Gradle doesn't write. Add it by hand as a second `<artifact name="aapt2-<version>-linux.jar">` under the aapt2 component, with `origin="Google Maven, linux classifier"`: download it from `https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/<version>/`, take its `shasum -a 256` (never run it), and do it again whenever AGP's version moves. Regenerating can drop that entry, so look for it in the diff. If CI reports another artifact missing that the Mac never resolves, treat it the same way.
+
+To check that verification bites, change one digit of one sha256 and run `Scripts/build.sh android-gradle assembleDebug`: it must fail with "Dependency verification failed". `help` is no check, since it resolves nothing. Put the digit back afterwards.
+
 ## The bridge
 
 `Android/bridge` is a Swift package with one library, `LiftCore`, over LiftEngine, ExerciseLibrary and SystemCore. swift-java's jextract (0.7.0, JNI mode) writes Java classes for its public API into `dev.svindland.stadig.lift.core`, and `:swift` builds it with the Swift SDK for Android for each ABI (debug: the emulator's one, `ANDROID_TEST_ABI`; release: all three), packs `libLiftCore.so` with every library it needs (found from the NEEDED entries, as the test runner's are), and compiles the generated Java.

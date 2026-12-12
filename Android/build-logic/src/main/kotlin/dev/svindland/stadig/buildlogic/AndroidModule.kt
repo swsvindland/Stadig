@@ -29,14 +29,14 @@ fun Project.configureAndroidModule(android: CommonExtension) {
     } else {
         // Without an NDK AGP packs native libraries as they are, unstripped and tens of megabytes bigger, and says only
         // a warning. A debug build can go on; a release that has libraries to strip must not ship that way.
+        // The message is built here, while configuring, so the action holds only a String and reaches no Project
+        // when it runs (the configuration cache can't store one).
+        val message =
+            "would pack native libraries unstripped: no Android NDK was found. " +
+                "Set ANDROID_NDK_HOME to NDK r${androidVersions().pinned("ANDROID_NDK_MAJOR")}'s folder, " +
+                "or install it in the SDK (Scripts/build.sh android-doctor says how)."
         tasks.matching { it.name.matches(strippingRelease) }.configureEach {
-            doFirst {
-                throw GradleException(
-                    "$path would pack native libraries unstripped: no Android NDK was found. " +
-                        "Set ANDROID_NDK_HOME to NDK r${androidVersions().pinned("ANDROID_NDK_MAJOR")}'s folder, " +
-                        "or install it in the SDK (Scripts/build.sh android-doctor says how).",
-                )
-            }
+            doFirst { throw GradleException("$path $message") }
         }
     }
 
