@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.design.Strings
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale

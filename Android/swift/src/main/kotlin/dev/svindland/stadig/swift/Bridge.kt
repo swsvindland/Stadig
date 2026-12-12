@@ -2,6 +2,7 @@ package dev.svindland.stadig.swift
 
 import android.util.Log
 import dev.svindland.stadig.lift.core.LiftCoreError
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
@@ -88,3 +89,15 @@ fun <T> bridgeCall(
         Log.w(tag, "Swift's library didn't load", failure)
         BridgeResult.Failed(BridgeProblem.Unexpected)
     }
+
+/**
+ * [call] on [SwiftThread], through [bridgeCall]: the hop every bridge makes, so a caller on any dispatcher (a
+ * ViewModel's main-thread scope) never touches Swift itself. Cancelling the caller doesn't stop a call that has begun.
+ */
+suspend fun <T> swiftCall(
+    tag: String,
+    call: () -> T,
+): BridgeResult<T> = withContext(SwiftThread.dispatcher) { bridgeCall(tag, call) }
+
+/** Swift's JSON read strictly with [BridgeJson]: a key the type lacks, or one it needs and lacks, throws. */
+inline fun <reified T> bridgeJson(json: String): T = BridgeJson.decodeFromString(json)

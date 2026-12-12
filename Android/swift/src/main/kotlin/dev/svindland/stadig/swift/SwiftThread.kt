@@ -30,8 +30,21 @@ object SwiftThread {
     val scope: CoroutineScope =
         CoroutineScope(
             SupervisorJob() + dispatcher +
-                CoroutineExceptionHandler { _, failure -> Log.e(NAME, "A job on the Swift thread failed", failure) },
+                CoroutineExceptionHandler { _, failure -> failureLog(failure) },
         )
+
+    /** Where a failed job on [scope] is reported. For tests, which swap in a spy. */
+    @Volatile
+    internal var failureLog: (
+        Throwable,
+    ) -> Unit = { failure -> Log.e(NAME, "A job on the Swift thread failed", failure) }
+
+    /**
+     * Whether the caller is on the Swift thread. By name, so a worker the executor made after an Error ended the last
+     * one still counts. A prefix, because coroutines' debug mode (on under tests) appends " @coroutine#n" to the name
+     * of the thread a coroutine runs on.
+     */
+    fun isCurrent(): Boolean = Thread.currentThread().name.startsWith(NAME)
 
     const val NAME = "stadig-swift"
 }

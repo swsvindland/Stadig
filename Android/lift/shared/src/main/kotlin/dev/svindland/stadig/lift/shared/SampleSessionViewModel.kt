@@ -1,18 +1,13 @@
 package dev.svindland.stadig.lift.shared
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * How a set felt. The raw values are the words LiftEngine's `SetRating` takes ("green", "orange", "red"): the
@@ -47,7 +42,7 @@ data class SampleSessionState(
 
 /**
  * Stadig Lift's sample session, one set at a time. Swift's session isn't safe to share between threads, so every call
- * into it runs on SwiftThread, the process's one Swift thread, off the main thread, and one at a time: a rating that
+ * into it runs on SwiftThread, the process's one Swift thread, off the main thread (the bridge hops there), and one at a time: a rating that
  * arrives while another is in flight is ignored, not queued. The bridge never throws: a failure arrives as a
  * [BridgeResult.Failed], and the screen says it in words.
  *
@@ -58,7 +53,6 @@ data class SampleSessionState(
 class SampleSessionViewModel(
     private val bridge: SessionBridge,
     private val clock: () -> Long,
-    private val bridgeDispatcher: CoroutineDispatcher = SwiftThread.dispatcher,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(SampleSessionState())
     val state: StateFlow<SampleSessionState> = mutableState.asStateFlow()
@@ -75,11 +69,9 @@ class SampleSessionViewModel(
         val now = clock()
         viewModelScope.launch {
             mutableState.value =
-                withContext(bridgeDispatcher) {
-                    when (val logged = bridge.log(rating, now)) {
-                        is BridgeResult.Ok -> SampleSessionState(logged.value, busy = false)
-                        is BridgeResult.Failed -> afterFailedLog()
-                    }
+                when (val logged = bridge.log(rating, now)) {
+                    is BridgeResult.Ok -> SampleSessionState(logged.value, busy = false)
+                    is BridgeResult.Failed -> afterFailedLog()
                 }
         }
     }
@@ -98,11 +90,9 @@ class SampleSessionViewModel(
     private fun load() {
         viewModelScope.launch {
             mutableState.value =
-                withContext(bridgeDispatcher) {
-                    when (val shown = bridge.screen()) {
-                        is BridgeResult.Ok -> SampleSessionState(shown.value, busy = false)
-                        is BridgeResult.Failed -> SampleSessionState(busy = false, error = SessionProblem.CouldNotStart)
-                    }
+                when (val shown = bridge.screen()) {
+                    is BridgeResult.Ok -> SampleSessionState(shown.value, busy = false)
+                    is BridgeResult.Failed -> SampleSessionState(busy = false, error = SessionProblem.CouldNotStart)
                 }
         }
     }
@@ -110,32 +100,17 @@ class SampleSessionViewModel(
     /**
      * After a log failed, what Swift has now, read again rather than kept from before the call: whatever the failure
      * left is what the screen shows. If that can't be read either, there's no screen, and a retry reads it again.
-     * Runs on the bridge's dispatcher.
      */
-    private fun afterFailedLog(): SampleSessionState =
+    private suspend fun afterFailedLog(): SampleSessionState =
         when (val shown = bridge.screen()) {
             is BridgeResult.Ok -> SampleSessionState(shown.value, busy = false, error = SessionProblem.CouldNotLog)
             is BridgeResult.Failed -> SampleSessionState(busy = false, error = SessionProblem.CouldNotStart)
         }
 
     override fun onCleared() {
-        // viewModelScope is cancelled by now, and a call may still be inside the bridge. Closing goes through the same
-        // dispatcher, behind it, so Swift's memory is freed from the one thread that touches it. Nothing waits on this
-        // scope, so a throw from close would reach the thread's handler and end the app: the handler logs it instead,
-        // and so does the catch for the failures a Kotlin caller can name.
-        CoroutineScope(
-            bridgeDispatcher +
-                CoroutineExceptionHandler { _, failure -> Log.e(TAG, "Couldn't free the Swift session", failure) },
-        ).launch {
-            try {
-                bridge.close()
-            } catch (failure: Exception) {
-                Log.w(TAG, "Couldn't free the Swift session", failure)
-            }
-        }
-    }
-
-    private companion object {
-        const val TAG = "SampleSessionViewModel"
+        // viewModelScope is cancelled by now, and a call may still be inside the bridge. Closing goes through
+        // SwiftThread's scope, behind it, so Swift's memory is freed from the one thread that touches it. Nothing waits
+        // on that scope, and it logs a throw (a close that fails, a library that didn't load) rather than ending the app.
+        SwiftThread.scope.launch { bridge.close() }
     }
 }

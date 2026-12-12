@@ -6,14 +6,18 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SwiftThread
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -49,12 +53,12 @@ class SampleSessionViewModelTest {
     private fun viewModel(
         bridge: SessionBridge,
         now: () -> Long = { NOW },
-    ) = SampleSessionViewModel(bridge, now, dispatcher)
+    ) = SampleSessionViewModel(bridge, now)
 
     @Test
     fun ratingAdvancesToTheNextScreen() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             val model = viewModel(bridge)
             val first = model.state.first { it.screen != null && !it.busy }
             assertEquals(SCREENS[0], first.screen)
@@ -70,7 +74,7 @@ class SampleSessionViewModelTest {
     @Test
     fun theLastRatingLeavesNoPromptAndASessionThatIsComplete() =
         runTest {
-            val model = viewModel(FakeBridge())
+            val model = viewModel(FakeBridge(dispatcher))
             model.state.first { it.screen != null && !it.busy }
             repeat(SCREENS.size - 1) { index ->
                 model.rate(Rating.Easy)
@@ -87,7 +91,7 @@ class SampleSessionViewModelTest {
     @Test
     fun secondRatingWhileBusyIsIgnored() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             val model = viewModel(bridge)
             model.state.first { it.screen != null && !it.busy }
 
@@ -109,7 +113,7 @@ class SampleSessionViewModelTest {
     @Test
     fun aFailedLogShowsSwiftsStateAgain() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             val model = viewModel(bridge)
             model.state.first { it.screen != null && !it.busy }
 
@@ -132,7 +136,7 @@ class SampleSessionViewModelTest {
     @Test
     fun aLogAndAReadThatBothFailShowNoStaleScreen() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             val model = viewModel(bridge)
             model.state.first { it.screen != null && !it.busy }
 
@@ -153,7 +157,7 @@ class SampleSessionViewModelTest {
     @Test
     fun aSessionThatCouldNotStartCanRetry() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             bridge.screenResults += BridgeResult.Failed(BridgeProblem.Unexpected)
             val model = viewModel(bridge)
             val failed = model.state.first { !it.busy }
@@ -173,7 +177,7 @@ class SampleSessionViewModelTest {
     @Test
     fun retryDoesNothingWhileBusyOrStarted() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             // The first read is held inside the bridge, so the session is still starting.
             bridge.holdScreens()
             val model = viewModel(bridge)
@@ -192,7 +196,7 @@ class SampleSessionViewModelTest {
     @Test
     fun theBridgeIsClosedWhenTheViewModelGoes() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             val store = ViewModelStore()
             val factory = viewModelFactory { initializer { viewModel(bridge) } }
             ViewModelProvider.create(store, factory)[SampleSessionViewModel::class].state.first { it.screen != null }
@@ -201,55 +205,24 @@ class SampleSessionViewModelTest {
         }
 
     @Test
-    fun aFailingCloseNeverReachesTheThreadsHandler() =
+    fun aFailingCloseLeavesTheSwiftThreadRunning() =
         runTest {
-            val uncaught = CountDownLatch(1)
-            val thread =
-                Executors.newSingleThreadExecutor {
-                    Thread(it, "bridge-test-close").apply {
-                        setUncaughtExceptionHandler {
-                            _,
-                            _,
-                            ->
-                            uncaught.countDown()
-                        }
-                    }
-                }
-            try {
-                // A LinkageError isn't an Exception: the library that failed to load fails its close the same way.
-                val bridge = FakeBridge().apply { closeFailure = UnsatisfiedLinkError("no libLiftCore") }
-                val store = ViewModelStore()
-                val factory =
-                    viewModelFactory {
-                        initializer {
-                            SampleSessionViewModel(
-                                bridge,
-                                { NOW },
-                                thread.asCoroutineDispatcher(),
-                            )
-                        }
-                    }
-                ViewModelProvider
-                    .create(
-                        store,
-                        factory,
-                    )[SampleSessionViewModel::class]
-                    .state
-                    .first { it.screen != null }
-                store.clear()
-                assertTrue(bridge.closed.await(5, TimeUnit.SECONDS), "close was never called")
-                // The handler would have run by now: close's throw happens before the latch above counts down.
-                Thread.sleep(200)
-                assertEquals(1, uncaught.count, "a failing close reached the thread's uncaught handler")
-            } finally {
-                thread.shutdownNow()
-            }
+            // A LinkageError isn't an Exception: the library that failed to load fails its close the same way. The
+            // scope's handler logs it (SwiftThreadTest checks that), so nothing reaches the thread's uncaught handler.
+            val bridge = FakeBridge(dispatcher).apply { closeFailure = UnsatisfiedLinkError("no libLiftCore") }
+            val store = ViewModelStore()
+            val factory = viewModelFactory { initializer { viewModel(bridge) } }
+            ViewModelProvider.create(store, factory)[SampleSessionViewModel::class].state.first { it.screen != null }
+            store.clear()
+            assertTrue(bridge.closed.await(5, TimeUnit.SECONDS), "close was never called")
+            val after = SwiftThread.scope.async { Thread.currentThread().name }.await()
+            assertTrue(after.startsWith(SwiftThread.NAME))
         }
 
     @Test
     fun everyBridgeCallRunsOnTheOneThread() =
         runTest {
-            val bridge = FakeBridge()
+            val bridge = FakeBridge(dispatcher)
             val model = viewModel(bridge)
             model.state.first { it.screen != null && !it.busy }
             model.rate(Rating.Easy)
@@ -269,7 +242,9 @@ class SampleSessionViewModelTest {
      * A bridge over [SCREENS], a set further on with each log. A test can queue the results the next calls give
      * instead, and hold a call inside.
      */
-    private class FakeBridge : SessionBridge {
+    private class FakeBridge(
+        private val dispatcher: CoroutineDispatcher,
+    ) : SessionBridge {
         val logged = ConcurrentLinkedQueue<Pair<Rating, Long>>()
         val threads: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
         val screenResults = ConcurrentLinkedQueue<BridgeResult<SessionScreen>>()
@@ -301,15 +276,22 @@ class SampleSessionViewModelTest {
 
         fun releaseScreens() = screenGate?.countDown()
 
-        override fun screen(): BridgeResult<SessionScreen> {
-            threads += Thread.currentThread()
-            screenCalls.incrementAndGet()
-            enteredScreen.countDown()
-            screenGate?.await(5, TimeUnit.SECONDS)
-            return screenResults.poll() ?: BridgeResult.Ok(SCREENS[index])
-        }
+        // The hop a real bridge makes, onto a worker of the test's own.
+        override suspend fun screen(): BridgeResult<SessionScreen> =
+            withContext(dispatcher) {
+                threads += Thread.currentThread()
+                screenCalls.incrementAndGet()
+                enteredScreen.countDown()
+                screenGate?.await(5, TimeUnit.SECONDS)
+                screenResults.poll() ?: BridgeResult.Ok(SCREENS[index])
+            }
 
-        override fun log(
+        override suspend fun log(
+            rating: Rating,
+            nowMillis: Long,
+        ): BridgeResult<SessionScreen> = withContext(dispatcher) { logOnWorker(rating, nowMillis) }
+
+        private fun logOnWorker(
             rating: Rating,
             nowMillis: Long,
         ): BridgeResult<SessionScreen> {

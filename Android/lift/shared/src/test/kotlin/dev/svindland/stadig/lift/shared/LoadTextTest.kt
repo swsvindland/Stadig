@@ -1,8 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
-import java.io.File
 import java.util.Locale
-import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -12,6 +10,8 @@ import kotlin.test.assertNull
  * rounded as iOS rounds, and iOS's words around it (Format.load on the phone, WatchFormat.loadParts on the watch).
  */
 class LoadTextTest {
+    private val english = XmlStrings()
+
     @Test
     fun numbersHaveAtMostTwoDecimals() {
         assertEquals("82.5", formatLoadNumber(82.5, Locale.US))
@@ -28,7 +28,7 @@ class LoadTextTest {
     @Test
     fun theLocaleWritesTheNumber() {
         assertEquals("82,5", formatLoadNumber(82.5, Locale.GERMANY))
-        assertEquals("82,5 kg", LoadView(LoadKind.External, 82.5, WeightUnit.Kg).line(Locale.GERMANY, English))
+        assertEquals("82,5 kg", LoadView(LoadKind.External, 82.5, WeightUnit.Kg).line(Locale.GERMANY, english))
     }
 
     @Test
@@ -44,73 +44,45 @@ class LoadTextTest {
 
     @Test
     fun thePhoneReadsALoadAsIOSDoes() {
-        assertEquals("82.5 kg", load(LoadKind.External, 82.5).line(Locale.US, English))
-        assertEquals("12 kg each", load(LoadKind.PerHand, 12.0).line(Locale.US, English))
-        assertEquals("+10 kg", load(LoadKind.Added, 10.0).line(Locale.US, English))
-        assertEquals("20 kg assist", load(LoadKind.Assisted, 20.0).line(Locale.US, English))
-        assertEquals("Bodyweight", load(LoadKind.Bodyweight).line(Locale.US, English))
-        assertEquals("Pick a weight", load(LoadKind.Pick).line(Locale.US, English))
-        assertEquals("220.46 lb", LoadView(LoadKind.External, 220.46226, WeightUnit.Lb).line(Locale.US, English))
+        assertEquals("82.5 kg", load(LoadKind.External, 82.5).line(Locale.US, english))
+        assertEquals("12 kg each", load(LoadKind.PerHand, 12.0).line(Locale.US, english))
+        assertEquals("+10 kg", load(LoadKind.Added, 10.0).line(Locale.US, english))
+        assertEquals("20 kg assist", load(LoadKind.Assisted, 20.0).line(Locale.US, english))
+        assertEquals("Bodyweight", load(LoadKind.Bodyweight).line(Locale.US, english))
+        assertEquals("Pick a weight", load(LoadKind.Pick).line(Locale.US, english))
+        assertEquals("220.46 lb", LoadView(LoadKind.External, 220.46226, WeightUnit.Lb).line(Locale.US, english))
         // An exercise that takes no load: the set shows its reps alone, as iOS's scoreboard does.
-        assertNull(load(LoadKind.None).line(Locale.US, English))
+        assertNull(load(LoadKind.None).line(Locale.US, english))
     }
 
     @Test
     fun thePhonesFigureSplitsTheNumberFromItsWords() {
         // iOS's scoreboard: Format.load split at its first space.
-        assertEquals(LoadParts("82.5", "kg"), load(LoadKind.External, 82.5).figure(Locale.US, English))
-        assertEquals(LoadParts("12", "kg each"), load(LoadKind.PerHand, 12.0).figure(Locale.US, English))
-        assertEquals(LoadParts("+10", "kg"), load(LoadKind.Added, 10.0).figure(Locale.US, English))
-        assertEquals(LoadParts("20", "kg assist"), load(LoadKind.Assisted, 20.0).figure(Locale.US, English))
+        assertEquals(LoadParts("82.5", "kg"), load(LoadKind.External, 82.5).figure(Locale.US, english))
+        assertEquals(LoadParts("12", "kg each"), load(LoadKind.PerHand, 12.0).figure(Locale.US, english))
+        assertEquals(LoadParts("+10", "kg"), load(LoadKind.Added, 10.0).figure(Locale.US, english))
+        assertEquals(LoadParts("20", "kg assist"), load(LoadKind.Assisted, 20.0).figure(Locale.US, english))
         // Words alone, or nothing: the reps take the figure.
-        assertNull(load(LoadKind.Bodyweight).figure(Locale.US, English))
-        assertNull(load(LoadKind.Pick).figure(Locale.US, English))
-        assertNull(load(LoadKind.None).figure(Locale.US, English))
+        assertNull(load(LoadKind.Bodyweight).figure(Locale.US, english))
+        assertNull(load(LoadKind.Pick).figure(Locale.US, english))
+        assertNull(load(LoadKind.None).figure(Locale.US, english))
     }
 
     @Test
     fun theWatchReadsALoadAsTheWatchAppDoes() {
         // WatchFormat.loadParts' own examples.
-        assertEquals(LoadParts("70", "kg"), load(LoadKind.External, 70.0).watchParts(Locale.US, English))
-        assertEquals(LoadParts("20", "kg each"), load(LoadKind.PerHand, 20.0).watchParts(Locale.US, English))
-        assertEquals(LoadParts("+10", "kg added"), load(LoadKind.Added, 10.0).watchParts(Locale.US, English))
-        assertEquals(LoadParts("20", "kg assist"), load(LoadKind.Assisted, 20.0).watchParts(Locale.US, English))
-        assertEquals(LoadParts("BW", "bodyweight"), load(LoadKind.Bodyweight).watchParts(Locale.US, English))
-        assertEquals(LoadParts("–", "pick a weight"), load(LoadKind.Pick).watchParts(Locale.US, English))
+        assertEquals(LoadParts("70", "kg"), load(LoadKind.External, 70.0).watchParts(Locale.US, english))
+        assertEquals(LoadParts("20", "kg each"), load(LoadKind.PerHand, 20.0).watchParts(Locale.US, english))
+        assertEquals(LoadParts("+10", "kg added"), load(LoadKind.Added, 10.0).watchParts(Locale.US, english))
+        assertEquals(LoadParts("20", "kg assist"), load(LoadKind.Assisted, 20.0).watchParts(Locale.US, english))
+        assertEquals(LoadParts("BW", "bodyweight"), load(LoadKind.Bodyweight).watchParts(Locale.US, english))
+        assertEquals(LoadParts("–", "pick a weight"), load(LoadKind.Pick).watchParts(Locale.US, english))
         // An exercise that takes no load: the face shows the reps alone, as the Watch app's set face does.
-        assertNull(load(LoadKind.None).watchParts(Locale.US, English))
+        assertNull(load(LoadKind.None).watchParts(Locale.US, english))
     }
 
     private fun load(
         kind: LoadKind,
         amount: Double? = null,
     ) = LoadView(kind, amount, WeightUnit.Kg)
-
-    /**
-     * This module's own English strings, read from its strings.xml, so the tests check the words a person sees. A
-     * unit test runs in the module's folder.
-     */
-    private object English : Strings {
-        private val templates: Map<Int, String> by lazy {
-            val document =
-                DocumentBuilderFactory
-                    .newInstance()
-                    .newDocumentBuilder()
-                    .parse(File("src/main/res/values/strings.xml"))
-            val strings = document.getElementsByTagName("string")
-            val byName =
-                (0 until strings.length).associate { index ->
-                    val node = strings.item(index)
-                    node.attributes.getNamedItem("name").nodeValue to node.textContent.replace("\\'", "'")
-                }
-            R.string::class.java.fields
-                .filter { it.name in byName }
-                .associate { it.getInt(null) to byName.getValue(it.name) }
-        }
-
-        override fun get(
-            id: Int,
-            vararg args: Any,
-        ): String = String.format(Locale.US, templates.getValue(id), *args)
-    }
 }

@@ -2,6 +2,9 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SwiftThread
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,32 +30,37 @@ class RealStoreBridgeTest {
         }
 
     @Test
-    fun aClosedStoreFailsWithoutTouchingSwift() {
-        val store = store()
-        store.close()
+    fun aClosedStoreFailsWithoutTouchingSwift() =
+        runBlocking {
+            val store = store()
+            closeOnSwift { store.close() }
 
-        assertEquals(BridgeResult.Failed(BridgeProblem.Unexpected), store.history())
-        assertEquals(BridgeResult.Failed(BridgeProblem.Unexpected), store.finish(session(), 0))
-        assertEquals(0, storesOpened.get())
-        assertEquals(0, sessionsOpened.get())
-    }
-
-    @Test
-    fun aClosedSessionCannotBeFinished() {
-        val store = store()
-        val session = session()
-        session.close()
-
-        // The session's own check comes first, so the store isn't opened for a finish that can't happen.
-        assertEquals(BridgeResult.Failed(BridgeProblem.Unexpected), store.finish(session, 0))
-        assertEquals(0, storesOpened.get())
-        assertEquals(0, sessionsOpened.get())
-    }
+            assertEquals(BridgeResult.Failed(BridgeProblem.Unexpected), store.history())
+            assertEquals(BridgeResult.Failed(BridgeProblem.Unexpected), store.finish(session(), 0))
+            assertEquals(0, storesOpened.get())
+            assertEquals(0, sessionsOpened.get())
+        }
 
     @Test
-    fun closingTwiceDoesNothing() {
-        val store = store()
-        store.close()
-        store.close()
-    }
+    fun aClosedSessionCannotBeFinished() =
+        runBlocking {
+            val store = store()
+            val session = session()
+            closeOnSwift { session.close() }
+
+            // The session's own check comes first, so the store isn't opened for a finish that can't happen.
+            assertEquals(BridgeResult.Failed(BridgeProblem.Unexpected), store.finish(session, 0))
+            assertEquals(0, storesOpened.get())
+            assertEquals(0, sessionsOpened.get())
+        }
+
+    @Test
+    fun closingTwiceDoesNothing() =
+        runBlocking {
+            val store = store()
+            closeOnSwift { store.close() }
+            closeOnSwift { store.close() }
+        }
+
+    private suspend fun closeOnSwift(close: () -> Unit) = withContext(SwiftThread.dispatcher) { close() }
 }

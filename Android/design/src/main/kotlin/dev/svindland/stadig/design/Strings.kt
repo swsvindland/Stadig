@@ -1,0 +1,42 @@
+package dev.svindland.stadig.design
+
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalResources
+
+/**
+ * Looks up a string resource with its format arguments: `Resources` on a screen, a module's own strings.xml in a test.
+ * Which words a screen shows is decided in the modules whose tests reach them; the screens only look up.
+ */
+interface Strings {
+    fun get(
+        @StringRes id: Int,
+        vararg args: Any,
+    ): String
+
+    /** The plural for [count] in the locale's rules. [args] fill the format as [get]'s do; pass [count] among them to show it. */
+    fun plural(
+        @PluralsRes id: Int,
+        count: Int,
+        vararg args: Any,
+    ): String
+}
+
+/** The strings of this composition's resources, so a change of locale reaches them. */
+@Composable
+fun strings(): Strings {
+    val resources = LocalResources.current
+    return object : Strings {
+        override fun get(
+            id: Int,
+            vararg args: Any,
+        ): String = resources.getString(id, *args)
+
+        override fun plural(
+            id: Int,
+            count: Int,
+            vararg args: Any,
+        ): String = resources.getQuantityString(id, count, *args)
+    }
+}

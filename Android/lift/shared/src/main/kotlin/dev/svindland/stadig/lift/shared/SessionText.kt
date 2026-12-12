@@ -1,16 +1,5 @@
 package dev.svindland.stadig.lift.shared
 
-/**
- * Looks up a string resource with its format arguments: `Resources.getString` on a screen, the module's own strings.xml
- * in a test. Which words a screen shows is decided in this module, where the tests reach it; the screens only look up.
- */
-fun interface Strings {
-    fun get(
-        id: Int,
-        vararg args: Any,
-    ): String
-}
-
 /** The string resource that names a rating, for both Stadig Lift screens. */
 fun Rating.labelRes(): Int =
     when (this) {

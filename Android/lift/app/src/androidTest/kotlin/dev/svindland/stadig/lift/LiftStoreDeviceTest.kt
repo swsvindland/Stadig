@@ -146,7 +146,7 @@ class LiftStoreDeviceTest {
     ) = RealSessionBridge { arena -> SampleSession.init(startMillis, zone, arena) }
 
     /** Logs every set a minute and a half apart from [startMillis] (SampleSessionTests.run): the last screen. */
-    private fun run(
+    private suspend fun run(
         session: RealSessionBridge,
         startMillis: Long,
     ): SessionScreen {

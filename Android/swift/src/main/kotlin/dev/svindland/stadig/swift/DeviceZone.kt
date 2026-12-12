@@ -58,7 +58,6 @@ object DeviceZone {
     @Synchronized
     fun start(context: Context) {
         if (started) return
-        started = true
         Os.setenv("TZ", ZoneId.systemDefault().id, true)
         val application = context.applicationContext
         val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
@@ -68,6 +67,8 @@ object DeviceZone {
         } else {
             application.registerReceiver(receiver, filter)
         }
+        // Last, so a start that threw can be tried again rather than counted as done.
+        started = true
     }
 
     /**

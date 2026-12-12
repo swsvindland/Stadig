@@ -1,7 +1,11 @@
 package dev.svindland.stadig.swift
 
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  * What a bridge call gives back on the JVM, without Swift: its value, or a problem a screen can say in words. A
@@ -40,6 +44,27 @@ class BridgeCallTest {
             bridgeCall(TAG) { require(false) { "An external load carries an amount" } },
         )
     }
+
+    @Test
+    fun swiftCallRunsOnTheSwiftThread() =
+        runBlocking {
+            // Under test, coroutines' debug mode adds " @coroutine#n" to the thread's name.
+            assertEquals(
+                BridgeResult.Ok("stadig-swift"),
+                swiftCall("t") { Thread.currentThread().name.substringBefore(" @") },
+            )
+        }
+
+    @Test
+    fun bridgeJsonIsStrict() {
+        assertEquals(Probe(1), bridgeJson<Probe>("""{"a":1}"""))
+        assertFailsWith<SerializationException> { bridgeJson<Probe>("""{"a":1,"b":2}""") }
+    }
+
+    @Serializable
+    private data class Probe(
+        val a: Int,
+    )
 
     private companion object {
         const val TAG = "BridgeCallTest"

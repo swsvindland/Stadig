@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,12 +44,12 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SampleSessionState
 import dev.svindland.stadig.lift.shared.SampleSessionViewModel
 import dev.svindland.stadig.lift.shared.SessionProblem
 import dev.svindland.stadig.lift.shared.SetView
-import dev.svindland.stadig.lift.shared.Strings
 import dev.svindland.stadig.lift.shared.detailRes
 import dev.svindland.stadig.lift.shared.labelRes
 import dev.svindland.stadig.lift.shared.line
@@ -98,13 +97,6 @@ fun WearSetContent(
             if (screen != null && screen.total > 0) item { Progress(done = screen.done, total = screen.total) }
         }
     }
-}
-
-/** The strings the shared load words are looked up in: this composition's, so a change of locale reaches them. */
-@Composable
-private fun strings(): Strings {
-    val resources = LocalResources.current
-    return Strings { id, args -> resources.getString(id, *args) }
 }
 
 @Composable

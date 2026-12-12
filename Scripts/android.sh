@@ -307,9 +307,11 @@ zone_name() {
 # for the fixed instant is UTC's 10 and Los Angeles's 3. Without this a Foundation that ignored TZ would
 # run the second pass as a copy of the first. Arguments: <serial> <zone>
 #
-# Two more passes use the phone's own zone (persist.sys.timezone): `phone` sets TZ from it, as the apps do
-# (DeviceZone), and must agree with the device's `date`; `unset` runs with no TZ and reports whether
-# Foundation follows the phone by itself. It differs before Swift 6.5, which is expected to read the phone's zone itself (unverified), so it fails only from 6.5 on.
+# Two more passes use the phone's own zone (persist.sys.timezone). `phone` proves what the apps rely on: with TZ set
+# from the phone's zone, as DeviceZone does, Foundation agrees with the device's own `date`, so it fails on any
+# difference. `unset` proves only whether Foundation follows the phone with no TZ at all, which the apps don't rely on:
+# it differs before Swift 6.5, which is expected to read the phone's zone itself (unverified), so a difference fails
+# it only from 6.5 on. A probe that printed nothing fails either pass.
 android_probe_zone() {
   local serial=$1 tz=$2 ck=$(checkout_id) adb=$ANDROID_HOME/platform-tools/adb want got prop hour
   if [[ $tz == phone || $tz == unset ]]; then
@@ -328,6 +330,7 @@ android_probe_zone() {
     hour=$($adb -s $serial shell "date -d @1781000000 +%H" | tr -d '\r')
     want="zone=$prop hour=$(( 10#$hour ))"
     got=$($adb -s $serial shell "unset TZ; $run" 2>&1 | tr -d '\r')
+    [[ -n $got ]] || { print -u2 "The probe printed nothing without TZ"; return 1 }
     local got_zone=${${got#zone=}%% hour=*} got_rest=${got##* hour=}
     if [[ $(zone_name $got_zone) == $(zone_name $prop) && $got_rest == $(( 10#$hour )) ]]; then
       print "   probe without TZ: matches"
@@ -598,9 +601,10 @@ android_size() {
 # size_check_splits <apks-folder> <abi>...: fails, naming each ABI that has no split APK in the folder bundletool's
 # .apks unpacked to. bundletool names a split after its ABI with "-" as "_" (splits/base-arm64_v8a.apk).
 size_check_splits() {
-  local dir=$1 abi
+  local dir=${1:-} abi
   local -a found missing=()
   shift
+  (( $# )) || { print -u2 "Usage: size_check_splits <apks-folder> <abi>..."; return 2 }
   for abi in "$@"; do
     found=($dir/**/*-${abi//-/_}.apk(N))
     (( ${#found} )) || missing+=($abi)
@@ -637,6 +641,10 @@ android_bridge_build() {
   local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
     -c $config -Xswiftc -warnings-as-errors)
   print "== bridge ($triple, $config)"
+  # jextract writes its Java into the plugin's folder and never clears it, so a class Swift no longer has (M1's
+  # SetPrompt.java) would survive in it and be copied into the app. Cleared only when a Java folder is asked for:
+  # the plugin's next run, in this build, writes it again.
+  [[ -n $java ]] && rm -rf $scratch/plugins/outputs/bridge/LiftCore/destination/JExtractSwiftPlugin
   # swift-java's build runs `swift frontend -print-static-build-config`, taking swift from PATH. Building with
   # this toolchain sets DEVELOPER_DIR to it, and /usr/bin/swift, which hands over to xcrun, fails there (the
   # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only.

@@ -6,8 +6,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SwiftThreadTest {
     @Test
@@ -28,12 +31,29 @@ class SwiftThreadTest {
     @Test
     fun aJobThatThrowsDoesNotEndTheThread() =
         runBlocking {
-            SwiftThread.scope.launch { error("a failed zone change") }.join()
+            val reported = CopyOnWriteArrayList<Throwable>()
+            val before = SwiftThread.failureLog
+            SwiftThread.failureLog = { reported += it }
+            try {
+                SwiftThread.scope.launch { error("a failed zone change") }.join()
+            } finally {
+                SwiftThread.failureLog = before
+            }
+            assertEquals(1, reported.size)
+            assertTrue(reported.single() is IllegalStateException)
+            assertEquals("a failed zone change", reported.single().message)
             val after =
                 SwiftThread.scope
                     .async { Thread.currentThread() }
                     .await()
                     .name
             assertEquals(SwiftThread.NAME, after)
+        }
+
+    @Test
+    fun isCurrentOnlyOnTheSwiftThread() =
+        runBlocking {
+            assertFalse(SwiftThread.isCurrent())
+            assertTrue(withContext(SwiftThread.dispatcher) { SwiftThread.isCurrent() })
         }
 }

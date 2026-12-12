@@ -7,6 +7,8 @@ import javax.inject.Inject
 // module and call dev.svindland.stadig.lift.core.SampleSession; every rule stays in Swift.
 plugins {
     id("stadig.android-library")
+    // The unit tests' @Serializable classes (BridgeCallTest) get no serializer without it.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
