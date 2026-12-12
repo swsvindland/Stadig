@@ -18,9 +18,13 @@ export const brand = {
   // footer's "Source", the FAQ, the privacy and principles pages, and the llms files.
   source: "https://github.com/swsvindland/Stadig",
   license: "GPL-3.0",
+  price: "Stadig Lift and Stadig Macro are free, all of it, with no account and no ads. Stadig Premium is a subscription on iPhone and Android, after 21 days of everything free.",
   // SECURITY.md as GitHub shows it, with the private "Report a vulnerability" button: the support page.
   security: "https://github.com/swsvindland/Stadig/security/policy",
 };
+
+/** The one-paragraph summary at the top of llms.txt. */
+export const llmsSummary = `${brand.name} (pronounced ${brand.pronunciation}) is ${brand.meaning} Stadig Lift and Stadig Macro are free, all of it, with no account and no ads, and open source under the ${brand.license} (${brand.source}). They follow seven principles: prescribe don't describe; real-world tests over time in the app; no XP and no streaks; offline first; private by construction; free, all of it; no third-party code. Stadig Premium, the paid app for iPhone, Android and the web, is closed source and shares the first three. Six scores (Strength, Physique, Endurance, Agility, Vitality and Discipline), each 0 to 100, are drawn together as "your shape". Made by ${brand.publisher}.`;
 
 /** A phone screenshot: 624 × 1357, the status bar painted out. */
 export type Shot = { src: string; alt: string };

@@ -38,7 +38,7 @@ test("the nav reaches Premium", () => {
 const promise = /\bfree\b(?![- ]weight)|no account|nothing to sign up|no analytics|third-party|no tiers|nothing to unlock|no ads|offline/i;
 const namesBoth = (s: string) => s.includes("Stadig Lift") && s.includes("Stadig Macro");
 const familyLines = () => [
-  site.brand.description, site.brand.lede, site.brand.free,
+  site.brand.description, site.brand.lede, site.brand.free, site.brand.price, site.llmsSummary,
   site.homeFree.aside, site.homeFree.title, site.homeFree.lede,
   ...site.different.map((d) => `${d.title} ${d.body}`),
   ...site.principles.map((p) => `${p.title} ${p.body}`),
@@ -84,4 +84,8 @@ test("Stadig Premium shares the first three principles and trades the other four
 test("the home page's Premium section says which apps are open source", () => {
   assert.match(site.homePremium.body, /Stadig Lift and Stadig Macro are free and open source/);
   assert.match(site.homePremium.body, /closed source/);
+});
+
+test("the llms summary says what's free, what's paid and what's open source", () => {
+  for (const s of ["Stadig Lift", "Stadig Macro", "Stadig Premium", "closed source", "shares the first three"]) assert.ok(site.llmsSummary.includes(s), s);
 });
