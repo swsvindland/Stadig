@@ -284,10 +284,14 @@ struct WeekPlanningTests {
         let m = ProgramGenerator.generate(Fixture.input(profile))
         let day = Fixture.start.adding(weeks: 1)
         var context = context(profile)
-        let base = SessionPlanner.plan(m.days[0], of: m, on: day, context: context)
-        let lift = try #require(base.items.first { $0.isStrength && $0.rest.target - $0.rest.minimum >= 30 })
+        // The first day with a lift whose rest has room to come down.
+        let (planned, base, lift) = try #require(
+            m.days.lazy.compactMap { planned -> (PlannedDay, SessionPlan, PlannedItem)? in
+                let base = SessionPlanner.plan(planned, of: m, on: day, context: context)
+                return base.items.first { $0.isStrength && $0.rest.target - $0.rest.minimum >= 30 }.map { (planned, base, $0) }
+            }.first)
         context.learnedRests = [lift.exerciseID: 1]
-        let shorter = SessionPlanner.plan(m.days[0], of: m, on: day, context: context)
+        let shorter = SessionPlanner.plan(planned, of: m, on: day, context: context)
         let after = try #require(shorter.items.first { $0.exerciseID == lift.exerciseID })
         #expect(after.rest.target == lift.rest.minimum)
         #expect(shorter.estimatedMinutes <= base.estimatedMinutes)

@@ -89,7 +89,7 @@ struct OwnTargetsAppTests {
 
     @Test func setAtOnboardingTheAssessmentRunsUnderThem() throws {
         let model = TestEnvironment().model()
-        model.completeOnboarding(profile: .sample(), history: .none, weightKg: 82, own: (coach, 2_600))
+        model.completeOnboarding(profile: .sample(), weightKg: 82, own: (coach, 2_600))
         #expect(model.onboarded && model.settings.assessmentStart == model.today)
         #expect(model.weighIns.map(\.kg) == [82])
         let saved = try #require(model.checkIns.last)

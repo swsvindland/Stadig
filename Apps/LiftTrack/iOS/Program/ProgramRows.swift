@@ -35,7 +35,7 @@ struct ProgramDay: Identifiable, Hashable {
 
 enum ProgramRows {
     /// Every day of a block and its slots, in the order each session runs them: `days` are the
-    /// block's days as `AppModel.inSessionOrder(_:)` gives them, which keeps every day's and slot's id
+    /// block's days as `AppModel.inSessionOrder(_:minutes:)` gives them, which keeps every day's and slot's id
     /// and pairs nothing while supersets are off, so no slot gets a letter then.
     static func days(
         _ days: [PlannedDay], of mesocycle: Mesocycle, nextDayID: UUID?, catalog: ExerciseCatalog, avoid: Set<String>

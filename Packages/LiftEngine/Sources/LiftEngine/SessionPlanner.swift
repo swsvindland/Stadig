@@ -129,15 +129,28 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
             })
     }
 
+    /// A superset runs as the live session runs it: the walk to the partner after each set it
+    /// answers, the full rest after the pair, and one setup for the pair, as `SessionTimeline` counts.
     private static func minutes(of items: [PlannedItem]) -> Int {
-        let seconds = items.map { item -> Int in
-            if let c = item.conditioning { return c.minutes * 60 }
-            let sets = item.sets.map { set in
-                let (work, rest) = item.estimatedSeconds(of: set)
-                return work + rest
+        var partnered = PlannedItem.partnered(items.map { ($0, $0.sets) })
+        var pairsSetUp = Set<Int>()
+        var seconds = 0
+        for item in items {
+            if let c = item.conditioning {
+                seconds += c.minutes * 60
+                continue
             }
-            return sets.reduce(0, +) + (item.isStrength ? PlannedItem.setupSeconds : 0)
-        }.reduce(0, +)
+            for set in item.sets {
+                var (work, rest) = item.estimatedSeconds(of: set)
+                if set.kind != .warmup, let left = partnered[item.id], left > 0 {
+                    rest = min(rest, PlannedItem.partnerRestSeconds)
+                    partnered[item.id] = left - 1
+                }
+                seconds += work + rest
+            }
+            let setUp = item.supersetGroup.map { !pairsSetUp.insert($0).inserted } ?? false
+            if item.isStrength, !setUp { seconds += PlannedItem.setupSeconds }
+        }
         return max(5, Int((Double(seconds) / 60).rounded()))
     }
 }
@@ -251,8 +264,10 @@ public enum SessionPlanner {
     private static func plan(
         _ day: PlannedDay, of mesocycle: Mesocycle, on date: Day, context: PlanningContext, budgetMinutes: Int?, extraSets: Int
     ) -> SessionPlan {
+        let minutesBudget = budgetMinutes ?? mesocycle.minutesPerSession
         // Days stored before the new order still carry a warm-up and limiter; they run lifts first now.
-        let day = day.inSessionOrder(offeringMobility: context.settings.offersMobility)
+        // The mobility block and a cardio quest stay only where the session's length has them.
+        let day = day.inSessionOrder(minutes: minutesBudget, settings: context.settings, goals: context.profile.goals)
         let block = mesocycle.block
         let blockWeek = block.week(of: date)
         let assessment = block.kind == .assessment
@@ -281,7 +296,14 @@ public enum SessionPlanner {
                     ? "Assessment week \(week + 1): for anything new, pick a weight you think you can do for the reps shown, and rate it. The next set adjusts."
                     : "Assessment week \(week + 1): progressive sets to check your ratings and spot imbalances.")
         }
-        if blockWeek == .deload && !light { notes.append("Deload: fewer sets, lighter, nowhere near failure. Mobility and Zone 2 stay.") }
+        if blockWeek == .deload && !light {
+            // What stays is what this session has: a 30-minute day has neither.
+            let stays = [(SessionBlockKind.cooldown, "Mobility"), (.conditioning, "Zone 2")].filter { kind, _ in
+                day.blocks.contains { $0.kind == kind } && (kind != .conditioning || !med)
+            }.map(\.1)
+            let staying = stays.isEmpty ? "" : " \(stays.joined(separator: " and ")) stay\(stays.count == 1 ? "s" : "")."
+            notes.append("Deload: fewer sets, lighter, nowhere near failure.\(staying)")
+        }
         if checkIn { notes.append("Check-in: you're fresh, so rep-outs and tests land today.") }
         if med { notes.append("Crunch mode: the minimum effective dose. Short, few sets, the big lifts kept.") }
         if light { notes.append("Head cold: light work only. Stop if you feel worse.") }
@@ -427,9 +449,10 @@ public enum SessionPlanner {
             notes.append("Shorter rests on \(spoken(shorterRests)): you've been ready before the timer with the reps there.")
         }
 
-        // Heat afterwards where the gym has it: offered, never required, and not on a sick day.
+        // Heat afterwards where the gym has it, from an hour: offered, never required, and not on a sick day.
         // From the last session's heat and how it felt, at its temperature; today's reading adjusts it.
-        if !light, let offer = HeatDose.offer(catalog: catalog.all, availability: availability, history: context.heat, fahrenheit: context.fahrenheit)
+        if !light, SessionLength.offersHeat(minutes: minutesBudget),
+            let offer = HeatDose.offer(catalog: catalog.all, availability: availability, history: context.heat, fahrenheit: context.fahrenheit)
         {
             let room = offer.room
             let minutes = offer.minutes
@@ -471,13 +494,16 @@ public enum SessionPlanner {
                 return item
             }, notes: [], quests: []
         )
-        let minutesBudget = budgetMinutes ?? mesocycle.minutesPerSession
         // The mobility block comes after the hour, but it fills the time left over, so it counts here.
         let planned = plannedSoFar.estimatedMinutes
-        if !med, !light, !deload, planned + plannedSoFar.mobilityMinutes <= minutesBudget - 10 {
+        // Against what the session aims for: past an hour the length set is the most it can run, not a
+        // time to fill.
+        let aim = SessionLength.aim(ceiling: minutesBudget)
+        if !med, !light, !deload, planned + plannedSoFar.mobilityMinutes <= aim - 10 {
             let outside = context.profile.recurring.isEmpty ? "" : " Your training outside the gym spends the same recovery."
+            let under = aim < minutesBudget ? "under the hour sessions aim for" : "under your \(minutesBudget)"
             notes.append(
-                "About \(planned) minutes today, under your \(minutesBudget): the lifting is what you can recover from this week.\(outside) Spare time is good for an easy walk, stretching or the sauna."
+                "About \(planned) minutes today, \(under): the lifting is what you can recover from this week.\(outside) Spare time is good for an easy walk, stretching or the sauna."
             )
         }
 

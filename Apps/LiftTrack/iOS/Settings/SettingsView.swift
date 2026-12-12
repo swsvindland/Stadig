@@ -395,9 +395,11 @@ struct ProfileEditor: View {
                     InkSegmented(options: (1...6).map { (value: $0, label: "\($0)") }, selection: $edit.value.schedule.daysPerWeek)
                         .accessibilityLabel("Days a week")
                     Rectangle().fill(Ink.hairline).frame(height: 1)
-                    CardTitle("Minutes per session")
+                    CardTitle("Longest session", detail: "minutes")
                     InkSegmented(options: Self.minutes.map { (value: $0, label: "\($0)") }, selection: $edit.value.schedule.minutesPerSession)
-                        .accessibilityLabel("Minutes per session")
+                        .accessibilityLabel("Longest session, in minutes")
+                    Text(SessionLength.summary(minutes: edit.value.schedule.minutesPerSession, goals: edit.value.goals, settings: model.settings))
+                        .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
                     Rectangle().fill(Ink.hairline).frame(height: 1)
                     CardTitle("Preferred days", detail: "Optional")
                     WeekdayPicker(selection: $edit.value.schedule.preferredDays)
@@ -621,7 +623,7 @@ struct GymEditor: View {
                 chips(
                     "Recovery",
                     note:
-                        "Sessions end with an optional sauna or steam room, outside the time you train. Read the thermometer and the minutes follow, moved by how the last one felt.",
+                        "Sessions of an hour or more end with an optional sauna or steam room, outside the time you train. Read the thermometer and the minutes follow, moved by how the last one felt.",
                     Apparatus.allCases.filter(\.isRecovery), label: \.label, identifier: "gym.recovery"
                 ) {
                     gym.apparatus.contains($0)

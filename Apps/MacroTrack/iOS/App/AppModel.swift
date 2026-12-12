@@ -1653,9 +1653,7 @@ final class AppModel {
     /// `own` are the person's own numbers from the starting point's "Set my own targets", with the
     /// starting point's maintenance: the assessment runs under them all the same, learning
     /// maintenance from what's eaten.
-    func completeOnboarding(
-        profile: SharedProfile, history: DietHistory, weightKg: Double?, own: (targets: MacroTargets, maintenance: Double)? = nil
-    ) {
+    func completeOnboarding(profile: SharedProfile, weightKg: Double?, own: (targets: MacroTargets, maintenance: Double)? = nil) {
         let synced = MacroSettings.inForce(store.all(MacroSettings.self))
         if synced?.onboardedAt == nil || store.all(ProfileRecord.self).isEmpty {
             var profile = profile
@@ -1665,7 +1663,6 @@ final class AppModel {
             var s = synced ?? MacroSettings(id: MacroSettings.singletonID)
             s.onboardedAt = Date()
             s.assessmentStart = .today
-            s.dietHistory = history
             s.updatedAt = Date()
             store.save(s)
         }

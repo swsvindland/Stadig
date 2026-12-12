@@ -45,7 +45,7 @@ enum WidgetBridge {
             snapshot.doneThisWeek = next.doneThisWeek
             snapshot.plannedThisWeek = next.plannedThisWeek
             // With no plan, the day's time as Plan shows it: lifts and cardio, mobility left out.
-            snapshot.minutes = plan?.estimatedMinutes ?? model.inSessionOrder(next.day).minutes
+            snapshot.minutes = plan?.estimatedMinutes ?? model.inSessionOrder(next.day, minutes: next.mesocycle.minutesPerSession).minutes
         }
         return snapshot
     }

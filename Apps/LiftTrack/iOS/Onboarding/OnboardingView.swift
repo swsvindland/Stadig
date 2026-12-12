@@ -242,10 +242,11 @@ struct OnboardingView: View {
             }
             .card()
             VStack(alignment: .leading, spacing: 12) {
-                CardTitle("Minutes per session")
+                CardTitle("Longest session", detail: "minutes")
                 InkSegmented(options: [30, 45, 60, 75, 90].map { (value: $0, label: "\($0)") }, selection: $profile.schedule.minutesPerSession)
-                    .accessibilityLabel("Minutes per session")
-                Text(minutesHint).font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Longest session, in minutes")
+                Text(SessionLength.summary(minutes: profile.schedule.minutesPerSession, goals: profile.goals, settings: settings))
+                    .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
             }
             .card()
             VStack(alignment: .leading, spacing: 12) {
@@ -255,18 +256,6 @@ struct OnboardingView: View {
             }
             .card()
         }
-    }
-
-    /// A session of this length in the order it runs: lifts, cardio's slice (the top of the generator's
-    /// window: a short session tops the lifts up first, so cardio can get less), then mobility, inside
-    /// the time for someone more mobile and after it for everyone else.
-    private var minutesHint: String {
-        let goals = profile.goals
-        guard let cardio = ProgramGenerator.cardioWindow(minutes: profile.schedule.minutesPerSession, raised: goals.contains(.fitter)) else {
-            return "Two big lifts, with a mobility drill in their rests. Cardio is a quest for a free block, and mobility is offered after."
-        }
-        let mobility = goals.contains(.moreMobile) ? "then mobility, all inside the time" : "and mobility after, if there's time"
-        return "Lifts first, then up to \(cardio.upperBound) minutes of cardio, \(mobility)."
     }
 
     private var equipment: some View {
@@ -299,7 +288,7 @@ struct OnboardingView: View {
                                 if on { rooms.insert(room) } else { rooms.remove(room) }
                             }))
                 }
-                Text("Sessions end with an optional sauna or steam room, timed from its thermometer.")
+                Text("Sessions of an hour or more end with an optional sauna or steam room, timed from its thermometer.")
                     .font(.caption).foregroundStyle(Ink.text3)
             }
             .card()

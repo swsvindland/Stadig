@@ -114,14 +114,14 @@ struct NextBlockView: View {
             }
             .card()
             RowCard(title: "Each week") {
-                ForEach(m.days) { day in dayRow(day) }
+                ForEach(m.days) { day in dayRow(day, minutes: m.minutesPerSession) }
             }
         }
     }
 
-    private func dayRow(_ stored: PlannedDay) -> some View {
+    private func dayRow(_ stored: PlannedDay, minutes: Int) -> some View {
         // As its sessions will run, with the same time Plan's cards give it.
-        let day = model.inSessionOrder(stored)
+        let day = model.inSessionOrder(stored, minutes: minutes)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text(day.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)

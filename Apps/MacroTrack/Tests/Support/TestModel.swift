@@ -56,8 +56,8 @@ extension SharedProfile {
 
 extension AppModel {
     /// Through onboarding with the sample profile and a first weigh-in.
-    func onboard(history: DietHistory = .none, weightKg: Double? = 82) {
-        completeOnboarding(profile: .sample(), history: history, weightKg: weightKg)
+    func onboard(weightKg: Double? = 82) {
+        completeOnboarding(profile: .sample(), weightKg: weightKg)
     }
 
     /// A catalog food at a weight in grams, ready to log.

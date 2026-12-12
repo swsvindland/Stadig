@@ -132,7 +132,7 @@ final class AppModel {
     /// `replanTarget` as the last analysis found it, whether a session is under way or not.
     private var replanFound: ReplanTarget?
     /// The sauna or steam room sessions end with where the gym has one, and its minutes as things
-    /// stand: what the plan and the program say about it.
+    /// stand: what the plan and the program say about it, from an hour (`heatOffer(minutes:)`).
     private(set) var heatOffer: HeatDose.Offer?
     /// The six scores as Your shape shows them: this app's, fresh, with Stadig Macro's once it's set
     /// up too (`StatsBoard`), so both apps give the same numbers.
@@ -1324,10 +1324,16 @@ final class AppModel {
     }
 
     /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,
-    /// then mobility while it's offered (`PlannedDay.inSessionOrder(offeringMobility:)`), and no lift
-    /// paired while supersets are off, as the session runs them then. Slot ids are kept.
-    func inSessionOrder(_ day: PlannedDay) -> PlannedDay {
-        day.inSessionOrder(offeringMobility: settings.offersMobility).showingSupersets(settings.pairsSupersets)
+    /// then mobility while it's offered, for `minutes`, the block's length or the one it's fitted to
+    /// (`PlannedDay.inSessionOrder(minutes:settings:goals:)`). No lift is paired while supersets are
+    /// off, as the session runs them then. Slot ids are kept.
+    func inSessionOrder(_ day: PlannedDay, minutes: Int) -> PlannedDay {
+        day.inSessionOrder(minutes: minutes, settings: settings, goals: profile?.goals ?? []).showingSupersets(settings.pairsSupersets)
+    }
+
+    /// The sauna or steam room after a session of `minutes`: offered from an hour (`SessionLength`).
+    func heatOffer(minutes: Int) -> HeatDose.Offer? {
+        SessionLength.offersHeat(minutes: minutes) ? heatOffer : nil
     }
 
     /// The weeks each of a day's lifts ends in a rest-pause or drop set, by slot and then loading

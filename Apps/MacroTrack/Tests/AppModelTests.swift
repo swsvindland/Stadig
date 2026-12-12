@@ -25,11 +25,13 @@ struct AppModelTests {
     @Test func onboardingSavesTheProfileSettingsAndFirstWeighIn() throws {
         let environment = TestEnvironment()
         let model = environment.model()
-        model.onboard(history: .recentCut, weightKg: 82.4)
+        model.onboard(weightKg: 82.4)
 
         #expect(model.onboarded)
         #expect(model.profile?.heightCm == 180)
-        #expect(model.settings.dietHistory == .recentCut)
+        // Setup doesn't ask how the person's been eating: the assessment starts at maintenance
+        // whatever it was. Settings' Lately can say so later.
+        #expect(model.settings.dietHistory == .none)
         #expect(model.settings.assessmentStart == model.today)
         #expect(model.settings.id == MacroSettings.singletonID)
         #expect(model.weighIns.map(\.kg) == [82.4])
@@ -56,7 +58,7 @@ struct AppModelTests {
 
         var other = SharedProfile.sample()
         other.heightCm = 150
-        model.completeOnboarding(profile: other, history: .none, weightKg: nil)
+        model.completeOnboarding(profile: other, weightKg: nil)
 
         #expect(model.onboarded)
         #expect(model.settings.assessmentStart == start, "the assessment isn't started again")
