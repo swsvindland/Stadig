@@ -323,6 +323,7 @@ svg {
 }
 .links a {
   padding: 10px 0;
+  white-space: nowrap;
 }
 .links a:hover,
 .links a[aria-current] {
@@ -1510,6 +1511,11 @@ button.btn:active {
   }
   .shape {
     margin: 0 auto;
+  }
+}
+@media (max-width: 940px) {
+  .links {
+    gap: 14px;
   }
 }
 @media (max-width: 860px) {
