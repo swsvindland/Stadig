@@ -73,15 +73,16 @@ struct SampleSessionTests {
     @Test func loadsCrossAsKinds() throws {
         let session = try SampleSession(startMillis: Self.start, timeZoneID: Self.zone)
         let prompts = try Self.run(session, rating: "green").compactMap(\.prompt)
-        // A novice's first day finds its weights: each lift's warm-ups have a load, its first work set none
-        // until one is logged, and the sets after it the weight that set found; the cardio and mobility after
-        // the lifts have none. Phase 0 counted the same before loads were read by their basis: no exercise here
-        // is loaded by the body or assisted, and none of the unloaded ones carries a weight.
-        // BridgeContractDeviceTest expects the same two counts on Android.
+        // A novice's first day finds its weights. Each of the three lifts has two warm-ups with a load, a first
+        // work set with a weight to pick, and two work sets after it with the weight that set found: 12 with a
+        // number, 3 to pick. The twelve cardio, mobility and band sets after the lifts are exercises that take no
+        // load, so they cross as none whatever weight they carry. Nothing here is loaded by the body, per hand or
+        // assisted (ContractTests covers those kinds). Phase 0's 15 without a number and 12 with one still hold.
+        // BridgeContractDeviceTest expects the same counts on Android.
+        let kinds = Dictionary(grouping: prompts, by: \.load.kind).mapValues(\.count)
+        #expect(kinds == [.external: 12, .pick: 3, .none: 12])
         #expect(prompts.filter { $0.load.amount == nil }.count == 15)
         #expect(prompts.filter { $0.load.amount != nil }.count == 12)
-        // LoadReading reads a missing weight as one to pick whatever the basis, so the cardio and mobility too.
-        #expect(prompts.filter { $0.load.amount == nil }.allSatisfy { $0.load.kind == .pick })
         #expect(prompts.allSatisfy { $0.load.unit == "kg" })
         #expect(prompts.first?.position.warmup == true)
         #expect(prompts.first?.load == LoadView(kind: .external, amount: 20, unit: "kg"))

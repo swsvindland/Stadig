@@ -111,12 +111,13 @@ private fun strings(): Strings {
 private fun SetHero(prompt: SetView) {
     val locale = LocalConfiguration.current.locales[0]
     val strings = strings()
-    // The Watch app's set face: the load as a numeral and the word beside it, whatever its kind ("70 kg", "BW
-    // bodyweight", "– pick a weight"), then the reps.
+    // The Watch app's set face: the load as a numeral and the word beside it ("70 kg", "BW bodyweight", "– pick a
+    // weight"), then the reps; or, for an exercise that takes no load, the reps alone.
     val load = prompt.load.watchParts(locale, strings)
     val line = prompt.load.line(locale, strings)
+    // Said as the face shows it: the load in words when the face has one, the reps alone when it doesn't.
     val spoken =
-        if (line == null) {
+        if (load == null || line == null) {
             pluralStringResource(SharedR.plurals.set_spoken_reps, prompt.targetReps, prompt.targetReps)
         } else {
             pluralStringResource(SharedR.plurals.set_spoken_load, prompt.targetReps, line, prompt.targetReps)
@@ -157,9 +158,14 @@ private fun SetHero(prompt: SetView) {
             verticalAlignment = Alignment.Bottom,
         ) {
             val reps = NumberFormat.getIntegerInstance(locale).format(prompt.targetReps)
-            NumeralText(load.numeral, base = 44.sp, modifier = Modifier.alignByBaseline())
-            Words(load.words)
-            Words(pluralStringResource(SharedR.plurals.times_reps, prompt.targetReps, reps), Ink.text2.resolve())
+            if (load != null) {
+                NumeralText(load.numeral, base = 44.sp, modifier = Modifier.alignByBaseline())
+                Words(load.words)
+                Words(pluralStringResource(SharedR.plurals.times_reps, prompt.targetReps, reps), Ink.text2.resolve())
+            } else {
+                NumeralText(reps, base = 44.sp, modifier = Modifier.alignByBaseline())
+                Words(pluralStringResource(SharedR.plurals.unit_reps, prompt.targetReps))
+            }
         }
     }
 }

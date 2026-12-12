@@ -23,7 +23,7 @@ fun formatLoadNumber(
             roundingMode = RoundingMode.HALF_EVEN
         }.format(amount)
 
-/** The phone's words for a load of this kind, from iOS's Format.load; null for None, which says nothing there. */
+/** The phone's words for a load of this kind, from iOS's Format.load; null for None, which shows nothing. */
 fun LoadKind.textRes(): Int? =
     when (this) {
         LoadKind.External -> R.string.load_external
@@ -50,76 +50,73 @@ data class LoadParts(
 
 /**
  * The load in one line, as iOS's Format.load writes it: "82.5 kg", "12 kg each", "+10 kg", "20 kg assist",
- * "Bodyweight", "Pick a weight". Null for None: the phone says nothing about an exercise with no load to speak of.
+ * "Bodyweight", "Pick a weight". Null for None: the set shows its reps alone.
  */
 fun LoadView.line(
     locale: Locale,
     strings: Strings,
 ): String? {
-    val number = number(locale)
-    val shown = if (number == null && kind != LoadKind.Bodyweight) LoadKind.Pick else kind
-    val res = shown.textRes() ?: return null
-    return if (number == null) strings.get(res) else strings.get(res, number, strings.get(unit.symbolRes()))
+    val res = kind.textRes() ?: return null
+    return if (amount == null) strings.get(res) else strings.get(res, formatLoadNumber(amount, locale), symbol(strings))
 }
 
 /**
  * The load as the phone's big figure shows it, as iOS's scoreboard splits Format.load at its first space: ("82.5",
- * "kg"), ("12", "kg each"), ("+10", "kg"), ("20", "kg assist"). Null when the load is words alone or nothing: the reps
- * take the figure, and [line] says the words.
+ * "kg"), ("12", "kg each"), ("+10", "kg"), ("20", "kg assist"). Null for the kinds with no number: the reps take the
+ * figure, and [line] says the words.
  */
 fun LoadView.figure(
     locale: Locale,
     strings: Strings,
 ): LoadParts? {
-    val number = number(locale) ?: return null
-    val symbol = strings.get(unit.symbolRes())
+    val symbol = symbol(strings)
     val words =
         when (kind) {
+            LoadKind.Pick, LoadKind.Bodyweight, LoadKind.None -> return null
             LoadKind.External, LoadKind.Added -> symbol
             LoadKind.PerHand -> strings.get(R.string.load_word_each, symbol)
             LoadKind.Assisted -> strings.get(R.string.load_word_assist, symbol)
-            LoadKind.Pick, LoadKind.Bodyweight, LoadKind.None -> return null
         }
-    return LoadParts(numeral(number, strings), words)
+    return LoadParts(numeral(locale, strings), words)
 }
 
 /**
  * The load as the watch's set face shows it, a numeral and the word beside it, as WatchFormat.loadParts does: ("70",
  * "kg"), ("20", "kg each"), ("+10", "kg added"), ("20", "kg assist"), ("BW", "bodyweight"), ("–", "pick a weight").
- * None shows its number with the unit, as the Watch app's does.
+ * Null for None: the face shows the reps alone, as the Watch app's does.
  */
 fun LoadView.watchParts(
     locale: Locale,
     strings: Strings,
-): LoadParts {
-    if (kind == LoadKind.Bodyweight) {
-        return LoadParts(strings.get(R.string.load_bodyweight_short), strings.get(R.string.bodyweight_word))
+): LoadParts? {
+    val symbol = symbol(strings)
+    return when (kind) {
+        LoadKind.None -> null
+        LoadKind.Pick -> strings.marked(R.string.no_load_numeral, R.string.pick_weight_word)
+        LoadKind.Bodyweight -> strings.marked(R.string.load_bodyweight_short, R.string.bodyweight_word)
+        LoadKind.External -> LoadParts(numeral(locale, strings), symbol)
+        LoadKind.PerHand -> LoadParts(numeral(locale, strings), strings.get(R.string.load_word_each, symbol))
+        LoadKind.Added -> LoadParts(numeral(locale, strings), strings.get(R.string.load_word_added, symbol))
+        LoadKind.Assisted -> LoadParts(numeral(locale, strings), strings.get(R.string.load_word_assist, symbol))
     }
-    val number = number(locale)
-    if (number == null) return LoadParts(strings.get(R.string.no_load_numeral), strings.get(R.string.pick_weight_word))
-    val symbol = strings.get(unit.symbolRes())
-    val words =
-        when (kind) {
-            LoadKind.PerHand -> strings.get(R.string.load_word_each, symbol)
-            LoadKind.Added -> strings.get(R.string.load_word_added, symbol)
-            LoadKind.Assisted -> strings.get(R.string.load_word_assist, symbol)
-            LoadKind.External, LoadKind.None, LoadKind.Pick, LoadKind.Bodyweight -> symbol
-        }
-    return LoadParts(numeral(number, strings), words)
 }
 
-/** The number as the big figure shows it: with its sign when the weight is added to the body ("+10"). */
-private fun LoadView.numeral(
-    number: String,
-    strings: Strings,
-): String = if (kind == LoadKind.Added) strings.get(R.string.load_added_numeral, number) else number
+/** The Watch app's words alone, with its mark where the numeral goes: ("BW", "bodyweight"), ("–", "pick a weight"). */
+private fun Strings.marked(
+    numeral: Int,
+    words: Int,
+): LoadParts = LoadParts(get(numeral), get(words))
+
+private fun LoadView.symbol(strings: Strings): String = strings.get(unit.symbolRes())
 
 /**
- * The amount as the locale writes it, or null for a load that is words alone. Swift sends a number with every kind but
- * Pick and Bodyweight (ContractTests); one that came without would read as a weight to pick, as LoadReading reads a
- * missing weight, rather than fail to format.
+ * The amount as the big figure shows it: the locale's number, with its sign when the weight is added to the body
+ * ("+10"). Only for the kinds that carry an amount, and [LoadView]'s check means those always have one.
  */
-private fun LoadView.number(locale: Locale): String? =
-    amount
-        ?.takeIf { kind != LoadKind.Pick && kind != LoadKind.Bodyweight }
-        ?.let { formatLoadNumber(it, locale) }
+private fun LoadView.numeral(
+    locale: Locale,
+    strings: Strings,
+): String {
+    val number = formatLoadNumber(checkNotNull(amount) { "A $kind load carries an amount: LoadView checks it" }, locale)
+    return if (kind == LoadKind.Added) strings.get(R.string.load_added_numeral, number) else number
+}

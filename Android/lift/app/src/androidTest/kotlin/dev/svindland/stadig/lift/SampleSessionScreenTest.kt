@@ -69,13 +69,23 @@ class SampleSessionScreenTest {
         assertTrue(rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Warm-up 1 of ", ignoreCase = true))
         assertTrue("The first set says ${spoken()}", Regex("""\d+(\.\d+)? kg, \d+ reps?""").matches(spoken()))
         // The first work set's weight is still to be found, and it says so in words, under the reps.
-        while (!rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Set 1 of ", ignoreCase = true)) {
+        rateUntil { rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Set 1 of ", ignoreCase = true) }
+        assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
+        rule.onNodeWithText("Pick a weight").assertExists()
+        // The cardio after the lifts takes no load: the reps alone, as iOS's scoreboard shows them.
+        rateUntil { rule.onNodeWithTag("scoreboard.exercise").words() == "StairMaster Zone 2" }
+        assertTrue("A set with no load says ${spoken()}", Regex("""\d+ reps?""").matches(spoken()))
+        val shown = rule.onNodeWithTag("scoreboard.set").words()
+        assertTrue("A set with no load shows $shown", Regex("""\d+, reps?""").matches(shown))
+    }
+
+    /** Rates each set Just right until [shown] holds. */
+    private fun rateUntil(shown: () -> Boolean) {
+        while (!shown()) {
             val before = set()
             rule.onNodeWithTag("scoreboard.ratingOrange").performClick()
             rule.waitUntil(timeoutMillis = 10_000) { set() != before }
         }
-        assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
-        rule.onNodeWithText("Pick a weight").assertExists()
     }
 
     @Test

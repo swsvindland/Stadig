@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import dev.svindland.stadig.lift.core.SampleSession
+import dev.svindland.stadig.lift.shared.LoadKind
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealSessionBridge
 import dev.svindland.stadig.lift.shared.SessionScreen
@@ -35,9 +36,13 @@ class BridgeContractDeviceTest {
                     assertTrue("The session never completed", last.isComplete)
                     assertNull(last.prompt)
                     assertEquals(last.total, last.done)
-                    // SampleSessionTests.loadsCrossAsKinds counts the same: nulls and numbers crossed as Swift wrote
-                    // them.
+                    // SampleSessionTests.loadsCrossAsKinds counts the same: kinds, nulls and numbers crossed as
+                    // Swift wrote them.
                     val loads = screens.mapNotNull { it.prompt?.load }
+                    assertEquals(
+                        mapOf(LoadKind.External to 12, LoadKind.Pick to 3, LoadKind.None to 12),
+                        loads.groupingBy { it.kind }.eachCount(),
+                    )
                     assertEquals(15, loads.count { it.amount == null })
                     assertEquals(12, loads.count { it.amount != null })
                 } finally {

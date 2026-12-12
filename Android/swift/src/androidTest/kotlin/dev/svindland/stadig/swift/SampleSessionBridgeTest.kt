@@ -84,8 +84,12 @@ class SampleSessionBridgeTest {
     @Test
     fun loadsCrossAsKinds() {
         val prompts = run(session(), "green").mapNotNull { it.optJSONObject("prompt")?.getJSONObject("load") }
-        // SampleSessionTests.loadsCrossAsKinds counts the same: 15 sets with no number, 12 with one. Swift leaves a nil
-        // amount out, as BridgeJson expects.
+        // SampleSessionTests.loadsCrossAsKinds counts the same: 12 external, 3 to pick, and 12 of exercises that take
+        // no load; 15 sets with no number, 12 with one. Swift leaves a nil amount out, as BridgeJson expects.
+        assertEquals(
+            mapOf("external" to 12, "pick" to 3, "none" to 12),
+            prompts.groupingBy { it.getString("kind") }.eachCount(),
+        )
         assertEquals(15, prompts.count { !it.has("amount") })
         assertEquals(12, prompts.count { it.has("amount") })
         assertTrue(prompts.all { it.getString("unit") == "kg" })

@@ -39,42 +39,52 @@ data class SetPositionView(
 )
 
 /**
- * A load as LiftEngine reads it: [kind] picks the words (LoadText.kt), and [amount], in [unit], is the number,
- * unrounded. Null for the kinds that are words alone (Pick, Bodyweight).
+ * A load as the set shows it: [kind] picks the words (LoadText.kt), and [amount], in [unit], is the number, unrounded.
+ * The kind says whether there is a number ([LoadKind.carriesAmount]), and a load that disagrees fails to decode: Swift
+ * broke the contract, and [dev.svindland.stadig.swift.bridgeCall] says so rather than a screen guessing what was meant.
  */
 @Serializable
 data class LoadView(
     val kind: LoadKind,
     val amount: Double? = null,
     val unit: WeightUnit,
-)
+) {
+    init {
+        require((amount != null) == kind.carriesAmount) {
+            if (kind.carriesAmount) "A $kind load carries an amount" else "A $kind load carries no amount, not $amount"
+        }
+    }
+}
 
-/** LiftEngine's `LoadReading`, by name. */
+/** How a load reads, by the name Swift's `LoadView.Kind` sends. */
 @Serializable
-enum class LoadKind {
+enum class LoadKind(
+    /** Whether a load of this kind has a number. Pick, Bodyweight and None are words alone, or nothing. */
+    val carriesAmount: Boolean,
+) {
     /** No weight yet: "Pick a weight". */
     @SerialName("pick")
-    Pick,
+    Pick(carriesAmount = false),
 
     /** Bodyweight-plus or assisted at nothing added: "Bodyweight". */
     @SerialName("bodyweight")
-    Bodyweight,
+    Bodyweight(carriesAmount = false),
 
-    /** An exercise with no load to speak of: the phone says nothing, the watch still shows the number. */
+    /** An exercise that takes no load: the set shows its reps alone, on the phone and the watch, as iOS's do. */
     @SerialName("none")
-    None,
+    None(carriesAmount = false),
 
     @SerialName("external")
-    External,
+    External(carriesAmount = true),
 
     @SerialName("perHand")
-    PerHand,
+    PerHand(carriesAmount = true),
 
     @SerialName("added")
-    Added,
+    Added(carriesAmount = true),
 
     @SerialName("assisted")
-    Assisted,
+    Assisted(carriesAmount = true),
 }
 
 /** The gym's unit, which every amount is in. */

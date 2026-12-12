@@ -71,12 +71,22 @@ class WearSetScreenTest {
         assertTrue("The first set says ${spoken()}", Regex("""\d+(\.\d+)? kg, \d+ reps?""").matches(spoken()))
         assertTrue("The first set shows ${face()}", Regex("""\d+(\.\d+)?, kg, × \d+ reps?""").matches(face()))
         // The first work set's weight is still to be found: the Watch app's dash and its words.
-        while (!rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Set 1 of ", ignoreCase = true)) {
+        rateUntil { rule.onNodeWithTag("scoreboard.eyebrow").words().startsWith("Set 1 of ", ignoreCase = true) }
+        assertTrue("The first work set shows ${face()}", face().startsWith("–, pick a weight, × "))
+        assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
+        // The cardio after the lifts takes no load: the reps alone, as the Watch app's set face shows them, and said
+        // as shown.
+        rateUntil { rule.onNodeWithTag("scoreboard.exercise").words() == "StairMaster Zone 2" }
+        assertTrue("A set with no load shows ${face()}", Regex("""\d+, reps?""").matches(face()))
+        assertTrue("A set with no load says ${spoken()}", Regex("""\d+ reps?""").matches(spoken()))
+    }
+
+    /** Rates each set Just right until [shown] holds. */
+    private fun rateUntil(shown: () -> Boolean) {
+        while (!shown()) {
             val before = set()
             rule.onNodeWithTag("rating.orange").performScrollTo().performClick()
             rule.waitUntil(timeoutMillis = 10_000) { set() != before }
         }
-        assertTrue("The first work set shows ${face()}", face().startsWith("–, pick a weight, × "))
-        assertTrue("The first work set says ${spoken()}", spoken().startsWith("Pick a weight, "))
     }
 }

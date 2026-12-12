@@ -51,8 +51,8 @@ class LoadTextTest {
         assertEquals("Bodyweight", load(LoadKind.Bodyweight).line(Locale.US, English))
         assertEquals("Pick a weight", load(LoadKind.Pick).line(Locale.US, English))
         assertEquals("220.46 lb", LoadView(LoadKind.External, 220.46226, WeightUnit.Lb).line(Locale.US, English))
-        // An unloaded exercise says nothing on the phone, whatever its number (P14).
-        assertNull(load(LoadKind.None, 40.0).line(Locale.US, English))
+        // An exercise that takes no load: the set shows its reps alone, as iOS's scoreboard does.
+        assertNull(load(LoadKind.None).line(Locale.US, English))
     }
 
     @Test
@@ -65,7 +65,7 @@ class LoadTextTest {
         // Words alone, or nothing: the reps take the figure.
         assertNull(load(LoadKind.Bodyweight).figure(Locale.US, English))
         assertNull(load(LoadKind.Pick).figure(Locale.US, English))
-        assertNull(load(LoadKind.None, 40.0).figure(Locale.US, English))
+        assertNull(load(LoadKind.None).figure(Locale.US, English))
     }
 
     @Test
@@ -77,18 +77,8 @@ class LoadTextTest {
         assertEquals(LoadParts("20", "kg assist"), load(LoadKind.Assisted, 20.0).watchParts(Locale.US, English))
         assertEquals(LoadParts("BW", "bodyweight"), load(LoadKind.Bodyweight).watchParts(Locale.US, English))
         assertEquals(LoadParts("–", "pick a weight"), load(LoadKind.Pick).watchParts(Locale.US, English))
-        // An unloaded exercise's number still shows on the watch, with its unit (P14).
-        assertEquals(LoadParts("40", "kg"), load(LoadKind.None, 40.0).watchParts(Locale.US, English))
-    }
-
-    @Test
-    fun aKindWithoutItsNumberReadsAsAWeightToPick() {
-        // Swift never sends one (ContractTests.everyReadingMapsToAKind); LoadReading reads a missing weight this way.
-        val external = load(LoadKind.External)
-        assertEquals("Pick a weight", external.line(Locale.US, English))
-        assertNull(external.figure(Locale.US, English))
-        assertEquals(LoadParts("–", "pick a weight"), external.watchParts(Locale.US, English))
-        assertEquals("Pick a weight", load(LoadKind.None).line(Locale.US, English))
+        // An exercise that takes no load: the face shows the reps alone, as the Watch app's set face does.
+        assertNull(load(LoadKind.None).watchParts(Locale.US, English))
     }
 
     private fun load(

@@ -61,9 +61,11 @@ fun LiftCoreError.problem(): BridgeProblem =
 
 /**
  * Runs [call], a call into Swift and what reads its answer, and returns its value, or the problem it threw: LiftCore's
- * error through [problem], anything else as [BridgeProblem.Unexpected]. Each failure is logged under [tag], so it
- * isn't lost when the screen shows only words. Call it on [SwiftThread], where every Swift call runs: reading the
- * error and logging it call into Swift too.
+ * error through [problem], anything else as [BridgeProblem.Unexpected]. That includes a library that didn't load,
+ * which the JVM throws as a [LinkageError] (UnsatisfiedLinkError, then NoClassDefFoundError on the next try), not an
+ * Exception: caught, so the screen can offer to try again rather than the app ending at launch. Other Errors (out of
+ * memory) are left to end the app. Each failure is logged under [tag], so it isn't lost when the screen shows only
+ * words. Call it on [SwiftThread], where every Swift call runs: reading the error and logging it call into Swift too.
  */
 fun <T> bridgeCall(
     tag: String,
@@ -77,5 +79,8 @@ fun <T> bridgeCall(
         BridgeResult.Failed(problem)
     } catch (failure: Exception) {
         Log.w(tag, "A call into Swift failed", failure)
+        BridgeResult.Failed(BridgeProblem.Unexpected)
+    } catch (failure: LinkageError) {
+        Log.w(tag, "Swift's library didn't load", failure)
         BridgeResult.Failed(BridgeProblem.Unexpected)
     }

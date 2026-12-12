@@ -1,0 +1,39 @@
+[
+  {
+    "kind" : "pick",
+    "unit" : "kg"
+  },
+  {
+    "kind" : "bodyweight",
+    "unit" : "kg"
+  },
+  {
+    "kind" : "none",
+    "unit" : "kg"
+  },
+  {
+    "amount" : 82.5,
+    "kind" : "external",
+    "unit" : "kg"
+  },
+  {
+    "amount" : 12,
+    "kind" : "perHand",
+    "unit" : "kg"
+  },
+  {
+    "amount" : 10,
+    "kind" : "added",
+    "unit" : "kg"
+  },
+  {
+    "amount" : 20,
+    "kind" : "assisted",
+    "unit" : "kg"
+  },
+  {
+    "amount" : 220.5,
+    "kind" : "external",
+    "unit" : "lb"
+  }
+]
