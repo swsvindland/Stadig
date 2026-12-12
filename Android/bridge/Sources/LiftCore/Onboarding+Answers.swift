@@ -77,7 +77,7 @@ struct OnboardingRecords {
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text
     /// that isn't wholly a number (in the locale's format, or with the other decimal mark), or a birth year outside `plausibleBirthYears`, leaves the field
     /// empty and is refused, so what the screen shows never disagrees with what is kept.
-    mutating func apply(_ typed: TypedText, locale: Locale, today: Day) throws(LiftCoreError) -> Bool {
+    mutating func apply(_ typed: TypedText, today: Day) throws(LiftCoreError) -> Bool {
         let text = typed.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch typed.field {
         case "birthYear":
@@ -86,7 +86,7 @@ struct OnboardingRecords {
                 return false
             }
             // Digits only: "1,992" is not a year, whatever the locale does with a comma.
-            let year = Self.parse(text, as: Int.self, locale: locale)
+            let year = Self.parse(text, as: Int.self)
             if let year, SharedProfile.plausibleBirthYears(on: today).contains(year) {
                 profile.birthYear = year
                 return false
@@ -94,7 +94,7 @@ struct OnboardingRecords {
             profile.birthYear = nil
             return true
         case "height", "waist", "shoulders":
-            let value = text.isEmpty ? nil : Self.parse(text, as: Double.self, locale: locale).map(profile.units.length.toCentimetres)
+            let value = text.isEmpty ? nil : Self.parse(text, as: Double.self).map(profile.units.length.toCentimetres)
             let kept = Self.plausible(value)
             switch typed.field {
             case "height": profile.heightCm = kept
@@ -103,7 +103,7 @@ struct OnboardingRecords {
             }
             return !text.isEmpty && kept == nil
         case "bodyweight":
-            let value = text.isEmpty ? nil : Self.parse(text, as: Double.self, locale: locale).map(profile.units.weight.toKilograms)
+            let value = text.isEmpty ? nil : Self.parse(text, as: Double.self).map(profile.units.weight.toKilograms)
             bodyweightKg = Self.plausible(value)
             return !text.isEmpty && bodyweightKg == nil
         default:
@@ -113,36 +113,39 @@ struct OnboardingRecords {
 
     // MARK: Reading what the person typed
 
-    /// A whole number, read whole: digits only (the locale's own digits too), so "1,992", "1992abc" and "1,80" are not
-    /// years. Nil when it isn't one (a refused answer is a value here, not a failure).
-    private static func parse(_ text: String, as: Int.Type, locale: Locale) -> Int? {
-        guard !text.isEmpty, text.allSatisfy(\.isNumber) else { return nil }
-        let formatter = numberFormatter(locale)
-        formatter.allowsFloats = false
-        return formatter.number(from: text)?.intValue
+    /// A whole number, read whole: decimal digits only (any script's own), so "1,992", "1992abc" and "1,80" are not years.
+    /// Nil when it isn't one (a refused answer is a value here, not a failure).
+    private static func parse(_ text: String, as: Int.Type) -> Int? {
+        guard let digits = digits(text), digits.count <= 9 else { return nil }
+        return digits.reduce(0) { $0 * 10 + $1 }
     }
 
-    /// A decimal number, read whole: all of the text must be the number, with no grouping. The locale's own decimal mark
-    /// reads first; failing that, the other of "." and "," reads as the decimal mark when it is the only mark in the
-    /// text, since a phone's number keyboard often offers one the locale doesn't use. "80kg" and "80.5.1" are not numbers.
-    private static func parse(_ text: String, as: Double.Type, locale: Locale) -> Double? {
-        // Digits and marks only: the formatter would read "1e2" as a hundred.
-        guard !text.isEmpty, text.allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }) else { return nil }
-        let formatter = numberFormatter(locale)
-        if let value = formatter.number(from: text)?.doubleValue { return value }
-        let own = formatter.decimalSeparator ?? "."
+    /// A decimal number, read whole: decimal digits (any script's own) and at most one decimal mark, which is "." or ",":
+    /// a phone's number keyboard often offers the one the locale doesn't use. No grouping, no sign, no exponent, no
+    /// trailing letters: "80kg", "80.5.1" and "1e2" are not numbers.
+    ///
+    /// Read by hand rather than by `NumberFormatter`, which on Android reads "80.5" as 80 under nb-NO and stops there.
+    private static func parse(_ text: String, as: Double.Type) -> Double? {
         let marks = text.filter { $0 == "." || $0 == "," }
-        guard marks.count == 1, let other = marks.first, String(other) != own else { return nil }
-        return formatter.number(from: text.replacingOccurrences(of: String(other), with: own))?.doubleValue
+        guard marks.count <= 1 else { return nil }
+        let parts = text.split(omittingEmptySubsequences: false) { $0 == "." || $0 == "," }.map(String.init)
+        guard let whole = digits(parts[0], allowEmpty: parts.count > 1), let fraction = parts.count > 1 ? digits(parts[1]) : [],
+            whole.count + fraction.count <= 15
+        else { return nil }
+        // Back to plain digits, so Swift reads the nearest double to what was typed.
+        let ascii = { (values: [Int]) in values.map(String.init).joined() }
+        return Double("\(whole.isEmpty ? "0" : ascii(whole)).\(fraction.isEmpty ? "0" : ascii(fraction))")
     }
 
-    private static func numberFormatter(_ locale: Locale) -> NumberFormatter {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.isLenient = false
-        formatter.usesGroupingSeparator = false
-        return formatter
+    /// The value of each character when every one is a decimal digit, else nil. Empty only where `allowEmpty` (".5" is a
+    /// number; "80." and "." are not).
+    private static func digits(_ text: String, allowEmpty: Bool = false) -> [Int]? {
+        var values: [Int] = []
+        for scalar in text.unicodeScalars {
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
+            values.append(Int(value))
+        }
+        return values.isEmpty && !allowEmpty ? nil : values
     }
 
     /// A measurement worth keeping: a number above nothing, and not past what a tape or a scale could say.

@@ -73,7 +73,7 @@ public final class LiftApp {
             records = OnboardingRecords(locale: locale, now: moment.now)
         }
         var typedInvalid = false
-        if let typed = request.typed { typedInvalid = try records.apply(typed, locale: locale, today: moment.today) }
+        if let typed = request.typed { typedInvalid = try records.apply(typed, today: moment.today) }
 
         let guide = OnboardingGuide(reusedProfile: false, nutritionPlanned: false, healthAvailable: request.healthAvailable)
         var arrived = step

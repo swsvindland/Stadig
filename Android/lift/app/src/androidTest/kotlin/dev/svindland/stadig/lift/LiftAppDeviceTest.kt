@@ -7,6 +7,7 @@ import dev.svindland.stadig.lift.core.LiftApp
 import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
+import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.TypedText
 import dev.svindland.stadig.swift.BridgeProblem
@@ -119,6 +120,43 @@ class LiftAppDeviceTest {
                             NOW,
                             OSLO,
                         ).ok()
+                assertTrue(year.typedInvalid)
+                assertEquals(null, year.answers.birthYear)
+            } finally {
+                close(bridge)
+            }
+        }
+
+    @Test
+    fun typedNumbersAreReadWholeOnTheDevice() =
+        runBlocking {
+            val bridge = RealLiftAppBridge(file.path, inMemory = true)
+            try {
+                val kilograms = bridge.onboarding(request("body", localeID = "nb-NO"), NOW, OSLO).ok().answers
+
+                suspend fun typed(
+                    locale: String,
+                    field: String,
+                    text: String,
+                ): OnboardingScreen {
+                    val typedText = TypedText(field, text)
+                    val asked = request("body", localeID = locale, answers = kilograms, typed = typedText)
+                    return bridge.onboarding(asked, NOW, OSLO).ok()
+                }
+
+                // Either decimal mark reads as the one decimal mark, in either locale.
+                val point = typed("nb-NO", "bodyweight", "80.5")
+                assertFalse(point.typedInvalid)
+                assertEquals("nb-NO 80.5", 80.5, point.answers.bodyweightKg ?: Double.NaN, 0.0)
+                val comma = typed("en-US", "bodyweight", "80,5")
+                assertFalse(comma.typedInvalid)
+                assertEquals("en-US 80,5", 80.5, comma.answers.bodyweightKg ?: Double.NaN, 0.0)
+
+                // Whatever follows the number is refused, not dropped.
+                val units = typed("en-US", "bodyweight", "80kg")
+                assertTrue(units.typedInvalid)
+                assertEquals(null, units.answers.bodyweightKg)
+                val year = typed("en-US", "birthYear", "1,992")
                 assertTrue(year.typedInvalid)
                 assertEquals(null, year.answers.birthYear)
             } finally {
