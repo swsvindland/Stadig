@@ -28,23 +28,28 @@ private const val INCREASED_CONTRAST = 0.5f
 internal fun isIncreasedContrast(contrast: Float): Boolean = contrast >= INCREASED_CONTRAST
 
 /**
- * The contrast setting, read once and then followed: a listener (API 34 and later; below it the setting
- * doesn't exist) updates the state and goes when the theme leaves the composition.
+ * The contrast setting, read when the theme is made and then followed: the state starts from the setting
+ * itself (so a person with increased contrast never sees a normal-contrast frame on rotation or recreate),
+ * and a listener (API 34 and later; below it the setting doesn't exist) updates it and goes when the theme
+ * leaves the composition. The read is one call on the system service, with nothing to pull out and test
+ * without a device; [isIncreasedContrast] holds the rule.
  */
 @Composable
 private fun rememberIncreasedContrast(context: Context): Boolean {
-    val state = remember { mutableStateOf(false) }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    val modes = if (supported) context.getSystemService(UiModeManager::class.java) else null
+    val state =
+        remember(context) {
+            mutableStateOf(
+                if (supported && modes != null) isIncreasedContrast(modes.contrast) else false,
+            )
+        }
+    if (supported && modes != null) {
         DisposableEffect(context) {
-            val modes = context.getSystemService(UiModeManager::class.java)
-            if (modes == null) {
-                onDispose {}
-            } else {
-                state.value = isIncreasedContrast(modes.contrast)
-                val listener = UiModeManager.ContrastChangeListener { state.value = isIncreasedContrast(it) }
-                modes.addContrastChangeListener(context.mainExecutor, listener)
-                onDispose { modes.removeContrastChangeListener(listener) }
-            }
+            state.value = isIncreasedContrast(modes.contrast)
+            val listener = UiModeManager.ContrastChangeListener { state.value = isIncreasedContrast(it) }
+            modes.addContrastChangeListener(context.mainExecutor, listener)
+            onDispose { modes.removeContrastChangeListener(listener) }
         }
     }
     return state.value

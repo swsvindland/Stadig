@@ -75,7 +75,7 @@
     </plurals>
     <string name="session_complete">Session complete</string>
 
-    <string name="error_could_not_start">Couldn\'t start the session. Close the app and open it again.</string>
+    <string name="error_could_not_start">Couldn\'t start the session.</string>
     <string name="error_could_not_log">Couldn\'t log that set. Try again.</string>
     <!-- The button under error_could_not_start, on the phone and the watch, which asks Swift for the session again. -->
     <string name="try_again">Try again</string>
