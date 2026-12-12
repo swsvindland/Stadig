@@ -27,6 +27,9 @@ class FakeLiftAppBridge : LiftAppBridge {
     /** While set, a status call waits for it before it answers. */
     @Volatile var hold: CompletableDeferred<Unit>? = null
 
+    /** The next onboarding call waits for it before it returns its answer (the answer is chosen when the call arrives); then it clears. */
+    @Volatile var onboardingHold: CompletableDeferred<Unit>? = null
+
     private var lastStatus: BridgeResult<AppStatus>? = null
 
     override suspend fun status(
@@ -46,7 +49,11 @@ class FakeLiftAppBridge : LiftAppBridge {
         zoneId: String,
     ): BridgeResult<OnboardingScreen> {
         onboardingCalls += request
-        return checkNotNull(onboardingAnswers.poll()) { "No onboarding answer queued" }
+        val gate = onboardingHold
+        onboardingHold = null
+        val answer = checkNotNull(onboardingAnswers.poll()) { "No onboarding answer queued" }
+        gate?.await()
+        return answer
     }
 
     override suspend fun completeOnboarding(

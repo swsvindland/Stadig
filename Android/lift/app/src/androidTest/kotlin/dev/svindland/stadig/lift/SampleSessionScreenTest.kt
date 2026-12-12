@@ -1,21 +1,26 @@
 package dev.svindland.stadig.lift
 
+import android.content.Intent
 import android.system.Os
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.time.ZoneId
@@ -23,7 +28,20 @@ import java.time.ZoneId
 /** The screen on a device over the real Swift session: a rating moves on, and the same set survives a recreate. */
 class SampleSessionScreenTest {
     @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>()
+    val rule = createEmptyComposeRule()
+
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    /** Launched on the sample session (`-sampleSession`): the app opens on onboarding otherwise. */
+    @Before
+    fun launch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, MainActivity::class.java).putExtra("args", arrayOf("-sampleSession"))
+        scenario = ActivityScenario.launch(intent)
+    }
+
+    @After
+    fun close() = scenario.close()
 
     private fun SemanticsNodeInteraction.words(): String =
         fetchSemanticsNode()
@@ -98,7 +116,7 @@ class SampleSessionScreenTest {
         rule.waitUntil(timeoutMillis = 10_000) { set() != first }
         val before = set()
 
-        rule.activityRule.scenario.recreate()
+        scenario.recreate()
         waitForTheSet()
         assertEquals(before, set())
     }

@@ -1,0 +1,206 @@
+package dev.svindland.stadig.lift
+
+import android.content.Intent
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.onboarding.OnboardingFlow
+import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.OnboardingViewModel
+import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.swift.DeviceZone
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import java.util.Locale
+
+/**
+ * The first six onboarding steps on a device, over the real Swift app model in memory: what each step shows and does,
+ * and that system back and a recreate keep the person's place.
+ */
+class OnboardingStepsTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var model: LiftAppModel? = null
+
+    @After
+    fun letGo() {
+        model?.close()
+        scope.cancel()
+    }
+
+    private fun host(firstStep: String) {
+        val built =
+            LiftAppModel(RealLiftAppBridge("", inMemory = true), System::currentTimeMillis, DeviceZone.zone, scope)
+        model = built
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                OnboardingFlow(
+                    remember { OnboardingViewModel(built, firstStep, { Locale.getDefault().toLanguageTag() }) },
+                )
+            }
+        }
+        // The first call loads the Swift libraries: a slow emulator takes a while.
+        rule.waitUntil(
+            timeoutMillis = 30_000,
+        ) { rule.onAllNodesWithTag("onboarding.next").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun tag(name: String): SemanticsNodeInteraction = rule.onNodeWithTag(name)
+
+    /** Scrolls to a control, which may be below the fold, and taps it. */
+    private fun tap(name: String) {
+        tag(name).performScrollTo().performClick()
+    }
+
+    private fun waitUntilSelected(name: String) =
+        rule.waitUntil(timeoutMillis = 10_000) { runCatching { tag(name).assertIsSelected() }.isSuccess }
+
+    private fun waitFor(name: String) =
+        rule.waitUntil(timeoutMillis = 10_000) { rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun continueWaitsForAGoal() {
+        host("goals")
+        waitFor("onboarding.goalStronger")
+        tag("onboarding.next").assertIsNotEnabled()
+        tap("onboarding.goalStronger")
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("onboarding.next").assertIsEnabled()
+        waitUntilSelected("onboarding.goalStronger")
+        // The summary says what was picked, in iOS's words.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("onboarding.goalsSummary").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun aThirdFocusCantBePicked() {
+        host("focus")
+        waitFor("onboarding.focusGlutes")
+        tap("onboarding.focusGlutes")
+        tap("onboarding.focusArms")
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag("onboarding.focusCalves") and !isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("onboarding.focusCalves").assertIsNotEnabled()
+        // The two picked can still be put down.
+        tag("onboarding.focusGlutes").assertIsEnabled()
+        waitUntilSelected("onboarding.focusGlutes")
+    }
+
+    @Test
+    fun systemBackGoesBackAStep() {
+        host("focus")
+        waitFor("onboarding.focusChest")
+        Espresso.pressBack()
+        waitFor("onboarding.goalStronger")
+    }
+
+    @Test
+    fun theStepsWalkFromTheWelcomeToTheExperience() {
+        host("welcome")
+        tag("onboarding.next").performClick()
+        waitFor("onboarding.goalStronger")
+        tap("onboarding.goalStronger")
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        for (next in listOf(
+            "onboarding.focusChest",
+            "onboarding.days3",
+            "onboarding.equipmentFullGym",
+            "onboarding.experienceNovice",
+        )) {
+            tag("onboarding.next").performClick()
+            waitFor(next)
+        }
+    }
+
+    @Test
+    fun theScheduleAndEquipmentTakeTheirPicks() {
+        host("schedule")
+        waitFor("onboarding.days4")
+        tap("onboarding.days4")
+        tap("onboarding.minutes60")
+        tap("onboarding.weekday2")
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag("onboarding.days4")).fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("onboarding.days4").assertIsSelected()
+        tag("onboarding.minutes60").assertIsSelected()
+        tag("onboarding.weekday2").assertIsSelected()
+        tag("onboarding.next").performClick()
+        waitFor("onboarding.equipmentHomeGym")
+        tap("onboarding.equipmentHomeGym")
+        tap("onboarding.weightUnitLb")
+        tap("onboarding.roomSauna")
+        rule.waitUntil(timeoutMillis = 10_000) { runCatching { tag("onboarding.roomSauna").assertIsOn() }.isSuccess }
+        waitUntilSelected("onboarding.equipmentHomeGym")
+        waitUntilSelected("onboarding.weightUnitLb")
+    }
+}
+
+/**
+ * A recreate in the real activity (`-inMemoryStore -onboardingStep goals`): the step and the answers survive it. The
+ * compose rule's own content isn't set again after a recreate, so this launches MainActivity and uses the empty rule.
+ */
+class OnboardingRecreateTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After
+    fun close() {
+        scenario?.close()
+    }
+
+    @Test
+    fun recreateKeepsTheStepAndAnswers() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra("args", arrayOf("-inMemoryStore", "-onboardingStep", "goals"))
+        val launched = ActivityScenario.launch<MainActivity>(intent)
+        scenario = launched
+        waitFor("onboarding.goalStronger")
+        rule.onNodeWithTag("onboarding.goalStronger").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        launched.recreate()
+
+        waitFor("onboarding.goalStronger")
+        rule.onNodeWithTag("onboarding.goalStronger").assertIsSelected()
+        rule.onNodeWithTag("onboarding.next").assertIsEnabled()
+    }
+
+    private fun waitFor(name: String) =
+        rule.waitUntil(timeoutMillis = 30_000) { rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty() }
+}

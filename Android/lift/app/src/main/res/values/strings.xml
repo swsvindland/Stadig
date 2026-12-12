@@ -4,4 +4,65 @@
 
     <!-- Over the three ratings. The watch has no room for it; its ratings say it by their place. -->
     <string name="rating_prompt">How did it feel?</string>
+
+    <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_problem">That didn\'t work.</string>
+
+    <string name="onboarding_welcome_lead">Every session prescribed, every set adjusted to how it went, and a plan that tells you what to do next.</string>
+    <string name="onboarding_welcome_rate">Rate each set Easy, Just right or Missed. That\'s all.</string>
+    <string name="onboarding_welcome_weeks">The first weeks find your working weights and how well your ratings match what you can do.</string>
+    <string name="onboarding_welcome_blocks">Then real blocks, built around your weakest lifts, your schedule and your recovery.</string>
+    <string name="onboarding_welcome_free">Free and open source. Your data stays yours.</string>
+    <string name="onboarding_welcome_reused">Your setup from another app in the family is already here. Nothing to re-enter.</string>
+
+    <string name="onboarding_goals_title">What are you training for?</string>
+    <string name="onboarding_goals_detail">Pick any that matter. You can change them later.</string>
+    <!-- Each goal in a few words, for its card in the two-column grid (OutcomeGoal.shortDetail). -->
+    <string name="goal_short_stronger">Heavier lifts, steadily</string>
+    <string name="goal_short_fitter">Heart and lungs that last</string>
+    <string name="goal_short_leaner">Lose fat, keep muscle</string>
+    <string name="goal_short_bigger_and_stronger">Add muscle and size</string>
+    <string name="goal_short_healthier">Feel good, age well</string>
+    <string name="goal_short_more_mobile">Move freely, without pain</string>
+
+    <string name="onboarding_focus_title">Anything to bring up?</string>
+    <string name="onboarding_focus_detail">Optional. Pick up to two areas and they get extra sets every block. Everything else is still trained.</string>
+    <!-- What a focus on each region adds (PhysiqueRegion.focusDetail). -->
+    <string name="focus_shoulders">Lateral raises and overhead work</string>
+    <string name="focus_chest">Presses and flyes</string>
+    <string name="focus_back">Rows and pulldowns</string>
+    <string name="focus_arms">Curls and triceps work</string>
+    <string name="focus_core">Direct ab work</string>
+    <string name="focus_glutes">Hip thrusts and abduction</string>
+    <string name="focus_thighs">Quad and hamstring work</string>
+    <string name="focus_calves">Calf raises</string>
+
+    <string name="onboarding_schedule_title">When can you train?</string>
+    <string name="onboarding_schedule_detail">Stadig Lift fits every session into the time you have.</string>
+    <string name="onboarding_days_label">Days a week</string>
+    <plurals name="onboarding_sessions">
+        <item quantity="one">%d session</item>
+        <item quantity="other">%d sessions</item>
+    </plurals>
+    <string name="onboarding_minutes_title">Longest session</string>
+    <string name="onboarding_minutes_unit">minutes</string>
+    <string name="onboarding_minutes_label">Longest session, in minutes</string>
+    <string name="onboarding_preferred_title">Preferred days</string>
+    <string name="onboarding_optional">Optional</string>
+    <string name="onboarding_preferred_caption">Missed a day? The next session just waits for you.</string>
+
+    <string name="onboarding_equipment_title">Where do you train?</string>
+    <string name="onboarding_equipment_detail">Exercises are chosen from what\'s there.</string>
+    <string name="onboarding_units_title">Units</string>
+    <string name="onboarding_units_weight">Weight</string>
+    <string name="onboarding_units_length">Length</string>
+    <string name="onboarding_unit_cm">cm</string>
+    <string name="onboarding_unit_in">in</string>
+    <string name="onboarding_rooms_title">After training</string>
+    <string name="onboarding_rooms_caption">Sessions of an hour or more end with an optional sauna or steam room, timed from its thermometer.</string>
+
+    <string name="onboarding_experience_title">How long have you been lifting?</string>
+    <string name="onboarding_experience_detail">Newer lifters tend to underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
 </resources>

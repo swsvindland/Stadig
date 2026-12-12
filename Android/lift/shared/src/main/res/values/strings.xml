@@ -79,4 +79,12 @@
     <string name="error_could_not_log">Couldn\'t log that set. Try again.</string>
     <!-- The button under error_could_not_start, on the phone and the watch, which asks Swift for the session again. -->
     <string name="try_again">Try again</string>
+
+    <!-- Onboarding's goals summary, iOS's words: "Stronger, leaner and fitter. Your plan will balance them." -->
+    <string name="onboarding_goals_lead">%1$s.</string>
+    <string name="onboarding_names_comma">%1$s, %2$s</string>
+    <string name="onboarding_names_and">%1$s and %2$s</string>
+    <string name="onboarding_plan_one">Your plan is built around it.</string>
+    <string name="onboarding_plan_two">Your plan will balance both.</string>
+    <string name="onboarding_plan_many">Your plan will balance them.</string>
 </resources>

@@ -5,4 +5,9 @@
         <item quantity="one">%1$d percent</item>
         <item quantity="other">%1$d percent</item>
     </plurals>
+
+    <!-- Onboarding's bar: the back button, and how far along. The spoken form says it in full. -->
+    <string name="step_bar_back">Back</string>
+    <string name="step_bar_count">%1$d of %2$d</string>
+    <string name="step_bar_spoken">Step %1$d of %2$d</string>
 </resources>
