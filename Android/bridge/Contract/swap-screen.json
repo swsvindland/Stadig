@@ -1,0 +1,14 @@
+{
+  "options" : [
+    {
+      "exerciseID" : "cable-row",
+      "name" : "Cable Row",
+      "reason" : "Same movement · Cables"
+    },
+    {
+      "exerciseID" : "seal-row",
+      "name" : "Seal Row",
+      "reason" : "Same muscles · Plate-loaded machines · Less tiring"
+    }
+  ]
+}

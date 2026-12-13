@@ -195,6 +195,9 @@ class TodayViewModelTest {
                     ),
                 note = null,
                 hasBlock = true,
+                live = null,
+                shortOnTime = emptyList(),
+                minutes = null,
             )
     }
 }

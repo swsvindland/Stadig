@@ -19,10 +19,12 @@ extension LiftCoreSuites {
         static let monday = TodayScreenTests.monday
 
         static func request(
-            _ action: String, set: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil, text: String? = nil,
-            minutes: Int? = nil
+            _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
+            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil
         ) -> SessionRequest {
-            SessionRequest(action: action, itemID: nil, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text)
+            SessionRequest(
+                action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
+                part: part, exerciseID: exercise)
         }
 
         @discardableResult
@@ -282,7 +284,7 @@ extension LiftCoreSuites {
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
             var screen = LiveSessionScreen(
-                status: AppStatus(onboarded: true, revision: 0, summary: nil, today: ""), live: nil, ended: nil, typedInvalid: false)
+                status: AppStatus(onboarded: true, revision: 0, summary: nil, today: ""), live: nil, ended: nil, typedInvalid: false, edit: nil)
             for _ in 0..<7 { screen = try Self.send(app, Self.request("reps", set: id, step: -1)) }
             #expect(try Self.logger(screen).reps == 0)
             screen = try Self.send(app, Self.request("typeReps", set: id, text: "100"))

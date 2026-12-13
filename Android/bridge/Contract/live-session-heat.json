@@ -1,0 +1,81 @@
+{
+  "live" : {
+    "dock" : {
+      "kind" : "logger",
+      "logger" : {
+        "controls" : "heat",
+        "header" : {
+          "count" : 3,
+          "label" : "work",
+          "number" : 2,
+          "stopAtFormBreakdown" : false
+        },
+        "heat" : {
+          "explanation" : {
+            "change" : "more",
+            "first" : false,
+            "minutes" : 10,
+            "shown" : 175,
+            "today" : "hotter"
+          },
+          "fahrenheit" : true,
+          "finished" : false,
+          "minutes" : 12,
+          "shown" : 176,
+          "startedMillis" : 1792404030000
+        },
+        "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+        "kind" : "rated",
+        "missed" : [
+
+        ],
+        "missedOpensSheet" : false,
+        "plateUnit" : "kg",
+        "reps" : 8,
+        "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
+        "styled" : false,
+        "unilateral" : false
+      }
+    },
+    "exercise" : 1,
+    "exercises" : 4,
+    "focus" : {
+      "block" : "Accessory",
+      "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+      "name" : "Sauna",
+      "sets" : [
+
+      ],
+      "superset" : false
+    },
+    "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+    "joints" : [
+
+    ],
+    "notes" : [
+
+    ],
+    "options" : {
+      "addSet" : true,
+      "doNow" : true,
+      "skip" : true,
+      "split" : false,
+      "straighten" : true,
+      "swap" : true,
+      "weightSteps" : false
+    },
+    "others" : [
+
+    ],
+    "progress" : 0.25,
+    "startedMillis" : 1792404000000,
+    "title" : "Upper A"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-10-19"
+  },
+  "typedInvalid" : false
+}

@@ -21,6 +21,20 @@ struct TodayScreen: Codable, Equatable {
     var note: TodayNote?
     /// Whether there's a block to plan a session from: false before onboarding.
     var hasBlock: Bool
+    /// A session in progress: Today shows it and its Resume, not a plan (and no `session`, `note` or `shortOnTime`).
+    var live: TodayLive?
+    /// "Short on time?": the lengths shorter than the block's own (`SessionLength.shortOnTime`), and the one picked. Empty when
+    /// there's no session to start.
+    var shortOnTime: [Int]
+    /// The length picked, echoed; nil for the block's own.
+    var minutes: Int?
+}
+
+/// The session in progress as the hero says it.
+struct TodayLive: Codable, Equatable {
+    var title: String
+    /// `LiveSession.percentDone`.
+    var percentDone: Int
 }
 
 /// One day of the week strip.
@@ -67,17 +81,33 @@ struct TodayNote: Codable, Equatable {
 
 extension TodayScreen {
     /// Today for `state` on `today`: the week from the sessions and the training days, and, with a block, the plan the
-    /// snapshot makes for it.
-    init(_ state: LiftApp.ReadState, today: Day) {
+    /// snapshot makes for it, fitted to `minutes` when one is picked. With a session in progress (`live`) it is that, not a plan,
+    /// as iOS's hero shows it.
+    init(_ state: LiftApp.ReadState, today: Day, minutes: Int?, live: LiveSession?) {
         let trainingDays = state.profile?.schedule.trainingDays ?? []
         let week = ThisWeek.days(sessions: state.sessions, trainingDays: trainingDays, today: today).map(WeekDayView.init)
-        guard let snapshot = state.snapshot, let analysis = state.analysis, let next = analysis.next, let plan = snapshot.plan() else {
-            self.init(today: today.iso, week: week, session: nil, note: nil, hasBlock: false)
+        // A session in progress is what Today shows, planned for or not: iOS plans nothing while one runs.
+        if let live {
+            self.init(
+                today: today.iso, week: week, session: nil, note: nil, hasBlock: state.analysis?.next != nil, live: TodayLive(live),
+                shortOnTime: [], minutes: minutes)
+            return
+        }
+        guard let snapshot = state.snapshot, let analysis = state.analysis, let next = analysis.next, let plan = snapshot.plan(minutes: minutes)
+        else {
+            self.init(today: today.iso, week: week, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: minutes)
             return
         }
         self.init(
             today: today.iso, week: week, session: TodaySession(plan: plan, next: next, catalog: snapshot.catalog),
-            note: DayNote.note(plan: plan, next: next, life: analysis.life).map(TodayNote.init), hasBlock: true)
+            note: DayNote.note(plan: plan, next: next, life: analysis.life).map(TodayNote.init), hasBlock: true, live: nil,
+            shortOnTime: SessionLength.shortOnTime(budget: next.mesocycle.minutesPerSession, picked: minutes), minutes: minutes)
+    }
+}
+
+extension TodayLive {
+    init(_ live: LiveSession) {
+        self.init(title: live.plan.title, percentDone: live.percentDone)
     }
 }
 

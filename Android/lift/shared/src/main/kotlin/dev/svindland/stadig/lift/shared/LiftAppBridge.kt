@@ -85,7 +85,8 @@ class RealLiftAppBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<TodayScreen> =
-        swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(nowMillis, zoneId) }) }
+        // 0 is the block's own length: picking a shorter session is a later task's.
+        swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(0, nowMillis, zoneId) }) }
 
     override fun close() = app.close()
 

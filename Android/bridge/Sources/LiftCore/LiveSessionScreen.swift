@@ -13,6 +13,8 @@ struct LiveSessionBuilder {
     let live: LiveSession
     let draft: SessionDraft
     let mobility: MobilityQuestion
+    /// The sauna's thermometer and timer, when they are the set in front's.
+    let heat: HeatDraft?
     let snapshot: LiftSnapshot
     let analysis: LiftAnalysis
     /// The gym as today's life modes leave it: where the steps and the plates come from.
@@ -24,12 +26,13 @@ struct LiveSessionBuilder {
     var unit: WeightUnit { snapshot.gym.unit }
 
     init(
-        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, snapshot: LiftSnapshot, analysis: LiftAnalysis,
-        moment: LiftApp.Moment
+        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, snapshot: LiftSnapshot,
+        analysis: LiftAnalysis, moment: LiftApp.Moment
     ) {
         self.live = live
         self.draft = draft
         self.mobility = mobility
+        self.heat = heat
         self.snapshot = snapshot
         self.analysis = analysis
         gymToday = snapshot.gymForToday
@@ -71,7 +74,7 @@ struct LiveSessionBuilder {
         let facts = FocusFacts.of(item, exercise: exercise, catalog: catalog, resting: resting)
         var warmups: WarmupsView?
         var rows: [SetRowView] = []
-        // A conditioning exercise has no set list: its plan's sentence stands in for it (Task 6).
+        // A conditioning exercise has no set list: its plan's sentence stands in for it.
         if item.plan.conditioning == nil, !item.sets.isEmpty {
             let list = SetListFacts.of(
                 item, exercise: exercise, catalog: catalog, unit: unit, current: live.current?.item == index ? live.current?.set : nil,
@@ -85,7 +88,12 @@ struct LiveSessionBuilder {
         }
         return FocusView(
             itemID: item.id.uuidString, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
-            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf, advice: facts.advice, warmups: warmups, sets: rows)
+            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf, advice: facts.advice,
+            conditioning: item.plan.conditioning?.summary,
+            conditioningDone: item.conditioning.map {
+                ConditioningDoneView(minutes: $0.minutes, averageHeartRate: $0.averageHeartRate.map { Int($0) })
+            },
+            warmups: warmups, sets: rows)
     }
 
     private func setRow(_ row: SetListFacts.Row, of item: LiveItem) throws(LiftCoreError) -> SetRowView {
@@ -193,7 +201,7 @@ struct LiveSessionBuilder {
             platesPerSide: try Self.finite(facts.platesPerSide), plateUnit: facts.plateUnit.rawValue, bar: try Self.finite(facts.barWeight))
     }
 
-    /// The controls the set's exercise has (iOS's `SetLogger`): conditioning and the sauna have their own, which Task 6 fills.
+    /// The controls the set's exercise has (iOS's `SetLogger`): conditioning and the sauna have their own.
     static func controls(of item: LiveItem, exercise: Exercise) -> LoggerControls { LoggerControls.of(item, exercise: exercise) }
 
     private func logger(item index: Int, set setIndex: Int) throws(LiftCoreError) -> LoggerView {
@@ -213,18 +221,20 @@ struct LiveSessionBuilder {
         let parts = draft.setID == set.id ? draft.parts : nil
         let target = set.prescription.targetReps
         var partsShown: PartsView?
-        if strength, let parts { partsShown = try partsView(parts, increments: increments) }
+        if strength, let parts { partsShown = try partsView(parts, firstLoad: draft.loadKg, increments: increments) }
         return LoggerView(
             itemID: item.id.uuidString, setID: set.id.uuidString, controls: controls.rawValue, header: try headerView(header, exercise: exercise),
             platesPerSide: try Self.finite(header.platesPerSide), plateUnit: increments.gym.unit.rawValue,
             load: try hasLoad ? LoadView(LoadReading(kg: draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
             loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: draft.reps,
-            kind: set.prescription.kind == .warmup ? "warmup" : (set.prescription.kind.isRated ? "rated" : "repOut"),
+            kind: Self.kind(set.prescription.kind),
             styled: set.prescription.style != nil,
             parts: partsShown,
             missed: strength ? SessionDraft.missedChoices(target: target) : [],
             missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == .timed ? set.prescription.seconds : nil,
-            timerStartedMillis: draft.timerStart.map(Self.millis), unilateral: exercise.unilateral)
+            timerStartedMillis: draft.timerStart.map(Self.millis), unilateral: exercise.unilateral,
+            conditioning: controls == .conditioning ? item.plan.conditioning.map { ConditioningView(summary: $0.summary, minutes: $0.minutes) } : nil,
+            heat: controls == .heat ? try heatView(item) : nil)
     }
 
     static func loadTitle(_ basis: LoadBasis) -> String {
@@ -259,15 +269,89 @@ struct LiveSessionBuilder {
         return view
     }
 
-    private func partsView(_ parts: PartsDraft, increments: GymIncrements) throws(LiftCoreError) -> PartsView {
+    /// A styled set's parts as the dock's or a correction's draft has them; `firstLoad` is that draft's weight.
+    func partsView(_ parts: PartsDraft, firstLoad: Double, increments: GymIncrements) throws(LiftCoreError) -> PartsView {
         var shown: [PartView] = []
         for part in SetLineFacts.parts(parts.parts, style: parts.style, unit: unit, guessed: parts.guesses) {
             shown.append(try PartView(part))
         }
         return PartsView(
             style: parts.style.rawValue, parts: shown, canAddBurst: parts.canAddBurst, canRemoveBurst: parts.canRemoveBurst,
-            empty: parts.emptyFact(firstLoad: draft.loadKg, increments: increments).map(Self.token))
+            empty: parts.emptyFact(firstLoad: firstLoad, increments: increments).map(Self.token))
     }
+
+    // MARK: The sauna
+
+    /// Thermometers read in Fahrenheit where weights are in pounds (iOS's `AppModel.fahrenheit`: the profile's unit, else the gym's; a
+    /// snapshot always has a profile).
+    var fahrenheit: Bool { Self.fahrenheit(snapshot) }
+
+    static func fahrenheit(_ snapshot: LiftSnapshot) -> Bool { snapshot.profile.units.weight == .lb }
+
+    /// Today's dose for a room, from the sauna's history.
+    static func heatPlan(_ analysis: LiftAnalysis, room: String, fahrenheit: Bool) -> HeatDose.Plan {
+        HeatDose.plan(analysis.heat, room: room, fahrenheit: fahrenheit)
+    }
+
+    private func heatView(_ item: LiveItem) throws(LiftCoreError) -> HeatView {
+        let fahrenheit = fahrenheit
+        let room = item.exerciseID
+        let plan = Self.heatPlan(analysis, room: room, fahrenheit: fahrenheit)
+        let mine = heat?.itemID == item.id ? heat : nil
+        // The thermometer as it shows, read or not.
+        let celsius = mine?.temperatureC ?? plan.temperatureC
+        let shown = { (celsius: Double) in HeatEntry.shown(celsius, fahrenheit: fahrenheit) }
+        let explanation: HeatExplanationView
+        switch HeatEntry.explanation(plan, today: celsius, room: room) {
+        case .first(let minutes, let usual):
+            explanation = HeatExplanationView(first: true, minutes: minutes, shown: shown(usual), change: nil, today: nil)
+        case .last(let minutes, let last, let change, let comparison):
+            explanation = HeatExplanationView(
+                first: false, minutes: minutes, shown: last.map(shown), change: Self.token(change), today: comparison.map(Self.token))
+        }
+        return HeatView(
+            shown: shown(celsius), fahrenheit: fahrenheit, minutes: plan.minutes(at: celsius, room: room), explanation: explanation,
+            startedMillis: mine?.started.map(Self.millis), finished: mine?.finished != nil)
+    }
+
+    /// What the last time's rating changed: more, same or less (a plan with no last time has none, and says same).
+    static func token(_ change: HeatDose.Plan.Change) -> String {
+        switch change {
+        case .more: "more"
+        case .less: "less"
+        case .same, .first: "same"
+        }
+    }
+
+    static func token(_ comparison: HeatEntry.Explanation.Comparison) -> String {
+        switch comparison {
+        case .hotter: "hotter"
+        case .cooler: "cooler"
+        }
+    }
+
+    // MARK: The correction
+
+    /// A correction as it stands: the set exactly as it was logged, on the exercise it was done on. Nil when the set isn't a logged one.
+    func editView(_ edit: LiftApp.EditState) throws(LiftCoreError) -> EditView? {
+        guard let index = live.item(edit.itemID), let setIndex = live.items[index].sets.firstIndex(where: { $0.id == edit.setID }),
+            let logged = live.items[index].sets[setIndex].logged
+        else { return nil }
+        let exercise = catalog.resolve(logged.exerciseID)
+        let increments = increments(for: exercise)
+        let hasLoad = exercise.loadBasis != .none
+        var parts: PartsView?
+        if let drafted = edit.draft.parts { parts = try partsView(drafted, firstLoad: edit.draft.loadKg, increments: increments) }
+        return EditView(
+            itemID: edit.itemID.uuidString, setID: edit.setID.uuidString, name: exercise.name,
+            load: try hasLoad ? LoadView(LoadReading(kg: edit.draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
+            loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
+            kind: Self.kind(logged.kind),
+            parts: parts)
+    }
+
+    /// warmup, repOut or rated: the same token for a prescription's kind and a logged set's.
+    static func kind(_ kind: SetKind) -> String { kind == .warmup ? "warmup" : (kind.isRated ? "rated" : "repOut") }
 
     static func token(_ empty: PartsDraft.Empty) -> String {
         switch empty {

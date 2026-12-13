@@ -195,8 +195,9 @@ class ContractTest {
         assertFields<WeekDayView>(today.element("week", 0))
         assertFields<TodaySession>(today.child("session"))
         assertFields<TodayNote>(today.child("note"))
-        // The empty screen leaves its session and note out: the rest is every other field.
-        assertEquals(today.keys - setOf("session", "note"), keys("today-screen-empty.json").keys)
+        assertFields<TodayLive>(today.child("live"))
+        // The empty screen leaves its optional fields out: the rest is every other field.
+        assertEquals(today.keys - setOf("session", "note", "live", "minutes"), keys("today-screen-empty.json").keys)
 
         val history = keys("history-screen.json")
         assertFields<HistoryScreen>(history)
@@ -409,6 +410,9 @@ class ContractTest {
                     ),
                 note = TodayNote(kind = "restDay", nextDay = "2026-10-22", text = "Keep it easy."),
                 hasBlock = true,
+                live = TodayLive(title = "Upper A", percentDone = 42),
+                shortOnTime = listOf(30, 45),
+                minutes = 45,
             )
 
         /** Swift's `TodayScreen.contractEmpty`. */
@@ -428,6 +432,9 @@ class ContractTest {
                 session = null,
                 note = null,
                 hasBlock = false,
+                live = null,
+                shortOnTime = emptyList(),
+                minutes = null,
             )
 
         /** Swift's `[LoadView].contractEveryKind`. */

@@ -33,8 +33,9 @@ extension LiftCoreSuites {
             return app
         }
 
-        static func today(_ app: LiftApp, _ nowMillis: Int64, _ zone: String = oslo) throws -> TodayScreen {
-            try JSONDecoder().decode(TodayScreen.self, from: Data(app.todayJSON(nowMillis: nowMillis, zoneID: zone).utf8))
+        static func today(_ app: LiftApp, _ nowMillis: Int64, _ zone: String = oslo, minutes: Int32 = 0) throws -> TodayScreen {
+            try JSONDecoder().decode(
+                TodayScreen.self, from: Data(app.todayJSON(minutes: minutes, nowMillis: nowMillis, zoneID: zone).utf8))
         }
 
         /// Days after `monday`, as the moment's millis.
@@ -94,6 +95,94 @@ extension LiftCoreSuites {
             #expect(note.kind == "plan")
             #expect(note.nextDay == nil)
             #expect(!(note.text ?? "").isEmpty)
+        }
+
+        // MARK: Short on time, and a session running
+
+        /// The lifter with a block of `minutes`-minute sessions.
+        static func app(minutes: Int, in folder: URL) throws -> LiftApp {
+            var answers = Self.answers
+            answers.minutesPerSession = minutes
+            return try Self.seeded(in: folder, answers: answers)
+        }
+
+        @Test func todayOffersShorterSessions() throws {
+            // Each block is offered the lengths under its own: a 60-minute one 30 and 45, a 75-minute one the hour too, a 45-minute
+            // one only the half hour (the lifter's own block, which is 45).
+            for (budget, offered) in [(60, [30, 45]), (75, [30, 45, 60]), (45, [30])] {
+                let folder = try Self.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let screen = try Self.today(try Self.app(minutes: budget, in: folder), Self.monday)
+                #expect(screen.shortOnTime == offered, "\(budget)")
+                #expect(screen.minutes == nil && screen.live == nil, "\(budget)")
+            }
+            // Nothing to plan, nothing to offer.
+            let empty = try LiftApp(path: "", inMemory: true)
+            #expect(try Self.today(empty, Self.monday).shortOnTime.isEmpty)
+        }
+
+        @Test func aPickedLengthFitsTheSession() throws {
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.app(minutes: 60, in: folder)
+            let whole = try #require(try Self.today(app, Self.monday).session)
+            let short = try Self.today(app, Self.monday, minutes: 30)
+            let session = try #require(short.session)
+            // The echo, and the plan the snapshot fits to that length: shorter than the block's own.
+            #expect(short.minutes == 30 && short.shortOnTime == [30, 45])
+            let snapshot = try #require(app.read?.snapshot)
+            let fitted = try #require(snapshot.plan(minutes: 30))
+            #expect(session.minutes == fitted.estimatedMinutes && session.minutes < whole.minutes)
+            // The block's own length, picked, is offered too: it is the one chosen.
+            #expect(try Self.today(app, Self.monday, minutes: 60).shortOnTime == [30, 45, 60])
+            // An unreadable length is refused, not planned.
+            #expect(throws: LiftCoreError.self) { try Self.today(app, Self.monday, minutes: -5) }
+            #expect(throws: LiftCoreError.self) { try Self.today(app, Self.monday, minutes: 601) }
+        }
+
+        @Test func aSessionRunningShowsInProgress() throws {
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try LiveSessionTests.started(in: folder)
+            let running = try Self.today(app, Self.monday)
+            let live = try #require(running.live)
+            // The hero is the session, not a plan for another: nothing planned, nothing offered, and a block still there.
+            #expect(live.title == app.live?.plan.title && live.percentDone == 0)
+            #expect(running.session == nil && running.note == nil && running.shortOnTime.isEmpty && running.hasBlock)
+            // After a set, the percent is the progress, rounded.
+            var clock = 0
+            let rated = try LiveSessionTests.toRatedSet(app, from: start, clock: &clock)
+            clock += 1
+            _ = try LiveSessionTests.send(
+                app, LiveSessionTests.request("log", set: try LiveSessionTests.logger(rated).setID, rating: "orange"), at: LiveSessionTests.at(clock))
+            let progress = try #require(app.live?.progress)
+            #expect(progress > 0 && progress < 1)
+            let later = try #require(try Self.today(app, LiveSessionTests.at(clock)).live)
+            #expect(later.percentDone == Int((progress * 100).rounded()) && later.percentDone > 0)
+            // Finished and kept, Today is a plan again.
+            let id = try #require(app.live?.id.uuidString)
+            _ = try LiveSessionTests.finish(app, id, at: LiveSessionTests.at(clock + 60))
+            let after = try Self.today(app, LiveSessionTests.at(clock + 120))
+            #expect(after.live == nil)
+        }
+
+        @Test func todayAfterMidnightShowsTheSessionInProgress() throws {
+            // Begun at 23:00 on the Monday where the person is, read at 00:30 on the Tuesday: still the session, not a new day's plan.
+            // 23:00 in Oslo (UTC+2) is 21:00 UTC; in Kiritimati (UTC+14) it is 09:00 UTC.
+            let nights: [(String, Int64)] = [(Self.oslo, Self.monday + 11 * 3_600_000), ("Pacific/Kiritimati", Self.monday - 3_600_000)]
+            for (zone, begun) in nights {
+                let folder = try Self.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let app = try Self.seeded(in: folder)
+                _ = try LiveSessionTests.send(app, LiveSessionTests.request("start"), at: begun, zone: zone)
+                let midnight = begun + 5_400_000
+                let screen = try Self.today(app, midnight, zone)
+                #expect(screen.live?.title == app.live?.plan.title, "\(zone)")
+                #expect(screen.session == nil && screen.shortOnTime.isEmpty, "\(zone)")
+                // The day has moved on, whatever the session says.
+                let started = try Self.today(app, begun, zone).today
+                #expect(screen.today != started, "\(zone)")
+            }
         }
 
         @Test func aCheckInIsFlaggedOnlyWhereThePlanSaysSo() throws {
@@ -234,7 +323,9 @@ extension LiftCoreSuites {
 
         @Test func anUnknownZoneIsRefused() throws {
             let app = try LiftApp(path: "", inMemory: true)
-            #expect(throws: LiftCoreError.unknownTimeZone("Mars/Olympus")) { try app.todayJSON(nowMillis: Self.monday, zoneID: "Mars/Olympus") }
+            #expect(throws: LiftCoreError.unknownTimeZone("Mars/Olympus")) {
+                try app.todayJSON(minutes: 0, nowMillis: Self.monday, zoneID: "Mars/Olympus")
+            }
         }
     }
 }

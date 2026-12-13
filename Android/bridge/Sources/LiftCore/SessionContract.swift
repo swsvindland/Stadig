@@ -8,27 +8,35 @@ import Foundation
 // value. Every fact is LiftEngine's (`SetListFacts`, `LoggerHeader`, `NextSetFacts`, `SummaryFacts` and the rest): what is said
 // in words is Kotlin's `strings.xml` or an engine sentence that crosses as a string, and nothing here decides what to show.
 //
-// Task 6 adds the conditioning, heat, correction and swap fields; until it does, a conditioning or heat exercise's dock says
-// its `controls` and nothing more.
+// A conditioning exercise's dock carries its plan (`ConditioningView`), the sauna's its thermometer and timer (`HeatView`), and
+// a correction that is open is `LiveSessionScreen.edit`: Swift holds its numbers, so a recreated screen finds them as they were.
 
 /// What Kotlin asks of the session.
 struct SessionRequest: Codable, Equatable {
     /// show, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
-    /// mobilitySkip or discard.
+    /// mobilitySkip, discard; partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst; editOpen, editRating, editSave,
+    /// editCancel; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone; heatCooler, heatHotter,
+    /// heatType, heatStart, heatDone or heatRate.
     var action: String
     var itemID: String?
     /// The set the request is about. A request about a set that isn't in front changes nothing.
     var setID: String?
     /// start: Short on time's pick; nil is the block's own length.
     var minutes: Int?
-    /// log: a `SetRating` raw value.
+    /// log, editRating and heatRate: a `SetRating` raw value.
     var rating: String?
     /// log: a missed set's reps, picked from `LoggerView.missed`.
     var reps: Int?
-    /// load and reps: -1 or 1.
+    /// load, reps, partReps and partLoad: -1 or 1.
     var step: Int?
-    /// typeLoad and typeReps: what was typed, read whole by `TypedNumber`.
+    /// typeLoad, typeReps, typePartReps, typePartLoad and heatType: what was typed, read whole by `TypedNumber`.
     var text: String?
+    /// load, reps, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction.
+    var draft: String?
+    /// The part actions: which burst or drop, from 0.
+    var part: Int?
+    /// swap: the exercise to swap to.
+    var exerciseID: String?
 }
 
 /// The session screen after a request: whether there's a session and everything the page and the dock show.
@@ -40,6 +48,26 @@ struct LiveSessionScreen: Codable, Equatable {
     var ended: String?
     /// The text just typed was refused, and the draft is as it was.
     var typedInvalid: Bool
+    /// The correction that is open, with its numbers as they stand.
+    var edit: EditView?
+}
+
+/// A logged set being corrected (`SessionDraft.correcting`): the exercise it was done on (a swap since may have replaced it), and the
+/// numbers as they stand.
+struct EditView: Codable, Equatable {
+    var itemID: String
+    var setID: String
+    var name: String
+    /// The corrected weight; nil for an exercise loaded by nothing.
+    var load: LoadView?
+    /// added, assistance, eachHand or weight; nil with no load.
+    var loadTitle: String?
+    var reps: Int
+    /// A `SetRating` raw value, as it stands.
+    var rating: String?
+    /// warmup, repOut or rated (`SetKind.isRated`): only a rated set has its rating corrected.
+    var kind: String
+    var parts: PartsView?
 }
 
 struct LiveView: Codable, Equatable {
@@ -82,10 +110,20 @@ struct FocusView: Codable, Equatable {
     var muscle: String?
     var insteadOf: String?
     var advice: String?
+    /// `ConditioningPlan.summary` of a conditioning exercise, which has no set list.
+    var conditioning: String?
+    /// What a conditioning exercise logged.
+    var conditioningDone: ConditioningDoneView?
     /// The warm-ups folded into one line; nil when they aren't folded.
     var warmups: WarmupsView?
     /// The rows to draw: none for a conditioning exercise.
     var sets: [SetRowView]
+}
+
+struct ConditioningDoneView: Codable, Equatable {
+    var minutes: Int
+    /// Whole beats a minute, when something measured them.
+    var averageHeartRate: Int?
 }
 
 struct WarmupsView: Codable, Equatable {
@@ -214,8 +252,45 @@ struct LoggerView: Codable, Equatable {
     /// Whether Missed asks how many first (`SessionDraft.missedOpensSheet`).
     var missedOpensSheet: Bool
     var seconds: Int?
+    /// A timed set's or conditioning exercise's clock.
     var timerStartedMillis: Int64?
     var unilateral: Bool
+    /// With the controls conditioning.
+    var conditioning: ConditioningView?
+    /// With the controls heat.
+    var heat: HeatView?
+}
+
+struct ConditioningView: Codable, Equatable {
+    /// `ConditioningPlan.summary`.
+    var summary: String
+    /// The plan's minutes: what Done logs without a clock.
+    var minutes: Int
+}
+
+/// The sauna or steam room's thermometer and timer.
+struct HeatView: Codable, Equatable {
+    /// The reading in whole degrees of the unit shown (`HeatEntry.shown`), read or not.
+    var shown: Int
+    var fahrenheit: Bool
+    /// The minutes aimed for at this reading (`HeatDose.Plan.minutes`).
+    var minutes: Int
+    var explanation: HeatExplanationView
+    var startedMillis: Int64?
+    /// Done was tapped: the thermometer gives way to how it felt.
+    var finished: Bool
+}
+
+/// Where today's minutes come from (`HeatEntry.Explanation`): the first time, or what the last time said.
+struct HeatExplanationView: Codable, Equatable {
+    var first: Bool
+    var minutes: Int
+    /// The reading the first time assumed, or the last time's, in whole degrees of the unit shown; nil when the last time read none.
+    var shown: Int?
+    /// more, same or less: what the last time's rating changed. Nil the first time.
+    var change: String?
+    /// hotter or cooler, when today's reading is 2 °C or more from the last time's.
+    var today: String?
 }
 
 struct HeaderView: Codable, Equatable {
@@ -275,6 +350,32 @@ struct NextSetView: Codable, Equatable {
     var platesPerSide: [Double]?
     var plateUnit: String
     var bar: Double?
+}
+
+/// An exercise's swaps: what it can be swapped for in this gym.
+struct SwapRequest: Codable, Equatable {
+    var itemID: String
+    /// Empty for the best fits; else searched for by name among the strength exercises the gym allows.
+    var query: String
+}
+
+struct SwapScreen: Codable, Equatable {
+    var options: [SwapOption]
+}
+
+struct SwapOption: Codable, Equatable {
+    var exerciseID: String
+    var name: String
+    /// `SwapReason.line`: why it fits.
+    var reason: String?
+}
+
+/// The debug entry: what `-startSession`, `-sessionAt` and `-gymSauna` ask for.
+struct DebugSession: Codable, Equatable {
+    var startSession: Bool
+    /// A `SampleLifter.Point` raw value; one that isn't is `set`.
+    var sessionAt: String?
+    var gymSauna: Bool
 }
 
 /// Finish, with how the session felt.

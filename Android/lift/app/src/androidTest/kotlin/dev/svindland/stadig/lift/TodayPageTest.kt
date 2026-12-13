@@ -56,6 +56,9 @@ private class RestDayToday(
                 // 2026-12-17 is a Thursday.
                 note = TodayNote(kind = "restDay", nextDay = "2026-12-17", text = null),
                 hasBlock = true,
+                live = null,
+                shortOnTime = emptyList(),
+                minutes = null,
             ),
         )
     }

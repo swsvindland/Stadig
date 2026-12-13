@@ -69,7 +69,9 @@ extension LiftCoreSuites {
             // Every optional is present in the file, so Kotlin's mirror has to name each of them.
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("session-request.json"))
             let request = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text"] { #expect(request[key] != nil, "\(key)") }
+            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text", "draft", "part", "exerciseID"] {
+                #expect(request[key] != nil, "\(key)")
+            }
         }
 
         @Test func theLoggerScreenMatchesTheContract() throws {
@@ -111,7 +113,7 @@ extension LiftCoreSuites {
                     array.forEach(collect)
                 }
             }
-            for name in ["logger", "rest", "mobility", "done", "none"] {
+            for name in ["logger", "rest", "mobility", "done", "none", "styled", "heat", "conditioning", "edit"] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 collect(try JSONSerialization.jsonObject(with: bytes))
             }
@@ -120,9 +122,70 @@ extension LiftCoreSuites {
                 "rating", "ratingLabel", "doneOn", "note", "chip", "seconds", "load", "amount", "conditioning", "block", "sets", "reps",
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
-                "exercise",
+                "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "shown", "change", "today",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
+        }
+
+        @Test func theStyledScreenMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractStyled, against: "live-session-styled.json")
+        }
+
+        @Test func theSaunaScreenMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractHeat, against: "live-session-heat.json")
+        }
+
+        @Test func theConditioningScreenMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractConditioning, against: "live-session-conditioning.json")
+        }
+
+        @Test func theCorrectionMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractEdit, against: "live-session-edit.json")
+        }
+
+        @Test func theSwapRequestMatchesTheContract() throws {
+            try check(SwapRequest.contractSearch, against: "swap-request.json")
+        }
+
+        @Test func theSwapScreenMatchesTheContract() throws {
+            try check(SwapScreen.contractTwo, against: "swap-screen.json")
+            // A reason is in the file, so Kotlin's mirror has to name it.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("swap-screen.json"))
+            let options = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])["options"] as? [[String: Any]]
+            #expect(try #require(options).allSatisfy { $0["reason"] != nil })
+        }
+
+        @Test func theDebugSessionMatchesTheContract() throws {
+            try check(DebugSession.contractAll, against: "debug-session.json")
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("debug-session.json"))
+            let keys = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any]).keys
+            #expect(keys.contains("sessionAt"))
+        }
+
+        /// What the tools add is in the goldens: every optional the session tools' types have is written at least once, and the files
+        /// that carry them are the ones for the screen that has them.
+        @Test func theToolsGoldensNameTheirOptionals() throws {
+            func object(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            }
+            func inner(_ value: [String: Any], _ keys: String...) throws -> [String: Any] {
+                var current = value
+                for key in keys { current = try #require(current[key] as? [String: Any], "\(key)") }
+                return current
+            }
+            let heat = try inner(try object("live-session-heat.json"), "live", "dock", "logger", "heat")
+            for key in ["startedMillis", "explanation"] { #expect(heat[key] != nil, "heat.\(key)") }
+            let explanation = try inner(heat, "explanation")
+            for key in ["shown", "change", "today"] { #expect(explanation[key] != nil, "explanation.\(key)") }
+            let conditioning = try object("live-session-conditioning.json")
+            #expect(try inner(conditioning, "live", "dock", "logger")["conditioning"] != nil)
+            let focus = try inner(conditioning, "live", "focus")
+            #expect(focus["conditioning"] != nil)
+            #expect(try inner(focus, "conditioningDone")["averageHeartRate"] != nil)
+            let edit = try inner(try object("live-session-edit.json"), "edit")
+            for key in ["load", "loadTitle", "rating", "parts"] { #expect(edit[key] != nil, "edit.\(key)") }
+            #expect(try object("live-session-none.json")["edit"] == nil)
         }
 
         /// Every token-valued field in the session goldens is one the builder can send, so Kotlin's `when`s are built from what
@@ -154,9 +217,23 @@ extension LiftCoreSuites {
                 check("LoadView.kind", view.load?.kind.rawValue, in: loadKinds)
             }
             func just(_ view: JustLoggedView?) { check("JustLoggedView.rating", view?.rating, in: ratings) }
-            for name in ["logger", "rest", "mobility", "done"] {
+            let changes = Set([HeatDose.Plan.Change.more, .same, .less].map { LiveSessionBuilder.token($0) })
+            let comparisons = Set([HeatEntry.Explanation.Comparison.hotter, .cooler].map { LiveSessionBuilder.token($0) })
+            for name in ["logger", "rest", "mobility", "done", "styled", "heat", "conditioning", "edit"] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 let screen = try JSONDecoder().decode(LiveSessionScreen.self, from: bytes)
+                if let edit = screen.edit {
+                    check("EditView.kind", edit.kind, in: loggerKinds)
+                    check("EditView.loadTitle", edit.loadTitle, in: loadTitles)
+                    check("EditView.rating", edit.rating, in: ratings)
+                    check("PartsView.style (edit)", edit.parts?.style, in: styles)
+                    check("PartsView.empty (edit)", edit.parts?.empty, in: empties)
+                    check("LoadView.kind (edit)", edit.load?.kind.rawValue, in: loadKinds)
+                }
+                if let explanation = screen.live?.dock.logger?.heat?.explanation {
+                    check("HeatExplanationView.change", explanation.change, in: changes)
+                    check("HeatExplanationView.today", explanation.today, in: comparisons)
+                }
                 guard let live = screen.live else { continue }
                 check("DockView.kind", live.dock.kind, in: docks)
                 check("FocusView.style", live.focus?.style, in: styles)
@@ -193,6 +270,9 @@ extension LiftCoreSuites {
             #expect(seen["SetLineView.kind (next)"] == ["duration"])
             #expect(seen["SetRowView.chip"] == ["asManyAsYouCan"])
             #expect(seen["PartsView.empty"] == ["nothingLighter"])
+            #expect(seen["HeatExplanationView.change"] == ["more"] && seen["HeatExplanationView.today"] == ["hotter"])
+            #expect(seen["LoggerView.controls"] == ["strength", "heat", "conditioning"])
+            #expect(seen["EditView.kind"] == ["rated"] && seen["EditView.loadTitle"] == ["weight"])
             let summary = try JSONDecoder().decode(
                 SummaryScreen.self, from: Data(contentsOf: Self.contract.appendingPathComponent("summary-screen.json")))
             let tones: Set = ["good", "ok", "bad", "accent"]
@@ -249,6 +329,8 @@ extension LiftCoreSuites {
             for key in ["sessionIndex", "stage", "blockWeek", "mobilityMinutes", "heatName", "heatMinutes"] { #expect(session[key] != nil, "\(key)") }
             let note = try #require(screen["note"] as? [String: Any])
             #expect(note["nextDay"] != nil && note["text"] != nil)
+            #expect(screen["live"] != nil && screen["minutes"] != nil)
+            #expect((screen["shortOnTime"] as? [Int]) == [30, 45])
         }
 
         @Test func emptyTodayMatchesTheContract() throws {
@@ -256,7 +338,9 @@ extension LiftCoreSuites {
             // Nothing planned: no session and no note, left out rather than written as null.
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("today-screen-empty.json"))
             let keys = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any]).keys
-            #expect(!keys.contains("session") && !keys.contains("note"))
+            #expect(!keys.contains("session") && !keys.contains("note") && !keys.contains("live") && !keys.contains("minutes"))
+            // Nothing to pick from is an empty list, which Kotlin reads as it is.
+            #expect(keys.contains("shortOnTime"))
         }
 
         @Test func everyReadingMapsToAKind() throws {
@@ -312,7 +396,8 @@ extension AppStatus {
 
 extension TodayScreen {
     /// A Monday session with every optional present, on the week of 2026-10-19: `today-screen.json`, and Kotlin's fixture
-    /// too. (`nextDay` and `text` never go together in a real note; the file holds both so each key is named.)
+    /// too. (`nextDay` and `text` never go together in a real note, nor a `live` session with a planned one; the file holds both
+    /// so each key is named.)
     static let contractFull = TodayScreen(
         today: "2026-10-21",
         week: [
@@ -328,13 +413,14 @@ extension TodayScreen {
             title: "Upper A", minutes: 55, sessionIndex: 2, sessionCount: 4, stage: "week", blockWeek: 2, checkIn: true,
             liftNames: ["squat", "bench press", "row"], moreLifts: 3, exerciseCount: 9, sets: 19, mobilityMinutes: 9, heatName: "sauna",
             heatMinutes: 10),
-        note: TodayNote(kind: "restDay", nextDay: "2026-10-22", text: "Keep it easy."), hasBlock: true)
+        note: TodayNote(kind: "restDay", nextDay: "2026-10-22", text: "Keep it easy."), hasBlock: true,
+        live: TodayLive(title: "Upper A", percentDone: 42), shortOnTime: [30, 45], minutes: 45)
 
     /// Before onboarding: the week alone, with no block. `today-screen-empty.json`.
     static let contractEmpty = TodayScreen(
         today: "2026-12-12",
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
-        session: nil, note: nil, hasBlock: false)
+        session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil)
 }
 
 extension OnboardingAnswers {
@@ -392,7 +478,7 @@ extension SessionRequest {
     /// Typing a load with a decimal comma, with every optional present: `session-request.json`.
     static let contractTyped = SessionRequest(
         action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
-        rating: "orange", reps: 5, step: 1, text: "82,5")
+        rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row")
 }
 
 extension FinishRequest {
@@ -421,7 +507,8 @@ extension LiveSessionScreen {
             exercises: 4, strip: [StripRuler(done: 0.5, skipped: false), StripRuler(done: 0, skipped: true)],
             focus: FocusView(
                 itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", style: "dropSet", superset: true, block: "Main lift",
-                muscle: "Chest", insteadOf: "Dumbbell Press", advice: "Add a set when the last one was easy.",
+                muscle: "Chest", insteadOf: "Dumbbell Press", advice: "Add a set when the last one was easy.", conditioning: nil,
+                conditioningDone: nil,
                 warmups: WarmupsView(sets: [ShortView(amount: 20, reps: 5), ShortView(amount: nil, reps: 3)], done: true),
                 sets: [
                     SetRowView(
@@ -462,9 +549,10 @@ extension LiveSessionScreen {
                     parts: PartsView(
                         style: "dropSet", parts: [PartView(reps: 3, amount: 70, guess: true)], canAddBurst: true, canRemoveBurst: true,
                         empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, seconds: 45,
-                    timerStartedMillis: 1_792_404_030_000, unilateral: true), rest: nil, mobility: nil, undo: nil),
+                    timerStartedMillis: 1_792_404_030_000, unilateral: true, conditioning: nil, heat: nil), rest: nil, mobility: nil,
+                undo: nil),
             options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
-        ended: nil, typedInvalid: true)
+        ended: nil, typedInvalid: true, edit: nil)
 
     /// The rest after a set: `live-session-rest.json`.
     static let contractRest = LiveSessionScreen(
@@ -483,7 +571,7 @@ extension LiveSessionScreen {
                         target: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: true),
                         platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil),
             options: nil, joints: []),
-        ended: nil, typedInvalid: false)
+        ended: nil, typedInvalid: false, edit: nil)
 
     /// The mobility question: `live-session-mobility.json`.
     static let contractMobility = LiveSessionScreen(
@@ -494,7 +582,7 @@ extension LiveSessionScreen {
             dock: DockView(
                 kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil),
             options: nil, joints: []),
-        ended: nil, typedInvalid: false)
+        ended: nil, typedInvalid: false, edit: nil)
 
     /// Every set done, the last one still to undo: `live-session-done.json`.
     static let contractDone = LiveSessionScreen(
@@ -506,11 +594,110 @@ extension LiveSessionScreen {
                 kind: "done", logger: nil, rest: nil, mobility: nil,
                 undo: JustLoggedView(warmup: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true)),
             options: nil, joints: []),
-        ended: nil, typedInvalid: false)
+        ended: nil, typedInvalid: false, edit: nil)
 
     /// No session, and a stale one closed by this call: `live-session-none.json`.
     static let contractNone = LiveSessionScreen(
-        status: contractStatus, live: nil, ended: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", typedInvalid: false)
+        status: contractStatus, live: nil, ended: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", typedInvalid: false, edit: nil)
+}
+
+private let contractSetID = "32A4EB31-5FD7-41BE-A614-048F496AE840"
+private let contractItemID = "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0"
+
+/// A session with one exercise in front and its dock: what the tools' goldens each change a little of.
+private func contractLive(focus: FocusView, logger: LoggerView) -> LiveView {
+    LiveView(
+        id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.25, exercise: 1,
+        exercises: 4, strip: nil, focus: focus, next: nil, others: [], notes: [],
+        dock: DockView(kind: "logger", logger: logger, rest: nil, mobility: nil, undo: nil), options: contractOptions, joints: [])
+}
+
+private func contractFocus(
+    name: String, style: String?, conditioning: String?, conditioningDone: ConditioningDoneView?
+) -> FocusView {
+    FocusView(
+        itemID: contractItemID, name: name, style: style, superset: false, block: "Accessory", muscle: nil, insteadOf: nil, advice: nil,
+        conditioning: conditioning, conditioningDone: conditioningDone, warmups: nil, sets: [])
+}
+
+private func contractLoggerView(
+    controls: String, kind: String, styled: Bool, parts: PartsView?, conditioning: ConditioningView?, heat: HeatView?
+) -> LoggerView {
+    LoggerView(
+        itemID: contractItemID, setID: contractSetID, controls: controls,
+        header: HeaderView(label: "work", number: 2, count: 3, reps: nil, stopAtFormBreakdown: false, style: nil, lastTime: nil),
+        platesPerSide: nil, plateUnit: "kg", load: controls == "strength" ? contractLoad : nil, loadTitle: controls == "strength" ? "weight" : nil,
+        reps: 8, kind: kind, styled: styled, parts: parts, missed: [], missedOpensSheet: false, seconds: nil,
+        timerStartedMillis: controls == "conditioning" ? 1_792_404_030_000 : nil, unilateral: false, conditioning: conditioning, heat: heat)
+}
+
+extension LiveSessionScreen {
+    /// A rest-pause set in front, its bursts as planned: `live-session-styled.json`.
+    static let contractStyled = LiveSessionScreen(
+        status: contractStatus,
+        live: contractLive(
+            focus: contractFocus(name: "Lat Pulldown", style: "restPause", conditioning: nil, conditioningDone: nil),
+            logger: contractLoggerView(
+                controls: "strength", kind: "rated", styled: true,
+                parts: PartsView(
+                    style: "restPause",
+                    parts: [PartView(reps: 4, amount: nil, guess: false), PartView(reps: 3, amount: nil, guess: false)],
+                    canAddBurst: true, canRemoveBurst: true, empty: nil), conditioning: nil, heat: nil)),
+        ended: nil, typedInvalid: false, edit: nil)
+
+    /// The sauna, with the thermometer read and the timer running: `live-session-heat.json`.
+    static let contractHeat = LiveSessionScreen(
+        status: contractStatus,
+        live: contractLive(
+            focus: contractFocus(name: "Sauna", style: nil, conditioning: nil, conditioningDone: nil),
+            logger: contractLoggerView(
+                controls: "heat", kind: "rated", styled: false, parts: nil, conditioning: nil,
+                heat: HeatView(
+                    shown: 176, fahrenheit: true, minutes: 12,
+                    explanation: HeatExplanationView(first: false, minutes: 10, shown: 175, change: "more", today: "hotter"),
+                    startedMillis: 1_792_404_030_000, finished: false))),
+        ended: nil, typedInvalid: false, edit: nil)
+
+    /// Conditioning, its clock running. (What it logged and the logger never go together in a real screen; the file holds both so
+    /// each key is named.) `live-session-conditioning.json`.
+    static let contractConditioning = LiveSessionScreen(
+        status: contractStatus,
+        live: contractLive(
+            focus: contractFocus(
+                name: "Stationary Bike", style: nil, conditioning: "20 min at zone 2",
+                conditioningDone: ConditioningDoneView(minutes: 18, averageHeartRate: 128)),
+            logger: contractLoggerView(
+                controls: "conditioning", kind: "rated", styled: false, parts: nil,
+                conditioning: ConditioningView(summary: "20 min at zone 2", minutes: 20), heat: nil)),
+        ended: nil, typedInvalid: false, edit: nil)
+
+    /// A drop set being corrected, over the session: `live-session-edit.json`.
+    static let contractEdit = LiveSessionScreen(
+        status: contractStatus, live: LiveSessionScreen.contractLogger.live, ended: nil, typedInvalid: false,
+        edit: EditView(
+            itemID: contractItemID, setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", name: "Seated Leg Curl", load: contractLoad,
+            loadTitle: "weight", reps: 12, rating: "orange", kind: "rated",
+            parts: PartsView(
+                style: "dropSet", parts: [PartView(reps: 8, amount: 35, guess: false), PartView(reps: 7, amount: 25, guess: true)],
+                canAddBurst: false, canRemoveBurst: false, empty: nil)))
+}
+
+extension SwapRequest {
+    /// A search for a row: `swap-request.json`.
+    static let contractSearch = SwapRequest(itemID: contractItemID, query: "row")
+}
+
+extension SwapScreen {
+    /// Two swaps, each with why it fits: `swap-screen.json`.
+    static let contractTwo = SwapScreen(options: [
+        SwapOption(exerciseID: "cable-row", name: "Cable Row", reason: "Same movement · Cables"),
+        SwapOption(exerciseID: "seal-row", name: "Seal Row", reason: "Same muscles · Plate-loaded machines · Less tiring"),
+    ])
+}
+
+extension DebugSession {
+    /// A launch with everything asked: `debug-session.json`.
+    static let contractAll = DebugSession(startSession: true, sessionAt: "rest-pause", gymSauna: true)
 }
 
 extension SummaryScreen {

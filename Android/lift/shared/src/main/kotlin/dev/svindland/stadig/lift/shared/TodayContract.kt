@@ -21,6 +21,20 @@ data class TodayScreen(
     val note: TodayNote?,
     /** Whether there's a block to plan a session from: false before onboarding. */
     val hasBlock: Boolean,
+    /** A session in progress: Today shows it and its Resume, not a plan (and no session, note or shortOnTime). */
+    val live: TodayLive?,
+    /** "Short on time?": the lengths shorter than the block's own, and the one picked. Empty with no session to start. */
+    val shortOnTime: List<Int>,
+    /** The length picked, echoed; null for the block's own. */
+    val minutes: Int?,
+)
+
+/** The session in progress as the hero says it. */
+@Serializable
+data class TodayLive(
+    val title: String,
+    /** The session's progress, in whole percent. */
+    val percentDone: Int,
 )
 
 /** One day of the week strip. */

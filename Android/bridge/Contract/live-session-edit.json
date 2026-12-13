@@ -1,0 +1,296 @@
+{
+  "edit" : {
+    "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+    "kind" : "rated",
+    "load" : {
+      "amount" : 82.5,
+      "kind" : "external",
+      "unit" : "kg"
+    },
+    "loadTitle" : "weight",
+    "name" : "Seated Leg Curl",
+    "parts" : {
+      "canAddBurst" : false,
+      "canRemoveBurst" : false,
+      "parts" : [
+        {
+          "amount" : 35,
+          "guess" : false,
+          "reps" : 8
+        },
+        {
+          "amount" : 25,
+          "guess" : true,
+          "reps" : 7
+        }
+      ],
+      "style" : "dropSet"
+    },
+    "rating" : "orange",
+    "reps" : 12,
+    "setID" : "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9"
+  },
+  "live" : {
+    "dock" : {
+      "kind" : "logger",
+      "logger" : {
+        "controls" : "strength",
+        "header" : {
+          "count" : 3,
+          "label" : "work",
+          "lastTime" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 82.5,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+
+            ],
+            "plus" : false,
+            "reps" : 5
+          },
+          "number" : 2,
+          "reps" : 5,
+          "stopAtFormBreakdown" : true,
+          "style" : "dropSet"
+        },
+        "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+        "kind" : "rated",
+        "load" : {
+          "amount" : 82.5,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "loadTitle" : "weight",
+        "missed" : [
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "missedOpensSheet" : true,
+        "parts" : {
+          "canAddBurst" : true,
+          "canRemoveBurst" : true,
+          "empty" : "nothingLighter",
+          "parts" : [
+            {
+              "amount" : 70,
+              "guess" : true,
+              "reps" : 3
+            }
+          ],
+          "style" : "dropSet"
+        },
+        "plateUnit" : "kg",
+        "platesPerSide" : [
+          20,
+          1.25
+        ],
+        "reps" : 5,
+        "seconds" : 45,
+        "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
+        "styled" : true,
+        "timerStartedMillis" : 1792404030000,
+        "unilateral" : true
+      }
+    },
+    "exercise" : 1,
+    "exercises" : 4,
+    "focus" : {
+      "advice" : "Add a set when the last one was easy.",
+      "block" : "Main lift",
+      "insteadOf" : "Dumbbell Press",
+      "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+      "muscle" : "Chest",
+      "name" : "Barbell Bench Press",
+      "sets" : [
+        {
+          "doneOn" : "Cable Row",
+          "editable" : true,
+          "line" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 82.5,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+
+            ],
+            "plus" : false,
+            "reps" : 5
+          },
+          "note" : "Felt heavy",
+          "number" : 1,
+          "rating" : "orange",
+          "ratingLabel" : "Just right",
+          "setID" : "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9",
+          "state" : "logged",
+          "style" : "dropSet",
+          "warmup" : false
+        },
+        {
+          "editable" : false,
+          "line" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 82.5,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+              {
+                "amount" : 70,
+                "guess" : true,
+                "reps" : 3
+              },
+              {
+                "guess" : false,
+                "reps" : 3
+              }
+            ],
+            "plus" : false,
+            "reps" : 5
+          },
+          "number" : 2,
+          "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
+          "state" : "now",
+          "warmup" : false
+        },
+        {
+          "chip" : "asManyAsYouCan",
+          "editable" : false,
+          "line" : {
+            "kind" : "reps",
+            "parts" : [
+
+            ],
+            "plus" : true,
+            "reps" : 5
+          },
+          "number" : 3,
+          "setID" : "3399FB76-ADC6-478E-AF65-7014D683A194",
+          "state" : "open",
+          "warmup" : false
+        }
+      ],
+      "style" : "dropSet",
+      "superset" : true,
+      "warmups" : {
+        "done" : true,
+        "sets" : [
+          {
+            "amount" : 20,
+            "reps" : 5
+          },
+          {
+            "reps" : 3
+          }
+        ]
+      }
+    },
+    "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+    "joints" : [
+      {
+        "id" : "knee",
+        "label" : "Knee"
+      }
+    ],
+    "next" : {
+      "block" : "Main lift",
+      "conditioning" : "20 min at zone 2",
+      "load" : {
+        "amount" : 82.5,
+        "kind" : "external",
+        "unit" : "kg"
+      },
+      "name" : "Barbell Row",
+      "reps" : 8,
+      "sets" : 3,
+      "styled" : "restPause",
+      "timed" : {
+        "kind" : "duration",
+        "parts" : [
+
+        ],
+        "plus" : false,
+        "reps" : 0,
+        "seconds" : 600
+      }
+    },
+    "notes" : [
+      "Warm up the shoulders."
+    ],
+    "options" : {
+      "addSet" : true,
+      "doNow" : true,
+      "skip" : true,
+      "split" : false,
+      "straighten" : true,
+      "swap" : true,
+      "weightSteps" : false
+    },
+    "others" : [
+      {
+        "current" : true,
+        "done" : false,
+        "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+        "name" : "Barbell Bench Press",
+        "options" : {
+          "addSet" : true,
+          "doNow" : true,
+          "skip" : true,
+          "split" : false,
+          "straighten" : true,
+          "swap" : true,
+          "weightSteps" : false
+        },
+        "setsCount" : 3,
+        "setsDone" : 1,
+        "skipped" : false
+      },
+      {
+        "block" : "Conditioning",
+        "conditioning" : "20 min at zone 2",
+        "current" : false,
+        "done" : false,
+        "itemID" : "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5",
+        "name" : "Stationary Bike",
+        "options" : {
+          "addSet" : true,
+          "doNow" : true,
+          "skip" : true,
+          "split" : false,
+          "straighten" : true,
+          "swap" : true,
+          "weightSteps" : false
+        },
+        "skipped" : true
+      }
+    ],
+    "progress" : 0.25,
+    "startedMillis" : 1792404000000,
+    "strip" : [
+      {
+        "done" : 0.5,
+        "skipped" : false
+      },
+      {
+        "done" : 0,
+        "skipped" : true
+      }
+    ],
+    "title" : "Upper A"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-10-19"
+  },
+  "typedInvalid" : false
+}

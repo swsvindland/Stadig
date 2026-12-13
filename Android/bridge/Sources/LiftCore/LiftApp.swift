@@ -32,6 +32,9 @@ public final class LiftApp {
     var draft = SessionDraft()
     /// When the session reached mobility and whether "Do it" was said. Kept on this handle alone, as iOS keeps it.
     var mobility = MobilityQuestion()
+    /// The correction that is open and the sauna's thermometer and timer: kept here, in memory, so a screen that is made again finds them.
+    var edit: EditState?
+    var heat: HeatDraft?
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again
@@ -89,11 +92,14 @@ public final class LiftApp {
     }
 
     /// Today for the moment and zone given, as `BridgeJSON` of a `TodayScreen`: today's date and week, the session the
-    /// block plans for it and the note under it. Before onboarding there's a week and nothing else. Nothing is saved.
-    public func todayJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
+    /// block plans for it (fitted to `minutes`, none being the block's own length: 0) or the one in progress, and the note
+    /// under it. Before onboarding there's a week and nothing else. Nothing is saved.
+    public func todayJSON(minutes: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        guard (0...600).contains(minutes) else { throw .invalidRequest("\(minutes) minutes isn't a session") }
         try restoreLive(moment)
-        return BridgeJSON.string(TodayScreen(try current(moment), today: moment.today))
+        return BridgeJSON.string(
+            TodayScreen(try current(moment), today: moment.today, minutes: minutes == 0 ? nil : Int(minutes), live: live))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
