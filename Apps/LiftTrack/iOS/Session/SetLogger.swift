@@ -40,28 +40,20 @@ struct SetLogger: View {
     // MARK: Pieces
 
     private func header(item: LiveItem, set: LiveSet, exercise: Exercise) -> some View {
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        let position = item.sets[...setIndex].filter {
-            $0.prescription.kind == set.prescription.kind || set.prescription.kind != .warmup && $0.prescription.kind != .warmup
-        }.count
+        let facts = LoggerHeader.of(
+            item, set: setIndex, exercise: exercise, draftLoadKg: draft.load, increments: model.gymForToday.increments(for: exercise),
+            lastTime: { model.lastTime(exercise, setNumber: $0) })
         let label: String =
-            switch set.prescription.kind {
-            case .warmup:
-                "Warm-up \(item.sets[...setIndex].filter { $0.prescription.kind == .warmup }.count) of \(item.sets.filter { $0.prescription.kind == .warmup }.count)"
-            case .repOut:
-                set.prescription.stopAtFormBreakdown ? "Rep-out: stop when your form starts to slip" : "Rep-out: as many good reps as you can"
-            case .findingWeight:
-                set.prescription.loadKg == nil
-                    ? "Pick a weight you think you can do for \(set.prescription.targetReps)"
-                    : "Finding your weight · set \(position) of \(work.count)"
-            default: set.prescription.style.map { "\($0.label) · set \(position) of \(work.count)" } ?? "Set \(position) of \(work.count)"
+            switch facts.label {
+            case .warmup(let number, let count): "Warm-up \(number) of \(count)"
+            case .repOut(let stop): stop ? "Rep-out: stop when your form starts to slip" : "Rep-out: as many good reps as you can"
+            case .pickWeight(let reps): "Pick a weight you think you can do for \(reps)"
+            case .findingWeight(let number, let count): "Finding your weight · set \(number) of \(count)"
+            case .work(let number, let count, let style): style.map { "\($0.label) · set \(number) of \(count)" } ?? "Set \(number) of \(count)"
             }
         // The phone names the exercise above the dock: the dock says which set, and what it was last time.
-        let last = set.prescription.kind == .warmup ? nil : model.lastTime(exercise, setNumber: position)
-        let increments = model.gymForToday.increments(for: exercise)
-        let plates =
-            exercise.equipment.platePaired && item.plan.isStrength
-            ? Format.plates(increments.platesPerSide(draft.load), unit: increments.gym.unit) : nil
+        let last = facts.lastTime
+        let plates = Format.plates(facts.platesPerSide, unit: model.gymForToday.increments(for: exercise).gym.unit)
         return VStack(alignment: .leading, spacing: 4) {
             if scale.isLarge {
                 Text(exercise.name).font(scale.titleFont).lineLimit(1)
@@ -139,7 +131,7 @@ struct SetLogger: View {
                     .multilineTextAlignment(.center)
                 }
                 RatingButtons { rating in
-                    if rating == .red, draft.reps >= set.prescription.targetReps { askMissed = true } else { log(rating: rating) }
+                    if rating == .red, draft.missedOpensSheet(target: set.prescription.targetReps) { askMissed = true } else { log(rating: rating) }
                 }
                 .confirmationDialog("How many did you get?", isPresented: $askMissed, titleVisibility: .visible) {
                     ForEach((max(0, set.prescription.targetReps - 6)..<set.prescription.targetReps).reversed(), id: \.self) { n in
@@ -284,10 +276,8 @@ struct LoadControl: View {
     /// slip, a few extra digits). A decimal comma reads as a point.
     static func typedLoad(_ text: String, increments: GymIncrements) -> Double? {
         let unit = increments.gym.unit
-        guard let value = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")), value >= 0,
-            unit.toKilograms(value) <= GymIncrements.maximumLoadKg
-        else { return nil }
-        return unit.toKilograms((value * 100).rounded() / 100)
+        guard let value = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) else { return nil }
+        return SessionEntry.load(value, unit: unit)
     }
 }
 
@@ -321,8 +311,8 @@ struct Stepperish: View {
 
     /// Typed reps: a whole number from 0, at most 100.
     static func typedReps(_ text: String) -> Int? {
-        guard let n = Int(text.trimmingCharacters(in: .whitespaces)), n >= 0 else { return nil }
-        return min(n, 100)
+        guard let n = Int(text.trimmingCharacters(in: .whitespaces)) else { return nil }
+        return SessionEntry.reps(n)
     }
 
     private var height: CGFloat { scale.isLarge ? 96 : 72 }
@@ -528,15 +518,9 @@ struct SwapSheet: View {
     }
 
     private func options(for current: Exercise, injuries: [Injury]) -> [Exercise] {
-        let found =
-            query.isEmpty
-            ? Substitutions.candidates(
-                for: current, in: model.catalog.all, availability: model.gymForToday.availability,
-                injuries: injuries, avoid: model.settings.avoid, limit: 20)
-            : ExerciseSearch.search(
-                InjuryFilter.allowed(model.catalog.of(kind: .strength).filter { model.gymForToday.availability.allows($0) }, injuries: injuries),
-                query)
-        return Array(found.prefix(30))
+        SwapOptions.options(
+            for: current, query: query, catalog: model.catalog, availability: model.gymForToday.availability, injuries: injuries,
+            avoid: model.settings.avoid)
     }
 }
 
@@ -547,10 +531,9 @@ struct EditSetSheet: View {
     @Environment(\.dismiss) private var dismiss
     let itemIndex: Int
     let setIndex: Int
-    @State private var load: Double = 0
-    @State private var reps = 0
+    /// The corrected numbers, started from the logged set's once the sheet appears.
+    @State private var draft = SessionDraft()
     @State private var rating: SetRating?
-    @State private var parts: PartsDraft?
     @State private var loaded = false
 
     var body: some View {
@@ -567,23 +550,24 @@ struct EditSetSheet: View {
                         HStack(spacing: 8) {
                             if exercise.loadBasis != .none {
                                 LoadControl(
-                                    title: "Weight", load: correctedLoad(increments: increments), increments: increments,
+                                    title: "Weight", load: correctedLoad, increments: increments,
                                     basis: exercise.loadBasis, identifier: "editSet.load")
                             }
                             Stepperish(
-                                title: "Reps", value: "\(reps)", minus: { reps = max(0, reps - 1) }, plus: { reps += 1 },
-                                entry: .init(unit: "reps", text: "\(reps)") { text in if let n = Stepperish.typedReps(text) { reps = n } },
+                                title: "Reps", value: "\(draft.reps)", minus: { draft.reps = max(0, draft.reps - 1) }, plus: { draft.reps += 1 },
+                                entry: .init(unit: "reps", text: "\(draft.reps)") { text in if let n = Stepperish.typedReps(text) { draft.reps = n }
+                                },
                                 identifier: "editSet.reps"
                             )
                             .frame(maxWidth: exercise.loadBasis != .none ? 140 : .infinity)
                         }
-                        if let parts = Binding($parts) {
+                        if let parts = Binding($draft.parts) {
                             SetPartsRow(
-                                parts: parts, firstLoad: load, firstReps: logged.targetReps ?? logged.reps, increments: increments,
+                                parts: parts, firstLoad: draft.loadKg, firstReps: logged.targetReps ?? logged.reps, increments: increments,
                                 basis: exercise.loadBasis, identifier: "editSet")
                         }
                         Text("Tap a number to type it.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
-                        if logged.kind != .warmup, logged.kind != .repOut {
+                        if logged.kind.isRated {
                             VStack(alignment: .leading, spacing: 10) {
                                 SectionEyebrow("How it felt")
                                 InkSegmented(options: SetRating.allCases.map { (value: SetRating?.some($0), label: $0.label) }, selection: $rating)
@@ -601,15 +585,11 @@ struct EditSetSheet: View {
                     SheetFoot {
                         Button {
                             // Bursts at the corrected weight; none done clears them.
-                            let done = parts.map { draft in
-                                var draft = draft
-                                draft.burstsAt(load)
-                                return draft.done
-                            }
+                            let done = draft.correctionParts()
                             if let environment = model.environment {
                                 model.update { live in
                                     live.edit(
-                                        item: itemIndex, set: setIndex, reps: reps, loadKg: exercise.loadBasis == .none ? 0 : load,
+                                        item: itemIndex, set: setIndex, reps: draft.reps, loadKg: exercise.loadBasis == .none ? 0 : draft.loadKg,
                                         rating: rating, parts: done, environment: environment)
                                 }
                             }
@@ -625,10 +605,8 @@ struct EditSetSheet: View {
                 .onAppear {
                     guard !loaded else { return }
                     loaded = true
-                    load = logged.loadKg
-                    reps = logged.reps
+                    draft = SessionDraft.correcting(live.items[itemIndex].sets[setIndex], logged: logged, increments: increments)
                     rating = logged.rating
-                    parts = PartsDraft.correcting(logged, increments: increments)
                 }
             } else {
                 ContentUnavailableView("Set not found", systemImage: "questionmark")
@@ -640,15 +618,8 @@ struct EditSetSheet: View {
 
     /// The corrected weight. A rest-pause or drop set's parts follow it as they do in the logger, so a
     /// lighter weight never leaves a drop as heavy as it.
-    private func correctedLoad(increments: GymIncrements) -> Binding<Double> {
-        Binding(
-            get: { load },
-            set: { newValue in
-                load = newValue
-                guard var draft = parts else { return }
-                draft.follow(newValue, worked: PartsDraft.worked(style: draft.style, loadKg: newValue, targetReps: reps, increments: increments))
-                parts = draft
-            })
+    private var correctedLoad: Binding<Double> {
+        Binding(get: { draft.loadKg }, set: { draft.correctedLoad($0) })
     }
 }
 
@@ -756,8 +727,8 @@ struct HeatControls: View {
             // The thermometer as it shows, read or not, and without the timer the minutes it aimed for.
             let plan = plan
             let reading = temperatureC ?? plan.temperatureC
-            let spent = started.map { max(1, end.timeIntervalSince($0) / 60) } ?? Double(plan.minutes(at: reading, room: room))
-            model.update { $0.logHeat(item: itemIndex, minutes: (spent * 2).rounded() / 2, temperatureC: reading, rating: value, now: end) }
+            let spent = HeatEntry.minutesSpent(started: started, ended: end, aimed: plan.minutes(at: reading, room: room))
+            model.update { $0.logHeat(item: itemIndex, minutes: spent, temperatureC: reading, rating: value, now: end) }
         } label: {
             // As the set's ratings: a dot in its colour, Just right the filled accent.
             let filled = value == .orange
@@ -782,22 +753,26 @@ struct HeatControls: View {
 
     /// Where today's minutes come from, in a line.
     func explanation(_ plan: HeatDose.Plan, today: Double, minutes: Int, fahrenheit: Bool) -> String {
-        guard let last = plan.last else {
-            let usual = Format.temperature(plan.temperatureC, fahrenheit: fahrenheit)
-            return
-                "First time: about \(Int(HeatDose.firstDose(room))) minutes at \(usual), less when it's hotter. No thermometer? Leave it at \(usual)."
+        switch HeatEntry.explanation(plan, today: today, room: room) {
+        case .first(let minutes, let celsius):
+            let usual = Format.temperature(celsius, fahrenheit: fahrenheit)
+            return "First time: about \(minutes) minutes at \(usual), less when it's hotter. No thermometer? Leave it at \(usual)."
+        case .last(let lastMinutes, let celsius, let change, let comparison):
+            let then = "\(lastMinutes) min at \(celsius.map { Format.temperature($0, fahrenheit: fahrenheit) } ?? "the usual heat")"
+            let felt =
+                switch change {
+                case .more: "felt easy, so a little more"
+                case .less: "was too much, so a little less"
+                default: "was right, so the same"
+                }
+            let hotter =
+                switch comparison {
+                case .hotter: " Hotter today, so shorter."
+                case .cooler: " Cooler today, so longer."
+                case nil: ""
+                }
+            return "Last time \(then) \(felt).\(hotter)"
         }
-        let then =
-            "\(Int(last.minutes.rounded())) min at \(last.temperatureC.map { Format.temperature($0, fahrenheit: fahrenheit) } ?? "the usual heat")"
-        let felt =
-            switch plan.change {
-            case .more: "felt easy, so a little more"
-            case .less: "was too much, so a little less"
-            default: "was right, so the same"
-            }
-        let hotter =
-            last.temperatureC.map { today - $0 >= 2 ? " Hotter today, so shorter." : ($0 - today >= 2 ? " Cooler today, so longer." : "") } ?? ""
-        return "Last time \(then) \(felt).\(hotter)"
     }
 
 }
@@ -855,7 +830,7 @@ struct Thermometer: View {
             TextField(fahrenheit ? "°F" : "°C", text: $typed).fieldKeyboard(.number)
             Button("Set") {
                 guard let value = Double(typed) else { return }
-                set(min(120, max(30, fahrenheit ? (value - 32) * 5 / 9 : value)))
+                set(SessionEntry.temperature(value, fahrenheit: fahrenheit))
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -864,11 +839,7 @@ struct Thermometer: View {
     }
 
     func step(by direction: Double) -> Double {
-        if fahrenheit {
-            let f = (celsius * 9 / 5 + 32) / 5
-            return (((f.rounded() + direction) * 5) - 32) * 5 / 9
-        }
-        return (celsius / 2).rounded() * 2 + 2 * direction
+        HeatEntry.step(celsius, fahrenheit: fahrenheit, by: direction)
     }
 }
 
@@ -878,26 +849,9 @@ extension AppModel {
     /// set ever; else a guess from the strength standards for someone like this, so a 400 lb leg
     /// press isn't fifty taps away; else a light default for the equipment.
     func startingLoad(for set: LiveSet, at setIndex: Int, of item: LiveItem, exercise: Exercise) -> Double {
-        if let prescribed = set.prescription.loadKg { return prescribed }
-        let increments = gymForToday.increments(for: exercise)
-        if let earlier = item.sets[..<min(setIndex, item.sets.count)].last(where: { $0.logged?.exerciseID == exercise.id })?.logged?.loadKg {
-            return earlier
-        }
-        if let last = analysis?.history[exercise.id]?.last?.loadKg { return last }
-        if let profile,
-            let guess = StartingLoad.estimate(
-                exercise, reps: set.prescription.targetReps, bodyweightKg: state?.effectiveBodyweight,
-                sex: profile.sex, experience: profile.experience)
-        {
-            return increments.round(guess, down: true)
-        }
-        return switch exercise.loadBasis {
-        case .bodyweightPlus, .assisted, .none: 0
-        case .perHand: increments.round(gym.unit == .kg ? 8 : 8.5, down: false)
-        case .external:
-            exercise.equipment.platePaired
-                ? increments.round(increments.gym.unit.toKilograms(increments.gym.barWeight) * 1.5, down: false)
-                : increments.round(20, down: false)
-        }
+        StartingLoad.forSet(
+            set, at: setIndex, of: item, exercise: exercise, increments: gymForToday.increments(for: exercise),
+            lastLoadKg: analysis?.history[exercise.id]?.last?.loadKg, bodyweightKg: state?.effectiveBodyweight, profile: profile,
+            gymUnit: gym.unit)
     }
 }

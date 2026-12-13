@@ -65,4 +65,17 @@ struct LiftSnapshotTests {
         #expect(snapshot.plan() == nil && snapshot.followingPlan() == nil)
         #expect(snapshot.gymForToday == snapshot.gym)
     }
+
+    @Test func theSessionEnvironmentIsTheAnalysesWhereThereIsOne() throws {
+        #expect(snapshot(analysed: false).environment() == nil)
+        let snapshot = snapshot(analysed: true)
+        let analysis = try #require(snapshot.analysis)
+        let environment = try #require(snapshot.environment())
+        #expect(environment.gym == snapshot.gymForToday)
+        #expect(environment.bodyweightKg == 80)
+        #expect(environment.history == analysis.history)
+        #expect(environment.heat == analysis.heat)
+        #expect(environment.enduranceScore == analysis.endurance.score)
+        #expect(environment.heartRateGuidedRest == snapshot.settings.heartRateGuidedRest)
+    }
 }

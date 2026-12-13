@@ -298,7 +298,7 @@ private struct FloorSetView: View {
         switch kind {
         case .rated:
             // As the dock's Missed: with the reps still at the target, how many there were.
-            if let target = model.live?.items[item].sets[set].prescription.targetReps, draft.reps >= target {
+            if let target = model.live?.items[item].sets[set].prescription.targetReps, draft.missedOpensSheet(target: target) {
                 missed(SetTarget(item: item, set: set))
             } else {
                 log(.red)

@@ -43,18 +43,7 @@ extension AppModel {
     /// so it costs a session's worth of sets, not the whole history.
     func lastTime(_ exercise: Exercise, setNumber: Int) -> LoggedSet? {
         guard let history = analysis?.history[exercise.id] else { return nil }
-        var sets: [LoggedSet] = []
-        var day: Day?
-        for set in history.reversed() where set.kind != .warmup {
-            let setDay = Day(set.date)
-            guard setDay < today else { continue }
-            if let day, setDay != day { break }
-            day = setDay
-            sets.append(set)
-        }
-        let session = Array(sets.reversed())
-        guard !session.isEmpty else { return nil }
-        return session[min(max(0, setNumber - 1), session.count - 1)]
+        return LastTime.set(history, setNumber: setNumber, today: today, timeZone: .current)
     }
 }
 
@@ -437,15 +426,8 @@ struct SetListCard: View {
                     Spacer(minLength: 4)
                     if isNow {
                         Chip(text: model.activeRest == nil ? "Now" : "Up next", accent: true)
-                    } else if let style = set.prescription.style {
-                        Chip(text: style.label)
-                    } else {
-                        switch set.prescription.kind {
-                        case .repOut: Chip(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can")
-                        case .findingWeight: Chip(text: "Find weight")
-                        case .deload: Chip(text: "Easy")
-                        default: EmptyView()
-                        }
+                    } else if let chip = SetChip.text(for: set.prescription) {
+                        Chip(text: chip)
                     }
                 }
             }

@@ -402,6 +402,13 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         return adjustment
     }
 
+    /// The rest being taken: nil once its time is up, though the session keeps it until the next set
+    /// is logged (that set's rest is timed from it).
+    public func activeRest(now: Date) -> RestState? {
+        guard let rest, rest.endsAt > now else { return nil }
+        return rest
+    }
+
     /// The set Undo takes back: the last one logged on this device, while nothing has been built on it.
     public var undoableSet: (item: Int, set: Int, logged: LoggedSet)? {
         guard let undo, let index = item(undo.itemID), let set = items[index].sets.firstIndex(where: { $0.id == undo.setID }),

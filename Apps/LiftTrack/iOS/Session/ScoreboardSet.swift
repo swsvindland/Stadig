@@ -234,7 +234,7 @@ struct BoardSet: View {
                     BoardZone(
                         title: rating.label, detail: rating.shortDetail, dot: rating == .orange ? nil : rating.color, filled: rating == .orange
                     ) {
-                        if rating == .red, draft.reps >= set.prescription.targetReps { askMissed = true } else { log(rating) }
+                        if rating == .red, draft.missedOpensSheet(target: set.prescription.targetReps) { askMissed = true } else { log(rating) }
                     }
                     // Easy, Just right, Missed: 1, 2, 3, left to right as they're drawn.
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [])

@@ -29,9 +29,11 @@ struct SetPartsRow: View {
 
     /// With no parts: none done, or for a drop set, nothing lighter to drop to, said only when it's so.
     private var emptyLine: String {
-        guard parts.style == .dropSet else { return "No bursts after the first set." }
-        return SetStyles.dropLoads(from: firstLoad, increments: increments).isEmpty
-            ? "Nothing lighter to drop to from this weight." : "No drops after the first set."
+        switch parts.emptyFact(firstLoad: firstLoad, increments: increments) {
+        case .noBursts, nil: "No bursts after the first set."
+        case .nothingLighter: "Nothing lighter to drop to from this weight."
+        case .noDrops: "No drops after the first set."
+        }
     }
 
     var body: some View {
@@ -39,7 +41,7 @@ struct SetPartsRow: View {
             HStack(spacing: 4) {
                 Text(parts.style == .restPause ? "Then bursts" : "Then drops").eyebrow()
                 Spacer(minLength: 8)
-                if parts.style == .restPause, !parts.parts.isEmpty {
+                if parts.canRemoveBurst {
                     Button {
                         parts.removeLastBurst()
                     } label: {

@@ -67,6 +67,21 @@ public struct LiftSnapshot: Sendable {
             trust: analysis?.trust ?? TrustState(experience: profile.experience))
     }
 
+    // MARK: Sessions
+
+    /// What a set is logged against: the analysis's, nil before there is one. The phone's app model,
+    /// the Android bridge and (for now) copies in SampleData and the Watch's context build the same.
+    /// The Watch's and SampleData's copies stay until M4.
+    public func environment() -> SessionEnvironment? {
+        guard let analysis else { return nil }
+        var environment = SessionEnvironment(
+            catalog: catalog, gym: gymForToday, trust: analysis.trust, phase: analysis.phase.effects,
+            bodyweightKg: bodyweightKg, history: analysis.history,
+            enduranceScore: analysis.endurance.score, heartRateGuidedRest: settings.heartRateGuidedRest)
+        environment.heat = analysis.heat
+        return environment
+    }
+
     // MARK: Today
 
     /// The gym as today's life modes leave it (a trip, a home week).

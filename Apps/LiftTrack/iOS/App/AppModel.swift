@@ -159,11 +159,11 @@ final class AppModel {
             if let live, live.id != oldValue?.id || live.updatedAt != oldValue?.updatedAt { shareWithWatch() }
         }
     }
-    /// Live sessions whose mobility prompt was answered "Do it" on this device. Not persisted.
-    private(set) var mobilityAccepted: Set<UUID> = []
-    /// When the session running reached its mobility block, by its id (`LiveSession.mobilityReached(since:)`):
-    /// the moment the question before it is settled. Kept on this device alone, like the answer, and not persisted.
-    private(set) var mobilityReached: [UUID: Date] = [:]
+    /// Whether the mobility prompt was answered "Do it" on this device, and when each session reached
+    /// mobility. Kept on this device alone, not persisted.
+    private(set) var mobilityQuestion = MobilityQuestion()
+    /// When the session running reached its mobility block, by its id (`MobilityQuestion.reached`).
+    var mobilityReached: [UUID: Date] { mobilityQuestion.reached }
     /// The latest reading from the Watch during a session led from here, and when it came.
     private(set) var heartRate: Double?
     private(set) var heartRateAt: Date?
@@ -921,15 +921,7 @@ final class AppModel {
 
     // MARK: Sessions
 
-    var environment: SessionEnvironment? {
-        guard let analysis else { return nil }
-        var environment = SessionEnvironment(
-            catalog: catalog, gym: gymForToday, trust: analysis.trust, phase: analysis.phase.effects,
-            bodyweightKg: state?.effectiveBodyweight, history: analysis.history,
-            enduranceScore: analysis.endurance.score, heartRateGuidedRest: settings.heartRateGuidedRest)
-        environment.heat = analysis.heat
-        return environment
-    }
+    var environment: SessionEnvironment? { snapshot?.environment() }
 
     /// Thermometers read in Fahrenheit where weights are in pounds.
     var fahrenheit: Bool { (profile?.units.weight ?? gym.unit) == .lb }
@@ -1148,8 +1140,7 @@ final class AppModel {
     /// is logged (that set's rest is timed from it).
     var activeRest: RestState? {
         _ = restsRunOut
-        guard let rest = live?.rest, rest.endsAt > Date() else { return nil }
-        return rest
+        return live?.activeRest(now: Date())
     }
 
     /// Wakes when the rest's time is up, so the session screen, the minimized session and the Live
@@ -1250,30 +1241,28 @@ final class AppModel {
     /// "Do it" on the mobility prompt, remembered for this session so it isn't asked again. Not saved:
     /// after a relaunch it may ask once more.
     func acceptMobility() {
-        guard let id = live?.id else { return }
-        mobilityAccepted.insert(id)
+        mobilityQuestion.accept(live)
     }
 
     /// Whether the session screens ask before mobility: asked as of the moment the session reached it,
     /// so a block reached with time for it runs like any other, and the hour passing partway through a
     /// drill never interrupts it. Not once answered "Do it" here.
     var asksMobility: Bool {
-        guard let live, let reached = mobilityReached[live.id], !mobilityAccepted.contains(live.id) else { return false }
-        return live.mobilityAsks(now: reached)
+        mobilityQuestion.asks(live)
     }
 
     /// The question's words, the time in them as of `now` ("You're at 0:55"); nil when it isn't asked.
     func mobilityPromptText(now: Date) -> String? {
-        asksMobility ? live?.mobilityPromptText(now: now) : nil
+        mobilityQuestion.text(live, now: now)
     }
 
     /// Notes when the session reached mobility, on the change that brought it there (a set logged or
     /// skipped, Skip, a copy from the Watch, the session started or picked up after a relaunch), and
     /// forgets it once the session moves on. Never from a view: what a screen shows mustn't decide it.
     private func noteMobilityReached() {
-        var reached: [UUID: Date] = [:]
-        if let live, let at = live.mobilityReached(since: mobilityReached[live.id]) { reached[live.id] = at }
-        if reached != mobilityReached { mobilityReached = reached }
+        var next = mobilityQuestion
+        next.note(live)
+        if next != mobilityQuestion { mobilityQuestion = next }
     }
 
     /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,

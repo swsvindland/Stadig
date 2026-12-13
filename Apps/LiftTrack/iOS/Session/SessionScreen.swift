@@ -685,15 +685,8 @@ struct SetRow: View {
                     if let note = set.note, isCurrent { Text(note).font(.caption).foregroundStyle(Ink.words(.accentColor)) }
                 }
                 Spacer()
-                if let style = set.prescription.style {
-                    Pill(text: style.label, color: .accentColor)
-                } else {
-                    switch set.prescription.kind {
-                    case .repOut: Pill(text: set.prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can", color: .accentColor)
-                    case .findingWeight: Pill(text: "Find weight", color: .accentColor)
-                    case .deload: Pill(text: "Easy", color: .accentColor)
-                    default: EmptyView()
-                    }
+                if let chip = SetChip.text(for: set.prescription) {
+                    Pill(text: chip, color: .accentColor)
                 }
             }
         }
@@ -966,24 +959,16 @@ struct NextSet {
 extension AppModel {
     /// The set that comes after a rest, or nil when there's none or it's a conditioning piece.
     func nextSet(after rest: RestState) -> NextSet? {
-        guard let live, let position = live.current else { return nil }
-        let item = live.items[position.item]
-        guard item.sets.indices.contains(position.set), item.plan.conditioning == nil else { return nil }
-        let set = item.sets[position.set]
-        let exercise = catalog.resolve(item.exerciseID)
-        let increments = gymForToday.increments(for: exercise)
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        let number = item.sets[...position.set].filter { $0.prescription.kind != .warmup }.count
+        guard let live, let facts = NextSetFacts.after(rest, in: live, catalog: catalog, increments: { gymForToday.increments(for: $0) })
+        else { return nil }
+        let exercise = catalog.resolve(facts.exerciseID)
         // A rest-pause or drop set says so, over its first set: the target is set large, with no room for the parts.
-        let style = set.prescription.style.map { "\($0.label.lowercased()) · " } ?? ""
+        let style = facts.style.map { "\($0.label.lowercased()) · " } ?? ""
         return NextSet(
-            label: set.prescription.kind == .warmup ? "Next · warm-up" : "Next · \(style)set \(number) of \(work.count)",
-            exercise: item.id != rest.itemID ? exercise.name : nil, repOut: set.prescription.kind == .repOut,
-            stopAtFormBreakdown: set.prescription.stopAtFormBreakdown,
-            target: Format.firstSet(set.prescription, exercise: exercise, unit: gym.unit) + (set.prescription.kind == .repOut ? "+" : ""),
-            plates: exercise.equipment.platePaired ? increments.platesPerSide(set.prescription.loadKg ?? 0) : nil,
-            plateUnit: increments.gym.unit,
-            plateBar: exercise.equipment.platePaired ? increments.gym.unit.fromKilograms(increments.barKg) : nil)
+            label: facts.warmup ? "Next · warm-up" : "Next · \(style)set \(facts.number) of \(facts.count)",
+            exercise: facts.otherExercise ? exercise.name : nil, repOut: facts.repOut, stopAtFormBreakdown: facts.stopAtFormBreakdown,
+            target: Format.firstSet(facts.target, exercise: exercise, unit: gym.unit) + (facts.repOut ? "+" : ""),
+            plates: facts.platesPerSide, plateUnit: facts.plateUnit, plateBar: facts.barWeight)
     }
 }
 
