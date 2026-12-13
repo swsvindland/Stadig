@@ -14,10 +14,15 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.TodayNote
+import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayViewModel
+import dev.svindland.stadig.lift.shared.WeekDayView
 import dev.svindland.stadig.lift.today.TodayPage
+import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +34,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
+
+/**
+ * The real Swift bridge, except that Today is a rest day with a next planned day: the one note that names a weekday,
+ * which the real clock only produces on some days of the week.
+ */
+private class RestDayToday(
+    private val real: LiftAppBridge,
+) : LiftAppBridge by real {
+    override suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> {
+        val days =
+            listOf("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13")
+        return BridgeResult.Ok(
+            TodayScreen(
+                today = "2026-12-12",
+                week = days.map { WeekDayView(it, trained = false, planned = false, isToday = it == "2026-12-12") },
+                session = null,
+                // 2026-12-17 is a Thursday.
+                note = TodayNote(kind = "restDay", nextDay = "2026-12-17", text = null),
+                hasBlock = true,
+            ),
+        )
+    }
+}
 
 /** Today on a device, over the real Swift app model in memory: before a block, and after onboarding's assessment. */
 class TodayPageTest {
@@ -47,9 +78,11 @@ class TodayPageTest {
     private fun host(
         onboard: Boolean,
         deviceLanguage: String? = null,
+        restDay: Boolean = false,
     ) {
+        val real = RealLiftAppBridge("", inMemory = true)
         val built =
-            LiftAppModel(RealLiftAppBridge("", inMemory = true), System::currentTimeMillis, DeviceZone.zone, scope)
+            LiftAppModel(if (restDay) RestDayToday(real) else real, System::currentTimeMillis, DeviceZone.zone, scope)
         model = built
         // Onboard with the welcome's answers and the one goal "stronger", as `-skipOnboarding` does.
         if (onboard) runBlocking { built.skipOnboarding() }
@@ -74,10 +107,7 @@ class TodayPageTest {
 
     @Test
     fun underNorwegianTodaySaysItsDaysInEnglish() {
-        host(onboard = true, deviceLanguage = "nb-NO")
-        rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodesWithTag("today.heroEyebrow").fetchSemanticsNodes().isNotEmpty()
-        }
+        host(onboard = true, deviceLanguage = "nb-NO", restDay = true)
         val norwegian =
             Regex(
                 "mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|januar|februar|mars|mai|juni|juli|desember",
@@ -95,11 +125,12 @@ class TodayPageTest {
                 .orEmpty()
         val date = words("today.date")
         assertTrue("The date line says $date", english.containsMatchIn(date) && !norwegian.containsMatchIn(date))
-        // The note's weekday, when today has a note naming one.
-        if (rule.onAllNodesWithTag("today.heroNotes").fetchSemanticsNodes().isNotEmpty()) {
-            val note = words("today.heroNotes")
-            assertTrue("The note says $note", !norwegian.containsMatchIn(note))
+        // The note names its next day, and says it in English.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("today.heroNotes").fetchSemanticsNodes().isNotEmpty()
         }
+        val note = words("today.heroNotes")
+        assertTrue("The note says $note", note.contains("Thursday") && !norwegian.containsMatchIn(note))
     }
 
     @Test
