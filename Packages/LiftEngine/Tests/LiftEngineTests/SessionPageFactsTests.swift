@@ -287,25 +287,27 @@ struct SessionPageFactsTests {
             item("barbell-bench-press", [.working, .working], group: 1), item("lat-pulldown", [.working, .working], group: 1),
             item("db-curl", [.working]),
         ]
-        #expect(ItemOptions.of(0, in: live, current: true).split && ItemOptions.of(1, in: live, current: false).split)
-        #expect(!ItemOptions.of(2, in: live, current: false).split)
+        #expect(
+            ItemOptions.of(0, in: live, current: true, catalog: catalog).split && ItemOptions.of(1, in: live, current: false, catalog: catalog).split)
+        #expect(!ItemOptions.of(2, in: live, current: false, catalog: catalog).split)
         // The partner done: nothing left to do separately.
         for index in live.items[1].sets.indices { live.items[1].sets[index].logged = logged("lat-pulldown", 60, 8) }
-        #expect(!ItemOptions.of(0, in: live, current: true).split)
+        #expect(!ItemOptions.of(0, in: live, current: true, catalog: catalog).split)
     }
 
     @Test func aDoneItemOffersNoSkip() {
         var live = DockSupport.session([])
         live.items = [item("barbell-bench-press", [.working, .working]), item("lat-pulldown", [.working])]
-        let open = ItemOptions.of(1, in: live, current: false)
+        let open = ItemOptions.of(1, in: live, current: false, catalog: catalog)
         #expect(open.skip && open.doNow && open.swap && open.addSet)
         // The one in front of you doesn't offer to be done now.
-        #expect(!ItemOptions.of(1, in: live, current: true).doNow && ItemOptions.of(1, in: live, current: true).skip)
+        #expect(
+            !ItemOptions.of(1, in: live, current: true, catalog: catalog).doNow && ItemOptions.of(1, in: live, current: true, catalog: catalog).skip)
         for index in live.items[0].sets.indices { live.items[0].sets[index].logged = logged("barbell-bench-press", 60, 8) }
-        let done = ItemOptions.of(0, in: live, current: false)
+        let done = ItemOptions.of(0, in: live, current: false, catalog: catalog)
         #expect(!done.skip && !done.doNow && done.swap && done.addSet)
         live.items[1].skipped = true
-        #expect(!ItemOptions.of(1, in: live, current: false).skip)
+        #expect(!ItemOptions.of(1, in: live, current: false, catalog: catalog).skip)
     }
 
     @Test func aMenuOffersOnlyWhatTheExerciseTakes() {
@@ -315,16 +317,127 @@ struct SessionPageFactsTests {
             item("db-curl", [.working], role: .mobility),
         ]
         // Swap is for strength; a sauna or a cardio piece is logged once, whole.
-        #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false).swap } == [true, false, false, false])
-        #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false).addSet } == [true, false, false, true])
+        #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).swap } == [true, false, false, false])
+        #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).addSet } == [true, false, false, true])
         // Straight sets only where a styled set is still to do.
         live.items.append(LiveItem(plan: DockSupport.curl()))
-        #expect(ItemOptions.of(4, in: live, current: false).straighten && !ItemOptions.of(0, in: live, current: false).straighten)
+        #expect(
+            ItemOptions.of(4, in: live, current: false, catalog: catalog).straighten
+                && !ItemOptions.of(0, in: live, current: false, catalog: catalog).straighten)
         live.items[4].sets[2].logged = logged("seated-leg-curl", 45, 12)
-        #expect(!ItemOptions.of(4, in: live, current: false).straighten)
+        #expect(!ItemOptions.of(4, in: live, current: false, catalog: catalog).straighten)
         // An index that isn't there offers nothing.
         #expect(
-            ItemOptions.of(9, in: live, current: false)
-                == ItemOptions(doNow: false, swap: false, addSet: false, split: false, straighten: false, skip: false))
+            ItemOptions.of(9, in: live, current: false, catalog: catalog)
+                == ItemOptions(doNow: false, swap: false, addSet: false, weightSteps: false, split: false, straighten: false, skip: false))
+    }
+
+    // MARK: A set row's value
+
+    @Test func anOpenRowWithNoLoadShowsItsReps() {
+        var item = item([.working, .working])
+        item.sets[0].prescription.loadKg = nil
+        let rows = list(item, current: 0).rows
+        // No load yet: the reps stand alone, as the row has always drawn them (Format.set's "Pick a weight × 8" is for the Next line).
+        #expect(rows[0].line == SetLineFacts(amount: .reps(8), parts: []))
+        #expect(rows[1].line.amount == .load(.external(60), reps: 8))
+        // An exercise loaded by nothing shows reps whatever the set holds.
+        var floorWork = catalog.resolve(item.exerciseID)
+        floorWork.loadBasis = LoadBasis.none
+        let none = SetListFacts.of(item, exercise: floorWork, catalog: catalog, unit: unit, current: 1, message: nil, resting: false).rows
+        #expect(none.map(\.line.amount) == [.reps(8), .reps(8)])
+    }
+
+    @Test func aRepOutRowSaysSo() {
+        var item = item([.working, .repOut, .repOut])
+        item.sets[2].logged = logged(item.exerciseID, 60, 12)
+        let rows = list(item, current: 1).rows
+        #expect(rows.map(\.repOut) == [false, true, false])
+        // Logged, its reps are what was done: no plus.
+        #expect(rows[2].state == .logged && rows[2].line.amount == .load(.external(60), reps: 12))
+    }
+
+    @Test func aTimedRowIsADuration() {
+        var item = item([.working, .working])
+        for index in item.sets.indices { item.sets[index].prescription.seconds = 45 }
+        var carry = catalog.resolve("farmers-carry")
+        let rows = SetListFacts.of(item, exercise: carry, catalog: catalog, unit: unit, current: 0, message: nil, resting: false).rows
+        #expect(rows.map(\.line) == Array(repeating: SetLineFacts(amount: .duration(seconds: 45), parts: []), count: 2))
+        // Seconds on loaded work that isn't timed are not a duration: the load and reps show.
+        carry.timed = false
+        let loaded = SetListFacts.of(item, exercise: carry, catalog: catalog, unit: unit, current: 0, message: nil, resting: false).rows
+        #expect(loaded[0].line.amount == .load(.perHand(60), reps: 8))
+        // A logged hold is its seconds, read as the exercise it was done on.
+        var hold = self.item("plank", [.working, .working])
+        hold.sets[0].logged = LoggedSet(exerciseID: "plank", loadKg: 0, reps: 1, seconds: 30)
+        let done = list(hold, current: 1).rows
+        #expect(done[0].line == SetLineFacts(amount: .duration(seconds: 30), parts: []))
+    }
+
+    @Test func aStyledRowOfUntimedStrengthHasItsParts() {
+        let curl = LiveItem(plan: DockSupport.curl())
+        let open = list(curl, current: 1).rows[2]
+        #expect(open.line.parts == [SetLineFacts.Part(reps: 8, amount: 35, guess: false), SetLineFacts.Part(reps: 7, amount: 25, guess: false)])
+        // Timed work and what isn't strength show none, whatever the set holds.
+        var timed = catalog.resolve("seated-leg-curl")
+        timed.timed = true
+        let timedRows = SetListFacts.of(curl, exercise: timed, catalog: catalog, unit: unit, current: 1, message: nil, resting: false).rows
+        #expect(timedRows[2].line.parts.isEmpty && timedRows[2].line.amount == .load(.external(45), reps: 12))
+        var cardio = catalog.resolve("seated-leg-curl")
+        cardio.kind = .conditioning
+        let cardioRows = SetListFacts.of(curl, exercise: cardio, catalog: catalog, unit: unit, current: 1, message: nil, resting: false).rows
+        #expect(cardioRows[2].line.parts.isEmpty)
+    }
+
+    @Test func aLoggedRowOnASwappedExerciseIsValuedAsThatExercise() {
+        var item = item("lat-pulldown", [.working, .working])
+        item.sets[0].logged = LoggedSet(
+            exerciseID: "db-curl", loadKg: 12, reps: 10, rating: .orange, style: .dropSet, parts: [SetPart(loadKg: 8, reps: 6)])
+        let rows = list(item, current: 1).rows
+        // A dumbbell lift is per hand, and its drops are shown: not the pulldown's reading.
+        #expect(rows[0].line.amount == .load(.perHand(12), reps: 10))
+        #expect(rows[0].line.parts == [SetLineFacts.Part(reps: 6, amount: 8, guess: false)])
+        #expect(rows[0].style == .dropSet && rows[0].doneOn == catalog.resolve("db-curl").name)
+    }
+
+    // MARK: The other rows' progress
+
+    @Test func anOtherRowSaysHowFarAlong() {
+        var item = item([.warmup, .working, .working, .working])
+        #expect(ItemProgress.of(item) == .sets(done: 0, of: 3))
+        // A warm-up isn't counted, done or not.
+        item.sets[0].logged = logged(item.exerciseID, 20, 8)
+        #expect(ItemProgress.of(item) == .sets(done: 0, of: 3))
+        item.sets[1].logged = logged(item.exerciseID, 60, 8)
+        #expect(ItemProgress.of(item) == .sets(done: 1, of: 3))
+        // A skipped set is done; an open one isn't.
+        item.sets[2].skipped = true
+        #expect(ItemProgress.of(item) == .sets(done: 2, of: 3))
+    }
+
+    @Test func anOtherRowWithNoWorkSetsIsItsBlockAndASkippedOneIsSkipped() {
+        #expect(ItemProgress.of(item([.warmup, .warmup])) == .block(.main))
+        var skipped = item([.working])
+        skipped.skipped = true
+        #expect(ItemProgress.of(skipped) == .skipped)
+        var conditioning = item("db-curl", [], role: .conditioning)
+        conditioning.plan.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
+        #expect(ItemProgress.of(conditioning) == .conditioning("20 min · Zone 2"))
+        // Skipped comes before everything.
+        conditioning.skipped = true
+        #expect(ItemProgress.of(conditioning) == .skipped)
+    }
+
+    // MARK: Weight steps
+
+    @Test func weightStepsAreForLoadedUntimedWorkWithAStepOfItsOwn() {
+        var live = DockSupport.session([])
+        live.items = [
+            item("barbell-bench-press", [.working]), item("db-curl", [.working]), item("farmers-carry", [.working]),
+            item("leg-press", [.working]), item("db-curl", [.working], role: .mobility),
+        ]
+        let steps = live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).weightSteps }
+        // A bar's steps are the gym's plates; a dumbbell lift has its own; a carry is timed; mobility isn't strength.
+        #expect(steps == [false, true, false, true, false])
     }
 }

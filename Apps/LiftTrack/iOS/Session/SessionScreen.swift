@@ -248,7 +248,7 @@ struct SessionScreen: View {
     private func options(_ live: LiveSession) -> some View {
         if let index = live.current?.item {
             let item = live.items[index]
-            let options = ItemOptions.of(index, in: live, current: true)
+            let options = ItemOptions.of(index, in: live, current: true, catalog: model.catalog)
             Button("About this exercise", systemImage: "info.circle") { about = ExerciseAbout(id: item.exerciseID) }
                 .accessibilityIdentifier("session.aboutExercise")
             if options.swap {
@@ -257,7 +257,7 @@ struct SessionScreen: View {
             if options.addSet {
                 Button("Add a set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
             }
-            if item.plan.isStrength, GymIncrements.takesOwnStep(model.catalog.resolve(item.exerciseID)) {
+            if options.weightSteps {
                 Button("Weight steps", systemImage: "plusminus") { steps = item.exerciseID }
                     .accessibilityIdentifier("session.weightSteps")
             }
@@ -450,7 +450,7 @@ private struct SessionOutline: View {
 
     @ViewBuilder
     private func menu(_ index: Int, _ item: LiveItem) -> some View {
-        let options = ItemOptions.of(index, in: live, current: live.current?.item == index)
+        let options = ItemOptions.of(index, in: live, current: live.current?.item == index, catalog: model.catalog)
         if options.doNow {
             Button("Do This Now", systemImage: "arrow.up.to.line") { model.update { $0.doNext(item: index) } }
         }
@@ -460,7 +460,7 @@ private struct SessionOutline: View {
         if options.addSet {
             Button("Add a Set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
         }
-        if item.plan.isStrength, GymIncrements.takesOwnStep(model.catalog.resolve(item.exerciseID)) {
+        if options.weightSteps {
             Button("Weight Steps…", systemImage: "plusminus") { editSteps?(item.exerciseID) }
         }
         if options.split {
@@ -567,7 +567,7 @@ struct ItemCard: View {
                         .accessibilityLabel(item.skipped ? "Skipped" : "Done")
                 }
                 // Read from the session the screen is showing; without one there's nothing to offer.
-                let options = model.live.map { ItemOptions.of(index, in: $0, current: current) }
+                let options = model.live.map { ItemOptions.of(index, in: $0, current: current, catalog: model.catalog) }
                 Menu {
                     // The rack's taken, or this one's free: do it now and come back to the rest.
                     if options?.doNow == true {
@@ -580,7 +580,7 @@ struct ItemCard: View {
                     if options?.addSet == true {
                         Button("Add a set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
                     }
-                    if item.plan.isStrength, GymIncrements.takesOwnStep(exercise) {
+                    if options?.weightSteps == true {
                         Button("Weight steps", systemImage: "plusminus") { editSteps?(item.exerciseID) }
                     }
                     if options?.split == true {

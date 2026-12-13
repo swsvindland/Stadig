@@ -81,6 +81,22 @@ public struct SetLineFacts: Equatable, Sendable {
         }
     }
 
+    /// A set row's value as the session page draws it: the reps alone when there's no load to show (none
+    /// set yet, or an exercise loaded by nothing), and parts only after untimed strength work. A set's
+    /// own line (`prescribed`, `logged`) is for the Next line and the lists, which say "Pick a weight".
+    public static func value(
+        loadKg: Double?, reps: Int, seconds: Int?, parts: [SetPart]?, style: SetStyle?, exercise: Exercise, unit: WeightUnit
+    ) -> SetLineFacts {
+        if let seconds, exercise.timed || exercise.kind != .strength {
+            return SetLineFacts(amount: .duration(seconds: seconds), parts: [])
+        }
+        let amount: Amount =
+            exercise.loadBasis == .none || loadKg == nil
+            ? .reps(reps) : .load(LoadReading(kg: loadKg, unit: unit, basis: exercise.loadBasis), reps: reps)
+        let after = exercise.kind == .strength && !exercise.timed ? Self.parts(parts, style: style, unit: unit) : []
+        return SetLineFacts(amount: amount, parts: after)
+    }
+
     /// The short form's amount (a row of warm-ups, "70×7"): the load in the unit, nil when the reps stand alone.
     public static func shortAmount(loadKg: Double?, exercise: Exercise, unit: WeightUnit) -> Double? {
         guard let loadKg, exercise.loadBasis != .none, loadKg > 0 else { return nil }

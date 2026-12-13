@@ -257,19 +257,12 @@ private struct OtherExerciseRow: View {
     var body: some View {
         let item = live.items[index]
         let exercise = model.catalog.resolve(item.exerciseID)
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.name).font(.subheadline.weight(isCurrent ? .semibold : .regular)).foregroundStyle(Ink.text)
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                Text(
-                    item.skipped
-                        ? "Skipped"
-                        : item.plan.conditioning?.summary
-                            ?? (work.isEmpty
-                                ? item.plan.block.label : "\(work.filter { !$0.isOpen }.count) of \(work.count) \(work.count == 1 ? "set" : "sets")")
-                )
-                .font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
+                Text(progress(item))
+                    .font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
             }
             Spacer()
             if isCurrent {
@@ -277,7 +270,7 @@ private struct OtherExerciseRow: View {
             } else if item.isDone, !item.skipped {
                 Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Ink.good).accessibilityLabel("Done")
             }
-            let options = ItemOptions.of(index, in: live, current: isCurrent)
+            let options = ItemOptions.of(index, in: live, current: isCurrent, catalog: model.catalog)
             Menu {
                 if options.doNow {
                     Button("Do this now", systemImage: "arrow.up.to.line") { model.update { $0.doNext(item: index) } }
@@ -289,7 +282,7 @@ private struct OtherExerciseRow: View {
                 if options.addSet {
                     Button("Add a set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
                 }
-                if item.plan.isStrength, GymIncrements.takesOwnStep(exercise) {
+                if options.weightSteps {
                     Button("Weight steps", systemImage: "plusminus") { editSteps?(item.exerciseID) }
                 }
                 if options.split {
@@ -310,6 +303,15 @@ private struct OtherExerciseRow: View {
         }
         .frame(minHeight: 52)
         .setBack(item.isDone && !isCurrent)
+    }
+
+    private func progress(_ item: LiveItem) -> String {
+        switch ItemProgress.of(item) {
+        case .skipped: "Skipped"
+        case .conditioning(let summary): summary
+        case .block(let block): block.label
+        case .sets(let done, let total): "\(done) of \(total) \(total == 1 ? "set" : "sets")"
+        }
     }
 }
 
@@ -381,14 +383,11 @@ struct SetListCard: View {
     private func line(_ row: SetListFacts.Row) -> some View {
         let set = item.sets[row.index]
         let unit = model.gym.unit
-        let rowExercise = row.editable ? set.logged.map { model.catalog.resolve($0.exerciseID) } ?? exercise : exercise
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
                 SetNumber(text: row.warmup ? "W\(row.number)" : "\(row.number)", state: SetNumber.State(row.state))
-                if let logged = set.logged {
-                    SetValue(
-                        load: logged.loadKg, reps: logged.reps, seconds: logged.seconds, plus: false, exercise: rowExercise, unit: unit, quiet: true,
-                        parts: logged.parts, style: logged.style)
+                if set.logged != nil {
+                    SetValue(line: row.line, plus: false, unit: unit, quiet: true)
                     Spacer(minLength: 4)
                     if let rating = row.rating {
                         HStack(spacing: 6) {
@@ -401,10 +400,7 @@ struct SetListCard: View {
                     Spacer()
                 } else {
                     let isNow = row.state == .now || row.state == .upNext
-                    SetValue(
-                        load: set.prescription.loadKg, reps: set.prescription.targetReps, seconds: set.prescription.seconds,
-                        plus: set.prescription.kind == .repOut, exercise: rowExercise, unit: unit, quiet: !isNow, parts: set.prescription.parts,
-                        style: set.prescription.style)
+                    SetValue(line: row.line, plus: row.repOut, unit: unit, quiet: !isNow)
                     Spacer(minLength: 4)
                     if isNow {
                         Chip(text: row.state == .upNext ? "Up next" : "Now", accent: true)
@@ -462,35 +458,46 @@ struct SetNumber: View {
 /// "70 kg × 7" with the number large and the unit small; "45 s" for a timed set. A rest-pause or drop
 /// set's parts follow, smaller: the first set is the one that counts for strength.
 struct SetValue: View {
-    let load: Double?
-    let reps: Int
-    let seconds: Int?
+    /// What the value holds: from `SetListFacts` for the session page, else read by `SetLineFacts.value`.
+    let line: SetLineFacts
     let plus: Bool
-    let exercise: Exercise
     let unit: WeightUnit
     let quiet: Bool
-    var parts: [SetPart]?
-    var style: SetStyle?
     @ScaledMetric(relativeTo: .title3) private var bigSize: CGFloat = 20
     @ScaledMetric(relativeTo: .footnote) private var smallSize: CGFloat = 13
 
+    init(line: SetLineFacts, plus: Bool, unit: WeightUnit, quiet: Bool) {
+        self.line = line
+        self.plus = plus
+        self.unit = unit
+        self.quiet = quiet
+    }
+
+    init(
+        load: Double?, reps: Int, seconds: Int?, plus: Bool, exercise: Exercise, unit: WeightUnit, quiet: Bool, parts: [SetPart]? = nil,
+        style: SetStyle? = nil
+    ) {
+        self.init(
+            line: SetLineFacts.value(loadKg: load, reps: reps, seconds: seconds, parts: parts, style: style, exercise: exercise, unit: unit),
+            plus: plus, unit: unit, quiet: quiet)
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if let seconds, exercise.timed || exercise.kind != .strength {
+            switch line.amount {
+            case .duration(let seconds):
                 big(Format.duration(seconds))
-            } else if exercise.loadBasis == .none || load == nil {
+            case .reps(let reps):
                 big("\(reps)\(plus ? "+" : "")")
                 small(" reps")
-            } else {
-                let pieces = Format.load(load, unit: unit, basis: exercise.loadBasis).split(separator: " ", maxSplits: 1).map(String.init)
+            case .load(let reading, let reps):
+                let pieces = Format.load(reading, unit: unit).split(separator: " ", maxSplits: 1).map(String.init)
                 big(pieces.first ?? "")
                 if pieces.count > 1 { small(" \(pieces[1])") }
                 big(" × \(reps)\(plus ? "+" : "")")
             }
-            if exercise.kind == .strength, !exercise.timed {
-                let after = Format.parts(parts, style: style, unit: unit)
-                if !after.isEmpty { small(after) }
-            }
+            let after = Format.words(line.parts)
+            if !after.isEmpty { small(after) }
         }
         .monospacedDigit()
         .foregroundStyle(quiet ? Ink.text2 : Ink.text)

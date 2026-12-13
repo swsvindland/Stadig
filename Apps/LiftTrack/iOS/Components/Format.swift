@@ -62,7 +62,7 @@ enum Format {
         words(SetLineFacts.parts(parts, style: style, unit: unit, guessed: guessed))
     }
 
-    private static func words(_ parts: [SetLineFacts.Part]) -> String {
+    static func words(_ parts: [SetLineFacts.Part]) -> String {
         parts.map { part in
             part.amount.map { " → \(number($0, digits: 2)) × \(part.guess ? "about " : "")\(part.reps)" } ?? " + \(part.reps)"
         }

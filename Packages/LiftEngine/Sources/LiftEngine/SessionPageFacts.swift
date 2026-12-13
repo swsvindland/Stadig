@@ -66,7 +66,11 @@ public struct SetListFacts: Equatable, Sendable {
         /// Counted apart for warm-ups and for work, as `SetPosition` does.
         public var number: Int
         public var state: State
+        /// The row's value as the page draws it (`SetLineFacts.value`): of what was done for a logged
+        /// set, else of what's planned, read as the exercise it was done on.
         public var line: SetLineFacts
+        /// An open rep-out: its reps read "8+".
+        public var repOut: Bool
         public var rating: SetRating?
         /// A set logged on the exercise swapped out: its name.
         public var doneOn: String?
@@ -119,12 +123,17 @@ public struct SetListFacts: Equatable, Sendable {
             let state: State =
                 set.logged != nil ? .logged : set.skipped ? .skipped : isNow ? (resting ? .upNext : .now) : .open
             let line =
-                set.logged.map { SetLineFacts.logged($0, exercise: rowExercise, unit: unit) }
-                ?? SetLineFacts.prescribed(set.prescription, exercise: rowExercise, unit: unit)
+                set.logged.map {
+                    SetLineFacts.value(
+                        loadKg: $0.loadKg, reps: $0.reps, seconds: $0.seconds, parts: $0.parts, style: $0.style, exercise: rowExercise, unit: unit)
+                }
+                ?? SetLineFacts.value(
+                    loadKg: set.prescription.loadKg, reps: set.prescription.targetReps, seconds: set.prescription.seconds,
+                    parts: set.prescription.parts, style: set.prescription.style, exercise: rowExercise, unit: unit)
             rows.append(
                 Row(
                     index: index, warmup: position.isWarmup, number: position.number, state: state, line: line,
-                    rating: set.logged?.rating,
+                    repOut: set.logged == nil && set.prescription.kind == .repOut, rating: set.logged?.rating,
                     doneOn: doneOnExercise.flatMap { $0.id != item.exerciseID ? $0.name : nil },
                     style: set.logged?.style ?? set.prescription.style,
                     note: isNow ? (resting ? message : nil) ?? set.note : nil,
@@ -164,32 +173,55 @@ public enum ItemLine: Equatable, Sendable {
     }
 }
 
+/// What the other exercises' rows say about how far along each is.
+public enum ItemProgress: Equatable, Sendable {
+    case skipped
+    /// `ConditioningPlan.summary`, the engine's own sentence.
+    case conditioning(String)
+    /// No work sets: the block's label.
+    case block(SessionBlockKind)
+    /// Work sets done (logged or skipped) of all of them; warm-ups aren't counted.
+    case sets(done: Int, of: Int)
+
+    public static func of(_ item: LiveItem) -> ItemProgress {
+        if item.skipped { return .skipped }
+        if let conditioning = item.plan.conditioning { return .conditioning(conditioning.summary) }
+        let work = item.sets.filter { $0.prescription.kind != .warmup }
+        if work.isEmpty { return .block(item.plan.block) }
+        return .sets(done: work.filter { !$0.isOpen }.count, of: work.count)
+    }
+}
+
 /// What an exercise's menu offers.
 public struct ItemOptions: Equatable, Sendable {
     public var doNow: Bool
     public var swap: Bool
     public var addSet: Bool
+    /// Loaded, untimed strength work on equipment that takes a step of its own.
+    public var weightSteps: Bool
     public var split: Bool
     public var straighten: Bool
     public var skip: Bool
 
-    public init(doNow: Bool, swap: Bool, addSet: Bool, split: Bool, straighten: Bool, skip: Bool) {
+    public init(doNow: Bool, swap: Bool, addSet: Bool, weightSteps: Bool, split: Bool, straighten: Bool, skip: Bool) {
         self.doNow = doNow
         self.swap = swap
         self.addSet = addSet
+        self.weightSteps = weightSteps
         self.split = split
         self.straighten = straighten
         self.skip = skip
     }
 
     /// `current`: the exercise in front of you, which doesn't offer to be done now.
-    public static func of(_ index: Int, in live: LiveSession, current: Bool) -> ItemOptions {
+    public static func of(_ index: Int, in live: LiveSession, current: Bool, catalog: ExerciseCatalog) -> ItemOptions {
         guard live.items.indices.contains(index) else {
-            return ItemOptions(doNow: false, swap: false, addSet: false, split: false, straighten: false, skip: false)
+            return ItemOptions(doNow: false, swap: false, addSet: false, weightSteps: false, split: false, straighten: false, skip: false)
         }
         let item = live.items[index]
         return ItemOptions(
             doNow: !item.isDone && !current, swap: item.plan.isStrength, addSet: item.takesMoreSets,
+            weightSteps: item.plan.isStrength && GymIncrements.takesOwnStep(catalog.resolve(item.exerciseID)),
             split: live.canSplitSuperset(item: index), straighten: live.canStraightenSets(item: index), skip: !item.isDone)
     }
 }
