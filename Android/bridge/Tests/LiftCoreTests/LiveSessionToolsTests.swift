@@ -104,8 +104,9 @@ extension LiftCoreSuites {
             #expect(try Session.logger(screen).parts?.parts[1].reps == 11)
             // A part that isn't there changes nothing; one that isn't named is a request that can't be read.
             let revision = screen.status.revision
+            let partsBefore = try Session.logger(screen).parts
             screen = try Session.send(app, Session.request("partReps", set: logger.setID, step: 1, part: 2))
-            #expect(try Session.logger(screen).parts == (try Session.logger(screen)).parts && screen.status.revision == revision)
+            #expect(try Session.logger(screen).parts == partsBefore && screen.status.revision == revision)
             #expect(throws: LiftCoreError.invalidRequest("A part action names its part")) {
                 try Session.send(app, Session.request("partReps", set: logger.setID, step: 1))
             }
@@ -242,6 +243,88 @@ extension LiftCoreSuites {
             // Undo takes the set back: a correction of a set that isn't logged any more goes with it.
             screen = try Session.send(app, Session.request("undo", set: set), at: Session.at(clock + 4))
             #expect(screen.edit == nil)
+        }
+
+        @Test func theCorrectionTitlesItsLoadAsWeightWhateverTheBasis() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Session.started(in: folder)
+            var clock = 0
+            let (_, item, set) = try Self.logRated(app, from: start, clock: &clock)
+            // The set as done on each kind of load, as a swap since would leave it.
+            let basis = app.catalog.all.first { $0.loadBasis == .bodyweightPlus }
+            let perHand = app.catalog.all.first { $0.loadBasis == .perHand }
+            let assisted = app.catalog.all.first { $0.loadBasis == .assisted }
+            let none = app.catalog.all.first { $0.loadBasis == .none && !$0.timed }
+            let cases: [(Exercise?, Bool, String?)] = [
+                (basis, true, "added"), (perHand, true, "perHand"), (assisted, true, "assisted"), (none, false, nil),
+            ]
+            for (exercise, hasLoad, kind) in cases {
+                let exercise = try #require(exercise)
+                let position = try #require(app.live?.items.firstIndex { $0.id.uuidString == item })
+                let index = try #require(app.live?.items[position].sets.firstIndex { $0.id.uuidString == set })
+                app.live?.items[position].sets[index].logged?.exerciseID = exercise.id
+                var screen = try Session.send(app, Session.request("editOpen", set: set, item: item), at: Session.at(clock + 1))
+                #expect(screen.edit?.name == exercise.name, "\(exercise.id)")
+                #expect(screen.edit?.loadTitle == (hasLoad ? "weight" : nil), "\(exercise.id)")
+                #expect((screen.edit?.load != nil) == hasLoad, "\(exercise.id)")
+                #expect(screen.edit?.load?.kind.rawValue == kind, "\(exercise.id)")
+                screen = try Session.send(app, Session.request("editCancel", set: set, item: item), at: Session.at(clock + 2))
+                #expect(screen.edit == nil)
+            }
+        }
+
+        @Test func aCorrectionNamingAnotherSetChangesNothing() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Session.started(in: folder)
+            var clock = 0
+            let (afterA, itemA, setA) = try Self.logRated(app, from: start, clock: &clock)
+            // A second logged set, the next one of the same exercise.
+            var screen = try Session.send(app, Session.request("restSkip"), at: Session.at(clock + 1))
+            let second = try Session.logger(screen)
+            #expect(second.setID != setA)
+            screen = try Session.send(app, Session.request("log", set: second.setID, rating: "green"), at: Session.at(clock + 2))
+            let setB = second.setID
+            #expect(try Self.session(app).items.flatMap(\.sets).first { $0.id.uuidString == setB }?.logged != nil)
+            _ = afterA
+
+            // A correction open on set A, with its numbers changed.
+            screen = try Session.send(app, Session.request("editOpen", set: setA, item: itemA), at: Session.at(clock + 3))
+            screen = try Session.send(app, Session.request("reps", set: setA, step: 1, draft: "edit"))
+            screen = try Session.send(app, Session.request("load", set: setA, step: 1, draft: "edit"))
+            screen = try Session.send(app, Session.request("editRating", set: setA, rating: "red"))
+            let open = try #require(screen.edit)
+            let before = try Self.session(app)
+            let file = try Data(contentsOf: Session.liveFile(folder))
+            let revision = screen.status.revision
+
+            // Every correction action, naming set B (and then A's item with B, and B with another item): none touches A's correction.
+            let stranger = UUID().uuidString
+            let others = [
+                Session.request("editSave", set: setB, item: itemA), Session.request("editSave", set: setB),
+                Session.request("editRating", set: setB, rating: "green"), Session.request("editCancel", set: setB, item: itemA),
+                Session.request("editCancel", set: setB), Session.request("reps", set: setB, step: 1, draft: "edit"),
+                Session.request("load", set: setB, step: -1, draft: "edit"), Session.request("typeReps", set: setB, text: "3", draft: "edit"),
+                Session.request("typeLoad", set: setB, text: "100", draft: "edit"),
+                Session.request("partReps", set: setB, step: 1, draft: "edit", part: 0),
+                Session.request("partLoad", set: setB, step: 1, draft: "edit", part: 0),
+                Session.request("typePartReps", set: setB, text: "4", draft: "edit", part: 0),
+                Session.request("typePartLoad", set: setB, text: "9", draft: "edit", part: 0),
+                Session.request("addBurst", set: setB, draft: "edit"), Session.request("removeBurst", set: setB, draft: "edit"),
+                Session.request("editSave", set: setA, item: stranger), Session.request("editCancel", set: setA, item: stranger),
+            ]
+            for request in others {
+                let answer = try Session.send(app, request, at: Session.at(clock + 4))
+                #expect(answer.edit == open, "\(request.action)")
+                #expect(answer.status.revision == revision, "\(request.action)")
+                #expect(try Self.session(app) == before && Data(contentsOf: Session.liveFile(folder)) == file, "\(request.action)")
+            }
+            // And A's own still works afterwards.
+            let saved = try Session.send(app, Session.request("editSave", set: setA, item: itemA), at: Session.at(clock + 5))
+            #expect(saved.edit == nil && saved.status.revision == revision + 1)
+            let logged = try #require(try Self.session(app).items.flatMap(\.sets).first { $0.id.uuidString == setA }?.logged)
+            #expect(logged.reps == open.reps && logged.rating == .red)
         }
 
         @Test func aWarmupHasNoRatingToCorrect() throws {

@@ -345,7 +345,8 @@ struct LiveSessionBuilder {
         return EditView(
             itemID: edit.itemID.uuidString, setID: edit.setID.uuidString, name: exercise.name,
             load: try hasLoad ? LoadView(LoadReading(kg: edit.draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
-            loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
+            // iOS's correction sheet titles every load "Weight", whatever the basis (the dock's logger says added, assistance, each hand).
+            loadTitle: hasLoad ? "weight" : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
             kind: Self.kind(logged.kind),
             parts: parts)
     }
