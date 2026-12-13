@@ -30,3 +30,17 @@ struct SetPositionTests {
         #expect(SetPosition(1, in: all) == SetPosition(isWarmup: false, number: 2, count: 3))
     }
 }
+
+extension SetPositionTests {
+    @Test("A single set is one of one")
+    func aSingleSetIsOneOfOne() {
+        #expect(SetPosition(0, in: sets([.working])) == SetPosition(isWarmup: false, number: 1, count: 1))
+        #expect(SetPosition(0, in: sets([.warmup])) == SetPosition(isWarmup: true, number: 1, count: 1))
+    }
+
+    @Test("A list of only warm-ups counts the warm-ups")
+    func aWarmupOnlyListCountsWarmups() {
+        let all = sets([.warmup, .warmup, .warmup])
+        #expect((0..<3).map { SetPosition($0, in: all) } == (1...3).map { SetPosition(isWarmup: true, number: $0, count: 3) })
+    }
+}

@@ -111,6 +111,23 @@ struct SessionLengthTests {
         #expect(has(SessionPlanner.plan(m.days[0], of: m, on: Fixture.start, context: context(profile)), .recovery))
     }
 
+    @Test("short on time offers only sessions shorter than the block's own, and the one picked")
+    func shortOnTimeOffersLessThanTheBlock() {
+        #expect(SessionLength.shortOnTime(budget: 60, picked: nil) == [30, 45])
+        #expect(SessionLength.shortOnTime(budget: 90, picked: nil) == [30, 45, 60, 75])
+        #expect(SessionLength.shortOnTime(budget: 75, picked: nil) == [30, 45, 60])
+        // The block's own length isn't offered, but it stays when it's the one picked.
+        #expect(SessionLength.shortOnTime(budget: 45, picked: 45) == [30, 45])
+        #expect(SessionLength.shortOnTime(budget: 45, picked: nil) == [30])
+        #expect(SessionLength.shortOnTime(budget: 45, picked: 60) == [30, 60])
+        // Nothing is shorter than thirty.
+        #expect(SessionLength.shortOnTime(budget: 30, picked: nil) == [])
+        #expect(SessionLength.shortOnTime(budget: 30, picked: 30) == [30])
+        // A budget that isn't one of the lengths (a life mode's cap) offers what is under it.
+        #expect(SessionLength.shortOnTime(budget: 50, picked: nil) == [30, 45])
+        #expect(SessionLength.shortOnTime(budget: 20, picked: nil) == [])
+    }
+
     @Test("the weakest mobility test's reason says what this length does with it", arguments: [30, 45, 60])
     func limiterReason(minutes: Int) throws {
         var input = Fixture.input(Fixture.profile(minutes: minutes))

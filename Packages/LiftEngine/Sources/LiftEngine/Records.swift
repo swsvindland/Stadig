@@ -130,6 +130,15 @@ public enum SessionBlockKind: String, Codable, Sendable, CaseIterable, Comparabl
         }
     }
 
+    /// The block's name for one exercise in it: "Main lift", "Accessory".
+    public var singular: String {
+        switch self {
+        case .main: "Main lift"
+        case .accessory: "Accessory"
+        default: label
+        }
+    }
+
     /// Offered after the session and not part of its time: mobility, and the sauna or steam room.
     public var isOptionalExtra: Bool { self == .cooldown || self == .recovery }
 

@@ -102,7 +102,11 @@ enum WatchFormat {
     /// "Warm-up 1 of 2" or "Set 2 of 3": warm-ups and work are counted apart.
     static func setPosition(_ index: Int, in sets: [LiveSet]) -> String {
         let position = SetPosition(index, in: sets)
-        return position.isWarmup ? "Warm-up \(position.number) of \(position.count)" : "Set \(position.number) of \(position.count)"
+        if position.isWarmup {
+            return "Warm-up \(position.number) of \(position.count)"
+        } else {
+            return "Set \(position.number) of \(position.count)"
+        }
     }
 
     /// What a set asks for, in a few words.

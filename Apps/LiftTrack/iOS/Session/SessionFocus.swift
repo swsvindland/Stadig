@@ -32,8 +32,11 @@ extension Format {
 
     /// "70×7", the short form a row of warm-ups is written in.
     static func short(load kg: Double?, reps: Int, exercise: Exercise, unit: WeightUnit) -> String {
-        guard let kg, exercise.loadBasis != .none, kg > 0 else { return "\(reps)" }
-        return "\(number(unit.fromKilograms(kg), digits: 2))×\(reps)"
+        short(reps: reps, amount: SetLineFacts.shortAmount(loadKg: kg, exercise: exercise, unit: unit))
+    }
+
+    static func short(reps: Int, amount: Double?) -> String {
+        amount.map { "\(number($0, digits: 2))×\(reps)" } ?? "\(reps)"
     }
 }
 
@@ -109,10 +112,10 @@ struct ExerciseStrip: View {
 
     var body: some View {
         Group {
-            if live.items.count <= 10 {
+            if live.items.count <= StripFacts.rulersUpTo {
                 HStack(spacing: 5) {
                     ForEach(live.items) { item in
-                        Ruler.thin(Self.done(item), color: item.skipped ? Ink.text3 : .accentColor)
+                        Ruler.thin(StripFacts.done(item), color: item.skipped ? Ink.text3 : .accentColor)
                     }
                 }
             } else {
@@ -122,12 +125,6 @@ struct ExerciseStrip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Session progress")
         .accessibilityValue("\(Int((live.progress * 100).rounded())) percent")
-    }
-
-    static func done(_ item: LiveItem) -> Double {
-        if item.isDone { return 1 }
-        guard !item.sets.isEmpty else { return item.conditioning != nil || item.heat != nil ? 1 : 0 }
-        return Double(item.sets.filter { !$0.isOpen }.count) / Double(item.sets.count)
     }
 }
 
@@ -144,16 +141,17 @@ struct FocusedExercise: View {
         let exercise = model.catalog.resolve(item.exerciseID)
         // While resting the dock is tall: the name's smaller and the advice waits for the set.
         let resting = model.activeRest != nil
+        let facts = FocusFacts.of(item, exercise: exercise, catalog: model.catalog, resting: resting)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: resting ? 3 : 4) {
-                Text(eyebrow(item, exercise)).eyebrow(.accentColor)
+                Text(eyebrow(facts)).eyebrow(.accentColor)
                 PageTitle(exercise.name, size: resting ? 28 : 32)
-                if let replaced = item.plan.substitutedFor {
-                    Text("Instead of \(model.catalog.resolve(replaced).name)").font(.caption).foregroundStyle(Ink.text2)
+                if let replaced = facts.insteadOf {
+                    Text("Instead of \(replaced)").font(.caption).foregroundStyle(Ink.text2)
                 }
                 // What to do today, or how to do it when the plan has nothing to say; the cue is on
                 // the exercise's own page (the menu's About this exercise) either way.
-                if !resting, let line = advice(item) ?? (exercise.cue.isEmpty ? nil : exercise.cue) {
+                if let line = facts.advice {
                     Text(line).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -171,7 +169,7 @@ struct FocusedExercise: View {
             } else if !item.sets.isEmpty {
                 SetListCard(item: item, exercise: exercise, current: live.current?.item == index ? live.current?.set : nil, edit: edit)
             }
-            if let next = nextIndex {
+            if let next = live.nextItem(after: index) {
                 nextLine(next)
             }
             rest
@@ -180,21 +178,10 @@ struct FocusedExercise: View {
 
     /// "Main lift · Chest", "Superset · Back": the block's name for one exercise in it. "Drop set ·
     /// Hamstrings" while it has one to do, which says more about the set in front of you than the pair.
-    private func eyebrow(_ item: LiveItem, _ exercise: Exercise) -> String {
-        var parts = [item.openStyle?.label ?? (item.plan.supersetGroup != nil ? "Superset" : item.plan.block.singular)]
-        if let muscle = exercise.primaryMuscles.first, exercise.kind == .strength { parts.append(muscle.label) }
+    private func eyebrow(_ facts: FocusFacts) -> String {
+        var parts = [facts.style?.label ?? (facts.superset ? "Superset" : facts.block.singular)]
+        if let muscle = facts.muscle { parts.append(muscle) }
         return parts.joined(separator: " · ")
-    }
-
-    private func advice(_ item: LiveItem) -> String? {
-        let lines = [item.plan.reason, item.plan.isStrength ? item.plan.note : nil].compactMap { $0 }.filter { !$0.isEmpty }
-        return lines.isEmpty ? nil : lines.joined(separator: " ")
-    }
-
-    /// The first exercise after this one that isn't done.
-    private var nextIndex: Int? {
-        live.items.indices.first { $0 > index && !live.items[$0].isDone }
-            ?? live.items.indices.first { $0 != index && !live.items[$0].isDone }
     }
 
     private func nextLine(_ next: Int) -> some View {
@@ -241,19 +228,18 @@ struct FocusedExercise: View {
     }
 
     private func summary(_ item: LiveItem, _ exercise: Exercise) -> String {
-        if let conditioning = item.plan.conditioning { return conditioning.summary }
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        guard let first = work.first else { return item.plan.block.label }
-        if item.plan.isStrength, !exercise.timed {
+        let unit = model.gym.unit
+        switch ItemLine.of(item, exercise: exercise, unit: unit) {
+        case .conditioning(let summary): return summary
+        case .block(let block): return block.label
+        case .sets(let count, let reps, let styled, let load):
             // "3 × 8", or "2 × 12, then a drop set": a styled set counts as the two it stands for, as the tape and Today say.
-            let sets =
-                work.compactMap(\.prescription.style).first.map {
-                    SetStyles.summary(sets: work.reduce(0) { $0 + $1.prescription.volumeSets }, reps: "\(first.prescription.targetReps)", style: $0)
-                } ?? "\(work.count) × \(first.prescription.targetReps)"
-            guard let kg = first.prescription.loadKg, exercise.loadBasis != .none else { return sets }
-            return "\(sets) · \(Format.load(kg, unit: model.gym.unit, basis: exercise.loadBasis))"
+            let sets = styled ?? "\(count) × \(reps)"
+            guard let load else { return sets }
+            return "\(sets) · \(Format.load(load, unit: unit))"
+        case .timed(let count, let line):
+            return "\(count) × \(Format.words(line, unit: unit))"
         }
-        return "\(work.count) × \(Format.set(first.prescription, exercise: exercise, unit: model.gym.unit))"
     }
 }
 
@@ -291,28 +277,29 @@ private struct OtherExerciseRow: View {
             } else if item.isDone, !item.skipped {
                 Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Ink.good).accessibilityLabel("Done")
             }
+            let options = ItemOptions.of(index, in: live, current: isCurrent)
             Menu {
-                if !item.isDone && !isCurrent {
+                if options.doNow {
                     Button("Do this now", systemImage: "arrow.up.to.line") { model.update { $0.doNext(item: index) } }
                 }
-                if item.plan.isStrength {
+                if options.swap {
                     Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath", action: swap)
                         .accessibilityIdentifier("session.swap")
                 }
-                if item.takesMoreSets {
+                if options.addSet {
                     Button("Add a set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
                 }
                 if item.plan.isStrength, GymIncrements.takesOwnStep(exercise) {
                     Button("Weight steps", systemImage: "plusminus") { editSteps?(item.exerciseID) }
                 }
-                if live.canSplitSuperset(item: index) {
+                if options.split {
                     Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
                 }
-                if live.canStraightenSets(item: index) {
+                if options.straighten {
                     Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
                         .accessibilityIdentifier("session.straightSets")
                 }
-                if !item.isDone { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
+                if options.skip { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
                 Button("About this exercise", systemImage: "info.circle") { showExercise?(item.exerciseID) }
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Ink.text2).frame(width: 44, height: 44)
@@ -338,17 +325,16 @@ struct SetListCard: View {
     let edit: (Int) -> Void
 
     var body: some View {
-        let warmups = item.sets.indices.filter { item.sets[$0].prescription.kind == .warmup }
-        let foldWarmups = warmups.count > 1 && !warmups.contains { $0 == current }
+        let facts = SetListFacts.of(
+            item, exercise: exercise, catalog: model.catalog, unit: model.gym.unit, current: current,
+            message: model.live?.message, resting: model.activeRest != nil)
         VStack(spacing: 0) {
-            if foldWarmups {
-                warmupLine(warmups)
+            if facts.foldedWarmups != nil {
+                warmupLine(facts)
             }
-            ForEach(Array(item.sets.enumerated()), id: \.element.id) { index, set in
-                if !(foldWarmups && set.prescription.kind == .warmup) {
-                    if index > 0 || foldWarmups { Rectangle().fill(Ink.hairline).frame(height: 1) }
-                    row(index, set)
-                }
+            ForEach(facts.rows, id: \.index) { row in
+                if row.index > 0 || facts.foldedWarmups != nil { Rectangle().fill(Ink.hairline).frame(height: 1) }
+                self.row(row)
             }
         }
         .padding(.horizontal, 14)
@@ -357,14 +343,9 @@ struct SetListCard: View {
         .background(.cardBackground, in: .rect(cornerRadius: 18, style: .continuous))
     }
 
-    private func warmupLine(_ indices: [Int]) -> some View {
-        let done = indices.allSatisfy { !item.sets[$0].isOpen }
-        let line = indices.map { index in
-            let set = item.sets[index]
-            return Format.short(
-                load: set.logged?.loadKg ?? set.prescription.loadKg, reps: set.logged?.reps ?? set.prescription.targetReps, exercise: exercise,
-                unit: model.gym.unit)
-        }
+    private func warmupLine(_ facts: SetListFacts) -> some View {
+        let done = facts.warmupsDone
+        let line = facts.warmupShorts.map { Format.short(reps: $0.reps, amount: $0.amount) }
         return HStack(spacing: 12) {
             SetNumber(text: "W", state: done ? .done : .pending)
             // Every warm-up at the accessibility sizes, where a line holds two.
@@ -379,37 +360,37 @@ struct SetListCard: View {
     }
 
     @ViewBuilder
-    private func row(_ index: Int, _ set: LiveSet) -> some View {
-        if let logged = set.logged, item.plan.isStrength {
+    private func row(_ row: SetListFacts.Row) -> some View {
+        if row.editable {
             // A logged set opens for a correction: the wrong weight, a rating tapped too fast. One
             // logged before a swap reads as the exercise it was done on.
-            let doneOn = model.catalog.resolve(logged.exerciseID)
             Button {
-                edit(index)
+                edit(row.index)
             } label: {
-                line(index, set, exercise: doneOn)
+                line(row)
             }
             .buttonStyle(.plain)
             .hoverHighlight()
             .accessibilityHint("Edit this set")
             .accessibilityIdentifier("session.loggedSet")
         } else {
-            line(index, set, exercise: exercise)
+            line(row)
         }
     }
 
-    private func line(_ index: Int, _ set: LiveSet, exercise: Exercise) -> some View {
-        let isNow = current == index
+    private func line(_ row: SetListFacts.Row) -> some View {
+        let set = item.sets[row.index]
         let unit = model.gym.unit
+        let rowExercise = row.editable ? set.logged.map { model.catalog.resolve($0.exerciseID) } ?? exercise : exercise
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
-                SetNumber(text: number(of: index), state: set.logged != nil || set.skipped ? .done : (isNow ? .now : .pending))
+                SetNumber(text: row.warmup ? "W\(row.number)" : "\(row.number)", state: SetNumber.State(row.state))
                 if let logged = set.logged {
                     SetValue(
-                        load: logged.loadKg, reps: logged.reps, seconds: logged.seconds, plus: false, exercise: exercise, unit: unit, quiet: true,
+                        load: logged.loadKg, reps: logged.reps, seconds: logged.seconds, plus: false, exercise: rowExercise, unit: unit, quiet: true,
                         parts: logged.parts, style: logged.style)
                     Spacer(minLength: 4)
-                    if let rating = logged.rating {
+                    if let rating = row.rating {
                         HStack(spacing: 6) {
                             RatingMark(rating: rating)
                             Text(rating.label).font(.caption).foregroundStyle(Ink.text2)
@@ -419,20 +400,21 @@ struct SetListCard: View {
                     Text("Skipped").font(.subheadline).foregroundStyle(Ink.text3)
                     Spacer()
                 } else {
+                    let isNow = row.state == .now || row.state == .upNext
                     SetValue(
                         load: set.prescription.loadKg, reps: set.prescription.targetReps, seconds: set.prescription.seconds,
-                        plus: set.prescription.kind == .repOut, exercise: exercise, unit: unit, quiet: !isNow, parts: set.prescription.parts,
+                        plus: set.prescription.kind == .repOut, exercise: rowExercise, unit: unit, quiet: !isNow, parts: set.prescription.parts,
                         style: set.prescription.style)
                     Spacer(minLength: 4)
                     if isNow {
-                        Chip(text: model.activeRest == nil ? "Now" : "Up next", accent: true)
-                    } else if let chip = SetChip.of(set.prescription)?.text {
+                        Chip(text: row.state == .upNext ? "Up next" : "Now", accent: true)
+                    } else if let chip = row.chip?.text {
                         Chip(text: chip)
                     }
                 }
             }
             // What the last rating changed: under the set it changed, during the rest as after it.
-            if isNow, let note = model.activeRest.flatMap({ _ in model.live?.message }) ?? set.note {
+            if let note = row.note {
                 Text(note).font(.caption).foregroundStyle(Ink.words(.accentColor)).padding(.leading, 42).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -441,20 +423,22 @@ struct SetListCard: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
-
-    /// "W1", "W2" for warm-ups, then 1, 2, 3 for work.
-    private func number(of index: Int) -> String {
-        let set = item.sets[index]
-        if set.prescription.kind == .warmup {
-            return "W\(item.sets[...index].filter { $0.prescription.kind == .warmup }.count)"
-        }
-        return "\(item.sets[...index].filter { $0.prescription.kind != .warmup }.count)"
-    }
 }
 
 /// A set's number in its circle: filled with the accent for the one in front of you, an outline once done.
 struct SetNumber: View {
-    enum State { case pending, now, done }
+    enum State {
+        case pending, now, done
+
+        /// A done set (logged or skipped) is an outline; the one in front of you, now or next, is filled.
+        init(_ state: SetListFacts.State) {
+            switch state {
+            case .logged, .skipped: self = .done
+            case .now, .upNext: self = .now
+            case .open: self = .pending
+            }
+        }
+    }
     let text: String
     let state: State
 

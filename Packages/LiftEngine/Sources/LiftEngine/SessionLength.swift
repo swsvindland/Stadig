@@ -20,6 +20,12 @@ public enum SessionLength {
     /// Cardio has a slice of the session's time; under this it has none, and no quest stands in for it.
     public static func hasCardio(minutes: Int) -> Bool { minutes > 35 }
 
+    /// "Short on time?" and the shorter sessions on offer: [30, 45, 60, 75] under the block's own
+    /// length, and the one picked, so a 45-minute block isn't offered 60.
+    public static func shortOnTime(budget: Int, picked: Int?) -> [Int] {
+        [30, 45, 60, 75].filter { $0 < budget || $0 == picked }
+    }
+
     /// The sauna or steam room after the session, where the gym has one.
     public static func offersHeat(minutes: Int) -> Bool { minutes >= 60 }
 

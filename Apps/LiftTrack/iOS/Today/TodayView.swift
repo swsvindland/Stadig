@@ -222,7 +222,7 @@ struct TodayView: View {
     /// and the one picked, so a 45-minute block isn't offered 60.
     @ViewBuilder
     private func shortOnTime(budget: Int) -> some View {
-        let options = [30, 45, 60, 75].filter { $0 < budget || $0 == minutes }
+        let options = SessionLength.shortOnTime(budget: budget, picked: minutes)
         if !options.isEmpty {
             // The chips under the question at the largest text sizes, where they won't fit beside it.
             let layout =

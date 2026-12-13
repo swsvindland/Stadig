@@ -10,7 +10,13 @@ struct LiftSnapshotTests {
     let today = Fixture.start
     let now = Date(timeIntervalSince1970: 1_792_000_000)
 
-    func snapshot(analysed: Bool, profile: SharedProfile = Fixture.profile()) -> LiftSnapshot {
+    /// A 20-minute crunch with only a hotel gym, over `today`.
+    var crunch: LifeModePeriod {
+        LifeModePeriod(
+            kind: .crunch(CrunchDials(minutesAvailable: 20, equipment: .hotelGym)), start: today, end: today.adding(days: 7), createdBy: .liftTrack)
+    }
+
+    func snapshot(analysed: Bool, profile: SharedProfile = Fixture.profile(), lifeModes: [LifeModePeriod] = []) -> LiftSnapshot {
         let gym = Gym.preset(profile.equipment, unit: .kg)
         var snapshot = LiftSnapshot(
             profile: profile, settings: LiftSettings(id: LiftSettings.singletonID), gym: gym, catalog: Fixture.catalog, mesocycles: [],
@@ -18,8 +24,8 @@ struct LiftSnapshotTests {
         guard analysed else { return snapshot }
         let block = snapshot.generate(kind: .assessment, start: today)
         let state = LiftState(
-            profile: profile, settings: snapshot.settings, gym: gym, catalog: Fixture.catalog, mesocycles: [block], bodyweightKg: 80,
-            today: today, now: now)
+            profile: profile, settings: snapshot.settings, gym: gym, catalog: Fixture.catalog, mesocycles: [block], lifeModes: lifeModes,
+            bodyweightKg: 80, today: today, now: now)
         snapshot.mesocycles = [block]
         snapshot.analysis = Analyst.analyse(state)
         return snapshot
@@ -77,5 +83,36 @@ struct LiftSnapshotTests {
         #expect(environment.heat == analysis.heat)
         #expect(environment.enduranceScore == analysis.endurance.score)
         #expect(environment.heartRateGuidedRest == snapshot.settings.heartRateGuidedRest)
+    }
+
+    @Test func gymForTodayUnderALifeMode() throws {
+        let plain = snapshot(analysed: true)
+        #expect(plain.gymForToday == plain.gym)
+        let snapshot = snapshot(analysed: true, lifeModes: [crunch])
+        // Crunch mode turns the equipment down to the hotel's, as a gym of its own that the same call always gives back.
+        #expect(snapshot.gymForToday.access == .hotelGym && snapshot.gymForToday.id != snapshot.gym.id)
+        #expect(snapshot.gymForToday == snapshot.gymForToday)
+        #expect(snapshot.gym.access == snapshot.profile.equipment)
+        #expect(try #require(snapshot.environment()).gym == snapshot.gymForToday)
+    }
+
+    @Test func planIsCappedAtItsMaxMinutes() throws {
+        let plain = snapshot(analysed: true)
+        let full = try #require(plain.plan())
+        #expect(full.estimatedMinutes > 20)
+        // The cap holds against more minutes asked for, and against none.
+        let capped = snapshot(analysed: true, lifeModes: [crunch])
+        let asked = try #require(capped.plan(minutes: 45))
+        let unasked = try #require(capped.plan())
+        #expect(asked.estimatedMinutes <= 20 && unasked.estimatedMinutes <= 20)
+        // Fewer minutes than the cap are still honoured.
+        let shorter = try #require(capped.plan(minutes: 20))
+        #expect(shorter.estimatedMinutes == asked.estimatedMinutes)
+        // Asking for 45 under a 20-minute cap is asking for 20: the same day, refitted to the same minutes.
+        func shape(_ plan: SessionPlan) -> [String] { plan.items.map { "\($0.exerciseID) \($0.sets.count)" } }
+        #expect(shape(asked) == shape(shorter) && shape(unasked) == shape(shorter))
+        // The cap is the budget the plan is made against: with the block's own hour, a quest for later would be offered.
+        #expect(asked.quests.isEmpty && unasked.quests.isEmpty && shorter.quests.isEmpty)
+        #expect(try #require(capped.plan(minutes: 90)).quests.isEmpty)
     }
 }

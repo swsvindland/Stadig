@@ -135,11 +135,6 @@ extension SetChip {
     }
 }
 
-extension LiveItem {
-    /// The style of a rest-pause or drop set still to do: the pill or eyebrow that names the exercise's set says it.
-    var openStyle: SetStyle? { sets.first { $0.isOpen && $0.prescription.style != nil }?.prescription.style }
-}
-
 /// The set a rest follows, as the rest names it ("Set 2 logged · Just right"), and whether Undo
 /// takes it back.
 struct JustLogged: Equatable {

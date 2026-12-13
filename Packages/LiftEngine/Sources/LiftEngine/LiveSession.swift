@@ -883,3 +883,15 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             timeZoneID: timeZone.identifier, updatedAt: now)
     }
 }
+
+extension LiveItem {
+    /// The style of a rest-pause or drop set still to do: the pill or eyebrow that names the exercise's set says it.
+    public var openStyle: SetStyle? { sets.first { $0.isOpen && $0.prescription.style != nil }?.prescription.style }
+}
+
+extension LiveSession {
+    /// The first exercise after `index` not done, else any other not done (the session page's "Next").
+    public func nextItem(after index: Int) -> Int? {
+        items.indices.first { $0 > index && !items[$0].isDone } ?? items.indices.first { $0 != index && !items[$0].isDone }
+    }
+}

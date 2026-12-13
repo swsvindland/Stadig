@@ -248,27 +248,31 @@ struct SessionScreen: View {
     private func options(_ live: LiveSession) -> some View {
         if let index = live.current?.item {
             let item = live.items[index]
+            let options = ItemOptions.of(index, in: live, current: true)
             Button("About this exercise", systemImage: "info.circle") { about = ExerciseAbout(id: item.exerciseID) }
                 .accessibilityIdentifier("session.aboutExercise")
-            if item.plan.isStrength {
+            if options.swap {
                 Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapping = SwapTarget(index: index) }
             }
-            if item.takesMoreSets {
+            if options.addSet {
                 Button("Add a set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
             }
             if item.plan.isStrength, GymIncrements.takesOwnStep(model.catalog.resolve(item.exerciseID)) {
                 Button("Weight steps", systemImage: "plusminus") { steps = item.exerciseID }
                     .accessibilityIdentifier("session.weightSteps")
             }
-            if live.canSplitSuperset(item: index) {
+            if options.split {
                 Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
                     .accessibilityIdentifier("session.splitSuperset")
             }
-            if live.canStraightenSets(item: index) {
+            if options.straighten {
                 Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
                     .accessibilityIdentifier("session.straightSets")
             }
-            Button("Skip exercise", systemImage: "forward") { model.update { $0.skip(item: index) } }
+            // The one in front of you is never done, so Skip is always on offer here.
+            if options.skip {
+                Button("Skip exercise", systemImage: "forward") { model.update { $0.skip(item: index) } }
+            }
             Divider()
         }
         // On now, whatever the angle (propped on a bag, leaning on a bottle); picked up, it's off.
@@ -446,26 +450,27 @@ private struct SessionOutline: View {
 
     @ViewBuilder
     private func menu(_ index: Int, _ item: LiveItem) -> some View {
-        if !item.isDone && live.current?.item != index {
+        let options = ItemOptions.of(index, in: live, current: live.current?.item == index)
+        if options.doNow {
             Button("Do This Now", systemImage: "arrow.up.to.line") { model.update { $0.doNext(item: index) } }
         }
-        if item.plan.isStrength {
+        if options.swap {
             Button("Swap Exercise…", systemImage: "arrow.triangle.2.circlepath") { swap(index) }
         }
-        if item.takesMoreSets {
+        if options.addSet {
             Button("Add a Set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
         }
         if item.plan.isStrength, GymIncrements.takesOwnStep(model.catalog.resolve(item.exerciseID)) {
             Button("Weight Steps…", systemImage: "plusminus") { editSteps?(item.exerciseID) }
         }
-        if live.canSplitSuperset(item: index) {
+        if options.split {
             Button("Do Separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
         }
-        if live.canStraightenSets(item: index) {
+        if options.straighten {
             Button("Straight Sets Instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
                 .accessibilityIdentifier("session.straightSets")
         }
-        if !item.isDone {
+        if options.skip {
             Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } }
         }
         Button("About This Exercise", systemImage: "info.circle") { showExercise?(item.exerciseID) }
@@ -561,29 +566,31 @@ struct ItemCard: View {
                         .foregroundStyle(item.skipped ? Color.secondary : Ink.good)
                         .accessibilityLabel(item.skipped ? "Skipped" : "Done")
                 }
+                // Read from the session the screen is showing; without one there's nothing to offer.
+                let options = model.live.map { ItemOptions.of(index, in: $0, current: current) }
                 Menu {
                     // The rack's taken, or this one's free: do it now and come back to the rest.
-                    if !item.isDone && !current {
+                    if options?.doNow == true {
                         Button("Do this now", systemImage: "arrow.up.to.line") { model.update { $0.doNext(item: index) } }
                     }
-                    if item.plan.isStrength {
+                    if options?.swap == true {
                         Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath", action: swap)
                             .accessibilityIdentifier("session.swap")
                     }
-                    if item.takesMoreSets {
+                    if options?.addSet == true {
                         Button("Add a set", systemImage: "plus") { model.update { $0.addSet(item: index) } }
                     }
                     if item.plan.isStrength, GymIncrements.takesOwnStep(exercise) {
                         Button("Weight steps", systemImage: "plusminus") { editSteps?(item.exerciseID) }
                     }
-                    if model.live?.canSplitSuperset(item: index) == true {
+                    if options?.split == true {
                         Button("Do separately", systemImage: "rectangle.split.1x2") { model.update { $0.splitSuperset(item: index) } }
                     }
-                    if model.live?.canStraightenSets(item: index) == true {
+                    if options?.straighten == true {
                         Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
                             .accessibilityIdentifier("session.straightSets")
                     }
-                    if !item.isDone { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
+                    if options?.skip == true { Button("Skip", systemImage: "forward") { model.update { $0.skip(item: index) } } }
                     Button("About this exercise", systemImage: "info.circle") { showExercise?(item.exerciseID) }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3)

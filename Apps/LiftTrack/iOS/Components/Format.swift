@@ -11,7 +11,12 @@ enum Format {
 
     /// "82.5 kg"; bodyweight exercises read "Bodyweight" or "+10 kg", assisted "−20 kg assist".
     static func load(_ kg: Double?, unit: WeightUnit, basis: LoadBasis = .external) -> String {
-        switch LoadReading(kg: kg, unit: unit, basis: basis) {
+        load(LoadReading(kg: kg, unit: unit, basis: basis), unit: unit)
+    }
+
+    /// A load reading in words; its number is already in `unit`.
+    static func load(_ reading: LoadReading, unit: WeightUnit) -> String {
+        switch reading {
         case .pickWeight: return "Pick a weight"
         case .bodyweight: return "Bodyweight"
         case .unloaded: return ""
@@ -35,26 +40,18 @@ enum Format {
     /// "82.5 kg × 5", or "45 s" for timed work. A rest-pause or drop set goes on with its parts as
     /// planned: "180 kg × 12 + 4 + 4 + 4", "45 kg × 12 → 35 × 8 → 25 × 7".
     static func set(_ prescription: SetPrescription, exercise: Exercise, unit: WeightUnit) -> String {
-        if let seconds = prescription.seconds, exercise.timed || exercise.kind != .strength { return duration(seconds) }
-        let after = parts(prescription.parts, style: prescription.style, unit: unit)
-        if exercise.loadBasis == .none { return "\(prescription.targetReps)\(after) reps" }
-        return "\(load(prescription.loadKg, unit: unit, basis: exercise.loadBasis)) × \(prescription.targetReps)\(after)"
+        words(SetLineFacts.prescribed(prescription, exercise: exercise, unit: unit), unit: unit)
     }
 
     /// A set's first set alone, with no parts after it: "45 kg × 12". What the Lock Screen and a rest's
     /// "Next" set large, where a drop set's whole line has no room.
     static func firstSet(_ prescription: SetPrescription, exercise: Exercise, unit: WeightUnit) -> String {
-        var first = prescription
-        first.parts = nil
-        return set(first, exercise: exercise, unit: unit)
+        words(SetLineFacts.firstSet(prescription, exercise: exercise, unit: unit), unit: unit)
     }
 
     /// As `set`, as it was done: "180 kg × 12 + 4 + 4 + 3"; with no parts done, the first set alone.
     static func logged(_ set: LoggedSet, exercise: Exercise, unit: WeightUnit) -> String {
-        if let seconds = set.seconds, exercise.timed || exercise.kind != .strength { return duration(seconds) }
-        let after = parts(set.parts, style: set.style, unit: unit)
-        if exercise.loadBasis == .none { return "\(set.reps)\(after) reps" }
-        return "\(load(set.loadKg, unit: unit, basis: exercise.loadBasis)) × \(set.reps)\(after)"
+        words(SetLineFacts.logged(set, exercise: exercise, unit: unit), unit: unit)
     }
 
     /// What follows a rest-pause or drop set's first set: " + 4 + 4 + 3", or " → 35 × 8 → 25 × 7" with
@@ -62,15 +59,22 @@ enum Format {
     /// for dumbbells, once). Nothing for a straight set or one with no parts. The drops in `guessed`
     /// read "about 8": the logger's guesses, until they're changed.
     static func parts(_ parts: [SetPart]?, style: SetStyle?, unit: WeightUnit, guessed: Set<Int> = []) -> String {
-        guard let style, let parts, !parts.isEmpty else { return "" }
-        switch style {
-        case .restPause:
-            return parts.map { " + \($0.reps)" }.joined()
-        case .dropSet:
-            return parts.enumerated().map { index, part in
-                " → \(number(unit.fromKilograms(part.loadKg), digits: 2)) × \(guessed.contains(index) ? "about " : "")\(part.reps)"
-            }
-            .joined()
+        words(SetLineFacts.parts(parts, style: style, unit: unit, guessed: guessed))
+    }
+
+    private static func words(_ parts: [SetLineFacts.Part]) -> String {
+        parts.map { part in
+            part.amount.map { " → \(number($0, digits: 2)) × \(part.guess ? "about " : "")\(part.reps)" } ?? " + \(part.reps)"
+        }
+        .joined()
+    }
+
+    static func words(_ line: SetLineFacts, unit: WeightUnit) -> String {
+        let after = words(line.parts)
+        switch line.amount {
+        case .duration(let seconds): return duration(seconds)
+        case .reps(let reps): return "\(reps)\(after) reps"
+        case .load(let reading, let reps): return "\(load(reading, unit: unit)) × \(reps)\(after)"
         }
     }
 

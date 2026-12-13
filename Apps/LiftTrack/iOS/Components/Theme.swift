@@ -66,15 +66,6 @@ extension StatKind {
 
 extension SessionBlockKind {
     var color: Color { .accentColor }
-
-    /// The block's name for one exercise in it: "Main lift", "Accessory".
-    var singular: String {
-        switch self {
-        case .main: "Main lift"
-        case .accessory: "Accessory"
-        default: label
-        }
-    }
 }
 
 extension View {
