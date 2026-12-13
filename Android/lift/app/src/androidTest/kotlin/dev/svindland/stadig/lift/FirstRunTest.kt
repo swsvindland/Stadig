@@ -103,8 +103,10 @@ class FirstRunTest {
         launch("-inMemoryStore", "-skipOnboarding")
         waitFor("today.screen")
         Espresso.pressBackUnconditionally()
-        rule.waitUntil(timeoutMillis = 10_000) { scenario!!.state == Lifecycle.State.DESTROYED }
-        assertEquals(Lifecycle.State.DESTROYED, scenario!!.state)
+        // Newer Android finishes the activity. Android 12 (API 31) moves the task of a launcher activity at its root to
+        // the back and only stops it. Either way the app has left the screen; a back that Today kept would leave it
+        // resumed.
+        rule.waitUntil(timeoutMillis = 10_000) { !scenario!!.state.isAtLeast(Lifecycle.State.STARTED) }
     }
 
     @Test
