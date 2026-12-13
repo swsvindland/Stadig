@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
+- Blocks start on Mondays and deloads run Monday to Sunday; a block running now may end a few days early or late so the next starts on a Monday.
 - **The time you pick is your longest session.** Setup and Settings ask for the longest session you could do. Past an hour, sessions aim for about an hour, and only the later weeks of a block run longer, with more sets on the same lifts, never past your time.
 - **What each length holds.** 30 minutes is lifting only: no cardio, no mobility and no sauna. 45 minutes adds cardio. Mobility and the sauna are offered from an hour.
 
@@ -23,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
+- The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
 
 ## Stadig Lift 1.1 and Stadig Macro 1.1 (2026-12-10)
@@ -42,7 +44,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
-- Blocks start on Mondays and deloads run Monday to Sunday; a block running now may end a few days early or late so the next starts on a Monday.
 - **Lifts first.** A session starts on its main lift, whose ramp-up sets are the warm-up. Cardio follows with its own slice of the time, ahead of the accessories. The bike or rower opener and the warm-up drills are gone.
 - **Mobility after the hour.** The weak area's drills, stretches for the day's lifts and, on upper days, band work come after the session, outside its time. When they'd run past it, the app asks once, Do it or Skip. Mobility after training replaces the stretching cool-down in Settings.
 - **Blocks follow Stadig Macro's plan.** When Stadig Macro has a phase planned, the next block ends when the phase does, and a long phase is split into even blocks.
@@ -69,9 +70,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
-- The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Today is a dashboard.** Calories left over the ruler, Up next, tiles for weight, water, supplements and the last meal, then the week. The iPad, the Mac and Vision Pro show it in two columns.
-- **Check-ins are weekly,** made on Sunday for the Monday that follows, and the plan is looked at once a week, by the check-in, rather than every day. Today shows what the check-in found.
+- **Check-ins land on Mondays,** and the plan is looked at once a week, by the check-in, rather than every day. Today shows what the check-in found.
 - **Food search reads what's typed.** A brand and a name in any order, typos, the everyday food first for a plain search ("milk" is whole milk), amounts and shorthand ("2 eggs", "cup of rice") and whole sentences ("i had 2 eggs and toast").
 - Log's now line leads with Same as yesterday and your usual saved meals.
 - **One camera for barcodes and plates.** The camera on the food field opens on Barcode, with a Barcode | Photo switch under it. Photo takes the picture of your plate from the same camera, with a note if you like, or picks one from Photos, for Apple's model to read. A label photo is taken there too.
