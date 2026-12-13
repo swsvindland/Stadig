@@ -17,14 +17,13 @@ object TodayText {
     ): String {
         val parts = mutableListOf<String>()
         val index = session.sessionIndex
-        parts +=
-            if (index !=
-                null
-            ) {
-                strings.get(R.string.today_session_of, index, session.sessionCount)
-            } else {
+        val place =
+            if (index == null) {
                 strings.get(R.string.today_next_session)
+            } else {
+                strings.get(R.string.today_session_of, index, session.sessionCount)
             }
+        parts += place
         when (session.stage) {
             "assessment" -> parts += strings.get(R.string.today_stage_assessment)
             "deload" -> parts += strings.get(R.string.today_stage_deload)
@@ -44,23 +43,19 @@ object TodayText {
         strings: Strings,
         locale: Locale,
     ): String {
+        val hasLifts = session.liftNames.isNotEmpty()
+        val hasMore = session.moreLifts > 0
+        val hasSets = session.sets > 0
+        val names = session.liftNames.joinToString(", ").replaceFirstChar { it.uppercase(locale) }
         var line =
-            if (session.liftNames.isEmpty()) {
-                strings.plural(R.plurals.today_exercises, session.exerciseCount, session.exerciseCount)
-            } else {
-                val names = session.liftNames.joinToString(", ").replaceFirstChar { it.uppercase(locale) }
-                if (session.moreLifts >
-                    0
-                ) {
-                    strings.plural(R.plurals.today_and_more, session.moreLifts, names, session.moreLifts)
-                } else {
-                    names
-                }
+            when {
+                !hasLifts -> strings.plural(R.plurals.today_exercises, session.exerciseCount, session.exerciseCount)
+                hasMore -> strings.plural(R.plurals.today_and_more, session.moreLifts, names, session.moreLifts)
+                else -> names
             }
-        if (session.sets >
-            0
-        ) {
-            line = joined(listOf(line, strings.plural(R.plurals.today_sets, session.sets, session.sets)), strings)
+        if (hasSets) {
+            line =
+                joined(listOf(line, strings.plural(R.plurals.today_sets, session.sets, session.sets)), strings)
         }
         val after = mutableListOf<String>()
         session.mobilityMinutes?.let { after += strings.get(R.string.today_mobility, it) }
@@ -106,25 +101,13 @@ object TodayText {
                 .map { LocalDate.parse(it.day).dayOfWeek.getDisplayName(TextStyle.FULL, locale) }
                 .reduce { all, next -> strings.get(R.string.onboarding_names_comma, all, next) }
 
+        val trained = week.filter { it.trained }
+        val planned = week.filter { it.planned }
         val parts = mutableListOf<String>()
-        week.filter { it.trained }.takeIf { it.isNotEmpty() }?.let {
-            parts +=
-                strings.get(R.string.today_week_trained, names(it))
-        }
-        week.filter { it.planned }.takeIf { it.isNotEmpty() }?.let {
-            parts +=
-                strings.get(R.string.today_week_planned, names(it))
-        }
-        return if (parts.isEmpty()) {
-            strings.get(R.string.today_week_nothing)
-        } else {
-            parts.reduce {
-                all,
-                next,
-                ->
-                strings.get(R.string.today_week_joined, all, next)
-            }
-        }
+        if (trained.isNotEmpty()) parts += strings.get(R.string.today_week_trained, names(trained))
+        if (planned.isNotEmpty()) parts += strings.get(R.string.today_week_planned, names(planned))
+        if (parts.isEmpty()) return strings.get(R.string.today_week_nothing)
+        return parts.reduce { all, next -> strings.get(R.string.today_week_joined, all, next) }
     }
 
     private fun joined(

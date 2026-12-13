@@ -28,9 +28,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -101,6 +103,19 @@ fun TodayContent(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (state.problem != null) {
+                BasicText(
+                    stringResource(R.string.today_problem),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+                )
+                InkButton(
+                    stringResource(SharedR.string.try_again),
+                    enabled = true,
+                    testTag = "today.retry",
+                    onClick = onRetry,
+                )
+            }
             val screen = state.screen
             if (screen != null) {
                 Header(screen.today)
@@ -119,18 +134,6 @@ fun TodayContent(
                         style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text2.resolve()),
                     )
                 }
-            }
-            if (state.problem != null) {
-                BasicText(
-                    stringResource(R.string.today_problem),
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-                )
-                InkButton(
-                    stringResource(SharedR.string.try_again),
-                    enabled = true,
-                    testTag = "today.retry",
-                    onClick = onRetry,
-                )
             }
         }
     }
@@ -175,7 +178,7 @@ private fun WeekStrip(week: List<WeekDayView>) {
     val locale = LocalConfiguration.current.locales[0]
     val strings = strings()
     val label = stringResource(R.string.today_week)
-    val summary = TodayText.weekSummary(week, strings, locale)
+    val summary = remember(week, locale) { TodayText.weekSummary(week, strings, locale) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -196,7 +199,8 @@ private fun DayCell(
     locale: Locale,
     modifier: Modifier,
 ) {
-    val date = LocalDate.parse(day.day)
+    val date = remember(day.day) { LocalDate.parse(day.day) }
+    val name = remember(date, locale) { date.dayOfWeek.getDisplayName(DayStyle.NARROW, locale) }
     val dot =
         when {
             day.trained -> Ink.good.resolve()
@@ -214,7 +218,7 @@ private fun DayCell(
     ) {
         val strong = if (day.isToday) Ink.text.resolve() else null
         BasicText(
-            date.dayOfWeek.getDisplayName(DayStyle.NARROW, locale),
+            name,
             style =
                 TextStyle(
                     fontSize = 11.sp,

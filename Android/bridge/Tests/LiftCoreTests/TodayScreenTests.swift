@@ -37,6 +37,103 @@ extension LiftCoreSuites {
             try JSONDecoder().decode(TodayScreen.self, from: Data(app.todayJSON(nowMillis: nowMillis, zoneID: zone).utf8))
         }
 
+        /// Days after `monday`, as the moment's millis.
+        static func moment(day offset: Int) -> Int64 { monday + Int64(offset) * 86_400_000 }
+
+        /// An app over a file, onboarded on the Monday as `answers` say, with `seed` run on it (records saved straight to
+        /// the store), then opened again so the second handle reads them as a person's next launch would.
+        static func seeded(answers: OnboardingAnswers = answers, _ seed: (LiftApp) throws -> Void = { _ in }) throws -> LiftApp {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TodayScreenTests-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let path = folder.appendingPathComponent("lift.sqlite").path
+            let first = try LiftApp(path: path, inMemory: false)
+            _ = try LiftAppTests.finish(first, answers, nowMillis: monday)
+            try seed(first)
+            return try LiftApp(path: path, inMemory: false)
+        }
+
+        /// A standard block that starts on 2026-11-09, after the four weeks of assessment: week 1 is that Monday, and
+        /// its last week (the sixth, on 2026-12-14) is followed by the deload from 2026-12-21.
+        static func addStandardBlock(_ app: LiftApp) throws {
+            let snapshot = try #require(app.read?.snapshot)
+            var block = snapshot.generate(kind: .standard, start: Day(year: 2026, month: 11, day: 9))
+            block.createdAt = noonDate
+            block.updatedAt = noonDate
+            try app.database.save([block])
+        }
+
+        static let noonDate = Date(timeIntervalSince1970: 1_792_404_000)
+
+        @Test func aBlockWeekIsOneBasedFromTheBlocksStart() throws {
+            let app = try Self.seeded(Self.addStandardBlock)
+            for (offset, week) in [(21, 1), (28, 2), (35, 3), (56, 6)] {
+                let session = try #require(try Self.today(app, Self.moment(day: offset)).session, "day \(offset)")
+                #expect(session.stage == "week", "day \(offset)")
+                #expect(session.blockWeek == week, "day \(offset)")
+            }
+        }
+
+        @Test func theDeloadHasNoBlockWeek() throws {
+            let app = try Self.seeded(Self.addStandardBlock)
+            let session = try #require(try Self.today(app, Self.moment(day: 63)).session)
+            #expect(session.stage == "deload")
+            #expect(session.blockWeek == nil)
+            // Only the deload's own week carries a plan note.
+            let note = try #require(try Self.today(app, Self.moment(day: 63)).note)
+            #expect(note.kind == "plan")
+            #expect(note.nextDay == nil)
+            #expect(!(note.text ?? "").isEmpty)
+        }
+
+        @Test func aCheckInIsFlaggedOnlyWhereThePlanSaysSo() throws {
+            let app = try Self.seeded(Self.addStandardBlock)
+            #expect(try #require(try Self.today(app, Self.moment(day: 68)).session).checkIn)
+            #expect(try #require(try Self.today(app, Self.moment(day: 28)).session).checkIn == false)
+            #expect(try #require(try Self.today(app, Self.moment(day: 0)).session).checkIn == false)
+        }
+
+        @Test func aLongSessionWithASaunaOffersMobilityAndHeat() throws {
+            var long = Self.answers
+            long.minutesPerSession = 75
+            long.rooms = ["sauna"]
+            let session = try #require(try Self.today(try Self.seeded(answers: long), Self.monday).session)
+            #expect(session.mobilityMinutes == 10)
+            #expect(session.heatName == "sauna")
+            #expect(session.heatMinutes == 10)
+        }
+
+        @Test func aSessionOffersNothingAfterTheHourWithoutThem() throws {
+            let session = try #require(try Self.today(try Self.onboarded(), Self.monday).session)
+            #expect(session.mobilityMinutes == nil)
+            #expect(session.heatName == nil)
+            #expect(session.heatMinutes == nil)
+        }
+
+        @Test func aVacationExpectsNoTraining() throws {
+            let app = try Self.seeded { app in
+                let vacation = LifeModePeriod(
+                    kind: .vacation, start: Day(year: 2026, month: 10, day: 19), end: Day(year: 2026, month: 10, day: 25), createdBy: .liftTrack,
+                    updatedAt: Self.noonDate)
+                try app.database.save([LifeModeRecord(vacation)])
+            }
+            let screen = try Self.today(app, Self.wednesday)
+            #expect(screen.note == TodayNote(kind: "nothingExpected", nextDay: nil, text: nil))
+            #expect(screen.hasBlock)
+        }
+
+        @Test func aLoggedSessionMarksItsDayTrained() throws {
+            let app = try Self.seeded { app in
+                let start = Date(timeIntervalSince1970: 1_792_404_000)
+                try app.database.save([
+                    SessionRecord(start: start, end: start.addingTimeInterval(3600), title: "Full body A", timeZoneID: Self.oslo)
+                ])
+            }
+            let screen = try Self.today(app, Self.wednesday)
+            // Monday was trained and isn't planned any more; Tuesday wasn't; Thursday is still to come.
+            #expect(screen.week.map(\.trained) == [true, false, false, false, false, false, false])
+            #expect(screen.week.map(\.planned) == [false, false, false, true, false, true, false])
+        }
+
         @Test func afterOnboardingTodayIsTheAssessment() throws {
             let screen = try Self.today(try Self.onboarded(), Self.monday)
             let session = try #require(screen.session)
