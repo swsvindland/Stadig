@@ -1314,33 +1314,28 @@ final class AppModel {
 
     func finish(feedback: SessionFeedback?) {
         guard let live else { return }
-        let record = live.record(feedback: feedback)
+        let ending = SessionEnding.finish(live, feedback: feedback, now: Date(), timeZone: .current, strength: analysis?.strength.overall)
+        let record = ending.record
         // The Watch measured it: its workout, with heart rate and energy, is the one Health keeps, when
         // there's a session to keep and Health is to have it. Otherwise the Watch throws its workout away.
-        let watchSaves = workoutHandOff.watchConnected() && record.hasContent && settings.saveToHealth
-        let ending: MirrorMessage = watchSaves ? .finish(id: record.id, title: record.title) : .discard(id: live.id, saved: record.hasContent)
-        if !watchSaves { tellWatch(ending) }
-        endedForWatch = (live.id, ending)
+        let watchSaves = workoutHandOff.watchConnected() && ending.keeps && settings.saveToHealth
+        let message: MirrorMessage = watchSaves ? .finish(id: record.id, title: record.title) : .discard(id: live.id, saved: ending.keeps)
+        if !watchSaves { tellWatch(message) }
+        endedForWatch = (live.id, message)
         self.live = nil
         showSession = false
         RestAlerts.shared.cancel()
         LiveActivityBridge.end()
-        finishedBaseline = SummaryBaseline(record: record, session: live, strength: analysis?.strength.overall)
+        finishedBaseline = ending.baseline
         keep(record, savedByWatch: watchSaves)
-        finishedBaseline?.lessons = lessons(for: record, session: live)
+        finishedBaseline?.lessons = lessons(of: ending)
         if watchSaves { handWorkoutToWatch(record) }
-        if record.hasContent { finished = record }
+        if ending.keeps { finished = record }
     }
 
-    /// What a finished session taught, with it saved (`SessionLessons`): what the next session with
-    /// each lift asks of it, as Today will plan that day; its rests against the plan, with the heart
-    /// rate the Watch sent; and its ratings.
-    private func lessons(for record: SessionRecord, session: LiveSession) -> [SessionLesson] {
-        guard record.hasContent else { return [] }
-        let next = state.flatMap { state in analysis.map { NextTime.items(after: record, state: state, analysis: $0) } } ?? [:]
-        return SessionLessons.lessons(
-            record: record, plan: session.plan, next: next, rest: RestReview(session: session, zones: heartRateZones), catalog: catalog,
-            unit: gym.unit)
+    /// What a finished session taught, with it saved: `SessionEnding.lessons`, with what the app knows.
+    private func lessons(of ending: SessionEnding) -> [SessionLesson] {
+        ending.lessons(state: state, analysis: analysis, zones: heartRateZones, catalog: catalog, unit: gym.unit)
     }
 
     /// Asks the Watch to save its workout under the session's id, over the workout alone: a copy over
@@ -1400,46 +1395,36 @@ final class AppModel {
     private func persistLive() {
         if heartRateOnly, Date().timeIntervalSince(lastLivePersist) < 30 { return }
         lastLivePersist = Date()
-        if let live, let data = try? SystemJSON.encoder().encode(live) {
-            try? FileManager.default.createDirectory(at: liveURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: liveURL, options: .atomic)
-        } else {
-            try? FileManager.default.removeItem(at: liveURL)
+        do {
+            try LiveSessionFile.write(live, to: liveURL)
+        } catch {
+            appLog.error("Couldn't save the session in progress: \(error.localizedDescription)")
         }
     }
-
-    /// How long a session left open stays open across a relaunch, counted from the last thing done in it.
-    private static let liveRestoreWindow: TimeInterval = 6 * 3600
 
     /// Picks up the session left open when the app was closed. One left longer than the window was
     /// over: what was logged is kept, ending at the last thing done, and shown as finished.
     private func restoreLive() {
-        guard FileManager.default.fileExists(atPath: liveURL.path(percentEncoded: false)) else { return }
-        let session: LiveSession
-        do {
-            session = try SystemJSON.decoder().decode(LiveSession.self, from: Data(contentsOf: liveURL))
-        } catch {
-            // Moved aside rather than dropped: the next session would write over it here.
-            appLog.error("Couldn't read the session left open: \(error.localizedDescription)")
-            let aside = liveURL.deletingLastPathComponent().appending(path: "live-session.unreadable.json")
-            try? FileManager.default.removeItem(at: aside)
-            do {
-                try FileManager.default.moveItem(at: liveURL, to: aside)
-            } catch {
-                appLog.error("Couldn't move the unreadable session aside: \(error.localizedDescription)")
-            }
+        switch LiveSessionFile.read(liveURL, now: Date()) {
+        case .nothing:
             return
-        }
-        guard Date().timeIntervalSince(session.updatedAt) >= Self.liveRestoreWindow else {
+        case .unreadable(let reason, let setAside):
+            appLog.error("Couldn't read the session left open: \(reason)")
+            if !setAside { appLog.error("Couldn't move the unreadable session aside") }
+        case .open(let session):
             live = session
-            return
+        case .left(let session):
+            let ending = SessionEnding.closing(session, timeZone: .current, strength: analysis?.strength.overall)
+            do {
+                try LiveSessionFile.write(nil, to: liveURL)
+            } catch {
+                appLog.error("Couldn't remove the session left open: \(error.localizedDescription)")
+            }
+            finishedBaseline = ending.baseline
+            keep(ending.record)
+            finishedBaseline?.lessons = lessons(of: ending)
+            if ending.keeps { finished = ending.record }
         }
-        let record = session.record(feedback: nil, now: session.updatedAt)
-        try? FileManager.default.removeItem(at: liveURL)
-        finishedBaseline = SummaryBaseline(record: record, session: session, strength: analysis?.strength.overall)
-        keep(record)
-        finishedBaseline?.lessons = lessons(for: record, session: session)
-        if record.hasContent { finished = record }
     }
 
     // MARK: Health
