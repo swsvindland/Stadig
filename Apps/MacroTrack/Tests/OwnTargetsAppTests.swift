@@ -71,13 +71,16 @@ struct OwnTargetsAppTests {
         model.store.save(
             CheckIn(
                 id: CheckIn.id(for: monday), day: monday, expenditure: 2_600, kcal: plans.kcal, protein: plans.protein, carbs: plans.carbs,
-                fat: plans.fat, status: .updated, reason: "Weekly", answers: answers))
+                fat: plans.fat, status: .updated, reason: "Weekly", answers: answers,
+                madeFor: model.plan?.phases.first.map(PhaseStamp.init)))
         model.setOwnTargets(coach)
         let carried = try #require(model.store.get(CheckIn.self, id: CheckIn.id(for: monday)))
-        #expect(carried.isOwn && carried.own == coach && carried.plan == plans && carried.answers == answers)
+        #expect(
+            carried.isOwn && carried.own == coach && carried.plan == plans && carried.answers == answers
+                && carried.madeFor != nil)
         model.useThePlansTargets()
         let back = try #require(model.store.get(CheckIn.self, id: CheckIn.id(for: monday)))
-        #expect(!back.isOwn && back.own == plans && back.answers == answers)
+        #expect(!back.isOwn && back.own == plans && back.answers == answers && back.madeFor != nil)
     }
 
     @Test func startingAPlanTakesOverFromThem() throws {

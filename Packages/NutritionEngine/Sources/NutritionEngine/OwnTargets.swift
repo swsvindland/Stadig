@@ -230,6 +230,8 @@ extension CheckIn {
         copy.answers = other.answers
         copy.waist = other.waist
         copy.planCheck = other.planCheck
+        copy.madeFor = other.madeFor
+        copy.graceWeeks = other.graceWeeks
         copy.updatedAt = other.updatedAt.addingTimeInterval(0.001)
         return copy
     }

@@ -128,7 +128,7 @@ struct OwnTargetsTests {
         let answers = WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes)
         let next = CheckIn(
             day: monday, expenditure: 2_600, kcal: 2_200, protein: 170, carbs: 230, fat: 70, status: .updated, reason: "Weekly",
-            answers: answers, madeFor: PhaseStamp(phase))
+            answers: answers, graceWeeks: 2, madeFor: PhaseStamp(phase))
         let set = OwnTargets.record(mine, on: sunday, expenditure: 2_600, plan: nil)
         let carried = OwnTargets.carried(next, after: set)
         #expect(carried?.isOwn == true && carried?.own == mine)
@@ -142,6 +142,12 @@ struct OwnTargetsTests {
         let back = OwnTargets.carried(own, after: plansSunday)
         #expect(back?.isOwn == false && back?.status == .updated && back?.own == next.own)
         #expect(back?.id == next.id && back?.day == monday && back?.answers == answers && back?.madeFor == PhaseStamp(phase))
+
+        // Own on Sunday and own on Monday already: new numbers replace Monday's, nothing else.
+        let other = OwnTargets.record(MacroTargets.grams(protein: 170, carbs: 250, fat: 70), on: sunday, expenditure: 2_600, plan: nil)
+        let again = OwnTargets.carried(own, after: other)
+        #expect(again?.own == other.own && again?.plan == next.own)
+        #expect(again?.madeFor == PhaseStamp(phase) && again?.graceWeeks == 2 && again?.answers == answers)
 
         #expect(OwnTargets.carried(next, after: plansSunday) == nil, "two plan check-ins: nothing to carry")
     }
