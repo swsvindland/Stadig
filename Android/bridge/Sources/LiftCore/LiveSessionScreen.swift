@@ -221,7 +221,7 @@ struct LiveSessionBuilder {
         let parts = draft.setID == set.id ? draft.parts : nil
         let target = set.prescription.targetReps
         var partsShown: PartsView?
-        if strength, let parts { partsShown = try partsView(parts, firstLoad: draft.loadKg, increments: increments) }
+        if strength, let parts { partsShown = try partsView(parts, firstLoad: draft.loadKg, basis: exercise.loadBasis, increments: increments) }
         return LoggerView(
             itemID: item.id.uuidString, setID: set.id.uuidString, controls: controls.rawValue, header: try headerView(header, exercise: exercise),
             platesPerSide: try Self.finite(header.platesPerSide), plateUnit: increments.gym.unit.rawValue,
@@ -270,10 +270,13 @@ struct LiveSessionBuilder {
     }
 
     /// A styled set's parts as the dock's or a correction's draft has them; `firstLoad` is that draft's weight.
-    func partsView(_ parts: PartsDraft, firstLoad: Double, increments: GymIncrements) throws(LiftCoreError) -> PartsView {
+    func partsView(_ parts: PartsDraft, firstLoad: Double, basis: LoadBasis, increments: GymIncrements) throws(LiftCoreError) -> PartsView {
         var shown: [PartView] = []
-        for part in SetLineFacts.parts(parts.parts, style: parts.style, unit: unit, guessed: parts.guesses) {
-            shown.append(try PartView(part))
+        let facts = SetLineFacts.parts(parts.parts, style: parts.style, unit: unit, guessed: parts.guesses)
+        for (part, drafted) in zip(facts, parts.parts) {
+            // A drop's weight is read as the exercise's basis words it, from the kilograms the draft holds.
+            let load = part.amount == nil ? nil : try LoadView(kg: drafted.loadKg, basis: basis, unit: unit)
+            shown.append(try PartView(part, load: load))
         }
         return PartsView(
             style: parts.style.rawValue, parts: shown, canAddBurst: parts.canAddBurst, canRemoveBurst: parts.canRemoveBurst,
@@ -346,7 +349,9 @@ struct LiveSessionBuilder {
         let increments = increments(for: exercise)
         let hasLoad = exercise.loadBasis != .none
         var parts: PartsView?
-        if let drafted = edit.draft.parts { parts = try partsView(drafted, firstLoad: edit.draft.loadKg, increments: increments) }
+        if let drafted = edit.draft.parts {
+            parts = try partsView(drafted, firstLoad: edit.draft.loadKg, basis: exercise.loadBasis, increments: increments)
+        }
         return EditView(
             itemID: edit.itemID.uuidString, setID: edit.setID.uuidString, name: exercise.name,
             load: try hasLoad ? LoadView(LoadReading(kg: edit.draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
@@ -399,8 +404,8 @@ extension JustLoggedView {
 }
 
 extension PartView {
-    init(_ part: SetLineFacts.Part) throws(LiftCoreError) {
-        self.init(reps: part.reps, amount: try LiveSessionBuilder.finite(part.amount), guess: part.guess)
+    init(_ part: SetLineFacts.Part, load: LoadView? = nil) throws(LiftCoreError) {
+        self.init(reps: part.reps, amount: try LiveSessionBuilder.finite(part.amount), load: load, guess: part.guess)
     }
 }
 

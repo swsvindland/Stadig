@@ -62,6 +62,36 @@ extension LiftCoreSuites {
 
         // MARK: Styled sets
 
+        @Test func aDropsLoadIsReadAsTheExercisesBasisWordsIt() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            try Self.debug(app, at: "drop-set")
+            var logger = try Session.logger(try Session.send(app, Session.request("show")))
+            let unit = try #require(logger.load?.unit)
+            // A plain weight: each drop reads as the same kind of load as the first set's, in the gym's unit.
+            var drops = try #require(logger.parts).parts
+            #expect(!drops.isEmpty && drops.allSatisfy { $0.amount != nil && $0.load == LoadView(kind: .external, amount: $0.amount, unit: unit) })
+            // The same drops on an assisted exercise and on a bodyweight-plus one: what the basis says, from the same weight.
+            for (basis, kind) in [(LoadBasis.assisted, LoadView.Kind.assisted), (.bodyweightPlus, .added), (.perHand, .perHand)] {
+                let exercise = try #require(app.catalog.all.first { $0.loadBasis == basis })
+                let position = try #require(app.live?.current?.item)
+                app.live?.items[position].exerciseID = exercise.id
+                logger = try Session.logger(try Session.send(app, Session.request("show")))
+                drops = try #require(logger.parts).parts
+                #expect(!drops.isEmpty, "\(exercise.id)")
+                for drop in drops {
+                    let amount = try #require(drop.amount)
+                    #expect(drop.load == LoadView(kind: kind, amount: amount, unit: unit), "\(exercise.id)")
+                }
+            }
+            // A burst has no weight to read.
+            try Self.debug(app, at: "rest-pause")
+            logger = try Session.logger(try Session.send(app, Session.request("show")))
+            let bursts = try #require(logger.parts).parts
+            #expect(!bursts.isEmpty && bursts.allSatisfy { $0.amount == nil && $0.load == nil })
+        }
+
         @Test func aDropSetsDropsFollowItsWeight() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }

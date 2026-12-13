@@ -24,13 +24,13 @@ class LiveTextTest {
         seconds: Int? = null,
     ) = SetLineView(kind = kind, seconds = seconds, reps = reps, load = load, parts = parts, plus = plus)
 
-    private fun burst(reps: Int) = PartView(reps = reps, amount = null, guess = false)
+    private fun burst(reps: Int) = PartView(reps = reps, amount = null, load = null, guess = false)
 
     private fun drop(
         amount: Double,
         reps: Int,
         guess: Boolean = false,
-    ) = PartView(reps = reps, amount = amount, guess = guess)
+    ) = PartView(reps = reps, amount = amount, load = null, guess = guess)
 
     private fun header(
         label: HeaderLabel,

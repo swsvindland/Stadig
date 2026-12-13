@@ -16,11 +16,21 @@
         {
           "amount" : 35,
           "guess" : false,
+          "load" : {
+            "amount" : 35,
+            "kind" : "external",
+            "unit" : "kg"
+          },
           "reps" : 8
         },
         {
           "amount" : 25,
           "guess" : true,
+          "load" : {
+            "amount" : 25,
+            "kind" : "external",
+            "unit" : "kg"
+          },
           "reps" : 7
         }
       ],
@@ -80,6 +90,11 @@
             {
               "amount" : 70,
               "guess" : true,
+              "load" : {
+                "amount" : 70,
+                "kind" : "external",
+                "unit" : "kg"
+              },
               "reps" : 3
             }
           ],

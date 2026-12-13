@@ -175,6 +175,10 @@ struct SetLineView: Codable, Equatable {
 struct PartView: Codable, Equatable {
     var reps: Int
     var amount: Double?
+    /// A drop's weight read as the exercise's basis words it (assisted, added, each hand), as the logger's own load is. Set for a drop
+    /// in the dock's or a correction's parts, where the drop's weight is shown and changed; nil for a burst and in a set's value line,
+    /// which says a drop's weight as a bare number.
+    var load: LoadView?
     /// "about 8": the logger's guess, until it's changed.
     var guess: Bool
 }

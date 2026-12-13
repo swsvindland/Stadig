@@ -535,7 +535,9 @@ extension LiveSessionScreen {
                         lastTime: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false)),
                     platesPerSide: [20, 1.25], plateUnit: "kg", load: contractLoad, loadTitle: "weight", reps: 5, kind: "rated", styled: true,
                     parts: PartsView(
-                        style: "dropSet", parts: [PartView(reps: 3, amount: 70, guess: true)], canAddBurst: true, canRemoveBurst: true,
+                        style: "dropSet",
+                        parts: [PartView(reps: 3, amount: 70, load: LoadView(kind: .external, amount: 70, unit: "kg"), guess: true)],
+                        canAddBurst: true, canRemoveBurst: true,
                         empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, seconds: 45,
                     timerStartedMillis: 1_792_404_030_000, unilateral: true, conditioning: nil, heat: nil), rest: nil, mobility: nil,
                 undo: nil),
@@ -666,7 +668,11 @@ extension LiveSessionScreen {
             itemID: contractItemID, setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", name: "Seated Leg Curl", load: contractLoad,
             loadTitle: "weight", reps: 12, rating: "orange", kind: "rated",
             parts: PartsView(
-                style: "dropSet", parts: [PartView(reps: 8, amount: 35, guess: false), PartView(reps: 7, amount: 25, guess: true)],
+                style: "dropSet",
+                parts: [
+                    PartView(reps: 8, amount: 35, load: LoadView(kind: .external, amount: 35, unit: "kg"), guess: false),
+                    PartView(reps: 7, amount: 25, load: LoadView(kind: .external, amount: 25, unit: "kg"), guess: true),
+                ],
                 canAddBurst: false, canRemoveBurst: false, empty: nil)))
 }
 

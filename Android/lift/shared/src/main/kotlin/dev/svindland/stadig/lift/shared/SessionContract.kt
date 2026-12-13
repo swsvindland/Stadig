@@ -245,6 +245,11 @@ data class SetLineView(
 data class PartView(
     val reps: Int,
     val amount: Double?,
+    /**
+     * A drop's weight as the exercise's basis words it (assisted, added, each hand), for the dock's and a correction's parts; null for a
+     * burst and in a set's value line, which says a drop's weight as a bare number.
+     */
+    val load: LoadView?,
     /** "about 8": the logger's guess, until it's changed. */
     val guess: Boolean,
 )

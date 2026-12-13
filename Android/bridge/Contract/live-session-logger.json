@@ -49,6 +49,11 @@
             {
               "amount" : 70,
               "guess" : true,
+              "load" : {
+                "amount" : 70,
+                "kind" : "external",
+                "unit" : "kg"
+              },
               "reps" : 3
             }
           ],
