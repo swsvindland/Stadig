@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.app.Application
 import dev.svindland.stadig.lift.rest.AlarmManagerClock
 import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
+import dev.svindland.stadig.lift.rest.AppForeground
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
 import dev.svindland.stadig.lift.rest.RestChannel
 import dev.svindland.stadig.lift.shared.LiftAppModel
@@ -34,6 +35,7 @@ class LiftApplication : Application() {
                     } else {
                         AlarmManagerRestAlarm(AlarmManagerClock(this), PreferencesRestRecord.of(this))
                     },
+                inFront = { AppForeground.inFront },
             )
         }
 

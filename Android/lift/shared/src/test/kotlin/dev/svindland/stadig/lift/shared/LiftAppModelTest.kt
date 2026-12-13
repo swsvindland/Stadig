@@ -30,9 +30,10 @@ class LiftAppModelTest {
     private val alarm = FakeRestAlarm(fake.log)
     private val zone = MutableStateFlow("Europe/Oslo")
     private var now = NOW
+    private var inFront = false
 
     private fun TestScope.model() =
-        LiftAppModel(fake, { now }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)), alarm)
+        LiftAppModel(fake, { now }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)), alarm, { inFront })
 
     private fun ok(
         onboarded: Boolean,
@@ -64,29 +65,103 @@ class LiftAppModelTest {
             assertTrue(alarm.sets.isEmpty())
         }
 
+    private suspend fun LiftAppModel.restThatRunsOut() {
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = now + 5_000))
+        session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+    }
+
+    private suspend fun LiftAppModel.answerWithNoRest(
+        request: SessionRequest = SessionRequest.of(SessionActions.SHOW),
+    ) {
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+        session(request)
+    }
+
     @Test
-    fun aRestThatRanOutLeavesItsAlarmToRing() =
+    fun aRestThatRanOutInTheBackgroundLeavesItsAlarmToRingThroughLaterAnswers() =
         runTest {
             val model = readyModel()
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = now + 5_000))
-            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            model.restThatRunsOut()
             // The screen asks again just after the rest's end and finds it over; an inexact alarm may not have rung yet.
             now += 5_050
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
-            model.session(SessionRequest.of(SessionActions.SHOW))
+            model.answerWithNoRest()
+            // Mobility's minute re-ask, or a re-pull, answers with no rest again.
+            now += 60_000
+            model.answerWithNoRest()
             assertEquals(0, alarm.cancels)
+        }
+
+    @Test
+    fun aRestThePersonWatchedRunOutTakesItsAlarmBack() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            now += 5_050
+            inFront = true
+            model.answerWithNoRest()
+            assertEquals(1, alarm.cancels)
+        }
+
+    @Test
+    fun comingBackToTheAppAfterARunOutTakesTheAlarmBack() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            now += 5_050
+            model.answerWithNoRest()
+            now += 20_000
+            inFront = true
+            model.answerWithNoRest()
+            assertEquals(1, alarm.cancels)
+        }
+
+    @Test
+    fun loggingTheNextSetAfterARunOutTakesTheAlarmBack() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            now += 5_050
+            model.answerWithNoRest()
+            now += 30_000
+            inFront = true
+            model.answerWithNoRest(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            assertEquals(1, alarm.cancels)
         }
 
     @Test
     fun aRestCutShortTakesItsAlarmBack() =
         runTest {
             val model = readyModel()
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = now + 5_000))
-            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            model.restThatRunsOut()
             now += 2_000
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
-            model.session(SessionRequest.of(SessionActions.REST_SKIP))
+            model.answerWithNoRest(SessionRequest.of(SessionActions.REST_SKIP))
             assertEquals(1, alarm.cancels)
+        }
+
+    @Test
+    fun aRestTakenDownToZeroTakesItsAlarmBack() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            now += 2_000
+            // Minus 15 seconds with less than that left ends the rest before its time.
+            model.answerWithNoRest(SessionRequest.of(SessionActions.REST_LESS))
+            assertEquals(1, alarm.cancels)
+        }
+
+    @Test
+    fun aFinishedSessionForgetsTheRestThatRanOut() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            now += 5_050
+            model.answerWithNoRest()
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-1"))
+            model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+            val cancels = alarm.cancels
+            now += 60_000
+            model.answerWithNoRest()
+            assertEquals(cancels + 1, alarm.cancels)
         }
 
     @Test

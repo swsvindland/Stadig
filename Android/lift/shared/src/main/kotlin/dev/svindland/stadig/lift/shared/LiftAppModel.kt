@@ -39,7 +39,9 @@ sealed interface AppState {
  * SwiftThread inside the bridge.
  *
  * The live session goes through it too: every answer of [session] moves the status, and the [restAlarm] is made to match
- * the screen each answer shows (P70), so an alarm never outlives the rest it was for.
+ * the screen each answer shows (P70). An alarm is taken back when its rest is cut short, when the person watched it run out
+ * ([inFront] at the answer), and when the session ends; one left to ring after a rest ran out in the background stays until
+ * it rings, which an inexact alarm may do late.
  */
 class LiftAppModel(
     private val bridge: LiftAppBridge,
@@ -47,6 +49,8 @@ class LiftAppModel(
     private val zone: StateFlow<String>,
     private val scope: CoroutineScope,
     private val restAlarm: RestAlarm,
+    /** Whether the app is on screen now: a rest that runs out while it is was seen to end, so its alarm has nothing to say. */
+    private val inFront: () -> Boolean = { true },
 ) {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
@@ -62,7 +66,10 @@ class LiftAppModel(
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
-    /** The alarm last set for a rest, until a screen shows that rest gone: tells a rest that ran out from one cut short. */
+    /**
+     * The alarm last set for a rest, until it is taken back: tells a rest that ran out from one cut short. A rest that ran
+     * out with the app in the background keeps it, so every later answer with no rest leaves the alarm too.
+     */
     private var armed: RestAlarmRequest? = null
 
     private var reading = false
@@ -136,23 +143,26 @@ class LiftAppModel(
 
     /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
-     * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless the rest it was set for has run out by the clock (it then rings for itself). A discard
-     * takes the alarm back before Swift is asked, and sets it again from the last screen if the call fails, so a discard that
-     * didn't happen leaves the rest it was in.
+     * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
+     * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the
+     * alarm back before Swift is asked, and sets it again from the last screen if the call fails, so a discard that didn't
+     * happen leaves the rest it was in.
      */
     suspend fun session(request: SessionRequest): BridgeResult<LiveSessionScreen> {
         val discarding = request.action == SessionActions.DISCARD
         if (discarding) restAlarm.cancel()
-        val result = bridge.session(request, clock(), zone.value)
+        val at = clock()
+        val result = bridge.session(request, at, zone.value)
         when (result) {
             is BridgeResult.Ok -> {
                 if (!closed) current.value = AppState.Ready(result.value.status)
                 lastScreen = result.value
-                matchTheAlarm(result.value)
+                if (discarding) armed = null
+                matchTheAlarm(result.value, at)
             }
 
             is BridgeResult.Failed -> {
-                if (discarding) lastScreen?.let(::matchTheAlarm)
+                if (discarding) lastScreen?.let { matchTheAlarm(it, at) }
             }
         }
         return result
@@ -165,15 +175,17 @@ class LiftAppModel(
      */
     suspend fun finish(request: FinishRequest): BridgeResult<FinishResult> {
         restAlarm.cancel()
-        val result = bridge.finishSession(request, clock(), zone.value)
+        val at = clock()
+        val result = bridge.finishSession(request, at, zone.value)
         when (result) {
             is BridgeResult.Ok -> {
                 if (!closed) current.value = AppState.Ready(result.value.status)
                 lastScreen = null
+                armed = null
             }
 
             is BridgeResult.Failed -> {
-                lastScreen?.let(::matchTheAlarm)
+                lastScreen?.let { matchTheAlarm(it, at) }
             }
         }
         return result
@@ -204,7 +216,10 @@ class LiftAppModel(
         }
     }
 
-    private fun matchTheAlarm(screen: LiveSessionScreen) {
+    private fun matchTheAlarm(
+        screen: LiveSessionScreen,
+        at: Long,
+    ) {
         val live = screen.live
         val rest = live?.dock?.rest
         if (live != null && rest != null) {
@@ -213,12 +228,12 @@ class LiftAppModel(
             restAlarm.set(request)
             return
         }
+        // The screen asks again just after a rest's end and finds no rest: that is the rest running out. If the app is in
+        // front the person saw it end, and the alarm has nothing left to say. If it isn't, the alarm is what tells them, and an
+        // inexact one can come late, so it is left (and stays armed, for the answers that follow) until it rings.
         val ranOut = armed
+        if (ranOut != null && at >= ranOut.endsAtMillis && !inFront()) return
         armed = null
-        // The screen asks again just after a rest's end and finds no rest: that is the rest running out, which is what the alarm
-        // is for, not the person cutting it short. Cancelling then would take back an alarm that hasn't rung yet (an inexact one
-        // can come late), and a person who had left the app would never be told. The receiver clears its own record when it rings.
-        if (ranOut != null && clock() >= ranOut.endsAtMillis) return
         restAlarm.cancel()
     }
 
