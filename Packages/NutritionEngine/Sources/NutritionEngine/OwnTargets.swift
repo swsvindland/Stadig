@@ -160,7 +160,7 @@ public enum OwnTargets {
             carbs: own.carbs, fat: own.fat, status: .manual,
             reason:
                 "Your own targets hold. With maintenance at about \(Int(planned.expenditure).formatted()) kcal, the plan would set \(Int(planned.kcal).formatted()).",
-            plan: planned.own, graceWeeks: planned.graceWeeks)
+            plan: planned.own, graceWeeks: planned.graceWeeks, madeFor: planned.madeFor)
     }
 
     /// What going back to the plan's targets does today.

@@ -105,6 +105,11 @@ struct OwnTargetsTests {
         let plans = CheckIn(day: start, expenditure: 2_600, kcal: 2_200, protein: 170, carbs: 230, fat: 70, status: .updated, reason: "")
         let set = OwnTargets.record(mine, on: start.adding(days: 3), expenditure: 2_600, plan: nil)
         let kept = OwnTargets.kept(set, planned: plans)
+        #expect(kept.madeFor == nil)
+        var stamped = plans
+        let phase = PlannedPhase(kind: .cut, weeks: 8, start: start)
+        stamped.madeFor = PhaseStamp(phase)
+        #expect(OwnTargets.kept(set, planned: stamped).madeFor == PhaseStamp(phase), "the phase the plan's numbers were made for")
         let week = CheckIn(
             id: CheckIn.id(for: start.adding(days: 10)), day: start.adding(days: 10), expenditure: kept.expenditure, kcal: kept.kcal,
             protein: kept.protein, carbs: kept.carbs, fat: kept.fat, status: .manual, reason: kept.reason, plan: kept.plan)

@@ -74,10 +74,12 @@ public enum Targets {
         }
     }
 
-    /// Whether a check-in was made for this phase: on or after the day it began. A check-in from an
-    /// earlier phase only lends its maintenance.
+    /// Whether a check-in was made for this phase: on or after the day it began, and, when it says
+    /// which phase it was made for, that one. A check-in from an earlier phase only lends its
+    /// maintenance, and so does Sunday's when Monday's phase turned out to be another.
     static func belongs(_ checkIn: CheckIn, to phase: PlannedPhase?) -> Bool {
-        phase.map { checkIn.day >= $0.start } ?? true
+        guard let phase else { return true }
+        return checkIn.day >= phase.start && (checkIn.madeFor.map { $0 == PhaseStamp(phase) } ?? true)
     }
 
     /// The least a phase's calories go to: resting burn in a cut, and four fifths of it in a mini-cut,

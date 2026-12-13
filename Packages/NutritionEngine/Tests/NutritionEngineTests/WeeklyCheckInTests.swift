@@ -200,5 +200,57 @@ struct WeeklyCheckInTests {
         #expect(old.planCheck == nil && old.kcal == 2_150)
         let flagged = checkIn(on: start, planCheck: "Strength is dropping.")
         #expect(try JSONDecoder().decode(CheckIn.self, from: JSONEncoder().encode(flagged)).planCheck == "Strength is dropping.")
+        // From before check-ins said which phase they were for.
+        #expect(old.madeFor == nil)
+        var stamped = checkIn(on: start)
+        stamped.madeFor = PhaseStamp(cut.phases[0])
+        #expect(try JSONDecoder().decode(CheckIn.self, from: JSONEncoder().encode(stamped)).madeFor == PhaseStamp(cut.phases[0]))
+    }
+
+    @Test("the day a check-in is dated: the Monday it's due, or the day it's made when that's later")
+    func dueDay() {
+        let last = checkIn(on: Day(year: 2026, month: 12, day: 7))
+        #expect(CheckIns.dueDay(last: last, today: Day(year: 2026, month: 12, day: 13)) == Day(year: 2026, month: 12, day: 14))
+        #expect(CheckIns.dueDay(last: last, today: Day(year: 2026, month: 12, day: 14)) == Day(year: 2026, month: 12, day: 14))
+        #expect(CheckIns.dueDay(last: last, today: Day(year: 2026, month: 12, day: 16)) == Day(year: 2026, month: 12, day: 16))
+        #expect(CheckIns.dueDay(last: nil, today: Day(year: 2026, month: 12, day: 13)) == Day(year: 2026, month: 12, day: 13))
+
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let made = [checkIn(on: sunday.adding(days: -6)), checkIn(on: sunday.adding(days: 1))]
+        #expect(CheckIns.newest(made, today: sunday)?.day == sunday.adding(days: 1), "next week's, once it's made on Sunday")
+        let later = [checkIn(on: sunday.adding(days: -6)), checkIn(on: sunday.adding(days: 8))]
+        #expect(CheckIns.newest(later, today: sunday)?.day == sunday.adding(days: -6))
+        #expect(CheckIns.newest([], today: sunday) == nil)
+    }
+
+    @Test("a check-in made for another phase only lends its maintenance")
+    func madeForAnotherPhase() {
+        let reverse = PlannedPhase(kind: .reverseDiet, weeks: 6, start: Day(year: 2026, month: 11, day: 3))
+        let newCut = PlannedPhase(kind: .cut, weeks: 12, start: Day(year: 2026, month: 12, day: 14))
+        var sunday = checkIn(on: Day(year: 2026, month: 12, day: 14))
+        sunday.madeFor = PhaseStamp(reverse)
+        #expect(!Targets.belongs(sunday, to: newCut))
+        #expect(Targets.belongs(sunday, to: reverse))
+        // An older record names no phase: the day alone says.
+        sunday.madeFor = nil
+        #expect(Targets.belongs(sunday, to: newCut))
+        #expect(!Targets.belongs(checkIn(on: Day(year: 2026, month: 12, day: 13)), to: newCut))
+        #expect(PhaseStamp(newCut) == PhaseStamp(PlannedPhase(kind: .cut, weeks: 8, start: newCut.start)), "the kind and the start, not the length")
+    }
+
+    @Test("a review made for a day is dated that day, and says which phase it was for")
+    func reviewOn() {
+        let monday = cutStart
+        let sunday = monday.adding(days: -1)
+        let phase = cut.phases[0]
+        let made = CheckIns.review(
+            previous: nil, trend: WeightTrend(points: [], noise: 0.6, outliers: []), usable: [:], today: sunday, on: monday, phase: phase,
+            weightKg: 84, referenceKg: 84, fallbackExpenditure: 2_600, restingKcal: 1_800)
+        #expect(made.id == CheckIn.id(for: monday) && made.day == monday)
+        #expect(made.madeFor == PhaseStamp(phase))
+        let today = CheckIns.review(
+            previous: nil, trend: WeightTrend(points: [], noise: 0.6, outliers: []), usable: [:], today: monday, phase: nil, weightKg: 84,
+            referenceKg: 84, fallbackExpenditure: 2_600, restingKcal: 1_800)
+        #expect(today.day == monday && today.madeFor == nil, "on its own day by default")
     }
 }

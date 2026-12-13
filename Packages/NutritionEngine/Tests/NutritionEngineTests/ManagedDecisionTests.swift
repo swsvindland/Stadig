@@ -448,6 +448,58 @@ struct ManagedDecisionTests {
         #expect(decided.breakWeek == DayRange(day(7), day(13)))
     }
 
+    @Test("a No on Sunday makes next Monday to Sunday the week at maintenance")
+    func noOnSunday() throws {
+        // Sunday's check-in is dated Monday, and the next decision is more than two weeks off.
+        let said = weekly(through: 7, answers: [7: saidNo])
+        let sunday = try #require(ManagedPlan.update(plan, input: input(today: 6, checkIns: said)))
+        #expect(sunday.breakWeek == DayRange(day(7), day(13)))
+        let wednesday = try #require(ManagedPlan.update(plan, input: input(today: 9, checkIns: said)))
+        #expect(wednesday.breakWeek == DayRange(day(9), day(15)))
+        // Taken back before Monday, it's no week at all.
+        let yes = weekly(through: 7, answers: [7: WeekAnswers(keepGoing: .yes)])
+        #expect(ManagedPlan.update(sunday, input: input(today: 6, checkIns: yes))?.breakWeek == nil)
+    }
+
+    @Test("a No given on Sunday counts toward the next decision, not the one whose week ends that day")
+    func noOnSundayAfterADecision() throws {
+        // A cut from Nov 2, its deload Dec 7-13 and the next on Jan 11.
+        let cutStart = day(-35)
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: cutStart), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: cutStart)
+        let earlier = PhasePlan(
+            phases: [cut], headline: "", reasons: [], confidence: nil, arc: "", created: Date(timeIntervalSince1970: 1_000),
+            updatedAt: Date(timeIntervalSince1970: 2_000), managed: true, goals: [.leaner])
+        let deloads = [DayRange(day(0), day(6)), DayRange(day(35), day(41))]
+        let before = [-14, -7, 0].map { checkIn($0) }
+        let carried = try #require(ManagedPlan.update(earlier, input: input(today: 6, checkIns: before, deloads: deloads)))
+        #expect(carried.decision?.deload == DayRange(day(0), day(6)) && carried.decision?.outcome == .carryOn)
+
+        let said = before + [checkIn(7, answers: saidNo)]
+        // The deload week ends today: Monday's No isn't one of its answers.
+        #expect(ManagedPlan.update(carried, input: input(today: 6, checkIns: said, deloads: deloads)) == nil)
+        // And on Monday the next decision week is weeks off, so nothing is decided yet; the No stands for it.
+        let monday = ManagedPlan.update(carried, input: input(today: 7, checkIns: said, deloads: deloads))
+        #expect(monday?.decision == carried.decision && monday?.phases == carried.phases)
+    }
+
+    @Test("Sunday's check-in paces the cut that starts on Monday")
+    func sundayPacesMonday() throws {
+        let rest = PlannedPhase(id: PlannedPhase.stableID(start: day(-14)), kind: .maintenance, ratePerWeek: 0, weeks: 3, start: day(-14))
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: day(7)), kind: .cut, ratePerWeek: -0.002, weeks: 15, start: day(7))
+        let next = PhasePlan(
+            phases: [rest, cut], headline: "", reasons: [], confidence: nil, arc: "", created: Date(timeIntervalSince1970: 1_000),
+            updatedAt: Date(timeIntervalSince1970: 2_000), managed: true, goals: [.leaner])
+        let made = input(today: 6, checkIns: [checkIn(7)])
+        let paced = try #require(ManagedPlan.update(next, input: made))
+        #expect(paced.phases[1].ratePerWeek == ManagedPlan.paced(cut, input: made))
+        #expect(paced.phases[1].ratePerWeek != -0.002)
+        #expect(paced.phases[0] == rest)
+        // Without a check-in dated for it, Sunday leaves the cut's own rate.
+        #expect(ManagedPlan.update(next, input: input(today: 6, checkIns: [])) == nil)
+        #expect(ManagedPlan.checkInPhase(next, on: day(7), input: made)?.ratePerWeek == paced.phases[1].ratePerWeek)
+        #expect(ManagedPlan.checkInPhase(next, on: day(6), input: made)?.kind == .maintenance)
+    }
+
     @Test("A No taken back takes its week at maintenance with it, keeping the days already eaten at it")
     func noTakenBack() throws {
         let breaking = try #require(ManagedPlan.update(plan, input: input(today: 7, checkIns: weekly(through: 7, answers: [7: saidNo]))))

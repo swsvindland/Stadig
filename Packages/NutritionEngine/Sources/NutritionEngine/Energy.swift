@@ -322,6 +322,11 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
     public var answers: WeekAnswers?
     /// The latest tape reading Macro saw that week. Optional for the same reason as `answers`.
     public var waist: TapeReading?
+    /// The phase this check-in set targets for: a check-in made on Sunday is for the phase that
+    /// starts Monday, whatever is in force that day. Nil in records from before check-ins said, and
+    /// then the day alone says which phase it belongs to: optional, so those read as they are and
+    /// older builds skip it.
+    public var madeFor: PhaseStamp?
     /// How many weeks in a row a flat scale in a lean bulk has been let wait while strength climbs.
     /// Nil on every other check-in, and in older records.
     public var graceWeeks: Int?
@@ -330,7 +335,8 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
     public init(
         id: UUID = UUID(), day: Day, expenditure: Double, kcal: Double, protein: Double, carbs: Double, fat: Double,
         status: Status, reason: String, plan: MacroTargets? = nil, planCheck: String? = nil,
-        answers: WeekAnswers? = nil, waist: TapeReading? = nil, graceWeeks: Int? = nil, updatedAt: Date = Date()
+        answers: WeekAnswers? = nil, waist: TapeReading? = nil, graceWeeks: Int? = nil,
+        madeFor: PhaseStamp? = nil, updatedAt: Date = Date()
     ) {
         self.id = id
         self.day = day
@@ -346,12 +352,25 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
         self.answers = answers
         self.waist = waist
         self.graceWeeks = graceWeeks
+        self.madeFor = madeFor
         self.updatedAt = updatedAt
     }
 
     /// One check-in a day, whichever device makes it: the id comes from the day, so two devices
     /// that check in before syncing save one record, and the newer save wins.
     public static func id(for day: Day) -> UUID { UUID(checkInNamespace, salt: day.ordinal) }
+}
+
+/// Which phase a check-in was made for: its kind and the day it starts, which is what tells one phase
+/// from another when a plan is rebuilt (its length and rate change; the id may not survive a sync).
+public struct PhaseStamp: Hashable, Codable, Sendable {
+    public var kind: PhaseKind
+    public var start: Day
+
+    public init(_ phase: PlannedPhase) {
+        kind = phase.kind
+        start = phase.start
+    }
 }
 
 /// Stable ids for check-ins, apart from the day summaries' so the two can't collide.
@@ -378,6 +397,19 @@ public enum CheckIns {
         return earliest.adding(days: (weekday.rawValue - earliest.weekday.rawValue + 7) % 7)
     }
 
+    /// The day the check-in made `today` is dated: the Monday it's due, or today when that's later. A
+    /// check-in made on Sunday is dated the Monday its targets start, so the check-in in force on a
+    /// day needs no change anywhere.
+    public static func dueDay(last: CheckIn?, today: Day) -> Day {
+        last.map { max(today, next(after: $0.day)) } ?? today
+    }
+
+    /// The week's check-in: the last of `checkIns` (oldest first) dated on or before tomorrow, so
+    /// next week's counts from Sunday, once it's made.
+    public static func newest(_ checkIns: [CheckIn], today: Day) -> CheckIn? {
+        checkIns.last { $0.day <= today.adding(days: 1) }
+    }
+
     public static func isDue(last: CheckIn?, today: Day) -> Bool {
         guard let last else { return true }
         return today >= next(after: last.day)
@@ -394,10 +426,12 @@ public enum CheckIns {
         return CheckIn(
             id: CheckIn.id(for: today), day: today, expenditure: maintenance, kcal: kcal, protein: m.protein, carbs: m.carbs,
             fat: m.fat, status: .updated,
-            reason: "Starting \(phase?.kind.label.lowercased() ?? "the plan") from maintenance of about \(Int(maintenance)) kcal.")
+            reason: "Starting \(phase?.kind.label.lowercased() ?? "the plan") from maintenance of about \(Int(maintenance)) kcal.",
+            madeFor: phase.map(PhaseStamp.init))
     }
 
-    /// The week's review: observe the last 21 days, move expenditure part of the way, and move
+    /// The week's review, made `today` for the check-in dated `day` (today unless it's Sunday's, for
+    /// Monday): observe the last 21 days before today, move expenditure part of the way, and move
     /// targets at most 150 kcal (or 7.5%). Holds rather than reacting to a jump or a lone misread.
     /// In a deficit, when fewer steps explain most of a lower maintenance, it holds once and says
     /// to walk back up before calories come down. During a long fast and the few days after it, it
@@ -405,12 +439,12 @@ public enum CheckIns {
     /// With the person's own targets in force, the review runs on the plan's numbers carried under
     /// them, and the check-in keeps the person's (`OwnTargets`).
     public static func review(
-        previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
-        weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
+        previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, on day: Day? = nil,
+        phase: PlannedPhase?, weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
         strengthTrend: Trajectory? = nil, steps: StepSummary? = nil, longFast: FastRun? = nil
     ) -> CheckIn {
         let planned = reviewPlan(
-            previous: previous, trend: trend, usable: usable, today: today, phase: phase, weightKg: weightKg,
+            previous: previous, trend: trend, usable: usable, today: today, on: day ?? today, phase: phase, weightKg: weightKg,
             referenceKg: referenceKg, fallbackExpenditure: fallbackExpenditure, restingKcal: restingKcal,
             strengthTrend: strengthTrend, steps: steps, longFast: longFast)
         guard let previous, previous.isOwn else { return planned }
@@ -419,7 +453,7 @@ public enum CheckIns {
 
     /// The plan's side of the week's review.
     private static func reviewPlan(
-        previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, phase: PlannedPhase?,
+        previous: CheckIn?, trend: WeightTrend, usable: [Day: Double], today: Day, on day: Day, phase: PlannedPhase?,
         weightKg: Double, referenceKg: Double, fallbackExpenditure: Double, restingKcal: Double,
         strengthTrend: Trajectory?, steps: StepSummary?, longFast: FastRun?
     ) -> CheckIn {
@@ -458,8 +492,8 @@ public enum CheckIns {
                     : " Your maintenance is at or under your resting burn, so calories hold at it: there's no deficit to cut with yet."
             }
             return CheckIn(
-                id: CheckIn.id(for: today), day: today, expenditure: (expenditure / 10).rounded() * 10, kcal: kcal,
-                protein: m.protein, carbs: m.carbs, fat: m.fat, status: status, reason: reason)
+                id: CheckIn.id(for: day), day: day, expenditure: (expenditure / 10).rounded() * 10, kcal: kcal,
+                protein: m.protein, carbs: m.carbs, fat: m.fat, status: status, reason: reason, madeFor: phase.map(PhaseStamp.init))
         }
         if longFast != nil {
             return make(

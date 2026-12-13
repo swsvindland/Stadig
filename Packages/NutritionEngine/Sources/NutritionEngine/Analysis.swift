@@ -347,8 +347,8 @@ public enum MacroAnalyst {
         var dueCheckIn: CheckIn?
         if !assessing, CheckIns.isDue(last: checkIn, today: today) {
             dueCheckIn = CheckIns.review(
-                previous: checkIn, trend: learningTrend, usable: learning, today: today,
-                phase: ManagedPlan.checkInPhase(state.plan, input: managed), weightKg: weight, referenceKg: referenceKg,
+                previous: checkIn, trend: learningTrend, usable: learning, today: today, on: today,
+                phase: ManagedPlan.checkInPhase(state.plan, on: today, input: managed), weightKg: weight, referenceKg: referenceKg,
                 fallbackExpenditure: maintenance.kcal, restingKcal: restingKcal,
                 strengthTrend: input.strengthTrend, steps: state.lift?.steps,
                 longFast: Fasting.recentLongFast(fastRuns, today: today, now: state.now, calendar: calendar))
