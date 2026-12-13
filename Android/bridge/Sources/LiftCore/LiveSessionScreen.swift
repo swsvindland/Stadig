@@ -1,0 +1,336 @@
+import ExerciseLibrary
+import Foundation
+import LiftEngine
+import SystemCore
+
+// The session screen, built from LiftEngine's facts: `SetListFacts`, `FocusFacts`, `StripFacts`, `ItemLine`, `ItemProgress`,
+// `ItemOptions`, `LoggerHeader`, `NextSetFacts`, `JustLoggedFacts`, `MobilityQuestion` and `SessionDraft`. This file decides what
+// is said where (which view a fact goes in), never what a fact is: each field names the fact it comes from. A load that isn't a
+// finite number is `.storage`, since JSON can't hold it.
+
+/// What a screen is built from: the session as it stands, the numbers for the set in front, and the analysis behind them.
+struct LiveSessionBuilder {
+    let live: LiveSession
+    let draft: SessionDraft
+    let mobility: MobilityQuestion
+    let snapshot: LiftSnapshot
+    let analysis: LiftAnalysis
+    /// The gym as today's life modes leave it: where the steps and the plates come from.
+    let gymToday: Gym
+    let moment: LiftApp.Moment
+
+    var catalog: ExerciseCatalog { snapshot.catalog }
+    /// The unit the screens show, the gym's (iOS's `model.gym.unit`).
+    var unit: WeightUnit { snapshot.gym.unit }
+
+    init(
+        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, snapshot: LiftSnapshot, analysis: LiftAnalysis,
+        moment: LiftApp.Moment
+    ) {
+        self.live = live
+        self.draft = draft
+        self.mobility = mobility
+        self.snapshot = snapshot
+        self.analysis = analysis
+        gymToday = snapshot.gymForToday
+        self.moment = moment
+    }
+
+    func increments(for exercise: Exercise) -> GymIncrements { gymToday.increments(for: exercise) }
+
+    // MARK: The session
+
+    func view() throws(LiftCoreError) -> LiveView {
+        let current = live.current
+        // The exercise in front of you, or the last one once every set is done.
+        let focusIndex = current?.item ?? live.items.indices.last
+        var focus: FocusView?
+        if let focusIndex { focus = try self.focus(focusIndex) }
+        var next: NextExerciseView?
+        if let focusIndex, let following = live.nextItem(after: focusIndex) { next = try nextLine(following) }
+        var others: [OtherRow] = []
+        for index in live.items.indices { others.append(try other(index, current: current?.item == index)) }
+        return LiveView(
+            id: live.id.uuidString, title: live.plan.title, startedMillis: Self.millis(live.startedAt), progress: live.progress,
+            exercise: current.map { $0.item + 1 }, exercises: live.items.count,
+            strip: live.items.count <= StripFacts.rulersUpTo
+                ? live.items.map { StripRuler(done: StripFacts.done($0), skipped: $0.skipped) } : nil,
+            focus: focus, next: next, others: others, notes: live.plan.notes, dock: try dock(),
+            options: current.map { ItemOptionsView(ItemOptions.of($0.item, in: live, current: true, catalog: catalog)) },
+            joints: Joint.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label) })
+    }
+
+    static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+
+    // MARK: The page
+
+    private func focus(_ index: Int) throws(LiftCoreError) -> FocusView {
+        let item = live.items[index]
+        let exercise = catalog.resolve(item.exerciseID)
+        let resting = live.activeRest(now: moment.now) != nil
+        let facts = FocusFacts.of(item, exercise: exercise, catalog: catalog, resting: resting)
+        var warmups: WarmupsView?
+        var rows: [SetRowView] = []
+        // A conditioning exercise has no set list: its plan's sentence stands in for it (Task 6).
+        if item.plan.conditioning == nil, !item.sets.isEmpty {
+            let list = SetListFacts.of(
+                item, exercise: exercise, catalog: catalog, unit: unit, current: live.current?.item == index ? live.current?.set : nil,
+                message: live.message, resting: resting)
+            if list.foldedWarmups != nil {
+                var shorts: [ShortView] = []
+                for short in list.warmupShorts { shorts.append(ShortView(amount: try Self.finite(short.amount), reps: short.reps)) }
+                warmups = WarmupsView(sets: shorts, done: list.warmupsDone)
+            }
+            for row in list.rows { rows.append(try setRow(row, of: item)) }
+        }
+        return FocusView(
+            itemID: item.id.uuidString, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
+            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf, advice: facts.advice, warmups: warmups, sets: rows)
+    }
+
+    private func setRow(_ row: SetListFacts.Row, of item: LiveItem) throws(LiftCoreError) -> SetRowView {
+        SetRowView(
+            setID: item.sets[row.index].id.uuidString, warmup: row.warmup, number: row.number, state: Self.token(row.state),
+            line: try SetLineView(row.line, plus: row.repOut, unit: unit), rating: row.rating?.rawValue, ratingLabel: row.rating?.label,
+            doneOn: row.doneOn, style: row.style?.rawValue, note: row.note, editable: row.editable, chip: row.chip.map(Self.token))
+    }
+
+    /// The chip as one token: a style's raw value, or what a rep-out, a weight-finding set or a deload set is.
+    private static func token(_ chip: SetChip) -> String {
+        switch chip {
+        case .style(let style): style.rawValue
+        case .toFormBreakdown: "toFormBreakdown"
+        case .asManyAsYouCan: "asManyAsYouCan"
+        case .findWeight: "findWeight"
+        case .easy: "easy"
+        }
+    }
+
+    private static func token(_ state: SetListFacts.State) -> String {
+        switch state {
+        case .logged: "logged"
+        case .skipped: "skipped"
+        case .now: "now"
+        case .upNext: "upNext"
+        case .open: "open"
+        }
+    }
+
+    /// The Next line, `ItemLine`'s one case.
+    private func nextLine(_ index: Int) throws(LiftCoreError) -> NextExerciseView {
+        let item = live.items[index]
+        let exercise = catalog.resolve(item.exerciseID)
+        var view = NextExerciseView(
+            name: exercise.name, conditioning: nil, block: nil, sets: nil, reps: nil, styled: nil, load: nil, timed: nil)
+        switch ItemLine.of(item, exercise: exercise, unit: unit) {
+        case .conditioning(let summary):
+            view.conditioning = summary
+        case .block(let block):
+            view.block = block.label
+        case .sets(let count, let reps, let styled, let load):
+            view.sets = count
+            view.reps = reps
+            view.styled = styled
+            if let load { view.load = try LoadView(load, unit: unit) }
+        case .timed(let count, let line):
+            view.sets = count
+            view.timed = try SetLineView(line, plus: false, unit: unit)
+        }
+        return view
+    }
+
+    /// One row of "The whole session": how far along it is is `ItemProgress`'s one case.
+    private func other(_ index: Int, current: Bool) throws(LiftCoreError) -> OtherRow {
+        let item = live.items[index]
+        var row = OtherRow(
+            itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, done: item.isDone && !item.skipped,
+            skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
+            options: ItemOptionsView(ItemOptions.of(index, in: live, current: current, catalog: catalog)))
+        switch ItemProgress.of(item) {
+        case .skipped: row.skipped = true
+        case .conditioning(let summary): row.conditioning = summary
+        case .block(let block): row.block = block.label
+        case .sets(let done, let total):
+            row.setsDone = done
+            row.setsCount = total
+        }
+        return row
+    }
+
+    // MARK: The dock
+
+    /// What fills the bottom, as iOS's `BottomPanel` picks it: the rest while its time runs, else the mobility question or the
+    /// set in front, else Undo and Finish.
+    private func dock() throws(LiftCoreError) -> DockView {
+        if let rest = live.activeRest(now: moment.now) {
+            return DockView(kind: "rest", logger: nil, rest: try restView(rest), mobility: nil, undo: nil)
+        }
+        guard let position = live.current else {
+            return DockView(
+                kind: "done", logger: nil, rest: nil, mobility: nil, undo: JustLoggedFacts.undoable(in: live).map(JustLoggedView.init))
+        }
+        if mobility.asks(live) {
+            return DockView(kind: "mobility", logger: nil, rest: nil, mobility: mobility.text(live, now: moment.now), undo: nil)
+        }
+        return DockView(kind: "logger", logger: try logger(item: position.item, set: position.set), rest: nil, mobility: nil, undo: nil)
+    }
+
+    private func restView(_ rest: RestState) throws(LiftCoreError) -> RestView {
+        let next = NextSetFacts.after(rest, in: live, catalog: catalog, increments: { increments(for: $0) })
+        return RestView(
+            startedMillis: Self.millis(rest.started), endsAtMillis: Self.millis(rest.endsAt),
+            filler: rest.filler.map { catalog.resolve($0).name }, logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
+            message: live.message, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
+            upNext: live.current.map { catalog.resolve(live.items[$0.item].exerciseID).name })
+    }
+
+    private func nextSet(_ facts: NextSetFacts) throws(LiftCoreError) -> NextSetView {
+        let exercise = catalog.resolve(facts.exerciseID)
+        return NextSetView(
+            warmup: facts.warmup, number: facts.number, count: facts.count, style: facts.style?.rawValue,
+            exercise: facts.otherExercise ? exercise.name : nil, repOut: facts.repOut, stopAtFormBreakdown: facts.stopAtFormBreakdown,
+            target: try SetLineView(SetLineFacts.firstSet(facts.target, exercise: exercise, unit: unit), plus: facts.repOut, unit: unit),
+            platesPerSide: try Self.finite(facts.platesPerSide), plateUnit: facts.plateUnit.rawValue, bar: try Self.finite(facts.barWeight))
+    }
+
+    /// The controls the set's exercise has (iOS's `SetLogger`): conditioning and the sauna have their own, which Task 6 fills.
+    static func controls(of item: LiveItem, exercise: Exercise) -> String {
+        if item.plan.conditioning != nil { return "conditioning" }
+        if item.plan.role == .recovery { return "heat" }
+        if !item.plan.isStrength || exercise.timed { return "timed" }
+        return "strength"
+    }
+
+    private func logger(item index: Int, set setIndex: Int) throws(LiftCoreError) -> LoggerView {
+        let item = live.items[index]
+        let set = item.sets[setIndex]
+        let exercise = catalog.resolve(item.exerciseID)
+        let increments = increments(for: exercise)
+        let controls = Self.controls(of: item, exercise: exercise)
+        let strength = controls == "strength"
+        let header = LoggerHeader.of(
+            item, set: setIndex, exercise: exercise, draftLoadKg: draft.loadKg, increments: increments,
+            lastTime: { number in
+                LastTime.set(analysis.history[exercise.id] ?? [], setNumber: number, today: moment.today, timeZone: moment.zone)
+            })
+        let hasLoad = strength && exercise.loadBasis != .none
+        // The parts filled in for this set only: another set's belong to it.
+        let parts = draft.setID == set.id ? draft.parts : nil
+        let target = set.prescription.targetReps
+        var partsShown: PartsView?
+        if strength, let parts { partsShown = try partsView(parts, increments: increments) }
+        return LoggerView(
+            itemID: item.id.uuidString, setID: set.id.uuidString, controls: controls, header: try headerView(header, exercise: exercise),
+            platesPerSide: try Self.finite(header.platesPerSide), plateUnit: increments.gym.unit.rawValue,
+            load: try hasLoad ? LoadView(LoadReading(kg: draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
+            loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: draft.reps,
+            kind: set.prescription.kind == .warmup ? "warmup" : (set.prescription.kind.isRated ? "rated" : "repOut"),
+            styled: set.prescription.style != nil,
+            parts: partsShown,
+            missed: strength ? Array((max(0, target - 6)..<max(target, 0)).reversed()) : [],
+            missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == "timed" ? set.prescription.seconds : nil,
+            timerStartedMillis: draft.timerStart.map(Self.millis), unilateral: exercise.unilateral)
+    }
+
+    private static func loadTitle(_ basis: LoadBasis) -> String {
+        switch basis {
+        case .bodyweightPlus: "added"
+        case .assisted: "assistance"
+        case .perHand: "eachHand"
+        default: "weight"
+        }
+    }
+
+    private func headerView(_ header: LoggerHeader, exercise: Exercise) throws(LiftCoreError) -> HeaderView {
+        var view = HeaderView(
+            label: "", number: nil, count: nil, reps: nil, stopAtFormBreakdown: false, style: nil,
+            lastTime: nil)
+        if let last = header.lastTime {
+            view.lastTime = try SetLineView(SetLineFacts.logged(last, exercise: exercise, unit: unit), plus: false, unit: unit)
+        }
+        switch header.label {
+        case .warmup(let number, let count):
+            (view.label, view.number, view.count) = ("warmup", number, count)
+        case .repOut(let stop):
+            view.label = "repOut"
+            view.stopAtFormBreakdown = stop
+        case .pickWeight(let reps):
+            (view.label, view.reps) = ("pickWeight", reps)
+        case .findingWeight(let number, let count):
+            (view.label, view.number, view.count) = ("findingWeight", number, count)
+        case .work(let number, let count, let style):
+            (view.label, view.number, view.count, view.style) = ("work", number, count, style?.rawValue)
+        }
+        return view
+    }
+
+    private func partsView(_ parts: PartsDraft, increments: GymIncrements) throws(LiftCoreError) -> PartsView {
+        var shown: [PartView] = []
+        for part in SetLineFacts.parts(parts.parts, style: parts.style, unit: unit, guessed: parts.guesses) {
+            shown.append(try PartView(part))
+        }
+        return PartsView(
+            style: parts.style.rawValue, parts: shown, canAddBurst: parts.canAddBurst, canRemoveBurst: parts.canRemoveBurst,
+            empty: parts.emptyFact(firstLoad: draft.loadKg, increments: increments).map(Self.token))
+    }
+
+    private static func token(_ empty: PartsDraft.Empty) -> String {
+        switch empty {
+        case .noBursts: "noBursts"
+        case .noDrops: "noDrops"
+        case .nothingLighter: "nothingLighter"
+        }
+    }
+
+    // MARK: Numbers JSON can hold
+
+    static func finite(_ value: Double?) throws(LiftCoreError) -> Double? {
+        if let value, !value.isFinite { throw .storage("A number that isn't finite: \(value)") }
+        return value
+    }
+
+    static func finite(_ values: [Double]?) throws(LiftCoreError) -> [Double]? {
+        for value in values ?? [] where !value.isFinite { throw .storage("A number that isn't finite: \(value)") }
+        return values
+    }
+}
+
+// MARK: - The facts as views
+
+extension ItemOptionsView {
+    init(_ options: ItemOptions) {
+        self.init(
+            doNow: options.doNow, swap: options.swap, addSet: options.addSet, weightSteps: options.weightSteps, split: options.split,
+            straighten: options.straighten, skip: options.skip)
+    }
+}
+
+extension JustLoggedView {
+    init(_ facts: JustLoggedFacts) {
+        self.init(
+            warmup: facts.warmup, number: facts.number, rating: facts.rating?.rawValue, ratingLabel: facts.rating?.label,
+            repOutReps: facts.repOutReps, undoable: facts.undoable)
+    }
+}
+
+extension PartView {
+    init(_ part: SetLineFacts.Part) throws(LiftCoreError) {
+        self.init(reps: part.reps, amount: try LiveSessionBuilder.finite(part.amount), guess: part.guess)
+    }
+}
+
+extension SetLineView {
+    /// A set's value as `SetLineFacts` has it, a rep-out's with the `plus` that reads "8+".
+    init(_ facts: SetLineFacts, plus: Bool, unit: WeightUnit) throws(LiftCoreError) {
+        var parts: [PartView] = []
+        for part in facts.parts { parts.append(try PartView(part)) }
+        switch facts.amount {
+        case .duration(let seconds):
+            self.init(kind: "duration", seconds: seconds, reps: 0, load: nil, parts: parts, plus: false)
+        case .reps(let reps):
+            self.init(kind: "reps", seconds: nil, reps: reps, load: nil, parts: parts, plus: plus)
+        case .load(let reading, let reps):
+            self.init(kind: "load", seconds: nil, reps: reps, load: try LoadView(reading, unit: unit), parts: parts, plus: plus)
+        }
+    }
+}

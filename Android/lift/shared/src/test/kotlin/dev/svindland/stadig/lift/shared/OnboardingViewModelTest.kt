@@ -29,7 +29,8 @@ class OnboardingViewModelTest {
     @BeforeTest
     fun setMain() {
         Dispatchers.setMain(dispatcher)
-        fake.statusAnswers += BridgeResult.Ok(AppStatus(onboarded = false, revision = 0, today = "2026-12-12"))
+        fake.statusAnswers +=
+            BridgeResult.Ok(AppStatus(onboarded = false, revision = 0, summary = null, today = "2026-12-12"))
     }
 
     @AfterTest
@@ -258,7 +259,7 @@ class OnboardingViewModelTest {
         return viewModel("ready")
     }
 
-    private val onboarded = AppStatus(onboarded = true, revision = 3, today = "2026-12-12")
+    private val onboarded = AppStatus(onboarded = true, revision = 3, summary = null, today = "2026-12-12")
 
     @Test
     fun finishSendsTheAnswersOnce() =

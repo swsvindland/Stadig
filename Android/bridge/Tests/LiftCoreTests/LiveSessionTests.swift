@@ -1,0 +1,1229 @@
+import ExerciseLibrary
+import Foundation
+import LiftEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import LiftCore
+
+extension LiftCoreSuites {
+    /// The live session through the bridge, over a `LiftApp` set up as `TodayScreenTests` sets one up (4 days, 60 minutes, Monday
+    /// 2026-10-19, Oslo) with its live file beside the store: start, the dock, the file, finish. Its plan, Upper A, runs bench press,
+    /// row and overhead press (each two warm-ups and three sets to find the weight on) and then conditioning, which Task 6 logs:
+    /// the tests that run a whole session skip that last exercise in the session itself.
+    @Suite("The live session")
+    struct LiveSessionTests {
+        static let oslo = TodayScreenTests.oslo
+        /// Monday 2026-10-19 10:00 UTC, which is noon in Oslo.
+        static let monday = TodayScreenTests.monday
+
+        static func request(
+            _ action: String, set: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil, text: String? = nil,
+            minutes: Int? = nil
+        ) -> SessionRequest {
+            SessionRequest(action: action, itemID: nil, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text)
+        }
+
+        @discardableResult
+        static func send(_ app: LiftApp, _ request: SessionRequest, at millis: Int64 = monday, zone: String = oslo) throws -> LiveSessionScreen {
+            try JSONDecoder().decode(
+                LiveSessionScreen.self,
+                from: Data(app.sessionJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: zone).utf8))
+        }
+
+        /// A moment `seconds` after the Monday's noon.
+        static func at(_ seconds: Int) -> Int64 { monday + Int64(seconds) * 1000 }
+
+        static func logger(_ screen: LiveSessionScreen) throws -> LoggerView { try #require(screen.live?.dock.logger) }
+
+        static func openApp(_ folder: URL) throws -> LiftApp {
+            try LiftApp(path: folder.appendingPathComponent("lift.sqlite").path, inMemory: false)
+        }
+
+        static func liveFile(_ folder: URL) -> URL { folder.appendingPathComponent(LiveSessionFile.name) }
+
+        static func records(_ app: LiftApp) throws -> [SessionRecord] { try app.database.all(SessionRecord.self) }
+
+        static func loggedSets(_ app: LiftApp) -> [LoggedSet] { (app.live?.items ?? []).flatMap(\.loggedSets) }
+
+        /// Whether `body` fails with `.storage`.
+        static func isStorageProblem(_ body: () throws -> Void) -> Bool {
+            do {
+                try body()
+                return false
+            } catch let error as LiftCoreError {
+                if case .storage = error { return true }
+                return false
+            } catch {
+                return false
+            }
+        }
+
+        /// Logs sets, skipping every rest, until the set in front is a rated one; returns that screen. `clock` is the seconds
+        /// after the Monday's noon the last request was at.
+        static func toRatedSet(_ app: LiftApp, from screen: LiveSessionScreen, clock: inout Int) throws -> LiveSessionScreen {
+            var screen = screen
+            for _ in 0..<40 {
+                let dock = try #require(screen.live?.dock)
+                if dock.kind == "rest" {
+                    clock += 1
+                    screen = try send(app, request("restSkip"), at: at(clock))
+                } else if let logger = dock.logger, logger.kind != "rated" {
+                    clock += 1
+                    screen = try send(app, request("log", set: logger.setID), at: at(clock))
+                } else {
+                    return screen
+                }
+            }
+            Issue.record("No rated set came up")
+            return screen
+        }
+
+        /// Logs every set the session has left at what it asks, rated Just right, skipping each rest, until the dock is done.
+        static func logEverything(_ app: LiftApp, from screen: LiveSessionScreen, clock: inout Int) throws -> LiveSessionScreen {
+            var screen = screen
+            for _ in 0..<80 {
+                let dock = try #require(screen.live?.dock)
+                clock += 1
+                switch dock.kind {
+                case "done":
+                    return screen
+                case "rest":
+                    screen = try send(app, request("restSkip"), at: at(clock))
+                case "logger":
+                    let logger = try #require(dock.logger)
+                    if logger.controls == "timed" {
+                        screen = try send(app, request("logTimed", set: logger.setID), at: at(clock))
+                    } else {
+                        screen = try send(
+                            app, request("log", set: logger.setID, rating: logger.kind == "rated" ? "orange" : nil), at: at(clock))
+                    }
+                default:
+                    Issue.record("A dock of \(dock.kind)")
+                    return screen
+                }
+            }
+            Issue.record("The session didn't finish")
+            return screen
+        }
+
+        /// A started session without its conditioning exercise (Task 6 logs it), over a folder's own store.
+        static func started(in folder: URL) throws -> (app: LiftApp, screen: LiveSessionScreen) {
+            let app = try TodayScreenTests.seeded(in: folder)
+            var screen = try send(app, request("start"), at: at(0))
+            app.live?.items.remove(at: 3)
+            screen = try send(app, request("show"), at: at(0))
+            return (app, screen)
+        }
+
+        static func finish(_ app: LiftApp, _ id: String, at millis: Int64, zone: String = oslo) throws -> FinishResult {
+            let request = FinishRequest(sessionID: id, energy: 4, soreness: 1, joints: ["knee"])
+            return try JSONDecoder().decode(
+                FinishResult.self,
+                from: Data(app.finishSession(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: zone).utf8))
+        }
+
+        // MARK: Start
+
+        @Test func startingPlansToday() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let screen = try Self.send(app, Self.request("start"))
+            let snapshot = try #require(app.read?.snapshot)
+            let plan = try #require(snapshot.plan())
+            let live = try #require(screen.live)
+            #expect(live.title == plan.title)
+            #expect(live.exercises == plan.items.count)
+            #expect(live.exercises == 4)
+            #expect(screen.live?.dock.kind == "logger")
+            #expect(FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(app.live?.device == "Android")
+            #expect(app.live?.startedAt == Date(timeIntervalSince1970: Double(Self.monday) / 1000))
+        }
+
+        @Test func startingTwiceKeepsOneSession() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let second = try Self.send(app, Self.request("start"), at: Self.at(60))
+            #expect(first.live?.id == second.live?.id)
+            #expect(second.live?.startedMillis == Self.monday)
+            // The second start changed nothing, so it wrote nothing either.
+            #expect(second.status.revision == first.status.revision)
+        }
+
+        @Test func shortOnTimeStartsTheShorterPlan() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let screen = try Self.send(app, Self.request("start", minutes: 30))
+            let snapshot = try #require(app.read?.snapshot)
+            let short = try #require(snapshot.plan(minutes: 30))
+            let full = try #require(snapshot.plan())
+            #expect(screen.live?.exercises == short.items.count)
+            #expect(short.items.count == 3 && full.items.count == 4)
+            #expect(app.live?.plan.estimatedMinutes == short.estimatedMinutes)
+        }
+
+        @Test func aStartNeedsASessionLengthThatMakesOne() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            for minutes in [0, -5, 601] {
+                #expect(throws: LiftCoreError.invalidRequest("\(minutes) minutes isn't a session")) {
+                    try Self.send(app, Self.request("start", minutes: minutes))
+                }
+            }
+            #expect(app.live == nil)
+            #expect(try Self.send(app, Self.request("start", minutes: 600)).live != nil)
+        }
+
+        @Test func beforeOnboardingThereIsNoSessionToStart() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let screen = try Self.send(app, Self.request("show"))
+            #expect(screen.live == nil && screen.status.onboarded == false)
+            #expect(throws: LiftCoreError.storage("No profile to run a session from")) { try Self.send(app, Self.request("start")) }
+        }
+
+        @Test func anUnknownActionIsRefused() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            #expect(throws: LiftCoreError.invalidRequest("Unknown session action 'dance'")) { try Self.send(app, Self.request("dance")) }
+        }
+
+        // MARK: The dock
+
+        @Test func aRatingLogsTheDraftAndStartsTheRest() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var clock = 0
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            screen = try Self.toRatedSet(app, from: screen, clock: &clock)
+            let set = try Self.logger(screen)
+            #expect(set.kind == "rated" && set.header.label == "pickWeight")
+            // The numbers changed in the dock are what is logged.
+            screen = try Self.send(app, Self.request("load", set: set.setID, step: 1), at: Self.at(clock + 1))
+            screen = try Self.send(app, Self.request("reps", set: set.setID, step: 1), at: Self.at(clock + 2))
+            let draft = try Self.logger(screen)
+            #expect(draft.reps == set.reps + 1)
+            #expect(draft.load?.amount == 45)
+            screen = try Self.send(app, Self.request("log", set: set.setID, rating: "orange"), at: Self.at(clock + 3))
+            #expect(screen.live?.dock.kind == "rest")
+            let logged = try #require(screen.live?.dock.rest?.logged)
+            #expect(logged.number == 1 && logged.rating == "orange" && logged.ratingLabel == "Just right" && logged.undoable)
+            let saved = try #require(Self.loggedSets(app).last)
+            #expect(saved.reps == draft.reps && saved.loadKg == 45 && saved.rating == .orange)
+            #expect(saved.date == Date(timeIntervalSince1970: Double(Self.at(clock + 3)) / 1000))
+        }
+
+        @Test func aRatedSetNeedsARatingThatExists() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var clock = 0
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            screen = try Self.toRatedSet(app, from: screen, clock: &clock)
+            let id = try Self.logger(screen).setID
+            #expect(throws: LiftCoreError.unknownRating("purple")) { try Self.send(app, Self.request("log", set: id, rating: "purple")) }
+            #expect(throws: LiftCoreError.invalidRequest("A set that is rated needs a rating")) { try Self.send(app, Self.request("log", set: id)) }
+            #expect(throws: LiftCoreError.invalidRequest("-1 reps isn't a count")) {
+                try Self.send(app, Self.request("log", set: id, rating: "red", reps: -1))
+            }
+            #expect(Self.loggedSets(app).count == 2)
+        }
+
+        @Test func aDoubleTapLogsOnce() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            let one = try Self.send(app, Self.request("log", set: first.setID), at: Self.at(1))
+            let two = try Self.send(app, Self.request("log", set: first.setID), at: Self.at(1))
+            #expect(Self.loggedSets(app).count == 1)
+            #expect(one.live?.dock.kind == "rest" && two.live?.dock.kind == "rest")
+            #expect(two.status.revision == one.status.revision)
+        }
+
+        @Test func aStepUsesTheGymsSteps() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let id = try Self.logger(screen).setID
+            #expect(try Self.logger(screen).load?.amount == 20)
+            // A barbell goes from the empty bar to the first plates, not by a kilogram.
+            screen = try Self.send(app, Self.request("load", set: id, step: 1), at: Self.at(1))
+            #expect(try Self.logger(screen).load?.amount == 22.5)
+            #expect(try Self.logger(screen).platesPerSide == [1.25])
+            screen = try Self.send(app, Self.request("load", set: id, step: -1), at: Self.at(2))
+            #expect(try Self.logger(screen).load?.amount == 20)
+            screen = try Self.send(app, Self.request("reps", set: id, step: -1), at: Self.at(3))
+            #expect(try Self.logger(screen).reps == 4)
+            screen = try Self.send(app, Self.request("reps", set: id, step: 1), at: Self.at(4))
+            #expect(try Self.logger(screen).reps == 5)
+        }
+
+        @Test func aStepIsMinusOrPlusOne() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
+            for step in [0, 2] {
+                #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1, not \(step)")) {
+                    try Self.send(app, Self.request("load", set: id, step: step))
+                }
+            }
+            #expect(throws: LiftCoreError.invalidRequest("A step is -1 or 1, not missing")) { try Self.send(app, Self.request("reps", set: id)) }
+        }
+
+        @Test func repsStopAtNothing() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
+            var screen = LiveSessionScreen(
+                status: AppStatus(onboarded: true, revision: 0, summary: nil, today: ""), live: nil, ended: nil, typedInvalid: false)
+            for _ in 0..<7 { screen = try Self.send(app, Self.request("reps", set: id, step: -1)) }
+            #expect(try Self.logger(screen).reps == 0)
+            screen = try Self.send(app, Self.request("typeReps", set: id, text: "100"))
+            #expect(try Self.logger(screen).reps == 100)
+            screen = try Self.send(app, Self.request("typeReps", set: id, text: "250"))
+            #expect(try Self.logger(screen).reps == 100)
+            #expect(screen.typedInvalid == false)
+            screen = try Self.send(app, Self.request("typeReps", set: id, text: "1,2"))
+            let value1 = try Self.logger(screen).reps
+            #expect(screen.typedInvalid && value1 == 100)
+        }
+
+        @Test func aTypedLoadReadsTheSameInEveryLocale() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
+            for typed in ["82,5", "82.5", "٨٢٫٥", " 82,5 "] {
+                // Back to a load that isn't 82.5 between them, so each one is seen to change it.
+                var screen = try Self.send(app, Self.request("typeLoad", set: id, text: "50"))
+                #expect(try Self.logger(screen).load?.amount == 50)
+                screen = try Self.send(app, Self.request("typeLoad", set: id, text: typed))
+                #expect(try Self.logger(screen).load?.amount == 82.5, "\(typed)")
+                #expect(screen.typedInvalid == false, "\(typed)")
+            }
+            #expect(try Self.send(app, Self.request("show")).live?.dock.logger?.load?.amount == 82.5)
+        }
+
+        @Test func aTypedLoadInPoundsIsKeptToAHundredthOfAPound() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            var answers = TodayScreenTests.answers
+            answers.weightUnit = "lb"
+            answers.lengthUnit = "inch"
+            _ = try LiftAppTests.finish(app, answers, nowMillis: Self.monday)
+            let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
+            let screen = try Self.send(app, Self.request("typeLoad", set: id, text: "185,5"))
+            #expect(try Self.logger(screen).load == LoadView(kind: .external, amount: 185.5, unit: "lb"))
+            #expect(abs(app.draft.loadKg - 84.14) < 0.005)
+            #expect(try Self.logger(screen).plateUnit == "lb")
+        }
+
+        @Test func aRefusedLoadKeepsTheDraft() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
+            var screen = try Self.send(app, Self.request("typeLoad", set: id, text: "60"))
+            #expect(try Self.logger(screen).load?.amount == 60 && !screen.typedInvalid)
+            for typed in ["82,5,0", "1e2", "10000", "1501", "", "kg", "-5", "8 2"] {
+                screen = try Self.send(app, Self.request("typeLoad", set: id, text: typed))
+                #expect(screen.typedInvalid, "\(typed)")
+                #expect(try Self.logger(screen).load?.amount == 60, "\(typed)")
+            }
+            // The most a gym makes is taken, and one past it isn't.
+            screen = try Self.send(app, Self.request("typeLoad", set: id, text: "1500"))
+            let value2 = try Self.logger(screen).load?.amount
+            #expect(!screen.typedInvalid && value2 == 1500)
+            screen = try Self.send(app, Self.request("typeLoad", set: id, text: "1500.01"))
+            let value3 = try Self.logger(screen).load?.amount
+            #expect(screen.typedInvalid && value3 == 1500)
+            // The next request clears the refusal.
+            #expect(try Self.send(app, Self.request("show")).typedInvalid == false)
+        }
+
+        @Test func aMissedSetLogsThePickedReps() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var clock = 0
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            screen = try Self.toRatedSet(app, from: screen, clock: &clock)
+            let set = try Self.logger(screen)
+            #expect(set.reps == 5 && set.missed == [4, 3, 2, 1, 0])
+            #expect(set.missedOpensSheet)
+            screen = try Self.send(app, Self.request("log", set: set.setID, rating: "red", reps: 2), at: Self.at(clock + 1))
+            let saved = try #require(Self.loggedSets(app).last)
+            #expect(saved.reps == 2 && saved.rating == .red)
+            #expect(screen.live?.dock.rest?.logged?.rating == "red")
+        }
+
+        @Test func theMissedPicksStopSixUnderTheTargetOrAtNothing() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            // The overhead press asks 8 reps: six picks, the lowest 2. The bench press's 5 has all five down to 0.
+            app.live?.skip(item: 0, now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
+            app.live?.skip(item: 1, now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
+            var clock = 0
+            var screen = try Self.toRatedSet(app, from: try Self.send(app, Self.request("show"), at: Self.at(0)), clock: &clock)
+            let eight = try Self.logger(screen)
+            #expect(eight.reps == 8 && eight.missed == [7, 6, 5, 4, 3, 2])
+            // Fewer reps asked than the draft holds: Missed doesn't ask how many once the reps are under the target.
+            screen = try Self.send(app, Self.request("reps", set: eight.setID, step: -1), at: Self.at(clock + 1))
+            #expect(try Self.logger(screen).missedOpensSheet == false)
+            screen = try Self.send(app, Self.request("reps", set: eight.setID, step: 1), at: Self.at(clock + 2))
+            #expect(try Self.logger(screen).missedOpensSheet)
+        }
+
+        @Test func undoOpensTheSetWithItsNumbers() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let first = try Self.logger(screen)
+            screen = try Self.send(app, Self.request("load", set: first.setID, step: 1), at: Self.at(1))
+            screen = try Self.send(app, Self.request("reps", set: first.setID, step: 1), at: Self.at(2))
+            screen = try Self.send(app, Self.request("log", set: first.setID), at: Self.at(3))
+            #expect(screen.live?.dock.kind == "rest")
+            let before = screen.status.revision
+            screen = try Self.send(app, Self.request("undo", set: first.setID), at: Self.at(4))
+            let again = try Self.logger(screen)
+            #expect(again.setID == first.setID)
+            #expect(again.load?.amount == 22.5 && again.reps == 6)
+            #expect(Self.loggedSets(app).isEmpty)
+            #expect(screen.status.revision > before)
+            // Logging it again is one tap, and logs what it was logged with.
+            _ = try Self.send(app, Self.request("log", set: first.setID), at: Self.at(5))
+            let saved = try #require(Self.loggedSets(app).first)
+            #expect(saved.loadKg == 22.5 && saved.reps == 6)
+        }
+
+        @Test func undoOnlyTakesBackTheSetItIsAskedAbout() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            _ = try Self.send(app, Self.request("log", set: first.setID), at: Self.at(1))
+            let screen = try Self.send(app, Self.request("undo", set: "00000000-0000-0000-0000-000000000000"), at: Self.at(2))
+            #expect(screen.live?.dock.kind == "rest" && Self.loggedSets(app).count == 1)
+        }
+
+        @Test func aRequestAboutASetNotInFrontChangesNothing() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let start = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let stranger = "00000000-0000-0000-0000-000000000000"
+            for action in ["load", "reps", "log", "typeLoad", "typeReps", "startTimer", "logTimed"] {
+                let screen = try Self.send(app, Self.request(action, set: stranger, rating: "red", step: 1, text: "70"), at: Self.at(1))
+                #expect(screen.live == start.live, "\(action)")
+                #expect(screen.status.revision == start.status.revision && !screen.typedInvalid, "\(action)")
+            }
+            #expect(Self.loggedSets(app).isEmpty)
+            // And a request with no set at all is about none.
+            #expect(try Self.send(app, Self.request("log"), at: Self.at(1)).live == start.live)
+        }
+
+        @Test func aRestRunsOutOnItsOwn() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            let rest = try #require(try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10)).live?.dock.rest)
+            #expect(rest.startedMillis == Self.at(10))
+            let ends = rest.endsAtMillis
+            #expect(ends - rest.startedMillis == 45_000)
+            #expect(try Self.send(app, Self.request("show"), at: ends - 1).live?.dock.kind == "rest")
+            let after = try Self.send(app, Self.request("show"), at: ends)
+            #expect(after.live?.dock.kind == "logger")
+            // The session keeps the rest until the next set is logged, and the next set is in front.
+            #expect(try Self.logger(after).header.number == 2)
+            #expect(app.live?.rest != nil)
+        }
+
+        @Test func minusFifteenTakesFifteenSecondsOff() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var clock = 0
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            screen = try Self.toRatedSet(app, from: screen, clock: &clock)
+            let set = try Self.logger(screen)
+            let logged = Self.at(clock + 1)
+            let rest = try #require(try Self.send(app, Self.request("log", set: set.setID, rating: "orange"), at: logged).live?.dock.rest)
+            let ends = rest.endsAtMillis
+            #expect(ends > logged + 60_000)
+            // Fifteen seconds off, and fifteen on.
+            screen = try Self.send(app, Self.request("restLess"), at: logged + 1000)
+            #expect(screen.live?.dock.rest?.endsAtMillis == ends - 15_000)
+            screen = try Self.send(app, Self.request("restMore"), at: logged + 1000)
+            #expect(screen.live?.dock.rest?.endsAtMillis == ends)
+            // No clamp, as on iOS: with sixteen seconds left it takes the rest to one second from over, with fifteen it ends it...
+            screen = try Self.send(app, Self.request("restLess"), at: ends - 16_000)
+            #expect(screen.live?.dock.rest?.endsAtMillis == ends - 15_000)
+            #expect(screen.live?.dock.kind == "rest")
+            screen = try Self.send(app, Self.request("restMore"), at: ends - 16_000)
+            #expect(screen.live?.dock.rest?.endsAtMillis == ends)
+            screen = try Self.send(app, Self.request("restLess"), at: ends - 15_000)
+            #expect(screen.live?.dock.kind == "logger")
+            #expect(app.live?.activeRest(now: Date(timeIntervalSince1970: Double(ends - 15_000) / 1000)) == nil)
+        }
+
+        @Test func aRestWithUnderFifteenSecondsLeftEndsWithMinus() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            let rest = try #require(try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10)).live?.dock.rest)
+            let screen = try Self.send(app, Self.request("restLess"), at: rest.endsAtMillis - 10_000)
+            #expect(screen.live?.dock.kind == "logger")
+            #expect(app.live?.rest?.endsAt == Date(timeIntervalSince1970: Double(rest.endsAtMillis - 15_000) / 1000))
+        }
+
+        @Test func skippingARestMovesOn() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            _ = try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10))
+            let screen = try Self.send(app, Self.request("restSkip"), at: Self.at(12))
+            #expect(screen.live?.dock.kind == "logger" && app.live?.rest == nil)
+            // With no rest running, the rest's buttons do nothing.
+            let revision = screen.status.revision
+            for action in ["restLess", "restMore", "restSkip"] {
+                #expect(try Self.send(app, Self.request(action), at: Self.at(13)).status.revision == revision, "\(action)")
+            }
+        }
+
+        @Test func theRestSaysWhatIsNextAndWhatItIsUpTo() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            let rest = try #require(try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10)).live?.dock.rest)
+            #expect(rest.upNext == "Barbell Bench Press")
+            #expect(rest.logged == JustLoggedView(warmup: true, number: 0, rating: nil, ratingLabel: nil, repOutReps: nil, undoable: true))
+            let next = try #require(rest.next)
+            #expect(next.warmup && next.count == 3 && next.exercise == nil && next.repOut == false)
+            #expect(
+                next.target
+                    == SetLineView(
+                        kind: "load", seconds: nil, reps: 3, load: LoadView(kind: .external, amount: 42.5, unit: "kg"), parts: [], plus: false))
+            #expect(next.platesPerSide == [10, 1.25] && next.plateUnit == "kg" && next.bar == 20)
+        }
+
+        // MARK: Mobility
+
+        @Test func mobilityIsAskedThenDoIt() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var answers = TodayScreenTests.answers
+            answers.rooms = ["sauna"]
+            answers.minutesPerSession = 60
+            let app = try TodayScreenTests.seeded(in: folder, answers: answers)
+            let moment = Self.at(0)
+            _ = try Self.send(app, Self.request("start"), at: moment)
+            try Self.reachMobility(app, at: moment)
+            let screen = try Self.send(app, Self.request("show"), at: moment)
+            #expect(screen.live?.dock.kind == "mobility")
+            let words = try #require(screen.live?.dock.mobility)
+            #expect(words.hasPrefix("You're at 0:55. Mobility is about "))
+            #expect(words == app.live?.mobilityPromptText(now: Date(timeIntervalSince1970: Double(moment) / 1000)))
+            // The clock in the words moves, the question stays: it was settled when mobility was reached.
+            let later = try Self.send(app, Self.request("show"), at: moment + 5 * 60_000)
+            #expect(later.live?.dock.mobility?.hasPrefix("You're at 1:00.") == true)
+            let done = try Self.send(app, Self.request("mobilityDo"), at: moment + 1000)
+            #expect(done.live?.dock.kind == "logger")
+            #expect(try Self.logger(done).controls == "timed")
+            #expect(app.live?.mobilityBegun == false)
+        }
+
+        @Test func mobilitySkipSkipsTheBlock() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var answers = TodayScreenTests.answers
+            answers.rooms = ["sauna"]
+            answers.minutesPerSession = 60
+            let app = try TodayScreenTests.seeded(in: folder, answers: answers)
+            let moment = Self.at(0)
+            _ = try Self.send(app, Self.request("start"), at: moment)
+            try Self.reachMobility(app, at: moment)
+            let before = try Self.send(app, Self.request("show"), at: moment)
+            let screen = try Self.send(app, Self.request("mobilitySkip"), at: moment + 1000)
+            let live = try #require(app.live)
+            #expect(live.items.filter { $0.plan.block == .cooldown }.allSatisfy { $0.skipped })
+            #expect(screen.status.revision > before.status.revision)
+            // On to the sauna, which has its own controls (Task 6).
+            #expect(try Self.logger(screen).controls == "heat")
+            // Only asked once: with no question, the answers do nothing.
+            #expect(try Self.send(app, Self.request("mobilitySkip"), at: moment + 2000).status.revision == screen.status.revision)
+        }
+
+        /// The session moved on to its mobility block with the clock 55 minutes in: the question is asked
+        /// (`SampleLifter.advance(to: .mobility)`, as `-sessionAt mobility` does), and the app notes where it was reached.
+        static func reachMobility(_ app: LiftApp, at millis: Int64) throws {
+            let snapshot = try #require(app.read?.snapshot)
+            let environment = try #require(snapshot.environment())
+            var live = try #require(app.live)
+            SampleLifter.advance(
+                &live, to: .mobility, environment: environment, catalog: snapshot.catalog, startingLoad: { _, _, _, _ in 20 },
+                now: Date(timeIntervalSince1970: Double(millis) / 1000))
+            app.live = live
+            app.mobility.note(live)
+        }
+
+        // MARK: Done
+
+        @Test func everySetDoneOffersUndoAndFinish() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.started(in: folder)
+            var clock = 0
+            let screen = try Self.logEverything(app, from: start, clock: &clock)
+            #expect(screen.live?.dock.kind == "done")
+            let undo = try #require(screen.live?.dock.undo)
+            #expect(undo.undoable && undo.warmup == false && undo.number == 2 && undo.rating == "orange")
+            #expect(screen.live?.exercise == nil && screen.live?.options == nil)
+            // The last exercise stays in front, with every set done.
+            let focus = try #require(screen.live?.focus)
+            #expect(focus.name == "Overhead Press" && focus.sets.allSatisfy { $0.state == "logged" })
+            #expect(screen.live?.progress == 1)
+            // Undo takes the last set back, and the logger is the set again.
+            let undone = try Self.send(app, Self.request("undo"), at: Self.at(clock + 1))
+            #expect(undone.live?.dock.kind == "logger")
+            #expect(try Self.logger(undone).header.number == 2)
+        }
+
+        // MARK: The file
+
+        @Test func aNewHandleRestoresTheSessionAtTheSameSet() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var clock = 0
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            for _ in 0..<2 {
+                clock += 1
+                screen = try Self.send(app, Self.request("log", set: try Self.logger(screen).setID), at: Self.at(clock))
+                clock += 1
+                screen = try Self.send(app, Self.request("restSkip"), at: Self.at(clock))
+            }
+            let set = try Self.logger(screen)
+            clock += 1
+            screen = try Self.send(app, Self.request("load", set: set.setID, step: 1), at: Self.at(clock))
+            #expect(try Self.logger(screen).load?.amount == 45)
+            let id = try #require(screen.live?.id)
+
+            // The app dies, and starts again an hour later.
+            let reopened = try Self.openApp(folder)
+            let again = try Self.send(reopened, Self.request("show"), at: Self.at(3600))
+            #expect(again.live?.id == id)
+            let restored = try Self.logger(again)
+            #expect(restored.setID == set.setID)
+            #expect(Self.loggedSets(reopened).count == 2)
+            // The draft starts again from where its load starts: the numbers changed in the dock aren't in the file (P60).
+            #expect(restored.load?.amount == 42.5)
+            #expect(again.live?.focus?.sets.map(\.state) == ["now", "open", "open"])
+            #expect(again.live?.focus?.warmups?.done == true)
+        }
+
+        @Test func aSessionLeftSevenHoursIsSavedAndSummarized() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let id = try #require(first.live?.id)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(10))
+            #expect(try Self.records(app).isEmpty)
+
+            let reopened = try Self.openApp(folder)
+            let status = try LiftAppTests.status(reopened.statusJSON(nowMillis: Self.at(10 + 7 * 3600), zoneID: Self.oslo))
+            #expect(status.summary == id)
+            let records = try Self.records(reopened)
+            #expect(records.count == 1)
+            let record = try #require(records.first)
+            // It ended at the last thing done in it, with no feedback, in the zone the call named.
+            #expect(record.id.uuidString == id && record.end == Date(timeIntervalSince1970: Double(Self.at(10)) / 1000))
+            #expect(record.feedback == nil && record.timeZoneID == Self.oslo && record.device == "Android")
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            let screen = try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600))
+            #expect(screen.live == nil && screen.status.summary == id)
+            // The summary is read once, and then it isn't pending.
+            let summary = try JSONDecoder().decode(
+                SummaryScreen.self, from: Data(reopened.summaryJSON(sessionID: id, nowMillis: Self.at(10 + 7 * 3600), zoneID: Self.oslo).utf8))
+            #expect(summary.id == id && summary.sets == 0 && summary.plannedSets == 8 && summary.minutes == 1)
+            #expect(try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600)).status.summary == nil)
+        }
+
+        @Test func theCallThatClosesASessionLeftOpenNamesItAsEnded() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let id = try #require(first.live?.id)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(10))
+            let reopened = try Self.openApp(folder)
+            let screen = try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600))
+            #expect(screen.ended == id && screen.status.summary == id && screen.live == nil)
+            #expect(try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600)).ended == nil)
+        }
+
+        @Test func aSessionLeftNothingInIsClosedWithoutASummary() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let reopened = try Self.openApp(folder)
+            let screen = try Self.send(reopened, Self.request("show"), at: Self.at(7 * 3600))
+            #expect(screen.live == nil && screen.ended == nil && screen.status.summary == nil)
+            #expect(try Self.records(reopened).isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+        }
+
+        @Test func aSessionIsOpenUpToSixHoursAfterItsLastChange() throws {
+            for (seconds, resumes) in [(6 * 3600 - 1, true), (6 * 3600, false)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let app = try TodayScreenTests.seeded(in: folder)
+                let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+                _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(100))
+                let reopened = try Self.openApp(folder)
+                let screen = try Self.send(reopened, Self.request("show"), at: Self.at(100 + seconds))
+                #expect((screen.live?.id == first.live?.id) == resumes, "\(seconds) s")
+                #expect((screen.live != nil) == resumes, "\(seconds) s")
+            }
+        }
+
+        @Test func anUnreadableLiveFileIsSetAside() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            try Data("{not a session".utf8).write(to: Self.liveFile(folder))
+            _ = app
+            let reopened = try Self.openApp(folder)
+            let screen = try Self.send(reopened, Self.request("show"))
+            #expect(screen.live == nil)
+            let aside = folder.appendingPathComponent(LiveSessionFile.unreadableName)
+            #expect(try Data(contentsOf: aside) == Data("{not a session".utf8))
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            // And the next session starts as any would, with its own file.
+            #expect(try Self.send(reopened, Self.request("start")).live != nil)
+            #expect(FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(try Data(contentsOf: aside) == Data("{not a session".utf8))
+        }
+
+        @Test func aSessionPastMidnightResumesOnItsOwnDay() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            // 2026-10-19 23:00 in Oslo (UTC+2): 21:00 UTC.
+            let evening = Self.monday + 11 * 3_600_000
+            let first = try Self.send(app, Self.request("start"), at: evening)
+            #expect(first.status.today == "2026-10-19")
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: evening + 300_000)
+            // 00:30 the next day.
+            let after = evening + 90 * 60_000
+            let reopened = try Self.openApp(folder)
+            let screen = try Self.send(reopened, Self.request("show"), at: after)
+            #expect(screen.status.today == "2026-10-20")
+            #expect(screen.live?.id == first.live?.id)
+            #expect(Self.loggedSets(reopened).count == 1)
+            let result = try Self.finish(reopened, try #require(first.live?.id), at: after)
+            #expect(result.summaryID == first.live?.id)
+            let record = try #require(try Self.records(reopened).first)
+            #expect(record.day == Day(year: 2026, month: 10, day: 19))
+            #expect(record.timeZoneID == Self.oslo)
+        }
+
+        @Test func aFinishInAnotherZoneKeepsTheDayThatZoneSees() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let evening = Self.monday + 11 * 3_600_000
+            let first = try Self.send(app, Self.request("start"), at: evening)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: evening + 300_000)
+            // Started 23:00 in Oslo, which is 06:00 on the 20th in Tokyo and 14:00 on the 19th in Los Angeles; the zone the call
+            // names is the one the day is read in, never the process's.
+            let result = try Self.finish(app, try #require(first.live?.id), at: evening + 600_000, zone: "Asia/Tokyo")
+            #expect(result.summaryID != nil)
+            let record = try #require(try Self.records(app).first)
+            #expect(record.day == Day(year: 2026, month: 10, day: 20))
+            #expect(record.timeZoneID == "Asia/Tokyo")
+        }
+
+        @Test func aFailedWriteLeavesTheSessionAsItWas() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let set = try Self.logger(screen)
+            screen = try Self.send(app, Self.request("load", set: set.setID, step: 1), at: Self.at(1))
+            let before = try Self.send(app, Self.request("show"), at: Self.at(2))
+            let file = try Data(contentsOf: Self.liveFile(folder))
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            try #require(!FileManager.default.isWritableFile(atPath: folder.path), "The folder is still writable (running as root?)")
+            #expect(Self.isStorageProblem { try Self.send(app, Self.request("log", set: set.setID), at: Self.at(3)) })
+            #expect(Self.isStorageProblem { try Self.send(app, Self.request("restSkip"), at: Self.at(3)) } == false)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+            // Nothing moved: the set is open, the load stepped in the dock is still stepped, and the file is as it was.
+            let after = try Self.send(app, Self.request("show"), at: Self.at(4))
+            #expect(Self.loggedSets(app).isEmpty)
+            #expect(after.live == before.live)
+            #expect(after.status.revision == before.status.revision)
+            #expect(try Self.logger(after).setID == set.setID && (try Self.logger(after).load?.amount == 22.5))
+            #expect(try Data(contentsOf: Self.liveFile(folder)) == file)
+            // And the log goes through once the file can be written.
+            #expect(try Self.send(app, Self.request("log", set: set.setID), at: Self.at(5)).live?.dock.kind == "rest")
+        }
+
+        @Test func aFailedRemovalKeepsTheSessionAndAFinishCanBeTriedAgain() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            let (app, start) = try Self.started(in: folder)
+            let id = try #require(start.live?.id)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(start).setID), at: Self.at(1))
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            try #require(!FileManager.default.isWritableFile(atPath: folder.path), "The folder is still writable (running as root?)")
+            #expect(Self.isStorageProblem { _ = try Self.finish(app, id, at: Self.at(100)) })
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            // The session is still running, and the retry finishes it once.
+            #expect(app.live?.id.uuidString == id)
+            let result = try Self.finish(app, id, at: Self.at(101))
+            #expect(result.summaryID == id)
+            #expect(try Self.records(app).count == 1)
+            #expect(app.live == nil)
+        }
+
+        @Test func anInMemoryStoreHasNoLiveFile() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            #expect(app.liveURL == nil)
+            let first = try Self.send(app, Self.request("start"))
+            let screen = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(1))
+            #expect(screen.live?.dock.kind == "rest")
+            #expect(try Self.send(app, Self.request("discard"), at: Self.at(2)).live == nil)
+        }
+
+        @Test func aNonFiniteLoadIsAStorageProblem() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            // JSON can't hold it, so a file can't carry it; a calculation that gave one still mustn't trap the screen.
+            app.live?.items[0].sets[0].prescription.loadKg = .nan
+            #expect(Self.isStorageProblem { try Self.send(app, Self.request("show"), at: Self.at(1)) })
+            app.live?.items[0].sets[0].prescription.loadKg = 20
+            app.live?.items[0].sets[1].logged = LoggedSet(
+                exerciseID: "barbell-bench-press", date: Date(), kind: .warmup, loadKg: .infinity, reps: 3, targetReps: 3, rating: nil,
+                bodyweightKg: nil, stoppedAtFormBreakdown: false, restBeforeSeconds: nil, heartRatePeak: nil, seconds: nil, style: nil)
+            #expect(Self.isStorageProblem { try Self.send(app, Self.request("show"), at: Self.at(1)) })
+            // The person can still get out of a session the screen can't show.
+            #expect(try Self.send(app, Self.request("discard"), at: Self.at(2)).live == nil)
+        }
+
+        // MARK: Finishing
+
+        @Test func finishingKeepsTheRecordAndRemovesTheFile() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.started(in: folder)
+            var clock = 0
+            let done = try Self.logEverything(app, from: start, clock: &clock)
+            let id = try #require(done.live?.id)
+            let revision = done.status.revision
+            let result = try Self.finish(app, id, at: Self.at(3000))
+            #expect(result.summaryID == id)
+            #expect(result.status.revision > revision && result.status.summary == nil)
+            let records = try Self.records(app)
+            #expect(records.count == 1)
+            let record = try #require(records.first)
+            #expect(record.id.uuidString == id && record.title == "Upper A" && record.device == "Android")
+            #expect(record.timeZoneID == Self.oslo && record.day == Day(year: 2026, month: 10, day: 19))
+            #expect(record.feedback == SessionFeedback(soreness: 1, jointPain: [.knee], energy: 4))
+            #expect(record.end == Date(timeIntervalSince1970: Double(Self.at(3000)) / 1000))
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(try Self.send(app, Self.request("show"), at: Self.at(3001)).live == nil)
+            // Today now has it trained.
+            let today = try TodayScreenTests.today(app, Self.at(3001))
+            #expect(today.week.first { $0.isToday }?.trained == true)
+        }
+
+        @Test func finishingTwiceKeepsOneRecord() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.started(in: folder)
+            var clock = 0
+            let id = try #require(try Self.logEverything(app, from: start, clock: &clock).live?.id)
+            let first = try Self.finish(app, id, at: Self.at(3000))
+            let record = try #require(try Self.records(app).first)
+            // The second one, with a time before the first's.
+            let second = try Self.finish(app, id, at: Self.at(2000))
+            #expect(second.summaryID == first.summaryID && second.summaryID == id)
+            #expect(second.status.revision == first.status.revision)
+            #expect(try Self.records(app) == [record])
+            // A new handle (the app died before the answer got back) answers the same, from the store.
+            let reopened = try Self.openApp(folder)
+            #expect(try Self.finish(reopened, id, at: Self.at(4000)).summaryID == id)
+            #expect(try Self.records(reopened) == [record])
+        }
+
+        @Test func finishingWithNothingKeepsNothing() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let id = try #require(try Self.send(app, Self.request("start"), at: Self.at(0)).live?.id)
+            let result = try Self.finish(app, id, at: Self.at(60))
+            #expect(result.summaryID == nil)
+            #expect(try Self.records(app).isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(app.live == nil)
+            // Finishing it again keeps nothing either.
+            #expect(try Self.finish(app, id, at: Self.at(61)).summaryID == nil)
+            #expect(try Self.records(app).isEmpty)
+        }
+
+        @Test func discardKeepsNothing() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let id = try #require(first.live?.id)
+            let logged = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(1))
+            let screen = try Self.send(app, Self.request("discard"), at: Self.at(2))
+            #expect(screen.live == nil && screen.ended == nil && screen.status.summary == nil)
+            #expect(screen.status.revision > logged.status.revision)
+            #expect(try Self.records(app).isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            // A finish that arrives after the discard keeps nothing, and a new session starts as any would.
+            #expect(try Self.finish(app, id, at: Self.at(3)).summaryID == nil)
+            #expect(try Self.records(app).isEmpty)
+            let next = try Self.send(app, Self.request("start"), at: Self.at(4))
+            #expect(next.live != nil && next.live?.id != id)
+            // With none running, discard does nothing.
+            _ = try Self.send(app, Self.request("discard"), at: Self.at(5))
+            #expect(
+                try Self.send(app, Self.request("discard"), at: Self.at(6)).status.revision
+                    == (try Self.send(app, Self.request("show"), at: Self.at(6)).status.revision))
+        }
+
+        @Test func aFinishNeedsAnIdAndKnownJoints() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            #expect(throws: LiftCoreError.invalidRequest("Not an id: 'abc'")) { try Self.finish(app, "abc", at: Self.monday) }
+            let id = try #require(try Self.send(app, Self.request("start")).live?.id)
+            let bad = FinishRequest(sessionID: id, energy: 3, soreness: 1, joints: ["elbow", "wing"])
+            #expect(throws: LiftCoreError.invalidRequest("Unknown joint 'wing'")) {
+                try app.finishSession(requestJSON: BridgeJSON.string(bad), nowMillis: Self.monday, zoneID: Self.oslo)
+            }
+            #expect(app.live != nil)
+        }
+
+        @Test func sessionChangesMoveTheRevision() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var revisions = [try Self.send(app, Self.request("show"), at: Self.at(0)).status.revision]
+            let started = try Self.send(app, Self.request("start"), at: Self.at(1))
+            revisions.append(started.status.revision)
+            let set = try Self.logger(started)
+            let logged = try Self.send(app, Self.request("log", set: set.setID), at: Self.at(2))
+            revisions.append(logged.status.revision)
+            revisions.append(try Self.send(app, Self.request("restLess"), at: Self.at(3)).status.revision)
+            revisions.append(try Self.send(app, Self.request("undo"), at: Self.at(4)).status.revision)
+            #expect(revisions == Array(revisions.sorted().reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } }))
+            #expect(Set(revisions).count == revisions.count)
+            // The draft isn't a change to what is stored: a step and a look move nothing.
+            let stepped = try Self.send(app, Self.request("load", set: set.setID, step: 1), at: Self.at(5))
+            #expect(stepped.status.revision == revisions.last)
+            #expect(try Self.send(app, Self.request("show"), at: Self.at(6)).status.revision == revisions.last)
+            // And a session change doesn't make the records stale: no read of the store again.
+            var reads = 0
+            app.beforeRead = {
+                reads += 1
+                return nil
+            }
+            _ = try Self.send(app, Self.request("log", set: set.setID), at: Self.at(7))
+            #expect(reads == 0)
+        }
+
+        @Test func theSessionWorksOnTheDayItsMomentNames() throws {
+            // A zone ahead of everyone, whose Tuesday has begun while it is still Monday in UTC.
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            let screen = try Self.send(app, Self.request("show"), at: Self.monday, zone: "Pacific/Kiritimati")
+            #expect(screen.status.today == "2026-10-20")
+            let started = try Self.send(app, Self.request("start"), at: Self.monday, zone: "Pacific/Kiritimati")
+            #expect(started.status.today == "2026-10-20")
+            #expect(started.live != nil)
+        }
+
+        // MARK: What the screen says
+
+        @Test func theSessionPageIsTheEnginesFacts() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let live = try #require(screen.live)
+            #expect(live.exercise == 1 && live.exercises == 4 && live.progress == 0)
+            #expect(live.strip == [StripRuler](repeating: StripRuler(done: 0, skipped: false), count: 4))
+            #expect(live.joints.count == Joint.allCases.count && live.joints.first == ChoiceOption(id: "neck", label: "Neck"))
+            let focus = try #require(live.focus)
+            #expect(focus.name == "Barbell Bench Press" && focus.block == "Main lift" && focus.muscle == "Chest")
+            #expect(focus.superset == false && focus.style == nil && focus.insteadOf == nil && focus.warmups == nil)
+            #expect(focus.sets.map(\.state) == ["now", "open", "open", "open", "open"])
+            #expect(focus.sets.map(\.warmup) == [true, true, false, false, false])
+            #expect(focus.sets.map(\.number) == [1, 2, 1, 2, 3])
+            #expect(live.next?.name == "Barbell Row")
+            #expect(live.next?.sets == 3 && live.next?.reps == 5)
+            #expect(
+                live.options
+                    == ItemOptionsView(doNow: false, swap: true, addSet: true, weightSteps: false, split: false, straighten: false, skip: true))
+            #expect(live.notes == app.live?.plan.notes)
+        }
+
+        @Test func theStripIsOneBarPastTenExercises() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
+            _ = try Self.send(app, Self.request("start"))
+            let live = try #require(app.live)
+            // The session as it stands with ten exercises, and with eleven: the strip is up to ten rulers, past it the bar is `progress`.
+            for count in [10, 11] {
+                var padded = live
+                while padded.items.count < count { padded.items.append(padded.items[0]) }
+                padded.items = Array(padded.items.prefix(count))
+                app.live = padded
+                let screen = try Self.send(app, Self.request("show"))
+                #expect(screen.live?.exercises == count)
+                #expect((screen.live?.strip != nil) == (count == 10), "\(count)")
+            }
+        }
+
+        @Test func openRowsWearTheirChips() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            // Rows 2 to 4 of the bench press, as each kind of set would be: the first stays a set to find the weight on.
+            func chips(_ kinds: [(SetKind, SetStyle?, Bool)]) throws -> [String?] {
+                for (offset, (kind, style, stop)) in kinds.enumerated() {
+                    app.live?.items[0].sets[2 + offset].prescription.kind = kind
+                    app.live?.items[0].sets[2 + offset].prescription.style = style
+                    app.live?.items[0].sets[2 + offset].prescription.stopAtFormBreakdown = stop
+                }
+                let screen = try Self.send(app, Self.request("show"), at: Self.at(1))
+                return try #require(screen.live?.focus).sets.suffix(3).map(\.chip)
+            }
+            #expect(
+                try chips([(.findingWeight, nil, false), (.working, .restPause, false), (.repOut, nil, true)]) == [
+                    "findWeight", "restPause", "toFormBreakdown",
+                ])
+            #expect(try chips([(.working, .dropSet, false), (.repOut, nil, false), (.deload, nil, false)]) == ["dropSet", "asManyAsYouCan", "easy"])
+            #expect(try chips([(.working, nil, false), (.working, nil, false), (.working, nil, false)]) == [nil, nil, nil])
+            // The set in front wears Now, not a chip.
+            let screen = try Self.send(app, Self.request("show"), at: Self.at(1))
+            #expect(try #require(screen.live?.focus).sets.first?.chip == nil)
+        }
+
+        @Test func aRepOutsValueReadsEightPlusAndAFindingSetsTheRepsAlone() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            app.live?.items[0].sets[4].prescription.kind = .repOut
+            app.live?.items[0].sets[3].prescription.loadKg = 60
+            let rows = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live?.focus).sets
+            // Warm-ups are loaded; a set whose weight is to be found reads its reps alone; a rep-out's target is plus.
+            #expect(
+                rows[0].line
+                    == SetLineView(
+                        kind: "load", seconds: nil, reps: 5, load: LoadView(kind: .external, amount: 20, unit: "kg"), parts: [], plus: false))
+            #expect(rows[2].line == SetLineView(kind: "reps", seconds: nil, reps: 5, load: nil, parts: [], plus: false))
+            #expect(
+                rows[3].line
+                    == SetLineView(
+                        kind: "load", seconds: nil, reps: 5, load: LoadView(kind: .external, amount: 60, unit: "kg"), parts: [], plus: false))
+            #expect(rows[4].line == SetLineView(kind: "reps", seconds: nil, reps: 5, load: nil, parts: [], plus: true))
+        }
+
+        @Test func aLoggedRowShowsWhatWasDone() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            var clock = 0
+            var screen = try Self.send(app, Self.request("start"), at: Self.at(0))
+            screen = try Self.toRatedSet(app, from: screen, clock: &clock)
+            let set = try Self.logger(screen)
+            screen = try Self.send(app, Self.request("log", set: set.setID, rating: "green", reps: 3), at: Self.at(clock + 1))
+            let rows = try #require(screen.live?.focus).sets
+            let row = try #require(rows.first { $0.setID == set.setID })
+            #expect(row.state == "logged" && row.rating == "green" && row.ratingLabel == "Easy" && row.editable)
+            #expect(
+                row.line
+                    == SetLineView(
+                        kind: "load", seconds: nil, reps: 3, load: LoadView(kind: .external, amount: 42.5, unit: "kg"), parts: [], plus: false))
+            #expect(row.chip == nil && row.style == nil)
+            // The warm-ups before it fold into one line once none is in front.
+            let warmups = try #require(screen.live?.focus?.warmups)
+            #expect(warmups.done && warmups.sets == [ShortView(amount: 20, reps: 5), ShortView(amount: 42.5, reps: 3)])
+            #expect(rows.count == 3 && rows.allSatisfy { !$0.warmup })
+        }
+
+        @Test func theOtherRowsSayWhereEachStands() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let now = Date(timeIntervalSince1970: Double(Self.at(0)) / 1000)
+            app.live?.skip(item: 1, now: now)
+            // An exercise with no work sets says its block.
+            app.live?.items[2].sets.removeAll { $0.prescription.kind != .warmup }
+            let others = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
+            #expect(others.map(\.name) == ["Barbell Bench Press", "Barbell Row", "Overhead Press", "StairMaster Zone 2"])
+            #expect(others.map(\.current) == [true, false, false, false])
+            let bench = others[0]
+            #expect(bench.setsDone == 0 && bench.setsCount == 3 && !bench.skipped && bench.conditioning == nil && bench.block == nil && !bench.done)
+            let skipped = others[1]
+            #expect(
+                skipped.skipped && !skipped.done && skipped.setsDone == nil && skipped.setsCount == nil && skipped.conditioning == nil
+                    && skipped.block == nil)
+            let blockOnly = others[2]
+            #expect(blockOnly.block == "Accessories" && blockOnly.setsDone == nil && blockOnly.setsCount == nil && !blockOnly.skipped)
+            let cardio = others[3]
+            #expect(cardio.conditioning == app.live?.items[3].plan.conditioning?.summary && cardio.conditioning?.isEmpty == false)
+            #expect(cardio.setsDone == nil && cardio.block == nil && !cardio.skipped)
+            // An exercise whose sets are all logged is done, and a skipped one isn't.
+            for index in 0..<(app.live?.items[0].sets.count ?? 0) {
+                app.live?.items[0].sets[index].skipped = true
+            }
+            let later = try #require(try Self.send(app, Self.request("show"), at: Self.at(2)).live).others
+            #expect(later[0].done && later[0].setsDone == 3 && later[0].setsCount == 3 && later[1].done == false)
+        }
+
+        @Test func theMenusSayWhatEachExerciseOffers() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let snapshot = try #require(app.read?.snapshot)
+            let environment = try #require(snapshot.environment())
+            // A lift on a machine takes steps of its own; a barbell and a run on the stairs don't.
+            app.live?.swap(
+                item: 2, to: snapshot.catalog.resolve("lat-pulldown"), environment: environment,
+                now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
+            let others = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
+            #expect(others.map(\.options.weightSteps) == [false, false, true, false])
+            #expect(others.map(\.options.swap) == [true, true, true, false])
+            #expect(others.map(\.options.addSet) == [true, true, true, false])
+            #expect(others.map(\.options.doNow) == [false, true, true, true])
+            #expect(others.map(\.options.skip) == [true, true, true, true])
+        }
+
+        @Test func aStyledSetShowsItsPartsAndWhatIsMissingFromThem() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let snapshot = try #require(app.read?.snapshot)
+            let environment = try #require(snapshot.environment())
+            var live = try #require(app.live)
+            SampleLifter.advance(
+                &live, to: .dropSet, environment: environment, catalog: snapshot.catalog, startingLoad: { _, _, _, _ in 40 },
+                now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
+            app.live = live
+            var screen = try Self.send(app, Self.request("show"), at: Self.at(1))
+            var set = try Self.logger(screen)
+            #expect(set.styled && set.header.label == "work" && set.header.style == "dropSet")
+            let parts = try #require(set.parts)
+            #expect(parts.style == "dropSet" && !parts.canAddBurst && !parts.canRemoveBurst && parts.empty == nil)
+            #expect(!parts.parts.isEmpty && parts.parts.allSatisfy { $0.amount != nil && $0.guess })
+            #expect(screen.live?.focus?.style == "dropSet")
+            // A set with a weight nothing lighter exists under has no drops to show, and says why.
+            screen = try Self.send(app, Self.request("typeLoad", set: set.setID, text: "1"), at: Self.at(2))
+            set = try Self.logger(screen)
+            #expect(set.parts?.parts.isEmpty == true && set.parts?.empty != nil)
+        }
+
+        @Test func aBurstSetCanTakeABurstOffAndPutOneOn() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            _ = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let snapshot = try #require(app.read?.snapshot)
+            let environment = try #require(snapshot.environment())
+            var live = try #require(app.live)
+            SampleLifter.advance(
+                &live, to: .restPause, environment: environment, catalog: snapshot.catalog, startingLoad: { _, _, _, _ in 40 },
+                now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
+            app.live = live
+            let set = try Self.logger(try Self.send(app, Self.request("show"), at: Self.at(1)))
+            let parts = try #require(set.parts)
+            #expect(parts.style == "restPause" && parts.canAddBurst == (parts.parts.count < 4) && parts.canRemoveBurst)
+            #expect(parts.parts.allSatisfy { $0.amount == nil && !$0.guess })
+            #expect(parts.empty == nil)
+        }
+
+        @Test func theLoggerHeaderSaysWhatItWasLastTime() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            // The bench press was done the day before, at 60 for 5, in the zone the call names.
+            _ = try app.statusJSON(nowMillis: Self.monday, zoneID: Self.oslo)
+            var yesterday = SessionRecord(
+                start: Date(timeIntervalSince1970: Double(Self.at(-86_400)) / 1000),
+                end: Date(timeIntervalSince1970: Double(Self.at(-83_000)) / 1000),
+                title: "Upper A",
+                exercises: [
+                    ExerciseLog(
+                        slotID: UUID(), exerciseID: "barbell-bench-press",
+                        sets: [
+                            LoggedSet(
+                                exerciseID: "barbell-bench-press", date: Date(timeIntervalSince1970: Double(Self.at(-86_000)) / 1000), kind: .working,
+                                loadKg: 60, reps: 5, targetReps: 5, rating: .orange, bodyweightKg: 80, stoppedAtFormBreakdown: false,
+                                restBeforeSeconds: nil, heartRatePeak: nil, seconds: nil, style: nil)
+                        ])
+                ], timeZoneID: Self.oslo)
+            yesterday.device = "iPhone"
+            try app.database.save([yesterday])
+            let reopened = try Self.openApp(folder)
+            var clock = 0
+            var screen = try Self.send(reopened, Self.request("start"), at: Self.at(0))
+            // A warm-up has no last time; the first set to work does.
+            #expect(try Self.logger(screen).header.lastTime == nil)
+            screen = try Self.toRatedSet(reopened, from: screen, clock: &clock)
+            let last = try #require(try Self.logger(screen).header.lastTime)
+            #expect(
+                last
+                    == SetLineView(
+                        kind: "load", seconds: nil, reps: 5, load: LoadView(kind: .external, amount: 60, unit: "kg"), parts: [], plus: false))
+        }
+
+        @Test func lastTimeIsTheDaysBeforeTodayInTheZoneTheCallNames() throws {
+            // A session at 23:30 on the 18th in Oslo is the 19th in Tokyo: for a call in Tokyo on the 19th it is today's, not last time's.
+            let history = [
+                LoggedSet(
+                    exerciseID: "barbell-bench-press", date: Date(timeIntervalSince1970: 1_792_351_800), kind: .working, loadKg: 60, reps: 5,
+                    targetReps: 5, rating: nil, bodyweightKg: nil, stoppedAtFormBreakdown: false, restBeforeSeconds: nil, heartRatePeak: nil,
+                    seconds: nil, style: nil)
+            ]
+            let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+            let oslo = TimeZone(identifier: Self.oslo)!
+            let today = Day(year: 2026, month: 10, day: 19)
+            #expect(LastTime.set(history, setNumber: 1, today: today, timeZone: oslo) != nil)
+            #expect(LastTime.set(history, setNumber: 1, today: today, timeZone: tokyo) == nil)
+        }
+    }
+}

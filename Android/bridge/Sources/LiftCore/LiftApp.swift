@@ -15,11 +15,36 @@ import SystemRecords
 public final class LiftApp {
     let database: RecordDatabase
 
-    /// The writes this handle has made, from 0.
-    private(set) var revision = 0
+    /// The writes this handle has made, from 0: records saved, and the live session's changes.
+    var revision = 0
 
     /// What the store held when it was last read, and the analysis made from it. Nil until the first call needs it.
-    private(set) var read: ReadState?
+    var read: ReadState?
+
+    // MARK: The live session
+
+    /// The live session's file, `LiveSessionFile.name` beside the store; none for a store in memory. Kotlin never reads it.
+    let liveURL: URL?
+
+    /// The session in progress, and the numbers for the set in front of it. Both are kept here, in memory: only the session is in the
+    /// file, so a handle opened again starts the draft again from the prescription (P60).
+    var live: LiveSession?
+    var draft = SessionDraft()
+    /// When the session reached mobility and whether "Do it" was said. Kept on this handle alone, as iOS keeps it.
+    var mobility = MobilityQuestion()
+    /// What each session this handle ended was set against, and what it taught, for its summary.
+    var endings: [UUID: SummaryBaseline] = [:]
+    /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again
+    /// saves nothing more and answers the first's.
+    var finished: [UUID: Finished] = [:]
+    /// The summary Kotlin hasn't opened yet: the session left past the window and closed when this handle read it.
+    var pendingSummary: String?
+    /// Whether the live file has been read: on the first call that has a moment (P62).
+    var restored = false
+
+    struct Finished: Equatable {
+        var summary: UUID?
+    }
 
     /// Whether this handle has saved the person's profile and measurements, so finishing again doesn't save a second
     /// measurement. Set once both are in the store.
@@ -45,6 +70,7 @@ public final class LiftApp {
     /// as long as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is
     /// `.newerData` and is left as it was; anything else SQLite or the file system refuses is `.storage`.
     public init(path: String, inMemory: Bool) throws(LiftCoreError) {
+        liveURL = inMemory ? nil : URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: LiveSessionFile.name)
         do {
             database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
         } catch {
@@ -55,6 +81,7 @@ public final class LiftApp {
     /// Whether the person has set up, as `BridgeJSON` of an `AppStatus`.
     public func statusJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        try restoreLive(moment)
         try refresh(moment)
         return BridgeJSON.string(status(moment))
     }
@@ -63,6 +90,7 @@ public final class LiftApp {
     /// block plans for it and the note under it. Before onboarding there's a week and nothing else. Nothing is saved.
     public func todayJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        try restoreLive(moment)
         return BridgeJSON.string(TodayScreen(try current(moment), today: moment.today))
     }
 
@@ -165,17 +193,17 @@ public final class LiftApp {
         }
     }
 
-    private func status(_ moment: Moment) -> AppStatus {
+    func status(_ moment: Moment) -> AppStatus {
         // Not while a finish is half done: the settings are saved and the block isn't, and a screen that read "onboarded"
         // now would leave onboarding before its retry. A store set up before this handle (no flag) reads as it is.
         let onboarded =
             read.map {
                 LiftReading.onboarded(profile: $0.profile, settings: $0.settings) && !(savedSettings && $0.mesocycles.isEmpty)
             } ?? false
-        return AppStatus(onboarded: onboarded, revision: revision, today: moment.today.iso)
+        return AppStatus(onboarded: onboarded, revision: revision, summary: pendingSummary, today: moment.today.iso)
     }
 
-    private static func decode<Value: Decodable>(_ json: String) throws(LiftCoreError) -> Value {
+    static func decode<Value: Decodable>(_ json: String) throws(LiftCoreError) -> Value {
         do {
             return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
         } catch {
@@ -204,22 +232,22 @@ public final class LiftApp {
         var analysedOn: Day
     }
 
-    private let catalog = ExerciseCatalog()
+    let catalog = ExerciseCatalog()
 
     /// The first read, and the analysis again once the day in the zone has moved on.
-    private func refresh(_ moment: Moment) throws(LiftCoreError) {
+    func refresh(_ moment: Moment) throws(LiftCoreError) {
         guard let read, !stale else { return try reload(moment) }
         if read.analysedOn != moment.today { try recompute(moment) }
     }
 
     /// What the store held as of the last read, analysed for the moment's day.
-    private func current(_ moment: Moment) throws(LiftCoreError) -> ReadState {
+    func current(_ moment: Moment) throws(LiftCoreError) -> ReadState {
         try refresh(moment)
         guard let read else { throw .storage("The store was not read") }
         return read
     }
 
-    private func all<Record: StoredRecord>(_ type: Record.Type) throws(LiftCoreError) -> [Record] {
+    func all<Record: StoredRecord>(_ type: Record.Type) throws(LiftCoreError) -> [Record] {
         do {
             return try database.all(type)
         } catch {
@@ -228,7 +256,7 @@ public final class LiftApp {
     }
 
     /// Reads every record again, then analyses them.
-    private func reload(_ moment: Moment) throws(LiftCoreError) {
+    func reload(_ moment: Moment) throws(LiftCoreError) {
         if let failure = beforeRead?() { throw failure }
         let profile = LiftReading.profile(try all(ProfileRecord.self))
         let settings = LiftReading.settings(try all(LiftSettings.self))
@@ -246,6 +274,14 @@ public final class LiftApp {
         try recompute(moment)
     }
 
+    /// The records as LiftEngine's analysis and a session's lessons read them: with what Health and Stadig Macro add left out.
+    func liftState(_ state: ReadState, profile: SharedProfile, _ moment: Moment) -> LiftState {
+        LiftState(
+            profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, sessions: state.sessions,
+            activities: state.activities, measurements: state.measurements, mobility: state.mobility, benchmarks: state.benchmarks,
+            mesocycles: state.mesocycles, lifeModes: state.lifeModes, weeks: state.weeks, today: moment.today, now: moment.now)
+    }
+
     /// Analyses the records for the moment's day, as iOS's `recompute` does with what Health and Stadig Macro add left
     /// out: no recovery, steps, vitals or nutrition until the Android app has them.
     private func recompute(_ moment: Moment) throws(LiftCoreError) {
@@ -257,10 +293,7 @@ public final class LiftApp {
             state.snapshot = nil
             return
         }
-        let input = LiftState(
-            profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, sessions: state.sessions,
-            activities: state.activities, measurements: state.measurements, mobility: state.mobility, benchmarks: state.benchmarks,
-            mesocycles: state.mesocycles, lifeModes: state.lifeModes, weeks: state.weeks, today: moment.today, now: moment.now)
+        let input = liftState(state, profile: profile, moment)
         let analysis = Analyst.analyse(input)
         state.analysis = analysis
         state.snapshot = LiftSnapshot(
@@ -271,7 +304,7 @@ public final class LiftApp {
     // MARK: Writing
 
     /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted.
-    private func save<Record: StoredRecord>(_ records: [Record]) throws(LiftCoreError) {
+    func save<Record: StoredRecord>(_ records: [Record]) throws(LiftCoreError) {
         beforeSave?(Record.self)
         do {
             try database.save(records)

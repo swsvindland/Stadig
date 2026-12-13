@@ -1,0 +1,71 @@
+{
+  "live" : {
+    "dock" : {
+      "kind" : "rest",
+      "rest" : {
+        "endsAtMillis" : 1792404690000,
+        "filler" : "Shake out your arms.",
+        "logged" : {
+          "number" : 2,
+          "rating" : "red",
+          "ratingLabel" : "Too heavy",
+          "repOutReps" : 9,
+          "undoable" : true,
+          "warmup" : false
+        },
+        "message" : "Take your time.",
+        "next" : {
+          "bar" : 20,
+          "count" : 3,
+          "exercise" : "Barbell Row",
+          "number" : 3,
+          "plateUnit" : "kg",
+          "platesPerSide" : [
+            20,
+            1.25
+          ],
+          "repOut" : true,
+          "stopAtFormBreakdown" : true,
+          "style" : "restPause",
+          "target" : {
+            "kind" : "load",
+            "load" : {
+              "amount" : 82.5,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "parts" : [
+
+            ],
+            "plus" : true,
+            "reps" : 5
+          },
+          "warmup" : false
+        },
+        "startedMillis" : 1792404600000,
+        "upNext" : "Barbell Row"
+      }
+    },
+    "exercises" : 4,
+    "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+    "joints" : [
+
+    ],
+    "notes" : [
+
+    ],
+    "others" : [
+
+    ],
+    "progress" : 0.5,
+    "startedMillis" : 1792404000000,
+    "title" : "Upper A"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-10-19"
+  },
+  "typedInvalid" : false
+}

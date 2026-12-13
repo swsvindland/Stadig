@@ -1,0 +1,359 @@
+import Foundation
+
+// Stadig Lift's live session as Kotlin receives it: `BridgeJSON` of these values. Internal, so jextract makes no Java for
+// them; the golden files `session-request.json`, `live-session-*.json`, `finish-request.json`, `finish-result.json` and
+// `summary-screen.json` in `Android/bridge/Contract` hold the two sides to one shape (ContractTests says how to change it).
+// The rules are AppContract's: no field has a default value, an optional is nullable (a nil one is left out, and Kotlin reads a
+// missing key as null), ids are UUID strings, times are epoch milliseconds, days are `Day.iso`, and an enum crosses as its raw
+// value. Every fact is LiftEngine's (`SetListFacts`, `LoggerHeader`, `NextSetFacts`, `SummaryFacts` and the rest): what is said
+// in words is Kotlin's `strings.xml` or an engine sentence that crosses as a string, and nothing here decides what to show.
+//
+// Task 6 adds the conditioning, heat, correction and swap fields; until it does, a conditioning or heat exercise's dock says
+// its `controls` and nothing more.
+
+/// What Kotlin asks of the session.
+struct SessionRequest: Codable, Equatable {
+    /// show, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
+    /// mobilitySkip or discard.
+    var action: String
+    var itemID: String?
+    /// The set the request is about. A request about a set that isn't in front changes nothing.
+    var setID: String?
+    /// start: Short on time's pick; nil is the block's own length.
+    var minutes: Int?
+    /// log: a `SetRating` raw value.
+    var rating: String?
+    /// log: a missed set's reps, picked from `LoggerView.missed`.
+    var reps: Int?
+    /// load and reps: -1 or 1.
+    var step: Int?
+    /// typeLoad and typeReps: what was typed, read whole by `TypedNumber`.
+    var text: String?
+}
+
+/// The session screen after a request: whether there's a session and everything the page and the dock show.
+struct LiveSessionScreen: Codable, Equatable {
+    var status: AppStatus
+    /// Nil when no session is running.
+    var live: LiveView?
+    /// The id of the kept session this call closed because it was left past the window: its summary is ready.
+    var ended: String?
+    /// The text just typed was refused, and the draft is as it was.
+    var typedInvalid: Bool
+}
+
+struct LiveView: Codable, Equatable {
+    var id: String
+    var title: String
+    var startedMillis: Int64
+    /// `LiveSession.progress`.
+    var progress: Double
+    /// "exercise 3 of 7": 1-based, nil once every set is done.
+    var exercise: Int?
+    var exercises: Int
+    /// One ruler for each exercise, up to `StripFacts.rulersUpTo`; nil past it, where the bar is `progress`.
+    var strip: [StripRuler]?
+    var focus: FocusView?
+    var next: NextExerciseView?
+    var others: [OtherRow]
+    /// The plan's notes for the day.
+    var notes: [String]
+    var dock: DockView
+    /// The exercise in front of you's menu; nil once every set is done.
+    var options: ItemOptionsView?
+    /// The feedback sheet's joints: `Joint.allCases`, raw value and label.
+    var joints: [ChoiceOption]
+}
+
+struct StripRuler: Codable, Equatable {
+    var done: Double
+    var skipped: Bool
+}
+
+/// The exercise in front of you: what it is, how to do it today and its sets.
+struct FocusView: Codable, Equatable {
+    var itemID: String
+    var name: String
+    /// A `SetStyle` raw value of an open styled set.
+    var style: String?
+    var superset: Bool
+    /// `SessionBlockKind.singular`.
+    var block: String
+    var muscle: String?
+    var insteadOf: String?
+    var advice: String?
+    /// The warm-ups folded into one line; nil when they aren't folded.
+    var warmups: WarmupsView?
+    /// The rows to draw: none for a conditioning exercise.
+    var sets: [SetRowView]
+}
+
+struct WarmupsView: Codable, Equatable {
+    var sets: [ShortView]
+    var done: Bool
+}
+
+/// A folded warm-up: its reps, and its load in the gym's unit when there is one.
+struct ShortView: Codable, Equatable {
+    var amount: Double?
+    var reps: Int
+}
+
+struct SetRowView: Codable, Equatable {
+    var setID: String
+    var warmup: Bool
+    /// Counted apart for warm-ups and work.
+    var number: Int
+    /// logged, skipped, now, upNext or open.
+    var state: String
+    var line: SetLineView
+    /// A `SetRating` raw value, and its label.
+    var rating: String?
+    var ratingLabel: String?
+    /// A set logged on the exercise swapped out: its name.
+    var doneOn: String?
+    /// A `SetStyle` raw value.
+    var style: String?
+    var note: String?
+    /// A logged set of strength opens for a correction.
+    var editable: Bool
+    /// What an open set that isn't now wears: a `SetStyle` raw value, or toFormBreakdown, asManyAsYouCan, findWeight or easy.
+    var chip: String?
+}
+
+/// A set's value (`SetLineFacts`): duration, reps alone or a load with reps, and the parts after a styled set's first set.
+struct SetLineView: Codable, Equatable {
+    /// duration, reps or load.
+    var kind: String
+    var seconds: Int?
+    var reps: Int
+    var load: LoadView?
+    var parts: [PartView]
+    /// A rep-out's target: its reps read "8+".
+    var plus: Bool
+}
+
+/// A burst or a drop after the first set; a drop's `amount` is its weight in the gym's unit.
+struct PartView: Codable, Equatable {
+    var reps: Int
+    var amount: Double?
+    /// "about 8": the logger's guess, until it's changed.
+    var guess: Bool
+}
+
+/// The Next line: `ItemLine`'s one case, filled and the rest nil.
+struct NextExerciseView: Codable, Equatable {
+    var name: String
+    var conditioning: String?
+    /// `SessionBlockKind.label`, for an exercise with no work sets.
+    var block: String?
+    var sets: Int?
+    var reps: Int?
+    var styled: String?
+    var load: LoadView?
+    var timed: SetLineView?
+}
+
+/// One exercise's row in "The whole session": `ItemProgress`'s one case, filled and the rest nil or false.
+struct OtherRow: Codable, Equatable {
+    var itemID: String
+    var name: String
+    var current: Bool
+    /// Every set done, and not skipped.
+    var done: Bool
+    var skipped: Bool
+    var conditioning: String?
+    var block: String?
+    var setsDone: Int?
+    var setsCount: Int?
+    var options: ItemOptionsView
+}
+
+struct ItemOptionsView: Codable, Equatable {
+    var doNow: Bool
+    var swap: Bool
+    var addSet: Bool
+    var weightSteps: Bool
+    var split: Bool
+    var straighten: Bool
+    var skip: Bool
+}
+
+/// What fills the bottom of the screen.
+struct DockView: Codable, Equatable {
+    /// logger, rest, mobility or done.
+    var kind: String
+    var logger: LoggerView?
+    var rest: RestView?
+    /// The question before mobility, in the engine's words as of now.
+    var mobility: String?
+    /// Done: what Undo takes back.
+    var undo: JustLoggedView?
+}
+
+/// The set in front of you.
+struct LoggerView: Codable, Equatable {
+    var itemID: String
+    var setID: String
+    /// strength, timed, conditioning or heat.
+    var controls: String
+    var header: HeaderView
+    var platesPerSide: [Double]?
+    var plateUnit: String
+    /// The draft's load; nil for an exercise loaded by nothing.
+    var load: LoadView?
+    /// added, assistance, eachHand or weight; nil with no load.
+    var loadTitle: String?
+    var reps: Int
+    /// warmup, repOut or rated (`SetKind.isRated`).
+    var kind: String
+    var styled: Bool
+    var parts: PartsView?
+    /// "How many did you get?": the target less one, down to six fewer, none under 0.
+    var missed: [Int]
+    /// Whether Missed asks how many first (`SessionDraft.missedOpensSheet`).
+    var missedOpensSheet: Bool
+    var seconds: Int?
+    var timerStartedMillis: Int64?
+    var unilateral: Bool
+}
+
+struct HeaderView: Codable, Equatable {
+    /// warmup, repOut, pickWeight, findingWeight or work.
+    var label: String
+    var number: Int?
+    var count: Int?
+    var reps: Int?
+    var stopAtFormBreakdown: Bool
+    /// A `SetStyle` raw value, with work.
+    var style: String?
+    var lastTime: SetLineView?
+}
+
+struct PartsView: Codable, Equatable {
+    var style: String
+    var parts: [PartView]
+    var canAddBurst: Bool
+    var canRemoveBurst: Bool
+    /// noBursts, noDrops or nothingLighter, when there are no parts.
+    var empty: String?
+}
+
+struct RestView: Codable, Equatable {
+    var startedMillis: Int64
+    var endsAtMillis: Int64
+    /// The drill to use the rest, by name.
+    var filler: String?
+    var logged: JustLoggedView?
+    /// What the last rating changed.
+    var message: String?
+    var next: NextSetView?
+    /// The exercise the rest's alarm says is next.
+    var upNext: String?
+}
+
+struct JustLoggedView: Codable, Equatable {
+    var warmup: Bool
+    var number: Int
+    var rating: String?
+    var ratingLabel: String?
+    var repOutReps: Int?
+    var undoable: Bool
+}
+
+struct NextSetView: Codable, Equatable {
+    var warmup: Bool
+    var number: Int
+    var count: Int
+    var style: String?
+    /// Named when it isn't the rest's exercise.
+    var exercise: String?
+    var repOut: Bool
+    var stopAtFormBreakdown: Bool
+    /// Its first set alone, a rep-out's with `plus`.
+    var target: SetLineView
+    var platesPerSide: [Double]?
+    var plateUnit: String
+    var bar: Double?
+}
+
+/// Finish, with how the session felt.
+struct FinishRequest: Codable, Equatable {
+    var sessionID: String
+    /// 1 drained to 5 great.
+    var energy: Int
+    /// 0 none to 3 very sore.
+    var soreness: Int
+    /// `Joint` raw values.
+    var joints: [String]
+}
+
+struct FinishResult: Codable, Equatable {
+    var status: AppStatus
+    /// Nil when nothing was in the session, so it kept nothing and has no summary.
+    var summaryID: String?
+}
+
+/// What a finished session taught.
+struct SummaryScreen: Codable, Equatable {
+    var id: String
+    var title: String
+    var day: String
+    var minutes: Int
+    /// The plan's minutes less what it took; nil without this handle's baseline.
+    var underPlan: Int?
+    var sets: Int
+    var plannedSets: Int?
+    var lifted: LiftedView?
+    /// A whole percent against the last time.
+    var liftedChange: Int?
+    /// Shown when nothing was lifted.
+    var disciplineRate: Double?
+    var moved: [MovedView]
+    var strength: StrengthMoveView?
+    var lessons: [LessonView]
+    /// `WeightUnit`'s raw value.
+    var unit: String
+    var nextDay: String?
+    var nextName: String?
+}
+
+struct LiftedView: Codable, Equatable {
+    var amount: Double
+    /// `SummaryFacts.LiftedUnit`'s raw value: t, kg, k lb or lb.
+    var unit: String
+    var digits: Int
+}
+
+struct MovedView: Codable, Equatable {
+    var name: String
+    var before: Double
+    var after: Double
+    var bestAmount: Double?
+    var bestReps: Int?
+}
+
+struct StrengthMoveView: Codable, Equatable {
+    var before: Int
+    var after: Int
+    /// `after - before`: today's gain.
+    var gain: Int
+    var level: String
+    var points: Int
+    var nextLevel: String
+    var lowerName: String
+    var lowerScore: Int
+    var upperName: String
+    var upperScore: Int
+    var fromFraction: Double
+    var toFraction: Double
+}
+
+struct LessonView: Codable, Equatable {
+    /// A `SessionLesson.Kind` raw value.
+    var kind: String
+    /// A `SessionLesson.Tone` raw value: good, ok, bad or accent.
+    var tone: String
+    var title: String
+    var detail: String?
+}

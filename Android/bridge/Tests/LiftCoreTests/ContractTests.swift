@@ -64,6 +64,89 @@ extension LiftCoreSuites {
             try check(AppStatus.contractOnboarded, against: "app-status.json")
         }
 
+        @Test func sessionRequestMatchesTheContract() throws {
+            try check(SessionRequest.contractTyped, against: "session-request.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("session-request.json"))
+            let request = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text"] { #expect(request[key] != nil, "\(key)") }
+        }
+
+        @Test func theLoggerScreenMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractLogger, against: "live-session-logger.json")
+        }
+
+        @Test func theRestScreenMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractRest, against: "live-session-rest.json")
+        }
+
+        @Test func theMobilityQuestionMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractMobility, against: "live-session-mobility.json")
+        }
+
+        @Test func theDoneScreenMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractDone, against: "live-session-done.json")
+        }
+
+        @Test func noSessionMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractNone, against: "live-session-none.json")
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-none.json"))
+            let keys = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any]).keys
+            #expect(!keys.contains("live"))
+            #expect(keys.contains("ended"))
+        }
+
+        /// Every optional field of the session's types is written at least once across the session goldens, so Kotlin's mirror
+        /// has to name each one and a field that is never present can't hide a misspelling. `AppStatus.summary` is the status
+        /// golden's.
+        @Test func theSessionGoldensNameEveryOptional() throws {
+            var keys: Set<String> = []
+            func collect(_ value: Any) {
+                if let object = value as? [String: Any] {
+                    for (key, inner) in object {
+                        keys.insert(key)
+                        collect(inner)
+                    }
+                } else if let array = value as? [Any] {
+                    array.forEach(collect)
+                }
+            }
+            for name in ["logger", "rest", "mobility", "done", "none"] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
+                collect(try JSONSerialization.jsonObject(with: bytes))
+            }
+            let optionals = [
+                "ended", "live", "exercise", "strip", "focus", "next", "options", "style", "muscle", "insteadOf", "advice", "warmups",
+                "rating", "ratingLabel", "doneOn", "note", "chip", "seconds", "load", "amount", "conditioning", "block", "sets", "reps",
+                "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
+                "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
+                "exercise",
+            ]
+            for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
+        }
+
+        @Test func finishRequestMatchesTheContract() throws {
+            try check(FinishRequest.contractTired, against: "finish-request.json")
+        }
+
+        @Test func finishResultMatchesTheContract() throws {
+            try check(FinishResult.contractKept, against: "finish-result.json")
+        }
+
+        @Test func summaryMatchesTheContract() throws {
+            try check(SummaryScreen.contractFull, against: "summary-screen.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("summary-screen.json"))
+            let summary = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            for key in ["underPlan", "plannedSets", "lifted", "liftedChange", "disciplineRate", "strength", "nextDay", "nextName"] {
+                #expect(summary[key] != nil, "\(key)")
+            }
+            let lessons = try #require(summary["lessons"] as? [[String: Any]])
+            #expect(lessons.contains { $0["detail"] != nil } && lessons.contains { $0["detail"] == nil })
+            let moved = try #require(summary["moved"] as? [[String: Any]])
+            #expect(moved.contains { $0["bestAmount"] != nil && $0["bestReps"] != nil })
+        }
+
         @Test func onboardingRequestMatchesTheContract() throws {
             try check(OnboardingRequest.contractBodyStep, against: "onboarding-request.json")
             // Every optional is present in the file, so Kotlin's mirror has to name each of them.
@@ -98,27 +181,27 @@ extension LiftCoreSuites {
             #expect(!keys.contains("session") && !keys.contains("note"))
         }
 
-        @Test func everyReadingMapsToAKind() {
-            #expect(LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
-            #expect(LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
+        @Test func everyReadingMapsToAKind() throws {
+            #expect(try LoadView(.pickWeight, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
+            #expect(try LoadView(.bodyweight, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
             // iOS shows no load at all for an exercise that takes none, so no number crosses with it.
-            #expect(LoadView(.unloaded(40), unit: .kg) == LoadView(kind: .none, amount: nil, unit: "kg"))
-            #expect(LoadView(.external(82.5), unit: .kg) == LoadView(kind: .external, amount: 82.5, unit: "kg"))
-            #expect(LoadView(.perHand(12), unit: .kg) == LoadView(kind: .perHand, amount: 12, unit: "kg"))
-            #expect(LoadView(.added(10), unit: .kg) == LoadView(kind: .added, amount: 10, unit: "kg"))
-            #expect(LoadView(.assisted(20), unit: .kg) == LoadView(kind: .assisted, amount: 20, unit: "kg"))
-            #expect(LoadView(.external(220.5), unit: .lb) == LoadView(kind: .external, amount: 220.5, unit: "lb"))
+            #expect(try LoadView(.unloaded(40), unit: .kg) == LoadView(kind: .none, amount: nil, unit: "kg"))
+            #expect(try LoadView(.external(82.5), unit: .kg) == LoadView(kind: .external, amount: 82.5, unit: "kg"))
+            #expect(try LoadView(.perHand(12), unit: .kg) == LoadView(kind: .perHand, amount: 12, unit: "kg"))
+            #expect(try LoadView(.added(10), unit: .kg) == LoadView(kind: .added, amount: 10, unit: "kg"))
+            #expect(try LoadView(.assisted(20), unit: .kg) == LoadView(kind: .assisted, amount: 20, unit: "kg"))
+            #expect(try LoadView(.external(220.5), unit: .lb) == LoadView(kind: .external, amount: 220.5, unit: "lb"))
         }
 
-        @Test func anExerciseThatTakesNoLoadSendsNoneWhateverItsWeight() {
+        @Test func anExerciseThatTakesNoLoadSendsNoneWhateverItsWeight() throws {
             // The basis comes first, before the weight: iOS's scoreboard and the watch's set face show nothing for it,
             // where LoadReading alone reads a missing weight as one to pick.
             let none = LoadView(kind: .none, amount: nil, unit: "kg")
-            #expect(LoadView(kg: nil, basis: .none, unit: .kg) == none)
-            #expect(LoadView(kg: 40, basis: .none, unit: .kg) == none)
-            #expect(LoadView(kg: nil, basis: .external, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
-            #expect(LoadView(kg: 0, basis: .bodyweightPlus, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
-            #expect(LoadView(kg: 12, basis: .perHand, unit: .kg) == LoadView(kind: .perHand, amount: 12, unit: "kg"))
+            #expect(try LoadView(kg: nil, basis: .none, unit: .kg) == none)
+            #expect(try LoadView(kg: 40, basis: .none, unit: .kg) == none)
+            #expect(try LoadView(kg: nil, basis: .external, unit: .kg) == LoadView(kind: .pick, amount: nil, unit: "kg"))
+            #expect(try LoadView(kg: 0, basis: .bodyweightPlus, unit: .kg) == LoadView(kind: .bodyweight, amount: nil, unit: "kg"))
+            #expect(try LoadView(kg: 12, basis: .perHand, unit: .kg) == LoadView(kind: .perHand, amount: 12, unit: "kg"))
         }
     }
 }
@@ -146,7 +229,7 @@ extension HistoryScreen {
 
 extension AppStatus {
     /// A person who has set up, five writes in: `app-status.json`, and Kotlin's fixture too.
-    static let contractOnboarded = AppStatus(onboarded: true, revision: 5, today: "2026-12-12")
+    static let contractOnboarded = AppStatus(onboarded: true, revision: 5, summary: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", today: "2026-12-12")
 }
 
 extension TodayScreen {
@@ -225,4 +308,142 @@ extension [LoadView] {
         LoadView(kind: .assisted, amount: 20, unit: "kg"),
         LoadView(kind: .external, amount: 220.5, unit: "lb"),
     ]
+}
+
+extension SessionRequest {
+    /// Typing a load with a decimal comma, with every optional present: `session-request.json`.
+    static let contractTyped = SessionRequest(
+        action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
+        rating: "orange", reps: 5, step: 1, text: "82,5")
+}
+
+extension FinishRequest {
+    /// A tired finish with two joints named: `finish-request.json`.
+    static let contractTired = FinishRequest(
+        sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", energy: 2, soreness: 4, joints: ["knee", "shoulder"])
+}
+
+extension FinishResult {
+    /// The session kept: `finish-result.json`.
+    static let contractKept = FinishResult(
+        status: AppStatus(onboarded: true, revision: 9, summary: nil, today: "2026-10-19"), summaryID: "A09E7345-4F85-4730-A1D8-07CC4DE03565")
+}
+
+private let contractStatus = AppStatus(onboarded: true, revision: 7, summary: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", today: "2026-10-19")
+private let contractOptions = ItemOptionsView(doNow: true, swap: true, addSet: true, weightSteps: false, split: false, straighten: true, skip: true)
+private let contractLoad = LoadView(kind: .external, amount: 82.5, unit: "kg")
+
+extension LiveSessionScreen {
+    /// A bench press in front with a drop set to do: every field of the focus, the other rows and the logger.
+    /// `live-session-logger.json`.
+    static let contractLogger = LiveSessionScreen(
+        status: contractStatus,
+        live: LiveView(
+            id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.25, exercise: 1,
+            exercises: 4, strip: [StripRuler(done: 0.5, skipped: false), StripRuler(done: 0, skipped: true)],
+            focus: FocusView(
+                itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", style: "dropSet", superset: true, block: "Main lift",
+                muscle: "Chest", insteadOf: "Dumbbell Press", advice: "Add a set when the last one was easy.",
+                warmups: WarmupsView(sets: [ShortView(amount: 20, reps: 5), ShortView(amount: nil, reps: 3)], done: true),
+                sets: [
+                    SetRowView(
+                        setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", warmup: false, number: 1, state: "logged",
+                        line: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false), rating: "orange",
+                        ratingLabel: "Just right", doneOn: "2026-10-12", style: "dropSet", note: "Felt heavy", editable: true, chip: nil),
+                    SetRowView(
+                        setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", warmup: false, number: 2, state: "now",
+                        line: SetLineView(
+                            kind: "parts", seconds: 45, reps: 5, load: contractLoad,
+                            parts: [PartView(reps: 3, amount: 70, guess: true), PartView(reps: 3, amount: nil, guess: false)], plus: true),
+                        rating: nil, ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: "asManyAsYouCan"),
+                ]),
+            next: NextExerciseView(
+                name: "Barbell Row", conditioning: "20 min at zone 2", block: "Main lift", sets: 3, reps: 8, styled: "restPause", load: contractLoad,
+                timed: SetLineView(kind: "time", seconds: 600, reps: 1, load: nil, parts: [], plus: false)),
+            others: [
+                OtherRow(
+                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, done: false, skipped: false,
+                    conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
+                OtherRow(
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "StairMaster Zone 2", current: false, done: false, skipped: true,
+                    conditioning: "20 min at zone 2", block: "Conditioning", setsDone: nil, setsCount: nil, options: contractOptions),
+            ], notes: ["Warm up the shoulders."],
+            dock: DockView(
+                kind: "logger",
+                logger: LoggerView(
+                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", controls: "strength",
+                    header: HeaderView(
+                        label: "work", number: 2, count: 3, reps: 5, stopAtFormBreakdown: true, style: "dropSet",
+                        lastTime: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false)),
+                    platesPerSide: [20, 1.25], plateUnit: "kg", load: contractLoad, loadTitle: "weight", reps: 5, kind: "rated", styled: true,
+                    parts: PartsView(
+                        style: "dropSet", parts: [PartView(reps: 3, amount: 70, guess: true)], canAddBurst: true, canRemoveBurst: true,
+                        empty: "Nothing lighter to drop to."), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, seconds: 45,
+                    timerStartedMillis: 1_792_404_030_000, unilateral: true), rest: nil, mobility: nil, undo: nil),
+            options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
+        ended: nil, typedInvalid: true)
+
+    /// The rest after a set: `live-session-rest.json`.
+    static let contractRest = LiveSessionScreen(
+        status: contractStatus,
+        live: LiveView(
+            id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.5, exercise: nil,
+            exercises: 4, strip: nil, focus: nil, next: nil, others: [], notes: [],
+            dock: DockView(
+                kind: "rest", logger: nil,
+                rest: RestView(
+                    startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: "Shake out your arms.",
+                    logged: JustLoggedView(warmup: false, number: 2, rating: "red", ratingLabel: "Too heavy", repOutReps: 9, undoable: true),
+                    message: "Take your time.",
+                    next: NextSetView(
+                        warmup: false, number: 3, count: 3, style: "restPause", exercise: "Barbell Row", repOut: true, stopAtFormBreakdown: true,
+                        target: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: true),
+                        platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil),
+            options: nil, joints: []),
+        ended: nil, typedInvalid: false)
+
+    /// The mobility question: `live-session-mobility.json`.
+    static let contractMobility = LiveSessionScreen(
+        status: contractStatus,
+        live: LiveView(
+            id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.8, exercise: nil,
+            exercises: 12, strip: nil, focus: nil, next: nil, others: [], notes: [],
+            dock: DockView(
+                kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil),
+            options: nil, joints: []),
+        ended: nil, typedInvalid: false)
+
+    /// Every set done, the last one still to undo: `live-session-done.json`.
+    static let contractDone = LiveSessionScreen(
+        status: contractStatus,
+        live: LiveView(
+            id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 1, exercise: nil,
+            exercises: 4, strip: nil, focus: nil, next: nil, others: [], notes: [],
+            dock: DockView(
+                kind: "done", logger: nil, rest: nil, mobility: nil,
+                undo: JustLoggedView(warmup: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true)),
+            options: nil, joints: []),
+        ended: nil, typedInvalid: false)
+
+    /// No session, and a stale one closed by this call: `live-session-none.json`.
+    static let contractNone = LiveSessionScreen(
+        status: contractStatus, live: nil, ended: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", typedInvalid: false)
+}
+
+extension SummaryScreen {
+    /// A session with every optional present: `summary-screen.json`.
+    static let contractFull = SummaryScreen(
+        id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", day: "2026-10-19", minutes: 50, underPlan: -1, sets: 8,
+        plannedSets: 9, lifted: LiftedView(amount: 1.105, unit: "t", digits: 1), liftedChange: 12, disciplineRate: 0.9,
+        moved: [
+            MovedView(name: "Bench press", before: 80, after: 82.5, bestAmount: 82.5, bestReps: 5),
+            MovedView(name: "Row", before: 60, after: 62.5, bestAmount: nil, bestReps: nil),
+        ],
+        strength: StrengthMoveView(
+            before: 41, after: 43, gain: 2, level: "Novice", points: 43, nextLevel: "Intermediate", lowerName: "Squat", lowerScore: 38,
+            upperName: "Bench press", upperScore: 47, fromFraction: 0.41, toFraction: 0.43),
+        lessons: [
+            LessonView(kind: "found", tone: "good", title: "Bench press: working weight found", detail: "45 kg for 2"),
+            LessonView(kind: "rest", tone: "accent", title: "Rest ran short and you were ready", detail: nil),
+        ], unit: "kg", nextDay: "2026-10-20", nextName: "Lower A")
 }

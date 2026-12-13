@@ -286,7 +286,13 @@ class ContractTest {
     }
 
     private companion object {
-        val APP_STATUS = AppStatus(onboarded = true, revision = 5, today = "2026-12-12")
+        val APP_STATUS =
+            AppStatus(
+                onboarded = true,
+                revision = 5,
+                summary = "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+                today = "2026-12-12",
+            )
 
         /** The recurring answer in the request and screen goldens. */
         val RECURRING =

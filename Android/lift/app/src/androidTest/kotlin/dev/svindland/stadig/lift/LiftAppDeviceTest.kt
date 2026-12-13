@@ -50,7 +50,7 @@ class LiftAppDeviceTest {
             val status =
                 try {
                     assertEquals(
-                        AppStatus(onboarded = false, revision = 0, today = TODAY),
+                        AppStatus(onboarded = false, revision = 0, summary = null, today = TODAY),
                         bridge.status(NOW, OSLO).ok(),
                     )
                     val welcome = bridge.onboarding(request("welcome", localeID = "en-US"), NOW, OSLO).ok()

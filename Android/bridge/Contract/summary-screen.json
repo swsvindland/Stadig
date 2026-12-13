@@ -1,0 +1,60 @@
+{
+  "day" : "2026-10-19",
+  "disciplineRate" : 0.9,
+  "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+  "lessons" : [
+    {
+      "detail" : "45 kg for 2",
+      "kind" : "found",
+      "title" : "Bench press: working weight found",
+      "tone" : "good"
+    },
+    {
+      "kind" : "rest",
+      "title" : "Rest ran short and you were ready",
+      "tone" : "accent"
+    }
+  ],
+  "lifted" : {
+    "amount" : 1.105,
+    "digits" : 1,
+    "unit" : "t"
+  },
+  "liftedChange" : 12,
+  "minutes" : 50,
+  "moved" : [
+    {
+      "after" : 82.5,
+      "before" : 80,
+      "bestAmount" : 82.5,
+      "bestReps" : 5,
+      "name" : "Bench press"
+    },
+    {
+      "after" : 62.5,
+      "before" : 60,
+      "name" : "Row"
+    }
+  ],
+  "nextDay" : "2026-10-20",
+  "nextName" : "Lower A",
+  "plannedSets" : 9,
+  "sets" : 8,
+  "strength" : {
+    "after" : 43,
+    "before" : 41,
+    "fromFraction" : 0.41,
+    "gain" : 2,
+    "level" : "Novice",
+    "lowerName" : "Squat",
+    "lowerScore" : 38,
+    "nextLevel" : "Intermediate",
+    "points" : 43,
+    "toFraction" : 0.43,
+    "upperName" : "Bench press",
+    "upperScore" : 47
+  },
+  "title" : "Upper A",
+  "underPlan" : -1,
+  "unit" : "kg"
+}

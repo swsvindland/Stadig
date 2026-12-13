@@ -1,0 +1,35 @@
+{
+  "live" : {
+    "dock" : {
+      "kind" : "done",
+      "undo" : {
+        "number" : 2,
+        "rating" : "orange",
+        "ratingLabel" : "Just right",
+        "undoable" : true,
+        "warmup" : false
+      }
+    },
+    "exercises" : 4,
+    "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+    "joints" : [
+
+    ],
+    "notes" : [
+
+    ],
+    "others" : [
+
+    ],
+    "progress" : 1,
+    "startedMillis" : 1792404000000,
+    "title" : "Upper A"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-10-19"
+  },
+  "typedInvalid" : false
+}

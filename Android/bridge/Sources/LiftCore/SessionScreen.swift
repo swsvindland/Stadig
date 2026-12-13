@@ -70,15 +70,17 @@ extension LoadView {
     /// A set's load, `kg` read by how the exercise is loaded. An exercise that takes no load shows none, whatever
     /// weight its set carries, as iOS's scoreboard and the watch's set face do: so the basis comes before the
     /// weight, where `LoadReading` reads a missing weight first.
-    init(kg: Double?, basis: LoadBasis, unit: WeightUnit) {
+    ///
+    /// Throws `.storage` for an amount that isn't a finite number (a file or a calculation gone wrong), which JSON can't hold.
+    init(kg: Double?, basis: LoadBasis, unit: WeightUnit) throws(LiftCoreError) {
         guard basis != .none else {
             self.init(kind: .none, amount: nil, unit: unit.rawValue)
             return
         }
-        self.init(LoadReading(kg: kg, unit: unit, basis: basis), unit: unit)
+        try self.init(LoadReading(kg: kg, unit: unit, basis: basis), unit: unit)
     }
 
-    init(_ reading: LoadReading, unit: WeightUnit) {
+    init(_ reading: LoadReading, unit: WeightUnit) throws(LiftCoreError) {
         let (kind, amount): (Kind, Double?) =
             switch reading {
             case .pickWeight: (.pick, nil)
@@ -90,17 +92,18 @@ extension LoadView {
             case .added(let value): (.added, value)
             case .assisted(let value): (.assisted, value)
             }
+        if let amount, !amount.isFinite { throw .storage("A load that isn't a number: \(amount)") }
         self.init(kind: kind, amount: amount, unit: unit.rawValue)
     }
 }
 
 extension SetView {
     /// Set `index` of `item`, its load read in `unit` by how the exercise is loaded, as iOS's scoreboard shows it.
-    init(item: LiveItem, set index: Int, catalog: ExerciseCatalog, unit: WeightUnit) {
+    init(item: LiveItem, set index: Int, catalog: ExerciseCatalog, unit: WeightUnit) throws(LiftCoreError) {
         let exercise = catalog.resolve(item.exerciseID)
         let prescription = item.sets[index].prescription
         self.init(
             exerciseName: exercise.name, position: PositionView(SetPosition(index, in: item.sets)), targetReps: prescription.targetReps,
-            load: LoadView(kg: prescription.loadKg, basis: exercise.loadBasis, unit: unit))
+            load: try LoadView(kg: prescription.loadKg, basis: exercise.loadBasis, unit: unit))
     }
 }

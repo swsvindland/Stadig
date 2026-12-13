@@ -64,7 +64,13 @@ public final class SampleSession {
 
     /// The screen as a value; `screen()` is its JSON.
     var state: SessionScreen {
-        let prompt = live.current.map { SetView(item: live.items[$0.item], set: $0.set, catalog: environment.catalog, unit: unit) }
+        let prompt: SetView?
+        do {
+            prompt = try live.current.map { try SetView(item: live.items[$0.item], set: $0.set, catalog: environment.catalog, unit: unit) }
+        } catch {
+            // The sample lifter's loads are fixed and finite: a failure here is a programmer error.
+            preconditionFailure("The sample session has a load that isn't a number: \(error)")
+        }
         return SessionScreen(
             title: live.plan.title, prompt: prompt, done: live.items.reduce(0) { $0 + $1.sets.count { !$0.isOpen } },
             total: live.items.reduce(0) { $0 + $1.sets.count }, isComplete: live.isComplete)

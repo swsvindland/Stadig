@@ -34,7 +34,7 @@ class TodayViewModelTest {
     private fun status(
         revision: Long = 1,
         today: String = "2026-10-19",
-    ) = BridgeResult.Ok(AppStatus(onboarded = true, revision = revision, today = today))
+    ) = BridgeResult.Ok(AppStatus(onboarded = true, revision = revision, summary = null, today = today))
 
     private fun screen(title: String) = BridgeResult.Ok(SCREEN.copy(session = SCREEN.session?.copy(title = title)))
 

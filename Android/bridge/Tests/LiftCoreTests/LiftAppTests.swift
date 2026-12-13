@@ -231,7 +231,7 @@ extension LiftCoreSuites {
                 let reopened = try LiftApp(path: path, inMemory: false)
                 // A new handle starts counting its own writes, and reads the same person.
                 let again = try Self.status(reopened.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo))
-                #expect(again == AppStatus(onboarded: true, revision: 0, today: status.today))
+                #expect(again == AppStatus(onboarded: true, revision: 0, summary: nil, today: status.today))
             }
         }
 

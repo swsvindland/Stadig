@@ -35,7 +35,7 @@ class LiftAppModelTest {
         onboarded: Boolean,
         revision: Long = 0,
         today: String = "2026-12-12",
-    ) = BridgeResult.Ok(AppStatus(onboarded, revision, today))
+    ) = BridgeResult.Ok(AppStatus(onboarded, revision, null, today))
 
     @Test
     fun startsOpeningThenReady() =
@@ -44,7 +44,7 @@ class LiftAppModelTest {
             val model = model()
             assertEquals(AppState.Opening, model.state.value)
             advanceUntilIdle()
-            assertEquals(AppState.Ready(AppStatus(false, 0, "2026-12-12")), model.state.value)
+            assertEquals(AppState.Ready(AppStatus(false, 0, null, "2026-12-12")), model.state.value)
         }
 
     @Test
@@ -72,7 +72,7 @@ class LiftAppModelTest {
             assertEquals(AppState.Opening, model.state.value)
             fake.hold?.complete(Unit)
             advanceUntilIdle()
-            assertEquals(AppState.Ready(AppStatus(true, 5, "2026-12-12")), model.state.value)
+            assertEquals(AppState.Ready(AppStatus(true, 5, null, "2026-12-12")), model.state.value)
         }
 
     @Test
@@ -114,7 +114,7 @@ class LiftAppModelTest {
             advanceUntilIdle()
             val result = model.completeOnboarding(ANSWERS)
             assertEquals(ok(onboarded = true, revision = 5), result)
-            assertEquals(AppState.Ready(AppStatus(true, 5, "2026-12-12")), model.state.value)
+            assertEquals(AppState.Ready(AppStatus(true, 5, null, "2026-12-12")), model.state.value)
             assertEquals(listOf(ANSWERS), fake.completeCalls)
         }
 
@@ -126,7 +126,7 @@ class LiftAppModelTest {
             val model = model()
             advanceUntilIdle()
             assertEquals(BridgeResult.Failed(BridgeProblem.Storage), model.completeOnboarding(ANSWERS))
-            assertEquals(AppState.Ready(AppStatus(false, 0, "2026-12-12")), model.state.value)
+            assertEquals(AppState.Ready(AppStatus(false, 0, null, "2026-12-12")), model.state.value)
         }
 
     @Test
@@ -155,7 +155,7 @@ class LiftAppModelTest {
             assertEquals("welcome", fake.onboardingCalls.single().step)
             assertEquals(null, fake.onboardingCalls.single().answers)
             assertEquals(listOf("stronger"), fake.completeCalls.single().goals)
-            assertEquals(AppState.Ready(AppStatus(true, 5, "2026-12-12")), model.state.value)
+            assertEquals(AppState.Ready(AppStatus(true, 5, null, "2026-12-12")), model.state.value)
         }
 
     @Test

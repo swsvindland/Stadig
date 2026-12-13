@@ -1,0 +1,29 @@
+{
+  "live" : {
+    "dock" : {
+      "kind" : "mobility",
+      "mobility" : "You're at 0:55. Mobility is about 10 more minutes."
+    },
+    "exercises" : 12,
+    "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+    "joints" : [
+
+    ],
+    "notes" : [
+
+    ],
+    "others" : [
+
+    ],
+    "progress" : 0.8,
+    "startedMillis" : 1792404000000,
+    "title" : "Upper A"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-10-19"
+  },
+  "typedInvalid" : false
+}
