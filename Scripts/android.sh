@@ -16,7 +16,8 @@
 #   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: android_gradle ktlintFormat)
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
-#   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests
+#   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
+#   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
 #                         (default :swift :lift:app) with Gradle's connectedDebugAndroidTest on it
 #   android_shot <name> [launch arg...]  launch Stadig Lift's debug build on the phone emulator with the arguments (and
 #                         -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png; FONT_SCALE, NIGHT=yes|no,
@@ -499,17 +500,59 @@ android_lint() {
   gradle_run lint ktlintCheck
 }
 
+# The device tests each module's last connected run ran, from its results XML: every TEST-*.xml at any depth under
+# Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
+# each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
+# module has no results file or ran none, naming the module and saying its test APK may not have installed:
+# Gradle passes such a run with 0 tests, so a green Gradle run alone proves nothing. Arguments: module paths, as
+# android_connected takes them (:lift:app is Android/lift/app, as settings.gradle.kts gives every module its folder).
+android_connected_counts() {
+  local module dir file suite ran skipped total rc=0
+  local -a files
+  (( $# )) || set -- :swift :lift:app
+  for module in "$@"; do
+    dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
+    files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
+    files=(${files:#})
+    if (( ! ${#files} )); then
+      print -u2 "$module left no device-test results in $dir: its test APK may not have installed."
+      rc=1; continue
+    fi
+    total=0
+    for file in $files; do
+      # <testsuite ...> only: the <testsuites> wrapper above them repeats their sum.
+      while IFS= read -r suite; do
+        ran=${${suite##* tests=\"}%%\"*}
+        skipped=${${suite##* skipped=\"}%%\"*}
+        total=$(( total + ran - skipped ))
+      done < <(grep -o '<testsuite [^>]*>' $file)
+    done
+    if (( total > 0 )); then
+      print "$module: $total device tests"
+    else
+      print -u2 "$module ran no device tests: its test APK may not have installed, and Gradle passes such a run."
+      rc=1
+    fi
+  done
+  return $rc
+}
+
 # The device tests of the modules named (default :swift and :lift:app) on this checkout's phone emulator, which is
 # booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
-# device or emulator on the machine never runs them.
+# device or emulator on the machine never runs them. Each module's old results are removed first and counted after
+# (android_connected_counts), so a run that ran nothing fails instead of passing.
 android_connected() {
   local serial module
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
   (( ${#modules} )) || modules=(:swift :lift:app)
   local -a tasks=()
-  for module in $modules; do tasks+=("${module}:connectedDebugAndroidTest"); done
-  ANDROID_SERIAL=$serial gradle_run $tasks
+  for module in $modules; do
+    tasks+=("${module}:connectedDebugAndroidTest")
+    rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
+  done
+  ANDROID_SERIAL=$serial gradle_run $tasks || return $?
+  android_connected_counts $modules
 }
 
 # Any Gradle tasks, run as the commands above run them (the JDK and SDK found here, the wrapper's pinned Gradle), for
@@ -939,6 +982,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_shot|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
