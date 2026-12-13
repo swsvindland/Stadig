@@ -65,6 +65,31 @@ class LiftAppModelTest {
         }
 
     @Test
+    fun aRestThatRanOutLeavesItsAlarmToRing() =
+        runTest {
+            val model = readyModel()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = now + 5_000))
+            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            // The screen asks again just after the rest's end and finds it over; an inexact alarm may not have rung yet.
+            now += 5_050
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            model.session(SessionRequest.of(SessionActions.SHOW))
+            assertEquals(0, alarm.cancels)
+        }
+
+    @Test
+    fun aRestCutShortTakesItsAlarmBack() =
+        runTest {
+            val model = readyModel()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = now + 5_000))
+            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            now += 2_000
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            model.session(SessionRequest.of(SessionActions.REST_SKIP))
+            assertEquals(1, alarm.cancels)
+        }
+
+    @Test
     fun finishCancelsTheAlarmBeforeSwift() =
         runTest {
             val model = readyModel()

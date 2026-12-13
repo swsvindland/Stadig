@@ -62,6 +62,9 @@ class LiftAppModel(
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
+    /** The alarm last set for a rest, until a screen shows that rest gone: tells a rest that ran out from one cut short. */
+    private var armed: RestAlarmRequest? = null
+
     private var reading = false
     private var readAgain = false
     private var closed = false
@@ -133,7 +136,7 @@ class LiftAppModel(
 
     /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
-     * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel]. A discard
+     * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless the rest it was set for has run out by the clock (it then rings for itself). A discard
      * takes the alarm back before Swift is asked, and sets it again from the last screen if the call fails, so a discard that
      * didn't happen leaves the rest it was in.
      */
@@ -205,10 +208,18 @@ class LiftAppModel(
         val live = screen.live
         val rest = live?.dock?.rest
         if (live != null && rest != null) {
-            restAlarm.set(RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext))
-        } else {
-            restAlarm.cancel()
+            val request = RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext)
+            armed = request
+            restAlarm.set(request)
+            return
         }
+        val ranOut = armed
+        armed = null
+        // The screen asks again just after a rest's end and finds no rest: that is the rest running out, which is what the alarm
+        // is for, not the person cutting it short. Cancelling then would take back an alarm that hasn't rung yet (an inexact one
+        // can come late), and a person who had left the app would never be told. The receiver clears its own record when it rings.
+        if (ranOut != null && clock() >= ranOut.endsAtMillis) return
+        restAlarm.cancel()
     }
 
     /** Finishes onboarding; when it works, the state is [AppState.Ready] with the new status. A failure leaves the state as it was. */
