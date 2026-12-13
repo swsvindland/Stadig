@@ -82,8 +82,10 @@ test_abi() { print ${ANDROID_TEST_ABI:-arm64-v8a} }
 # The emulator image for a role at the test ABI. The pinned ids are arm64-v8a; x86_64 is the same id
 # with the ABI swapped (installed on the CI runner, not here). ANDROID_AVD_LEVEL=min asks for the phone image
 # at the app's minimum API level (AVD_IMAGE_MIN) instead of the current one, to prove nothing needs a newer one.
+# At x86_64 the current phone image is AVD_IMAGE_X86_CURRENT (the env file says why).
 avd_image() {
   local image=$AVD_IMAGE
+  [[ $(test_abi) == x86_64 && -n ${AVD_IMAGE_X86_CURRENT:-} ]] && image=$AVD_IMAGE_X86_CURRENT
   [[ ${ANDROID_AVD_LEVEL:-current} == min ]] && image=$AVD_IMAGE_MIN
   [[ ${1:-phone} == wear ]] && image=$WEAR_AVD_IMAGE
   print ${image/arm64-v8a/$(test_abi)}
@@ -154,15 +156,14 @@ android_serial() {
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
       print -u2 "== booting $name on $serial (log: $log)"
-      # On Linux CI there's no GPU: software rendering, through ANGLE on SwiftShader (swangle). The older
-      # swiftshader_indirect mode is unmaintained, and on the API 37 image it crash-looped SurfaceFlinger from boot,
-      # each crash restarting the system and failing whatever test or install was running. -show-kernel puts the
-      # guest kernel's log in the emulator's log, which CI keeps when a boot fails: it is what showed init killed for
-      # memory and the emulator rebooting in a loop, and SurfaceFlinger's crashes. A CI runner's AVD is new each
+      # On Linux CI there's no GPU: software rendering (swiftshader; swangle and guest rendering crash-looped
+      # SurfaceFlinger on API 37's image too, see AVD_IMAGE_X86_CURRENT). -show-kernel puts the guest kernel's log in
+      # the emulator's log, which CI keeps when a boot fails: it is what showed init killed for memory and the
+      # emulator rebooting in a loop, and SurfaceFlinger's crashes. A CI runner's AVD is new each
       # run, so it has no snapshot to read, and -no-snapshot-save keeps it from writing one. The Mac's emulator uses
       # the host GPU.
       local -a flags=(-no-window -no-audio -no-snapshot-save -no-boot-anim)
-      [[ $OS == Linux ]] && flags+=(-gpu swangle_indirect -show-kernel)
+      [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -show-kernel)
       # A new emulator boots in this zone (CI uses a daylight-saving one); a running emulator keeps its own.
       [[ -n ${ANDROID_EMULATOR_TIMEZONE:-} ]] && flags+=(-timezone $ANDROID_EMULATOR_TIMEZONE)
       nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!

@@ -23,11 +23,12 @@ runs:
       run: |
         # Scripts/android-versions.env is the one place a version is written; the cache keys below read it too.
         source Scripts/android-versions.env
-        for key in SWIFT_ANDROID_VERSION SWIFT_ANDROID_SDK_URL SWIFT_ANDROID_SDK_CHECKSUM SWIFT_TOOLCHAIN_LINUX_URL SWIFT_SIGNING_KEY_FINGERPRINT ANDROID_NDK_VERSION AVD_IMAGE AVD_IMAGE_MIN; do
+        for key in SWIFT_ANDROID_VERSION SWIFT_ANDROID_SDK_URL SWIFT_ANDROID_SDK_CHECKSUM SWIFT_TOOLCHAIN_LINUX_URL SWIFT_SIGNING_KEY_FINGERPRINT ANDROID_NDK_VERSION AVD_IMAGE AVD_IMAGE_MIN AVD_IMAGE_X86_CURRENT; do
           echo "$key=${!key}" >> "$GITHUB_ENV"
         done
         # The image the emulator job installs, at the x86_64 ABI the runner's KVM runs (the env file's are the Mac's arm64).
-        image=$AVD_IMAGE
+        # The current one is AVD_IMAGE_X86_CURRENT (API 36), not AVD_IMAGE: the env file says why.
+        image=$AVD_IMAGE_X86_CURRENT
         [[ "${{ inputs.avd-level }}" == min ]] && image=$AVD_IMAGE_MIN
         echo "AVD_IMAGE_X86=${image/arm64-v8a/x86_64}" >> "$GITHUB_ENV"
 
