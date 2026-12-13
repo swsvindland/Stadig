@@ -229,7 +229,8 @@ public enum BlockScheduler {
     /// "January 10", read off the day's own components: the same wherever the phone is.
     private static func monthAndDay(_ day: Day) -> String {
         let gmt = TimeZone(identifier: "GMT") ?? .gmt
-        return day.date(timeZone: gmt).formatted(Date.FormatStyle(timeZone: gmt).month(.wide).day())
+        // A fixed locale: the note is stored, so every device must write the same words.
+        return day.date(timeZone: gmt).formatted(Date.FormatStyle(locale: Locale(identifier: "en_US_POSIX"), timeZone: gmt).month(.wide).day())
     }
 
     /// Fits a block around vacations. Near the planned deload, the vacation becomes the deload.

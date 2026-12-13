@@ -309,7 +309,15 @@ final class AppModel {
         if needsReading(MobilityRecord.self) { mobility = LiftReading.mobility(store.all(MobilityRecord.self)) }
         if needsReading(BenchmarkRecord.self) { benchmarks = LiftReading.benchmarks(store.all(BenchmarkRecord.self)) }
         if needsReading(WeekAnswers.self) { weeks = LiftReading.weeks(store.all(WeekAnswers.self)) }
-        if needsReading(Mesocycle.self) { mesocycles = LiftReading.mesocycles(store.all(Mesocycle.self)) }
+        if needsReading(Mesocycle.self) {
+            mesocycles = LiftReading.mesocycles(store.all(Mesocycle.self))
+            // Blocks planned before weeks began on Mondays are moved to a Sunday end once, then read again.
+            let aligned = LiftReading.weekAligned(mesocycles, today: .today)
+            if !aligned.isEmpty {
+                store.save(aligned)
+                mesocycles = LiftReading.mesocycles(store.all(Mesocycle.self))
+            }
+        }
         readShared(recompute: false)
         recompute()
         // After the analysis: the top sets are read with the trust it rebuilt from these sessions.

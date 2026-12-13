@@ -69,4 +69,46 @@ struct LiftReadingTests {
         #expect(LiftReading.onboarded(profile: Fixture.profile(), settings: settings))
         #expect(!LiftReading.onboarded(profile: nil, settings: settings))
     }
+
+    /// A block as it was planned before weeks began on Mondays: raw, ending where its length says.
+    private func running(from start: Day, loadingWeeks: Int = 4, edit: (inout TrainingBlock) -> Void = { _ in }) -> Mesocycle {
+        var m = ProgramGenerator.generate(Fixture.input(Fixture.profile()))
+        var block = TrainingBlock(kind: .standard, start: start, loadingWeeks: loadingWeeks, deloadWeeks: 1)
+        edit(&block)
+        m.block = block
+        return m
+    }
+
+    @Test("blocks running when weeks moved to Mondays end on a Sunday, once, unless their deload has begun")
+    func runningBlocksMoveOnce() throws {
+        let wednesday = Day(year: 2026, month: 11, day: 11)
+        let old = running(from: wednesday)
+        #expect(old.block.end == Day(year: 2026, month: 12, day: 15))
+        let today = Day(year: 2026, month: 12, day: 2)
+        let changed = LiftReading.weekAligned([old], today: today)
+        let moved = try #require(changed.first)
+        #expect(changed.count == 1)
+        #expect(moved.id == old.id)
+        #expect(moved.block.end == Day(year: 2026, month: 12, day: 13))
+        #expect(moved.block.deloadRange?.start == Day(year: 2026, month: 12, day: 7))
+        #expect(moved.updatedAt == old.updatedAt.addingTimeInterval(0.001))
+        #expect(LiftReading.weekAligned([moved], today: today).isEmpty)
+        // In its deload, or when its new deload has begun though the old hasn't, it's left alone.
+        #expect(LiftReading.weekAligned([old], today: Day(year: 2026, month: 12, day: 10)).isEmpty)
+        #expect(LiftReading.weekAligned([old], today: Day(year: 2026, month: 12, day: 8)).isEmpty)
+        // A block that already ends where it says, or starts on a Monday, isn't touched.
+        let pinned = running(from: wednesday) { $0.endOverride = Day(year: 2026, month: 12, day: 16) }
+        #expect(LiftReading.weekAligned([pinned], today: today).isEmpty)
+        let monday = running(from: Day(year: 2026, month: 11, day: 9))
+        #expect(LiftReading.weekAligned([monday], today: today).isEmpty)
+    }
+
+    @Test("the current block is the latest started, and later ones move with it; earlier and past ones stay")
+    func onlyCurrentAndLater() {
+        let past = running(from: Day(year: 2026, month: 9, day: 2))
+        let current = running(from: Day(year: 2026, month: 11, day: 11))
+        let next = running(from: Day(year: 2026, month: 12, day: 16))
+        let changed = LiftReading.weekAligned([past, current, next], today: Day(year: 2026, month: 12, day: 2))
+        #expect(Set(changed.map(\.id)) == [current.id, next.id])
+    }
 }

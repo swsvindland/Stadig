@@ -82,7 +82,9 @@ struct ReplanTests {
         let new = try #require(saved.first { $0.id != old.id })
         // What's done stays with the old block, which ends the day before.
         #expect(cutShort.block.end == monday.adding(days: 1) && cutShort.block.deloadRange == nil)
-        #expect(new.days.count == 5 && new.block.start == wednesday && new.block.end == bulk.end)
+        #expect(new.days.count == 5 && new.block.start == wednesday)
+        // Stadig Macro's bulk ends on a Tuesday; blocks end on the Sunday nearest, two days before.
+        #expect(new.block.end == bulk.end?.nearestSunday && new.block.end.weekday == .sunday)
         #expect(new.rationale.reasons.first == Replan.reason)
 
         let after = analyse(saved, profile: five, sessions: sessions, today: wednesday)
@@ -94,7 +96,7 @@ struct ReplanTests {
 
         // The block after it is the cut, and ends with it.
         let next = plan(five, start: new.block.end.adding(days: 1), phases: phases, previous: new)
-        #expect(next.phase.kind == .cut && next.block.end == cut.end && next.days.count == 5)
+        #expect(next.phase.kind == .cut && next.block.end == cut.end?.nearestSunday && next.days.count == 5)
         #expect(Replan.drift(next, block: next.block, schedule: five.schedule, phases: phases, settings: LiftSettings()) == [])
     }
 

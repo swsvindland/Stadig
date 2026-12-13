@@ -41,6 +41,27 @@ public enum LiftReading {
 
     public static func mesocycles(_ records: [Mesocycle]) -> [Mesocycle] { records.sorted { $0.block.start < $1.block.start } }
 
+    /// The mesocycles to save so blocks planned before weeks began on Mondays end on a Sunday: the
+    /// current one (picked as the analysis picks it) and every later one, each with only its block
+    /// aligned. A block is left alone once it has a deload of its own or an end override (it was
+    /// shaped by a trip or by hand), already ends on a Sunday, or has reached its deload (its old
+    /// one or the aligned one) or its end. Empty when nothing qualifies, so saving them makes it a no-op.
+    public static func weekAligned(_ mesocycles: [Mesocycle], today: Day) -> [Mesocycle] {
+        let ordered = mesocycles.sorted { ($0.block.start, $0.createdAt) < ($1.block.start, $1.createdAt) }
+        guard let current = ordered.last(where: { $0.block.start <= today }) ?? ordered.last(where: { $0.block.start == ordered.first?.block.start })
+        else { return [] }
+        return ordered.filter { $0.block.start >= current.block.start }.compactMap { mesocycle in
+            let block = mesocycle.block
+            guard block.deloadStart == nil, block.endOverride == nil, block.end.weekday != .sunday else { return nil }
+            let aligned = BlockScheduler.aligned(block)
+            guard today < block.effectiveDeloadStart, today < aligned.effectiveDeloadStart, today <= aligned.end else { return nil }
+            var changed = mesocycle
+            changed.block = aligned
+            changed.updatedAt = mesocycle.updatedAt.addingTimeInterval(0.001)
+            return changed
+        }
+    }
+
     /// The merged periods still in force (deletes are kept as tombstones, so they keep spreading),
     /// with the end after the start.
     public static func lifeModesInForce(_ merged: [LifeModePeriod]) -> [LifeModePeriod] {

@@ -490,9 +490,10 @@ struct Builder {
         days = days.map { fitTime($0, minutes: minutes, ceiling: ceiling, allowance: allowance) }
         keepEveryScoredLift(&days, unfitted: unfitted, minutes: minutes, ceiling: ceiling, allowance: allowance)
 
-        let block = TrainingBlock(
-            kind: input.kind, start: input.start, loadingWeeks: input.loadingWeeks,
-            deloadWeeks: input.kind == .assessment ? 0 : 1)
+        let block = BlockScheduler.aligned(
+            TrainingBlock(
+                kind: input.kind, start: input.start, loadingWeeks: input.loadingWeeks,
+                deloadWeeks: input.kind == .assessment ? 0 : 1))
         return Mesocycle(
             block: block, split: split, days: days, priorities: priorities, rationale: rationale(split: split, days: days),
             minutesPerSession: ceiling, phase: input.phase, focus: focus)

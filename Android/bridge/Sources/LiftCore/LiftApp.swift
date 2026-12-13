@@ -232,6 +232,9 @@ public final class LiftApp {
         if let failure = beforeRead?() { throw failure }
         let profile = LiftReading.profile(try all(ProfileRecord.self))
         let settings = LiftReading.settings(try all(LiftSettings.self))
+        // Blocks planned before weeks began on Mondays are moved to a Sunday end once, before they're read.
+        let aligned = LiftReading.weekAligned(LiftReading.mesocycles(try all(Mesocycle.self)), today: moment.today)
+        if !aligned.isEmpty { try save(aligned) }
         let gym = LiftReading.gym(try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference()).gym
         read = ReadState(
             profile: profile, settings: settings, gym: gym, sessions: LiftReading.sessions(try all(SessionRecord.self)),

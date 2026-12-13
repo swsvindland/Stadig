@@ -65,6 +65,16 @@ enum Fixture {
 
 @Suite("Program generator")
 struct GeneratorTests {
+    @Test("a block generated from a Wednesday ends on a Sunday, its deload Monday to Sunday")
+    func blocksEndOnTheWeek() {
+        var input = Fixture.input(Fixture.profile())
+        input.start = Day(year: 2026, month: 12, day: 9)
+        let block = ProgramGenerator.generate(input).block
+        #expect(block.end.weekday == .sunday && block.deloadRange?.start.weekday == .monday)
+        input.start = Day(year: 2026, month: 12, day: 14)
+        #expect(ProgramGenerator.generate(input).block.endOverride == nil)
+    }
+
     @Test func fourDaysCoverEveryScoredLift() {
         let m = ProgramGenerator.generate(Fixture.input(Fixture.profile()))
         #expect(m.split == .upperLower)
