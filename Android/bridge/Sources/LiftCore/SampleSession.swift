@@ -20,12 +20,10 @@ public enum LiftCoreError: Error, Equatable {
 }
 
 /// A novice's first assessment day, built as LiftEngineTests' `liveSessionAdaptsAndRecords` builds one, and
-/// run set by set: Stadig Lift on Android shows it before it has programs of its own, and keeps it once finished
-/// (`finish(into:nowMillis:)`). Times cross as milliseconds since 1970, as Java keeps them. Not safe to share
+/// run set by set: Stadig Lift's Wear app shows it until M4 brings it a session of its own. Times cross as milliseconds since 1970, as Java keeps them. Not safe to share
 /// between threads: one caller at a time.
 public final class SampleSession {
-    // Internal, not public, so jextract gives Java none of them; `finish` (SampleSession+Store.swift) reads the live
-    // session and the zone.
+    // Internal, not public, so jextract gives Java none of them.
     var live: LiveSession
     let environment: SessionEnvironment
     /// The sample lifter's, so every load on the screen is in kilograms.

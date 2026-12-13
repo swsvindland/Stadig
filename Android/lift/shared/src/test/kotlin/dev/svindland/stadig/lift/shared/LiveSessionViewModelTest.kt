@@ -1,0 +1,322 @@
+package dev.svindland.stadig.lift.shared
+
+import dev.svindland.stadig.lift.shared.LiveFixtures.START
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The session page's ViewModel over a fake bridge on virtual time: requests go one at a time in the order made, the two clocks
+ * (the rest's end and the mobility question's minute) ask again by themselves, the page ends once, and a failure keeps the
+ * screen it has.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveSessionViewModelTest {
+    private val fake = FakeLiftAppBridge()
+    private val alarm = FakeRestAlarm(fake.log)
+    private val dispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setMain() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun resetMain() = Dispatchers.resetMain()
+
+    private fun TestScope.model() =
+        LiftAppModel(fake, {
+            START + testScheduler.currentTime
+        }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher), alarm)
+
+    private fun TestScope.viewModel(model: LiftAppModel = model()) =
+        LiveSessionViewModel(model, {
+            START +
+                testScheduler.currentTime
+        })
+
+    private fun readyStatus() = BridgeResult.Ok(LiveFixtures.status())
+
+    private fun shows() = fake.sessionCalls.count { it.action == SessionActions.SHOW }
+
+    @Test
+    fun requestsGoOneAtATimeInOrder() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 1))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3))
+            val viewModel = viewModel()
+            runCurrent()
+            val gate = CompletableDeferred<Unit>()
+            fake.sessionHold = gate
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = -1))
+            runCurrent()
+            // The first is out and held: the second is not sent until it is answered.
+            assertEquals(listOf(SessionActions.SHOW, SessionActions.LOAD), fake.sessionCalls.map { it.action })
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                listOf(SessionActions.SHOW, SessionActions.LOAD, SessionActions.REPS),
+                fake.sessionCalls.map { it.action },
+            )
+            assertEquals(
+                3L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+        }
+
+    @Test
+    fun aSecondFinishWhileOneIsOutIsIgnored() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val viewModel = viewModel()
+            runCurrent()
+            val gate = CompletableDeferred<Unit>()
+            fake.finishHold = gate
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), "session-1"))
+            viewModel.finish(energy = 3, soreness = 2, joints = listOf("knee"))
+            viewModel.finish(energy = 1, soreness = 1, joints = emptyList())
+            runCurrent()
+            assertTrue(viewModel.state.value.finishing)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, fake.finishCalls.size)
+            assertEquals(FinishRequest("session-1", 3, 2, listOf("knee")), fake.finishCalls.single())
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+            assertEquals(false, viewModel.state.value.finishing)
+        }
+
+    @Test
+    fun theRestsEndAsksAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            val ends = START + 90_000
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = ends))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            assertEquals(1, shows())
+            // Nothing before endsAt + 50, then a show.
+            advanceTimeBy(90_049)
+            runCurrent()
+            assertEquals(1, shows())
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(2, shows())
+            assertEquals(
+                DockKind.Logger,
+                viewModel.state.value.screen
+                    ?.live
+                    ?.dock
+                    ?.kind,
+            )
+        }
+
+    @Test
+    fun theMobilityQuestionAsksEachMinute() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.mobilityScreen())
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.mobilityScreen())
+            // The third answer has the person on to the next thing, so no wait is left for the test to drain.
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            assertEquals(1, shows())
+            advanceTimeBy(59_999)
+            runCurrent()
+            assertEquals(1, shows())
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(2, shows())
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(3, shows())
+            advanceTimeBy(300_000)
+            runCurrent()
+            assertEquals(3, shows())
+            assertNotNull(viewModel.state.value.screen)
+        }
+
+    @Test
+    fun noSessionEndsThePage() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
+            val viewModel = viewModel()
+            runCurrent()
+            assertEquals(Ended.Gone, viewModel.state.value.ended)
+        }
+
+    @Test
+    fun anEndedSessionOpensItsSummary() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession(ended = "session-1"))
+            val viewModel = viewModel()
+            runCurrent()
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+        }
+
+    @Test
+    fun theEndStaysOnceItIsSet() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession(ended = "session-1"))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession(ended = null, revision = 3))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
+        }
+
+    @Test
+    fun aFailureShowsTryAgainAndKeepsTheScreen() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 1))
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            runCurrent()
+            assertEquals(BridgeProblem.Unexpected, viewModel.state.value.problem)
+            assertEquals(
+                1L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+            viewModel.retry()
+            runCurrent()
+            assertNull(viewModel.state.value.problem)
+            assertEquals(
+                2L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+        }
+
+    @Test
+    fun aFailedFinishKeepsThePageAndLetsItBeTriedAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 2), null))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(BridgeProblem.Unexpected, viewModel.state.value.problem)
+            assertEquals(false, viewModel.state.value.finishing)
+            assertNull(viewModel.state.value.ended)
+            viewModel.finish(3, 3, emptyList())
+            runCurrent()
+            assertEquals(Ended.Gone, viewModel.state.value.ended)
+        }
+
+    @Test
+    fun anAnswerThatMovesOnCancelsTheWait() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = START + 90_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.REST_SKIP))
+            runCurrent()
+            val before = shows()
+            advanceTimeBy(200_000)
+            runCurrent()
+            assertEquals(before, shows())
+        }
+
+    @Test
+    fun itSkipsAPullForTheRevisionItsOwnAnswerCarried() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 5))
+            val viewModel = viewModel()
+            advanceUntilIdle()
+            // The model's status moved to revision 5 through this ViewModel's own answer: no show is sent for it.
+            assertEquals(1, fake.sessionCalls.size)
+            assertEquals(
+                5L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+        }
+
+    @Test
+    fun aStatusMovedByAnotherAsksAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 1))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 7))
+            val model = model()
+            val viewModel = viewModel(model)
+            advanceUntilIdle()
+            fake.statusAnswers += BridgeResult.Ok(LiveFixtures.status(revision = 7))
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(2, fake.sessionCalls.size)
+            assertEquals(
+                7L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+        }
+
+    @Test
+    fun swapOptionsAreAskedInTheirTurn() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.swapAnswers += BridgeResult.Ok(SwapScreen(listOf(SwapOption("e1", "Row", null))))
+            val viewModel = viewModel()
+            runCurrent()
+            var answer: BridgeResult<SwapScreen>? = null
+            val job = launch { answer = viewModel.swapOptions("item-1", "row") }
+            advanceUntilIdle()
+            job.join()
+            assertEquals(SwapRequest("item-1", "row"), fake.swapCalls.single())
+            assertEquals(
+                "Row",
+                (answer as BridgeResult.Ok)
+                    .value.options
+                    .single()
+                    .name,
+            )
+        }
+}

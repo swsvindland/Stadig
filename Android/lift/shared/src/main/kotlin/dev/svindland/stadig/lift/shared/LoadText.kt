@@ -9,20 +9,66 @@ import java.util.Locale
 // phone, WatchFormat.loadParts on the watch). Presentation only: the kind and the number are Swift's.
 
 /**
- * A load's number as the person reads it: the locale's digits and separators, at most two decimals ("82.5", "220.46",
- * "20"), and a tie rounded to the even digit, as iOS's formatter (ICU) rounds.
+ * The number formats this thread has made, one for each locale and most decimals: a `NumberFormat` is costly to make and
+ * isn't safe to share between threads, so each thread keeps its own (the main thread's, which composes, and the test's).
  */
+private val numberFormats: ThreadLocal<HashMap<Pair<Locale, Int>, NumberFormat>> = ThreadLocal.withInitial { HashMap() }
+
+private fun formatsOfThisThread(): HashMap<Pair<Locale, Int>, NumberFormat> =
+    checkNotNull(numberFormats.get()) {
+        "Made with an initial value"
+    }
+
+/**
+ * The format for numbers of up to [digits] decimals in [locale]: the locale's digits and separators, and a tie rounded to
+ * the even digit, as iOS's formatter (ICU) rounds. Made once for each locale and digits on a thread, and found again after.
+ */
+internal fun numberFormat(
+    locale: Locale,
+    digits: Int,
+): NumberFormat =
+    formatsOfThisThread().getOrPut(locale to digits) {
+        NumberFormat.getNumberInstance(locale).apply {
+            minimumFractionDigits = 0
+            maximumFractionDigits = digits
+            roundingMode = RoundingMode.HALF_EVEN
+        }
+    }
+
+/**
+ * A number as the person reads it, with at most [digits] decimals and none that aren't needed ("82.5", "6.9", "20"): iOS's
+ * `Format.number`. A load takes two ([formatLoadNumber]); an estimate or a total takes one.
+ */
+fun formatNumber(
+    amount: Double,
+    digits: Int,
+    locale: Locale,
+): String = numberFormat(locale, digits).format(amount)
+
+/** The key of the percent format among a thread's formats: a number of decimals can't be negative. */
+private const val PERCENT_KEY = -1
+
+/** A share as the locale writes it, to the whole percent: iOS's `Format.percent` ("73%"). */
+fun formatPercent(
+    share: Double,
+    locale: Locale,
+): String =
+    formatsOfThisThread()
+        .getOrPut(locale to PERCENT_KEY) {
+            NumberFormat.getPercentInstance(locale).apply {
+                minimumFractionDigits = 0
+                maximumFractionDigits = 0
+            }
+        }.format(share)
+
+/** A load's number as the person reads it: at most two decimals ("82.5", "220.46", "20"). */
 fun formatLoadNumber(
     amount: Double,
     locale: Locale,
-): String =
-    NumberFormat
-        .getNumberInstance(locale)
-        .apply {
-            minimumFractionDigits = 0
-            maximumFractionDigits = 2
-            roundingMode = RoundingMode.HALF_EVEN
-        }.format(amount)
+): String = formatNumber(amount, LOAD_DIGITS, locale)
+
+/** The decimals a load is written to: iOS's `Format.number(_, digits: 2)`. */
+internal const val LOAD_DIGITS = 2
 
 /** The phone's words for a load of this kind, from iOS's Format.load; null for None, which shows nothing. */
 fun LoadKind.textRes(): Int? =
@@ -78,7 +124,7 @@ fun LoadView.figure(
             LoadKind.PerHand -> strings.get(R.string.load_word_each, symbol)
             LoadKind.Assisted -> strings.get(R.string.load_word_assist, symbol)
         }
-    return LoadParts(numeral(locale, strings), words)
+    return amount?.let { LoadParts(numeral(it, locale, strings), words) }
 }
 
 /**
@@ -92,13 +138,42 @@ fun LoadView.watchParts(
 ): LoadParts? {
     val symbol = symbol(strings)
     return when (kind) {
-        LoadKind.None -> null
-        LoadKind.Pick -> strings.marked(R.string.no_load_numeral, R.string.pick_weight_word)
-        LoadKind.Bodyweight -> strings.marked(R.string.load_bodyweight_short, R.string.bodyweight_word)
-        LoadKind.External -> LoadParts(numeral(locale, strings), symbol)
-        LoadKind.PerHand -> LoadParts(numeral(locale, strings), strings.get(R.string.load_word_each, symbol))
-        LoadKind.Added -> LoadParts(numeral(locale, strings), strings.get(R.string.load_word_added, symbol))
-        LoadKind.Assisted -> LoadParts(numeral(locale, strings), strings.get(R.string.load_word_assist, symbol))
+        LoadKind.None -> {
+            null
+        }
+
+        LoadKind.Pick -> {
+            strings.marked(R.string.no_load_numeral, R.string.pick_weight_word)
+        }
+
+        LoadKind.Bodyweight -> {
+            strings.marked(R.string.load_bodyweight_short, R.string.bodyweight_word)
+        }
+
+        LoadKind.External -> {
+            amount?.let { LoadParts(numeral(it, locale, strings), symbol) }
+        }
+
+        LoadKind.PerHand -> {
+            amount?.let {
+                LoadParts(numeral(it, locale, strings), strings.get(R.string.load_word_each, symbol))
+            }
+        }
+
+        LoadKind.Added -> {
+            amount?.let {
+                LoadParts(
+                    numeral(it, locale, strings),
+                    strings.get(R.string.load_word_added, symbol),
+                )
+            }
+        }
+
+        LoadKind.Assisted -> {
+            amount?.let {
+                LoadParts(numeral(it, locale, strings), strings.get(R.string.load_word_assist, symbol))
+            }
+        }
     }
 }
 
@@ -111,13 +186,14 @@ private fun Strings.marked(
 private fun LoadView.symbol(strings: Strings): String = strings.get(unit.symbolRes())
 
 /**
- * The amount as the big figure shows it: the locale's number, with its sign when the weight is added to the body
- * ("+10"). Only for the kinds that carry an amount, and [LoadView]'s check means those always have one.
+ * [amount] as the big figure shows it: the locale's number, with its sign when the weight is added to the body ("+10"). It is
+ * the amount of a load whose kind carries one, which [LoadView] checks when it is decoded.
  */
 private fun LoadView.numeral(
+    amount: Double,
     locale: Locale,
     strings: Strings,
 ): String {
-    val number = formatLoadNumber(checkNotNull(amount) { "A $kind load carries an amount: LoadView checks it" }, locale)
+    val number = formatLoadNumber(amount, locale)
     return if (kind == LoadKind.Added) strings.get(R.string.load_added_numeral, number) else number
 }

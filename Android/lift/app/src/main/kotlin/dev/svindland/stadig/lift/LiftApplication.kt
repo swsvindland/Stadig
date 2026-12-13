@@ -5,6 +5,7 @@ import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftModels
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftProcess
 import dev.svindland.stadig.swift.liftStorePath
@@ -22,6 +23,8 @@ class LiftApplication : Application() {
                 clock = System::currentTimeMillis,
                 zone = DeviceZone.zone,
                 scope = scope,
+                // The platform's rest alarm comes with the rest notification (a later task of the session's).
+                restAlarm = RestAlarm.None,
             )
         }
 

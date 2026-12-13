@@ -10,6 +10,15 @@ import java.util.Locale
  * the facts are numbers, names and a stage, so there is nothing to calculate here, only words to put in order.
  */
 object TodayText {
+    /** The hero's eyebrow while a session runs: "In progress". */
+    fun inProgress(strings: Strings): String = strings.get(R.string.today_in_progress)
+
+    /** The hero's line while a session runs, in whole percent as the engine counts them: "42% done". */
+    fun percentDone(
+        live: TodayLive,
+        strings: Strings,
+    ): String = strings.get(R.string.today_percent_done, live.percentDone)
+
     /** "Session 2 of 4 · Block week 2", "Next session · Assessment · Check-in". */
     fun eyebrow(
         session: TodaySession,

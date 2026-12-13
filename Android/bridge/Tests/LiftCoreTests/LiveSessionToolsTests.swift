@@ -622,8 +622,9 @@ extension LiftCoreSuites {
             #expect(logger.controls == "heat" && logger.conditioning == nil)
             // First time in the room: ten minutes at the usual 80 °C, on a Celsius thermometer.
             let plan = HeatDose.plan([], room: "sauna")
-            #expect(heat.fahrenheit == false && heat.shown == 80 && heat.minutes == 10 && heat.finished == false && heat.startedMillis == nil
-                && heat.endsAtMillis == nil)
+            #expect(
+                heat.fahrenheit == false && heat.shown == 80 && heat.minutes == 10 && heat.finished == false && heat.startedMillis == nil
+                    && heat.endsAtMillis == nil)
             #expect(heat.explanation == HeatExplanationView(first: true, minutes: 10, shown: 80, change: nil, today: nil))
             // Hotter twice: 84 °C, and fewer minutes for it.
             for _ in 0..<2 { screen = try Session.send(app, Session.request("heatHotter", set: logger.setID), at: Session.at(2)) }

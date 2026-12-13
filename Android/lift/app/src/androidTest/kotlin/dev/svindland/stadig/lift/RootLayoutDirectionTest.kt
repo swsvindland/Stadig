@@ -14,6 +14,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,13 @@ class RootLayoutDirectionTest {
     @Test
     fun anArabicPhoneShowsTheRootLeftToRight() {
         val built =
-            LiftAppModel(RealLiftAppBridge("", inMemory = true), System::currentTimeMillis, DeviceZone.zone, scope)
+            LiftAppModel(
+                RealLiftAppBridge("", inMemory = true),
+                System::currentTimeMillis,
+                DeviceZone.zone,
+                scope,
+                RestAlarm.None,
+            )
         model = built
         rule.setContent {
             val base = LocalConfiguration.current

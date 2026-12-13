@@ -2,6 +2,8 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.BridgeJson
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -9,16 +11,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.serializer
+import kotlin.reflect.KType
+import kotlin.reflect.typeOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /**
  * Kotlin's half of the bridge's contract, against the golden files Swift's ContractTests write
- * (Android/bridge/Contract, this module's test resources): each file (the session's screens, every load, the history)
+ * (Android/bridge/Contract, this module's test resources): each file (the session's screens, every load, the live session's)
  * decodes strictly into the same values as Swift's fixtures, and those values encode back to the file, numbers
  * compared by value. With Swift's byte comparison, that fails a field renamed, added
  * or dropped on either side, and a load kind or unit that one side names differently or doesn't have
@@ -88,14 +90,56 @@ class ContractTest {
         assertEncodesTo("load-views.json", EVERY_KIND)
     }
 
+    /** A golden with no hand-built fixture: decoded strictly into its type and encoded back, compared by value. */
+    private inline fun <reified T> assertRoundTrips(file: String) {
+        assertEncodesTo(file, BridgeJson.decodeFromString<T>(resource(file)))
+    }
+
+    private fun live(file: String) = BridgeJson.decodeFromString<LiveSessionScreen>(resource(file))
+
     @Test
-    fun historyScreenDecodes() {
-        assertEquals(HISTORY, BridgeJson.decodeFromString<HistoryScreen>(resource("history-screen.json")))
+    fun everyLiveSessionGoldenDecodesAndEncodesBack() {
+        for (file in LIVE_SESSION_GOLDENS) assertRoundTrips<LiveSessionScreen>(file)
     }
 
     @Test
-    fun historyEncodingGivesTheContractBack() {
-        assertEncodesTo("history-screen.json", HISTORY)
+    fun theSessionRequestDecodesAndEncodesBack() = assertRoundTrips<SessionRequest>("session-request.json")
+
+    @Test
+    fun theFinishRequestAndResultDecodeAndEncodeBack() {
+        assertRoundTrips<FinishRequest>("finish-request.json")
+        assertRoundTrips<FinishResult>("finish-result.json")
+    }
+
+    @Test
+    fun theSummaryDecodesAndEncodesBack() = assertRoundTrips<SummaryScreen>("summary-screen.json")
+
+    @Test
+    fun theSwapRequestAndScreenDecodeAndEncodeBack() {
+        assertRoundTrips<SwapRequest>("swap-request.json")
+        assertRoundTrips<SwapScreen>("swap-screen.json")
+    }
+
+    @Test
+    fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
+
+    @Test
+    fun theLiveGoldensCarryWhatTheyAreFor() {
+        // A few facts the screens hang on, so a golden that lost them (or a token Kotlin renamed) fails by name.
+        assertEquals(DockKind.Rest, live("live-session-rest.json").live?.dock?.kind)
+        assertEquals(DockKind.Logger, live("live-session-logger.json").live?.dock?.kind)
+        assertEquals(DockKind.Mobility, live("live-session-mobility.json").live?.dock?.kind)
+        assertEquals(DockKind.Done, live("live-session-done.json").live?.dock?.kind)
+        assertEquals(null, live("live-session-none.json").live)
+        assertEquals(
+            1_792_404_750_000L,
+            live("live-session-heat.json")
+                .live
+                ?.dock
+                ?.logger
+                ?.heat
+                ?.endsAtMillis,
+        )
     }
 
     @Test
@@ -161,75 +205,113 @@ class ContractTest {
 
     @Test
     fun kotlinHasNoFieldTheFilesLack() {
-        val status = keys("app-status.json")
-        assertFields<AppStatus>(status)
-
-        val request = keys("onboarding-request.json")
-        assertFields<OnboardingRequest>(request)
-        assertFields<TypedText>(request.child("typed"))
-        val answers = request.child("answers")
-        assertFields<OnboardingAnswers>(answers)
-        assertFields<RecurringAnswer>(answers.element("recurring", 0))
-
-        val screen = keys("onboarding-screen.json")
-        assertFields<OnboardingScreen>(screen)
-        assertFields<OnboardingAnswers>(screen.child("answers"))
-        assertFields<RecurringAnswer>(screen.child("newActivity"))
-        assertFields<Bounds>(screen.child("activityMinutes"))
-        assertFields<Bounds>(screen.child("intensity"))
-        assertFields<Bounds>(screen.child("birthYears"))
-        assertFields<ShownMeasures>(screen.child("shown"))
-        // The goals carry a detail, so one of them has every key an option has.
-        assertFields<ChoiceOption>(screen.element("goals", 0))
-
-        val session = keys("session-screen.json")
-        assertFields<SessionScreen>(session)
-        val prompt = session.child("prompt")
-        assertFields<SetView>(prompt)
-        assertFields<SetPositionView>(prompt.child("position"))
-        // The external load is the one with an amount.
-        assertFields<LoadView>(prompt.child("load"))
-
-        val today = keys("today-screen.json")
-        assertFields<TodayScreen>(today)
-        assertFields<WeekDayView>(today.element("week", 0))
-        assertFields<TodaySession>(today.child("session"))
-        assertFields<TodayNote>(today.child("note"))
-        assertFields<TodayLive>(today.child("live"))
-        // The empty screen leaves its optional fields out: the rest is every other field.
-        assertEquals(today.keys - setOf("session", "note", "live", "minutes"), keys("today-screen-empty.json").keys)
-
-        val history = keys("history-screen.json")
-        assertFields<HistoryScreen>(history)
-        assertFields<HistoryRow>(history.element("sessions", 0))
+        // For each type, the union of the keys it has in every file it appears in (a file leaves an optional key out when it
+        // has none, so no one file holds them all) must be the fields Kotlin has. A field Kotlin adds, which would decode the
+        // files and encode to nothing, is a key in no file.
+        val seen = mutableMapOf<String, MutableSet<String>>()
+        val fields = mutableMapOf<String, Set<String>>()
+        for ((file, type) in GOLDENS) {
+            collect(
+                serializer(type).descriptor,
+                BridgeJson.parseToJsonElement(resource(file)),
+                seen,
+                fields,
+            )
+        }
+        for ((type, keys) in seen) assertEquals(fields.getValue(type), keys, "$type's fields")
+        // And every type the roots reach is in some golden, so none goes unchecked.
+        val reachable = mutableSetOf<String>()
+        for ((_, type) in GOLDENS) reach(serializer(type).descriptor, reachable)
+        assertEquals(emptySet(), reachable - seen.keys, "Types in no golden")
     }
 
     @Test
     fun noDtoHasADefaultValue() {
-        // Nullable without a default isn't optional in the descriptor, so any optional element is a default added.
-        assertNoDefaults<AppStatus>()
-        assertNoDefaults<OnboardingRequest>()
-        assertNoDefaults<TypedText>()
-        assertNoDefaults<OnboardingAnswers>()
-        assertNoDefaults<RecurringAnswer>()
-        assertNoDefaults<ChoiceOption>()
-        assertNoDefaults<Bounds>()
-        assertNoDefaults<ShownMeasures>()
-        assertNoDefaults<OnboardingScreen>()
-        assertNoDefaults<SessionScreen>()
-        assertNoDefaults<SetView>()
-        assertNoDefaults<SetPositionView>()
-        assertNoDefaults<LoadView>()
-        assertNoDefaults<HistoryScreen>()
-        assertNoDefaults<HistoryRow>()
-        assertNoDefaults<TodayScreen>()
-        assertNoDefaults<WeekDayView>()
-        assertNoDefaults<TodaySession>()
-        assertNoDefaults<TodayNote>()
+        // Nullable without a default isn't optional in the descriptor, so any optional element is a default added. Every class
+        // the roots reach is walked, so a type added later is covered without a line here.
+        val reached = mutableSetOf<String>()
+        val optional = mutableListOf<String>()
+        for ((_, type) in GOLDENS) walkDefaults(serializer(type).descriptor, reached, optional)
+        assertEquals(emptyList(), optional, "Contract DTOs have no default values")
+        assertNoDefaults<TodayLive>()
+        assertEquals(true, reached.any { it.endsWith("LoggerView") }, "The walk reaches the logger")
         // And a missing key that isn't nullable is refused rather than filled in; a nullable one reads as null.
         val withoutDone = resource("session-screen.json").replace(Regex("\"done\" : \\d+,"), "")
         assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(withoutDone) }
         assertEquals(null, BridgeJson.decodeFromString<SessionScreen>(resource("session-screen-complete.json")).prompt)
+    }
+
+    private fun collect(
+        descriptor: SerialDescriptor,
+        json: JsonElement,
+        seen: MutableMap<String, MutableSet<String>>,
+        fields: MutableMap<String, Set<String>>,
+    ) {
+        when (descriptor.kind) {
+            StructureKind.CLASS -> {
+                if (json is JsonObject) {
+                    val name = descriptor.serialName.removeSuffix("?")
+                    seen.getOrPut(name) { mutableSetOf() } += json.keys
+                    fields[name] = descriptor.elementNames.toSet()
+                    for (index in 0 until descriptor.elementsCount) {
+                        json[
+                            descriptor.getElementName(
+                                index,
+                            ),
+                        ]?.let { collect(descriptor.getElementDescriptor(index), it, seen, fields) }
+                    }
+                }
+            }
+
+            StructureKind.LIST -> {
+                if (json is JsonArray) json.forEach { collect(descriptor.getElementDescriptor(0), it, seen, fields) }
+            }
+
+            else -> {}
+        }
+    }
+
+    private fun reach(
+        descriptor: SerialDescriptor,
+        into: MutableSet<String>,
+    ) {
+        when (descriptor.kind) {
+            StructureKind.CLASS -> {
+                if (!into.add(descriptor.serialName.removeSuffix("?"))) return
+                for (index in 0 until descriptor.elementsCount) reach(descriptor.getElementDescriptor(index), into)
+            }
+
+            StructureKind.LIST -> {
+                reach(descriptor.getElementDescriptor(0), into)
+            }
+
+            else -> {}
+        }
+    }
+
+    private fun walkDefaults(
+        descriptor: SerialDescriptor,
+        reached: MutableSet<String>,
+        optional: MutableList<String>,
+    ) {
+        when (descriptor.kind) {
+            StructureKind.CLASS -> {
+                if (!reached.add(descriptor.serialName.removeSuffix("?"))) return
+                for (index in 0 until descriptor.elementsCount) {
+                    if (descriptor.isElementOptional(index)) {
+                        optional +=
+                            "${descriptor.serialName}.${descriptor.getElementName(index)}"
+                    }
+                    walkDefaults(descriptor.getElementDescriptor(index), reached, optional)
+                }
+            }
+
+            StructureKind.LIST -> {
+                walkDefaults(descriptor.getElementDescriptor(0), reached, optional)
+            }
+
+            else -> {}
+        }
     }
 
     private inline fun <reified T> assertNoDefaults() {
@@ -242,25 +324,12 @@ class ContractTest {
         )
     }
 
-    private fun keys(file: String): JsonObject = BridgeJson.parseToJsonElement(resource(file)).jsonObject
-
-    private fun JsonObject.child(key: String): JsonObject = getValue(key).jsonObject
-
-    private fun JsonObject.element(
-        key: String,
-        index: Int,
-    ): JsonObject = getValue(key).jsonArray[index].jsonObject
-
-    private inline fun <reified T> assertFields(json: JsonObject) {
-        assertEquals(json.keys, serializer<T>().descriptor.elementNames.toSet(), "${T::class.simpleName}'s fields")
-    }
-
     @Test
     fun anUnknownKeyFailsToDecode() {
         val extra = resource("session-screen.json").replaceFirst("{", "{\n  \"extra\" : 1,")
         assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SessionScreen>(extra) }
-        val extraInARow = resource("history-screen.json").replaceFirst("\"day\"", "\"extra\" : 1,\n      \"day\"")
-        assertFailsWith<SerializationException> { BridgeJson.decodeFromString<HistoryScreen>(extraInARow) }
+        val extraInARow = resource("swap-screen.json").replaceFirst("\"name\"", "\"extra\" : 1,\n      \"name\"")
+        assertFailsWith<SerializationException> { BridgeJson.decodeFromString<SwapScreen>(extraInARow) }
     }
 
     @Test
@@ -357,25 +426,38 @@ class ContractTest {
         /** Swift's `SessionScreen.contractComplete`. */
         val COMPLETE = SessionScreen(title = "Upper A", prompt = null, done = 27, total = 27, isComplete = true)
 
-        /** Swift's `HistoryScreen.contractTwoSessions`. */
-        val HISTORY =
-            HistoryScreen(
-                sessions =
-                    listOf(
-                        HistoryRow(
-                            id = "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
-                            title = "Upper A",
-                            day = "2026-06-10",
-                            sets = 15,
-                        ),
-                        HistoryRow(
-                            id = "0E9A7D41-8B3C-4C25-A1F6-7D2B9E4C5A80",
-                            title = "Lower A",
-                            day = "2026-06-08",
-                            sets = 18,
-                        ),
-                    ),
+        val LIVE_SESSION_GOLDENS =
+            listOf(
+                "live-session-logger.json",
+                "live-session-rest.json",
+                "live-session-mobility.json",
+                "live-session-done.json",
+                "live-session-none.json",
+                "live-session-styled.json",
+                "live-session-heat.json",
+                "live-session-conditioning.json",
+                "live-session-edit.json",
             )
+
+        /** Every golden and the type it is the JSON of: the roots of what Kotlin decodes and encodes. */
+        val GOLDENS: List<Pair<String, KType>> =
+            listOf(
+                "app-status.json" to typeOf<AppStatus>(),
+                "onboarding-request.json" to typeOf<OnboardingRequest>(),
+                "onboarding-screen.json" to typeOf<OnboardingScreen>(),
+                "session-screen.json" to typeOf<SessionScreen>(),
+                "session-screen-complete.json" to typeOf<SessionScreen>(),
+                "load-views.json" to typeOf<List<LoadView>>(),
+                "today-screen.json" to typeOf<TodayScreen>(),
+                "today-screen-empty.json" to typeOf<TodayScreen>(),
+                "session-request.json" to typeOf<SessionRequest>(),
+                "finish-request.json" to typeOf<FinishRequest>(),
+                "finish-result.json" to typeOf<FinishResult>(),
+                "summary-screen.json" to typeOf<SummaryScreen>(),
+                "swap-request.json" to typeOf<SwapRequest>(),
+                "swap-screen.json" to typeOf<SwapScreen>(),
+                "debug-session.json" to typeOf<DebugSession>(),
+            ) + LIVE_SESSION_GOLDENS.map { it to typeOf<LiveSessionScreen>() }
 
         /** Swift's `TodayScreen.contractFull`. */
         val TODAY =

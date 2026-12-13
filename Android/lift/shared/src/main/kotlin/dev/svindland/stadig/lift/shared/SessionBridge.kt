@@ -33,8 +33,8 @@ interface SessionBridge {
  * first use, so on SwiftThread rather than the main thread that built the ViewModel.
  *
  * The session lives in a [SwiftHandle]: one confined arena, closed by [close], and used only on SwiftThread, which the
- * handle checks. A screen crosses as a string, so no Swift object reaches Kotlin past the call. A finished session is
- * saved through [RealStoreBridge.finish], which says how the session's arena and the store's relate.
+ * handle checks. A screen crosses as a string, so no Swift object reaches Kotlin past the call. This is the Wear app's
+ * sample session until M4; the phone's live session is [LiftAppBridge]'s.
  */
 class RealSessionBridge(
     open: (SwiftArena) -> SampleSession,
@@ -54,12 +54,6 @@ class RealSessionBridge(
      */
     private suspend fun decoded(call: (SampleSession) -> String): BridgeResult<SessionScreen> =
         swiftCall(TAG) { bridgeJson<SessionScreen>(session.use(call)) }
-
-    /**
-     * [call] with Swift's session, opened if this is its first use: how [RealStoreBridge.finish] reaches it, so the
-     * handle's checks apply. Throws after [close] and off SwiftThread; call it inside a `bridgeCall`.
-     */
-    internal fun <T> withSession(call: (SampleSession) -> T): T = session.use(call)
 
     override fun close() = session.close()
 

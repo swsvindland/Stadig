@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
@@ -7,10 +8,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -38,14 +41,17 @@ class TodayViewModelTest {
 
     private fun screen(title: String) = BridgeResult.Ok(SCREEN.copy(session = SCREEN.session?.copy(title = title)))
 
-    private fun model() = LiftAppModel(fake, { 0L }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher))
+    private fun model() =
+        LiftAppModel(fake, {
+            0L
+        }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher), FakeRestAlarm(fake.log))
 
     @Test
     fun pullsOnStart() =
         runTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen("Upper A")
-            val viewModel = TodayViewModel(model())
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
             assertEquals(
                 "Upper A",
                 viewModel.state.value.screen
@@ -65,7 +71,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             fake.todayAnswers += screen("Lower A")
             val model = model()
-            val viewModel = TodayViewModel(model)
+            val viewModel = TodayViewModel(model, SavedStateHandle())
             model.refresh()
             assertEquals(
                 "Lower A",
@@ -84,7 +90,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Upper A")
             fake.todayAnswers += screen("Lower A")
             val model = model()
-            val viewModel = TodayViewModel(model)
+            val viewModel = TodayViewModel(model, SavedStateHandle())
             model.refresh()
             assertEquals(
                 "Lower A",
@@ -101,7 +107,7 @@ class TodayViewModelTest {
             fake.statusAnswers += status()
             fake.todayAnswers += screen("Upper A")
             val model = model()
-            val viewModel = TodayViewModel(model)
+            val viewModel = TodayViewModel(model, SavedStateHandle())
             // The same revision and day again: a new status value, and no new screen.
             model.refresh()
             model.refresh()
@@ -123,7 +129,7 @@ class TodayViewModelTest {
             fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             fake.todayAnswers += screen("Upper A, again")
             val model = model()
-            val viewModel = TodayViewModel(model)
+            val viewModel = TodayViewModel(model, SavedStateHandle())
             model.refresh()
             assertEquals(BridgeProblem.Unexpected, viewModel.state.value.problem)
             assertEquals(
@@ -153,7 +159,7 @@ class TodayViewModelTest {
             fake.todayAnswers += screen("Old")
             fake.todayAnswers += screen("New")
             val model = model()
-            val viewModel = TodayViewModel(model)
+            val viewModel = TodayViewModel(model, SavedStateHandle())
             model.refresh()
             // The first ask waits; the second has answered. Letting the first go must not put "Old" back.
             assertEquals(
@@ -169,6 +175,95 @@ class TodayViewModelTest {
                     ?.session
                     ?.title,
             )
+        }
+
+    private fun startedSession() = BridgeResult.Ok(LiveFixtures.loggerScreen(revision = 2))
+
+    @Test
+    fun pickingALengthPullsThatPlan() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += screen("Upper A, short")
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            viewModel.pick(30)
+            assertEquals(listOf<Int?>(null, 30), fake.todayMinutes)
+            assertEquals(
+                "Upper A, short",
+                viewModel.state.value.screen
+                    ?.session
+                    ?.title,
+            )
+        }
+
+    @Test
+    fun startOpensTheSession() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.sessionAnswers += startedSession()
+            // The session's answer moves the revision, so Today asks again.
+            fake.todayAnswers += screen("Upper A")
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            viewModel.start()
+            assertEquals(TodayEvent.OpenSession, viewModel.events.first())
+            assertEquals(SessionActions.START, fake.sessionCalls.single().action)
+        }
+
+    @Test
+    fun startCarriesThePick() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += screen("Upper A, short")
+            fake.sessionAnswers += startedSession()
+            fake.todayAnswers += screen("Upper A, short")
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            viewModel.pick(30)
+            viewModel.start()
+            assertEquals(30, fake.sessionCalls.single().minutes)
+        }
+
+    @Test
+    fun aFailedStartIsTheProblemAndOpensNothing() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            viewModel.start()
+            assertEquals(BridgeProblem.Unexpected, viewModel.state.value.problem)
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+        }
+
+    @Test
+    fun aSecondStartWhileOneIsOutIsIgnored() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.sessionHold = CompletableDeferred()
+            fake.sessionAnswers += startedSession()
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            viewModel.start()
+            viewModel.start()
+            assertEquals(1, fake.sessionCalls.size)
+            fake.sessionHold?.complete(Unit)
+        }
+
+    @Test
+    fun thePickSurvivesTheHandle() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += screen("Upper A, short")
+            fake.todayAnswers += screen("Upper A, short")
+            val handle = SavedStateHandle()
+            TodayViewModel(model(), handle).pick(30)
+            // A new ViewModel over the same handle (the process came back): it asks for the length picked.
+            fake.todayMinutes.clear()
+            fake.statusAnswers += status(revision = 2)
+            TodayViewModel(model(), handle)
+            assertEquals(30, fake.todayMinutes.first())
         }
 
     private companion object {

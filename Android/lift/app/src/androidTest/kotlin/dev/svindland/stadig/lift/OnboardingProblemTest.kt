@@ -16,6 +16,7 @@ import dev.svindland.stadig.lift.shared.OnboardingRequest
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -69,6 +70,7 @@ class OnboardingProblemTest {
                 System::currentTimeMillis,
                 DeviceZone.zone,
                 scope,
+                RestAlarm.None,
             )
         model = built
         rule.setContent {

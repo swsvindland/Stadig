@@ -12,11 +12,13 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.TodayNote
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayViewModel
@@ -43,6 +45,7 @@ private class RestDayToday(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
     override suspend fun today(
+        minutes: Int?,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<TodayScreen> {
@@ -85,7 +88,13 @@ class TodayPageTest {
     ) {
         val real = RealLiftAppBridge("", inMemory = true)
         val built =
-            LiftAppModel(if (restDay) RestDayToday(real) else real, System::currentTimeMillis, DeviceZone.zone, scope)
+            LiftAppModel(
+                if (restDay) RestDayToday(real) else real,
+                System::currentTimeMillis,
+                DeviceZone.zone,
+                scope,
+                RestAlarm.None,
+            )
         model = built
         // Onboard with the welcome's answers and the one goal "stronger", as `-skipOnboarding` does.
         if (onboard) runBlocking { built.skipOnboarding() }
@@ -99,7 +108,7 @@ class TodayPageTest {
                     }
                 }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
-                StadigTheme(accent = Ink.lift) { TodayPage(remember { TodayViewModel(built) }) }
+                StadigTheme(accent = Ink.lift) { TodayPage(remember { TodayViewModel(built, SavedStateHandle()) }) }
             }
         }
         // The first call loads the Swift libraries: a slow emulator takes a while.

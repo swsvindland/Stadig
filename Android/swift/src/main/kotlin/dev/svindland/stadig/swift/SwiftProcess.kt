@@ -34,6 +34,6 @@ object SwiftProcess {
 
 /**
  * Where Stadig Lift keeps its records: `lift.sqlite` in the app's `noBackupFilesDir`, which Android's Auto Backup never
- * carries. Swift's `LiftStore` creates it on first use.
+ * carries. Swift's `LiftApp` creates it on first use.
  */
 fun liftStorePath(context: Context): String = File(context.noBackupFilesDir, "lift.sqlite").path

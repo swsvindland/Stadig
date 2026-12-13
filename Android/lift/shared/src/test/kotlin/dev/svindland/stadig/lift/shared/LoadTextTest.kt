@@ -3,7 +3,9 @@ package dev.svindland.stadig.lift.shared
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /**
  * A load as the person reads it, from the kind, amount and unit Swift sends: the number as the locale writes it,
@@ -85,4 +87,18 @@ class LoadTextTest {
         kind: LoadKind,
         amount: Double? = null,
     ) = LoadView(kind, amount, WeightUnit.Kg)
+
+    @Test
+    fun aFormatIsMadeOncePerLocale() {
+        // A NumberFormat is costly to make: the same locale and digits on one thread gets the same one back.
+        assertSame(numberFormat(Locale.US, 2), numberFormat(Locale.US, 2))
+        assertNotSame(numberFormat(Locale.US, 2), numberFormat(Locale.US, 1))
+        assertNotSame(numberFormat(Locale.US, 2), numberFormat(Locale.GERMANY, 2))
+    }
+
+    @Test
+    fun anEstimateTakesOneDecimalAndAShareNone() {
+        assertEquals("98.4", formatNumber(98.44, 1, Locale.US))
+        assertEquals("73%", formatPercent(0.73, Locale.US))
+    }
 }

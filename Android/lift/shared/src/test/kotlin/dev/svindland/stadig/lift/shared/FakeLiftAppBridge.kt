@@ -14,12 +14,30 @@ data class StatusCall(
  * A [LiftAppBridge] that answers from queues the test fills (the last answer repeats once a queue runs dry), counts
  * its calls, and can hold the status call until the test releases it.
  */
-class FakeLiftAppBridge : LiftAppBridge {
+class FakeLiftAppBridge(
+    /** What the bridge and a [FakeRestAlarm] over the same list did, in the order they did it. */
+    val log: MutableList<String> = mutableListOf(),
+) : LiftAppBridge {
     val statusAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val onboardingAnswers = ConcurrentLinkedQueue<BridgeResult<OnboardingScreen>>()
     val completeAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val todayAnswers = ConcurrentLinkedQueue<BridgeResult<TodayScreen>>()
+
+    val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
+    val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
+    val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
+    val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
+    val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+
+    val sessionCalls = mutableListOf<SessionRequest>()
+    val finishCalls = mutableListOf<FinishRequest>()
+    val summaryCalls = mutableListOf<String>()
+    val swapCalls = mutableListOf<SwapRequest>()
+    val debugCalls = mutableListOf<DebugSession>()
+
+    /** The minutes each today call carried, beside [todayCalls]. */
+    val todayMinutes = mutableListOf<Int?>()
 
     val statusCalls = mutableListOf<StatusCall>()
     val onboardingCalls = mutableListOf<OnboardingRequest>()
@@ -39,7 +57,14 @@ class FakeLiftAppBridge : LiftAppBridge {
     /** The next today call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var todayHold: CompletableDeferred<Unit>? = null
 
+    /** The next session call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var sessionHold: CompletableDeferred<Unit>? = null
+
+    /** The next finish call waits for it before it returns its answer; then it clears. */
+    @Volatile var finishHold: CompletableDeferred<Unit>? = null
+
     private var lastStatus: BridgeResult<AppStatus>? = null
+    private var lastSession: BridgeResult<LiveSessionScreen>? = null
 
     override suspend fun status(
         nowMillis: Long,
@@ -79,15 +104,78 @@ class FakeLiftAppBridge : LiftAppBridge {
     }
 
     override suspend fun today(
+        minutes: Int?,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<TodayScreen> {
+        log += "today"
+        todayMinutes += minutes
         todayCalls += StatusCall(nowMillis, zoneId)
         val gate = todayHold
         todayHold = null
         val answer = checkNotNull(todayAnswers.poll()) { "No today answer queued" }
         gate?.await()
         return answer
+    }
+
+    /** The last answer repeats once the queue runs dry, so a test queues only what changes. */
+    override suspend fun session(
+        request: SessionRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveSessionScreen> {
+        log += "session:${request.action}"
+        sessionCalls += request
+        val gate = sessionHold
+        sessionHold = null
+        val answer = sessionAnswers.poll() ?: checkNotNull(lastSession) { "No session answer queued" }
+        lastSession = answer
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun finishSession(
+        request: FinishRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<FinishResult> {
+        log += "finish"
+        finishCalls += request
+        val gate = finishHold
+        finishHold = null
+        val answer = checkNotNull(finishAnswers.poll()) { "No finish answer queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun summary(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SummaryScreen> {
+        log += "summary"
+        summaryCalls += sessionId
+        return checkNotNull(summaryAnswers.poll()) { "No summary answer queued" }
+    }
+
+    override suspend fun swapOptions(
+        request: SwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SwapScreen> {
+        log += "swap"
+        swapCalls += request
+        return checkNotNull(swapAnswers.poll()) { "No swap answer queued" }
+    }
+
+    override suspend fun debugSession(
+        arguments: DebugSession,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "debug"
+        debugCalls += arguments
+        return checkNotNull(debugAnswers.poll()) { "No debug answer queued" }
     }
 
     override fun close() {

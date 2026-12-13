@@ -9,18 +9,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * How a set felt. The raw values are the words LiftEngine's `SetRating` takes ("green", "orange", "red"): the
- * contract with Swift, which Kotlin passes on without reading.
- */
-enum class Rating(
-    val raw: String,
-) {
-    Easy("green"),
-    JustRight("orange"),
-    Missed("red"),
-}
-
 /** What went wrong, for the screen to say in the person's words (a string resource): never an exception's text. */
 enum class SessionProblem {
     /** No screen to show: the session couldn't be built or read. The screen offers to try again. */
@@ -41,14 +29,15 @@ data class SampleSessionState(
 )
 
 /**
- * Stadig Lift's sample session, one set at a time. Swift's session isn't safe to share between threads, so every call
- * into it runs on SwiftThread, the process's one Swift thread, off the main thread (the bridge hops there), and one at a time: a rating that
- * arrives while another is in flight is ignored, not queued. The bridge never throws: a failure arrives as a
- * [BridgeResult.Failed], and the screen says it in words.
+ * Stadig Lift's sample session, one set at a time: the Wear app's, until M4 gives the watch a session of its own (the phone
+ * runs the live session through [LiveSessionViewModel]). Swift's session isn't safe to share between threads, so every call
+ * into it runs on SwiftThread, the process's one Swift thread, off the main thread (the bridge hops there), and one at a
+ * time: a rating that arrives while another is in flight is ignored, not queued. The bridge never throws: a failure
+ * arrives as a [BridgeResult.Failed], and the screen says it in words.
  *
- * The ViewModel outlives a configuration change (a rotation, a resize, a recreated activity), so the session and
- * its place in it do too. A process that Android kills starts a new session: nothing is stored yet (Stadig Lift on
- * Android has no store until a later phase), so there is nothing to restore it from.
+ * The ViewModel outlives a configuration change (a rotation, a resize, a recreated activity), so the session and its place
+ * in it do too. A process that Android kills starts a new session: the sample keeps nothing, so there is nothing to
+ * restore it from.
  */
 class SampleSessionViewModel(
     private val bridge: SessionBridge,

@@ -5,8 +5,11 @@ import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -34,15 +37,30 @@ sealed interface AppState {
  * It reads the status once it is made, and again on every change of [zone] after the first value. [scope] is the
  * application's (the main thread's): the model's own state is touched only from it, and Swift's calls hop to
  * SwiftThread inside the bridge.
+ *
+ * The live session goes through it too: every answer of [session] moves the status, and the [restAlarm] is made to match
+ * the screen each answer shows (P70), so an alarm never outlives the rest it was for.
  */
 class LiftAppModel(
     private val bridge: LiftAppBridge,
     private val clock: () -> Long,
     private val zone: StateFlow<String>,
     private val scope: CoroutineScope,
+    private val restAlarm: RestAlarm,
 ) {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
+
+    private val readProblems = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
+
+    /**
+     * A read that failed while the app was [AppState.Ready] (P77): the state stays Ready, and the problem is sent here once
+     * for whichever screen is showing to say.
+     */
+    val problems: SharedFlow<BridgeProblem> = readProblems.asSharedFlow()
+
+    /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
+    private var lastScreen: LiveSessionScreen? = null
 
     private var reading = false
     private var readAgain = false
@@ -91,7 +109,13 @@ class LiftAppModel(
         if (current.value is AppState.Failed) current.value = AppState.Opening
         val answer = bridge.status(clock(), zone.value).asState()
         // A model let go while the read was under way publishes nothing: a screen still holding it keeps what it showed.
-        if (!closed) current.value = answer
+        if (closed) return
+        // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
+        if (answer is AppState.Failed && current.value is AppState.Ready) {
+            readProblems.tryEmit(answer.problem)
+        } else {
+            current.value = answer
+        }
     }
 
     private fun BridgeResult<AppStatus>.asState(): AppState =
@@ -104,8 +128,88 @@ class LiftAppModel(
     suspend fun onboarding(request: OnboardingRequest): BridgeResult<OnboardingScreen> =
         bridge.onboarding(request, clock(), zone.value)
 
-    /** Today's screen, with the clock and zone of now. */
-    suspend fun today(): BridgeResult<TodayScreen> = bridge.today(clock(), zone.value)
+    /** Today's screen for Short on time's pick ([minutes], null for the block's own length), with the clock and zone of now. */
+    suspend fun today(minutes: Int?): BridgeResult<TodayScreen> = bridge.today(minutes, clock(), zone.value)
+
+    /**
+     * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
+     * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel]. A discard
+     * takes the alarm back before Swift is asked, and sets it again from the last screen if the call fails, so a discard that
+     * didn't happen leaves the rest it was in.
+     */
+    suspend fun session(request: SessionRequest): BridgeResult<LiveSessionScreen> {
+        val discarding = request.action == SessionActions.DISCARD
+        if (discarding) restAlarm.cancel()
+        val result = bridge.session(request, clock(), zone.value)
+        when (result) {
+            is BridgeResult.Ok -> {
+                if (!closed) current.value = AppState.Ready(result.value.status)
+                lastScreen = result.value
+                matchTheAlarm(result.value)
+            }
+
+            is BridgeResult.Failed -> {
+                if (discarding) lastScreen?.let(::matchTheAlarm)
+            }
+        }
+        return result
+    }
+
+    /**
+     * Finishes the session. The alarm is cancelled before Swift is asked (a rest alarm that rings after the session is over
+     * is the worst of the ways this can go), and set again from the last screen if the call fails, so the person is still
+     * in the rest they were in. An answer sets [AppState.Ready] with its status.
+     */
+    suspend fun finish(request: FinishRequest): BridgeResult<FinishResult> {
+        restAlarm.cancel()
+        val result = bridge.finishSession(request, clock(), zone.value)
+        when (result) {
+            is BridgeResult.Ok -> {
+                if (!closed) current.value = AppState.Ready(result.value.status)
+                lastScreen = null
+            }
+
+            is BridgeResult.Failed -> {
+                lastScreen?.let(::matchTheAlarm)
+            }
+        }
+        return result
+    }
+
+    /**
+     * What the finished session [id] taught. Reading it clears [AppStatus.summary], so a good answer reads the status again
+     * for the screens that follow it.
+     */
+    suspend fun summary(id: String): BridgeResult<SummaryScreen> {
+        val result = bridge.summary(id, clock(), zone.value)
+        if (result is BridgeResult.Ok) refresh()
+        return result
+    }
+
+    /** An exercise's swaps, with the clock and zone of now. Nothing is saved, so the state doesn't move. */
+    suspend fun swapOptions(request: SwapRequest): BridgeResult<SwapScreen> =
+        bridge.swapOptions(request, clock(), zone.value)
+
+    /**
+     * Debug builds only (`-startSession`, `-sessionAt`, `-gymSauna`): moves the app to the state the launch arguments ask for.
+     * An answer sets [AppState.Ready]; a failure is the state, as at launch.
+     */
+    suspend fun debugSession(arguments: DebugSession) {
+        when (val result = bridge.debugSession(arguments, clock(), zone.value)) {
+            is BridgeResult.Ok -> if (!closed) current.value = AppState.Ready(result.value)
+            is BridgeResult.Failed -> if (!closed) current.value = AppState.Failed(result.problem)
+        }
+    }
+
+    private fun matchTheAlarm(screen: LiveSessionScreen) {
+        val live = screen.live
+        val rest = live?.dock?.rest
+        if (live != null && rest != null) {
+            restAlarm.set(RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext))
+        } else {
+            restAlarm.cancel()
+        }
+    }
 
     /** Finishes onboarding; when it works, the state is [AppState.Ready] with the new status. A failure leaves the state as it was. */
     suspend fun completeOnboarding(answers: OnboardingAnswers): BridgeResult<AppStatus> {
@@ -147,6 +251,8 @@ class LiftAppModel(
         SwiftThread.scope.launch { bridge.close() }
     }
 }
+
+private const val PROBLEMS_BUFFER = 8
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class LiftStoreChoice { File, InMemory }

@@ -34,6 +34,8 @@ dependencies {
         implementation(libs.androidx.lifecycle.runtime)
     }
     api(libs.androidx.lifecycle.viewmodel)
+    // SavedStateHandle, which Today's ViewModel keeps the length picked in (P81) and the screens build it from.
+    api(libs.androidx.lifecycle.viewmodel.savedstate)
     api(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

@@ -3,6 +3,7 @@ package dev.svindland.stadig.design
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 
 /**
@@ -23,20 +24,25 @@ interface Strings {
     ): String
 }
 
-/** The strings of this composition's resources, so a change of locale reaches them. */
+/**
+ * The strings of this composition's resources, so a change of locale reaches them. Remembered by the resources it is made
+ * for: a new `Resources` (a locale or a configuration change) makes new strings, and a recomposition makes none.
+ */
 @Composable
 fun strings(): Strings {
     val resources = LocalResources.current
-    return object : Strings {
-        override fun get(
-            id: Int,
-            vararg args: Any,
-        ): String = resources.getString(id, *args)
+    return remember(resources) {
+        object : Strings {
+            override fun get(
+                id: Int,
+                vararg args: Any,
+            ): String = resources.getString(id, *args)
 
-        override fun plural(
-            id: Int,
-            count: Int,
-            vararg args: Any,
-        ): String = resources.getQuantityString(id, count, *args)
+            override fun plural(
+                id: Int,
+                count: Int,
+                vararg args: Any,
+            ): String = resources.getQuantityString(id, count, *args)
+        }
     }
 }

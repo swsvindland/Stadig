@@ -123,4 +123,145 @@
     <string name="today_week_planned">planned %1$s</string>
     <string name="today_week_joined">%1$s; %2$s</string>
     <string name="today_week_nothing">Nothing planned</string>
+    <!-- Today with a session running (TodayView.swift's hero): its eyebrow and how far along it is. -->
+    <string name="today_in_progress">In progress</string>
+    <string name="today_percent_done">%1$d%% done</string>
+
+    <!-- The live session, iOS's words (Format.swift, SetLogger.swift, SessionFocus.swift, SessionScreen.swift, SetDraft.swift).
+         Facts come from Swift; these put them in order. -->
+    <string name="live_joined">%1$s · %2$s</string>
+    <!-- Durations: Format.duration. "45 s", "1 min", "2:30". -->
+    <string name="live_duration_seconds">%1$d s</string>
+    <string name="live_duration_minutes">%1$d min</string>
+    <string name="live_duration_minutes_seconds">%1$d:%2$02d</string>
+    <!-- A set's value: Format.words. %1$s is the load in one line (load_external and the rest) and %2$s the reps, with
+         a rep-out's "+" and the parts after them. -->
+    <string name="live_line_load">%1$s × %2$s</string>
+    <string name="live_line_reps">%1$s reps</string>
+    <string name="live_reps_plus">%1$d+</string>
+    <!-- What follows a set's first set (Format.words): a burst's reps, or a drop's weight and reps ("about" while the
+         reps are the logger's guess). -->
+    <string name="live_part_burst">+ %1$d</string>
+    <string name="live_part_drop">→ %1$s × %2$d</string>
+    <string name="live_part_drop_guess">→ %1$s × about %2$d</string>
+    <!-- A folded warm-up (Format.short): "40×5", or the reps alone for a bare bar. The warm-ups together: "Warm-up · 40×5 · 60×3". -->
+    <string name="live_short_load">%1$s×%2$d</string>
+    <string name="live_short_reps">%1$d</string>
+    <string name="live_warmups">Warm-up · %1$s</string>
+    <!-- The plates under the set (Format.plates): the total a side, and the plates when there are two. -->
+    <string name="live_plates_total">%1$s %2$s a side</string>
+    <string name="live_plates_list">%1$s %2$s a side · %3$s</string>
+    <string name="live_plates_plus">%1$s + %2$s</string>
+    <!-- The thermometer's reading in whole degrees (Format.temperature). -->
+    <string name="live_temperature_fahrenheit">%1$d°F</string>
+    <string name="live_temperature_celsius">%1$d°C</string>
+    <!-- The set's header over the logger (SetLogger.swift). -->
+    <string name="live_header_rep_out_stop">Rep-out: stop when your form starts to slip</string>
+    <string name="live_header_rep_out">Rep-out: as many good reps as you can</string>
+    <string name="live_header_pick_weight">Pick a weight you think you can do for %1$d</string>
+    <string name="live_header_finding_weight">Finding your weight · set %1$d of %2$d</string>
+    <string name="live_header_styled">%1$s · set %2$d of %3$d</string>
+    <string name="live_header_last_time">%1$s · last time %2$s</string>
+    <!-- The set's styles (SetStyle.label), and a chip's other words (SetChip.text). -->
+    <string name="live_style_rest_pause">Rest-pause</string>
+    <string name="live_style_drop_set">Drop set</string>
+    <string name="live_chip_to_form_breakdown">To form breakdown</string>
+    <string name="live_chip_as_many_as_you_can">As many as you can</string>
+    <string name="live_chip_find_weight">Find weight</string>
+    <string name="live_chip_easy">Easy</string>
+    <!-- The set after a rest (AppModel.nextSet): "Next · set 3 of 3", "Next · drop set · set 2 of 2", "Next · warm-up". -->
+    <string name="live_next_warmup">Next · warm-up</string>
+    <string name="live_next_set">Next · set %1$d of %2$d</string>
+    <string name="live_next_styled_set">Next · %1$s · set %2$d of %3$d</string>
+    <string name="live_next_as_many">as many as you can</string>
+    <!-- The set just logged (JustLogged): "Set 2 logged · Just right", "Warm-up logged", "Set 3 logged · 9 reps". -->
+    <string name="live_just_warmup">Warm-up</string>
+    <string name="live_just_set">Set %1$d</string>
+    <plurals name="live_just_rep_out">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
+    <string name="live_logged">%1$s logged</string>
+    <string name="live_logged_detail">%1$s logged · %2$s</string>
+    <!-- The exercise's eyebrow (FocusedExercise.eyebrow): "Main lift · Chest", "Superset · Back". -->
+    <string name="live_superset">Superset</string>
+    <!-- The Next line and the other exercises' rows (FocusedExercise.summary, OtherExerciseRow.progress). -->
+    <string name="live_item_sets">%1$d × %2$d</string>
+    <string name="live_item_timed">%1$d × %2$s</string>
+    <string name="live_other_skipped">Skipped</string>
+    <plurals name="live_other_sets_done">
+        <item quantity="one">%1$d of %2$d set</item>
+        <item quantity="other">%1$d of %2$d sets</item>
+    </plurals>
+    <!-- What a set with parts has none of (SetPartsRow). -->
+    <string name="live_parts_no_bursts">No bursts after the first set.</string>
+    <string name="live_parts_no_drops">No drops after the first set.</string>
+    <string name="live_parts_nothing_lighter">Nothing lighter to drop to from this weight.</string>
+    <!-- The load's title over its stepper (SetLogger.loadTitle). -->
+    <string name="live_load_title_added">Added</string>
+    <string name="live_load_title_assistance">Assistance</string>
+    <string name="live_load_title_each_hand">Each hand</string>
+    <string name="live_load_title_weight">Weight</string>
+    <!-- Where the sauna's minutes come from (HeatControls.explanation). -->
+    <plurals name="live_heat_first">
+        <item quantity="one">First time: about %1$d minute at %2$s, less when it\'s hotter. No thermometer? Leave it at %2$s.</item>
+        <item quantity="other">First time: about %1$d minutes at %2$s, less when it\'s hotter. No thermometer? Leave it at %2$s.</item>
+    </plurals>
+    <string name="live_heat_last">Last time %1$s %2$s.</string>
+    <!-- "Last time 10 min at 175°F felt easy, so a little more." and the sentence about today's reading after it. -->
+    <string name="live_heat_sentences">%1$s %2$s</string>
+    <string name="live_heat_then">%1$d min at %2$s</string>
+    <string name="live_heat_usual">the usual heat</string>
+    <string name="live_heat_felt_more">felt easy, so a little more</string>
+    <string name="live_heat_felt_less">was too much, so a little less</string>
+    <string name="live_heat_felt_same">was right, so the same</string>
+    <string name="live_heat_hotter">Hotter today, so shorter.</string>
+    <string name="live_heat_cooler">Cooler today, so longer.</string>
+
+    <!-- What a finished session taught (SessionSummaryView.swift). -->
+    <string name="summary_eyebrow">%1$s · done · %2$s</string>
+    <plurals name="summary_minutes">
+        <item quantity="one">minute</item>
+        <item quantity="other">minutes</item>
+    </plurals>
+    <string name="summary_on_plan">on plan</string>
+    <plurals name="summary_under_plan">
+        <item quantity="one">%1$d under plan</item>
+        <item quantity="other">%1$d under plan</item>
+    </plurals>
+    <plurals name="summary_over_plan">
+        <item quantity="one">%1$d over plan</item>
+        <item quantity="other">%1$d over plan</item>
+    </plurals>
+    <plurals name="summary_sets">
+        <item quantity="one">set</item>
+        <item quantity="other">sets</item>
+    </plurals>
+    <plurals name="summary_sets_all_done">
+        <item quantity="one">sets · all %1$d done</item>
+        <item quantity="other">sets · all %1$d done</item>
+    </plurals>
+    <string name="summary_sets_of_planned">sets · %1$d of %2$d</string>
+    <string name="summary_lifted">lifted</string>
+    <string name="summary_lifted_same">lifted · same as last time</string>
+    <string name="summary_lifted_up">lifted · +%1$d%%</string>
+    <string name="summary_lifted_down">lifted · −%1$d%%</string>
+    <!-- The unit of what was lifted (SummaryFacts.LiftedUnit): tonnes, and thousands of pounds. -->
+    <string name="summary_unit_tonnes">t</string>
+    <string name="summary_unit_thousand_pounds">k lb</string>
+    <!-- What moved: a lift's estimated one-rep max, with the best set behind it. -->
+    <string name="summary_best_none">Est. 1RM</string>
+    <string name="summary_best">Est. 1RM · %1$s best set</string>
+    <string name="summary_best_set">%1$s × %2$d</string>
+    <plurals name="summary_strength_caption">
+        <item quantity="one">%1$s · %2$d point to %3$s</item>
+        <item quantity="other">%1$s · %2$d points to %3$s</item>
+    </plurals>
+    <plurals name="summary_strength_gain">
+        <item quantity="one">+%1$d today</item>
+        <item quantity="other">+%1$d today</item>
+    </plurals>
+    <string name="summary_score">%1$s %2$d</string>
+    <string name="summary_next">Next: %1$s</string>
+    <string name="summary_next_on">Next: %1$s on %2$s</string>
 </resources>

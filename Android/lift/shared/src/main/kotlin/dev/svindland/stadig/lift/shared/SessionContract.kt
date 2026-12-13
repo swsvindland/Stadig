@@ -1,0 +1,666 @@
+package dev.svindland.stadig.lift.shared
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// Stadig Lift's live session as Swift sends it: the mirror of LiftCore's SessionContract.swift, field for field, decoded
+// strictly with BridgeJson. The files session-request.json, live-session-*.json, finish-request.json, finish-result.json,
+// swap-request.json, swap-screen.json and debug-session.json in Android/bridge/Contract hold the two to one shape
+// (ContractTests in Swift, ContractTest here, which also checks that these field names are the files' keys); to change
+// it, change Swift's types first, then these to match. No field has a default value: an optional is nullable, and a key
+// Swift leaves out reads as null. Every fact is LiftEngine's, worked out in Swift: nothing here tests or calculates, and
+// LiveText only puts the facts in words. A word Swift sends that Kotlin words is an enum here (the tokens), so a name one
+// side changes fails to decode and the screen says so, rather than a `when` guessing at it.
+
+/** What Kotlin asks of the session; [action] is one of [SessionActions]. The other fields are the ones that action reads. */
+@Serializable
+data class SessionRequest(
+    val action: String,
+    val itemID: String?,
+    /** The set the request is about. A request about a set that isn't in front changes nothing. */
+    val setID: String?,
+    /** start: Short on time's pick; null is the block's own length. */
+    val minutes: Int?,
+    /** log, editRating and heatRate: a rating's raw value ([Rating.raw]). */
+    val rating: String?,
+    /** log: a missed set's reps, picked from [LoggerView.missed]. */
+    val reps: Int?,
+    /** load, reps, partReps and partLoad: -1 or 1. */
+    val step: Int?,
+    /** typeLoad, typeReps, typePartReps, typePartLoad and heatType: what was typed, which Swift reads whole. */
+    val text: String?,
+    /** load, reps, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction. */
+    val draft: String?,
+    /** The part actions: which burst or drop, from 0. */
+    val part: Int?,
+    /** swap: the exercise to swap to. */
+    val exerciseID: String?,
+) {
+    companion object {
+        /** A request with only the fields [action] reads; the rest are null. */
+        fun of(
+            action: String,
+            itemID: String? = null,
+            setID: String? = null,
+            minutes: Int? = null,
+            rating: String? = null,
+            reps: Int? = null,
+            step: Int? = null,
+            text: String? = null,
+            draft: String? = null,
+            part: Int? = null,
+            exerciseID: String? = null,
+        ) = SessionRequest(action, itemID, setID, minutes, rating, reps, step, text, draft, part, exerciseID)
+    }
+}
+
+/** The names of [SessionRequest.action]: what Swift's session answers. */
+object SessionActions {
+    const val SHOW = "show"
+    const val START = "start"
+    const val LOAD = "load"
+    const val REPS = "reps"
+    const val TYPE_LOAD = "typeLoad"
+    const val TYPE_REPS = "typeReps"
+    const val START_TIMER = "startTimer"
+    const val LOG = "log"
+    const val LOG_TIMED = "logTimed"
+    const val UNDO = "undo"
+    const val REST_LESS = "restLess"
+    const val REST_MORE = "restMore"
+    const val REST_SKIP = "restSkip"
+    const val MOBILITY_DO = "mobilityDo"
+    const val MOBILITY_SKIP = "mobilitySkip"
+    const val DISCARD = "discard"
+    const val PART_REPS = "partReps"
+    const val PART_LOAD = "partLoad"
+    const val TYPE_PART_REPS = "typePartReps"
+    const val TYPE_PART_LOAD = "typePartLoad"
+    const val ADD_BURST = "addBurst"
+    const val REMOVE_BURST = "removeBurst"
+    const val EDIT_OPEN = "editOpen"
+    const val EDIT_RATING = "editRating"
+    const val EDIT_SAVE = "editSave"
+    const val EDIT_CANCEL = "editCancel"
+    const val SKIP_ITEM = "skipItem"
+    const val DO_NOW = "doNow"
+    const val ADD_SET = "addSet"
+    const val SPLIT = "split"
+    const val STRAIGHTEN = "straighten"
+    const val SWAP = "swap"
+    const val CONDITIONING_START = "conditioningStart"
+    const val CONDITIONING_DONE = "conditioningDone"
+    const val HEAT_COOLER = "heatCooler"
+    const val HEAT_HOTTER = "heatHotter"
+    const val HEAT_TYPE = "heatType"
+    const val HEAT_START = "heatStart"
+    const val HEAT_DONE = "heatDone"
+    const val HEAT_RATE = "heatRate"
+
+    /** [SessionRequest.draft]'s two values. */
+    const val DRAFT_DOCK = "dock"
+    const val DRAFT_EDIT = "edit"
+}
+
+/** The session screen after a request: whether there's a session and everything the page and the dock show. */
+@Serializable
+data class LiveSessionScreen(
+    val status: AppStatus,
+    /** Null when no session is running. */
+    val live: LiveView?,
+    /** The id of the kept session this call closed because it was left past the window: its summary is ready. */
+    val ended: String?,
+    /** The text just typed was refused, and the draft is as it was. */
+    val typedInvalid: Boolean,
+    /** The correction that is open, with its numbers as they stand. */
+    val edit: EditView?,
+)
+
+/** A logged set being corrected: the exercise it was done on (a swap since may have replaced it), and the numbers as they stand. */
+@Serializable
+data class EditView(
+    val itemID: String,
+    val setID: String,
+    val name: String,
+    /** The corrected weight; null for an exercise loaded by nothing. */
+    val load: LoadView?,
+    /** [LoadTitle] of the exercise's basis; null with no load. */
+    val loadTitle: LoadTitle?,
+    val reps: Int,
+    /** A rating's raw value, as it stands. */
+    val rating: String?,
+    /** Only a rated set has its rating corrected. */
+    val kind: SetKind,
+    val parts: PartsView?,
+)
+
+@Serializable
+data class LiveView(
+    val id: String,
+    val title: String,
+    val startedMillis: Long,
+    /** The session's progress, 0 to 1. */
+    val progress: Double,
+    /** "exercise 3 of 7": 1-based, null once every set is done. */
+    val exercise: Int?,
+    val exercises: Int,
+    /** One ruler for each exercise, up to a count Swift decides; null past it, where the bar is [progress]. */
+    val strip: List<StripRuler>?,
+    val focus: FocusView?,
+    val next: NextExerciseView?,
+    val others: List<OtherRow>,
+    /** The plan's notes for the day. */
+    val notes: List<String>,
+    val dock: DockView,
+    /** The exercise in front of you's menu; null once every set is done. */
+    val options: ItemOptionsView?,
+    /** The feedback sheet's joints: raw value ([ChoiceOption.id]) and label. */
+    val joints: List<ChoiceOption>,
+)
+
+@Serializable
+data class StripRuler(
+    val done: Double,
+    val skipped: Boolean,
+)
+
+/** The exercise in front of you: what it is, how to do it today and its sets. */
+@Serializable
+data class FocusView(
+    val itemID: String,
+    val name: String,
+    /** The style of an open styled set. */
+    val style: SetStyle?,
+    val superset: Boolean,
+    /** "Main lift", "Accessory": the block's name for one exercise in it, from Swift. */
+    val block: String,
+    val muscle: String?,
+    val insteadOf: String?,
+    val advice: String?,
+    /** A conditioning exercise's plan in the engine's words; it has no set list. */
+    val conditioning: String?,
+    /** What a conditioning exercise logged. */
+    val conditioningDone: ConditioningDoneView?,
+    /** The warm-ups folded into one line; null when they aren't folded. */
+    val warmups: WarmupsView?,
+    /** The rows to draw: none for a conditioning exercise. */
+    val sets: List<SetRowView>,
+)
+
+@Serializable
+data class ConditioningDoneView(
+    val minutes: Int,
+    /** Whole beats a minute, when something measured them. */
+    val averageHeartRate: Int?,
+)
+
+@Serializable
+data class WarmupsView(
+    val sets: List<ShortView>,
+    val done: Boolean,
+)
+
+/** A folded warm-up: its reps, and its load in the gym's unit when there is one. */
+@Serializable
+data class ShortView(
+    val amount: Double?,
+    val reps: Int,
+)
+
+@Serializable
+data class SetRowView(
+    val setID: String,
+    val warmup: Boolean,
+    /** Counted apart for warm-ups and work. */
+    val number: Int,
+    val state: RowState,
+    val line: SetLineView,
+    /** A rating's raw value, and its label. */
+    val rating: String?,
+    val ratingLabel: String?,
+    /** A set logged on the exercise swapped out: its name. */
+    val doneOn: String?,
+    val style: SetStyle?,
+    val note: String?,
+    /** A logged set of strength opens for a correction. */
+    val editable: Boolean,
+    /** What an open set that isn't now wears. */
+    val chip: Chip?,
+)
+
+/** A set's value: a duration, reps alone or a load with reps, and the parts after a styled set's first set. */
+@Serializable
+data class SetLineView(
+    val kind: LineKind,
+    val seconds: Int?,
+    val reps: Int,
+    val load: LoadView?,
+    val parts: List<PartView>,
+    /** A rep-out's target: its reps read "8+". */
+    val plus: Boolean,
+)
+
+/** A burst or a drop after the first set; a drop's [amount] is its weight in the gym's unit. */
+@Serializable
+data class PartView(
+    val reps: Int,
+    val amount: Double?,
+    /** "about 8": the logger's guess, until it's changed. */
+    val guess: Boolean,
+)
+
+/** The Next line: one of its cases, filled and the rest null. */
+@Serializable
+data class NextExerciseView(
+    val name: String,
+    /** A conditioning exercise's plan in the engine's words. */
+    val conditioning: String?,
+    /** The block's label, for an exercise with no work sets. */
+    val block: String?,
+    val sets: Int?,
+    val reps: Int?,
+    /** "2 × 12, then a drop set": the engine's words for a styled set, which replace "sets × reps". */
+    val styled: String?,
+    val load: LoadView?,
+    val timed: SetLineView?,
+)
+
+/** One exercise's row in "The whole session": one of its cases, filled and the rest null or false. */
+@Serializable
+data class OtherRow(
+    val itemID: String,
+    val name: String,
+    val current: Boolean,
+    /** Every set done, and not skipped. */
+    val done: Boolean,
+    val skipped: Boolean,
+    val conditioning: String?,
+    val block: String?,
+    val setsDone: Int?,
+    val setsCount: Int?,
+    val options: ItemOptionsView,
+)
+
+@Serializable
+data class ItemOptionsView(
+    val doNow: Boolean,
+    val swap: Boolean,
+    val addSet: Boolean,
+    val weightSteps: Boolean,
+    val split: Boolean,
+    val straighten: Boolean,
+    val skip: Boolean,
+)
+
+/** What fills the bottom of the screen. */
+@Serializable
+data class DockView(
+    val kind: DockKind,
+    val logger: LoggerView?,
+    val rest: RestView?,
+    /** The question before mobility, in the engine's words as of now. */
+    val mobility: String?,
+    /** Done: what Undo takes back. */
+    val undo: JustLoggedView?,
+)
+
+/** The set in front of you. */
+@Serializable
+data class LoggerView(
+    val itemID: String,
+    val setID: String,
+    val controls: Controls,
+    val header: HeaderView,
+    val platesPerSide: List<Double>?,
+    /** The unit the plates are in. */
+    val plateUnit: WeightUnit,
+    /** The draft's load; null for an exercise loaded by nothing. */
+    val load: LoadView?,
+    val loadTitle: LoadTitle?,
+    val reps: Int,
+    val kind: SetKind,
+    val styled: Boolean,
+    val parts: PartsView?,
+    /** "How many did you get?": the choices, from Swift. */
+    val missed: List<Int>,
+    /** Whether Missed asks how many first. */
+    val missedOpensSheet: Boolean,
+    val seconds: Int?,
+    /** A timed set's or conditioning exercise's clock. */
+    val timerStartedMillis: Long?,
+    val unilateral: Boolean,
+    /** With the controls conditioning. */
+    val conditioning: ConditioningView?,
+    /** With the controls heat. */
+    val heat: HeatView?,
+)
+
+@Serializable
+data class ConditioningView(
+    /** The plan in the engine's words. */
+    val summary: String,
+    /** The plan's minutes: what Done logs without a clock. */
+    val minutes: Int,
+)
+
+/** The sauna or steam room's thermometer and timer. */
+@Serializable
+data class HeatView(
+    /** The reading in whole degrees of the unit shown, read or not. */
+    val shown: Int,
+    val fahrenheit: Boolean,
+    /** The minutes aimed for at this reading. */
+    val minutes: Int,
+    val explanation: HeatExplanationView,
+    val startedMillis: Long?,
+    /** While the timer runs, when its countdown ends: Swift's, so Kotlin adds no minutes to a start. */
+    val endsAtMillis: Long?,
+    /** Done was tapped: the thermometer gives way to how it felt. */
+    val finished: Boolean,
+)
+
+/** Where today's minutes come from: the first time, or what the last time said. */
+@Serializable
+data class HeatExplanationView(
+    val first: Boolean,
+    val minutes: Int,
+    /** The reading the first time assumed, or the last time's, in whole degrees of the unit shown; null when the last time read none. */
+    val shown: Int?,
+    /** What the last time's rating changed. Null the first time. */
+    val change: HeatChange?,
+    /** Hotter or cooler, when today's reading is 2 °C or more from the last time's. */
+    val today: HeatToday?,
+)
+
+@Serializable
+data class HeaderView(
+    val label: HeaderLabel,
+    val number: Int?,
+    val count: Int?,
+    val reps: Int?,
+    val stopAtFormBreakdown: Boolean,
+    /** With work. */
+    val style: SetStyle?,
+    val lastTime: SetLineView?,
+)
+
+@Serializable
+data class PartsView(
+    val style: SetStyle,
+    val parts: List<PartView>,
+    val canAddBurst: Boolean,
+    val canRemoveBurst: Boolean,
+    /** Why there are no parts, when there are none. */
+    val empty: PartsEmpty?,
+)
+
+@Serializable
+data class RestView(
+    val startedMillis: Long,
+    val endsAtMillis: Long,
+    /** The drill to use the rest, by name. */
+    val filler: String?,
+    val logged: JustLoggedView?,
+    /** What the last rating changed. */
+    val message: String?,
+    val next: NextSetView?,
+    /** The exercise the rest's alarm says is next. */
+    val upNext: String?,
+)
+
+@Serializable
+data class JustLoggedView(
+    val warmup: Boolean,
+    val number: Int,
+    val rating: String?,
+    val ratingLabel: String?,
+    val repOutReps: Int?,
+    val undoable: Boolean,
+)
+
+@Serializable
+data class NextSetView(
+    val warmup: Boolean,
+    val number: Int,
+    val count: Int,
+    val style: SetStyle?,
+    /** Named when it isn't the rest's exercise. */
+    val exercise: String?,
+    val repOut: Boolean,
+    val stopAtFormBreakdown: Boolean,
+    /** Its first set alone, a rep-out's with [SetLineView.plus]. */
+    val target: SetLineView,
+    val platesPerSide: List<Double>?,
+    val plateUnit: WeightUnit,
+    val bar: Double?,
+)
+
+/** An exercise's swaps: what it can be swapped for in this gym. */
+@Serializable
+data class SwapRequest(
+    val itemID: String,
+    /** Empty for the best fits; else searched for by name. */
+    val query: String,
+)
+
+@Serializable
+data class SwapScreen(
+    val options: List<SwapOption>,
+)
+
+@Serializable
+data class SwapOption(
+    val exerciseID: String,
+    val name: String,
+    /** Why it fits, in the engine's words. */
+    val reason: String?,
+)
+
+/** The debug entry: what `-startSession`, `-sessionAt` and `-gymSauna` ask for. */
+@Serializable
+data class DebugSession(
+    val startSession: Boolean,
+    /** A sample lifter's point by name; one Swift doesn't know is the set in front. */
+    val sessionAt: String?,
+    val gymSauna: Boolean,
+)
+
+/** Finish, with how the session felt. */
+@Serializable
+data class FinishRequest(
+    val sessionID: String,
+    /** 1 drained to 5 great. */
+    val energy: Int,
+    /** 0 none to 3 very sore. */
+    val soreness: Int,
+    /** Joints' raw values ([LiveView.joints]'s ids). */
+    val joints: List<String>,
+)
+
+@Serializable
+data class FinishResult(
+    val status: AppStatus,
+    /** Null when nothing was in the session, so it kept nothing and has no summary. */
+    val summaryID: String?,
+)
+
+// The words Swift sends as tokens, which LiveText puts in the person's.
+
+/** A set's style, by `SetStyle`'s raw value. */
+@Serializable
+enum class SetStyle {
+    @SerialName("restPause")
+    RestPause,
+
+    @SerialName("dropSet")
+    DropSet,
+}
+
+/** What a row of the set list is doing. */
+@Serializable
+enum class RowState {
+    @SerialName("logged")
+    Logged,
+
+    @SerialName("skipped")
+    Skipped,
+
+    @SerialName("now")
+    Now,
+
+    @SerialName("upNext")
+    UpNext,
+
+    @SerialName("open")
+    Open,
+}
+
+/** What an open set that isn't now wears: its style, or what the set is for. */
+@Serializable
+enum class Chip {
+    @SerialName("restPause")
+    RestPause,
+
+    @SerialName("dropSet")
+    DropSet,
+
+    @SerialName("toFormBreakdown")
+    ToFormBreakdown,
+
+    @SerialName("asManyAsYouCan")
+    AsManyAsYouCan,
+
+    @SerialName("findWeight")
+    FindWeight,
+
+    @SerialName("easy")
+    Easy,
+}
+
+/** How a [SetLineView] reads. */
+@Serializable
+enum class LineKind {
+    @SerialName("duration")
+    Duration,
+
+    @SerialName("reps")
+    Reps,
+
+    @SerialName("load")
+    Load,
+}
+
+@Serializable
+enum class DockKind {
+    @SerialName("logger")
+    Logger,
+
+    @SerialName("rest")
+    Rest,
+
+    @SerialName("mobility")
+    Mobility,
+
+    @SerialName("done")
+    Done,
+}
+
+/** Which controls the set in front takes. */
+@Serializable
+enum class Controls {
+    @SerialName("strength")
+    Strength,
+
+    @SerialName("timed")
+    Timed,
+
+    @SerialName("conditioning")
+    Conditioning,
+
+    @SerialName("heat")
+    Heat,
+}
+
+/** What kind of set it is: a warm-up, a rep-out, or one that is rated. */
+@Serializable
+enum class SetKind {
+    @SerialName("warmup")
+    Warmup,
+
+    @SerialName("repOut")
+    RepOut,
+
+    @SerialName("rated")
+    Rated,
+}
+
+/** The set's header, which Swift says by what the set is for. */
+@Serializable
+enum class HeaderLabel {
+    @SerialName("warmup")
+    Warmup,
+
+    @SerialName("repOut")
+    RepOut,
+
+    @SerialName("pickWeight")
+    PickWeight,
+
+    @SerialName("findingWeight")
+    FindingWeight,
+
+    @SerialName("work")
+    Work,
+}
+
+/** What the load is called, by how the exercise is loaded. */
+@Serializable
+enum class LoadTitle {
+    @SerialName("added")
+    Added,
+
+    @SerialName("assistance")
+    Assistance,
+
+    @SerialName("eachHand")
+    EachHand,
+
+    @SerialName("weight")
+    Weight,
+}
+
+/** Why a styled set has no parts. */
+@Serializable
+enum class PartsEmpty {
+    @SerialName("noBursts")
+    NoBursts,
+
+    @SerialName("noDrops")
+    NoDrops,
+
+    @SerialName("nothingLighter")
+    NothingLighter,
+}
+
+/** What the last time's rating changed in the sauna's minutes. */
+@Serializable
+enum class HeatChange {
+    @SerialName("more")
+    More,
+
+    @SerialName("same")
+    Same,
+
+    @SerialName("less")
+    Less,
+}
+
+/** Today's reading against the last time's. */
+@Serializable
+enum class HeatToday {
+    @SerialName("hotter")
+    Hotter,
+
+    @SerialName("cooler")
+    Cooler,
+}

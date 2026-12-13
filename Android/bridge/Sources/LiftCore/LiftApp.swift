@@ -323,3 +323,14 @@ public final class LiftApp {
         stale = true
     }
 }
+
+extension LiftCoreError {
+    /// A store's error as the bridge reports it: a newer file is the one Kotlin tells apart (`NewerData`), and everything else
+    /// is `.storage`, with the store's own words for the log.
+    init(_ error: SystemStoreError) {
+        switch error {
+        case .newerDatabase: self = .newerData
+        default: self = .storage(String(describing: error))
+        }
+    }
+}

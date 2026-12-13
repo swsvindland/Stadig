@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -40,7 +41,7 @@ fun MainScreen(
         entryProvider =
             entryProvider {
                 entry<TodayKey> {
-                    TodayPage(viewModel { TodayViewModel(model) })
+                    TodayPage(viewModel { TodayViewModel(model, createSavedStateHandle()) })
                 }
             },
     )

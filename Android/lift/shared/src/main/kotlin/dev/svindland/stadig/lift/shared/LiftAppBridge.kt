@@ -35,11 +35,50 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<AppStatus>
 
-    /** Today for the moment and zone: the date, the week, today's session and its note. An empty screen before onboarding. */
+    /**
+     * Today for the moment and zone: the date, the week, today's session and its note, or the session in progress. An empty
+     * screen before onboarding. [minutes] is Short on time's pick; null (which crosses as 0) is the block's own length.
+     */
     suspend fun today(
+        minutes: Int?,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<TodayScreen>
+
+    /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
+    suspend fun session(
+        request: SessionRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveSessionScreen>
+
+    /** Finishes the session with how it felt, once however often it is asked: the status after, and the summary's id. */
+    suspend fun finishSession(
+        request: FinishRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<FinishResult>
+
+    /** What the finished session [sessionId] taught. Reading it clears [AppStatus.summary]. */
+    suspend fun summary(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SummaryScreen>
+
+    /** What an exercise in the session can be swapped for. Saves nothing. */
+    suspend fun swapOptions(
+        request: SwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SwapScreen>
+
+    /** Debug builds only: moves the app to the state the launch arguments ask for, and returns the status. */
+    suspend fun debugSession(
+        arguments: DebugSession,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
 
     /** Frees what Swift holds. Call it on SwiftThread; the bridge isn't used afterwards, and a second call does nothing. */
     fun close()
@@ -82,11 +121,59 @@ class RealLiftAppBridge(
         }
 
     override suspend fun today(
+        minutes: Int?,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<TodayScreen> =
-        // 0 is the block's own length: picking a shorter session is a later task's.
-        swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(0, nowMillis, zoneId) }) }
+        // 0 is the block's own length.
+        swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(minutes ?: 0, nowMillis, zoneId) }) }
+
+    override suspend fun session(
+        request: SessionRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveSessionScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<LiveSessionScreen>(app.use { it.sessionJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun finishSession(
+        request: FinishRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<FinishResult> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<FinishResult>(app.use { it.finishSession(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun summary(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SummaryScreen> =
+        swiftCall(TAG) { bridgeJson<SummaryScreen>(app.use { it.summaryJSON(sessionId, nowMillis, zoneId) }) }
+
+    override suspend fun swapOptions(
+        request: SwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SwapScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<SwapScreen>(app.use { it.swapJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun debugSession(
+        arguments: DebugSession,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(arguments)
+            bridgeJson<AppStatus>(app.use { it.debugSession(sent, nowMillis, zoneId) })
+        }
 
     override fun close() = app.close()
 

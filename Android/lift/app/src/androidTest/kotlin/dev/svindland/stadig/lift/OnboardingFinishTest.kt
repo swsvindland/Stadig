@@ -25,6 +25,7 @@ import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,7 @@ class OnboardingFinishTest {
         firstStep: String,
         clock: () -> Long = System::currentTimeMillis,
     ): LiftAppModel {
-        val built = LiftAppModel(RealLiftAppBridge("", inMemory = true), clock, DeviceZone.zone, scope)
+        val built = LiftAppModel(RealLiftAppBridge("", inMemory = true), clock, DeviceZone.zone, scope, RestAlarm.None)
         model = built
         rule.setContent {
             StadigTheme(accent = Ink.lift) {

@@ -142,4 +142,11 @@ class TodayTextTest {
         assertEquals("planned Thursday", TodayText.weekSummary(week.filterNot { it.trained }, strings, locale))
         assertEquals("Nothing planned", TodayText.weekSummary(days, strings, locale))
     }
+
+    // TodayView.swift:186-187: a session in progress.
+    @Test
+    fun aSessionInProgressSaysSo() {
+        assertEquals("In progress", TodayText.inProgress(strings))
+        assertEquals("42% done", TodayText.percentDone(TodayLive("Upper A", 42), strings))
+    }
 }

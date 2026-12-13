@@ -5,13 +5,19 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.lift.core.LiftApp
 import dev.svindland.stadig.lift.shared.AppStatus
+import dev.svindland.stadig.lift.shared.DockKind
+import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TypedText
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
@@ -38,10 +44,156 @@ class LiftAppDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val file = File(context.noBackupFilesDir, "lift-app-test-${UUID.randomUUID()}.sqlite")
 
+    /**
+     * A folder of this test's own, for the tests that run a session: Swift keeps the live session's file beside the store, under
+     * one name, so a store in noBackupFilesDir itself would share it with the app and with every other test.
+     */
+    private val folder = File(context.noBackupFilesDir, "lift-session-test-${UUID.randomUUID()}")
+    private val sessionFile = File(folder, "lift.sqlite")
+
     @After
     fun deleteTheFile() {
         for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
+        folder.deleteRecursively()
     }
+
+    private fun sessionBridge() = RealLiftAppBridge(sessionFile.path, inMemory = false).also { folder.mkdirs() }
+
+    /** Onboards a fresh store, so there is a block to start a session of. */
+    private suspend fun onboard(bridge: RealLiftAppBridge) {
+        val welcome = bridge.onboarding(request("welcome", localeID = "en-US"), NOW, OSLO).ok()
+        bridge.completeOnboarding(welcome.answers.copy(goals = listOf("stronger")), NOW, OSLO).ok()
+    }
+
+    /**
+     * Starts the session and logs sets (skipping each rest) until one that counts toward its progress is in: warm-ups don't, and a
+     * session with nothing logged finishes into nothing.
+     */
+    private suspend fun startAndLogSome(
+        bridge: RealLiftAppBridge,
+        startMillis: Long,
+        zone: String,
+    ): String {
+        var screen = bridge.session(SessionRequest.of(SessionActions.START), startMillis, zone).ok()
+        val id = checkNotNull(screen.live) { "No session started" }.id
+        var minute = 1L
+        while ((screen.live?.progress ?: 0.0) == 0.0 && minute < MAX_SETS) {
+            val setId = checkNotNull(screen.live?.dock?.logger) { "The session is on a set" }.setID
+            val log = SessionRequest.of(SessionActions.LOG, setID = setId, rating = Rating.JustRight.raw)
+            screen = bridge.session(log, startMillis + minute++ * MINUTE, zone).ok()
+            if (screen.live?.dock?.kind == DockKind.Rest) {
+                screen =
+                    bridge
+                        .session(
+                            SessionRequest.of(SessionActions.REST_SKIP),
+                            startMillis + minute++ * MINUTE,
+                            zone,
+                        ).ok()
+            }
+        }
+        assertTrue("No set counted", (screen.live?.progress ?: 0.0) > 0.0)
+        return id
+    }
+
+    @Test
+    fun aSessionSurvivesANewHandle() =
+        runBlocking {
+            val first = sessionBridge()
+            val id =
+                try {
+                    onboard(first)
+                    startAndLogSome(first, START, OSLO)
+                } finally {
+                    close(first)
+                }
+            val second = sessionBridge()
+            try {
+                // The live file brings the session back, with its set, on a handle that has made no write.
+                val shown = second.session(SessionRequest.of(SessionActions.SHOW), START + 5 * MINUTE, OSLO).ok()
+                assertEquals(id, shown.live?.id)
+                assertTrue(shown.live?.progress ?: 0.0 > 0.0)
+            } finally {
+                close(second)
+            }
+        }
+
+    @Test
+    fun aSessionFinishedInTokyoStaysOnItsDayOnALosAngelesPhone() =
+        runBlocking {
+            // 2026-06-09 20:00 UTC: already the 10th in Tokyo, still the 9th in Los Angeles.
+            assertEquals("America/Los_Angeles", DeviceZone.apply("America/Los_Angeles"))
+            val bridge = sessionBridge()
+            try {
+                onboard(bridge)
+                val id = startAndLogSome(bridge, TOKYO_START, "Asia/Tokyo")
+                val finished =
+                    bridge
+                        .finishSession(
+                            FinishRequest(id, 3, 3, emptyList()),
+                            TOKYO_START + HOUR,
+                            "Asia/Tokyo",
+                        ).ok()
+                assertEquals(id, finished.summaryID)
+                val summary = bridge.summary(id, TOKYO_START + 2 * HOUR, "America/Los_Angeles").ok()
+                assertEquals("2026-06-10", summary.day)
+            } finally {
+                close(bridge)
+            }
+        }
+
+    @Test
+    fun reopeningKeepsAFinishedSession() =
+        runBlocking {
+            val first = sessionBridge()
+            val id =
+                try {
+                    onboard(first)
+                    val id = startAndLogSome(first, START, OSLO)
+                    assertEquals(
+                        id,
+                        first.finishSession(FinishRequest(id, 3, 3, emptyList()), START + HOUR, OSLO).ok().summaryID,
+                    )
+                    id
+                } finally {
+                    close(first)
+                }
+            val second = sessionBridge()
+            try {
+                // No session is running on the new handle, and the finished one's summary reads from the store.
+                assertEquals(
+                    null,
+                    second.session(SessionRequest.of(SessionActions.SHOW), START + 2 * HOUR, OSLO).ok().live,
+                )
+                assertEquals(id, second.summary(id, START + 2 * HOUR, OSLO).ok().id)
+            } finally {
+                close(second)
+            }
+        }
+
+    @Test
+    fun aCommaLoadReadsOnTheDevice() =
+        runBlocking {
+            val bridge = sessionBridge()
+            try {
+                onboard(bridge)
+                val started = bridge.session(SessionRequest.of(SessionActions.START), START, OSLO).ok()
+                val setId = checkNotNull(started.live?.dock?.logger) { "The session opens on a set" }.setID
+                val request = SessionRequest.of(SessionActions.TYPE_LOAD, setID = setId, text = "82,5")
+                val typed = bridge.session(request, START + MINUTE, OSLO).ok()
+                assertFalse(typed.typedInvalid)
+                assertEquals(
+                    82.5,
+                    typed.live
+                        ?.dock
+                        ?.logger
+                        ?.load
+                        ?.amount ?: Double.NaN,
+                    0.0,
+                )
+            } finally {
+                close(bridge)
+            }
+        }
 
     @Test
     fun onboardingEndToEnd() =
@@ -228,6 +380,13 @@ class LiftAppDeviceTest {
         /** 12 December 2026, 10:00 in Oslo. */
         const val NOW = 1_797_066_000_000L
         const val OSLO = "Europe/Oslo"
+        const val START = 1_797_066_000_000L
+
+        /** 2026-06-09 20:00 UTC. */
+        const val TOKYO_START = 1_781_035_200_000L
+        const val MINUTE = 60_000L
+        const val MAX_SETS = 20L
+        const val HOUR = 3_600_000L
         const val TODAY = "2026-12-12"
     }
 }
