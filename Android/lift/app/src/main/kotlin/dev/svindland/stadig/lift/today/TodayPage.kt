@@ -57,7 +57,9 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.lift.LaunchArguments
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.rest.rememberNotificationAsk
 import dev.svindland.stadig.lift.shared.TodayEvent
 import dev.svindland.stadig.lift.shared.TodayLive
 import dev.svindland.stadig.lift.shared.TodayScreen
@@ -83,15 +85,18 @@ private const val PERCENT = 100f
 
 /**
  * Today: the date, this week, today's session with Start and Short on time (or, with a session running, its Resume) and
- * the line under it, for [model]. [onOpenSession] opens the session's page: when Start has begun one, and on Resume. It
+ * the line under it, for [model]. Start also asks for notifications the first time ([arguments] says when not to). [onOpenSession] opens the session's page: when Start has begun one, and on Resume. It
  * pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
  */
 @Composable
 fun TodayPage(
     model: TodayViewModel,
     onOpenSession: () -> Unit,
+    arguments: LaunchArguments,
     modifier: Modifier = Modifier,
 ) {
+    // The first Start asks for notifications, so "Rest's up" can come (P71); the session starts either way.
+    val askForNotifications = rememberNotificationAsk(arguments)
     val state by model.state.collectAsStateWithLifecycle()
     // Each event is delivered once, to whoever is collecting: a Start made while the page was away waits for it.
     LaunchedEffect(model) {
@@ -105,7 +110,10 @@ fun TodayPage(
         state = state,
         onRetry = model::retry,
         onPick = model::pick,
-        onStart = model::start,
+        onStart = {
+            askForNotifications()
+            model.start()
+        },
         onResume = onOpenSession,
         modifier = modifier,
     )

@@ -119,6 +119,7 @@ class TodayPageTest {
                     TodayPage(
                         remember { TodayViewModel(built, SavedStateHandle()) },
                         onOpenSession = { opened.set(true) },
+                        arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     )
                 }
             }

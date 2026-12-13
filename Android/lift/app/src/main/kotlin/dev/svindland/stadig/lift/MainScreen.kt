@@ -59,6 +59,7 @@ fun MainScreen(
     modifier: Modifier = Modifier,
     initial: List<NavKey> = listOf(TodayKey),
     sessionSheet: String? = null,
+    arguments: LaunchArguments = LaunchArguments.NONE,
 ) {
     val backStack = rememberNavBackStack(*initial.toTypedArray())
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
@@ -88,6 +89,7 @@ fun MainScreen(
                         viewModel { TodayViewModel(model, createSavedStateHandle()) },
                         // A Start or a Resume while the page is already on top opens nothing twice.
                         onOpenSession = { if (backStack.lastOrNull() != SessionKey) backStack.add(SessionKey) },
+                        arguments = arguments,
                     )
                 }
                 entry<SessionKey> {

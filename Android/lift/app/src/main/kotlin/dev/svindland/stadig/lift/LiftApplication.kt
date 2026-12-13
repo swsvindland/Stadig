@@ -1,6 +1,10 @@
 package dev.svindland.stadig.lift
 
 import android.app.Application
+import dev.svindland.stadig.lift.rest.AlarmManagerClock
+import dev.svindland.stadig.lift.rest.AlarmManagerRestAlarm
+import dev.svindland.stadig.lift.rest.PreferencesRestRecord
+import dev.svindland.stadig.lift.rest.RestChannel
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftModels
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
@@ -17,14 +21,19 @@ class LiftApplication : Application() {
     internal val scope = MainScope()
 
     private val models =
-        LiftModels { store ->
+        LiftModels { store, uiTesting ->
             LiftAppModel(
                 bridge = RealLiftAppBridge(liftStorePath(this), inMemory = store == LiftStoreChoice.InMemory),
                 clock = System::currentTimeMillis,
                 zone = DeviceZone.zone,
                 scope = scope,
-                // The platform's rest alarm comes with the rest notification (a later task of the session's).
-                restAlarm = RestAlarm.None,
+                // Never asked under -uiTesting: a test's rest mustn't ring on the phone it runs on.
+                restAlarm =
+                    if (uiTesting) {
+                        RestAlarm.None
+                    } else {
+                        AlarmManagerRestAlarm(AlarmManagerClock(this), PreferencesRestRecord.of(this))
+                    },
             )
         }
 
@@ -32,6 +41,7 @@ class LiftApplication : Application() {
         super.onCreate()
         // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why).
         SwiftProcess.start(this)
+        RestChannel.create(this)
     }
 
     /**
@@ -42,7 +52,12 @@ class LiftApplication : Application() {
     fun model(
         store: LiftStoreChoice,
         freshLaunch: Boolean,
+        uiTesting: Boolean = false,
     ): LiftAppModel =
         // A release build never takes an in-memory store, whatever the caller passes: the person's data is the file's.
-        models.model(if (BuildConfig.DEBUG) store else LiftStoreChoice.File, freshLaunch)
+        models.model(
+            if (BuildConfig.DEBUG) store else LiftStoreChoice.File,
+            freshLaunch,
+            uiTesting && BuildConfig.DEBUG,
+        )
 }

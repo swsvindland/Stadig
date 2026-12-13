@@ -288,7 +288,7 @@ class LiftAppModelTest {
     private suspend fun swiftThreadIdle() = withContext(SwiftThread.dispatcher) {}
 
     private fun TestScope.models(built: MutableList<Built>) =
-        LiftModels { choice ->
+        LiftModels { choice, _ ->
             val bridge = FakeLiftAppBridge().also { it.statusAnswers += ok(onboarded = true) }
             LiftAppModel(bridge, { now }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)), FakeRestAlarm())
                 .also { built += Built(choice, it, bridge) }

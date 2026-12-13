@@ -263,11 +263,11 @@ enum class LiftStoreChoice { File, InMemory }
  * - a recreate (rotation, a resize) keeps the model it has;
  * - a fresh launch that wants [LiftStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
  * - a fresh launch that wants [LiftStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
- * [build] makes a model for a choice; a model let go is closed with [LiftAppModel.close], which frees its bridge on
+ * [build] makes a model for a choice (and for `-uiTesting`, which gets no platform alarm); a model let go is closed with [LiftAppModel.close], which frees its bridge on
  * SwiftThread.
  */
 class LiftModels(
-    private val build: (LiftStoreChoice) -> LiftAppModel,
+    private val build: (LiftStoreChoice, Boolean) -> LiftAppModel,
 ) {
     private var held: Pair<LiftStoreChoice, LiftAppModel>? = null
 
@@ -275,6 +275,7 @@ class LiftModels(
     fun model(
         store: LiftStoreChoice,
         freshLaunch: Boolean,
+        uiTesting: Boolean = false,
     ): LiftAppModel {
         val have = held
         if (have != null) {
@@ -287,6 +288,6 @@ class LiftModels(
             if (keep) return have.second
             have.second.close()
         }
-        return build(store).also { held = store to it }
+        return build(store, uiTesting).also { held = store to it }
     }
 }

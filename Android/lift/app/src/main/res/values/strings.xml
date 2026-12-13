@@ -2,6 +2,11 @@
 <resources>
     <string name="app_name">Stadig Lift</string>
 
+    <!-- The rest notification, in iOS's words (RestAlerts in Bridges.swift); the channel is Android's own. -->
+    <string name="rest_channel_name">Rest timer</string>
+    <string name="rest_alarm_title">Rest\'s up</string>
+    <string name="rest_alarm_next">Next: %1$s</string>
+
     <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_continue">Continue</string>

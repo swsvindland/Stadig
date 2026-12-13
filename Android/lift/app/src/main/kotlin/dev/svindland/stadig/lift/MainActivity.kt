@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.lift.rest.AppForeground
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
@@ -34,7 +35,7 @@ class MainActivity : ComponentActivity() {
         val store = if (arguments.inMemoryStore) LiftStoreChoice.InMemory else LiftStoreChoice.File
         // A recreate (savedInstanceState != null) keeps the model the application holds; see LiftModels.
         val fresh = savedInstanceState == null
-        val app = (application as LiftApplication).model(store, freshLaunch = fresh)
+        val app = (application as LiftApplication).model(store, freshLaunch = fresh, uiTesting = arguments.uiTesting)
         model = app
         // `-skipOnboarding` finishes onboarding, and `-startSession`, `-sessionAt` and `-gymSauna` move the app to their state,
         // once, on a fresh launch (not a recreate, which would start the session again), before the root shows anything.
@@ -62,8 +63,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        AppForeground.paused()
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        AppForeground.resumed()
         // A zone change the process slept through: the broadcast only reaches a running process.
         DeviceZone.check()
         // A night in the background moves today on: read the status again. (A clock that moves Today at midnight
