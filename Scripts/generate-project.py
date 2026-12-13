@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEAM = "9HAG9PT8LJ"
 # Each app's version (CFBundleShortVersionString), shared by its extensions and Watch app as the App
 # Store requires. Bump it here when cutting a release branch, then run this script.
-VERSIONS = {"LiftTrack": "1.1", "MacroTrack": "1.1"}
+VERSIONS = {"LiftTrack": "1.2", "MacroTrack": "1.2"}
 # Each app's build number (CFBundleVersion), shared by its extensions and Watch app. Xcode Cloud
 # replaces it with its own on every archive it makes; an archive made by hand in Xcode uses this, so
 # bump it past the last build App Store Connect has before archiving. When Xcode Cloud builds again,
