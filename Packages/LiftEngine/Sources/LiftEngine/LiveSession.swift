@@ -91,6 +91,10 @@ extension LoggedSet {
 }
 
 public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
+    /// Whether a set's row opens its correction: it is logged, and the exercise is strength work (a timed drill or conditioning
+    /// has no weight or reps to correct).
+    public func canCorrect(_ set: LiveSet) -> Bool { set.logged != nil && plan.isStrength }
+
     public var id: UUID
     public var plan: PlannedItem
     public var exerciseID: String

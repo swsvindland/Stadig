@@ -121,6 +121,25 @@ struct SessionDraftTests {
         #expect(draft.logArguments(for: live.items[0].sets[1], basis: .external).loadKg == 17.5)
     }
 
+    @Test func aCorrectionOfNothingLoadedSavesZero() {
+        var draft = SessionDraft()
+        draft.prepare(live.items[0].sets[1], startingLoad: 17.5, increments: curl)
+        draft.reps = 9
+        let none = draft.correctionArguments(basis: .none)
+        #expect(none.reps == 9 && none.loadKg == 0 && none.parts == nil)
+        let loaded = draft.correctionArguments(basis: .external)
+        #expect(loaded.reps == 9 && loaded.loadKg == 17.5 && loaded.parts == nil)
+    }
+
+    @Test func aCorrectionsPartsAreAtTheCorrectedWeight() throws {
+        var draft = SessionDraft()
+        let set = live.items[0].sets[2]
+        draft.prepare(set, startingLoad: 45, increments: curl)
+        let saved = draft.correctionArguments(basis: .external)
+        #expect(saved.loadKg == 45 && saved.parts == draft.correctionParts())
+        #expect(saved.parts?.count == 2)
+    }
+
     @Test func anotherSetsPartsAreLoggedAsPlanned() {
         var draft = SessionDraft()
         draft.prepare(live.items[0].sets[2], startingLoad: 45, increments: curl)

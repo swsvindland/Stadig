@@ -586,12 +586,12 @@ struct EditSetSheet: View {
                     SheetFoot {
                         Button {
                             // Bursts at the corrected weight; none done clears them.
-                            let done = draft.correctionParts()
+                            let saved = draft.correctionArguments(basis: exercise.loadBasis)
                             if let environment = model.environment {
                                 model.update { live in
                                     live.edit(
-                                        item: itemIndex, set: setIndex, reps: draft.reps, loadKg: exercise.loadBasis == .none ? 0 : draft.loadKg,
-                                        rating: rating, parts: done, environment: environment)
+                                        item: itemIndex, set: setIndex, reps: saved.reps, loadKg: saved.loadKg, rating: rating,
+                                        parts: saved.parts, environment: environment)
                                 }
                             }
                             dismiss()

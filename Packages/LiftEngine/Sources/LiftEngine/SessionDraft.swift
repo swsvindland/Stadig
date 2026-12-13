@@ -50,6 +50,12 @@ public struct SessionDraft: Sendable {
         return (reps, basis == .none ? 0 : loadKg, logged)
     }
 
+    /// What `LiveSession.edit` gets when a correction is saved: load 0 for an exercise loaded by nothing, and the parts at the
+    /// corrected weight (`correctionParts()`).
+    public func correctionArguments(basis: LoadBasis) -> (reps: Int, loadKg: Double, parts: [SetPart]?) {
+        (reps, basis == .none ? 0 : loadKg, correctionParts())
+    }
+
     /// A timed set's seconds: since its clock started, else as prescribed.
     public func timedSeconds(_ prescription: SetPrescription, now: Date) -> Int? {
         let elapsed = timerStart.map { Int(now.timeIntervalSince($0)) }

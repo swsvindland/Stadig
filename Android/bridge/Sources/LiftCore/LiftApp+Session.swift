@@ -397,8 +397,9 @@ extension LiftApp {
         if action == .editOpen {
             // A logged set of strength, which is what its row opens for.
             guard let setID = request.setID, let itemID = request.itemID,
-                let index = live.items.firstIndex(where: { $0.id.uuidString == itemID }), live.items[index].plan.isStrength,
+                let index = live.items.firstIndex(where: { $0.id.uuidString == itemID }),
                 let setIndex = live.items[index].sets.firstIndex(where: { $0.id.uuidString == setID }),
+                live.items[index].canCorrect(live.items[index].sets[setIndex]),
                 let logged = live.items[index].sets[setIndex].logged
             else { return }
             let set = live.items[index].sets[setIndex]
@@ -427,9 +428,10 @@ extension LiftApp {
             work.edit = nil
         case .editSave:
             let exercise = context.snapshot.catalog.resolve(logged.exerciseID)
+            let saved = edit.draft.correctionArguments(basis: exercise.loadBasis)
             live.edit(
-                item: index, set: setIndex, reps: edit.draft.reps, loadKg: exercise.loadBasis == .none ? 0 : edit.draft.loadKg,
-                rating: edit.rating, parts: edit.draft.correctionParts(), environment: context.environment, now: moment.now)
+                item: index, set: setIndex, reps: saved.reps, loadKg: saved.loadKg, rating: edit.rating, parts: saved.parts,
+                environment: context.environment, now: moment.now)
             work.live = live
             work.edit = nil
             work.changed = true

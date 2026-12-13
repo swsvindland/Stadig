@@ -116,7 +116,7 @@ public struct SetListFacts: Equatable, Sendable {
         for (index, set) in item.sets.enumerated() where !(fold && set.prescription.kind == .warmup) {
             let position = SetPosition(index, in: item.sets)
             let isNow = current == index
-            let editable = set.logged != nil && item.plan.isStrength
+            let editable = item.canCorrect(set)
             // One logged before a swap reads as the exercise it was done on.
             let doneOnExercise = editable ? set.logged.map { catalog.resolve($0.exerciseID) } : nil
             let rowExercise = doneOnExercise ?? exercise

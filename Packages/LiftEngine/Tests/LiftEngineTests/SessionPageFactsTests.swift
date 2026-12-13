@@ -179,6 +179,20 @@ struct SessionPageFactsTests {
         #expect(!list(mobility, current: nil).rows[0].editable)
     }
 
+    @Test func onlyALoggedSetOfStrengthCanBeCorrected() {
+        var item = item([.working, .working])
+        item.sets[0].logged = logged(item.exerciseID, 62.5, 7, rating: .red)
+        // The one rule the row's `editable` and the bridge's correction both ask: logged, and of strength.
+        #expect(item.canCorrect(item.sets[0]))
+        #expect(!item.canCorrect(item.sets[1]))
+        item.sets[1].skipped = true
+        #expect(!item.canCorrect(item.sets[1]))
+        var mobility = self.item("db-curl", [.working], role: .mobility)
+        mobility.sets[0].logged = logged(mobility.exerciseID, 5, 10)
+        #expect(!mobility.canCorrect(mobility.sets[0]))
+        #expect(list(item, current: nil).rows.map(\.editable) == item.sets.map { item.canCorrect($0) })
+    }
+
     @Test func aRowLoggedBeforeASwapSaysItsExercise() {
         var item = item("lat-pulldown", [.working, .working])
         item.sets[0].logged = logged("barbell-bench-press", 80, 5)
