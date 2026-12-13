@@ -125,6 +125,84 @@ extension LiftCoreSuites {
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
 
+        /// Every token-valued field in the session goldens is one the builder can send, so Kotlin's `when`s are built from what
+        /// Swift really says and not from a fixture's guess.
+        @Test func theGoldensHoldOnlyTokensTheBuilderSends() throws {
+            let lineKinds: Set = ["duration", "reps", "load"]
+            let states = Set([.logged, .skipped, .now, .upNext, .open].map { LiveSessionBuilder.token($0 as SetListFacts.State) })
+            let styles = Set(SetStyle.allCases.map(\.rawValue))
+            let chips =
+                styles.union(
+                    [SetChip.toFormBreakdown, .asManyAsYouCan, .findWeight, .easy].map { LiveSessionBuilder.token($0) })
+            let empties = Set([PartsDraft.Empty.noBursts, .noDrops, .nothingLighter].map { LiveSessionBuilder.token($0) })
+            let docks: Set = ["logger", "rest", "mobility", "done"]
+            let controls = Set(LoggerControls.allCases.map(\.rawValue))
+            let labels: Set = ["warmup", "repOut", "pickWeight", "findingWeight", "work"]
+            let loadTitles = Set([LoadBasis.external, .perHand, .bodyweightPlus, .assisted, .none].map { LiveSessionBuilder.loadTitle($0) })
+            let loggerKinds: Set = ["warmup", "rated", "repOut"]
+            let ratings = Set(SetRating.allCases.map(\.rawValue))
+            let loadKinds = Set(LoadView.Kind.allCases.map(\.rawValue))
+            var seen: [String: Set<String>] = [:]
+            func check(_ field: String, _ value: String?, in allowed: Set<String>) {
+                guard let value else { return }
+                seen[field, default: []].insert(value)
+                #expect(allowed.contains(value), "\(field) = \(value) is not one the builder sends")
+            }
+            func line(_ view: SetLineView?, _ field: String) {
+                guard let view else { return }
+                check("SetLineView.kind (\(field))", view.kind, in: lineKinds)
+                check("LoadView.kind", view.load?.kind.rawValue, in: loadKinds)
+            }
+            func just(_ view: JustLoggedView?) { check("JustLoggedView.rating", view?.rating, in: ratings) }
+            for name in ["logger", "rest", "mobility", "done"] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
+                let screen = try JSONDecoder().decode(LiveSessionScreen.self, from: bytes)
+                guard let live = screen.live else { continue }
+                check("DockView.kind", live.dock.kind, in: docks)
+                check("FocusView.style", live.focus?.style, in: styles)
+                for row in live.focus?.sets ?? [] {
+                    check("SetRowView.state", row.state, in: states)
+                    check("SetRowView.chip", row.chip, in: chips)
+                    check("SetRowView.style", row.style, in: styles)
+                    check("SetRowView.rating", row.rating, in: ratings)
+                    // Only an open row wears a chip.
+                    #expect(row.chip == nil || row.state == "open", "A \(row.state) row wears a chip")
+                    line(row.line, "row")
+                }
+                line(live.next?.timed, "next")
+                check("NextExerciseView.styled", live.next?.styled, in: styles)
+                if let logger = live.dock.logger {
+                    check("LoggerView.controls", logger.controls, in: controls)
+                    check("LoggerView.kind", logger.kind, in: loggerKinds)
+                    check("LoggerView.loadTitle", logger.loadTitle, in: loadTitles)
+                    check("HeaderView.label", logger.header.label, in: labels)
+                    check("HeaderView.style", logger.header.style, in: styles)
+                    check("PartsView.style", logger.parts?.style, in: styles)
+                    check("PartsView.empty", logger.parts?.empty, in: empties)
+                    line(logger.header.lastTime, "lastTime")
+                }
+                if let rest = live.dock.rest {
+                    just(rest.logged)
+                    check("NextSetView.style", rest.next?.style, in: styles)
+                    line(rest.next?.target, "nextSet")
+                }
+                just(live.dock.undo)
+            }
+            // The fixtures between them show each kind of line, so a kind nobody sends can't hide in one.
+            #expect(seen["SetLineView.kind (row)"] == ["load", "reps"])
+            #expect(seen["SetLineView.kind (next)"] == ["duration"])
+            #expect(seen["SetRowView.chip"] == ["asManyAsYouCan"])
+            #expect(seen["PartsView.empty"] == ["nothingLighter"])
+            let summary = try JSONDecoder().decode(
+                SummaryScreen.self, from: Data(contentsOf: Self.contract.appendingPathComponent("summary-screen.json")))
+            let tones: Set = ["good", "ok", "bad", "accent"]
+            let kinds: Set = ["up", "held", "down", "missed", "rest", "ratings", "found"]
+            for lesson in summary.lessons {
+                check("LessonView.tone", lesson.tone, in: tones)
+                check("LessonView.kind", lesson.kind, in: kinds)
+            }
+        }
+
         @Test func finishRequestMatchesTheContract() throws {
             try check(FinishRequest.contractTired, against: "finish-request.json")
         }
@@ -349,23 +427,28 @@ extension LiveSessionScreen {
                     SetRowView(
                         setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", warmup: false, number: 1, state: "logged",
                         line: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false), rating: "orange",
-                        ratingLabel: "Just right", doneOn: "2026-10-12", style: "dropSet", note: "Felt heavy", editable: true, chip: nil),
+                        ratingLabel: "Just right", doneOn: "Cable Row", style: "dropSet", note: "Felt heavy", editable: true, chip: nil),
                     SetRowView(
                         setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", warmup: false, number: 2, state: "now",
                         line: SetLineView(
-                            kind: "parts", seconds: 45, reps: 5, load: contractLoad,
-                            parts: [PartView(reps: 3, amount: 70, guess: true), PartView(reps: 3, amount: nil, guess: false)], plus: true),
-                        rating: nil, ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: "asManyAsYouCan"),
+                            kind: "load", seconds: nil, reps: 5, load: contractLoad,
+                            parts: [PartView(reps: 3, amount: 70, guess: true), PartView(reps: 3, amount: nil, guess: false)], plus: false),
+                        rating: nil, ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: nil),
+                    // Only an open row wears a chip.
+                    SetRowView(
+                        setID: "3399FB76-ADC6-478E-AF65-7014D683A194", warmup: false, number: 3, state: "open",
+                        line: SetLineView(kind: "reps", seconds: nil, reps: 5, load: nil, parts: [], plus: true), rating: nil,
+                        ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: "asManyAsYouCan"),
                 ]),
             next: NextExerciseView(
                 name: "Barbell Row", conditioning: "20 min at zone 2", block: "Main lift", sets: 3, reps: 8, styled: "restPause", load: contractLoad,
-                timed: SetLineView(kind: "time", seconds: 600, reps: 1, load: nil, parts: [], plus: false)),
+                timed: SetLineView(kind: "duration", seconds: 600, reps: 0, load: nil, parts: [], plus: false)),
             others: [
                 OtherRow(
                     itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, done: false, skipped: false,
                     conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
                 OtherRow(
-                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "StairMaster Zone 2", current: false, done: false, skipped: true,
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Stationary Bike", current: false, done: false, skipped: true,
                     conditioning: "20 min at zone 2", block: "Conditioning", setsDone: nil, setsCount: nil, options: contractOptions),
             ], notes: ["Warm up the shoulders."],
             dock: DockView(
@@ -378,7 +461,7 @@ extension LiveSessionScreen {
                     platesPerSide: [20, 1.25], plateUnit: "kg", load: contractLoad, loadTitle: "weight", reps: 5, kind: "rated", styled: true,
                     parts: PartsView(
                         style: "dropSet", parts: [PartView(reps: 3, amount: 70, guess: true)], canAddBurst: true, canRemoveBurst: true,
-                        empty: "Nothing lighter to drop to."), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, seconds: 45,
+                        empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, seconds: 45,
                     timerStartedMillis: 1_792_404_030_000, unilateral: true), rest: nil, mobility: nil, undo: nil),
             options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
         ended: nil, typedInvalid: true)

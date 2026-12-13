@@ -660,6 +660,35 @@ extension LiftCoreSuites {
             #expect(try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600)).status.summary == nil)
         }
 
+        @Test func aFileThatWontGoAfterTheRecordIsSavedDoesNotStopTheAppOpening() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.send(app, Self.request("start"), at: Self.at(0))
+            let id = try #require(first.live?.id)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(first).setID), at: Self.at(10))
+            let late = Self.at(10 + 7 * 3600)
+            let reopened = try Self.openApp(folder)
+            // The store is open; the folder is closed to removals before the first call that has a moment reads the file.
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            try #require(!FileManager.default.isWritableFile(atPath: folder.path), "The folder is still writable (running as root?)")
+            let status = try LiftAppTests.status(reopened.statusJSON(nowMillis: late, zoneID: Self.oslo))
+            #expect(status.summary == id)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            #expect(try Self.records(reopened).count == 1)
+            #expect(FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(reopened.staleFileRemains)
+            // Writable again: the next call removes it, and the record stays one.
+            let screen = try Self.send(reopened, Self.request("show"), at: late)
+            #expect(screen.live == nil && screen.status.summary == id)
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(try Self.records(reopened).count == 1)
+            #expect(reopened.staleFileRemains == false)
+        }
+
         @Test func theCallThatClosesASessionLeftOpenNamesItAsEnded() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
@@ -1092,7 +1121,9 @@ extension LiftCoreSuites {
             // An exercise with no work sets says its block.
             app.live?.items[2].sets.removeAll { $0.prescription.kind != .warmup }
             let others = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
-            #expect(others.map(\.name) == ["Barbell Bench Press", "Barbell Row", "Overhead Press", "StairMaster Zone 2"])
+            let snapshot = try #require(app.read?.snapshot)
+            let conditioningName = snapshot.catalog.resolve(try #require(app.live?.items[3].exerciseID)).name
+            #expect(others.map(\.name) == ["Barbell Bench Press", "Barbell Row", "Overhead Press", conditioningName])
             #expect(others.map(\.current) == [true, false, false, false])
             let bench = others[0]
             #expect(bench.setsDone == 0 && bench.setsCount == 3 && !bench.skipped && bench.conditioning == nil && bench.block == nil && !bench.done)
