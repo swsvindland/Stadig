@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -461,6 +462,9 @@ fun WeekdayChips(
 
 private val STEPPER_MIN_HEIGHT = 72.dp
 
+/** The width of a stepper's − and +, the control's full height to hit. */
+val STEPPER_BUTTON_WIDTH = 72.dp
+
 /**
  * A number to step and to type: minus, the value over its [label], plus, on the raised grey, at least 72.dp tall (it grows
  * with large text, so the label and the value are never cut). Minus and plus are tagged `$tag.minus` and `$tag.plus`, and
@@ -469,7 +473,8 @@ private val STEPPER_MIN_HEIGHT = 72.dp
  * what was typed to [onEntry] exactly as typed, and the caller (Swift) decides what it means. The stepper holds no number:
  * [value] is what to show. [error], when the last thing typed was refused, is said under the stepper in red (tagged
  * `$tag.error`) and is the field's error for a screen reader. [minusLabel] and [plusLabel] are what a screen reader calls the
- * two buttons when "Decrease <label>" and "Increase <label>" don't say it.
+ * two buttons when "Decrease <label>" and "Increase <label>" don't say it. [buttonWidth] is each button's width, a fingertip
+ * at least, where two steppers share a row.
  */
 @Composable
 fun InkStepper(
@@ -484,6 +489,7 @@ fun InkStepper(
     error: String? = null,
     minusLabel: String? = null,
     plusLabel: String? = null,
+    buttonWidth: Dp = STEPPER_BUTTON_WIDTH,
 ) {
     var typing by remember { mutableStateOf(false) }
     val decrease = minusLabel ?: stringResource(R.string.stepper_decrease, label)
@@ -501,7 +507,13 @@ fun InkStepper(
                 .background(Ink.raised.resolve()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StepperButton(plus = false, description = decrease, tag = "$tag.minus", onClick = onMinus)
+            StepperButton(
+                plus = false,
+                description = decrease,
+                tag = "$tag.minus",
+                width = buttonWidth,
+                onClick = onMinus,
+            )
             Column(
                 Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -529,7 +541,7 @@ fun InkStepper(
                     }
                 }
             }
-            StepperButton(plus = true, description = increase, tag = "$tag.plus", onClick = onPlus)
+            StepperButton(plus = true, description = increase, tag = "$tag.plus", width = buttonWidth, onClick = onPlus)
         }
         if (error != null) {
             BasicText(
@@ -603,12 +615,13 @@ private fun StepperButton(
     plus: Boolean,
     description: String,
     tag: String,
+    width: Dp,
     onClick: () -> Unit,
 ) {
     val line = Ink.text.resolve()
     Box(
         Modifier
-            .width(72.dp)
+            .width(width)
             .fillMaxHeight()
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)

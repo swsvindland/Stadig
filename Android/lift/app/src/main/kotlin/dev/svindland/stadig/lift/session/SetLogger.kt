@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +52,7 @@ import dev.svindland.stadig.design.InkStepper
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -67,6 +71,19 @@ import dev.svindland.stadig.lift.shared.line
 import dev.svindland.stadig.lift.shared.shortDetailRes
 import dev.svindland.stadig.lift.shared.R as SharedR
 
+/** The reps stepper's width beside the load, as iOS caps it on the phone. */
+private val REPS_STEPPER_WIDTH = 132.dp
+
+/** The buttons' width when two steppers share a row: a fingertip, as iOS's 44 points but for the 48 dp a target needs. */
+private val SIDE_BY_SIDE_BUTTON_WIDTH = 48.dp
+
+/**
+ * The dock's content width from which the load and the reps sit side by side: the reps' 132, the gap of 8 and the load's two
+ * 48 dp buttons around about 100 dp for its number and its title ("Assistance", "95 lb"). Narrower, and the number would
+ * shrink to half its size to fit, so they stack: a 320 dp phone (272 dp of content) stacks, a 392 dp one (344 dp) doesn't.
+ */
+private val SIDE_BY_SIDE_MIN_WIDTH = 344.dp
+
 private const val RATING_HEIGHT = 84
 private const val CLOCK_SP = 40
 
@@ -82,6 +99,14 @@ internal fun SetLogger(
     send: (SessionRequest) -> Unit,
     onLogging: () -> Unit,
 ) {
+    // A number typed into a field is sent when the field loses focus, and a tap on a button in touch mode doesn't take the focus
+    // from it. So every request but a typed one first lets go of the focus: what is open is sent before the tap's own request,
+    // in the queue's order, rather than after it names a set that is no longer in front.
+    val focus = LocalFocusManager.current
+    val sendCommitted: (SessionRequest) -> Unit = { request ->
+        if (request.action !in TYPED_ACTIONS) focus.clearFocus()
+        send(request)
+    }
     // Which field was last typed into: a refusal is said under that one, and a set of its own starts with none.
     key(logger.setID) {
         var typed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -91,7 +116,7 @@ internal fun SetLogger(
                 Controls.Strength -> {
                     StrengthControls(
                         logger,
-                        send,
+                        sendCommitted,
                         onLogging,
                         refused = { field -> typedInvalid && typed == field },
                         onTyped = { typed = it },
@@ -99,11 +124,11 @@ internal fun SetLogger(
                 }
 
                 Controls.Timed -> {
-                    TimedControls(logger, send, onLogging)
+                    TimedControls(logger, sendCommitted, onLogging)
                 }
 
                 Controls.Conditioning -> {
-                    ConditioningControls(logger, send, onLogging)
+                    ConditioningControls(logger, sendCommitted, onLogging)
                 }
 
                 Controls.Heat -> {
@@ -111,7 +136,7 @@ internal fun SetLogger(
                         HeatDock(
                             heat,
                             logger,
-                            send,
+                            sendCommitted,
                             onLogging,
                             refused = typedInvalid && typed == "heat",
                             onTyped = { typed = "heat" },
@@ -122,6 +147,16 @@ internal fun SetLogger(
         }
     }
 }
+
+/** The requests that carry a typed number: they are the commit itself, so they don't first let go of the focus. */
+private val TYPED_ACTIONS =
+    setOf(
+        SessionActions.TYPE_LOAD,
+        SessionActions.TYPE_REPS,
+        SessionActions.TYPE_PART_LOAD,
+        SessionActions.TYPE_PART_REPS,
+        SessionActions.HEAT_TYPE,
+    )
 
 /** Which set it is, and what it was last time; the plates under the set at large text, beside it otherwise. */
 @Composable
@@ -189,6 +224,7 @@ private fun StrengthControls(
     val strings = strings()
     val locale = LocalConfiguration.current.locales[0]
     var askMissed by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val refusal = stringResource(R.string.logger_refused)
 
     fun log(rating: Rating?) {
@@ -196,42 +232,66 @@ private fun StrengthControls(
         send(about(logger, SessionActions.LOG, rating = rating?.raw))
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        logger.load?.let { load ->
-            InkStepper(
-                value = load.line(locale, strings).orEmpty(),
-                label = LiveText.loadTitle(logger.loadTitle ?: LoadTitle.Weight, strings),
-                onMinus = { send(about(logger, SessionActions.LOAD, step = -1, draft = true)) },
-                onPlus = { send(about(logger, SessionActions.LOAD, step = 1, draft = true)) },
-                onEntry = {
-                    onTyped("load")
-                    send(about(logger, SessionActions.TYPE_LOAD, text = it, draft = true))
-                },
-                tag = "logger.load",
-                entry = load.amount?.let { formatLoadNumber(it, locale) }.orEmpty(),
-                error = if (refused("load")) refusal else null,
-            )
-        }
-        InkStepper(
-            value = logger.reps.toString(),
-            label =
-                stringResource(
-                    if (logger.kind ==
-                        SetKind.RepOut
-                    ) {
-                        R.string.logger_reps_done
-                    } else {
-                        R.string.logger_reps
+        // Side by side as iOS keeps them, the reps at a fixed width and the load taking the rest, where the dock is wide enough for
+        // both steppers at the narrower buttons; one over the other below that and at large text.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val sideBySide = logger.load != null && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH
+            val loadStepper: @Composable (Modifier) -> Unit = { modifier ->
+                logger.load?.let { load ->
+                    InkStepper(
+                        value = load.line(locale, strings).orEmpty(),
+                        label = LiveText.loadTitle(logger.loadTitle ?: LoadTitle.Weight, strings),
+                        onMinus = { send(about(logger, SessionActions.LOAD, step = -1, draft = true)) },
+                        onPlus = { send(about(logger, SessionActions.LOAD, step = 1, draft = true)) },
+                        onEntry = {
+                            onTyped("load")
+                            send(about(logger, SessionActions.TYPE_LOAD, text = it, draft = true))
+                        },
+                        tag = "logger.load",
+                        modifier = modifier,
+                        entry = load.amount?.let { formatLoadNumber(it, locale) }.orEmpty(),
+                        error = if (refused("load")) refusal else null,
+                        buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
+                    )
+                }
+            }
+            val repsStepper: @Composable (Modifier) -> Unit = { modifier ->
+                InkStepper(
+                    value = logger.reps.toString(),
+                    label =
+                        stringResource(
+                            if (logger.kind ==
+                                SetKind.RepOut
+                            ) {
+                                R.string.logger_reps_done
+                            } else {
+                                R.string.logger_reps
+                            },
+                        ),
+                    onMinus = { send(about(logger, SessionActions.REPS, step = -1, draft = true)) },
+                    onPlus = { send(about(logger, SessionActions.REPS, step = 1, draft = true)) },
+                    onEntry = {
+                        onTyped("reps")
+                        send(about(logger, SessionActions.TYPE_REPS, text = it, draft = true))
                     },
-                ),
-            onMinus = { send(about(logger, SessionActions.REPS, step = -1, draft = true)) },
-            onPlus = { send(about(logger, SessionActions.REPS, step = 1, draft = true)) },
-            onEntry = {
-                onTyped("reps")
-                send(about(logger, SessionActions.TYPE_REPS, text = it, draft = true))
-            },
-            tag = "logger.reps",
-            error = if (refused("reps")) refusal else null,
-        )
+                    tag = "logger.reps",
+                    modifier = modifier,
+                    error = if (refused("reps")) refusal else null,
+                    buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
+                )
+            }
+            if (sideBySide) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    loadStepper(Modifier.weight(1f))
+                    repsStepper(Modifier.width(REPS_STEPPER_WIDTH))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    loadStepper(Modifier)
+                    repsStepper(Modifier)
+                }
+            }
+        }
         logger.parts?.let { parts ->
             SetPartsRow(
                 parts,
@@ -276,7 +336,13 @@ private fun StrengthControls(
                     )
                 }
                 RatingButtons { rating ->
-                    if (rating == Rating.Missed && logger.missedOpensSheet) askMissed = true else log(rating)
+                    if (rating == Rating.Missed && logger.missedOpensSheet) {
+                        // What is typed is sent now, before the sheet's pick names the set.
+                        focus.clearFocus()
+                        askMissed = true
+                    } else {
+                        log(rating)
+                    }
                 }
             }
         }

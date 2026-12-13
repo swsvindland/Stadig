@@ -197,6 +197,9 @@
     <string name="logger_remove_burst">Take off the last burst</string>
     <string name="logger_part_about">about</string>
     <string name="logger_part_change_weight">Change the weight</string>
+    <!-- A burst's or a drop's reps buttons; %1$s is its name ("Burst 1", "Drop 2"). iOS moves them with an adjustable action, which has no words. -->
+    <string name="logger_part_fewer">Fewer reps, %1$s</string>
+    <string name="logger_part_more">More reps, %1$s</string>
     <string name="logger_timer_left">Time left</string>
     <string name="logger_timer_elapsed">Time so far</string>
     <string name="rest_less_spoken">Fifteen seconds less</string>

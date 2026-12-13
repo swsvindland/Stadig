@@ -197,6 +197,100 @@ class DockTest {
     }
 
     @Test
+    fun aTypedLoadIsKeptWhenARatingIsTappedWithoutDone() {
+        context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("nb-NO")
+        localeChanged = true
+        at("set")
+        waitFor("logger.load.entry")
+        click("logger.load.entry")
+        rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
+        // No keyboard Done: the tap on a rating is the only thing that ends the typing.
+        click("logger.ratingOrange")
+        waitFor("session.loggedSet")
+        assertTrue(
+            "The set was logged at the typed load: ${words("session.loggedSet")}",
+            words("session.loggedSet").contains("82,5"),
+        )
+    }
+
+    @Test
+    fun aTypedReadingIsKeptWhenTheSaunaIsStarted() {
+        at("heat", "-gymSauna")
+        waitFor("heat.thermometer.entry")
+        click("heat.thermometer.entry")
+        rule.onNodeWithTag("heat.thermometer.entry").performTextReplacement("190")
+        click("heat.start")
+        waitFor("heat.done")
+        rule.waitUntil(timeoutMillis = 10_000) { words("heat.thermometer.entry").contains("190") }
+        assertTrue("The reading shown is the typed one", words("heat.thermometer.entry").contains("190"))
+    }
+
+    @Test
+    fun theStepsOfAPartSayWhichPartTheyMove() {
+        at("rest-pause")
+        waitFor("logger.part.1")
+        assertEquals("Fewer reps, Burst 1", description("logger.part.1.minus"))
+        assertEquals("More reps, Burst 1", description("logger.part.1.plus"))
+        launchAgain("drop-set")
+        waitFor("logger.part.2")
+        assertEquals("Fewer reps, Drop 2", description("logger.part.2.minus"))
+        assertEquals("More reps, Drop 2", description("logger.part.2.plus"))
+    }
+
+    @Test
+    fun theLoadAndRepsStackOnAPhoneAndShareARowWhereTheyFit() {
+        at("set")
+        waitFor("logger.reps.minus")
+        val stacked = top("logger.reps.minus") > top("logger.load.minus")
+        assertTrue("On the narrow phone one is over the other", stacked)
+        try {
+            // 400 dp wide: the dock's content is 352 dp, past where the two fit.
+            shell("wm size 800x1280")
+            shell("wm density 320")
+            rule.waitUntil(timeoutMillis = 20_000) {
+                exists("logger.reps.minus") && top("logger.reps.minus") == top("logger.load.minus")
+            }
+            assertTrue(
+                "The reps are beside the load, to its right",
+                left("logger.reps.minus") > left("logger.load.plus"),
+            )
+            // iOS caps the reps at 132 pt.
+            val density = context.resources.displayMetrics.density
+            val reps = (left("logger.reps.plus") - left("logger.reps.minus")) / density
+            assertTrue("The reps stepper is narrow beside the load, $reps dp", reps < 132f)
+        } finally {
+            shell("wm size reset")
+            shell("wm density reset")
+        }
+    }
+
+    private fun launchAgain(point: String) {
+        scenario?.close()
+        at(point)
+    }
+
+    private fun description(tag: String): String =
+        rule
+            .onAllNodesWithTag(tag, useUnmergedTree = true)[0]
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString()
+            .orEmpty()
+
+    private fun top(tag: String): Float =
+        rule
+            .onAllNodesWithTag(tag, useUnmergedTree = true)[0]
+            .fetchSemanticsNode()
+            .boundsInRoot.top
+
+    private fun left(tag: String): Float =
+        rule
+            .onAllNodesWithTag(tag, useUnmergedTree = true)[0]
+            .fetchSemanticsNode()
+            .boundsInRoot.left
+
+    @Test
     fun aRefusedLoadSaysSo() {
         at("set")
         waitFor("logger.load.entry")

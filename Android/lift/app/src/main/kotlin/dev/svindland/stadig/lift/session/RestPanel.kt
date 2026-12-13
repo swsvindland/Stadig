@@ -116,8 +116,8 @@ internal fun RestPanel(
     }
 }
 
-private const val CLOCK_BASE_SP = 76
-private const val RULER_HEIGHT = 20
+private const val CLOCK_BASE_SP = 116
+private const val RULER_HEIGHT = 28
 
 /** Fifteen seconds less, fifteen more, and skip: skip has a row of its own where a third of the dock would break its words. */
 @Composable

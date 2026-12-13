@@ -44,8 +44,6 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.LiveText
-import dev.svindland.stadig.lift.shared.LoadKind
-import dev.svindland.stadig.lift.shared.LoadView
 import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.PartView
 import dev.svindland.stadig.lift.shared.PartsView
@@ -177,16 +175,6 @@ internal fun SetPartsRow(
     }
 }
 
-/** A drop's weight as the set's own reads, in the gym's unit and the exercise's way of loading. */
-private fun weightOf(
-    logger: LoggerView,
-    amount: Double,
-): LoadView {
-    // A part has an amount: the load's own kind when it has one to give, else a plain weight.
-    val kind = logger.load?.kind?.takeIf { it.carriesAmount } ?: LoadKind.External
-    return LoadView(kind, amount, logger.load?.unit ?: logger.plateUnit)
-}
-
 private fun request(
     logger: LoggerView,
     action: String,
@@ -218,7 +206,9 @@ private fun PartControl(
     val locale = LocalConfiguration.current.locales[0]
     val number = index + 1
     val drop = style == SetStyle.DropSet
-    val weight = if (drop) part.amount?.let { weightOf(logger, it) } else null
+    // Swift reads the drop's weight as the exercise's basis words it.
+    val weight = if (drop) part.load else null
+    val name = LiveText.partName(style, number, strings)
     val label = LiveText.partLabel(style, number, weight, locale, strings)
     val value = LiveText.partReps(part, strings)
     val change = stringResource(R.string.logger_part_change_weight)
@@ -255,7 +245,11 @@ private fun PartControl(
             }
             Box(Modifier.size(width = 1.dp, height = 24.dp).background(Ink.hairline.resolve()))
         }
-        StepButton(plus = false, tag = "logger.part.$number.minus") {
+        StepButton(
+            plus = false,
+            tag = "logger.part.$number.minus",
+            description = stringResource(R.string.logger_part_fewer, name),
+        ) {
             send(request(logger, SessionActions.PART_REPS, part = index, step = -1))
         }
         Row(
@@ -282,7 +276,11 @@ private fun PartControl(
                     ),
             )
         }
-        StepButton(plus = true, tag = "logger.part.$number.plus") {
+        StepButton(
+            plus = true,
+            tag = "logger.part.$number.plus",
+            description = stringResource(R.string.logger_part_more, name),
+        ) {
             send(request(logger, SessionActions.PART_REPS, part = index, step = 1))
         }
     }
@@ -303,7 +301,7 @@ private fun PartWeight(
     val strings = strings()
     val locale = LocalConfiguration.current.locales[0]
     val amount = part.amount ?: return
-    val weight = weightOf(logger, amount)
+    val weight = part.load ?: return
     val style = SetStyle.DropSet
     val name = LiveText.partName(style, index + 1, strings)
     InkStepper(
@@ -326,6 +324,7 @@ private fun PartWeight(
 private fun StepButton(
     plus: Boolean,
     tag: String,
+    description: String,
     onClick: () -> Unit,
 ) {
     val line = Ink.text2.resolve()
@@ -333,7 +332,8 @@ private fun StepButton(
         Modifier
             .size(PART_HEIGHT)
             .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(16.dp)) {
