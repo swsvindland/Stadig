@@ -11,10 +11,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -25,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
@@ -34,6 +43,7 @@ import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.swift.BridgeProblem
+import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -62,6 +72,17 @@ private fun RootContent(
     arguments: LaunchArguments,
     state: AppState,
 ) {
+    // A read that fails while the app is open (P77): said over what is already there, with Try again. The model's problems
+    // have no replay, so this collects from the first frame, whatever the state.
+    val snackbar = remember { SnackbarHostState() }
+    val words = stringResource(R.string.root_read_problem)
+    val again = stringResource(SharedR.string.try_again)
+    LaunchedEffect(model) {
+        model.problems.collectLatest {
+            val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) model.refresh()
+        }
+    }
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         when (val now = state) {
             AppState.Opening -> {
@@ -74,7 +95,7 @@ private fun RootContent(
 
             is AppState.Ready -> {
                 if (now.status.onboarded) {
-                    MainScreen(model)
+                    MainScreen(model, initial = arguments.firstBackStack())
                 } else {
                     // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
                     val onboarding =
@@ -89,8 +110,24 @@ private fun RootContent(
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) { data ->
+            Snackbar(
+                data,
+                modifier = Modifier.testTag("root.snackbar"),
+                containerColor = Ink.text.resolve(),
+                contentColor = Ink.ground.resolve(),
+                actionColor = Ink.ground.resolve(),
+            )
+        }
     }
 }
+
+/**
+ * The back stack a launch starts on: Today, and with `-startSession` the session's page over it. A debug launch that goes
+ * on to `-sessionAt summary` has finished its session, so there is no page to open: the summary comes from the status (F16).
+ */
+private fun LaunchArguments.firstBackStack(): List<NavKey> =
+    if (startSession && sessionAt != "summary") listOf(TodayKey, SessionKey) else listOf(TodayKey)
 
 /** A store that wouldn't open or read: what happened in words, and a way to try again. */
 @Composable

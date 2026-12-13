@@ -110,6 +110,29 @@ class FirstRunTest {
     }
 
     @Test
+    fun startSessionOpensTheSessionAndARecreateKeepsIt() {
+        launch("-uiTesting", "-skipOnboarding", "-startSession")
+        waitFor("session.screen")
+        val before = nameOf("session.exerciseName")
+        // A recreate is not a fresh launch: it neither starts a session again nor leaves the page.
+        scenario!!.recreate()
+        waitFor("session.exerciseName")
+        assertEquals(before, nameOf("session.exerciseName"))
+        // Back minimizes the page, and Today offers Resume.
+        Espresso.pressBack()
+        waitFor("today.resumeSession")
+    }
+
+    private fun nameOf(tag: String): String =
+        rule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
+    @Test
     fun aNewerStoreShowsTheProblem() {
         val file = File(liftStorePath(context))
         val aside = File(file.path + ".aside")

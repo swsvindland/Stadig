@@ -13,20 +13,51 @@ class LaunchArgumentsTest {
         assertTrue(parsed.inMemoryStore)
         assertEquals("goals", parsed.onboardingStep)
         assertFalse(parsed.skipOnboarding)
-        assertFalse(parsed.sampleSession)
+        assertFalse(parsed.startSession)
+        assertNull(parsed.sessionAt)
     }
 
     @Test
     fun debugReadsAndroidsOwnNames() {
-        val parsed = LaunchArguments.parse(listOf("-skipOnboarding", "-sampleSession"), debug = true)
+        val parsed = LaunchArguments.parse(listOf("-skipOnboarding"), debug = true)
         assertTrue(parsed.skipOnboarding)
-        assertTrue(parsed.sampleSession)
         assertFalse(parsed.inMemoryStore)
     }
 
     @Test
+    fun sessionArgumentsReadIOSNames() {
+        val parsed = LaunchArguments.parse(listOf("-startSession", "-sessionAt", "rest", "-gymSauna"), debug = true)
+        assertTrue(parsed.startSession)
+        assertEquals("rest", parsed.sessionAt)
+        assertTrue(parsed.gymSauna)
+        assertNull(parsed.sessionSheet)
+        assertEquals("swap", LaunchArguments.parse(listOf("-sessionSheet", "swap"), debug = true).sessionSheet)
+    }
+
+    @Test
+    fun uiTestingIsInMemory() {
+        val parsed = LaunchArguments.parse(listOf("-uiTesting"), debug = true)
+        assertTrue(parsed.uiTesting)
+        assertTrue(parsed.inMemoryStore)
+    }
+
+    @Test
+    fun sampleSessionIsGone() {
+        // An argument no one reads any more is left out, as every unknown one is.
+        val parsed = LaunchArguments.parse(listOf("-sampleSession"), debug = true)
+        assertEquals(LaunchArguments.NONE, parsed)
+    }
+
+    @Test
+    fun aPointWithNoValueIsIgnored() {
+        assertNull(LaunchArguments.parse(listOf("-sessionAt"), debug = true).sessionAt)
+        assertNull(LaunchArguments.parse(listOf("-sessionAt", "-startSession"), debug = true).sessionAt)
+    }
+
+    @Test
     fun releaseReadsNothing() {
-        val args = listOf("-inMemoryStore", "-onboardingStep", "goals", "-skipOnboarding", "-sampleSession")
+        val args =
+            listOf("-inMemoryStore", "-onboardingStep", "goals", "-skipOnboarding", "-startSession", "-uiTesting")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
 
@@ -49,7 +80,6 @@ class LaunchArgumentsTest {
         assertTrue(parsed.inMemoryStore)
         assertEquals("body", parsed.onboardingStep)
         assertFalse(parsed.skipOnboarding)
-        assertFalse(parsed.sampleSession)
     }
 
     @Test

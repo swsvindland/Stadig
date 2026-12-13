@@ -1,0 +1,587 @@
+package dev.svindland.stadig.lift.session
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Eyebrow
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.DockKind
+import dev.svindland.stadig.lift.shared.FocusView
+import dev.svindland.stadig.lift.shared.LiveText
+import dev.svindland.stadig.lift.shared.LiveView
+import dev.svindland.stadig.lift.shared.NextExerciseView
+import dev.svindland.stadig.lift.shared.OtherRow
+import dev.svindland.stadig.lift.shared.RowState
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.shared.SetRowView
+import dev.svindland.stadig.lift.shared.WarmupsView
+import dev.svindland.stadig.design.R as DesignR
+import dev.svindland.stadig.lift.shared.R as SharedR
+
+/** The page's scrolling content: the exercise in front of you, the next one and the whole session. */
+@Composable
+internal fun SessionBody(
+    live: LiveView,
+    send: (SessionRequest) -> Unit,
+) {
+    val resting = live.dock.kind == DockKind.Rest
+    live.focus?.let { FocusedExercise(it, resting, send) }
+    live.next?.let { NextLine(it) }
+    WholeSession(live, send)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** The exercise in front of you: what it is and how to do it today, then its sets. */
+@Composable
+private fun FocusedExercise(
+    focus: FocusView,
+    resting: Boolean,
+    send: (SessionRequest) -> Unit,
+) {
+    val strings = strings()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // While resting the dock is tall: the name is smaller (the advice waits for the set, which Swift sends as none).
+        Column(
+            Modifier.padding(horizontal = 4.dp).padding(top = if (resting) 2.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (resting) 3.dp else 4.dp),
+        ) {
+            Eyebrow(
+                LiveText.eyebrow(focus, strings),
+                modifier = Modifier.testTag("session.eyebrow"),
+                color = LocalAccent.current.resolve(),
+            )
+            BasicText(
+                focus.name,
+                modifier = Modifier.testTag("session.exerciseName").semantics { heading() },
+                style =
+                    TextStyle(
+                        fontSize = if (resting) 28.sp else 32.sp,
+                        lineHeight = if (resting) 32.sp else 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.8).sp,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+            focus.insteadOf?.let {
+                BasicText(
+                    stringResource(R.string.session_instead_of, it),
+                    style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
+                )
+            }
+            focus.advice?.let {
+                BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
+            }
+        }
+        val conditioning = focus.conditioning
+        if (conditioning != null) {
+            Conditioning(conditioning, focus)
+        } else if (focus.sets.isNotEmpty() || focus.warmups != null) {
+            SetList(focus, send)
+        }
+    }
+}
+
+/** A conditioning exercise's plan, and what it logged: it has no set list. */
+@Composable
+private fun Conditioning(
+    plan: String,
+    focus: FocusView,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .inkCard()
+            .padding(14.dp)
+            .testTag("session.conditioning"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BasicText(
+            plan,
+            style =
+                TextStyle(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    color = Ink.text.resolve(),
+                ),
+        )
+        focus.conditioningDone?.let { done ->
+            val words =
+                done.averageHeartRate?.let { stringResource(R.string.session_conditioning_done_avg, done.minutes, it) }
+                    ?: stringResource(R.string.session_conditioning_done, done.minutes)
+            BasicText(words, style = TextStyle(fontSize = 15.sp, color = Ink.text2.resolve()))
+        }
+    }
+}
+
+/** The current exercise's sets: the warm-ups folded into one line, the done ones quiet with their rating, the one in front of you marked Now. */
+@Composable
+private fun SetList(
+    focus: FocusView,
+    send: (SessionRequest) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().inkCard().padding(horizontal = 14.dp, vertical = 2.dp)) {
+        focus.warmups?.let { WarmupLine(it) }
+        focus.sets.forEachIndexed { index, row ->
+            if (index > 0 || focus.warmups != null) Hairline()
+            SetRow(row, focus.itemID, send)
+        }
+    }
+}
+
+@Composable
+private fun Hairline() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
+}
+
+/** Every warm-up in a line: "Warm-up · 40×5 · 60×3", ticked once they are done. */
+@Composable
+private fun WarmupLine(warmups: WarmupsView) {
+    val strings = strings()
+    val locale = LocalConfiguration.current.locales[0]
+    val words = LiveText.warmups(warmups, strings, locale)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .testTag("session.warmups")
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SetNumber("W", if (warmups.done) NumberState.Done else NumberState.Pending)
+        BasicText(
+            words,
+            modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+            style = TextStyle(fontSize = 15.sp, fontFeatureSettings = "tnum", color = Ink.text2.resolve()),
+        )
+        if (warmups.done) Tick(stringResource(R.string.session_done))
+    }
+}
+
+private enum class NumberState { Pending, Now, Done }
+
+/** A set's number in its circle: filled with the accent for the one in front of you, an outline once done. It grows into a pill where the text is large. */
+@Composable
+private fun SetNumber(
+    text: String,
+    state: NumberState,
+) {
+    val accent = LocalAccent.current.resolve()
+    val hairline = Ink.hairline.resolve()
+    val raised = Ink.raised.resolve()
+    val words =
+        when (state) {
+            NumberState.Now -> Ink.onAccent.resolve()
+            NumberState.Done -> Ink.text3.resolve()
+            NumberState.Pending -> Ink.text2.resolve()
+        }
+    Box(
+        Modifier
+            .sizeIn(minWidth = 30.dp, minHeight = 30.dp)
+            .clip(CircleShape)
+            .background(
+                if (state ==
+                    NumberState.Now
+                ) {
+                    accent
+                } else if (state == NumberState.Pending) {
+                    raised
+                } else {
+                    Color.Transparent
+                },
+            ).then(if (state == NumberState.Done) Modifier.border(1.5.dp, hairline, CircleShape) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text,
+            style =
+                TextStyle(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                    color = words,
+                ),
+        )
+    }
+}
+
+/** A check mark, drawn, in the good colour. [description] is what a screen reader says for it. */
+@Composable
+private fun Tick(description: String) {
+    val color = Ink.good.resolve()
+    Canvas(Modifier.size(16.dp).semantics { contentDescription = description }) {
+        val stroke = 2.2f.dp.toPx()
+        val s = size.width
+        drawLine(color, Offset(s * 0.1f, s * 0.55f), Offset(s * 0.38f, s * 0.82f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(s * 0.38f, s * 0.82f), Offset(s * 0.92f, s * 0.2f), stroke, StrokeCap.Round)
+    }
+}
+
+/** One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip). A logged set of strength opens for a correction. */
+@Composable
+private fun SetRow(
+    row: SetRowView,
+    itemId: String,
+    send: (SessionRequest) -> Unit,
+) {
+    val strings = strings()
+    val locale = LocalConfiguration.current.locales[0]
+    val number = if (row.warmup) "W${row.number}" else row.number.toString()
+    val state =
+        when (row.state) {
+            RowState.Logged, RowState.Skipped -> NumberState.Done
+            RowState.Now, RowState.UpNext -> NumberState.Now
+            RowState.Open -> NumberState.Pending
+        }
+    val hint = stringResource(R.string.session_edit_hint)
+    val base =
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+    // A set that can be corrected is a button, which opens the correction; the others are read, not pressed.
+    val modifier =
+        if (row.editable) {
+            base
+                .testTag("session.loggedSet")
+                .clickable(role = Role.Button, onClickLabel = hint) {
+                    send(SessionRequest.of(SessionActions.EDIT_OPEN, itemID = itemId, setID = row.setID))
+                }
+        } else {
+            base.testTag("session.setRow")
+        }
+    Column(
+        modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SetNumber(number, state)
+            when (row.state) {
+                RowState.Logged -> {
+                    Value(LiveText.setLine(row.line, strings, locale), quiet = true, Modifier.weight(1f))
+                    row.ratingLabel?.let { RatingMark(row.rating, it) }
+                }
+
+                RowState.Skipped -> {
+                    BasicText(
+                        stringResource(SharedR.string.live_other_skipped),
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
+                    )
+                }
+
+                RowState.Now, RowState.UpNext, RowState.Open -> {
+                    val current = row.state != RowState.Open
+                    Value(LiveText.setLine(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
+                    when {
+                        current -> {
+                            Chip(
+                                stringResource(
+                                    if (row.state ==
+                                        RowState.UpNext
+                                    ) {
+                                        R.string.session_up_next
+                                    } else {
+                                        R.string.session_now
+                                    },
+                                ),
+                                accent = true,
+                            )
+                        }
+
+                        row.chip != null -> {
+                            Chip(LiveText.chip(row.chip!!, strings), accent = false)
+                        }
+                    }
+                }
+            }
+        }
+        row.doneOn?.let {
+            BasicText(
+                stringResource(R.string.session_logged_on, it),
+                modifier = Modifier.padding(start = 42.dp),
+                style = TextStyle(fontSize = 12.sp, color = Ink.text3.resolve()),
+            )
+        }
+        // What the last rating changed: under the set it changed, during the rest as after it.
+        row.note?.let {
+            BasicText(
+                it,
+                modifier = Modifier.padding(start = 42.dp),
+                style =
+                    TextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = Ink.words(LocalAccent.current).resolve(),
+                    ),
+            )
+        }
+    }
+}
+
+/** A set's words: the load and reps in a numeral weight, quiet (grey) when it isn't the one in front of you. */
+@Composable
+private fun Value(
+    words: String,
+    quiet: Boolean,
+    modifier: Modifier,
+) {
+    BasicText(
+        words,
+        modifier = modifier,
+        style =
+            TextStyle(
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+                color = (if (quiet) Ink.text2 else Ink.text).resolve(),
+            ),
+    )
+}
+
+/** A rating's dot and its label, which says it in words too: the dot is never the only mark. */
+@Composable
+private fun RatingMark(
+    rating: String?,
+    label: String,
+) {
+    val dot =
+        when (rating) {
+            "green" -> Ink.good
+            "orange" -> Ink.ok
+            "red" -> Ink.bad
+            else -> Ink.text3
+        }.resolve()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        BasicText(label, style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()))
+    }
+}
+
+/** A small capsule: "Now", "As many as you can". */
+@Composable
+private fun Chip(
+    text: String,
+    accent: Boolean,
+) {
+    val fill = if (accent) LocalAccent.current.resolve().copy(alpha = 0.16f) else Ink.raised.resolve()
+    Box(
+        Modifier
+            .defaultMinSize(minHeight = 26.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text,
+            style =
+                TextStyle(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = (if (accent) Ink.words(LocalAccent.current) else Ink.text2).resolve(),
+                ),
+        )
+    }
+}
+
+/** The exercise after this one, with its figures. */
+@Composable
+private fun NextLine(next: NextExerciseView) {
+    val strings = strings()
+    val locale = LocalConfiguration.current.locales[0]
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .padding(top = 2.dp)
+            .testTag("session.next")
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Eyebrow(stringResource(R.string.session_next))
+            BasicText(
+                next.name,
+                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
+            )
+        }
+        BasicText(
+            LiveText.itemLine(next, strings, locale),
+            modifier = Modifier.weight(1f).padding(top = 2.dp),
+            style =
+                TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontFeatureSettings = "tnum",
+                    color = Ink.text2.resolve(),
+                    textAlign = TextAlign.End,
+                ),
+        )
+    }
+}
+
+/** Every exercise, with how far along it is and what can be done to it, under the plan's notes for the day. */
+@Composable
+private fun WholeSession(
+    live: LiveView,
+    send: (SessionRequest) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Eyebrow(
+            stringResource(R.string.session_whole),
+            modifier = Modifier.padding(horizontal = 4.dp).padding(top = 14.dp),
+        )
+        if (live.notes.isNotEmpty()) {
+            Column(
+                Modifier
+                    .padding(horizontal = 4.dp)
+                    .testTag("session.notes")
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (note in live.notes) {
+                    BasicText(
+                        note,
+                        style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink.text2.resolve()),
+                    )
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().inkCard().padding(horizontal = 14.dp)) {
+            live.others.forEachIndexed { index, row ->
+                if (index > 0) Hairline()
+                OtherExerciseRow(row, send)
+            }
+        }
+    }
+}
+
+/** A row of the whole session: its name, how far along, a mark for now or done, and its menu. */
+@Composable
+private fun OtherExerciseRow(
+    row: OtherRow,
+    send: (SessionRequest) -> Unit,
+) {
+    val strings = strings()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(
+            Modifier.weight(1f).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            BasicText(
+                row.name,
+                style =
+                    TextStyle(
+                        fontSize = 15.sp,
+                        fontWeight = if (row.current) FontWeight.SemiBold else FontWeight.Normal,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+            BasicText(
+                LiveText.otherStatus(row, strings),
+                style = TextStyle(fontSize = 12.sp, fontFeatureSettings = "tnum", color = Ink.text2.resolve()),
+            )
+        }
+        if (row.current) {
+            BasicText(
+                stringResource(R.string.session_now),
+                style =
+                    TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink.words(LocalAccent.current).resolve(),
+                    ),
+            )
+        } else if (row.done && !row.skipped) {
+            Tick(stringResource(R.string.session_done))
+        }
+        if (row.options.offersAnything()) RowMenu(row, send)
+    }
+}
+
+/** An exercise row's menu, a fingertip across. */
+@Composable
+private fun RowMenu(
+    row: OtherRow,
+    send: (SessionRequest) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val description = stringResource(R.string.session_item_options, row.name)
+    Box {
+        Box(
+            Modifier
+                .size(48.dp)
+                .testTag("session.itemOptions")
+                .clickable(role = Role.Button) { open = true }
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(DesignR.drawable.ic_more),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Ink.text2.resolve()),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send) { open = false }
+        }
+    }
+}

@@ -6,33 +6,61 @@ package dev.svindland.stadig.lift
  * skip their onboarding, by sending an intent.
  */
 data class LaunchArguments(
-    /** `-inMemoryStore`: a store in memory alone, new for each launch. */
+    /** `-inMemoryStore`: a store in memory alone, new for each launch. `-uiTesting` implies it. */
     val inMemoryStore: Boolean,
     /** `-onboardingStep <step>`: open onboarding on that step. */
     val onboardingStep: String?,
     /** `-skipOnboarding` (Android's own): finish onboarding with fresh answers before the first screen. */
     val skipOnboarding: Boolean,
-    /** `-sampleSession` (Android's own): the M1 sample session, until M2b brings the real one. */
-    val sampleSession: Boolean,
+    /** `-uiTesting`: what a UI test launches with, which keeps the app off the person's own data and the clock's alarms. */
+    val uiTesting: Boolean,
+    /** `-startSession`: start today's session before the first screen, and open its page. */
+    val startSession: Boolean,
+    /** `-sessionAt <point>`: move that session on to a point (`set`, `rest`, `mobility`, `heat`, `summary`, ...) by Swift's names. */
+    val sessionAt: String?,
+    /** `-gymSauna`: give the gym a sauna, for the heat step. */
+    val gymSauna: Boolean,
+    /** `-sessionSheet <sheet>`: open that sheet over the session (`feedback`, `swap`, `edit`), which the sheets read. */
+    val sessionSheet: String?,
 ) {
     companion object {
         val NONE =
-            LaunchArguments(inMemoryStore = false, onboardingStep = null, skipOnboarding = false, sampleSession = false)
+            LaunchArguments(
+                inMemoryStore = false,
+                onboardingStep = null,
+                skipOnboarding = false,
+                uiTesting = false,
+                startSession = false,
+                sessionAt = null,
+                gymSauna = false,
+                sessionSheet = null,
+            )
 
         fun parse(
             args: List<String>,
             debug: Boolean,
         ): LaunchArguments {
             if (!debug) return NONE
-            val at = args.indexOf("-onboardingStep")
-            // A step named by the next word; another flag in its place means the step was left out.
-            val step = args.getOrNull(at + 1)?.takeIf { at >= 0 && !it.startsWith("-") }
+            val uiTesting = "-uiTesting" in args
             return LaunchArguments(
-                inMemoryStore = "-inMemoryStore" in args,
-                onboardingStep = step,
+                inMemoryStore = "-inMemoryStore" in args || uiTesting,
+                onboardingStep = valueAfter("-onboardingStep", args),
                 skipOnboarding = "-skipOnboarding" in args,
-                sampleSession = "-sampleSession" in args,
+                uiTesting = uiTesting,
+                startSession = "-startSession" in args,
+                sessionAt = valueAfter("-sessionAt", args),
+                gymSauna = "-gymSauna" in args,
+                sessionSheet = valueAfter("-sessionSheet", args),
             )
+        }
+
+        /** The word after [flag]; another flag in its place means the value was left out. */
+        private fun valueAfter(
+            flag: String,
+            args: List<String>,
+        ): String? {
+            val at = args.indexOf(flag)
+            return args.getOrNull(at + 1)?.takeIf { at >= 0 && !it.startsWith("-") }
         }
     }
 }

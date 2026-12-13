@@ -74,6 +74,15 @@ android_triple() {
   esac
 }
 
+# The two wider screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: the Pixel 9 Pro Fold's
+# inner screen and the Pixel Tablet's, in pixels and dpi. Read once from the device definitions Android Studio's sdklib.jar
+# carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9_pro_fold and pixel_tablet):
+# x-dimension by y-dimension, and pixel-density (390dpi; xhdpi is 320). Nothing else in the repo says them.
+FOLDABLE_SIZE=2076x2152
+FOLDABLE_DENSITY=390
+TABLET_SIZE=2560x1600
+TABLET_DENSITY=320
+
 # This checkout's id, as Scripts/build.sh computes CHECKOUT.
 checkout_id() { print -r -- $PWD | shasum | cut -c1-6 }
 
@@ -551,7 +560,10 @@ android_connected() {
     tasks+=("${module}:connectedDebugAndroidTest")
     rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
   done
-  ANDROID_SERIAL=$serial gradle_run $tasks || return $?
+  # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
+  ANDROID_SERIAL=$serial gradle_run $tasks \
+    -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
+    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY || return $?
   android_connected_counts $modules
 }
 
@@ -570,7 +582,8 @@ android_gradle() {
 #   FONT_SCALE  the system font scale (default 1.0)      NIGHT  yes or no (default no)
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
 #   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
-# The font scale, night mode and app locale the device had are read first and put back afterwards, even when the
+#   SIZE        foldable or tablet: the Pixel 9 Pro Fold's inner screen or the Pixel Tablet's (default: the emulator's own)
+# The font scale, night mode, screen size and app locale the device had are read first and put back afterwards, even when the
 # shot fails.
 android_shot() {
   local name=${1:-}
@@ -590,6 +603,12 @@ android_shot() {
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
   {
+    case ${SIZE:-} in
+      foldable) $adb -s $serial shell wm size $FOLDABLE_SIZE && $adb -s $serial shell wm density $FOLDABLE_DENSITY || return 1 ;;
+      tablet) $adb -s $serial shell wm size $TABLET_SIZE && $adb -s $serial shell wm density $TABLET_DENSITY || return 1 ;;
+      "") ;;
+      *) print -u2 "SIZE is foldable or tablet, not '$SIZE'"; return 2 ;;
+    esac
     $adb -s $serial shell settings put system font_scale ${FONT_SCALE:-1.0} || return 1
     $adb -s $serial shell cmd uimode night ${NIGHT:-no} >/dev/null || return 1
     [[ -n ${LOCALE:-} ]] && { $adb -s $serial shell cmd locale set-app-locales $pkg --locales $LOCALE || return 1 }
@@ -611,6 +630,11 @@ android_shot() {
       $adb -s $serial shell settings delete system font_scale >/dev/null
     else
       $adb -s $serial shell settings put system font_scale $was_scale
+    fi
+    # The screen as it was, put back even when the shot failed after changing it.
+    if [[ -n ${SIZE:-} ]]; then
+      $adb -s $serial shell wm size reset >/dev/null
+      $adb -s $serial shell wm density reset >/dev/null
     fi
     [[ $was_night == (yes|no|auto|custom*) ]] && $adb -s $serial shell cmd uimode night ${was_night%% *} >/dev/null
     if [[ -n ${LOCALE:-} ]]; then

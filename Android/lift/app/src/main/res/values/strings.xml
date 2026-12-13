@@ -2,9 +2,6 @@
 <resources>
     <string name="app_name">Stadig Lift</string>
 
-    <!-- Over the three ratings. The watch has no room for it; its ratings say it by their place. -->
-    <string name="rating_prompt">How did it feel?</string>
-
     <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_continue">Continue</string>
@@ -137,8 +134,56 @@
     <string name="today_no_block">No block yet</string>
     <string name="today_week">This week</string>
     <string name="today_problem">Couldn\'t load Today.</string>
+    <string name="today_start">Start session</string>
+    <string name="today_resume">Resume session</string>
+    <string name="today_short_question">Short on time?</string>
+    <!-- A Short on time chip, and what a screen reader says for it. -->
+    <string name="today_short_minutes">%1$d min</string>
+    <plurals name="today_short_minutes_spoken">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
 
     <!-- The root, when the store won't open or read: said in words, with Try again under it. -->
     <string name="root_problem">Couldn\'t open your data.</string>
     <string name="root_newer_data">Your data is from a newer Stadig Lift. Update the app to open it.</string>
+
+    <!-- The root, when a read fails while the app is open: a snackbar over what is already there. -->
+    <string name="root_read_problem">Couldn\'t read your data.</string>
+
+    <!-- The session page (SessionScreen.swift, SessionFocus.swift). -->
+    <string name="session_minimize">Minimize</string>
+    <string name="session_options">Session options</string>
+    <string name="session_exercise_of">exercise %1$d of %2$d</string>
+    <string name="session_progress">Session progress</string>
+    <plurals name="session_percent">
+        <item quantity="one">%1$d percent</item>
+        <item quantity="other">%1$d percent</item>
+    </plurals>
+    <string name="session_problem">Couldn\'t reach your session.</string>
+    <string name="session_instead_of">Instead of %1$s</string>
+    <string name="session_conditioning_done">Done: %1$d min</string>
+    <string name="session_conditioning_done_avg">Done: %1$d min · avg %2$d bpm</string>
+    <string name="session_next">Next</string>
+    <string name="session_whole">The whole session</string>
+    <string name="session_now">Now</string>
+    <string name="session_up_next">Up next</string>
+    <string name="session_done">Done</string>
+    <string name="session_edit_hint">Edit this set</string>
+    <string name="session_logged_on">On %1$s</string>
+    <string name="session_item_options">%1$s options</string>
+
+    <!-- An exercise\'s menu. -->
+    <string name="session_add_set">Add a set</string>
+    <string name="session_split">Do separately</string>
+    <string name="session_straighten">Straight sets instead</string>
+    <string name="session_skip_exercise">Skip exercise</string>
+    <string name="session_do_now">Do this now</string>
+    <string name="session_skip">Skip</string>
+
+    <!-- What the dock\'s place says until the dock is built: its kind. -->
+    <string name="session_dock_logger">The set in front of you</string>
+    <string name="session_dock_rest">Resting</string>
+    <string name="session_dock_mobility">Mobility</string>
+    <string name="session_dock_done">Every set is done</string>
 </resources>

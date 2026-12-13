@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 private val RULER_HEIGHT = 14.dp
-private val THIN_RULER_HEIGHT = 6.dp
+internal val THIN_RULER_HEIGHT = 6.dp
 private val MARKER_WIDTH = 2.dp
 private val MARKER_OVERHANG = 6.dp
 private val MIN_TICK_HEIGHT = 8.dp

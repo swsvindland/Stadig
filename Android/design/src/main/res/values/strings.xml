@@ -13,4 +13,9 @@
     <string name="step_bar_back">Back</string>
     <string name="step_bar_count">%1$d of %2$d</string>
     <string name="step_bar_spoken">Step %1$d of %2$d</string>
+
+    <!-- InkStepper: what a screen reader says for its three controls, with the stepper's label (Weight, Reps). -->
+    <string name="stepper_decrease">Decrease %1$s</string>
+    <string name="stepper_increase">Increase %1$s</string>
+    <string name="stepper_type">Type %1$s</string>
 </resources>

@@ -18,18 +18,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -45,6 +59,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -430,6 +446,142 @@ fun WeekdayChips(
                 // A short last row keeps its chips the width of the rows above.
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+private val STEPPER_HEIGHT = 72.dp
+
+/**
+ * A number to step and to type: minus, the value over its [label], plus, on the raised grey, 72.dp tall. Minus and plus are
+ * tagged `$tag.minus` and `$tag.plus`, and each is a fingertip wide. Tapping the [value] opens a field for typing, tagged
+ * `$tag.entry` (the keyboard is the decimal one); Done, or leaving the field, hands what was typed to [onEntry] exactly as
+ * typed, and the caller (Swift) decides what it means. The stepper holds no number: [value] is what to show.
+ */
+@Composable
+fun InkStepper(
+    value: String,
+    label: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    onEntry: (String) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    var typing by remember { mutableStateOf(false) }
+    val decrease = stringResource(R.string.stepper_decrease, label)
+    val increase = stringResource(R.string.stepper_increase, label)
+    val type = stringResource(R.string.stepper_type, label)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(STEPPER_HEIGHT)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Ink.raised.resolve()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepperButton(plus = false, description = decrease, tag = "$tag.minus", onClick = onMinus)
+        Column(
+            Modifier.weight(1f).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Eyebrow(label, color = Ink.text3.resolve())
+            if (typing) {
+                StepperEntry(value, tag = "$tag.entry", description = type) { text ->
+                    typing = false
+                    if (text != null) onEntry(text)
+                }
+            } else {
+                Box(
+                    Modifier
+                        .heightIn(min = TOUCH_TARGET)
+                        .testTag("$tag.entry")
+                        .clickable(role = Role.Button, onClickLabel = type) { typing = true }
+                        .semantics { contentDescription = "$label $value" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    NumeralText(value, base = 30.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+            }
+        }
+        StepperButton(plus = true, description = increase, tag = "$tag.plus", onClick = onPlus)
+    }
+}
+
+/** The field the stepper's value turns into: focused at once, finished by Done or by leaving it (null when nothing was changed). */
+@Composable
+private fun StepperEntry(
+    value: String,
+    tag: String,
+    description: String,
+    onDone: (String?) -> Unit,
+) {
+    var text by remember { mutableStateOf(value) }
+    var finished by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    fun done() {
+        if (finished) return
+        finished = true
+        // Nothing typed over the value is nothing to say.
+        onDone(text.takeIf { it != value })
+    }
+    BasicTextField(
+        value = text,
+        onValueChange = { text = it },
+        modifier =
+            Modifier
+                .widthIn(min = 96.dp)
+                .heightIn(min = TOUCH_TARGET)
+                .focusRequester(focus)
+                .onFocusChanged {
+                    if (it.isFocused) {
+                        hadFocus = true
+                    } else if (hadFocus) {
+                        done()
+                    }
+                }.testTag(tag)
+                .semantics { contentDescription = description },
+        singleLine = true,
+        textStyle =
+            TextStyle(
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+                color = Ink.text.resolve(),
+                textAlign = TextAlign.Center,
+            ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { done() }),
+        cursorBrush = SolidColor(LocalAccent.current.resolve()),
+    )
+}
+
+@Composable
+private fun StepperButton(
+    plus: Boolean,
+    description: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val line = Ink.text.resolve()
+    Box(
+        Modifier
+            .width(72.dp)
+            .fillMaxHeight()
+            .testTag(tag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val stroke = 2.5f.dp.toPx()
+            val middle = size.width / 2
+            drawLine(line, Offset(0f, middle), Offset(size.width, middle), stroke, StrokeCap.Round)
+            if (plus) drawLine(line, Offset(middle, 0f), Offset(middle, size.height), stroke, StrokeCap.Round)
         }
     }
 }

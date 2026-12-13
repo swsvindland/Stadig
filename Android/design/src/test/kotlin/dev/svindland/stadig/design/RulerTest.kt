@@ -49,4 +49,18 @@ class RulerTest {
         assertFalse(rulerDrawsTicks(10, 6.dp))
         assertFalse(rulerDrawsTicks(1, 14.dp))
     }
+
+    @Test
+    fun aThinRulerHasNoTicks() = assertFalse(rulerDrawsTicks(10, THIN_RULER_HEIGHT))
+
+    @Test
+    fun itsHeightIsSixDp() = assertEquals(6.dp, THIN_RULER_HEIGHT)
+
+    @Test
+    fun aStripsFractionsAreClamped() {
+        // The session's strip hands each exercise's share straight to a thin ruler, which reads it as every ruler does.
+        assertEquals(1f, rulerFraction(1.2f))
+        assertEquals(0f, rulerFraction(-0.1f))
+        assertEquals(0.5f, rulerFraction(0.5f))
+    }
 }

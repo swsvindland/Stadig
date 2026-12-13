@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
@@ -19,6 +20,8 @@ import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayNote
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayViewModel
@@ -36,6 +39,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The real Swift bridge, except that Today is a rest day with a next planned day: the one note that names a weekday,
@@ -75,6 +79,9 @@ class TodayPageTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: LiftAppModel? = null
 
+    /** Whether Today asked for the session's page to open. */
+    private val opened = AtomicBoolean(false)
+
     @After
     fun letGo() {
         model?.close()
@@ -108,7 +115,12 @@ class TodayPageTest {
                     }
                 }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
-                StadigTheme(accent = Ink.lift) { TodayPage(remember { TodayViewModel(built, SavedStateHandle()) }) }
+                StadigTheme(accent = Ink.lift) {
+                    TodayPage(
+                        remember { TodayViewModel(built, SavedStateHandle()) },
+                        onOpenSession = { opened.set(true) },
+                    )
+                }
             }
         }
         // The first call loads the Swift libraries: a slow emulator takes a while.
@@ -156,7 +168,8 @@ class TodayPageTest {
         rule.onNodeWithTag("today.heroTitle").assertExists()
         rule.onNodeWithTag("today.heroContents").assertExists()
         rule.onNodeWithTag("today.week").assertExists()
-        // No Start button until M2b can start a session, and no block-less card with a block.
+        rule.onNodeWithTag("today.startSession").assertExists()
+        // No block-less card with a block.
         rule.onAllNodesWithTag("today.noBlock").assertCountEquals(0)
     }
 
@@ -165,5 +178,69 @@ class TodayPageTest {
         host(onboard = false)
         rule.onNodeWithTag("today.noBlock").assertExists()
         rule.onAllNodesWithTag("today.hero").assertCountEquals(0)
+    }
+
+    private fun heroMinutes(): Int {
+        val text =
+            rule
+                .onNodeWithTag("today.heroMinutes")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                ?.joinToString { it.text }
+                .orEmpty()
+        return Regex("""\d+""").find(text)?.value?.toInt() ?: error("No minutes in '$text'")
+    }
+
+    @Test
+    fun startOpensTheSession() {
+        host(onboard = true)
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("today.startSession").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("today.startSession").performClick()
+        // Swift started the session, and Today then asked for its page; a second tap on a page that is on its way adds nothing.
+        rule.waitUntil(timeoutMillis = 10_000) { opened.get() }
+        // Today now says it is running: Resume in Start's place.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("today.resumeSession").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onAllNodesWithTag("today.startSession").assertCountEquals(0)
+    }
+
+    @Test
+    fun shortOnTimeChangesThePlan() {
+        host(onboard = true)
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("today.minutes30").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("today.minutes30").performClick()
+        // Swift planned the session for the length picked: its estimate is that or less.
+        rule.waitUntil(timeoutMillis = 10_000) { heroMinutes() <= 30 }
+        // The chip says it is picked, and picking it again goes back to the block's own length.
+        val picked =
+            rule
+                .onNodeWithTag(
+                    "today.minutes30",
+                ).fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Selected)
+        assertTrue("The picked length is marked, not $picked", picked == true)
+        rule.onNodeWithTag("today.minutes30").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { heroMinutes() > 30 }
+    }
+
+    @Test
+    fun aSessionRunningShowsResume() {
+        host(onboard = true)
+        runBlocking { checkNotNull(model).session(SessionRequest.of(SessionActions.START)) }
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("today.resumeSession").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onAllNodesWithTag("today.startSession").assertCountEquals(0)
+        rule.onAllNodesWithTag("today.minutes30").assertCountEquals(0)
+        rule.onNodeWithTag("today.heroEyebrow").assertTextContains("In progress", ignoreCase = true)
+        rule.onNodeWithTag("today.resumeSession").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { opened.get() }
     }
 }
