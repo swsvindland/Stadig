@@ -72,7 +72,7 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
     public func week(of day: Day) -> BlockWeek {
         if day < start { return .before }
         if day > end { return .after }
-        if day >= effectiveDeloadStart { return .deload }
+        if day >= effectiveDeloadStart, deloadRange != nil { return .deload }
         return .loading(min(loadingWeeks - 1, start.days(until: day) / 7))
     }
 
@@ -205,6 +205,33 @@ public enum BlockScheduler {
         return (all[found].phase, all[found].end)
     }
 
+    /// The block with its end moved to the nearest Sunday, so the next one starts on a Monday. A
+    /// block with a deload keeps its length: the deload becomes the last Monday-to-Sunday week. An
+    /// assessment has none, so only its end moves, and the days it gains or loses stay loading.
+    public static func aligned(_ block: TrainingBlock) -> TrainingBlock {
+        let end = block.end
+        guard end.weekday != .sunday else { return block }
+        var block = block
+        let sunday = end.nearestSunday
+        block.endOverride = sunday
+        if block.deloadWeeks > 0 || block.deloadStart != nil {
+            block.deloadStart = sunday.adding(days: -(max(1, block.deloadWeeks) * 7 - 1))
+        }
+        if block.deloadReason == nil {
+            let off = abs(end.days(until: sunday))
+            let by = off == 1 ? "a day" : off == 2 ? "two days" : "three days"
+            block.deloadReason =
+                "This block ends on Sunday, \(monthAndDay(sunday)), \(by) \(sunday > end ? "late" : "early"), so the next starts on a Monday."
+        }
+        return block
+    }
+
+    /// "January 10", read off the day's own components: the same wherever the phone is.
+    private static func monthAndDay(_ day: Day) -> String {
+        let gmt = TimeZone(identifier: "GMT") ?? .gmt
+        return day.date(timeZone: gmt).formatted(Date.FormatStyle(timeZone: gmt).month(.wide).day())
+    }
+
     /// Fits a block around vacations. Near the planned deload, the vacation becomes the deload.
     /// Early in the block, the block is cut short, the vacation counts as the deload, and a fresh
     /// block starts afterwards. In the first few days, the block simply starts after it. One that
@@ -219,25 +246,28 @@ public enum BlockScheduler {
                 block.start = vacation.end.adding(days: 1)
                 if let d = block.deloadStart { block.deloadStart = d.adding(days: shift) }
                 if let e = block.endOverride { block.endOverride = e.adding(days: shift) }
+                block = aligned(block)
                 continue
             }
             if vacation.start >= block.effectiveDeloadStart {
                 // Already deloading when the trip starts: the deload days stay deload days (moving
                 // the start would turn them back into the hardest loading week), and the deload runs
                 // on through the trip.
-                if vacation.end > block.end {
-                    block.endOverride = vacation.end
-                    block.deloadReason = "Your vacation starts during the deload, so the deload runs through the trip."
+                // It ends on the Sunday the trip's last day falls in, so the next block starts on a Monday.
+                if vacation.end.endOfWeek > block.end {
+                    block.endOverride = vacation.end.endOfWeek
+                    block.deloadReason =
+                        "Your vacation starts during the deload, so the deload runs through the trip, to the Sunday so the next block starts on a Monday."
                 }
                 continue
             }
             block.deloadStart = vacation.start
-            block.endOverride = vacation.end
+            block.endOverride = vacation.end.endOfWeek
             let nearDeload = vacation.start >= block.plannedDeloadStart.adding(days: -14)
             block.deloadReason =
                 nearDeload
-                ? "Your vacation lands near the planned deload, so it becomes the deload."
-                : "Your vacation comes early in the block, so the block ends there and the trip counts as the deload. A fresh block starts after."
+                ? "Your vacation lands near the planned deload, so it becomes the deload, running to the Sunday so the next block starts on a Monday."
+                : "Your vacation comes early in the block, so the block ends there and the trip counts as the deload, running to the Sunday. A fresh block starts after, on a Monday."
         }
         return block
     }
@@ -247,7 +277,7 @@ public enum BlockScheduler {
         guard fatigue.action == .deloadEarly, case .loading(let week) = block.week(of: today), week >= 2 else { return nil }
         var block = block
         block.deloadStart = today
-        block.endOverride = today.adding(days: 6)
+        block.endOverride = today.adding(days: 6).nearestSunday
         block.deloadReason =
             "Signs of accumulated fatigue (\(fatigue.signals.prefix(2).joined(separator: " ").lowercased())), so the deload comes early."
         return block

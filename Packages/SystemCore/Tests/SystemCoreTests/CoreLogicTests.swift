@@ -946,7 +946,8 @@ struct ScheduleTests {
         let vacation = DayRange(start.adding(days: 30), start.adding(days: 38))
         let reflowed = BlockScheduler.reflow(block, vacations: [vacation])
         #expect(reflowed.effectiveDeloadStart == vacation.start)
-        #expect(reflowed.end == vacation.end)
+        // The trip ends on a Thursday; the block runs on to that week's Sunday so the next starts on a Monday.
+        #expect(reflowed.end == vacation.end.endOfWeek)
         #expect(reflowed.deloadReason?.contains("becomes the deload") == true)
         #expect(reflowed.week(of: start.adding(days: 31)) == .deload)
     }
@@ -955,7 +956,8 @@ struct ScheduleTests {
         let block = TrainingBlock(kind: .standard, start: start, loadingWeeks: 5)
         let vacation = DayRange(start.adding(days: 10), start.adding(days: 16))
         let reflowed = BlockScheduler.reflow(block, vacations: [vacation])
-        #expect(reflowed.end == vacation.end)
+        // The trip ends on a Wednesday; the block ends that week's Sunday, so the fresh one starts on a Monday.
+        #expect(reflowed.end == vacation.end.endOfWeek)
         #expect(reflowed.deloadReason?.contains("fresh block") == true)
     }
 
@@ -976,7 +978,7 @@ struct ScheduleTests {
         #expect(reflowed.effectiveDeloadStart == block.plannedDeloadStart)
         #expect(reflowed.week(of: block.plannedDeloadStart) == .deload)
         #expect(reflowed.week(of: block.plannedDeloadStart.adding(days: -1)) == .loading(4))
-        #expect(reflowed.end == max(block.end, vacation.end))
+        #expect(reflowed.end == max(block.end, vacation.end.endOfWeek))  // a trip's last week runs to its Sunday
         #expect(BlockScheduler.calendar(blocks: [reflowed], today: start).deloads.first == DayRange(block.plannedDeloadStart, reflowed.end))
         #expect((reflowed.end > block.end) == (reflowed.deloadReason?.contains("runs through the trip") == true))
     }
@@ -990,7 +992,7 @@ struct ScheduleTests {
             fatigue: fatigue)!
         let reflowed = BlockScheduler.reflow(early, vacations: [DayRange(start.adding(days: 20), start.adding(days: 30))])
         #expect(reflowed.effectiveDeloadStart == start.adding(days: 17))
-        #expect(reflowed.end == start.adding(days: 30))
+        #expect(reflowed.end == start.adding(days: 30).endOfWeek)  // the trip's last day is a Wednesday; the deload runs to the Sunday
         // Two overlapping trips near the deload: the first becomes it, the second stretches it.
         let block = TrainingBlock(kind: .standard, start: start, loadingWeeks: 5)
         let both = BlockScheduler.reflow(
@@ -1000,7 +1002,7 @@ struct ScheduleTests {
                 DayRange(start.adding(days: 30), start.adding(days: 38)),
             ])
         #expect(both.effectiveDeloadStart == start.adding(days: 30))
-        #expect(both.end == start.adding(days: 45))
+        #expect(both.end == start.adding(days: 45).endOfWeek)  // likewise: the Sunday after the second trip's last day
     }
 
     @Test func shortTripsDontReshape() {
@@ -1017,7 +1019,61 @@ struct ScheduleTests {
         #expect(BlockScheduler.deloadEarly(block, today: start.adding(days: 8), fatigue: fatigue) == nil)
         let moved = BlockScheduler.deloadEarly(block, today: start.adding(days: 17), fatigue: fatigue)
         #expect(moved?.effectiveDeloadStart == start.adding(days: 17))
-        #expect(moved?.checkInDay == start.adding(days: 23))
+        // Thursday's deload runs to the Sunday nearest a week on, four days, so the next block starts on a Monday.
+        #expect(moved?.checkInDay == start.adding(days: 20))
+    }
+
+    @Test("a block from midweek ends on the nearest Sunday, its deload the last Monday-to-Sunday week")
+    func alignedBlock() {
+        let wednesday = BlockScheduler.aligned(TrainingBlock(kind: .standard, start: Day(year: 2026, month: 12, day: 9), loadingWeeks: 4))
+        #expect(wednesday.end == Day(year: 2027, month: 1, day: 10))  // Tuesday the 12th, two days early
+        #expect(wednesday.deloadRange == DayRange(Day(year: 2027, month: 1, day: 4), Day(year: 2027, month: 1, day: 10)))
+        #expect(wednesday.week(of: Day(year: 2027, month: 1, day: 3)) == .loading(3))
+        #expect(wednesday.deloadReason?.contains("starts on a Monday") == true)
+        let friday = BlockScheduler.aligned(TrainingBlock(kind: .standard, start: Day(year: 2026, month: 12, day: 11), loadingWeeks: 4))
+        #expect(friday.end == Day(year: 2027, month: 1, day: 17))  // Thursday the 14th, three days late
+        #expect(friday.week(of: Day(year: 2027, month: 1, day: 10)) == .loading(3))
+        let monday = TrainingBlock(kind: .standard, start: Day(year: 2026, month: 12, day: 14), loadingWeeks: 4)
+        #expect(BlockScheduler.aligned(monday) == monday)
+    }
+
+    @Test("an assessment ends on the nearest Sunday, and its extra days aren't a deload")
+    func alignedAssessment() {
+        let block = BlockScheduler.aligned(
+            TrainingBlock(kind: .assessment, start: Day(year: 2026, month: 12, day: 11), loadingWeeks: 3, deloadWeeks: 0))
+        #expect(block.end == Day(year: 2027, month: 1, day: 3) && block.deloadRange == nil)
+        #expect(block.week(of: Day(year: 2027, month: 1, day: 2)) == .loading(2) && block.week(of: block.end) == .loading(2))
+    }
+
+    @Test("an early deload runs from today to the Sunday nearest a week on: four to ten days")
+    func earlyDeloadOnTheWeeks() throws {
+        let block = TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 2), loadingWeeks: 5)
+        let fatigue = FatigueAssessment(
+            status: .overreached, loadRatio: 1.6, acute: 10, chronic: 6, signals: ["Sleep is short."],
+            action: .deloadEarly, budgetFactor: 0.7)
+        for (today, end) in [
+            (25, Day(year: 2026, month: 11, day: 29)), (26, Day(year: 2026, month: 11, day: 29)), (27, Day(year: 2026, month: 12, day: 6)),
+        ] {
+            let moved = try #require(BlockScheduler.deloadEarly(block, today: Day(year: 2026, month: 11, day: today), fatigue: fatigue))
+            #expect(moved.deloadRange == DayRange(Day(year: 2026, month: 11, day: today), end))
+        }
+    }
+
+    @Test("a vacation runs the block or its deload on to the first Sunday on or after the trip")
+    func vacationsOnTheWeeks() {
+        let block = TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 2), loadingWeeks: 5)  // deload Dec 7–13
+        func trip(_ m1: Int, _ d1: Int, _ m2: Int, _ d2: Int) -> [DayRange] {
+            [DayRange(Day(year: 2026, month: m1, day: d1), Day(year: 2026, month: m2, day: d2))]
+        }
+        let early = BlockScheduler.reflow(block, vacations: trip(11, 18, 11, 24))
+        #expect(early.deloadRange == DayRange(Day(year: 2026, month: 11, day: 18), Day(year: 2026, month: 11, day: 29)))
+        let near = BlockScheduler.reflow(block, vacations: trip(12, 3, 12, 9))
+        #expect(near.deloadRange == DayRange(Day(year: 2026, month: 12, day: 3), Day(year: 2026, month: 12, day: 13)))
+        let during = BlockScheduler.reflow(block, vacations: trip(12, 10, 12, 17))
+        #expect(during.end == Day(year: 2026, month: 12, day: 20))
+        let firstDays = BlockScheduler.reflow(block, vacations: trip(11, 2, 11, 5))
+        #expect(firstDays.start == Day(year: 2026, month: 11, day: 6) && firstDays.end == Day(year: 2026, month: 12, day: 20))
+        #expect(firstDays.deloadRange == DayRange(Day(year: 2026, month: 12, day: 14), Day(year: 2026, month: 12, day: 20)))
     }
 
     @Test func lifeModeEffects() {
