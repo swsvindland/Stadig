@@ -124,6 +124,20 @@ extension LiftCoreSuites {
             #expect(session.heatName == "sauna")
         }
 
+        @Test func aSteamRoomIsEightMinutesWhereMobilityIsTen() throws {
+            // The first steam-room dose is 8 minutes (a sauna's is 10) and the mobility block is 10, so a mapping that
+            // swaps or crosses the two fails here, whatever the engine's other figures do.
+            var steam = Self.answers
+            steam.minutesPerSession = 75
+            steam.rooms = ["steamRoom"]
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let session = try #require(try Self.today(try Self.seeded(in: folder, answers: steam), Self.monday).session)
+            #expect(session.heatName == "steam room")
+            #expect(session.heatMinutes == 8)
+            #expect(session.mobilityMinutes == 10)
+        }
+
         @Test func aSessionOffersNothingAfterTheHourWithoutThem() throws {
             let session = try #require(try Self.today(try Self.onboarded(), Self.monday).session)
             #expect(session.mobilityMinutes == nil)
