@@ -6,8 +6,8 @@ import SystemCore
 public enum WeekCheckIn: Hashable, Sendable {
     /// A change to the plan the check-in found (`MacroAnalysis.planCheck`), until it's used or kept.
     case planCheck(PhasePlan)
-    /// The check-in itself, and the one before it to say what moved: from its day for two days
-    /// more, until it's put away.
+    /// The check-in itself, and the one before it to say what moved: from the day it's made (Sunday,
+    /// for Monday's) through two days after its own, until it's put away.
     case targets(CheckIn, previous: CheckIn?)
 
     /// Which it is, steady across recomputes (a plan check's change is worked out afresh each time,
@@ -32,12 +32,14 @@ extension CheckIns {
         return checkIn.day >= next(after: previous.day)
     }
 
-    /// What Today shows of the check-in in force: a plan check first, else a weekly check-in for a
-    /// couple of days after it, unless the person put it away (`MacroSettings.checkInPutAway`).
-    /// `checkIns` are oldest first, as `MacroState` has them, with the one due today among them.
+    /// What Today shows of the week's check-in (`newest`: next week's, once it's made on Sunday): a
+    /// plan check first, else a weekly check-in from the day it's made through two days after its
+    /// own, Sunday to Wednesday for Monday's, unless the person put it away
+    /// (`MacroSettings.checkInPutAway`). `checkIns` are oldest first, as `MacroState` has them, with
+    /// the one made today among them.
     public static func shown(_ checkIns: [CheckIn], planCheck: PhasePlan?, putAway: Day?, today: Day) -> WeekCheckIn? {
         if let planCheck { return .planCheck(planCheck) }
-        guard let current = checkIns.last(where: { $0.day <= today }), current.day != putAway,
+        guard let current = newest(checkIns, today: today), current.day != putAway,
             current.day.days(until: today) <= shownDays
         else { return nil }
         let previous = checkIns.last { $0.day < current.day }

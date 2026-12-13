@@ -70,9 +70,11 @@ public enum PhasePace {
         return (trendKg * (1 + phase.ratePerWeek * weeksLeft), phase.end)
     }
 
-    /// The next weekly check-in: the Monday nearest a week after the last, or today when one's due.
+    /// The day the next weekly check-in is made: the Sunday before the Monday nearest a week after
+    /// `last`, or today when one's due. `last` is the newest (`CheckIns.newest`), so once Sunday's is
+    /// made, dated Monday, the next is the Sunday after.
     public static func nextCheckIn(last: CheckIn?, today: Day) -> Day {
         guard let last, !CheckIns.isDue(last: last, today: today) else { return today }
-        return CheckIns.next(after: last.day)
+        return CheckIns.next(after: last.day).adding(days: -1)
     }
 }

@@ -119,13 +119,38 @@ public struct MacroAnalysis: Sendable {
     /// The targets each usable day of the last four weeks had: its own life modes, check-in and
     /// phase, so a day is judged as it stood, not by today's targets.
     public var dayTargets: [Day: DailyTargets] = [:]
-    /// The check-in in force today, and a new one when this week's is due.
+    /// The check-in in force today, as stored: the latest dated on or before it.
     public var checkIn: CheckIn?
+    /// The check-in the analysis made, for the app to save: the week's when it's due (made on Sunday,
+    /// it's dated the Monday its targets start; made late, the day it's made), or next week's made
+    /// again because the phase on its day isn't the one it was made for.
     public var dueCheckIn: CheckIn?
-    /// The change to the plan the week's check-in found (`CheckIn.planCheck`), as the data has it
-    /// today, so using it starts any new phase today rather than on the check-in's day. Nil once it
-    /// no longer holds, and until the next check-in after it's used or kept: a rule that starts to
-    /// hold midweek waits for the Monday.
+    /// The check-in in force today, counting the one made today only when it's dated today: today's
+    /// numbers never come from Monday's, made on Sunday.
+    public var checkInToday: CheckIn?
+    /// Next week's day, targets and phase, from the Sunday its check-in is made until that Monday.
+    public struct NextWeek: Hashable, Sendable {
+        /// The day next week's check-in is dated: the Monday its targets start.
+        public var day: Day
+        /// That day's targets as it will have them: its life modes and a deload included.
+        public var targets: DailyTargets
+        /// The phase that day, when it's another than today's; nil when today's runs on.
+        public var phase: PlannedPhase?
+
+        public init(day: Day, targets: DailyTargets, phase: PlannedPhase?) {
+            self.day = day
+            self.targets = targets
+            self.phase = phase
+        }
+    }
+    /// Set while the newest check-in is dated after today (Sunday, once it's made); nil the rest of
+    /// the week.
+    public var nextWeek: NextWeek?
+    /// The change to the plan the week's check-in found (`CheckIn.planCheck`, on the newest: next
+    /// week's from Sunday), as the data has it today, starting on that check-in's day while it's
+    /// still ahead or today, else on the next Monday (`PhasePlanner.changeDay`). Nil once it no longer
+    /// holds, and until the next check-in after it's used or kept: a rule that starts to hold midweek
+    /// waits for the next check-in.
     public var planCheck: PhasePlan?
     /// What Today shows over the day about the week's check-in (`CheckIns.shown`).
     public var weekCheckIn: WeekCheckIn?
@@ -344,40 +369,59 @@ public enum MacroAnalyst {
         let assessing = state.plan == nil
         let referenceKg = Targets.referenceWeight(kg: weight, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight)
         var managed = managedInput(state, planner: input, restingKcal: restingKcal, completeDays: Set(complete.keys), trend: trend)
-        var dueCheckIn: CheckIn?
-        if !assessing, CheckIns.isDue(last: checkIn, today: today) {
-            dueCheckIn = CheckIns.review(
-                previous: checkIn, trend: learningTrend, usable: learning, today: today, on: today,
-                phase: ManagedPlan.checkInPhase(state.plan, on: today, input: managed), weightKg: weight, referenceKg: referenceKg,
+        // The week's check-in: next week's from the Sunday it's made, which the check-in in force
+        // (`checkIn`) isn't until Monday.
+        let newest = CheckIns.newest(state.checkIns, today: today)
+        // The plan as the managed rules have it today, decided before the week's check-in is made, so
+        // a phase the week's decision starts on Monday gets its own numbers from Sunday's check-in.
+        let decided = state.plan.flatMap { ManagedPlan.update($0, input: managed) } ?? state.plan
+        // The week's review for the check-in dated `day`, stepping from the one in force today, for
+        // the phase the plan has that day.
+        func review(on day: Day) -> CheckIn {
+            var made = CheckIns.review(
+                previous: checkIn, trend: learningTrend, usable: learning, today: today, on: day,
+                phase: ManagedPlan.checkInPhase(decided, on: day, input: managed), weightKg: weight, referenceKg: referenceKg,
                 fallbackExpenditure: maintenance.kcal, restingKcal: restingKcal,
                 strengthTrend: input.strengthTrend, steps: state.lift?.steps,
                 longFast: Fasting.recentLongFast(fastRuns, today: today, now: state.now, calendar: calendar))
+            // The plan is looked at with the targets, once a week, for a change from the check-in's day.
+            made.planCheck = decided.flatMap { PhasePlanner.check($0, input: input, from: day)?.headline }
+            return made
+        }
+        var dueCheckIn: CheckIn?
+        if !assessing, CheckIns.isDue(last: newest, today: today) {
+            dueCheckIn = review(on: CheckIns.dueDay(last: newest, today: today))
             // Stadig Lift's latest tape, so Stadig Macro keeps its own record of the waist week by week.
             dueCheckIn?.waist = tape(liftMeasurements)
-            // The plan is looked at with the targets, once a week.
-            dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input, from: today)?.headline }
             // Stamped at the start of its day, not when it's worked out: whatever the person changes
             // on the day's check-in (answers, own targets, a plan started) is stamped from the clock
             // and wins over it, on another device that made its own copy before the two synced too,
             // and two devices' copies of the week tie, which the store settles the same way on both.
             dueCheckIn?.updatedAt = today.date(calendar: calendar)
+        } else if !assessing, let newest, newest.day > today, let stamp = newest.madeFor,
+            stamp != decided?.phase(on: newest.day).map(PhaseStamp.init)
+        {
+            dueCheckIn = remade(newest, review(on: newest.day))
         }
-        if let dueCheckIn { managed.checkIns.append(dueCheckIn) }
+        // In force today: the one made today only when it's dated today, never Monday's on Sunday.
+        let checkInToday = dueCheckIn?.day == today ? dueCheckIn : checkIn
+        // A check-in made again replaces its stored copy here too, so nothing reads the two side by side.
+        if let dueCheckIn { managed.checkIns = managed.checkIns.filter { $0.day != dueCheckIn.day } + [dueCheckIn] }
         // A day's targets as they stood that day: its life modes, the check-in then in force, the
         // plan's phase, a deload, and only protein before the plan began.
         let planStart = (state.plan?.created).map { Day($0) }
-        func targetsThen(on day: Day, checkIn: CheckIn?, assessing: Bool) -> DailyTargets {
+        func targetsThen(on day: Day, checkIn: CheckIn?, assessing: Bool, plan: PhasePlan?) -> DailyTargets {
             Targets.today(
-                day: day, assessing: assessing, plan: state.plan, override: state.settings.phaseOverride, maintenance: maintenance,
+                day: day, assessing: assessing, plan: plan, override: state.settings.phaseOverride, maintenance: maintenance,
                 checkIn: checkIn, weightKg: weight, restingKcal: restingKcal, heightCm: state.profile.heightCm, waistToHeight: input.waistToHeight,
                 life: LifeModes.effects(on: day, periods: state.lifeModes), deload: state.calendar?.isDeload(day) ?? false)
         }
-        let targets = targetsThen(on: today, checkIn: dueCheckIn ?? checkIn, assessing: assessing)
+        let targets = targetsThen(on: today, checkIn: checkInToday, assessing: assessing, plan: state.plan)
         // What the plan would set today, apart from life modes and a deload: the reference for the
         // person's own targets.
         let planToday = Targets.today(
             day: today, assessing: assessing, plan: state.plan, override: state.settings.phaseOverride, maintenance: maintenance,
-            checkIn: dueCheckIn ?? checkIn, weightKg: weight, restingKcal: restingKcal, heightCm: state.profile.heightCm,
+            checkIn: checkInToday, weightKg: weight, restingKcal: restingKcal, heightCm: state.profile.heightCm,
             waistToHeight: input.waistToHeight,
             life: LifeModeEffects(), deload: false, keepsOwn: false)
         let planNumbers =
@@ -386,7 +430,8 @@ public enum MacroAnalyst {
         // Every usable day of the last four weeks (the discipline window and what's published).
         var dayTargets: [Day: DailyTargets] = [:]
         for day in DayRange(today.adding(days: -Discipline.windowDays), today.adding(days: -1)).days where complete[day] != nil {
-            dayTargets[day] = targetsThen(on: day, checkIn: state.checkIns.last { $0.day <= day }, assessing: assessing || day < planStart ?? day)
+            dayTargets[day] = targetsThen(
+                on: day, checkIn: state.checkIns.last { $0.day <= day }, assessing: assessing || day < planStart ?? day, plan: state.plan)
         }
 
         // Discipline: target adherence on logged days. Not logging is unknown, never a miss.
@@ -422,20 +467,34 @@ public enum MacroAnalyst {
             todayIntake: (intakeByDay[today] ?? .zero) + Intake.total(state.upcoming.filter { $0.day == today }),
             intakeByDay: intakeByDay, discipline: discipline,
             loggingRate: loggingRate, actions: [], life: life, plannerInput: input, usable: complete,
-            dayTargets: dayTargets, checkIn: checkIn, dueCheckIn: dueCheckIn, referenceKg: referenceKg,
+            dayTargets: dayTargets, checkIn: checkIn, dueCheckIn: dueCheckIn, checkInToday: checkInToday, referenceKg: referenceKg,
             restingKcal: restingKcal)
-        if let plan = state.plan, (dueCheckIn ?? checkIn)?.planCheck != nil {
-            analysis.planCheck = PhasePlanner.check(
-                plan, input: input, from: PhasePlanner.changeDay(checkIn: (dueCheckIn ?? checkIn)?.day ?? today, today: today))
+        // Next week's check-in, from the Sunday it's made until its Monday.
+        let upcoming = (dueCheckIn ?? newest).flatMap { $0.day > today ? $0 : nil }
+        // Monday's numbers as Monday will have them, from the plan its check-in was made for.
+        if let upcoming {
+            let phase = decided?.phase(on: upcoming.day)
+            analysis.nextWeek = MacroAnalysis.NextWeek(
+                day: upcoming.day, targets: targetsThen(on: upcoming.day, checkIn: upcoming, assessing: assessing, plan: decided),
+                phase: phase?.id != analysis.phase?.id ? phase : nil)
+        }
+        // The week's check-in's plan check, as the data has it today, from that check-in's day.
+        if let plan = state.plan, let week = dueCheckIn ?? newest, week.planCheck != nil {
+            analysis.planCheck = PhasePlanner.check(plan, input: input, from: PhasePlanner.changeDay(checkIn: week.day, today: today))
         }
         analysis.weekCheckIn = CheckIns.shown(
             state.checkIns + [dueCheckIn].compactMap { $0 }, planCheck: analysis.planCheck, putAway: state.settings.checkInPutAway, today: today)
-        analysis.own = OwnTargets.inForce(state.checkIns, due: dueCheckIn, on: today)
+        analysis.own = OwnTargets.inForce(state.checkIns, due: checkInToday, on: today)
         analysis.planNumbers = planNumbers
         manage(&analysis, state: state, input: managed)
         if !assessing, let days = DeloadWeek.days(in: state.calendar, today: today) {
+            // Its first day still to come as that day will have it: today's while it runs, and one
+            // still ahead from the plan next week's check-in is made for, and that check-in once it's
+            // made, so a deload starting Monday shows on Sunday the numbers Monday gets.
             let first = max(days.start, today)
-            analysis.deload = DeloadWeek(days: days, targets: targetsThen(on: first, checkIn: dueCheckIn ?? checkIn, assessing: false))
+            let inForce = upcoming.flatMap { $0.day <= first ? $0 : nil } ?? checkInToday
+            analysis.deload = DeloadWeek(
+                days: days, targets: targetsThen(on: first, checkIn: inForce, assessing: false, plan: first > today ? decided : state.plan))
         }
         analysis.planSource = planToday.kcal == nil ? .maintenance : .plan
         let paceKg = trend.latest?.trend ?? referenceKg
@@ -479,6 +538,18 @@ public enum MacroAnalyst {
             phase: analysis.phase?.kind, referenceKg: referenceKg, calendar: calendar)
         analysis.actions = actions(state, analysis, calendar: calendar)
         return analysis
+    }
+
+    /// Next week's check-in made again by `review` for the phase its Monday has now. The answers and
+    /// the tape are the week's, not the targets', so they stay; and it's stamped from the copy it
+    /// replaces, not the clock, so it wins over that copy and two devices that make it write the same
+    /// record.
+    private static func remade(_ saved: CheckIn, _ review: CheckIn) -> CheckIn {
+        var made = review
+        made.answers = saved.answers
+        made.waist = saved.waist
+        made.updatedAt = saved.updatedAt.addingTimeInterval(0.001)
+        return made
     }
 
     // MARK: Actions

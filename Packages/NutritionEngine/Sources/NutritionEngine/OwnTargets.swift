@@ -144,9 +144,10 @@ public enum OwnTargets {
             reason: "Set by you. Each weekly check-in keeps learning your maintenance and leaves these as they are.", plan: plan)
     }
 
-    /// Setting the person's numbers from today, over what the analysis has in force.
+    /// Setting the person's numbers from today, over what the analysis has in force today (never
+    /// next week's, made on Sunday).
     public static func record(_ numbers: MacroTargets, _ a: MacroAnalysis, today: Day) -> CheckIn {
-        let current = a.dueCheckIn ?? a.checkIn
+        let current = a.checkInToday
         return record(
             numbers, on: today, expenditure: current?.expenditure ?? a.maintenance.kcal,
             plan: a.planSource == .plan ? a.planNumbers : nil)
@@ -180,7 +181,7 @@ public enum OwnTargets {
     public static func back(_ a: MacroAnalysis, checkIns: [CheckIn], today: Day) -> Back {
         guard a.own != nil else { return .nothing }
         guard a.plan != nil, a.planSource == .plan else { return .remove(checkIns.filter(\.isOwn).map(\.id)) }
-        let current = a.dueCheckIn ?? a.checkIn
+        let current = a.checkInToday
         let numbers = a.planNumbers
         let expenditure = ((current?.expenditure ?? a.maintenance.kcal) / 10).rounded() * 10
         return .save(

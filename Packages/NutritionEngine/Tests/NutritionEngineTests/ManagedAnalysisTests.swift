@@ -230,4 +230,100 @@ struct ManagedAnalysisTests {
         let cutting = MacroAnalyst.analyse(state(today: monday, checkIns: weekly(before: monday), plan: managed()))
         #expect(cutting.plannerInput.history == .recentCut && cutting.managedInput?.planner.history == .recentCut)
     }
+
+    /// The owner's December: Sunday the 13th, and Monday the 14th.
+    var sunday: Day { Day(year: 2026, month: 12, day: 13) }
+    var monday: Day { sunday.adding(days: 1) }
+
+    /// A managed reverse diet from Tuesday, November 3, to `reverseEnd`, then `next` from the Monday
+    /// after, with the id a managed plan gives a phase from its start.
+    func owners(reverseEnd: Day? = nil, then next: PhaseKind = .cut) -> PhasePlan {
+        let end = reverseEnd ?? sunday
+        let reverse = ManagedPlan.phase(.reverseDiet, rate: ManagedPlan.reverseRate, from: Day(year: 2026, month: 11, day: 3), through: end)
+        let after = PlannedPhase(
+            id: PlannedPhase.stableID(start: end.adding(days: 1)), kind: next, ratePerWeek: next == .cut ? -0.0075 : 0.0025, weeks: 15,
+            start: end.adding(days: 1))
+        return PhasePlan(
+            phases: [reverse, after], headline: "", reasons: [], confidence: nil, arc: "", created: reverse.start.date(),
+            updatedAt: reverse.start.date(), managed: true, goals: [.leaner])
+    }
+
+    /// Next week's check-in as Sunday morning made it for `phase`, answered at 11 that day.
+    func madeSunday(for phase: PlannedPhase?) -> CheckIn {
+        var made = checkIn(on: monday, answers: WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes))
+        made.madeFor = phase.map(PhaseStamp.init)
+        made.updatedAt = sunday.date().addingTimeInterval(11 * 3600)
+        return made
+    }
+
+    @Test("next week's check-in is made again when Monday's phase changes, its answers kept")
+    func madeAgain() throws {
+        let lastWeek = checkIn(on: sunday.adding(days: -6))
+        // Made for the reverse diet, then the plan changed to start the cut on Monday (Replan, say).
+        let plan = owners()
+        let saved = madeSunday(for: plan.phases[0])
+        let a = MacroAnalyst.analyse(state(today: sunday, checkIns: [lastWeek, saved], plan: plan))
+        let remade = try #require(a.dueCheckIn)
+        #expect(remade.id == CheckIn.id(for: monday) && remade.day == monday)
+        #expect(remade.madeFor == PhaseStamp(plan.phases[1]))
+        #expect(remade.answers == saved.answers && remade.waist == saved.waist)
+        #expect(remade.updatedAt == saved.updatedAt.addingTimeInterval(0.001), "it wins over the copy it replaces, on every device")
+        #expect(a.checkInToday == lastWeek && a.targets.kcal == lastWeek.kcal, "today stays on this week's")
+        #expect(a.nextWeek?.phase?.kind == .cut && a.nextWeek?.targets.kcal == remade.kcal)
+        #expect(a.weekCheckIn == .targets(remade, previous: lastWeek))
+        // Saved, it's made for Monday's phase, so there's nothing more to make.
+        let again = MacroAnalyst.analyse(state(today: sunday, checkIns: [lastWeek, saved, remade], plan: plan))
+        #expect(again.dueCheckIn == nil && again.nextWeek == a.nextWeek)
+        // A record from before check-ins said which phase they were for is left alone.
+        let older = MacroAnalyst.analyse(state(today: sunday, checkIns: [lastWeek, madeSunday(for: nil)], plan: plan))
+        #expect(older.dueCheckIn == nil)
+
+        // The same start with another kind (a managed phase's id comes from its start, so the two
+        // share one): made again for the kind Monday has now.
+        let bulk = owners(then: .leanBulk)
+        #expect(bulk.phases[1].id == plan.phases[1].id)
+        let kind = MacroAnalyst.analyse(state(today: sunday, checkIns: [lastWeek, madeSunday(for: plan.phases[1])], plan: bulk))
+        #expect(kind.dueCheckIn?.madeFor == PhaseStamp(bulk.phases[1]) && kind.dueCheckIn?.day == monday)
+
+        // A cut whose start moved a week later: Monday is the reverse diet's again.
+        let later = owners(reverseEnd: sunday.adding(days: 7))
+        let moved = MacroAnalyst.analyse(state(today: sunday, checkIns: [lastWeek, madeSunday(for: plan.phases[1])], plan: later))
+        #expect(moved.dueCheckIn?.madeFor == PhaseStamp(later.phases[0]) && moved.nextWeek?.phase == nil)
+
+        // On Monday, one dated today whose phase changed isn't made again: it lends its maintenance,
+        // and the day's calories are the cut's own.
+        let stale = madeSunday(for: plan.phases[0])
+        let mondays = MacroAnalyst.analyse(state(today: monday, checkIns: [lastWeek, stale], plan: plan))
+        #expect(mondays.dueCheckIn == nil && mondays.checkInToday == stale)
+        let cut = try #require(mondays.phase)
+        #expect(cut.kind == .cut)
+        #expect(
+            mondays.targets.kcal
+                == Targets.calories(
+                    maintenance: stale.expenditure, phase: cut, weightKg: mondays.plannerInput.weightKg, restingKcal: mondays.restingKcal))
+        #expect(mondays.targets.kcal != stale.kcal)
+    }
+
+    @Test("two devices make the same Sunday check-in")
+    func twoDevices() throws {
+        let lastWeek = checkIn(on: sunday.adding(days: -6))
+        let phone = state(today: sunday, checkIns: [lastWeek], plan: owners())
+        // The Mac opens it in the evening.
+        var mac = phone
+        mac.now = sunday.date().addingTimeInterval(20 * 3600)
+        let one = try #require(MacroAnalyst.analyse(phone).dueCheckIn)
+        let two = try #require(MacroAnalyst.analyse(mac).dueCheckIn)
+        #expect(one.day == monday && one.id == CheckIn.id(for: monday) && one.madeFor == PhaseStamp(owners().phases[1]))
+        #expect(one == two, "the id, the day, the numbers, the phase and the stamp")
+        #expect(one.updatedAt == sunday.date())
+        // And made again for a changed Monday, the same on both.
+        let saved = madeSunday(for: owners().phases[0])
+        var phoneAgain = phone
+        phoneAgain.checkIns.append(saved)
+        var macAgain = mac
+        macAgain.checkIns.append(saved)
+        let remade = try #require(MacroAnalyst.analyse(phoneAgain).dueCheckIn)
+        #expect(remade == MacroAnalyst.analyse(macAgain).dueCheckIn)
+        #expect(remade.updatedAt == saved.updatedAt.addingTimeInterval(0.001))
+    }
 }

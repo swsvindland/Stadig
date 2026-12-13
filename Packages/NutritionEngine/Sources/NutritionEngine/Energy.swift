@@ -383,15 +383,17 @@ public enum CheckIns {
     /// How far the expenditure moves toward a new observation each week.
     public static let damping = 0.35
 
-    /// The day of the week check-ins land on: the first of the app's week (the Week desk's and meal
-    /// prep's), so a week on the desk runs on one set of targets and the plan is looked at once, as
-    /// the week starts.
+    /// The day of the week check-ins are dated: the first of the app's week (the Week desk's and meal
+    /// prep's), so a week on the desk runs on one set of targets and the plan is looked at once, for
+    /// the week ahead. Each is made the day before, on Sunday, so the week's numbers are known before
+    /// it starts.
     public static let weekday = Weekday.monday
 
-    /// When the check-in after one made on `day` is due: the Monday nearest a week on, four to ten
-    /// days later. A plan started midweek gets its first on whichever Monday is closer to a week,
-    /// so it's never a day or two after the targets were set, and a check-in made late (the app
-    /// wasn't opened on the Monday) is followed by the next Monday's, not by one a week after it.
+    /// The Monday the check-in after one dated `day` starts: the Monday nearest a week on, four to ten
+    /// days later. It's due the Sunday before (`isDue`). A plan started midweek gets its first on
+    /// whichever Monday is closer to a week, so it's never a day or two after the targets were set,
+    /// and a check-in made late (the app wasn't opened on the Sunday or the Monday) is followed by
+    /// the next Monday's, not by one a week after it.
     public static func next(after day: Day) -> Day {
         let earliest = day.adding(days: 4)
         return earliest.adding(days: (weekday.rawValue - earliest.weekday.rawValue + 7) % 7)
@@ -410,9 +412,12 @@ public enum CheckIns {
         checkIns.last { $0.day <= today.adding(days: 1) }
     }
 
+    /// Whether the week's check-in is due today: from the Sunday before the Monday it starts, so
+    /// next week's numbers are made and seen on Sunday (`dueDay` dates it Monday). `last` is the
+    /// newest check-in (`newest`), not the one in force: once Sunday's is made, it isn't due again.
     public static func isDue(last: CheckIn?, today: Day) -> Bool {
         guard let last else { return true }
-        return today >= next(after: last.day)
+        return today >= next(after: last.day).adding(days: -1)
     }
 
     /// A plan's first targets, straight from the maintenance estimate: nothing in this plan came
