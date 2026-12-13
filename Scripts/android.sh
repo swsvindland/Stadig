@@ -568,9 +568,26 @@ android_connected() {
 }
 
 # Any Gradle tasks, run as the commands above run them (the JDK and SDK found here, the wrapper's pinned Gradle), for
-# what no command names: Scripts/build.sh android-gradle :lift:app:signingReport. A bare ./gradlew in a shell has
+# what no command names: Scripts/build.sh android-gradle :lift:app:signingReport (a connected*, install* or uninstall* task is
+# pinned to this checkout's phone emulator when ANDROID_SERIAL is unset, as android_connected pins its own). A bare ./gradlew in a shell has
 # no JAVA_HOME or ANDROID_HOME, and nothing writes local.properties. Arguments: Gradle's.
 android_gradle() {
+  # A task that installs, uninstalls or runs on a device goes to every device Gradle can see unless ANDROID_SERIAL names
+  # one, which once put a debug build on an emulator that wasn't this checkout's. Match the task's last path segment
+  # (:lift:app:installDebug), and boot this checkout's phone emulator only then: lint, assemble and test boot nothing.
+  if [[ -z ${ANDROID_SERIAL:-} ]]; then
+    local task name
+    for task in "$@"; do
+      [[ $task == -* ]] && continue
+      name=${task##*:}
+      if [[ $name == (connected|install|uninstall)* ]]; then
+        local serial
+        serial=$(android_serial phone) || return 1
+        ANDROID_SERIAL=$serial gradle_run "$@"
+        return $?
+      fi
+    done
+  fi
   gradle_run "$@"
 }
 
