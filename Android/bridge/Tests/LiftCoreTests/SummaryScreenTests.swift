@@ -95,8 +95,60 @@ extension LiftCoreSuites {
             // Pounds, not kilograms and not tonnes: about 2.2 times the kilograms.
             #expect(summary.lifted?.unit != "t" && summary.lifted?.unit != "kg")
             #expect(abs(expected.amount * (expected.unit.rawValue == "lb" ? 1 : 1000) / 2.20462 - kg) < 1)
-            // Weights moved are in pounds too.
-            for moved in summary.moved { #expect(moved.before > 0 && moved.after > 0) }
+        }
+
+        /// `finished`, after one lighter bench press three days before (20 kg for 5, at 80 kg bodyweight): this session's
+        /// working weight, found at the starting load, is the heavier set that moves a lift and Strength.
+        static func finishedOverLighterHistory(in folder: URL, answers: OnboardingAnswers = TodayScreenTests.answers) throws -> SummaryScreen {
+            let app = try TodayScreenTests.seeded(in: folder, answers: answers) { first in
+                let start = Date(timeIntervalSince1970: Double(LiveSessionTests.at(-3 * 86_400)) / 1000)
+                let set = LoggedSet(
+                    exerciseID: "barbell-bench-press", date: start.addingTimeInterval(600), kind: .working, loadKg: 20, reps: 5, targetReps: 5,
+                    rating: .orange, bodyweightKg: 80, stoppedAtFormBreakdown: false, restBeforeSeconds: nil, heartRatePeak: nil,
+                    seconds: nil, style: nil)
+                var earlier = SessionRecord(
+                    start: start, end: start.addingTimeInterval(3000), title: "Upper A",
+                    exercises: [ExerciseLog(slotID: UUID(), exerciseID: "barbell-bench-press", sets: [set])], timeZoneID: LiveSessionTests.oslo)
+                earlier.device = "iPhone"
+                try first.database.save([earlier])
+            }
+            _ = try LiveSessionTests.send(app, LiveSessionTests.request("start"), at: LiveSessionTests.at(0))
+            app.live?.items.remove(at: 3)
+            let shown = try LiveSessionTests.send(app, LiveSessionTests.request("show"), at: LiveSessionTests.at(0))
+            var clock = 0
+            let done = try LiveSessionTests.logEverything(app, from: shown, clock: &clock)
+            let id = try #require(done.live?.id)
+            _ = try LiveSessionTests.finish(app, id, at: LiveSessionTests.at(3000))
+            return try Self.summary(app, id, at: LiveSessionTests.at(3001))
+        }
+
+        @Test func whatMovedAndStrengthAreWhatTheHeavierSetMoved() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let summary = try Self.finishedOverLighterHistory(in: folder)
+            // Bench press went from an estimated 23.5 kg (20 kg for 5) to 26.5, on a best set of 22.5 kg for 5; nothing else had a
+            // history to move from.
+            #expect(summary.moved == [MovedView(name: "Bench press", before: 23.5, after: 26.5, bestAmount: 22.5, bestReps: 5)])
+            // Strength read 9 before and 16 after, seven points inside Untrained, four short of Beginner at 20.
+            let strength = try #require(summary.strength)
+            #expect(strength.before == 9 && strength.after == 16 && strength.gain == 7)
+            #expect(strength.level == "Untrained" && strength.points == 4 && strength.nextLevel == "Beginner")
+            #expect(strength.lowerName == "Untrained" && strength.lowerScore == 0 && strength.upperName == "Beginner" && strength.upperScore == 20)
+            #expect(strength.fromFraction == 0.45 && strength.toFraction == 0.8)
+        }
+
+        @Test func whatMovedReadsInThePoundsTheGymUses() throws {
+            var answers = TodayScreenTests.answers
+            answers.weightUnit = "lb"
+            answers.lengthUnit = "inch"
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let summary = try Self.finishedOverLighterHistory(in: folder, answers: answers)
+            let moved = try #require(summary.moved.first)
+            // In pounds the gym's first load is 20 kg (44.09 lb) for 6: an estimate of 24 kg, 53 lb, against the 52 lb (23.5 kg) before.
+            #expect(summary.moved.count == 1 && moved.name == "Bench press")
+            #expect(moved.before == 52 && moved.after == 53 && moved.bestReps == 6)
+            #expect(abs(try #require(moved.bestAmount) - 20 * 2.20462) < 0.01)
         }
 
         @Test func nothingLiftedSaysHowTheWeekWentInstead() throws {
