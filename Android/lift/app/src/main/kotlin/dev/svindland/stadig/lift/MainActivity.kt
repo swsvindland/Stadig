@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
                     // Held by the activity's ViewModel store, so a rotation, a resize or recreate() keeps the same
                     // session and the same set; a new one is built only when the process is.
                     val sample = viewModel { newSampleSessionViewModel() }
-                    SampleSessionScreen(sample)
+                    TextLayoutDirection { SampleSessionScreen(sample) }
                 }
             }
             return

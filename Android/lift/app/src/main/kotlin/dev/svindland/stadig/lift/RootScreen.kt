@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.shared.AppState
@@ -50,6 +51,17 @@ fun RootScreen(
     arguments: LaunchArguments,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
+    TextLayoutDirection {
+        RootContent(model, arguments, state)
+    }
+}
+
+@Composable
+private fun RootContent(
+    model: LiftAppModel,
+    arguments: LaunchArguments,
+    state: AppState,
+) {
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         when (val now = state) {
             AppState.Opening -> {
