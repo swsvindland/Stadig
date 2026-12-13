@@ -56,6 +56,8 @@ Scripts/build.sh android-shot <name> [arg...]   # a screenshot of the debug buil
 Scripts/build.sh android-size                   # the release bundles' download size per ABI, and the Swift's share
 ```
 
+ktlint's `no-unused-imports` rule is switched on in `Android/.editorconfig`: it is opt-in in ktlint 1.8 (off in every code style), so without that line an unused import passes `android-lint`.
+
 Run Gradle through `android-gradle` (`Scripts/build.sh android-gradle :lift:app:signingReport`) rather than `Android/gradlew` in a shell: the scripts find the SDK and the JDK and pass them on, and a shell has neither set, nor any `local.properties`. `android-doctor` prints the two as an `export` line, for running the SDK's own tools (`adb`, `apksigner`) by hand.
 
 [building.md](building.md#android) has what to install, and [ci-cd.md](ci-cd.md#android) what CI runs. `Scripts/android.sh` holds the functions; its header lists them all. Every pin is in `Scripts/android-versions.env`.
