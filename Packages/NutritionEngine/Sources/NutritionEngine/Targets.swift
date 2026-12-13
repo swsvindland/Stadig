@@ -48,6 +48,17 @@ public struct DailyTargets: Hashable, Codable, Sendable {
         let c = kcal.map { abs(intake.kcal - $0) <= $0 * 0.1 }
         return (p, c)
     }
+
+    /// The targets most of `days` (in day order) share, for something sized once for all of them, as
+    /// a meal plan is: a week that starts on the last days of a deload off the weeks, at maintenance,
+    /// is cooked for the cut the rest of it runs on. Days share targets when their numbers are the
+    /// same, whatever their notes say; a tie goes to the earliest. Nil for no days.
+    public static func mostShared(_ days: [DailyTargets]) -> DailyTargets? {
+        func numbers(_ targets: DailyTargets) -> [Double?] { [targets.kcal, targets.protein, targets.carbs, targets.fat] }
+        let counts = Dictionary(days.map { (numbers($0), 1) }, uniquingKeysWith: +)
+        guard let most = counts.values.max() else { return nil }
+        return days.first { counts[numbers($0)] == most }
+    }
 }
 
 public enum Targets {
@@ -238,8 +249,9 @@ public enum Targets {
     }
 
     /// The end of a deload's note, from "; ": what comes after the week. A phase running on past it
-    /// `resumes`; one ending inside it (a managed plan's decision lands on the deload's last day)
-    /// says what the plan has next, and with nothing next, nothing about next week.
+    /// `resumes`; one ending with it (a managed plan's decision ends it on the Sunday nearest the
+    /// deload's end, the day before the decision lands) says what the plan has next, and with nothing
+    /// next, nothing about next week.
     static func following(_ phase: PlannedPhase, in plan: PhasePlan?, on day: Day, resumes: String) -> String {
         guard phase.end < day.adding(days: 7) else { return "; \(resumes)." }
         guard let next = plan?.phases.first(where: { $0.start > phase.end }) else { return "." }
@@ -248,7 +260,8 @@ public enum Targets {
         case .cut: return "; the cut starts next week."
         case .miniCut: return "; the mini-cut starts next week."
         case .maintenance:
-            let finished = plan?.decision.map { $0.outcome == .finish && $0.deload.end == phase.end } ?? false
+            let finished =
+                plan?.decision.map { $0.outcome == .finish && ManagedPlan.landing(after: $0.deload).adding(days: -1) == phase.end } ?? false
             return finished ? "; then maintenance: you've reached your finish line." : "; then maintenance."
         case .dietBreak: return "; then a diet break."
         case .recomp: return "; then a recomp."

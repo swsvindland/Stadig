@@ -354,6 +354,21 @@ struct WeeklyCheckInTests {
         #expect(set.day == sunday && set.expenditure == last.expenditure)
     }
 
+    @Test("a week sized once, as a meal plan is, gets the targets most of its days share, the earliest on a tie")
+    func mostShared() {
+        let deload = DailyTargets(mode: .dietBreak, kcal: 2_600, protein: 170, carbs: 330, fat: 80, note: "Deload week; the cut starts next week.")
+        let cut = DailyTargets(mode: .phase, kcal: 2_150, protein: 170, carbs: 230, fat: 70, note: "In a cut.")
+        // The owner's week from Monday: the last two days of a deload off the weeks, then the cut.
+        #expect(DailyTargets.mostShared([deload, deload, cut, cut, cut, cut, cut]) == cut)
+        #expect(DailyTargets.mostShared([deload, deload, deload, cut, cut, cut]) == deload)
+        #expect(DailyTargets.mostShared([cut, cut, cut, deload, deload, deload]) == cut)
+        // The same numbers are the same targets to cook for, whatever the day's note says.
+        var lastDay = deload
+        lastDay.note = "Deload week."
+        #expect(DailyTargets.mostShared([cut, deload, lastDay, cut, deload]) == deload)
+        #expect(DailyTargets.mostShared([]) == nil)
+    }
+
     @Test("the plan check is found and started from the check-in's day: made on Sunday, on Monday, or late midweek")
     func planCheckFromItsDay() throws {
         let begun = Day(year: 2026, month: 11, day: 16)

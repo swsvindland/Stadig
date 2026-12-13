@@ -28,9 +28,9 @@ extension ManagedPlan {
         return updated
     }
 
-    /// Keep cutting, against a decision the data made: the cut runs one more block past its
-    /// decision week and the forecast follows it. Nil unless the decision offers it and its week
-    /// is still running.
+    /// Keep cutting, against a decision the data made: the cut runs one more block past the Sunday
+    /// the decision ended it on (the one nearest its week's end, `landing`) and the forecast follows
+    /// it. Nil unless the decision offers it and its week is still running.
     public static func keepCutting(_ plan: PhasePlan, input: ManagedInput) -> PhasePlan? {
         guard plan.isManaged, let made = plan.decision, made.offersKeepCutting, input.planner.today <= made.deload.end,
             let index = plan.phases.firstIndex(where: { $0.kind == .cut && $0.end == landing(after: made.deload).adding(days: -1) })
@@ -41,8 +41,9 @@ extension ManagedPlan {
         return kept
     }
 
-    /// The cut at `index` kept on, by the person's choice, one block past `week`, the forecast
-    /// after it, and the decision saying so for that week with the cause it was made for.
+    /// The cut at `index` kept on, by the person's choice, one block past the Sunday nearest
+    /// `week`'s end (`landing`), the forecast after it, and the decision saying so for that week
+    /// with the cause it was made for.
     static func keep(_ plan: inout PhasePlan, cutAt index: Int, past week: DayRange, decision made: PlanDecision, input: ManagedInput) {
         let cut = plan.phases[index]
         var forecast = Forecast(input: input, from: cut.start)
@@ -86,7 +87,8 @@ extension ManagedPlan {
 
     /// A "No" on the latest check-in, with the cut's next decision week (a mini-cut's own last)
     /// more than two weeks off, is a week at maintenance from today, or from Monday when the check-in
-    /// was made on Sunday and is dated for it; the cut then carries on to the decision, where the "No" ends it. One "No" gets one week: another takes a later check-in.
+    /// was made on Sunday and is dated for it; the cut then carries on to the decision, where the
+    /// "No" ends it. One "No" gets one week: another takes a later check-in.
     /// A "No" taken back (changed, or cleared) takes the rest of its week with it, from today: the
     /// days already eaten at maintenance stay as they were.
     static func holdBreakWeek(_ plan: inout PhasePlan, input: ManagedInput) {

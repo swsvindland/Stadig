@@ -254,8 +254,9 @@ extension ManagedPlan {
     /// managed one, a cut or mini-cut in force carries on, so neither it nor its count of blocks
     /// starts over: a mini-cut as it was planned when the recommendation also starts with one (the
     /// line is close), else as a cut. Any other phase the recommendation would change runs to its
-    /// own end or the end of its next decision week, whichever comes first, so the change lands
-    /// between Stadig Lift's blocks without stretching a short phase.
+    /// own end when that comes before its next decision week, else to the Sunday nearest that
+    /// week's end (`landing`), so the change lands on a Monday between Stadig Lift's blocks without
+    /// stretching a short phase.
     public static func replan(_ current: PhasePlan?, input: ManagedInput) -> PhasePlan {
         let today = input.planner.today
         let inForce = current?.phase(on: today).flatMap { $0.range.contains(today) ? $0 : nil }
@@ -296,7 +297,7 @@ extension ManagedPlan {
             if end == inForce.end {
                 "Your \(what) runs to its planned end, then the new plan starts."
             } else if input.deloads.contains(week) {
-                "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
+                "Your \(what) runs on to the Sunday nearest the end of Stadig Lift's next deload, so the change lands between training blocks."
             } else {
                 "Your \(what) runs on to the end of its current \(decisionEvery / 7)-week block, so the change lands between blocks."
             }
@@ -306,9 +307,9 @@ extension ManagedPlan {
 
     /// The week a phase's next decision falls in: Stadig Lift's deload running today or next to
     /// start (one that began no later than the phase isn't its), or without one, the last 7 days of
-    /// the 35-day span from the phase's start that's running today or next. A phase that's over
-    /// has none. As of `day` when given (a Sunday's check-in looks from the Monday it's dated),
-    /// else today.
+    /// the 35-day span, counted from the Monday nearest the phase's start, that's running today or
+    /// next. A phase that's over has none. As of `day` when given (a Sunday's check-in looks from
+    /// the Monday it's dated), else today.
     public static func decisionWeek(for phase: PlannedPhase, asOf day: Day? = nil, input: ManagedInput) -> DayRange? {
         let today = day ?? input.planner.today
         guard today <= phase.end else { return nil }

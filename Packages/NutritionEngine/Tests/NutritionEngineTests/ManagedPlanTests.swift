@@ -315,6 +315,9 @@ struct ManagedPlanTests {
         // The deload ends on a Wednesday, so the cut runs to the Sunday before it and the change
         // lands on that Monday rather than the day after the deload.
         #expect(first.kind == .cut && first.start == begun && first.end == today.adding(days: 13))
+        #expect(
+            plan.reasons.first
+                == "Your cut runs on to the Sunday nearest the end of Stadig Lift's next deload, so the change lands between training blocks.")
         let usual = PhasePlanner.recommend(now.planner)
         let after = Array(plan.phases.dropFirst())
         #expect(after.first?.start == today.adding(days: 14))
@@ -397,6 +400,10 @@ struct ManagedPlanTests {
         let deload = DayRange(Day(year: 2026, month: 12, day: 14), Day(year: 2026, month: 12, day: 20))
         let plan = ManagedPlan.replan(managed, input: input(goals: [.biggerAndStronger], deloads: [deload], on: thursday))
         #expect(plan.phases.first?.end == Day(year: 2026, month: 12, day: 20))
+        // On the weeks the Sunday nearest the deload's end is its last day.
+        #expect(
+            plan.reasons.first
+                == "Your cut runs on to the Sunday nearest the end of Stadig Lift's next deload, so the change lands between training blocks.")
         let after = plan.phases.dropFirst()
         #expect(!after.isEmpty)
         #expect(after.allSatisfy { $0.start.weekday == .monday && $0.end.weekday == .sunday })
