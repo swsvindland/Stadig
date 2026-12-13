@@ -424,7 +424,7 @@ private struct SessionOutline: View {
         List(selection: $picked) {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(Int((live.progress * 100).rounded()))% done").font(.caption).foregroundStyle(Ink.text2)
+                    Text("\(live.percentDone)% done").font(.caption).foregroundStyle(Ink.text2)
                     Ruler(value: live.progress, height: 10).accessibilityHidden(true)
                 }
             }

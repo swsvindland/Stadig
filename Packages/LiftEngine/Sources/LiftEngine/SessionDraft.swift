@@ -56,6 +56,11 @@ public struct SessionDraft: Sendable {
         return elapsed ?? prescription.seconds
     }
 
+    /// A conditioning exercise's minutes when Done is tapped: the whole minutes its clock ran (at least one), else the plan's.
+    public func conditioningMinutes(_ plan: ConditioningPlan, now: Date) -> Int {
+        timerStart.map { max(1, Int(now.timeIntervalSince($0) / 60)) } ?? plan.minutes
+    }
+
     /// After `undoLastSet`: the set's numbers as logged, and the parts as logged, and the reps and weights
     /// that differ from the plan as changed by hand, so a new weight keeps them as it would have before.
     public mutating func undone(set: LiveSet, logged: LoggedSet, prescription: SetPrescription, increments: GymIncrements) {

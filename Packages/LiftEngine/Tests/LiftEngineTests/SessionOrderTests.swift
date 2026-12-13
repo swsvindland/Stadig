@@ -562,6 +562,20 @@ struct SessionOrderTests {
         #expect(phone.items.filter { $0.plan.block == .cooldown }.allSatisfy { $0.skipped })
     }
 
+    @Test func theProgressIsSaidInWholePercent() {
+        var live = DockSupport.session([DockSupport.curl()])
+        live.addSet(item: 0, now: DockSupport.start)
+        let work = live.items[0].sets.indices.filter { live.items[0].sets[$0].prescription.kind != .warmup }
+        #expect(live.percentDone == 0)
+        // One work set in three is 33.3%, and two in three 66.7%: each to the nearest.
+        live.skipSet(item: 0, set: work[0], now: DockSupport.start)
+        #expect(work.count == 3 && live.percentDone == 33)
+        live.skipSet(item: 0, set: work[1], now: DockSupport.start)
+        #expect(live.percentDone == 67)
+        live.skipSet(item: 0, set: work[2], now: DockSupport.start)
+        #expect(live.percentDone == 100)
+    }
+
     @Test func optionalExtrasDontCountTowardProgress() {
         var live = atMobility()
         live = LiveSession(plan: live.plan, device: "Test", now: Self.t0)

@@ -11,6 +11,11 @@ public enum HeatEntry {
         return (celsius / 2).rounded() * 2 + 2 * direction
     }
 
+    /// A reading as the thermometer shows it: whole degrees, in °F when `fahrenheit`.
+    public static func shown(_ celsius: Double, fahrenheit: Bool) -> Int {
+        fahrenheit ? Int((celsius * 9 / 5 + 32).rounded()) : Int(celsius.rounded())
+    }
+
     /// What's logged: the timer's minutes when it ran (at least 1), else the minutes aimed for; to the half minute.
     public static func minutesSpent(started: Date?, ended: Date, aimed: Int) -> Double {
         let spent = started.map { max(1, ended.timeIntervalSince($0) / 60) } ?? Double(aimed)

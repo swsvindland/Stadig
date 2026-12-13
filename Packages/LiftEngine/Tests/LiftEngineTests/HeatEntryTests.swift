@@ -18,6 +18,16 @@ struct HeatEntryTests {
         #expect(fahrenheit(HeatEntry.step((183 - 32) * 5 / 9, fahrenheit: true, by: 1)) == 190)
     }
 
+    @Test func aReadingIsShownInWholeDegrees() {
+        #expect(HeatEntry.shown(80, fahrenheit: false) == 80)
+        #expect(HeatEntry.shown(88.4, fahrenheit: false) == 88)
+        #expect(HeatEntry.shown(88.5, fahrenheit: false) == 89)
+        #expect(HeatEntry.shown(80, fahrenheit: true) == 176)
+        // 79.7 °C is 175.46 °F, which rounds down; 79.8 is 175.64, which rounds up.
+        #expect(HeatEntry.shown(79.7, fahrenheit: true) == 175)
+        #expect(HeatEntry.shown(79.8, fahrenheit: true) == 176)
+    }
+
     @Test func theTimerOrTheAim() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(HeatEntry.minutesSpent(started: start, ended: start.addingTimeInterval(9 * 60 + 40), aimed: 10) == 9.5)

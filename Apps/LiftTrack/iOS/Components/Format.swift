@@ -80,7 +80,7 @@ enum Format {
 
     /// "190°F" or "88°C".
     static func temperature(_ celsius: Double, fahrenheit: Bool) -> String {
-        fahrenheit ? "\(Int((celsius * 9 / 5 + 32).rounded()))°F" : "\(Int(celsius.rounded()))°C"
+        "\(HeatEntry.shown(celsius, fahrenheit: fahrenheit))°\(fahrenheit ? "F" : "C")"
     }
 
     static func duration(_ seconds: Int) -> String {

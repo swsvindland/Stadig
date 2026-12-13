@@ -343,6 +343,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         return Double(all.filter { !$0.isOpen }.count) / Double(all.count)
     }
 
+    /// How far along the session is, as the whole percent the screens say ("42% done").
+    public var percentDone: Int { Int((progress * 100).rounded()) }
+
     // MARK: Logging
 
     /// Logs a set and adapts the rest of the exercise to its rating. Returns the adjustment. A

@@ -184,7 +184,7 @@ struct TodayView: View {
         if let live = model.live {
             SessionHero(
                 eyebrow: "In progress", trailing: nil, title: live.plan.title,
-                subtitle: "\(Int((live.progress * 100).rounded()))% done", progress: live.progress
+                subtitle: "\(live.percentDone)% done", progress: live.progress
             ) {
                 Button {
                     model.showSession = true

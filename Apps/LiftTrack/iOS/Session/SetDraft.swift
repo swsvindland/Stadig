@@ -37,6 +37,9 @@ final class SetDraft {
         set { draft.parts = newValue }
     }
 
+    /// A conditioning exercise's minutes when Done is tapped: its clock's, else the plan's.
+    func conditioningMinutes(_ plan: ConditioningPlan, now: Date) -> Int { draft.conditioningMinutes(plan, now: now) }
+
     /// The parts as they stand; none for a straight set.
     var parts: [SetPart] { styledParts?.parts ?? [] }
     /// Whether a part has been changed by hand, or a burst added or taken off.

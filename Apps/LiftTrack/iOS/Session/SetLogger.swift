@@ -215,7 +215,7 @@ struct SetLogger: View {
                 }
                 Button {
                     let now = Date()
-                    let minutes = draft.timerStart.map { max(1, Int(now.timeIntervalSince($0) / 60)) } ?? plan.minutes
+                    let minutes = draft.conditioningMinutes(plan, now: now)
                     let start = draft.timerStart ?? now.addingTimeInterval(-Double(minutes * 60))
                     // With the Watch measuring: the average and the minutes in each zone.
                     let average = model.live?.averageHeartRate(from: start, to: now)

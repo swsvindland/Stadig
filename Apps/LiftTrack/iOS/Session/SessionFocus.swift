@@ -124,7 +124,7 @@ struct ExerciseStrip: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Session progress")
-        .accessibilityValue("\(Int((live.progress * 100).rounded())) percent")
+        .accessibilityValue("\(live.percentDone) percent")
     }
 }
 
