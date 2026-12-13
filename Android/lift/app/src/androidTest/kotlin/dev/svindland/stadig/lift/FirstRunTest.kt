@@ -9,6 +9,7 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
@@ -69,6 +70,9 @@ class FirstRunTest {
         launch("-inMemoryStore")
         // The first call loads the Swift libraries: a slow emulator takes a while.
         waitFor("onboarding.next")
+        // On the welcome, not further on: its own button reads "Get started", and Today isn't there.
+        assertEquals("Get started", nextButton())
+        assertTrue(!exists("today.screen"))
         rule.onNodeWithTag("onboarding.next").performClick()
         waitFor("onboarding.goalStronger")
         rule.onNodeWithTag("onboarding.goalStronger").performScrollTo().performClick()
@@ -119,6 +123,7 @@ class FirstRunTest {
             }
             launch()
             waitFor("root.retry")
+            rule.onNodeWithText("newer Stadig Lift", substring = true).assertExists()
             assertTrue("Onboarding shows over a store that won't open", !exists("onboarding.next"))
         } finally {
             scenario?.close()

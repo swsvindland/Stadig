@@ -48,6 +48,7 @@ import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySession
@@ -127,7 +128,7 @@ fun TodayContent(
                     NoBlock()
                 }
                 screen.note?.let { note ->
-                    val locale = LocalConfiguration.current.locales[0]
+                    val locale = textLocale()
                     BasicText(
                         TodayText.note(note, strings(), locale),
                         modifier = Modifier.testTag("today.heroNotes"),
@@ -142,7 +143,7 @@ fun TodayContent(
 /** The date as an eyebrow, then "Today". */
 @Composable
 private fun Header(today: String) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = textLocale()
     val date = remember(today, locale) { dateLine(today, locale) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Eyebrow(date, modifier = Modifier.testTag("today.date"))
@@ -175,7 +176,7 @@ private fun dateLine(
 /** Monday to Sunday: a letter, the day's number and a dot (green trained, the accent today's session, grey one to come). */
 @Composable
 private fun WeekStrip(week: List<WeekDayView>) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = textLocale()
     val strings = strings()
     val label = stringResource(R.string.today_week)
     val summary = remember(week, locale) { TodayText.weekSummary(week, strings, locale) }
@@ -243,7 +244,7 @@ private fun DayCell(
 /** Today's session as the one accent card: its eyebrow and minutes, its name, and one line of what's in it. */
 @Composable
 private fun Hero(session: TodaySession) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = textLocale()
     val strings = strings()
     val onAccent = Ink.onAccent.resolve()
     val soft = onAccent.copy(alpha = 0.8f)

@@ -42,6 +42,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.StepBar
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingState
@@ -158,7 +159,7 @@ private fun Footer(
 /** "Stronger and leaner. Your plan will balance both.", in iOS's words, built from the labels Swift sent. */
 @Composable
 private fun GoalsSummary(labels: List<String>) {
-    val locale = LocalResources.current.configuration.locales[0]
+    val locale = textLocale()
     val text = OnboardingText.goalsSummary(labels, strings(), locale) ?: return
     val lead = Ink.text.resolve()
     val plan = Ink.text2.resolve()

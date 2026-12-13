@@ -15,6 +15,10 @@ android {
     // BuildConfig.DEBUG: LiftApplication and the launch arguments read debug-only switches only when it is true.
     buildFeatures { buildConfig = true }
 
+    // English only: library strings (Compose's "Selected", Material's "On" and "Off") never read in another language in
+    // an app whose own words are English.
+    androidResources { localeFilters += "en" }
+
     defaultConfig {
         applicationId = "dev.svindland.stadig.lift"
         // The level Play asks of new apps (Android 16).

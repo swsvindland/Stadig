@@ -8,6 +8,10 @@ plugins {
 android {
     namespace = "dev.svindland.stadig.lift.wear"
 
+    // English only: library strings (Compose's "Selected", Material's "On" and "Off") never read in another language in
+    // an app whose own words are English.
+    androidResources { localeFilters += "en" }
+
     defaultConfig {
         applicationId = "dev.svindland.stadig.lift"
         targetSdk = 36

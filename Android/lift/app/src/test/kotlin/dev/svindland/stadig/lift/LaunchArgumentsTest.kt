@@ -40,6 +40,19 @@ class LaunchArgumentsTest {
     }
 
     @Test
+    fun anUnknownArgumentIsLeftOut() {
+        val parsed =
+            LaunchArguments.parse(
+                listOf("-uiTesting", "-inMemoryStore", "-tab", "plan", "-onboardingStep", "body"),
+                debug = true,
+            )
+        assertTrue(parsed.inMemoryStore)
+        assertEquals("body", parsed.onboardingStep)
+        assertFalse(parsed.skipOnboarding)
+        assertFalse(parsed.sampleSession)
+    }
+
+    @Test
     fun noArgumentsIsNone() {
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(emptyList(), debug = true))
     }

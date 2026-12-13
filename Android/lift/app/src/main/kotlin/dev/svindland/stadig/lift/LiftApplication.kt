@@ -11,8 +11,9 @@ import dev.svindland.stadig.swift.liftStorePath
 import kotlinx.coroutines.MainScope
 
 class LiftApplication : Application() {
-    // The application's own scope: the models live as long as the process, so nothing cancels it.
-    private val scope = MainScope()
+    // The application's own scope: the models live as long as the process, so nothing cancels it. A debug launch's
+    // `-skipOnboarding` runs in it too, so a rotation in the middle can't leave it half done.
+    internal val scope = MainScope()
 
     private val models =
         LiftModels { store ->

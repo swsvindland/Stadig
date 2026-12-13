@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
@@ -52,7 +51,10 @@ class MainActivity : ComponentActivity() {
         model = app
         // `-skipOnboarding` finishes onboarding once, on a fresh launch, before the root shows anything.
         var waiting by mutableStateOf(arguments.skipOnboarding && fresh)
-        if (waiting) lifecycleScope.launch { app.skipOnboarding().also { waiting = false } }
+        if (waiting) {
+            // In the application's scope, not the activity's: a rotation mid-skip leaves it to finish.
+            (application as LiftApplication).scope.launch { app.skipOnboarding().also { waiting = false } }
+        }
         setContent {
             StadigTheme(accent = Ink.lift) {
                 if (waiting) {

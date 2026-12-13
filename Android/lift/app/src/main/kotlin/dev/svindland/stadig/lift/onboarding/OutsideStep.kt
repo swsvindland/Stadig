@@ -27,6 +27,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
@@ -47,7 +48,7 @@ fun OutsideStep(
     val recurring = screen.answers.recurring
     if (recurring.isNotEmpty()) {
         Block(stringResource(R.string.outside_every_week), null) {
-            val locale = LocalResources.current.configuration.locales[0]
+            val locale = textLocale()
             val strings = strings()
             for (item in recurring) {
                 val label = screen.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity

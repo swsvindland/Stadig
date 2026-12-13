@@ -519,7 +519,7 @@ android_gradle() {
 # looking at a screen and for the shots a task's report points at. Run `android_gradle :lift:app:installDebug` first:
 # nothing is installed here. Launch arguments are the debug ones (LaunchArguments.kt); -inMemoryStore is always
 # added, so the person's own store is never opened or changed. Environment:
-#   SHOT_DIR    where the PNG goes (default .superpowers/sdd/2026-12-11-android-apps/shots)
+#   SHOT_DIR    where the PNG goes (default Android/build/shots, which git ignores)
 #   FONT_SCALE  the system font scale (default 1.0)      NIGHT  yes or no (default no)
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
 #   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
@@ -531,7 +531,7 @@ android_shot() {
   shift
   local serial adb=$ANDROID_HOME/platform-tools/adb pkg=dev.svindland.stadig.lift
   serial=$(android_serial phone) || return 1
-  local dir=${SHOT_DIR:-.superpowers/sdd/2026-12-11-android-apps/shots}
+  local dir=${SHOT_DIR:-Android/build/shots}
   mkdir -p $dir || return 1
   local args=${(j:,:)@}
   args=-inMemoryStore${args:+,$args}

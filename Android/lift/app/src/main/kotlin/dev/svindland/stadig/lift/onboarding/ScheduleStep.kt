@@ -25,6 +25,7 @@ import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.WeekdayChips
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
@@ -93,7 +94,7 @@ fun ScheduleStep(
 /** Monday first: the short names for the chips and the full ones for TalkBack, in the locale of the resources. */
 @Composable
 internal fun rememberWeekdayNames(): Pair<List<String>, List<String>> {
-    val locale = LocalResources.current.configuration.locales[0]
+    val locale = textLocale()
     return remember(locale) {
         DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale) } to
             DayOfWeek.entries.map { it.getDisplayName(DayStyle.FULL, locale) }
