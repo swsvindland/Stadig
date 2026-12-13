@@ -40,11 +40,18 @@ extension LiftCoreSuites {
         /// Days after `monday`, as the moment's millis.
         static func moment(day offset: Int) -> Int64 { monday + Int64(offset) * 86_400_000 }
 
-        /// An app over a file, onboarded on the Monday as `answers` say, with `seed` run on it (records saved straight to
-        /// the store), then opened again so the second handle reads them as a person's next launch would.
-        static func seeded(answers: OnboardingAnswers = answers, _ seed: (LiftApp) throws -> Void = { _ in }) throws -> LiftApp {
+        /// A folder of its own for one test's store, which the test removes when it ends (`defer`).
+        static func makeFolder() throws -> URL {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TodayScreenTests-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+
+        /// An app over a file, onboarded on the Monday as `answers` say, with `seed` run on it (records saved straight to
+        /// the store), then opened again so the second handle reads them as a person's next launch would.
+        static func seeded(
+            in folder: URL, answers: OnboardingAnswers = answers, _ seed: (LiftApp) throws -> Void = { _ in }
+        ) throws -> LiftApp {
             let path = folder.appendingPathComponent("lift.sqlite").path
             let first = try LiftApp(path: path, inMemory: false)
             _ = try LiftAppTests.finish(first, answers, nowMillis: monday)
@@ -65,7 +72,9 @@ extension LiftCoreSuites {
         static let noonDate = Date(timeIntervalSince1970: 1_792_404_000)
 
         @Test func aBlockWeekIsOneBasedFromTheBlocksStart() throws {
-            let app = try Self.seeded(Self.addStandardBlock)
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder, Self.addStandardBlock)
             for (offset, week) in [(21, 1), (28, 2), (35, 3), (56, 6)] {
                 let session = try #require(try Self.today(app, Self.moment(day: offset)).session, "day \(offset)")
                 #expect(session.stage == "week", "day \(offset)")
@@ -74,7 +83,9 @@ extension LiftCoreSuites {
         }
 
         @Test func theDeloadHasNoBlockWeek() throws {
-            let app = try Self.seeded(Self.addStandardBlock)
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder, Self.addStandardBlock)
             let session = try #require(try Self.today(app, Self.moment(day: 63)).session)
             #expect(session.stage == "deload")
             #expect(session.blockWeek == nil)
@@ -86,7 +97,9 @@ extension LiftCoreSuites {
         }
 
         @Test func aCheckInIsFlaggedOnlyWhereThePlanSaysSo() throws {
-            let app = try Self.seeded(Self.addStandardBlock)
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder, Self.addStandardBlock)
             #expect(try #require(try Self.today(app, Self.moment(day: 68)).session).checkIn)
             #expect(try #require(try Self.today(app, Self.moment(day: 28)).session).checkIn == false)
             #expect(try #require(try Self.today(app, Self.moment(day: 0)).session).checkIn == false)
@@ -96,10 +109,19 @@ extension LiftCoreSuites {
             var long = Self.answers
             long.minutesPerSession = 75
             long.rooms = ["sauna"]
-            let session = try #require(try Self.today(try Self.seeded(answers: long), Self.monday).session)
-            #expect(session.mobilityMinutes == 10)
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder, answers: long)
+            let session = try #require(try Self.today(app, Self.monday).session)
+            // Against the engine's own facts for the same plan, so swapping or crossing the two minutes fails, whatever they are.
+            let snapshot = try #require(app.read?.snapshot)
+            let plan = try #require(snapshot.plan())
+            let extras = HeroFacts.extras(plan: plan, catalog: snapshot.catalog)
+            #expect(extras.mobilityMinutes != nil && extras.heat?.minutes != nil)
+            #expect(session.mobilityMinutes == extras.mobilityMinutes)
+            #expect(session.heatName == extras.heat?.name)
+            #expect(session.heatMinutes == extras.heat?.minutes)
             #expect(session.heatName == "sauna")
-            #expect(session.heatMinutes == 10)
         }
 
         @Test func aSessionOffersNothingAfterTheHourWithoutThem() throws {
@@ -110,7 +132,9 @@ extension LiftCoreSuites {
         }
 
         @Test func aVacationExpectsNoTraining() throws {
-            let app = try Self.seeded { app in
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder) { app in
                 let vacation = LifeModePeriod(
                     kind: .vacation, start: Day(year: 2026, month: 10, day: 19), end: Day(year: 2026, month: 10, day: 25), createdBy: .liftTrack,
                     updatedAt: Self.noonDate)
@@ -122,7 +146,9 @@ extension LiftCoreSuites {
         }
 
         @Test func aLoggedSessionMarksItsDayTrained() throws {
-            let app = try Self.seeded { app in
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder) { app in
                 let start = Date(timeIntervalSince1970: 1_792_404_000)
                 try app.database.save([
                     SessionRecord(start: start, end: start.addingTimeInterval(3600), title: "Full body A", timeZoneID: Self.oslo)

@@ -113,6 +113,23 @@ extension LiftCoreSuites {
             }
         }
 
+        @Test func aTrailingDecimalMarkReadsAsTheWholeNumber() throws {
+            // Part-way through typing "80,5": no refusal flashes at "80,".
+            for text in ["80,", "80.", "80٫", "٨٠٫"] {
+                let typed = try typing("bodyweight", text, locale: "en-US")
+                #expect(typed.answers.bodyweightKg == 80, "\(text)")
+                #expect(!typed.typedInvalid, "\(text)")
+            }
+            // A mark alone is no number, and a second mark still refuses.
+            for text in [",", ".", "٫", "80,,", "80.,"] {
+                let typed = try typing("bodyweight", text, locale: "en-US")
+                #expect(typed.typedInvalid, "\(text)")
+                #expect(typed.answers.bodyweightKg == nil, "\(text)")
+            }
+            // A leading mark with digits after it is still a number.
+            #expect(try typing("bodyweight", ".5", locale: "en-US").answers.bodyweightKg == 0.5)
+        }
+
         @Test func aYearIsDigitsOnly() throws {
             for text in ["1992abc", "1,80", "1,992", "1992.0", "19 92"] {
                 let typed = try typing("birthYear", text, locale: "en-US")
