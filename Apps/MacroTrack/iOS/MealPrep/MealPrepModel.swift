@@ -17,16 +17,17 @@ extension AppModel {
         mealPlans.last { $0.covers(day) }
     }
 
-    /// The targets on a meal plan's first day, for planning: a week planned on Sunday starts Monday,
-    /// on the numbers that day's check-in, made that Sunday, sets. While the assessment runs (no
-    /// calorie target yet), maintenance.
+    /// The targets most days of a meal plan from `start` share, for planning (`DailyTargets.mostShared`):
+    /// a week planned on Sunday starts Monday, on the numbers that day's check-in, made that Sunday,
+    /// sets, and one whose Monday and Tuesday are still a deload's, at maintenance, is sized to the cut
+    /// the other five run on. While the assessment runs (no calorie target yet), maintenance.
     func planTargets(from start: Day) -> PlanTargets {
         let analysis = analysis
-        let first = targets(on: start)
-        let kcal = first?.kcal ?? analysis?.maintenance.kcal ?? 2200
+        let shared = DailyTargets.mostShared((0..<MealPlan.length).compactMap { targets(on: start.adding(days: $0)) })
+        let kcal = shared?.kcal ?? analysis?.maintenance.kcal ?? 2200
         let macros = Targets.macros(kcal: kcal, referenceKg: analysis?.referenceKg ?? 75, phase: analysis?.phase?.kind)
         return PlanTargets(
-            kcal: kcal, protein: first?.protein ?? macros.protein, carbs: first?.carbs ?? macros.carbs, fat: first?.fat ?? macros.fat)
+            kcal: kcal, protein: shared?.protein ?? macros.protein, carbs: shared?.carbs ?? macros.carbs, fat: shared?.fat ?? macros.fat)
     }
 
     /// The Monday after today, prepped on Sunday; or tomorrow, prepped today.

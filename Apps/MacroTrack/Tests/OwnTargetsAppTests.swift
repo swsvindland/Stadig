@@ -61,8 +61,8 @@ struct OwnTargetsAppTests {
         #expect(model.checkIns.last == back)
     }
 
-    /// Not built or run: written without a Mac. On Sunday next week's check-in already exists,
-    /// dated Monday, and setting or giving up their own targets carries into it.
+    /// On Sunday next week's check-in already exists, dated Monday, and setting or giving up their
+    /// own targets carries into it.
     @Test func setOrGivenUpOnSundayCarriesIntoMondaysCheckIn() throws {
         let model = try planned()
         let plans = try #require(model.analysis?.planNumbers)

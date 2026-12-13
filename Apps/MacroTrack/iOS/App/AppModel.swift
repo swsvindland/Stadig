@@ -1790,14 +1790,16 @@ final class AppModel {
 
     /// Starts a plan: saves it with first targets straight from the maintenance estimate. Starting or
     /// changing the plan is choosing it, so the person's own targets give way to its from today.
-    func start(_ plan: PhasePlan) {
+    /// `fromPlanCheck` is the week's plan check's Use the updated plan, whose change waits for a Monday.
+    func start(_ plan: PhasePlan, fromPlanCheck: Bool = false) {
         guard let analysis else { return }
         var plan = plan
         plan.updatedAt = Date()
         // A plan check used midweek starts its change on the next Monday: today's phase is the one
         // already in force, so today's targets and the week's check-in stay, and Monday's is made (or
-        // made again) for the new phase.
-        let changesToday = plan.phase(on: today)?.id != self.plan?.phase(on: today)?.id
+        // made again) for the new phase. Anything else chosen starts from today, even where today's
+        // phase carries on under its id (Replan over a cut running), as its rate may not.
+        let changesToday = !fromPlanCheck || plan.phase(on: today)?.id != self.plan?.phase(on: today)?.id
         for old in store.all(PhasePlan.self) where old.id != plan.id { store.delete(PhasePlan.self, id: old.id) }
         store.save(plan)
         let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80

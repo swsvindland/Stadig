@@ -98,7 +98,7 @@ struct WeekCheckInAppTests {
         let change = try #require(model.analysis?.planCheck)
         #expect(change.phases.last?.kind == .dietBreak && change.phases.last?.start == monday)
 
-        model.start(change)
+        model.start(change, fromPlanCheck: true)
         let plan = try #require(model.plan)
         let diet = try #require(plan.phases.last)
         #expect(diet.kind == .dietBreak && diet.start == monday)
@@ -126,7 +126,7 @@ struct WeekCheckInAppTests {
         let cut = try #require(model.plan?.phase(on: wednesday)?.id)
         let kcal = try #require(model.analysis?.targets.kcal)
 
-        model.start(change)
+        model.start(change, fromPlanCheck: true)
         let plan = try #require(model.plan)
         #expect(plan.phases.last?.kind == .dietBreak && plan.phases.last?.start == next)
         // Today's phase, and so its targets, stay the cut's, and the week's check-in stays as it was made.
@@ -212,5 +212,27 @@ struct WeekCheckInAppTests {
         let carbs = try #require(next.targets.carbs)
         let fat = try #require(next.targets.fat)
         #expect(plan.targets == PlanTargets(kcal: kcal, protein: protein, carbs: carbs, fat: fat), "sized to the week it's eaten in")
+    }
+
+    @Test func mealPlanFromSundayAfterADeloadOffTheWeeks() throws {
+        let environment = TestEnvironment()
+        let model = try ownCut(environment, on: Self.sunday)
+        // Stadig Lift's deload from Wednesday to Tuesday: next week's Monday and Tuesday are at maintenance.
+        let deload = DayRange(Self.sunday.adding(days: -4), Self.monday.adding(days: 1))
+        let calendar = SystemCalendar(currentBlock: nil, deloads: [deload], checkIns: [], updated: Self.sunday.date(), publishedBy: .liftTrack)
+        try environment.shared.write(calendar, to: .calendar, by: .liftTrack)
+        model.reload()
+        let monday = try #require(model.targets(on: Self.monday))
+        let cut = try #require(model.targets(on: Self.monday.adding(days: 2)))
+        #expect(monday.mode == .dietBreak && cut.mode == .phase && monday.kcal != cut.kcal)
+
+        let plan = model.makeMealPlan(preferences: PlanPreferences(slots: [.lunch, .dinner]), start: model.planStart(tomorrow: false))
+        let kcal = try #require(cut.kcal)
+        let protein = try #require(cut.protein)
+        let carbs = try #require(cut.carbs)
+        let fat = try #require(cut.fat)
+        #expect(plan.start == Self.monday)
+        #expect(
+            plan.targets == PlanTargets(kcal: kcal, protein: protein, carbs: carbs, fat: fat), "sized to the cut's five days, not the deload's two")
     }
 }

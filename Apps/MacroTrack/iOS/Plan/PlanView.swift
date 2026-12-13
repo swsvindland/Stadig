@@ -972,7 +972,7 @@ struct ReviewCard: View {
     }
 
     var use: some View {
-        Button("Use the updated plan") { model.start(plan) }.primaryAction().accessibilityIdentifier("plan.useUpdated")
+        Button("Use the updated plan") { model.start(plan, fromPlanCheck: true) }.primaryAction().accessibilityIdentifier("plan.useUpdated")
     }
 
     var keep: some View {
