@@ -33,6 +33,9 @@ class FakeLiftAppBridge : LiftAppBridge {
     /** The next onboarding call waits for it before it returns its answer (the answer is chosen when the call arrives); then it clears. */
     @Volatile var onboardingHold: CompletableDeferred<Unit>? = null
 
+    /** The next completeOnboarding call waits for it before it returns its answer; then it clears. */
+    @Volatile var completeHold: CompletableDeferred<Unit>? = null
+
     /** The next today call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var todayHold: CompletableDeferred<Unit>? = null
 
@@ -68,7 +71,11 @@ class FakeLiftAppBridge : LiftAppBridge {
         zoneId: String,
     ): BridgeResult<AppStatus> {
         completeCalls += answers
-        return checkNotNull(completeAnswers.poll()) { "No complete answer queued" }
+        val gate = completeHold
+        completeHold = null
+        val answer = checkNotNull(completeAnswers.poll()) { "No complete answer queued" }
+        gate?.await()
+        return answer
     }
 
     override suspend fun today(

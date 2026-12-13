@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.LARGE_FONT_SCALE
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.WeekdayChips
 import dev.svindland.stadig.design.inkCard
@@ -63,9 +64,7 @@ fun ScheduleStep(
         // What Swift says a session of that length holds.
         Caption(screen.sessionLength)
     }
-    val locale = LocalResources.current.configuration.locales[0]
-    val short = remember(locale) { DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale) } }
-    val full = remember(locale) { DayOfWeek.entries.map { it.getDisplayName(DayStyle.FULL, locale) } }
+    val (short, full) = rememberWeekdayNames()
     Block(stringResource(R.string.onboarding_preferred_title), stringResource(R.string.onboarding_optional)) {
         WeekdayChips(
             labels = short,
@@ -91,6 +90,16 @@ fun ScheduleStep(
     }
 }
 
+/** Monday first: the short names for the chips and the full ones for TalkBack, in the locale of the resources. */
+@Composable
+internal fun rememberWeekdayNames(): Pair<List<String>, List<String>> {
+    val locale = LocalResources.current.configuration.locales[0]
+    return remember(locale) {
+        DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale) } to
+            DayOfWeek.entries.map { it.getDisplayName(DayStyle.FULL, locale) }
+    }
+}
+
 /** A card with its title and what the title counts, and the controls under them. */
 @Composable
 internal fun Block(
@@ -102,7 +111,7 @@ internal fun Block(
         // At large text the title and what it counts no longer fit side by side: they stack.
         val titleStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve())
         val detailStyle = TextStyle(fontSize = 14.sp, color = Ink.text3.resolve())
-        if (LocalDensity.current.fontScale >= 1.3f) {
+        if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 BasicText(title, style = titleStyle)
                 if (detail != null) BasicText(detail, style = detailStyle)

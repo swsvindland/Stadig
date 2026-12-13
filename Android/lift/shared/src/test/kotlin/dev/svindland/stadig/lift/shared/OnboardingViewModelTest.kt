@@ -35,12 +35,16 @@ class OnboardingViewModelTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun viewModel(firstStep: String?) =
-        OnboardingViewModel(
-            LiftAppModel(fake, { 0L }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher)),
-            firstStep,
-            { locale },
+    private val appModel by lazy {
+        LiftAppModel(
+            fake,
+            { 0L },
+            MutableStateFlow("Europe/Oslo"),
+            CoroutineScope(dispatcher),
         )
+    }
+
+    private fun viewModel(firstStep: String?) = OnboardingViewModel(appModel, firstStep, { locale })
 
     private fun shows(
         step: String,
@@ -249,13 +253,118 @@ class OnboardingViewModelTest {
             assertEquals(listOf("en-GB", "nb-NO"), fake.onboardingCalls.map { it.localeID })
         }
 
+    private fun onReady(): OnboardingViewModel {
+        fake.onboardingAnswers += shows("ready", goals = listOf("stronger"), isLast = true)
+        return viewModel("ready")
+    }
+
+    private val onboarded = AppStatus(onboarded = true, revision = 3, today = "2026-12-12")
+
     @Test
-    fun nextOnTheLastStepSendsNothingYet() =
+    fun finishSendsTheAnswersOnce() =
         runTest {
-            fake.onboardingAnswers += shows("ready", isLast = true)
-            val model = viewModel("ready")
+            val model = onReady()
+            fake.completeAnswers += BridgeResult.Ok(onboarded)
             model.next()
+            model.next()
+            assertEquals(listOf(ANSWERS.copy(goals = listOf("stronger"))), fake.completeCalls)
+            // No step move was sent: the finish is its own call, and the model's state moves the root on.
             assertEquals(1, fake.onboardingCalls.size)
+            assertEquals(AppState.Ready(onboarded), appModel.state.value)
+            assertNull(model.state.value.problem)
+            assertFalse(model.state.value.busy)
+        }
+
+    @Test
+    fun finishWhileBusyIsIgnored() =
+        runTest {
+            val model = onReady()
+            fake.completeAnswers += BridgeResult.Ok(onboarded)
+            fake.completeHold = CompletableDeferred()
+            val hold = fake.completeHold
+            model.next()
+            model.next()
+            model.change { it.copy(goals = emptyList()) }
+            assertTrue(model.state.value.busy)
+            assertEquals(1, fake.completeCalls.size)
+            assertEquals(1, fake.onboardingCalls.size)
+            hold?.complete(Unit)
+            assertEquals(1, fake.completeCalls.size)
+            assertFalse(model.state.value.busy)
+        }
+
+    @Test
+    fun aFailedFinishStaysOnReadyAndSaysSo() =
+        runTest {
+            val model = onReady()
+            fake.completeAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            model.next()
+            assertEquals(BridgeProblem.Unexpected, model.state.value.problem)
+            assertEquals(
+                "ready",
+                model.state.value.screen
+                    ?.step,
+            )
+            assertFalse(model.state.value.busy)
+            // The status stays what it was: not onboarded, so the root stays on onboarding.
+            assertEquals(false, (appModel.state.value as AppState.Ready).status.onboarded)
+
+            // Retry repeats the finish (not the step before it).
+            fake.completeAnswers += BridgeResult.Ok(onboarded)
+            model.retry()
+            assertEquals(2, fake.completeCalls.size)
+            assertEquals(1, fake.onboardingCalls.size)
+            assertNull(model.state.value.problem)
+            assertEquals(AppState.Ready(onboarded), appModel.state.value)
+        }
+
+    @Test
+    fun aRefusedTextIsKeptUntilThatFieldIsTypedAgain() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS, false).copy(typedInvalid = true))
+            model.typed("bodyweight", "80kg")
+            assertEquals("bodyweight", model.state.value.typedProblem)
+            assertEquals(mapOf("bodyweight" to "80kg"), model.state.value.refused)
+
+            // Another field typed fine, then a step away and back: the refusal and the person's text stay.
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS, false))
+            model.typed("height", "180")
+            assertEquals(mapOf("bodyweight" to "80kg"), model.state.value.refused)
+            fake.onboardingAnswers += shows("phase")
+            model.next()
+            fake.onboardingAnswers += shows("body")
+            model.back()
+            assertEquals(mapOf("bodyweight" to "80kg"), model.state.value.refused)
+
+            // Typed again, and Swift keeps it: the refusal ends.
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS.copy(bodyweightKg = 80.0), false))
+            model.typed("bodyweight", "80")
+            assertNull(model.state.value.typedProblem)
+            assertTrue(
+                model.state.value.refused
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun aRefusalFollowsTheNewerTextForTheSameField() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS, false).copy(typedInvalid = true))
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS.copy(heightCm = 180.0), false))
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+            model.typed("height", "18o")
+            model.typed("height", "180")
+            hold?.complete(Unit)
+            // The older answer (refused) arrives after the newer text was typed: it doesn't bring the refusal back.
+            assertTrue(
+                model.state.value.refused
+                    .isEmpty(),
+            )
         }
 
     private fun screen(

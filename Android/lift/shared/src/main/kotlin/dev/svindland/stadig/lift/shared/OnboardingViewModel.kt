@@ -14,12 +14,20 @@ import kotlinx.coroutines.launch
  * What onboarding shows: Swift's [screen] as it last sent it (null before the first answer), [busy] while a call is in
  * flight, and [problem] when the newest call failed (the screen before it is kept, and [OnboardingViewModel.retry]
  * sends it again).
+ *
+ * [refused] holds each field Swift refused the text of, with the text the person typed. Swift says "refused" only for
+ * the call it answers (and the field comes back empty), so Kotlin keeps it: the field goes on showing the person's own
+ * text, with its message, until that field is typed again or Swift answers a valid value for it.
  */
 data class OnboardingState(
     val screen: OnboardingScreen?,
     val busy: Boolean,
     val problem: BridgeProblem?,
-)
+    val refused: Map<String, String> = emptyMap(),
+) {
+    /** The field Swift refused last (null when none is), so its text shows the range or the reason under it. */
+    val typedProblem: String? get() = refused.keys.lastOrNull()
+}
 
 /**
  * Onboarding's ViewModel. Kotlin proposes and Swift normalizes: every edit is applied at once to a draft (the latest
@@ -55,12 +63,22 @@ class OnboardingViewModel(
     private var received: Pair<Int, OnboardingScreen?> = 0 to null
     private var shownSeq = 0
 
-    /** The last thing sent, whole, so [retry] repeats it: a failed finish (Task 8) repeats the finish. */
+    /** The fields Swift refused the text of, in the order refused, with that text; and the request each was last typed in. */
+    private var refused: Map<String, String> = emptyMap()
+    private val typedAt = mutableMapOf<String, Int>()
+    private var finishing = false
+    private var finished = false
+
+    /** The last thing sent, whole, so [retry] repeats it: a failed finish repeats the finish, not the step before it. */
     private var lastSent: Sent = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
 
     private sealed interface Sent {
         data class Step(
             val request: OnboardingRequest,
+        ) : Sent
+
+        data class Finish(
+            val answers: OnboardingAnswers,
         ) : Sent
     }
 
@@ -89,11 +107,21 @@ class OnboardingViewModel(
         send(Sent.Step(request(step(), 0, answers, TypedText(field, text))))
     }
 
-    /** One step on; ignored while another move is under way. The last step's finish is Task 8's. */
+    /**
+     * One step on; ignored while another move is under way. On the last step it finishes onboarding with the answers as
+     * they stand, and is ignored while any call is in flight (a double tap on "Start the assessment") and once it has
+     * worked. Swift makes one block however many finishes reach it.
+     */
     fun next() {
         val answers = draft ?: return
-        if (moving || state.value.screen?.isLast != false) return
-        send(Sent.Step(request(step(), 1, answers, null)))
+        val shown = state.value.screen ?: return
+        if (moving || finishing || finished) return
+        if (shown.isLast) {
+            if (state.value.busy) return
+            send(Sent.Finish(answers))
+        } else {
+            send(Sent.Step(request(step(), 1, answers, null)))
+        }
     }
 
     /** One step back. False on the welcome (nothing to go back to, so system back leaves); true when it took the press. */
@@ -107,7 +135,7 @@ class OnboardingViewModel(
 
     /** Sends the last request again, after it failed. Ignored with no failure to retry. */
     fun retry() {
-        if (state.value.problem == null || state.value.busy) return
+        if (state.value.problem == null || state.value.busy || finished) return
         send(lastSent)
     }
 
@@ -131,6 +159,33 @@ class OnboardingViewModel(
         lastSent = sent
         when (sent) {
             is Sent.Step -> sendStep(sent.request)
+            is Sent.Finish -> sendFinish(sent.answers)
+        }
+    }
+
+    /**
+     * Finishes onboarding. Edits and moves wait for it; on success the app model's state moves the root on (the status
+     * is the model's to read, once the finish has answered), and on failure the ready step stays, saying so, and
+     * [retry] finishes again.
+     */
+    private fun sendFinish(answers: OnboardingAnswers) {
+        finishing = true
+        moving = true
+        mutableState.update { it.copy(busy = true, problem = null) }
+        viewModelScope.launch {
+            val result = model.completeOnboarding(answers)
+            finishing = false
+            moving = false
+            when (result) {
+                is BridgeResult.Ok -> {
+                    finished = true
+                    mutableState.update { it.copy(busy = false, problem = null) }
+                }
+
+                is BridgeResult.Failed -> {
+                    mutableState.update { it.copy(busy = false, problem = result.problem) }
+                }
+            }
         }
     }
 
@@ -138,11 +193,13 @@ class OnboardingViewModel(
         val mine = ++newest
         newestDone = false
         moving = request.move != 0
+        request.typed?.let { typedAt[it.field] = mine }
         inFlight += 1
         mutableState.update { it.copy(busy = true, problem = null) }
         viewModelScope.launch {
             val answer = model.onboarding(request)
             inFlight -= 1
+            if (answer is BridgeResult.Ok) noteRefusal(mine, request, answer.value)
             if (answer is BridgeResult.Ok && mine > received.first) received = mine to answer.value
             if (mine == newest) {
                 newestDone = true
@@ -169,6 +226,43 @@ class OnboardingViewModel(
         }
     }
 
+    /**
+     * Keeps what Swift refused (F9). An answer to a typed request says whether that text was refused, and counts only if
+     * no later request typed the same field; a valid value for a refused field, whichever request carries it, ends it.
+     */
+    private fun noteRefusal(
+        seq: Int,
+        request: OnboardingRequest,
+        answer: OnboardingScreen,
+    ) {
+        var now = refused
+        val typed = request.typed
+        if (typed != null && typedAt[typed.field] == seq) {
+            now = if (answer.typedInvalid) now - typed.field + (typed.field to typed.text) else now - typed.field
+        }
+        for (field in now.keys) {
+            if (field != typed?.field && answer.hasValue(field)) now = now - field
+        }
+        if (now != refused) {
+            refused = now
+            mutableState.update { it.copy(refused = now) }
+        }
+    }
+
+    private fun OnboardingScreen.hasValue(field: String) =
+        when (field) {
+            "birthYear" -> answers.birthYear != null
+            "height" -> answers.heightCm != null
+            "bodyweight" -> answers.bodyweightKg != null
+            "waist" -> answers.waistCm != null
+            "shoulders" -> answers.shouldersCm != null
+            else -> false
+        }
+
+    /**
+     * Shows [screen] when it answers a request newer than the one now on screen ([shownSeq]): a later request's answer
+     * replaces an earlier one's, an older one never replaces a newer.
+     */
     private fun publish(
         seq: Int,
         screen: OnboardingScreen?,
@@ -176,7 +270,7 @@ class OnboardingViewModel(
     ) {
         val shown = if (seq > shownSeq && screen != null) screen else mutableState.value.screen
         if (shown !== mutableState.value.screen) shownSeq = seq
-        mutableState.value = OnboardingState(shown, busy = inFlight > 0, problem = problem)
+        mutableState.value = OnboardingState(shown, busy = inFlight > 0, problem = problem, refused = refused)
     }
 
     private companion object {

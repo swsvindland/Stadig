@@ -66,6 +66,71 @@
     <string name="onboarding_experience_title">How long have you been lifting?</string>
     <string name="onboarding_experience_detail">Newer lifters tend to underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
 
+    <!-- Training outside the gym (OutsideActivitiesEditor in ActivityViews.swift). -->
+    <string name="onboarding_outside_title">Training outside the gym</string>
+    <string name="onboarding_outside_detail">Classes and sport you do regularly. Stadig Lift plans around them, because they spend the same recovery.</string>
+    <string name="outside_every_week">Every week</string>
+    <string name="outside_add">Add an activity</string>
+    <string name="outside_none">None? That\'s fine.</string>
+
+    <!-- The recurring activity's sheet (RecurringEditor). -->
+    <string name="recurring_eyebrow">Outside the gym</string>
+    <string name="recurring_eyebrow_new">Outside the gym · new</string>
+    <string name="recurring_title_new">New activity</string>
+    <string name="recurring_detail">Stadig Lift plans around it: it spends the same recovery.</string>
+    <string name="recurring_activity">Activity</string>
+    <string name="recurring_days">Days</string>
+    <string name="recurring_time_of_day">Time of day</string>
+    <plurals name="recurring_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="recurring_effort">Effort %1$d of %2$d</string>
+    <string name="recurring_minutes_fewer">Fewer minutes</string>
+    <string name="recurring_minutes_more">More minutes</string>
+    <string name="recurring_effort_lower">Lower effort</string>
+    <string name="recurring_effort_higher">Higher effort</string>
+    <string name="recurring_cancel">Cancel</string>
+    <string name="recurring_save">Save</string>
+    <string name="recurring_remove">Remove</string>
+
+    <!-- A few basics (bodyBasics in OnboardingView.swift). -->
+    <string name="onboarding_body_title">A few basics</string>
+    <string name="onboarding_body_detail">Strength is scored against bodyweight-relative standards. Measurements are optional and only for your own comparison.</string>
+    <string name="onboarding_body_you">You</string>
+    <string name="onboarding_body_standards_for">Standards for</string>
+    <string name="onboarding_body_birth_year">Birth year</string>
+    <string name="onboarding_body_birth_year_hint">1990</string>
+    <string name="onboarding_body_height">Height</string>
+    <string name="onboarding_body_bodyweight">Body weight</string>
+    <string name="onboarding_body_measurements">Measurements</string>
+    <string name="onboarding_body_waist">Waist</string>
+    <string name="onboarding_body_shoulders">Shoulders</string>
+    <string name="onboarding_body_not_a_number">Enter a number, such as 80.5.</string>
+
+    <!-- Phase (phase in OnboardingView.swift). -->
+    <string name="onboarding_phase_title">Right now, are you…</string>
+    <string name="onboarding_phase_detail">One tap. With Stadig Macro this is decided from your data instead.</string>
+    <string name="onboarding_phase_caption">A stall during a cut is expected, not a plateau. Knowing the phase keeps the advice honest.</string>
+
+    <!-- Ready (ready in OnboardingView.swift). -->
+    <plurals name="onboarding_ready_title">
+        <item quantity="one">Your first %d week</item>
+        <item quantity="other">Your first %d weeks</item>
+    </plurals>
+    <string name="onboarding_ready_detail">Useful from day one: good workouts and fast logging while Stadig Lift learns.</string>
+    <string name="onboarding_ready_assessment">The assessment</string>
+    <string name="onboarding_ready_stage1_title">Find working weights</string>
+    <string name="onboarding_ready_stage1_detail">Weeks 1–2. For anything new, pick a weight you think you can do for the reps shown, and rate it.</string>
+    <string name="onboarding_ready_stage2_title">Check your ratings</string>
+    <string name="onboarding_ready_stage2_detail">Machines get the occasional all-out set. They\'re safe to fail, and they show how well your ratings match reality.</string>
+    <string name="onboarding_ready_stage3_title">Spot imbalances</string>
+    <string name="onboarding_ready_stage3_detail">Weeks 3–4: progressive sets that spot strength imbalances.</string>
+    <string name="onboarding_ready_stage4_title">Your first block</string>
+    <string name="onboarding_ready_stage4_detail">Then your first real block, with a plain \"Why?\" behind it.</string>
+    <string name="onboarding_ready_footer">No deficit or surplus is needed during the assessment.</string>
+    <string name="onboarding_start_assessment">Start the assessment</string>
+
     <!-- Today (TodayView.swift's words). -->
     <string name="today_title">Today</string>
     <string name="today_minutes">~%1$d min</string>

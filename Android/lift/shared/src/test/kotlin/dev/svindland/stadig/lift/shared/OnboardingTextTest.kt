@@ -40,4 +40,27 @@ class OnboardingTextTest {
         assertEquals("FullGym", OnboardingText.identifierSuffix("fullGym"))
         assertEquals("BiggerAndStronger", OnboardingText.identifierSuffix("biggerAndStronger"))
     }
+
+    @Test
+    fun theBirthYearRangeIsIosWords() =
+        assertEquals(
+            "Enter the full year, 1926 to 2016.",
+            OnboardingText.birthYearRange(Bounds(1926, 2016, 1), strings),
+        )
+
+    @Test
+    fun aMeasurementShowsToOneDecimalInTheLocalesMark() {
+        assertEquals("80.5", OnboardingText.measurement(80.5, Locale.UK))
+        assertEquals("80,5", OnboardingText.measurement(80.5, Locale.forLanguageTag("nb-NO")))
+        assertEquals("180", OnboardingText.measurement(180.0, Locale.UK))
+        assertEquals("1234.5", OnboardingText.measurement(1234.5, Locale.UK))
+        assertEquals("", OnboardingText.measurement(null, Locale.UK))
+    }
+
+    @Test
+    fun aRecurringLineIsIosWords() =
+        assertEquals(
+            "Mon, Wed · 60 min · evening",
+            OnboardingText.recurringCaption(listOf(1, 3), 60, "Evening", strings, Locale.UK),
+        )
 }

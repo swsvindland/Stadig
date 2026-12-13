@@ -87,6 +87,10 @@
     <string name="onboarding_plan_one">Your plan is built around it.</string>
     <string name="onboarding_plan_two">Your plan will balance both.</string>
     <string name="onboarding_plan_many">Your plan will balance them.</string>
+    <string name="onboarding_birth_year_range">Enter the full year, %1$s to %2$s.</string>
+    <string name="onboarding_minutes_short">%1$d min</string>
+    <!-- "Mon, Wed · 60 min · evening": the days, the minutes and the time of day. -->
+    <string name="onboarding_recurring_caption">%1$s · %2$s · %3$s</string>
     <!-- Today, iOS's words (TodayView.swift): the hero's eyebrow, "Session 2 of 4 · Block week 2 · Check-in". -->
     <string name="today_joined">%1$s · %2$s</string>
     <string name="today_session_of">Session %1$d of %2$d</string>

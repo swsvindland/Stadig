@@ -44,6 +44,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.shared.OnboardingState
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.lift.shared.R as SharedR
@@ -90,17 +91,18 @@ fun OnboardingFlow(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Step(screen, viewModel)
+                Step(screen, state, viewModel)
             }
         }
-        Footer(screen, problem = state.problem != null, onNext = viewModel::next, onRetry = viewModel::retry)
+        Footer(screen, state, onNext = viewModel::next, onRetry = viewModel::retry)
     }
 }
 
-/** The step Swift put us on. The steps after the experience question come with the rest of onboarding. */
+/** The step Swift put us on. Health's is left out on Android until M3, so Swift never sends it. */
 @Composable
 private fun Step(
     screen: OnboardingScreen,
+    state: OnboardingState,
     viewModel: OnboardingViewModel,
 ) {
     when (screen.step) {
@@ -110,6 +112,10 @@ private fun Step(
         "schedule" -> ScheduleStep(screen, viewModel)
         "equipment" -> EquipmentStep(screen, viewModel)
         "experience" -> ExperienceStep(screen, viewModel)
+        "outside" -> OutsideStep(screen, viewModel)
+        "body" -> BodyStep(screen, state, viewModel)
+        "phase" -> PhaseStep(screen, viewModel)
+        "ready" -> ReadyStep(screen)
         else -> Unit
     }
 }
@@ -117,7 +123,7 @@ private fun Step(
 @Composable
 private fun Footer(
     screen: OnboardingScreen,
-    problem: Boolean,
+    state: OnboardingState,
     onNext: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -126,16 +132,22 @@ private fun Footer(
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (problem) {
+            if (state.problem != null) {
                 Problem(onRetry)
             }
             if (screen.step == "goals") {
                 GoalsSummary(screen.pickedGoalLabels)
             }
-            val label = if (screen.step == WELCOME) R.string.onboarding_get_started else R.string.onboarding_continue
+            val label =
+                when {
+                    screen.step == WELCOME -> R.string.onboarding_get_started
+                    screen.isLast -> R.string.onboarding_start_assessment
+                    else -> R.string.onboarding_continue
+                }
             InkButton(
                 stringResource(label),
-                enabled = screen.canContinue,
+                // The last step finishes: it waits for any call under way, as the ViewModel does.
+                enabled = screen.canContinue && !(screen.isLast && state.busy),
                 testTag = "onboarding.next",
                 onClick = onNext,
             )

@@ -1,6 +1,9 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
+import java.text.NumberFormat
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.util.Locale
 
 /**
@@ -45,4 +48,46 @@ object OnboardingText {
 
     /** iOS's `identifierSuffix`: a raw value with its first letter capitalised, for a test tag ("fullGym" is "FullGym"). */
     fun identifierSuffix(raw: String): String = raw.replaceFirstChar { it.uppercase() }
+
+    /** iOS's birth-year message, with the years Swift says are plausible: "Enter the full year, 1926 to 2016." */
+    fun birthYearRange(
+        years: Bounds,
+        strings: Strings,
+    ): String = strings.get(R.string.onboarding_birth_year_range, years.lower.toString(), years.upper.toString())
+
+    /**
+     * A measurement as the field shows it when it isn't being typed in: Swift's value (already to one decimal, in the
+     * person's units) in the locale's own digits and mark, with no grouping and no ".0". Empty when there is none.
+     */
+    fun measurement(
+        value: Double?,
+        locale: Locale,
+    ): String {
+        if (value == null) return ""
+        val format = NumberFormat.getNumberInstance(locale)
+        format.isGroupingUsed = false
+        format.minimumFractionDigits = 0
+        format.maximumFractionDigits = 1
+        return format.format(value)
+    }
+
+    /**
+     * A recurring activity's line, as iOS writes it: its days short, its minutes and the time of day in lower case,
+     * joined by " · " ("Mon, Wed · 60 min · evening"). [weekdays] are Swift's numbers, 1 for Monday.
+     */
+    fun recurringCaption(
+        weekdays: List<Int>,
+        minutes: Int,
+        timeOfDay: String,
+        strings: Strings,
+        locale: Locale,
+    ): String {
+        val days = weekdays.joinToString(", ") { DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, locale) }
+        return strings.get(
+            R.string.onboarding_recurring_caption,
+            days,
+            strings.get(R.string.onboarding_minutes_short, minutes),
+            timeOfDay.lowercase(locale),
+        )
+    }
 }

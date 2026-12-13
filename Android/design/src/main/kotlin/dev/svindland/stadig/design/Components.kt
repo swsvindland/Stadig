@@ -57,8 +57,11 @@ private val CARD_CORNER = 22.dp
 private val CONTROL_CORNER = 10.dp
 private val TOUCH_TARGET = 48.dp
 
-/** From this font scale the weekday chips take two rows. */
-private const val LARGE_FONT_SCALE = 1.3f
+/**
+ * From this font scale a row that fits at normal size stacks or wraps instead: the weekday chips take two rows, a
+ * card's title and what it counts go one over the other, a field's label goes above it.
+ */
+const val LARGE_FONT_SCALE = 1.3f
 
 private fun Boolean.fade() = if (this) 1f else 0.5f
 
@@ -330,6 +333,44 @@ fun InkButton(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Ink.onAccent.resolve(),
+                    textAlign = TextAlign.Center,
+                ),
+        )
+    }
+}
+
+/**
+ * A choice beside the screen's one action: full width on the raised grey, its words in the accent (or in red when it
+ * [destructive]ly removes something). A disabled one is dimmed and says so.
+ */
+@Composable
+fun InkSecondaryButton(
+    text: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .alpha(enabled.fade())
+            .clip(RoundedCornerShape(16.dp))
+            .background(Ink.raised.resolve())
+            .testTag(testTag)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text,
+            style =
+                TextStyle(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (destructive) Ink.bad.resolve() else LocalAccent.current.resolve(),
                     textAlign = TextAlign.Center,
                 ),
         )
