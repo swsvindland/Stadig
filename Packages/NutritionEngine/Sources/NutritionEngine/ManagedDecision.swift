@@ -103,7 +103,7 @@ extension ManagedPlan {
         else { return }
         let next: Day? =
             switch inForce.kind {
-            case .cut: decisionWeek(for: inForce, input: input)?.start
+            case .cut: decisionWeek(for: inForce, asOf: from, input: input)?.start
             case .miniCut: miniCutWeek(inForce, deloads: input.deloads).start
             default: nil
             }

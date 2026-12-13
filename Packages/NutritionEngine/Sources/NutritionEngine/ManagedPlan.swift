@@ -307,9 +307,10 @@ extension ManagedPlan {
     /// The week a phase's next decision falls in: Stadig Lift's deload running today or next to
     /// start (one that began no later than the phase isn't its), or without one, the last 7 days of
     /// the 35-day span from the phase's start that's running today or next. A phase that's over
-    /// has none.
-    public static func decisionWeek(for phase: PlannedPhase, input: ManagedInput) -> DayRange? {
-        let today = input.planner.today
+    /// has none. As of `day` when given (a Sunday's check-in looks from the Monday it's dated),
+    /// else today.
+    public static func decisionWeek(for phase: PlannedPhase, asOf day: Day? = nil, input: ManagedInput) -> DayRange? {
+        let today = day ?? input.planner.today
         guard today <= phase.end else { return nil }
         return decisionWeek(after: phase.start, from: max(today, phase.start), deloads: input.deloads)
     }

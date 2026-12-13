@@ -475,8 +475,11 @@ struct ManagedDecisionTests {
         #expect(carried.decision?.deload == DayRange(day(0), day(6)) && carried.decision?.outcome == .carryOn)
 
         let said = before + [checkIn(7, answers: saidNo)]
-        // The deload week ends today: Monday's No isn't one of its answers.
-        #expect(ManagedPlan.update(carried, input: input(today: 6, checkIns: said, deloads: deloads)) == nil)
+        // The deload week ends today: Monday's No isn't one of its answers, so it stays a carry-on, and
+        // with the next decision weeks off the No makes next week the week at maintenance.
+        let sunday = try #require(ManagedPlan.update(carried, input: input(today: 6, checkIns: said, deloads: deloads)))
+        #expect(sunday.decision == carried.decision && sunday.phases == carried.phases)
+        #expect(sunday.breakWeek == DayRange(day(7), day(13)))
         // And on Monday the next decision week is weeks off, so nothing is decided yet; the No stands for it.
         let monday = ManagedPlan.update(carried, input: input(today: 7, checkIns: said, deloads: deloads))
         #expect(monday?.decision == carried.decision && monday?.phases == carried.phases)
