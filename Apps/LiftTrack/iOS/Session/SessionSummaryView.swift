@@ -137,8 +137,7 @@ struct SessionSummaryView: View {
     }
 
     private func liftedLine(_ tally: SessionTally) -> String {
-        guard let change = tally.liftedChange else { return "lifted" }
-        let percent = Int((change * 100).rounded())
+        guard let percent = SummaryFacts.liftedChangePercent(tally.liftedChange) else { return "lifted" }
         return percent == 0 ? "lifted · same as last time" : "lifted · \(percent > 0 ? "+" : "−")\(abs(percent))%"
     }
 
@@ -154,12 +153,8 @@ struct SessionSummaryView: View {
 
     /// What was lifted: "6.9 t", or pounds in thousands.
     private func lifted(_ kg: Double) -> (value: String, unit: String)? {
-        guard kg > 0 else { return nil }
-        if model.gym.unit == .kg {
-            return kg >= 1000 ? (Format.number(kg / 1000), "t") : (Format.number(kg, digits: 0), "kg")
-        }
-        let pounds = model.gym.unit.fromKilograms(kg)
-        return pounds >= 10000 ? (Format.number(pounds / 1000), "k lb") : (Format.number(pounds, digits: 0), "lb")
+        guard let lifted = SummaryFacts.lifted(kg, unit: model.gym.unit) else { return nil }
+        return (Format.number(lifted.amount, digits: lifted.digits), lifted.unit.rawValue)
     }
 
     /// "Next: Lower B on Friday".
@@ -171,25 +166,27 @@ struct SessionSummaryView: View {
 
     // MARK: What moved
 
-    private func whatMoved(_ moved: [Best]) -> some View {
+    private func whatMoved(_ moved: [SummaryFacts.Best]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("What moved").eyebrow()
             ForEach(Array(moved.enumerated()), id: \.offset) { index, best in
                 if index > 0 { Rectangle().fill(Ink.hairline).frame(height: 1) }
-                movedRow(title: best.name, caption: best.caption, before: best.before, after: best.after, unit: model.gym.unit.symbol)
+                movedRow(
+                    title: best.name, caption: caption(of: best), before: Format.number(best.before), after: Format.number(best.after),
+                    unit: model.gym.unit.symbol)
             }
             if let strength = strengthMove {
                 if !moved.isEmpty { Rectangle().fill(Ink.hairline).frame(height: 1) }
                 movedRow(
-                    title: "Strength", caption: strength.caption, before: "\(strength.before)", after: "\(strength.after)", unit: nil)
+                    title: "Strength", caption: caption(of: strength), before: "\(strength.before)", after: "\(strength.after)", unit: nil)
                 VStack(spacing: 6) {
                     GainRuler(from: strength.fromFraction, to: strength.toFraction)
                     HStack {
-                        Text("\(strength.lower.name) \(strength.lower.score)")
+                        Text("\(strength.lowerName) \(strength.lowerScore)")
                         Spacer()
                         Text("+\(strength.after - strength.before) today").foregroundStyle(Ink.words(Ink.good))
                         Spacer()
-                        Text("\(strength.upper.name) \(strength.upper.score)")
+                        Text("\(strength.upperName) \(strength.upperScore)")
                     }
                     .font(.system(size: 10, weight: .semibold)).textCase(.uppercase).tracking(0.6).foregroundStyle(Ink.text3)
                     .accessibilityHidden(true)
@@ -220,32 +217,19 @@ struct SessionSummaryView: View {
 
     /// Strength before the session and now, when it moved: its level, the one after, and where both
     /// sit between them.
-    private var strengthMove: StrengthMove? {
-        guard let baseline = model.finishedBaseline, baseline.sessionID == record.id, let earlier = baseline.strength,
-            let now = model.analysis?.strength.overall
-        else { return nil }
-        let before = Int(earlier.rounded())
-        let after = Int(now.rounded())
-        guard after > before else { return nil }
-        let lower = min(80, Int((Double(after) / 20).rounded(.down)) * 20)
-        let upper = lower + 20
-        let points = upper - after
-        return StrengthMove(
-            before: before, after: after,
-            caption:
-                "\(StrengthStandards.level(for: now)) · \(points) \(points == 1 ? "point" : "points") to \(StrengthStandards.level(for: Double(upper)))",
-            lower: (StrengthStandards.level(for: Double(max(lower, 1))), lower), upper: (StrengthStandards.level(for: Double(upper)), upper),
-            fromFraction: max(0, Double(before - lower) / 20), toFraction: min(1, Double(after - lower) / 20))
+    private var strengthMove: SummaryFacts.StrengthMove? {
+        guard let baseline = model.finishedBaseline, baseline.sessionID == record.id else { return nil }
+        return SummaryFacts.strengthMove(before: baseline.strength, now: model.analysis?.strength.overall)
     }
 
-    private struct StrengthMove {
-        var before: Int
-        var after: Int
-        var caption: String
-        var lower: (name: String, score: Int)
-        var upper: (name: String, score: Int)
-        var fromFraction: Double
-        var toFraction: Double
+    private func caption(of strength: SummaryFacts.StrengthMove) -> String {
+        "\(strength.level) · \(strength.points) \(strength.points == 1 ? "point" : "points") to \(strength.nextLevel)"
+    }
+
+    /// "Est. 1RM · 70 × 9 best set".
+    private func caption(of best: SummaryFacts.Best) -> String {
+        guard let reps = best.bestReps else { return "Est. 1RM" }
+        return "Est. 1RM · \(Format.short(reps: reps, amount: best.bestShortAmount).replacingOccurrences(of: "×", with: " × ")) best set"
     }
 
     /// Every set, a row away: the summary keeps to what it taught.
@@ -273,56 +257,10 @@ struct SessionSummaryView: View {
         }
     }
 
-    private struct Best {
-        var name: String
-        /// What it scores, "Bench press", when it's the lift that score is measured by.
-        var short: String?
-        /// "Est. 1RM · 70 × 9 best set".
-        var caption: String
-        var before: String
-        var after: String
-    }
-
-    /// New best estimates this session, with the set that made each. A lift is named as Progress
-    /// names what it scores ("Bench press") when it's the lift that score is measured by, and by its
-    /// own name otherwise, or when two would share the name.
-    private var moved: [Best] {
+    /// New best estimates this session, with the set that made each.
+    private var moved: [SummaryFacts.Best] {
         guard let analysis = model.analysis else { return [] }
-        let unit = model.gym.unit
-        let lifts = record.exercises.compactMap { log -> Best? in
-            let exercise = model.catalog.resolve(log.exerciseID)
-            let bests = StrengthEstimator.sessionBests(analysis.history[log.exerciseID] ?? [], basis: exercise.loadBasis, trust: analysis.trust)
-            guard bests.count >= 2, let last = bests.last, last.day == record.day else { return nil }
-            let previous = bests.dropLast().map(\.e1rm).max() ?? 0
-            guard last.e1rm > previous * 1.01 else { return nil }
-            let best = log.sets.filter { $0.kind.countsAsWork }
-                .max {
-                    (StrengthEstimator.estimate($0, basis: exercise.loadBasis, trust: analysis.trust) ?? 0)
-                        < (StrengthEstimator.estimate($1, basis: exercise.loadBasis, trust: analysis.trust) ?? 0)
-                }
-            let estimates = Self.estimates(from: previous, to: last.e1rm, unit: unit)
-            return Best(
-                name: exercise.name, short: exercise.strength.flatMap { $0.factor == 1 ? $0.category.label : nil },
-                caption: best.map {
-                    "Est. 1RM · \(Format.short(load: $0.loadKg, reps: $0.reps, exercise: exercise, unit: unit).replacingOccurrences(of: "×", with: " × ")) best set"
-                } ?? "Est. 1RM",
-                before: estimates.before, after: estimates.after)
-        }
-        return lifts.map { lift in
-            var named = lift
-            if let short = lift.short, lifts.filter({ $0.short == short }).count == 1 { named.name = short }
-            return named
-        }
-    }
-
-    /// Two estimates as a gym loads them, to the half kilogram or the pound, as the exercise page's
-    /// line is; to a tenth where that would make a move look like none.
-    static func estimates(from before: Double, to after: Double, unit: WeightUnit) -> (before: String, after: String) {
-        let step = unit == .kg ? 0.5 : 1
-        let was = (unit.fromKilograms(before) / step).rounded() * step
-        let now = (unit.fromKilograms(after) / step).rounded() * step
-        guard now > was else { return (Format.number(unit.fromKilograms(before)), Format.number(unit.fromKilograms(after))) }
-        return (Format.number(was), Format.number(now))
+        return SummaryFacts.moved(record, analysis: analysis, catalog: model.catalog, unit: model.gym.unit)
     }
 
     /// What the session taught, worked out as it ended (`SummaryBaseline.lessons`): next time's

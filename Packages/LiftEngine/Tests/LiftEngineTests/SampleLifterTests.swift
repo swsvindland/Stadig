@@ -1,0 +1,190 @@
+import ExerciseLibrary
+import Foundation
+import SystemCore
+import Testing
+
+@testable import LiftEngine
+
+@Suite("The sample lifter")
+struct SampleLifterTests {
+    let environment = DockSupport.environment
+    let now = DockSupport.at(0)
+
+    func plan() -> LiveSession {
+        let lift = DockSupport.item(
+            "barbell-bench-press", [DockSupport.set(.warmup, 40, 8), DockSupport.set(.working, nil, 8), DockSupport.set(.working, nil, 8)],
+            block: .main)
+        return DockSupport.session([DockSupport.curl(), lift, DockSupport.pulldown()])
+    }
+
+    func load(_ set: LiveSet, _ index: Int, _ item: LiveItem, _ exercise: Exercise) -> Double { 20 }
+
+    func advanced(_ point: SampleLifter.Point, from live: LiveSession? = nil) -> LiveSession {
+        var live = live ?? plan()
+        SampleLifter.advance(
+            &live, to: point, environment: environment, catalog: Fixture.catalog, startingLoad: load, now: now.addingTimeInterval(100))
+        return live
+    }
+
+    @Test func theSampleLifterIsTheSameEveryRun() {
+        let a0 = plan()
+        var a = a0
+        var b = a0
+        let first = SampleLifter.perform(&a, growth: 1.02, environment: environment, begin: now)
+        let second = SampleLifter.perform(&b, growth: 1.02, environment: environment, begin: now)
+        #expect(first == second)
+        #expect(
+            a.items.flatMap(\.loggedSets).map { [$0.loadKg, Double($0.reps)] } == b.items.flatMap(\.loggedSets).map { [$0.loadKg, Double($0.reps)] })
+        #expect(a.items.flatMap(\.loggedSets).map(\.date) == b.items.flatMap(\.loggedSets).map(\.date))
+        #expect(a.current == nil, "every set done")
+        #expect(a.items.flatMap(\.loggedSets).count >= 7)
+        // Growth changes what's lifted.
+        var c = a0
+        SampleLifter.perform(&c, growth: 1.2, environment: environment, begin: now)
+        let bench = { (s: LiveSession) in s.items.first { $0.exerciseID == "barbell-bench-press" }!.loggedSets.last!.loadKg }
+        #expect(bench(c) > bench(a))
+    }
+
+    @Test func truthAndGrowth() {
+        #expect(SampleLifter.truth["barbell-bench-press"] == 92)
+        #expect(SampleLifter.truth.count == 7)
+        #expect(SampleLifter.growth(after: 0) == 1)
+        #expect(abs(SampleLifter.growth(after: 10) - 1.04) < 1e-12)
+    }
+
+    @Test func liftIsTheFirstMainLift() throws {
+        let live = advanced(.lift)
+        let current = try #require(live.current)
+        #expect(live.items[current.item].plan.block == .main)
+        #expect(live.items[current.item].sets[current.set].prescription.kind == .warmup)
+        #expect(live.items[0].isDone, "the curl before it was skipped")
+    }
+
+    @Test func setStopsAtTheFirstWorkSet() throws {
+        let live = advanced(.set)
+        let current = try #require(live.current)
+        #expect(live.items[current.item].plan.block == .main)
+        #expect(live.items[current.item].sets[current.set].prescription.kind == .working)
+        #expect(current.set == 1)
+        #expect(live.items[current.item].loggedSets.count == 1, "the warm-up was logged")
+        #expect(live.rest == nil)
+    }
+
+    @Test func restIsTheRestAfterIt() throws {
+        let live = advanced(.rest)
+        let at = now.addingTimeInterval(100)
+        #expect(live.activeRest(now: at) != nil)
+        let item = try #require(live.items.first { $0.exerciseID == "barbell-bench-press" })
+        #expect(item.loggedSets.filter { $0.kind == .working }.count == 1)
+        #expect(item.loggedSets.last?.rating == .orange)
+        // The set just logged is the latest by date, as it's what the rest panel names.
+        let dates = live.items.flatMap(\.loggedSets).map(\.date)
+        #expect(dates.max() == item.loggedSets.last?.date)
+        #expect(Set(dates).count == dates.count)
+    }
+
+    @Test func mobilityIsAskedAt0055() throws {
+        let cooldown = DockSupport.item("90-90-hip-switch", [DockSupport.set(.working, nil, 8)], block: .cooldown)
+        var live = DockSupport.session([DockSupport.curl(), cooldown])
+        live.plan.minutesBudget = 55
+        let at = now.addingTimeInterval(3 * 3600)
+        SampleLifter.advance(&live, to: .mobility, environment: environment, catalog: Fixture.catalog, startingLoad: load, now: at)
+        #expect(live.startedAt == at.addingTimeInterval(-55 * 60))
+        let current = try #require(live.current)
+        #expect(live.items[current.item].plan.block == .cooldown)
+        var question = MobilityQuestion()
+        question.note(live)
+        #expect(question.asks(live), "55 minutes in, with drills still to do, is past a 55 minute budget")
+        // A person who set aside two hours isn't asked at 0:55.
+        var roomy = live
+        roomy.plan.minutesBudget = 120
+        var roomyQuestion = MobilityQuestion()
+        roomyQuestion.note(roomy)
+        #expect(!roomyQuestion.asks(roomy))
+    }
+
+    @Test func aDropSetIsInFront() throws {
+        let live = advanced(.dropSet)
+        let current = try #require(live.current)
+        #expect(live.items[current.item].sets[current.set].prescription.style == .dropSet)
+        #expect(
+            live.items[current.item].exerciseID == "seated-leg-curl"
+                || SetStyles.style(for: Fixture.catalog.resolve(live.items[current.item].exerciseID)) == .dropSet)
+        // A plan whose last accessory takes neither style is swapped for the stand-in.
+        let row = DockSupport.item("barbell-row", [DockSupport.set(.working, 60, 8), DockSupport.set(.working, 60, 8)])
+        let swapped = advanced(.dropSet, from: DockSupport.session([row]))
+        let at = try #require(swapped.current)
+        #expect(swapped.items[at.item].exerciseID == "seated-leg-curl")
+        #expect(swapped.items[at.item].sets[at.set].prescription.style == .dropSet)
+        #expect(swapped.items[at.item].sets[at.set].prescription.parts?.isEmpty == false)
+    }
+
+    @Test func restPauseSwapsToAPulldown() throws {
+        let row = DockSupport.item("barbell-row", [DockSupport.set(.working, 60, 8), DockSupport.set(.working, 60, 8)])
+        let live = advanced(.restPause, from: DockSupport.session([row]))
+        let at = try #require(live.current)
+        #expect(live.items[at.item].exerciseID == "lat-pulldown")
+        #expect(live.items[at.item].sets[at.set].prescription.style == .restPause)
+    }
+
+    @Test func aStandInWithNoLoadGetsTheStartingLoadAsked() throws {
+        let row = DockSupport.item("barbell-row", [DockSupport.set(.working, nil, 8), DockSupport.set(.working, nil, 8)])
+        let live = advanced(.dropSet, from: DockSupport.session([row]))
+        let at = try #require(live.current)
+        #expect(live.items[at.item].sets[at.set].prescription.loadKg == 20)
+    }
+
+    @Test func heatSkipsToTheSauna() throws {
+        let sauna = DockSupport.item("sauna", [DockSupport.set(.working, nil, 1)], block: .recovery)
+        let live = advanced(.heat, from: DockSupport.session([DockSupport.curl(), sauna]))
+        let current = try #require(live.current)
+        #expect(live.items[current.item].plan.block == .recovery)
+        #expect(live.items[0].isDone)
+    }
+
+    @Test func summaryIsLeftToDoneToday() {
+        let live = plan()
+        #expect(advanced(.summary, from: live) == live)
+    }
+
+    @Test func everyPointHasItsLaunchName() {
+        #expect(SampleLifter.Point.allCases.map(\.rawValue) == ["lift", "set", "rest", "mobility", "heat", "summary", "rest-pause", "drop-set"])
+        #expect(SampleLifter.todaysFeedback == SessionFeedback(soreness: 1, jointPain: [], energy: 4))
+    }
+
+    @Test func doneTodayEndsNow() throws {
+        let gym = Gym.preset(.fullGym, unit: .kg)
+        let profile = Fixture.profile()
+        let mesocycle = ProgramGenerator.generate(Fixture.input(profile))
+        let day = mesocycle.block.start.adding(days: 1)
+        let state = LiftState(
+            profile: profile, settings: LiftSettings(), gym: gym, catalog: Fixture.catalog, mesocycles: [mesocycle], bodyweightKg: 82,
+            today: day)
+        let analysis = Analyst.analyse(state)
+        let next = try #require(analysis.next)
+        let context = PlanningContext(
+            catalog: Fixture.catalog, gym: gym, profile: profile, settings: LiftSettings(), trust: analysis.trust, phase: analysis.phase,
+            life: analysis.life, history: analysis.history, bodyweightKg: 82, enduranceScore: nil, sessionIndexInWeek: next.doneThisWeek)
+        let plan = SessionPlanner.plan(next.day, of: next.mesocycle, on: day, context: context)
+        let begun = day.date().addingTimeInterval(9 * 3600)
+        let started = LiveSession(plan: plan, device: "Test", now: begun)
+        let env = SessionEnvironment(
+            catalog: Fixture.catalog, gym: gym, trust: analysis.trust, phase: analysis.phase.effects, bodyweightKg: 82,
+            history: analysis.history, enduranceScore: nil, heartRateGuidedRest: false)
+        let zones = HeartRateZones.estimated(age: 35, resting: 60)
+        let end = begun.addingTimeInterval(5 * 3600)
+        let done = SampleLifter.doneToday(started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end)
+        #expect(done.current == nil, "every set done")
+        let last = try #require(done.items.flatMap(\.loggedSets).map(\.date).max())
+        #expect(abs(last.timeIntervalSince(end)) < 1)
+        #expect(done.startedAt < end && done.startedAt != begun)
+        // The same start gives the same session.
+        let again = SampleLifter.doneToday(started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end)
+        #expect(again.startedAt == done.startedAt)
+        #expect(again.items.flatMap(\.loggedSets).map(\.loadKg) == done.items.flatMap(\.loggedSets).map(\.loadKg))
+        // A later now moves the whole session later, by the same length.
+        let later = SampleLifter.doneToday(
+            started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end.addingTimeInterval(600))
+        #expect(later.startedAt.timeIntervalSince(done.startedAt) == 600)
+    }
+}

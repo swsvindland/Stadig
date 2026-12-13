@@ -70,35 +70,12 @@ struct LiftTrackApp: App {
         // -sessionAt mobility skips everything before the mobility block and starts the clock 55 minutes
         // back, so the prompt shows.
         // -sessionAt rest-pause|drop-set makes the last accessory end in one and skips to it.
-        if launch.value(after: "-sessionAt") == "summary" {
-            SampleData.finishToday(model)
-        } else if let at = launch.value(after: "-sessionAt"), let style = ["rest-pause": SetStyle.restPause, "drop-set": .dropSet][at] {
-            SampleData.styledSet(model, style: style)
-        } else if launch.value(after: "-sessionAt") == "heat" {
-            model.update { live in
-                while let current = live.current, live.items[current.item].plan.block != .recovery { live.skip(item: current.item) }
-            }
-        } else if launch.value(after: "-sessionAt") == "mobility" {
-            model.update { live in
-                while let current = live.current, live.items[current.item].plan.block != .cooldown { live.skip(item: current.item) }
-                live.startedAt = Date().addingTimeInterval(-55 * 60)
-            }
-        } else if let at = launch.value(after: "-sessionAt"), let environment = model.environment {
-            model.update { live in
-                while let current = live.current, live.items[current.item].plan.block != .main { live.skip(item: current.item) }
-                guard at != "lift" else { return }
-                while let current = live.current, live.items[current.item].sets[current.set].prescription.kind == .warmup {
-                    let set = live.items[current.item].sets[current.set].prescription
-                    _ = live.log(
-                        item: current.item, set: current.set, reps: set.targetReps, loadKg: set.loadKg, rating: nil, environment: environment)
-                }
-                if at == "rest", let current = live.current {
-                    let set = live.items[current.item].sets[current.set].prescription
-                    _ = live.log(
-                        item: current.item, set: current.set, reps: set.targetReps, loadKg: set.loadKg, rating: .orange, environment: environment)
-                } else {
-                    live.endRest()
-                }
+        // An unknown point is taken as `set`, as it always was.
+        if let at = launch.value(after: "-sessionAt") {
+            if at == SampleLifter.Point.summary.rawValue {
+                SampleData.finishToday(model)
+            } else {
+                SampleData.advance(model, to: SampleLifter.Point(rawValue: at) ?? .set)
             }
         }
         #endif
