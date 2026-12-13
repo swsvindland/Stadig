@@ -279,13 +279,21 @@ extension ManagedPlan {
         if recommended.isManaged {
             plan.phases = [held] + forecast(from: after, input: input, blocksDone: 0, reverseFirst: reverseFirst)
         } else {
-            // `PhasePlanner`'s phases run end to end from today: the same, from the day after.
-            let shift = today.days(until: after)
-            plan.phases = [held] + recommended.phases.map { moved($0, by: shift) }
+            // `PhasePlanner`'s phases run end to end from today: the same kinds, rates and lengths laid
+            // again from the day after, each snapped to the weeks from where the one before ended, so
+            // a shift that isn't whole weeks doesn't take their ends off Sundays.
+            var next = after
+            var laid: [PlannedPhase] = []
+            for phase in recommended.phases {
+                let snapped = PlannedPhase.snapped(phase.kind, ratePerWeek: phase.ratePerWeek, weeks: phase.weeks, start: next, id: phase.id)
+                laid.append(snapped)
+                next = snapped.end.adding(days: 1)
+            }
+            plan.phases = [held] + laid
         }
         let what = held.kind.label.lowercased()
         let reason =
-            if end == inForce.end && inForce.end < week.start {
+            if end == inForce.end {
                 "Your \(what) runs to its planned end, then the new plan starts."
             } else if input.deloads.contains(week) {
                 "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
@@ -378,13 +386,6 @@ extension ManagedPlan {
         forecast.keep(inForce)
         forecast.onward()
         return described(forecast.phases, input: input, carrying: .miniCut)
-    }
-
-    static func moved(_ phase: PlannedPhase, by days: Int) -> PlannedPhase {
-        var phase = phase
-        phase.start = phase.start.adding(days: days)
-        phase.endedEarly = phase.endedEarly?.adding(days: days)
-        return phase
     }
 
     /// A managed plan of `phases` and what it says about itself: the headline for its first phase,

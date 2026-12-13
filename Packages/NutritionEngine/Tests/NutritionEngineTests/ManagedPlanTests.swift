@@ -380,7 +380,27 @@ struct ManagedPlanTests {
             #expect(replanned.phases[1].kind == .cut && replanned.phases[1].start == Day(year: 2026, month: 12, day: 14))
             let kept = ManagedPlan.update(replanned, input: now) ?? replanned
             #expect(kept.phases.map(\.range) == replanned.phases.map(\.range) && kept.phases.map(\.id) == replanned.phases.map(\.id))
+            // The diet ends on its own planned end, whatever the deload: the sheet says so.
+            #expect(replanned.reasons.first == "Your reverse diet runs to its planned end, then the new plan starts.")
+            // The owner opens the app on Monday: the cut is in force and nothing moves.
+            let monday = ManagedPlan.update(replanned, input: input(deloads: [deload], on: sunday.adding(days: 1))) ?? replanned
+            #expect(monday.phases.map(\.range) == replanned.phases.map(\.range) && monday.phases.map(\.id) == replanned.phases.map(\.id))
         }
+    }
+
+    @Test("Replan to goals Stadig Macro doesn't manage lays the new phases on the weeks")
+    func replanUnmanagedOnTheWeeks() throws {
+        let thursday = Day(year: 2026, month: 12, day: 10)
+        let begun = Day(year: 2026, month: 11, day: 23)
+        let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: begun)
+        let managed = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        let deload = DayRange(Day(year: 2026, month: 12, day: 14), Day(year: 2026, month: 12, day: 20))
+        let plan = ManagedPlan.replan(managed, input: input(goals: [.biggerAndStronger], deloads: [deload], on: thursday))
+        #expect(plan.phases.first?.end == Day(year: 2026, month: 12, day: 20))
+        let after = plan.phases.dropFirst()
+        #expect(!after.isEmpty)
+        #expect(after.allSatisfy { $0.start.weekday == .monday && $0.end.weekday == .sunday })
+        #expect(contiguous(plan))
     }
 
     @Test("without Stadig Lift, a phase started Thursday, Friday or Sunday is decided in its own last week")
