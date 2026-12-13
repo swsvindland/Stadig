@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ## Unreleased
 
-`main` has built Stadig Lift 1.2 and Stadig Macro 1.2 since 2026-12-13. Stadig Macro's entries below still include what reached the App Store in its 1.1 on 2026-12-10.
+`main` has built Stadig Lift 1.2 and Stadig Macro 1.2 since 2026-12-13.
 
 ### Stadig Lift
 
@@ -18,6 +18,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - A 30-minute session no longer runs past 30 minutes: a superset's time counts the quick switch between its two lifts, so Today's length matches how it goes.
+
+### Stadig Macro
+
+#### Changed
+
+- **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
+
+## Stadig Lift 1.1 and Stadig Macro 1.1 (2026-12-10)
+
+### Stadig Lift
+
+#### Added
+
+- **Rest-pause and drop sets.** In a block's hard weeks, an accessory's last two sets can become one styled set: drops on isolation work where the weight changes in seconds, short bursts about 15 seconds apart on the rest. It counts as two sets toward the week, and Straight sets instead, in the exercise's menu, turns it back. Settings → Training can turn them off.
+- **Sets that climb.** Each week of a block that reads well earns one more work set on a lift, up to a cap set by your nutrition phase: one in a deficit, two at maintenance, three in a surplus. A poor week takes one away.
+- **The week's questions.** "How was the week?" on Today asks how hard the sessions were, whether you recovered between them, and whether you went to each regular class that has nothing logged.
+- **Rests from how you rest.** A lift's planned rest moves down to the rest you actually take, as long as the sets after those rests keep hitting their target.
+- **Replan.** Plan says when a block is out of step with your settings or with Stadig Macro's plan (days a week, minutes a session, a new phase), and Replan rebuilds it from today. It's in Plan's menu and the Mac's Plan menu too.
+- **Weight steps for one exercise.** A leg press can go up in 20s while the rest of the gym goes up in 10s: Weight steps, in the exercise's menu during a session, and listed in Settings → Gym.
+- **Supersets on your terms.** Do separately breaks a superset up for the rest of a session when the gym's busy, and Settings → Training can turn supersets off.
+- **The sauna, asked once.** A gym set up before setup asked about a sauna gets the question on Today, and the sauna is named on Today, Plan and the program. Its thermometer is optional, and starts at 175 °F (80 °C) the first time.
+
+#### Changed
+
+- **Lifts first.** A session starts on its main lift, whose ramp-up sets are the warm-up. Cardio follows with its own slice of the time, ahead of the accessories. The bike or rower opener and the warm-up drills are gone.
+- **Mobility after the hour.** The weak area's drills, stretches for the day's lifts and, on upper days, band work come after the session, outside its time. When they'd run past it, the app asks once, Do it or Skip. Mobility after training replaces the stretching cool-down in Settings.
+- **Blocks follow Stadig Macro's plan.** When Stadig Macro has a phase planned, the next block ends when the phase does, and a long phase is split into even blocks.
+- A superset's warm-ups run straight through before its work sets alternate.
+
+#### Fixed
+
+- A typed weight is kept as typed (85 lb on a 10 lb stack stays 85) rather than snapping to the gym's step.
+- A session that hit all its reps no longer leads to a lighter one later in the same block.
+- The next day's name is no longer cut short on an iPad's narrow Plan card.
+- The session tape on the iPad, the Mac and Vision Pro no longer redraws on every frame while it scrolls.
 
 ### Stadig Macro
 
@@ -38,7 +73,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - **Food search reads what's typed.** A brand and a name in any order, typos, the everyday food first for a plain search ("milk" is whole milk), amounts and shorthand ("2 eggs", "cup of rice") and whole sentences ("i had 2 eggs and toast").
 - Log's now line leads with Same as yesterday and your usual saved meals.
 - **One camera for barcodes and plates.** The camera on the food field opens on Barcode, with a Barcode | Photo switch under it. Photo takes the picture of your plate from the same camera, with a note if you like, or picks one from Photos, for Apple's model to read. A label photo is taken there too.
-- **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
 
 #### Fixed
 
@@ -56,33 +90,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Open source under the [GPL-3.0](LICENSE) since 2026-11-21, with a [security policy](SECURITY.md), this changelog and a [guide to contributing](CONTRIBUTING.md).
 - Xcode Cloud builds `main` only (2026-11-30). Work branches get GitHub's lint and package tests.
 - `Scripts/build.sh prune` deletes the simulators and builds a removed worktree leaves behind.
-
-## Stadig Lift 1.1 (2026-12-10)
-
-### Added
-
-- **Rest-pause and drop sets.** In a block's hard weeks, an accessory's last two sets can become one styled set: drops on isolation work where the weight changes in seconds, short bursts about 15 seconds apart on the rest. It counts as two sets toward the week, and Straight sets instead, in the exercise's menu, turns it back. Settings → Training can turn them off.
-- **Sets that climb.** Each week of a block that reads well earns one more work set on a lift, up to a cap set by your nutrition phase: one in a deficit, two at maintenance, three in a surplus. A poor week takes one away.
-- **The week's questions.** "How was the week?" on Today asks how hard the sessions were, whether you recovered between them, and whether you went to each regular class that has nothing logged.
-- **Rests from how you rest.** A lift's planned rest moves down to the rest you actually take, as long as the sets after those rests keep hitting their target.
-- **Replan.** Plan says when a block is out of step with your settings or with Stadig Macro's plan (days a week, minutes a session, a new phase), and Replan rebuilds it from today. It's in Plan's menu and the Mac's Plan menu too.
-- **Weight steps for one exercise.** A leg press can go up in 20s while the rest of the gym goes up in 10s: Weight steps, in the exercise's menu during a session, and listed in Settings → Gym.
-- **Supersets on your terms.** Do separately breaks a superset up for the rest of a session when the gym's busy, and Settings → Training can turn supersets off.
-- **The sauna, asked once.** A gym set up before setup asked about a sauna gets the question on Today, and the sauna is named on Today, Plan and the program. Its thermometer is optional, and starts at 175 °F (80 °C) the first time.
-
-### Changed
-
-- **Lifts first.** A session starts on its main lift, whose ramp-up sets are the warm-up. Cardio follows with its own slice of the time, ahead of the accessories. The bike or rower opener and the warm-up drills are gone.
-- **Mobility after the hour.** The weak area's drills, stretches for the day's lifts and, on upper days, band work come after the session, outside its time. When they'd run past it, the app asks once, Do it or Skip. Mobility after training replaces the stretching cool-down in Settings.
-- **Blocks follow Stadig Macro's plan.** When Stadig Macro has a phase planned, the next block ends when the phase does, and a long phase is split into even blocks.
-- A superset's warm-ups run straight through before its work sets alternate.
-
-### Fixed
-
-- A typed weight is kept as typed (85 lb on a 10 lb stack stays 85) rather than snapping to the gym's step.
-- A session that hit all its reps no longer leads to a lighter one later in the same block.
-- The next day's name is no longer cut short on an iPad's narrow Plan card.
-- The session tape on the iPad, the Mac and Vision Pro no longer redraws on every frame while it scrolls.
 
 ## Stadig Lift 1.0 and Stadig Macro 1.0 (2026-11-18)
 
