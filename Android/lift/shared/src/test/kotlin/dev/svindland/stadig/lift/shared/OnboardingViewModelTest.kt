@@ -349,6 +349,33 @@ class OnboardingViewModelTest {
         }
 
     @Test
+    fun anOlderAnswerCantEndANewerRefusal() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            // An edit goes out first and is held; its answer carries a height. The refused typing goes out after it.
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS.copy(heightCm = 180.0), false))
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS, false).copy(typedInvalid = true))
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+            model.change { it.copy(sex = "female") }
+            model.typed("height", "18o")
+            assertEquals(mapOf("height" to "18o"), model.state.value.refused)
+            hold?.complete(Unit)
+            assertEquals(mapOf("height" to "18o"), model.state.value.refused)
+        }
+
+    @Test
+    fun editsAfterAFinishAreIgnored() =
+        runTest {
+            val model = onReady()
+            fake.completeAnswers += BridgeResult.Ok(onboarded)
+            model.next()
+            model.change { it.copy(goals = emptyList()) }
+            assertEquals(1, fake.onboardingCalls.size)
+        }
+
+    @Test
     fun aRefusalFollowsTheNewerTextForTheSameField() =
         runTest {
             fake.onboardingAnswers += shows("body")

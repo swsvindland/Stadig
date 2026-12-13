@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,10 +21,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +38,7 @@ import androidx.compose.ui.unit.sp
  * the caller decides what a number is (here that is Swift's). [message], when there is one, is the problem, said under
  * the field in red. At large text the label goes over the field instead of beside it. [onFocusChange] says when the
  * field gains or loses focus, so a caller can show what was typed while it has it and its own formatting after.
- * TalkBack reads the label with the field; the label's text isn't read twice.
+ * TalkBack reads the label with the value, and the problem as the field's error.
  */
 @Composable
 fun InkTextField(
@@ -56,76 +54,48 @@ fun InkTextField(
     placeholder: String = "—",
     onFocusChange: (Boolean) -> Unit = {},
 ) {
-    val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    val labelText: @Composable () -> Unit = {
-        BasicText(
-            label,
-            modifier = Modifier.clearAndSetSemantics { },
-            style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
-        )
-    }
-    val field: @Composable (Modifier) -> Unit = { fieldModifier ->
-        Field(value, onValueChange, label, invalid, keyboard, testTag, placeholder, onFocusChange, fieldModifier)
-    }
-    val unit: @Composable () -> Unit = {
-        if (suffix != null) {
-            BasicText(
-                suffix,
-                modifier = Modifier.clearAndSetSemantics { },
-                style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
-            )
-        }
-    }
+    val problem = if (invalid) message else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (stacked) {
-            labelText()
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                field(Modifier.weight(1f))
-                unit()
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.weight(1f)) { labelText() }
-                field(Modifier.widthIn(min = 88.dp, max = 140.dp))
-                unit()
-            }
-        }
+        Field(value, onValueChange, label, problem, invalid, keyboard, testTag, suffix, placeholder, onFocusChange)
         if (message != null) {
             BasicText(
                 message,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                // The field says it as its error; a reader doesn't walk here too.
+                modifier = Modifier.semantics { hideFromAccessibility() },
                 style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.bad.resolve()),
             )
         }
     }
 }
 
+/**
+ * The field's one semantics node holds the label, the typed text (its editable text) and, when refused, its error, so
+ * TalkBack reads "label, value" and the reason. The label and the unit are drawn in the decoration, which a text field
+ * merges into its node; the label is the one a reader speaks, so the unit's text is left out of what it reads twice.
+ */
 @Composable
 private fun Field(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
+    error: String?,
     invalid: Boolean,
     keyboard: KeyboardType,
     testTag: String,
+    suffix: String?,
     placeholder: String,
     onFocusChange: (Boolean) -> Unit,
-    modifier: Modifier,
 ) {
+    val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier =
-            modifier
-                .heightIn(min = 44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Ink.raised.resolve())
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .testTag(testTag)
-                .semantics { contentDescription = label }
+                .semantics { if (error != null) error(error) }
                 .onFocusChanged { onFocusChange(it.isFocused) },
         singleLine = true,
         textStyle =
@@ -138,18 +108,58 @@ private fun Field(
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
         decorationBox = { inner ->
-            Box(
-                Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                if (value.isEmpty()) {
+            val labelText: @Composable () -> Unit = {
+                BasicText(label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
+            }
+            val input: @Composable (Modifier) -> Unit = { m ->
+                Box(
+                    m
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Ink.raised.resolve())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    if (value.isEmpty()) {
+                        BasicText(
+                            placeholder,
+                            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+                            style = TextStyle(fontSize = 17.sp, color = Ink.text3.resolve(), textAlign = TextAlign.End),
+                        )
+                    }
+                    inner()
+                }
+            }
+            val unit: @Composable () -> Unit = {
+                if (suffix != null) {
                     BasicText(
-                        placeholder,
-                        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
-                        style = TextStyle(fontSize = 17.sp, color = Ink.text3.resolve(), textAlign = TextAlign.End),
+                        suffix,
+                        modifier = Modifier.clearAndSetSemantics { },
+                        style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
                     )
                 }
-                inner()
+            }
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    labelText()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        input(Modifier.weight(1f))
+                        unit()
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f)) { labelText() }
+                    input(Modifier.widthIn(min = 88.dp, max = 140.dp))
+                    unit()
+                }
             }
         },
     )

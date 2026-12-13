@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.content.Intent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -124,7 +126,12 @@ class OnboardingFinishTest {
         waitFor("onboarding.birthYear")
         tag("onboarding.birthYear").performScrollTo().performTextInput("92")
         rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodesWithText("Enter the full year, 1926 to 2016.").fetchSemanticsNodes().isNotEmpty()
+            rule
+                .onAllNodesWithText(
+                    "Enter the full year, 1926 to 2016.",
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+                .isNotEmpty()
         }
         // The person's own text stays in the field.
         tag("onboarding.birthYear").assertTextContains("92")
@@ -136,7 +143,12 @@ class OnboardingFinishTest {
         waitFor("onboarding.bodyweight")
         tag("onboarding.bodyweight").performScrollTo().performTextInput("80kg")
         rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodesWithText("Enter a number, such as 80.5.").fetchSemanticsNodes().isNotEmpty()
+            rule
+                .onAllNodesWithText(
+                    "Enter a number, such as 80.5.",
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+                .isNotEmpty()
         }
         // Another field typed fine does not lose it.
         tag("onboarding.height").performScrollTo().performTextInput("180")
@@ -144,7 +156,10 @@ class OnboardingFinishTest {
             runCatching { tag("onboarding.height").assertTextContains("180") }.isSuccess
         }
         tag("onboarding.bodyweight").assertTextContains("80kg")
-        assertEquals(1, rule.onAllNodesWithText("Enter a number, such as 80.5.").fetchSemanticsNodes().size)
+        assertEquals(
+            1,
+            rule.onAllNodesWithText("Enter a number, such as 80.5.", useUnmergedTree = true).fetchSemanticsNodes().size,
+        )
     }
 
     @Test
@@ -202,6 +217,31 @@ class OnboardingBodyRecreateTest {
         rule.waitUntil(timeoutMillis = 10_000) {
             runCatching { rule.onNodeWithTag("onboarding.bodyweight").assertTextContains("80") }.isSuccess
         }
+    }
+
+    @Test
+    fun theSheetKeepsItsEditsThroughARecreate() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra("args", arrayOf("-inMemoryStore", "-onboardingStep", "outside"))
+        val launched = ActivityScenario.launch<MainActivity>(intent)
+        scenario = launched
+        waitFor("outside.add", 30_000)
+        rule.onNodeWithTag("outside.add").performScrollTo().performClick()
+        waitFor("recurring.save")
+        rule.onNodeWithTag("recurring.weekday5").performScrollTo().performClick()
+        rule.onNodeWithTag("recurring.minutes.up").performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithText("75 minutes").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        launched.recreate()
+
+        waitFor("recurring.save", 30_000)
+        rule.onNodeWithTag("recurring.weekday5").assertIsSelected()
+        rule.onNodeWithTag("recurring.weekday2").assertIsSelected()
+        rule.onNodeWithText("75 minutes").assertExists()
     }
 
     private fun waitFor(

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,7 +74,13 @@ fun RecurringSheet(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var item by remember { mutableStateOf(start) }
+    // Saved with the same parts as the step's open sheet, so a rotation or a font-size change keeps what was edited.
+    var edited by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<RecurringAnswer?>(start) }
+    val item = edited ?: start
+
+    fun edit(change: (RecurringAnswer) -> RecurringAnswer) {
+        edited = change(item)
+    }
     val activityLabel = screen.activities.firstOrNull { it.id == item.activity }?.label ?: item.activity
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,7 +106,7 @@ fun RecurringSheet(
                             ),
                         title = if (isNew) stringResource(R.string.recurring_title_new) else activityLabel,
                     )
-                    ActivityPicker(screen, item.activity, activityLabel) { item = item.copy(activity = it) }
+                    ActivityPicker(screen, item.activity, activityLabel) { edit { a -> a.copy(activity = it) } }
                     Section(stringResource(R.string.recurring_days)) {
                         val (short, full) = rememberWeekdayNames()
                         WeekdayChips(
@@ -107,17 +115,18 @@ fun RecurringSheet(
                             selected = item.weekdays.toSet(),
                             testTagPrefix = "recurring.weekday",
                             onToggle = { day ->
-                                item =
-                                    item.copy(
+                                edit { a ->
+                                    a.copy(
                                         weekdays =
                                             if (day in
-                                                item.weekdays
+                                                a.weekdays
                                             ) {
-                                                item.weekdays - day
+                                                a.weekdays - day
                                             } else {
-                                                (item.weekdays + day).sorted()
+                                                a.weekdays + day
                                             },
                                     )
+                                }
                             },
                         )
                     }
@@ -127,7 +136,7 @@ fun RecurringSheet(
                             options = screen.timesOfDay.map { it.id to it.label },
                             selected = item.timeOfDay,
                             testTagPrefix = "recurring.time",
-                            onSelect = { item = item.copy(timeOfDay = it) },
+                            onSelect = { edit { a -> a.copy(timeOfDay = it) } },
                             groupLabel = time,
                         )
                     }
@@ -142,7 +151,7 @@ fun RecurringSheet(
                             tagPrefix = "recurring.minutes",
                             lowerLabel = stringResource(R.string.recurring_minutes_fewer),
                             higherLabel = stringResource(R.string.recurring_minutes_more),
-                            onChange = { item = item.copy(minutes = it) },
+                            onChange = { edit { a -> a.copy(minutes = it) } },
                         )
                         Stepper(
                             text = stringResource(R.string.recurring_effort, item.intensity, screen.intensity.upper),
@@ -151,7 +160,7 @@ fun RecurringSheet(
                             tagPrefix = "recurring.effort",
                             lowerLabel = stringResource(R.string.recurring_effort_lower),
                             higherLabel = stringResource(R.string.recurring_effort_higher),
-                            onChange = { item = item.copy(intensity = it) },
+                            onChange = { edit { a -> a.copy(intensity = it) } },
                         )
                     }
                     if (!isNew) {
@@ -318,7 +327,10 @@ private fun ActivityPicker(
     }
 }
 
-/** A value and a pair of buttons that move it a step within [bounds]; each is dimmed at its end. */
+/**
+ * A value and a pair of buttons that move it a step within [bounds], Swift's range and step; each is dimmed at its end.
+ * Stepping is view logic, like a slider's: Swift snaps and clamps what is saved.
+ */
 @Composable
 private fun Stepper(
     text: String,
@@ -339,7 +351,7 @@ private fun Stepper(
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
         )
-        StepButton("−", lowerLabel, "$tagPrefix.down", value > bounds.lower) {
+        StepButton("−", lowerLabel, text, "$tagPrefix.down", value > bounds.lower) {
             onChange(
                 maxOf(
                     bounds.lower,
@@ -347,7 +359,7 @@ private fun Stepper(
                 ),
             )
         }
-        StepButton("+", higherLabel, "$tagPrefix.up", value < bounds.upper) {
+        StepButton("+", higherLabel, text, "$tagPrefix.up", value < bounds.upper) {
             onChange(
                 minOf(
                     bounds.upper,
@@ -362,6 +374,7 @@ private fun Stepper(
 private fun StepButton(
     symbol: String,
     description: String,
+    current: String,
     testTag: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -374,7 +387,10 @@ private fun StepButton(
             .background(Ink.raised.resolve())
             .testTag(testTag)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                stateDescription = current
+            },
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

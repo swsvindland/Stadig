@@ -66,6 +66,7 @@ class OnboardingViewModel(
     /** The fields Swift refused the text of, in the order refused, with that text; and the request each was last typed in. */
     private var refused: Map<String, String> = emptyMap()
     private val typedAt = mutableMapOf<String, Int>()
+    private val refusedAt = mutableMapOf<String, Int>()
     private var finishing = false
     private var finished = false
 
@@ -89,7 +90,7 @@ class OnboardingViewModel(
     /** Applies [edit] to the draft and sends it, with move 0. Ignored before the first screen and while a move is under way. */
     fun change(edit: (OnboardingAnswers) -> OnboardingAnswers) {
         val proposed = draft?.let(edit) ?: return
-        if (moving) return
+        if (moving || finished) return
         draft = proposed
         send(Sent.Step(request(step(), 0, proposed, null)))
     }
@@ -239,9 +240,11 @@ class OnboardingViewModel(
         val typed = request.typed
         if (typed != null && typedAt[typed.field] == seq) {
             now = if (answer.typedInvalid) now - typed.field + (typed.field to typed.text) else now - typed.field
+            if (answer.typedInvalid) refusedAt[typed.field] = seq
         }
         for (field in now.keys) {
-            if (field != typed?.field && answer.hasValue(field)) now = now - field
+            // An answer older than the one that set a refusal doesn't know of it, so it can't end it.
+            if (field != typed?.field && seq > (refusedAt[field] ?: 0) && answer.hasValue(field)) now = now - field
         }
         if (now != refused) {
             refused = now

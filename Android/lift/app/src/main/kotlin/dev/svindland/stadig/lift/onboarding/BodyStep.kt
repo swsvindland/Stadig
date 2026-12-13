@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,7 +82,7 @@ fun BodyStep(
             suffix = null,
             message = OnboardingText.birthYearRange(screen.birthYears, strings),
             placeholder = stringResource(R.string.onboarding_body_birth_year_hint),
-            busy = state.busy,
+            screen = screen,
             viewModel = viewModel,
         )
         BodyField(
@@ -93,7 +92,7 @@ fun BodyStep(
             KeyboardType.Decimal,
             lengthUnit,
             notANumber,
-            busy = state.busy,
+            screen = screen,
             viewModel = viewModel,
         )
         BodyField(
@@ -103,7 +102,7 @@ fun BodyStep(
             KeyboardType.Decimal,
             weightUnit,
             notANumber,
-            busy = state.busy,
+            screen = screen,
             viewModel = viewModel,
         )
     }
@@ -115,7 +114,7 @@ fun BodyStep(
             KeyboardType.Decimal,
             lengthUnit,
             notANumber,
-            busy = state.busy,
+            screen = screen,
             viewModel = viewModel,
         )
         BodyField(
@@ -125,7 +124,7 @@ fun BodyStep(
             KeyboardType.Decimal,
             lengthUnit,
             notANumber,
-            busy = state.busy,
+            screen = screen,
             viewModel = viewModel,
         )
     }
@@ -151,19 +150,21 @@ private fun BodyField(
     suffix: String?,
     message: String,
     placeholder: String = "—",
-    busy: Boolean,
+    screen: OnboardingScreen,
     viewModel: OnboardingViewModel,
 ) {
     var focused by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
-    var waiting by remember { mutableStateOf(false) }
-    LaunchedEffect(busy) { if (!busy) waiting = false }
+    // The screen on show when the text was typed: while it still is, Swift hasn't answered it, so the field shows the
+    // typed text. Any answer is a new screen, so this ends however quickly busy came and went.
+    var typedOn by remember { mutableStateOf<OnboardingScreen?>(null) }
+    val waiting = typedOn != null && typedOn === screen
     val atRest = shown.refused ?: shown.value
     InkTextField(
         value = if (focused || waiting) typed else atRest,
         onValueChange = {
             typed = it
-            waiting = true
+            typedOn = screen
             viewModel.typed(shown.field, it)
         },
         label = label,

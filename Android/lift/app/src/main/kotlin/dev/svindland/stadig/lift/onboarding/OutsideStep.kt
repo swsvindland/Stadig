@@ -120,7 +120,7 @@ fun OutsideStep(
 }
 
 /** The open sheet's activity survives a recreate (a rotation, a font-size change): saved as a list of its parts. */
-private val EditingSaver =
+internal val EditingSaver =
     Saver<RecurringAnswer?, Any>(
         save = { item ->
             item?.let {
