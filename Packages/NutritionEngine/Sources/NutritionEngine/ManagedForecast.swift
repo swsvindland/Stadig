@@ -248,7 +248,7 @@ struct Forecast {
     }
 
     mutating func append(_ kind: PhaseKind, rate: Double, weeks: Int) {
-        append(ManagedPlan.phase(kind, rate: rate, from: next, through: next.adding(days: weeks * 7 - 1)))
+        append(ManagedPlan.phase(kind, rate: rate, from: next, through: next.adding(days: weeks * 7 - 1).nearestSunday))
     }
 
     mutating func append(_ phase: PlannedPhase) {

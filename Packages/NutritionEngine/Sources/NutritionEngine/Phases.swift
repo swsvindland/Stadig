@@ -192,7 +192,7 @@ public enum PhasePlanner {
 
         func add(_ kind: PhaseKind, rate: Double? = nil, weeks: Int) {
             let begin = phases.last.map { $0.end.adding(days: 1) } ?? start
-            phases.append(PlannedPhase(kind: kind, ratePerWeek: rate, weeks: thin ? min(weeks, 4) : weeks, start: begin))
+            phases.append(.snapped(kind, ratePerWeek: rate, weeks: thin ? min(weeks, 4) : weeks, start: begin))
         }
 
         let leanness = input.leanness
@@ -327,6 +327,7 @@ public enum PhasePlanner {
                 "Over the assessment you've been \(change < 0 ? "losing" : "gaining") about \(abs(pct).formatted(.number.precision(.fractionLength(1))))% a week while eating as usual."
             )
         }
+        if let note = phases.first?.weeksNote { reasons.append(note) }
         reasons.append(maintenanceReason(input.maintenance))
         if input.strengthScore != nil, phases.first?.kind.energy == .deficit {
             reasons.append("Stadig Lift holds volume and protects heavy lifts during the cut; a strength drop ends it early.")

@@ -475,6 +475,7 @@ extension ManagedPlan {
             )
         }
         if slowGains { reasons.append("A slow gain between cuts lets hunger and training recover before the next one.") }
+        if let note = first?.weeksNote { reasons.append(note) }
         reasons.append(PhasePlanner.maintenanceReason(planner.maintenance))
 
         let ending = phases.last?.kind == .maintenance ? ", then \(finishMaintenanceWeeks) weeks of maintenance to hold it" : ""
