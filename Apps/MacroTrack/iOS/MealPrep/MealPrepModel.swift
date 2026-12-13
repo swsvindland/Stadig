@@ -17,14 +17,16 @@ extension AppModel {
         mealPlans.last { $0.covers(day) }
     }
 
-    /// Today's targets for planning; while the assessment runs (no calorie target yet), maintenance.
-    var planTargets: PlanTargets {
+    /// The targets on a meal plan's first day, for planning: a week planned on Sunday starts Monday,
+    /// on the numbers that day's check-in, made that Sunday, sets. While the assessment runs (no
+    /// calorie target yet), maintenance.
+    func planTargets(from start: Day) -> PlanTargets {
         let analysis = analysis
-        let kcal = analysis?.targets.kcal ?? analysis?.maintenance.kcal ?? 2200
+        let first = targets(on: start)
+        let kcal = first?.kcal ?? analysis?.maintenance.kcal ?? 2200
         let macros = Targets.macros(kcal: kcal, referenceKg: analysis?.referenceKg ?? 75, phase: analysis?.phase?.kind)
         return PlanTargets(
-            kcal: kcal, protein: analysis?.targets.protein ?? macros.protein, carbs: analysis?.targets.carbs ?? macros.carbs,
-            fat: analysis?.targets.fat ?? macros.fat)
+            kcal: kcal, protein: first?.protein ?? macros.protein, carbs: first?.carbs ?? macros.carbs, fat: first?.fat ?? macros.fat)
     }
 
     /// The Monday after today, prepped on Sunday; or tomorrow, prepped today.
@@ -42,7 +44,7 @@ extension AppModel {
     func makeMealPlan(preferences: PlanPreferences, start: Day) -> MealPlan {
         let recent = Set(mealPlans.last?.recipes.map(\.id) ?? [])
         planVariation = 0
-        var plan = planner.plan(start: start, targets: planTargets, preferences: preferences, recent: recent)
+        var plan = planner.plan(start: start, targets: planTargets(from: start), preferences: preferences, recent: recent)
         if let replaced = mealPlans.first(where: { $0.start == start && $0.start > today }) {
             plan.id = replaced.id
             plan.createdAt = replaced.createdAt
@@ -77,7 +79,7 @@ extension AppModel {
         let change = await PlanAssistant().read(text, allowCloud: settings.allowCloudAI)
         // A plan deleted while the model was reading stays deleted.
         guard !change.isEmpty, let current = mealPlans.first(where: { $0.id == plan.id }) else { return nil }
-        save(planner.replan(current, preferences: change.applied(to: current.preferences), targets: planTargets))
+        save(planner.replan(current, preferences: change.applied(to: current.preferences), targets: planTargets(from: current.start)))
         return change.summary
     }
 

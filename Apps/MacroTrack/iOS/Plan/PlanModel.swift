@@ -51,6 +51,11 @@ extension AppModel {
         return (min(0, delivered) / 0.0005).rounded() * 0.0005
     }
 
+    /// The day the next weekly check-in is made: a Sunday, or today while one's due. Worked out from
+    /// the newest check-in, not the one in force, so once Sunday's is made (dated Monday) it's the
+    /// Sunday after, not today again.
+    var nextCheckIn: Day { PhasePace.nextCheckIn(last: CheckIns.newest(checkIns, today: today), today: today) }
+
     /// What the phase card says of the finish line in a cut or mini-cut, with Leaner among the
     /// goals: how far it is, or the ask for a tape (`FinishLine.progress`).
     var finishLineProgress: String? {

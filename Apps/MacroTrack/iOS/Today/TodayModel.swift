@@ -73,12 +73,13 @@ extension AppModel {
     }
 
     /// The check-in whose three questions can be answered or changed, on Today and under Plan's
-    /// check-ins: the latest (`answer` writes to it), while a cut or mini-cut asks them. The next
-    /// check-in takes its place when it's due, leaving this one's answers as they were. It's a
-    /// week's own, or one that took its place midweek carrying its answers (a plan started, your own
-    /// targets set); a plan's first targets have no week behind them to ask about.
+    /// check-ins: the newest (`answer` writes to it; on Sunday, next week's, dated Monday), while a
+    /// cut or mini-cut asks them. The next check-in takes its place when it's made, leaving this one's
+    /// answers as they were. It's a week's own, or one that took its place midweek carrying its
+    /// answers (a plan started, your own targets set); a plan's first targets have no week behind them
+    /// to ask about.
     var answerableCheckIn: CheckIn? {
-        guard analysis?.asksHowItFelt == true, let latest = checkIns.last(where: { $0.day <= today }) else { return nil }
+        guard analysis?.asksHowItFelt == true, let latest = CheckIns.newest(checkIns, today: today) else { return nil }
         let previous = checkIns.last { $0.day < latest.day }
         return latest.answers != nil || CheckIns.isWeekly(latest, after: previous) ? latest : nil
     }

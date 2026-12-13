@@ -308,6 +308,12 @@ final class AppModel {
     /// The model's read of each estimate still working, to stop when its row is dismissed.
     @ObservationIgnored private var estimateReads: [UUID: Task<Void, Never>] = [:]
     var today: Day = .today
+    /// A day tests hold `today` at, whatever day they run on (a Sunday's check-in on a Tuesday); nil
+    /// follows the clock. Set before anything's in the store: a model over data analyses the clock's
+    /// day as it's made.
+    @ObservationIgnored var pinnedDay: Day?
+    /// Today by the clock, or the day a test holds it at.
+    private var clockDay: Day { pinnedDay ?? .today }
     /// The day the Log tab shows and everything logs to: today, unless the Log tab or Foods has moved
     /// it. It's the one place the day is kept, and it comes back to today on leaving those two, on
     /// launch, at midnight, on coming back after a while away, and from anywhere outside the app.
@@ -514,7 +520,7 @@ final class AppModel {
     func refreshDay(now: Date = Date()) {
         reloadIfChanged()
         readShared()
-        if today != .today || foodLog.isStale(at: now) || chipsAreStale {
+        if today != clockDay || foodLog.isStale(at: now) || chipsAreStale {
             recompute(now: now)
         } else {
             // The timer counts seconds, not the clock: after a clock change it would wake at the wrong
@@ -615,11 +621,13 @@ final class AppModel {
     func recompute(now: Date = Date()) {
         let interval = LogPath.begin("recompute")
         defer { LogPath.end(interval) }
-        if today != .today {
-            selectedDay = .today
-            today = .today
+        if today != clockDay {
+            selectedDay = clockDay
+            today = clockDay
             chipsAreStale = true
         }
+        // A plan saved before phases ended on Sundays goes onto the weeks before it's analysed.
+        putPlanOnWeeks()
         // An Undo or a delete takes an estimate's foods, and midnight its rows.
         if !estimates.isEmpty {
             let current = ThreadEstimates.current(estimates, entries: allEntries(on: today), today: today)
@@ -650,6 +658,27 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             await self?.show(derived, generation: generation)
         }
+    }
+
+    /// Moves a plan saved before phases ended on Sundays onto the weeks (`PhasePlan.onWeeks`), under
+    /// its id and only over the copy it was worked out from, as a managed plan's own change is saved
+    /// (`show`). It's stamped from that copy, so two devices that move the same copy write the same
+    /// record; once saved there's nothing left to move, so it happens once. A mini-cut until a trip
+    /// stays as it is: it ends the day before the trip, not on a Sunday.
+    private func putPlanOnWeeks() {
+        guard onboarded, let plan, let moved = plan.onWeeks(today: today), !endsBeforeATrip(plan),
+            store.get(PhasePlan.self, id: plan.id) == plan
+        else { return }
+        store.save(moved)
+        self.plan = store.all(PhasePlan.self).first
+        readRevisions[PhasePlan.kind] = store.revision(of: PhasePlan.self)
+    }
+
+    /// Whether the phase in force is a mini-cut that ends the day before a trip, as "Until your trip"
+    /// makes it (`MiniCuts.trip`).
+    private func endsBeforeATrip(_ plan: PhasePlan) -> Bool {
+        guard let phase = plan.phase(on: today), phase.kind == .miniCut else { return false }
+        return lifeModes.contains { $0.kind == .vacation && $0.deletedAt == nil && $0.start == phase.end.adding(days: 1) }
     }
 
     /// What a recompute works out from the whole log, which is why it can run off the main thread.
@@ -1786,9 +1815,10 @@ final class AppModel {
 
     /// Keeps the plan as it is over the change the week's check-in found: it goes from Plan and
     /// Today, on every device, until the next check-in looks again. The check-in has been seen to,
-    /// so Today puts it away too.
+    /// so Today puts it away too. The week's is the newest (`CheckIns.newest`): next week's, from the
+    /// Sunday it's made.
     func keepPlan() {
-        guard var checkIn = checkIns.last(where: { $0.day <= today }), checkIn.planCheck != nil else { return }
+        guard var checkIn = CheckIns.newest(checkIns, today: today), checkIn.planCheck != nil else { return }
         checkIn.planCheck = nil
         // Later than the copy it edits, as with settings: the newest save of a day's check-in wins.
         checkIn.updatedAt = max(Date(), checkIn.updatedAt.addingTimeInterval(0.001))
@@ -1796,9 +1826,10 @@ final class AppModel {
         updateSettings { $0.checkInPutAway = checkIn.day }
     }
 
-    /// Puts the week's check-in away on Today; it's still on Plan, under the check-ins.
+    /// Puts the week's check-in away on Today (the newest: next week's, from the Sunday it's made);
+    /// it's still on Plan, under the check-ins.
     func putAwayCheckIn() {
-        guard let day = checkIns.last(where: { $0.day <= today })?.day else { return }
+        guard let day = CheckIns.newest(checkIns, today: today)?.day else { return }
         updateSettings { $0.checkInPutAway = day }
     }
 
@@ -1868,14 +1899,15 @@ final class AppModel {
         return decision
     }
 
-    /// The answers on the week's check-in (the latest on or before today), for its questions on Today
-    /// and under Plan's check-ins.
-    var weekAnswers: WeekAnswers? { checkIns.last { $0.day <= today }?.answers }
+    /// The answers on the week's check-in (the newest: on Sunday, once it's made, next week's, dated
+    /// Monday), for its questions on Today and under Plan's check-ins.
+    var weekAnswers: WeekAnswers? { CheckIns.newest(checkIns, today: today)?.answers }
 
-    /// How the week felt, on the week's check-in, where the plan's rules read it. All three answered
-    /// puts the check-in away on Today, as Got it does; they can be changed until the next is due.
+    /// How the week felt, on the week's check-in, where the plan's rules read it: on Sunday, the
+    /// week that's ending, on next week's check-in, which the plan's rules read from Monday. All three
+    /// answered puts the check-in away on Today, as Got it does; they can be changed until the next is due.
     func answer(_ answers: WeekAnswers) {
-        guard var checkIn = checkIns.last(where: { $0.day <= today }) else { return }
+        guard var checkIn = CheckIns.newest(checkIns, today: today) else { return }
         checkIn.answers = answers
         // Later than the copy it edits, as with `keepPlan`: the newest save of a day's check-in wins.
         checkIn.updatedAt = max(Date(), checkIn.updatedAt.addingTimeInterval(0.001))

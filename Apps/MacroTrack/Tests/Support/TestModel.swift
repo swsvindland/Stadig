@@ -30,6 +30,37 @@ struct TestEnvironment {
     func model() -> AppModel {
         AppModel(store: store, shared: shared, widgetURL: widgetURL, defaults: nil, catalog: Catalogs.food, supplementCatalog: nil)
     }
+
+    /// A model held at `day`, whatever day the tests run on (`AppModel.pinnedDay`). Made before
+    /// anything's in the store, so its first analysis with data is the day's, not the clock's: seed
+    /// the store after, then `reload()`.
+    func model(on day: Day) -> AppModel {
+        let model = model()
+        model.pinnedDay = day
+        model.recompute()
+        return model
+    }
+
+    /// Someone set up on `since`, eating a steady 2,600 kcal a day at 84 kg from then through the
+    /// day before `today`, every day complete and weighed each morning through `today`. Every record
+    /// is stamped from its own day, so two environments seeded alike hold the same numbers.
+    func seedSteadyEater(since: Day, today: Day) {
+        store.save(ProfileRecord(.sample(updatedAt: since.date())))
+        store.save(MacroSettings(id: MacroSettings.singletonID, onboardedAt: since.date(), assessmentStart: since, updatedAt: since.date()))
+        var entries: [FoodEntry] = []
+        var statuses: [DayStatus] = []
+        for day in DayRange(since, today.adding(days: -1)).days {
+            let noon = day.at(hour: 12, minute: 0)
+            entries.append(
+                FoodEntry(
+                    date: noon, name: "The day's food", amountLabel: "1", nutrients: Nutrients(kcal: 2_600, protein: 160, carbs: 320, fat: 80),
+                    source: .search, updatedAt: noon))
+            statuses.append(DayStatus(day: day, state: .complete, updatedAt: noon))
+        }
+        store.save(entries)
+        store.save(statuses)
+        store.save(DayRange(since, today).days.map { WeighIn(date: $0.at(hour: 7, minute: 0), kg: 84, updatedAt: $0.at(hour: 7, minute: 0)) })
+    }
 }
 
 /// The catalogs every test shares: opening them is the slow part, and they're read-only.
