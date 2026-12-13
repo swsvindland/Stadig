@@ -74,10 +74,17 @@ android_triple() {
   esac
 }
 
-# The two wider screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: the Pixel 9 Pro Fold's
-# inner screen and the Pixel Tablet's, in pixels and dpi. Read once from the device definitions Android Studio's sdklib.jar
+# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: a common phone's (the Pixel 9's
+# width and density), the Pixel 9 Pro Fold's inner screen and the Pixel Tablet's, in pixels and dpi. The AVD this checkout makes is a 320 by 640 dp
+# rectangle, smaller than any phone people carry, so a shot of "the phone" says SIZE=phone. Read once from the device definitions Android Studio's sdklib.jar
 # carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9_pro_fold and pixel_tablet):
-# x-dimension by y-dimension, and pixel-density (390dpi; xhdpi is 320). Nothing else in the repo says them.
+# x-dimension by y-dimension, and pixel-density (420dpi, 390dpi; xhdpi is 320). Nothing else in the repo says them.
+# The emulator takes no more than 1920 px on a side, whatever `wm size` is given (it clamps what it's given and `wm size`
+# then reports the clamp): the Pixel 9's 1080x2424 is 1080x1920, a 411 by 731 dp screen (the Pixel 9's own is 411 by 923,
+# so this is the shorter, harder case for height), and the fold's 2076x2152 and the tablet's 2560x1600 come out 1920x1920
+# and 1920x1600.
+PHONE_SIZE=1080x1920
+PHONE_DENSITY=420
 FOLDABLE_SIZE=2076x2152
 FOLDABLE_DENSITY=390
 TABLET_SIZE=2560x1600
@@ -599,7 +606,8 @@ android_gradle() {
 #   FONT_SCALE  the system font scale (default 1.0)      NIGHT  yes or no (default no)
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
 #   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
-#   SIZE        foldable or tablet: the Pixel 9 Pro Fold's inner screen or the Pixel Tablet's (default: the emulator's own)
+#   SIZE        phone, foldable or tablet: the Pixel 9's screen, the Pixel 9 Pro Fold's inner screen or the Pixel Tablet's
+#               (default: the emulator's own, a 320 by 640 dp rectangle)
 # The font scale, night mode, screen size and app locale the device had are read first and put back afterwards, even when the
 # shot fails.
 android_shot() {
@@ -621,10 +629,11 @@ android_shot() {
   local rc=0
   {
     case ${SIZE:-} in
+      phone) $adb -s $serial shell wm size $PHONE_SIZE && $adb -s $serial shell wm density $PHONE_DENSITY || return 1 ;;
       foldable) $adb -s $serial shell wm size $FOLDABLE_SIZE && $adb -s $serial shell wm density $FOLDABLE_DENSITY || return 1 ;;
       tablet) $adb -s $serial shell wm size $TABLET_SIZE && $adb -s $serial shell wm density $TABLET_DENSITY || return 1 ;;
       "") ;;
-      *) print -u2 "SIZE is foldable or tablet, not '$SIZE'"; return 2 ;;
+      *) print -u2 "SIZE is phone, foldable or tablet, not '$SIZE'"; return 2 ;;
     esac
     $adb -s $serial shell settings put system font_scale ${FONT_SCALE:-1.0} || return 1
     $adb -s $serial shell cmd uimode night ${NIGHT:-no} >/dev/null || return 1

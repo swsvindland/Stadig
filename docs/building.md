@@ -40,6 +40,7 @@ Scripts/build.sh android-build|android-lint   # Gradle: allowed groups, debug bu
 Scripts/build.sh android-connected [:module]  # the device tests (:swift, :lift:app) on this checkout's phone emulator, booted if needed and left running
 Scripts/build.sh android-bridge-test         # the bridge's Swift tests (Android/bridge), on this Mac
 Scripts/build.sh android-gradle <task>...    # any Gradle task in Android/, with the SDK and JDK the scripts find
+Scripts/build.sh android-shot <name> [args…]  # a screenshot of the debug build on the phone emulator (FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|foldable|tablet)
 Scripts/build.sh android-size       # Stadig Lift's release bundles: each ABI's download size and the Swift's share
 Scripts/build.sh all                # lint, every package's tests, every app build
 Scripts/build.sh prune              # delete the simulators, /tmp builds and Android emulators and AVDs of worktrees since removed (DRY_RUN=1 lists them)

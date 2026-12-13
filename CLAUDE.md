@@ -27,7 +27,7 @@ Scripts/build.sh android-build|android-lint  # Gradle: allowed groups, debug bui
 Scripts/build.sh android-connected [:module]  # the device tests on this checkout's phone emulator (booted, left running)
 Scripts/build.sh android-bridge-test   # the bridge's Swift tests (Android/bridge)
 Scripts/build.sh android-gradle <task> # any Gradle task, with the SDK and JDK the scripts find (a bare ./gradlew has neither)
-Scripts/build.sh android-shot <name> [args…]  # a screenshot of the debug build on the phone emulator (FONT_SCALE, NIGHT, LOCALE, SCROLL; install first)
+Scripts/build.sh android-shot <name> [args…]  # a screenshot of the debug build on the phone emulator (FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|foldable|tablet; install first)
 Scripts/build.sh android-size          # release bundles: each ABI's download and the Swift's share (slow the first time)
 ```
 
