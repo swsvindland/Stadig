@@ -84,13 +84,15 @@ struct SetLogger: View {
                 if hasLoad {
                     LoadControl(
                         title: Self.loadTitle(exercise), load: $draft.load, increments: increments, basis: exercise.loadBasis,
-                        identifier: "logger.load", keys: (.downArrow, .upArrow), showsTitle: scale.isLarge || exercise.loadBasis != .external)
+                        identifier: "logger.load", keys: (.downArrow, .upArrow),
+                        showsTitle: scale.isLarge || LoggerControls.compactShowsLoadTitle(basis: exercise.loadBasis))
                 }
                 Stepperish(
                     title: set.prescription.kind == .repOut ? "Reps done" : "Reps", value: "\(draft.reps)",
                     minus: { draft.stepReps(by: -1) }, plus: { draft.stepReps(by: 1) },
                     entry: .init(unit: "reps", text: "\(draft.reps)") { text in if let n = Stepperish.typedReps(text) { draft.reps = n } },
-                    identifier: "logger.reps", keys: ("-", "="), showsTitle: scale.isLarge || set.prescription.kind == .repOut
+                    identifier: "logger.reps", keys: ("-", "="),
+                    showsTitle: scale.isLarge || LoggerControls.compactShowsRepsTitle(kind: set.prescription.kind)
                 )
                 .frame(maxWidth: hasLoad ? (scale.isLarge ? 260 : 132) : .infinity)
             }

@@ -1,5 +1,6 @@
 import ExerciseLibrary
 import Foundation
+import SystemCore
 import Testing
 
 @testable import LiftEngine
@@ -48,5 +49,15 @@ struct LoggerControlsTests {
 
     @Test func eachCrossesAsItsName() {
         #expect(LoggerControls.allCases.map(\.rawValue) == ["conditioning", "heat", "timed", "strength"])
+    }
+
+    @Test func theCompactLoggerTitlesTheLoadOnlyWhenItIsNotThePlainBar() {
+        #expect(!LoggerControls.compactShowsLoadTitle(basis: .external))
+        for basis in [LoadBasis.bodyweightPlus, .assisted, .perHand] { #expect(LoggerControls.compactShowsLoadTitle(basis: basis)) }
+    }
+
+    @Test func theCompactLoggerTitlesTheRepsOnlyForARepOut() {
+        #expect(LoggerControls.compactShowsRepsTitle(kind: .repOut))
+        for kind in SetKind.allCases where kind != .repOut { #expect(!LoggerControls.compactShowsRepsTitle(kind: kind)) }
     }
 }
