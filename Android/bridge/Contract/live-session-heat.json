@@ -11,6 +11,7 @@
           "stopAtFormBreakdown" : false
         },
         "heat" : {
+          "endsAtMillis" : 1792404750000,
           "explanation" : {
             "change" : "more",
             "first" : false,

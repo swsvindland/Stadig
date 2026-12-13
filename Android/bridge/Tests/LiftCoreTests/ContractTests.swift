@@ -122,7 +122,7 @@ extension LiftCoreSuites {
                 "rating", "ratingLabel", "doneOn", "note", "chip", "seconds", "load", "amount", "conditioning", "block", "sets", "reps",
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
-                "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "shown", "change", "today",
+                "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -175,7 +175,7 @@ extension LiftCoreSuites {
                 return current
             }
             let heat = try inner(try object("live-session-heat.json"), "live", "dock", "logger", "heat")
-            for key in ["startedMillis", "explanation"] { #expect(heat[key] != nil, "heat.\(key)") }
+            for key in ["startedMillis", "endsAtMillis", "explanation"] { #expect(heat[key] != nil, "heat.\(key)") }
             let explanation = try inner(heat, "explanation")
             for key in ["shown", "change", "today"] { #expect(explanation[key] != nil, "explanation.\(key)") }
             let conditioning = try object("live-session-conditioning.json")
@@ -655,7 +655,7 @@ extension LiveSessionScreen {
                 heat: HeatView(
                     shown: 176, fahrenheit: true, minutes: 12,
                     explanation: HeatExplanationView(first: false, minutes: 10, shown: 175, change: "more", today: "hotter"),
-                    startedMillis: 1_792_404_030_000, finished: false))),
+                    startedMillis: 1_792_404_030_000, endsAtMillis: 1_792_404_750_000, finished: false))),
         ended: nil, typedInvalid: false, edit: nil)
 
     /// Conditioning, its clock running. (What it logged and the logger never go together in a real screen; the file holds both so

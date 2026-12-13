@@ -277,6 +277,9 @@ struct HeatView: Codable, Equatable {
     var minutes: Int
     var explanation: HeatExplanationView
     var startedMillis: Int64?
+    /// While the timer runs, when its countdown ends: its start plus `minutes` (as iOS's countdown ends), nil before it starts. A
+    /// reading changed after the start moves it, as iOS's does.
+    var endsAtMillis: Int64?
     /// Done was tapped: the thermometer gives way to how it felt.
     var finished: Bool
 }

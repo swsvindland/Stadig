@@ -622,7 +622,8 @@ extension LiftCoreSuites {
             #expect(logger.controls == "heat" && logger.conditioning == nil)
             // First time in the room: ten minutes at the usual 80 °C, on a Celsius thermometer.
             let plan = HeatDose.plan([], room: "sauna")
-            #expect(heat.fahrenheit == false && heat.shown == 80 && heat.minutes == 10 && heat.finished == false && heat.startedMillis == nil)
+            #expect(heat.fahrenheit == false && heat.shown == 80 && heat.minutes == 10 && heat.finished == false && heat.startedMillis == nil
+                && heat.endsAtMillis == nil)
             #expect(heat.explanation == HeatExplanationView(first: true, minutes: 10, shown: 80, change: nil, today: nil))
             // Hotter twice: 84 °C, and fewer minutes for it.
             for _ in 0..<2 { screen = try Session.send(app, Session.request("heatHotter", set: logger.setID), at: Session.at(2)) }
@@ -649,6 +650,16 @@ extension LiftCoreSuites {
             screen = try Session.send(app, Session.request("heatStart", set: logger.setID), at: started)
             screen = try Session.send(app, Session.request("heatStart", set: logger.setID), at: started + 5000)
             #expect(try Session.logger(screen).heat?.startedMillis == started)
+            // The countdown ends at the start plus the minutes aimed for at the reading shown (84 °C): not at a figure Kotlin adds.
+            let aimed = plan.minutes(at: 84, room: "sauna")
+            #expect(try Session.logger(screen).heat?.endsAtMillis == started + Int64(aimed) * 60_000)
+            // A reading changed while it runs moves the end with its minutes, as iOS's countdown does.
+            screen = try Session.send(app, Session.request("heatHotter", set: logger.setID), at: started + 6000)
+            let hotter = plan.minutes(at: 86, room: "sauna")
+            #expect(hotter != aimed)
+            #expect(try Session.logger(screen).heat?.endsAtMillis == started + Int64(hotter) * 60_000)
+            screen = try Session.send(app, Session.request("heatCooler", set: logger.setID), at: started + 7000)
+            #expect(try Session.logger(screen).heat?.endsAtMillis == started + Int64(aimed) * 60_000)
             let done = started + 580_000
             screen = try Session.send(app, Session.request("heatDone", set: logger.setID), at: done)
             heat = try #require(try Session.logger(screen).heat)

@@ -309,9 +309,12 @@ struct LiveSessionBuilder {
             explanation = HeatExplanationView(
                 first: false, minutes: minutes, shown: last.map(shown), change: Self.token(change), today: comparison.map(Self.token))
         }
+        let minutes = plan.minutes(at: celsius, room: room)
+        let started = mine?.started.map(Self.millis)
         return HeatView(
-            shown: shown(celsius), fahrenheit: fahrenheit, minutes: plan.minutes(at: celsius, room: room), explanation: explanation,
-            startedMillis: mine?.started.map(Self.millis), finished: mine?.finished != nil)
+            shown: shown(celsius), fahrenheit: fahrenheit, minutes: minutes, explanation: explanation, startedMillis: started,
+            // iOS's countdown runs to the start plus the minutes aimed for.
+            endsAtMillis: started.map { $0 + Int64(minutes) * 60_000 }, finished: mine?.finished != nil)
     }
 
     /// What the last time's rating changed: more, same or less (a plan with no last time has none, and says same).
