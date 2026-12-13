@@ -186,7 +186,7 @@ extension LiftApp {
         let unit = context.snapshot.gym.unit
         switch action {
         case .load, .typeLoad:
-            guard controls == "strength", exercise.loadBasis != .none else { return }
+            guard controls == .strength, exercise.loadBasis != .none else { return }
             if action == .load {
                 work.draft.setLoad(increments.step(work.draft.loadKg, direction: try Self.direction(request.step)))
             } else if let typed = request.text.flatMap({ TypedNumber.decimal($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
@@ -197,9 +197,9 @@ extension LiftApp {
                 work.typedInvalid = true
             }
         case .reps, .typeReps:
-            guard controls == "strength" else { return }
+            guard controls == .strength else { return }
             if action == .reps {
-                work.draft.reps = max(0, work.draft.reps + (try Self.direction(request.step)))
+                work.draft.stepReps(by: try Self.direction(request.step))
             } else if let typed = request.text.flatMap({ TypedNumber.whole($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
                 let reps = SessionEntry.reps(typed)
             {
@@ -208,10 +208,10 @@ extension LiftApp {
                 work.typedInvalid = true
             }
         case .startTimer:
-            guard controls == "timed", work.draft.timerStart == nil else { return }
+            guard controls == .timed, work.draft.timerStart == nil else { return }
             work.draft.timerStart = moment.now
         case .log:
-            guard controls == "strength" else { return }
+            guard controls == .strength else { return }
             var rating: SetRating?
             if set.prescription.kind.isRated {
                 guard let raw = request.rating else { throw .invalidRequest("A set that is rated needs a rating") }
@@ -232,7 +232,7 @@ extension LiftApp {
             work.live = live
             work.changed = true
         case .logTimed:
-            guard controls == "timed" else { return }
+            guard controls == .timed else { return }
             let seconds = work.draft.timedSeconds(set.prescription, now: moment.now)
             live.log(
                 item: position.item, set: position.set, reps: set.prescription.targetReps, loadKg: nil, rating: nil, seconds: seconds,
@@ -288,9 +288,21 @@ extension LiftApp {
         guard let liveURL else { return }
         do {
             try LiveSessionFile.write(session, to: liveURL)
+            staleFileRemains = false
         } catch {
             Self.log.error("Couldn't save the session in progress: \(error.localizedDescription)")
             throw .storage("Couldn't save the session in progress: \(error.localizedDescription)")
+        }
+    }
+
+    /// Removes the live file of a session that is over. A failure is logged and tried again on the next call: by now the record
+    /// is saved, and throwing would keep the app from opening.
+    private func removeStaleFile() {
+        do {
+            try writeLive(nil)
+        } catch {
+            staleFileRemains = true
+            Self.log.error("Couldn't remove the closed session's file: \(error)")
         }
     }
 
@@ -301,7 +313,11 @@ extension LiftApp {
     /// was set aside (never deleted). Returns the id of a kept session this call closed.
     @discardableResult
     func restoreLive(_ moment: Moment) throws(LiftCoreError) -> UUID? {
-        guard !restored else { return nil }
+        guard !restored else {
+            // Only while no session is running: a new one has written its own file over the stale one.
+            if staleFileRemains, live == nil { removeStaleFile() }
+            return nil
+        }
         guard let liveURL else {
             restored = true
             return nil
@@ -319,9 +335,12 @@ extension LiftApp {
         case .left(let session):
             let ending = SessionEnding.closing(
                 session, timeZone: moment.zone, strength: try current(moment).analysis?.strength.overall)
-            // The record first, then the file: a failure between the two leaves both, and the next read saves the same record again.
+            // The record first, then the file, the other way round from iOS (which removes the file first). Here the record is the
+            // one thing that can't be lost: it upserts by id and `SessionEnding.closing` gives the same record again, so a crash
+            // between the two steps saves the same row on the next launch, where file-first would lose the session if the save
+            // then failed. Once the record is kept a file that won't go is logged, not thrown, so the app still opens.
             if ending.keeps { try save([ending.record]) }
-            try writeLive(nil)
+            removeStaleFile()
             revision += 1
             finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
             if ending.keeps {

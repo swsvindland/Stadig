@@ -228,3 +228,37 @@ struct SessionDraftTests {
         #expect(arguments.reps == 6)
     }
 }
+
+@Suite("The dock's missed picks and reps step")
+struct SessionDraftStepTests {
+    @Test func missedOffersSixBelowTheTargetHighestFirst() {
+        #expect(SessionDraft.missedChoices(target: 8) == [7, 6, 5, 4, 3, 2])
+        // Exactly six under the target, then one under that: the sixth pick is the last either way.
+        #expect(SessionDraft.missedChoices(target: 6) == [5, 4, 3, 2, 1, 0])
+        #expect(SessionDraft.missedChoices(target: 7) == [6, 5, 4, 3, 2, 1])
+    }
+
+    @Test func missedStopsAtNone() {
+        #expect(SessionDraft.missedChoices(target: 5) == [4, 3, 2, 1, 0])
+        #expect(SessionDraft.missedChoices(target: 1) == [0])
+        #expect(SessionDraft.missedChoices(target: 0).isEmpty)
+        #expect(SessionDraft.missedChoices(target: -3).isEmpty)
+    }
+
+    @Test func theRepsStepNeverGoesBelowNone() {
+        var draft = SessionDraft()
+        draft.reps = 1
+        draft.stepReps(by: -1)
+        #expect(draft.reps == 0)
+        draft.stepReps(by: -1)
+        #expect(draft.reps == 0)
+        draft.stepReps(by: 1)
+        #expect(draft.reps == 1)
+        draft.reps = 5
+        draft.stepReps(by: -1)
+        #expect(draft.reps == 4)
+        draft.stepReps(by: 1)
+        draft.stepReps(by: 1)
+        #expect(draft.reps == 6)
+    }
+}

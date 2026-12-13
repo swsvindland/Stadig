@@ -25,6 +25,8 @@ final class SetDraft {
         get { draft.reps }
         set { draft.reps = newValue }
     }
+    /// The reps stepped by `delta`, never below none.
+    func stepReps(by delta: Int) { draft.stepReps(by: delta) }
     var timerStart: Date? {
         get { draft.timerStart }
         set { draft.timerStart = newValue }

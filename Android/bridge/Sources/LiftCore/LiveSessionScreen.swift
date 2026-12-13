@@ -96,7 +96,7 @@ struct LiveSessionBuilder {
     }
 
     /// The chip as one token: a style's raw value, or what a rep-out, a weight-finding set or a deload set is.
-    private static func token(_ chip: SetChip) -> String {
+    static func token(_ chip: SetChip) -> String {
         switch chip {
         case .style(let style): style.rawValue
         case .toFormBreakdown: "toFormBreakdown"
@@ -106,7 +106,7 @@ struct LiveSessionBuilder {
         }
     }
 
-    private static func token(_ state: SetListFacts.State) -> String {
+    static func token(_ state: SetListFacts.State) -> String {
         switch state {
         case .logged: "logged"
         case .skipped: "skipped"
@@ -194,12 +194,7 @@ struct LiveSessionBuilder {
     }
 
     /// The controls the set's exercise has (iOS's `SetLogger`): conditioning and the sauna have their own, which Task 6 fills.
-    static func controls(of item: LiveItem, exercise: Exercise) -> String {
-        if item.plan.conditioning != nil { return "conditioning" }
-        if item.plan.role == .recovery { return "heat" }
-        if !item.plan.isStrength || exercise.timed { return "timed" }
-        return "strength"
-    }
+    static func controls(of item: LiveItem, exercise: Exercise) -> LoggerControls { LoggerControls.of(item, exercise: exercise) }
 
     private func logger(item index: Int, set setIndex: Int) throws(LiftCoreError) -> LoggerView {
         let item = live.items[index]
@@ -207,7 +202,7 @@ struct LiveSessionBuilder {
         let exercise = catalog.resolve(item.exerciseID)
         let increments = increments(for: exercise)
         let controls = Self.controls(of: item, exercise: exercise)
-        let strength = controls == "strength"
+        let strength = controls == .strength
         let header = LoggerHeader.of(
             item, set: setIndex, exercise: exercise, draftLoadKg: draft.loadKg, increments: increments,
             lastTime: { number in
@@ -220,19 +215,19 @@ struct LiveSessionBuilder {
         var partsShown: PartsView?
         if strength, let parts { partsShown = try partsView(parts, increments: increments) }
         return LoggerView(
-            itemID: item.id.uuidString, setID: set.id.uuidString, controls: controls, header: try headerView(header, exercise: exercise),
+            itemID: item.id.uuidString, setID: set.id.uuidString, controls: controls.rawValue, header: try headerView(header, exercise: exercise),
             platesPerSide: try Self.finite(header.platesPerSide), plateUnit: increments.gym.unit.rawValue,
             load: try hasLoad ? LoadView(LoadReading(kg: draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
             loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: draft.reps,
             kind: set.prescription.kind == .warmup ? "warmup" : (set.prescription.kind.isRated ? "rated" : "repOut"),
             styled: set.prescription.style != nil,
             parts: partsShown,
-            missed: strength ? Array((max(0, target - 6)..<max(target, 0)).reversed()) : [],
-            missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == "timed" ? set.prescription.seconds : nil,
+            missed: strength ? SessionDraft.missedChoices(target: target) : [],
+            missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == .timed ? set.prescription.seconds : nil,
             timerStartedMillis: draft.timerStart.map(Self.millis), unilateral: exercise.unilateral)
     }
 
-    private static func loadTitle(_ basis: LoadBasis) -> String {
+    static func loadTitle(_ basis: LoadBasis) -> String {
         switch basis {
         case .bodyweightPlus: "added"
         case .assisted: "assistance"
@@ -274,7 +269,7 @@ struct LiveSessionBuilder {
             empty: parts.emptyFact(firstLoad: draft.loadKg, increments: increments).map(Self.token))
     }
 
-    private static func token(_ empty: PartsDraft.Empty) -> String {
+    static func token(_ empty: PartsDraft.Empty) -> String {
         switch empty {
         case .noBursts: "noBursts"
         case .noDrops: "noDrops"

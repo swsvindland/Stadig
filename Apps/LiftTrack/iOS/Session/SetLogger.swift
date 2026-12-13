@@ -22,13 +22,14 @@ struct SetLogger: View {
             let exercise = model.catalog.resolve(item.exerciseID)
             VStack(alignment: .leading, spacing: 12) {
                 header(item: item, set: set, exercise: exercise)
-                if let conditioning = item.plan.conditioning {
-                    conditioningControls(conditioning)
-                } else if item.plan.role == .recovery {
+                switch LoggerControls.of(item, exercise: exercise) {
+                case .conditioning:
+                    if let conditioning = item.plan.conditioning { conditioningControls(conditioning) }
+                case .heat:
                     HeatControls(itemIndex: itemIndex, room: item.exerciseID)
-                } else if !item.plan.isStrength || exercise.timed {
+                case .timed:
                     timedControls(set: set, exercise: exercise)
-                } else {
+                case .strength:
                     strengthControls(set: set, exercise: exercise)
                 }
             }
@@ -87,7 +88,7 @@ struct SetLogger: View {
                 }
                 Stepperish(
                     title: set.prescription.kind == .repOut ? "Reps done" : "Reps", value: "\(draft.reps)",
-                    minus: { draft.reps = max(0, draft.reps - 1) }, plus: { draft.reps += 1 },
+                    minus: { draft.stepReps(by: -1) }, plus: { draft.stepReps(by: 1) },
                     entry: .init(unit: "reps", text: "\(draft.reps)") { text in if let n = Stepperish.typedReps(text) { draft.reps = n } },
                     identifier: "logger.reps", keys: ("-", "="), showsTitle: scale.isLarge || set.prescription.kind == .repOut
                 )
@@ -134,7 +135,7 @@ struct SetLogger: View {
                     if rating == .red, draft.missedOpensSheet(target: set.prescription.targetReps) { askMissed = true } else { log(rating: rating) }
                 }
                 .confirmationDialog("How many did you get?", isPresented: $askMissed, titleVisibility: .visible) {
-                    ForEach((max(0, set.prescription.targetReps - 6)..<set.prescription.targetReps).reversed(), id: \.self) { n in
+                    ForEach(SessionDraft.missedChoices(target: set.prescription.targetReps), id: \.self) { n in
                         Button("\(n) reps") {
                             draft.reps = n
                             log(rating: .red)

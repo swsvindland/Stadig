@@ -39,6 +39,8 @@ public final class LiftApp {
     var finished: [UUID: Finished] = [:]
     /// The summary Kotlin hasn't opened yet: the session left past the window and closed when this handle read it.
     var pendingSummary: String?
+    /// A closed session's file that couldn't be removed after its record was saved: tried again on the next call.
+    var staleFileRemains = false
     /// Whether the live file has been read: on the first call that has a moment (P62).
     var restored = false
 

@@ -99,6 +99,15 @@ public struct SessionDraft: Sendable {
     /// Whether Missed asks how many first: only when the reps are still at or over the target.
     public func missedOpensSheet(target: Int) -> Bool { reps >= target }
 
+    /// What Missed offers for the reps got, highest first: from one under the target down to six under it, and never below none.
+    public static func missedChoices(target: Int) -> [Int] {
+        guard target > 0 else { return [] }
+        return (max(0, target - 6)..<target).reversed()
+    }
+
+    /// The reps stepped by `delta` (the logger's - and +), which never go below none.
+    public mutating func stepReps(by delta: Int) { reps = max(0, reps + delta) }
+
     /// Keeps what a new weight works a styled set's parts out from.
     private mutating func adopt(_ prescription: SetPrescription, increments: GymIncrements) {
         self.increments = increments
