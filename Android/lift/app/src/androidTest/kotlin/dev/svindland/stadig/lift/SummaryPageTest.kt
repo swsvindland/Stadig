@@ -216,6 +216,40 @@ class SummaryPageTest {
     }
 
     @Test
+    fun numbersKeepTheDevicesFormatUnderNorwegian() {
+        val made = built(moved = true)
+        val (id, _) = waiting(made)
+        val norwegian =
+            android.content.res
+                .Configuration(
+                    androidx.test.platform.app.InstrumentationRegistry
+                        .getInstrumentation()
+                        .targetContext.resources.configuration,
+                ).apply {
+                    setLocale(java.util.Locale.forLanguageTag("nb-NO"))
+                }
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalConfiguration provides norwegian,
+            ) {
+                StadigTheme(accent = Ink.lift) {
+                    SummaryPage(viewModel { SummaryViewModel(made, id) }, onDone = {})
+                }
+            }
+        }
+        waitFor("summary.moved")
+        val said =
+            rule
+                .onAllNodesWithTag("summary.movedRow")[0]
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                ?.joinToString(" ") { it.text }
+                .orEmpty()
+        assertTrue("The estimates use the comma: $said", said.contains("98,4 →") && said.contains("100,4"))
+    }
+
+    @Test
     fun doneGoesToToday() {
         val made = built()
         // The summary the status holds opens over Today, as it does at launch, and Done leaves it.

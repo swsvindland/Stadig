@@ -126,4 +126,12 @@ class SummaryTextTest {
         assertEquals("98.4 →", SummaryText.movedBefore("98.4", strings))
         assertEquals("40 →", SummaryText.movedBefore("40", strings))
     }
+
+    // P52: numbers keep the device's locale.
+    @Test
+    fun estimatesAndLoadsUseTheLocalesMark() {
+        val no = Locale.forLanguageTag("nb-NO")
+        assertEquals("98,4", SummaryText.estimate(98.4, no))
+        assertEquals("Est. 1RM · 72,5 × 9 best set", SummaryText.bestCaption(moved(72.5, 9), strings, no))
+    }
 }

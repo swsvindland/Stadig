@@ -12,13 +12,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -29,6 +33,8 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.labelRes
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * Corrects a logged set (iOS's `EditSetSheet`): the weight, the reps, a rest-pause or drop set's parts and how it felt. Swift
@@ -42,6 +48,8 @@ import dev.svindland.stadig.lift.shared.labelRes
 internal fun EditSetSheet(
     edit: EditView,
     typedInvalid: Boolean,
+    problem: BridgeProblem?,
+    onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
     val strings = strings()
@@ -70,16 +78,17 @@ internal fun EditSetSheet(
         // The sheet swiped away or backed out of is Cancel.
         onDismiss = { send(about(SessionActions.EDIT_CANCEL)) },
         onBar = { send(about(SessionActions.EDIT_CANCEL)) },
-        foot = { close ->
+        foot = {
             val focus = LocalFocusManager.current
             InkButton(
                 stringResource(R.string.edit_save),
                 enabled = true,
                 testTag = "editSet.save",
                 onClick = {
-                    // What is typed is sent now, in the queue before Save.
+                    // What is typed is sent now, in the queue before Save. The sheet stays until Swift's answer closes the
+                    // correction: a Save that fails leaves it here, with the problem said in it, to Save again.
                     focus.clearFocus()
-                    close { send(about(SessionActions.EDIT_SAVE)) }
+                    send(about(SessionActions.EDIT_SAVE))
                 },
             )
         },
@@ -91,6 +100,14 @@ internal fun EditSetSheet(
             send(request)
         }
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
+        if (problem != null) {
+            BasicText(
+                stringResource(R.string.session_problem),
+                modifier = Modifier.testTag("editSet.problem").semantics { liveRegion = LiveRegionMode.Polite },
+                style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+            )
+            InkSecondaryButton(stringResource(SharedR.string.try_again), testTag = "editSet.retry", onClick = onRetry)
+        }
         LoadAndReps(
             load = edit.load,
             loadTitle = edit.loadTitle,
@@ -122,12 +139,11 @@ internal fun EditSetSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SectionEyebrow(stringResource(R.string.edit_felt))
-                InkSegmented(
+                Choices(
                     options = Rating.entries.map { it.raw to strings.get(it.labelRes()) },
                     selected = edit.rating.orEmpty(),
-                    testTagPrefix = "editSet.rating",
+                    tagPrefix = "editSet.rating",
                     onSelect = { raw -> sendCommitted(about(SessionActions.EDIT_RATING, rating = raw)) },
-                    fitWords = true,
                 )
             }
         }

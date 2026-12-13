@@ -41,6 +41,7 @@ import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SwapScreen
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -176,6 +177,8 @@ fun SessionContent(
                 live = live,
                 edit = state.screen?.edit,
                 typedInvalid = state.screen?.typedInvalid == true,
+                problem = state.problem,
+                onRetry = onRetry,
                 sheet = sheet,
                 finishing = state.finishing,
                 send = send,
@@ -197,6 +200,8 @@ private fun SessionSheets(
     live: LiveView,
     edit: EditView?,
     typedInvalid: Boolean,
+    problem: BridgeProblem?,
+    onRetry: () -> Unit,
     sheet: String?,
     finishing: Boolean,
     send: (SessionRequest) -> Unit,
@@ -244,7 +249,7 @@ private fun SessionSheets(
 
         // The correction is Swift's: while it holds one open the sheet shows its numbers.
         edit != null -> {
-            EditSetSheet(edit, typedInvalid, send)
+            EditSetSheet(edit, typedInvalid, problem, onRetry, send)
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +36,7 @@ import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -60,12 +62,15 @@ private class FailsNextSession(
     /** While set, every session answer fails: the page asks more than once (its first `show`, and the model's first status). */
     val failing = AtomicBoolean(false)
 
+    /** While set, the next correction Save fails, once. */
+    val failSaveOnce = AtomicBoolean(false)
+
     override suspend fun session(
         request: SessionRequest,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<LiveSessionScreen> =
-        if (failing.get()) {
+        if (failing.get() || (request.action == SessionActions.EDIT_SAVE && failSaveOnce.compareAndSet(true, false))) {
             BridgeResult.Failed(BridgeProblem.Storage)
         } else {
             real.session(request, nowMillis, zoneId)
@@ -227,6 +232,27 @@ class SessionPageTest {
         waitFor("session.exerciseName")
         assertEquals(title, words("session.title"))
         assertEquals("It is the same session, at the same lift", exercise, words("session.exerciseName"))
+    }
+
+    @Test
+    fun aFailedSaveKeepsTheCorrectionOpenWithItsProblem() {
+        hostMain(sessionAt = "rest")
+        waitFor("session.loggedSet")
+        rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        waitFor("editSet.save")
+        checkNotNull(bridge).failSaveOnce.set(true)
+        rule.onNodeWithTag("editSet.save").performClick()
+        // The sheet is still there, says what went wrong and offers Try again.
+        waitFor("editSet.problem")
+        assertTrue("The correction is still open", exists("editSet.save"))
+        assertTrue("Try again is in the sheet", exists("editSet.retry"))
+        // And on screen: a sheet that went down before the answer would still be composed, but out of sight.
+        rule.onNodeWithTag("editSet.retry").assertIsDisplayed()
+        rule.onNodeWithTag("editSet.save").assertIsDisplayed()
+        // Saving again works: the correction closes.
+        rule.onNodeWithTag("editSet.save").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { !exists("editSet.save") }
+        assertFalse("The problem went", exists("editSet.problem"))
     }
 
     @Test

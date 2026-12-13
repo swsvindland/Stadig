@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,6 +42,9 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.LiveText
+
+/** From this font scale the five energy words stack as rows: across a phone they no longer fit on a line. */
+private const val FIVE_ACROSS_ROWS_SCALE = 1.2f
 
 /** What energy starts at, as iOS's sheet starts: OK. */
 private const val ENERGY_START = 3
@@ -117,6 +121,8 @@ internal fun FeedbackSheet(
                 selected = energy,
                 tagPrefix = "feedback.energy",
                 onSelect = { energy = it },
+                // Five words across: "Drained" is cut from a little over normal text, so rows come sooner.
+                rowsFromScale = FIVE_ACROSS_ROWS_SCALE,
             )
         }
         Card {
@@ -172,13 +178,14 @@ private fun Card(content: @Composable () -> Unit) {
  * five words can't share a phone's width.
  */
 @Composable
-private fun Choices(
-    options: List<Pair<Int, String>>,
-    selected: Int,
+internal fun <T> Choices(
+    options: List<Pair<T, String>>,
+    selected: T,
     tagPrefix: String,
-    onSelect: (Int) -> Unit,
+    onSelect: (T) -> Unit,
+    rowsFromScale: Float = DOCK_STACKED_FONT_SCALE,
 ) {
-    if (largeText()) {
+    if (LocalDensity.current.fontScale >= rowsFromScale) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((value, label) in options) {
                 val on = value == selected
@@ -188,7 +195,7 @@ private fun Choices(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (on) Ink.raised.resolve() else Ink.surface.resolve())
-                        .testTag(tagPrefix + value)
+                        .testTag(tagPrefix + value.toString().replaceFirstChar { it.uppercase() })
                         .clickable(role = Role.RadioButton) { onSelect(value) }
                         .semantics { this.selected = on }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
