@@ -355,7 +355,7 @@ public enum MacroAnalyst {
             // Stadig Lift's latest tape, so Stadig Macro keeps its own record of the waist week by week.
             dueCheckIn?.waist = tape(liftMeasurements)
             // The plan is looked at with the targets, once a week.
-            dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input)?.headline }
+            dueCheckIn?.planCheck = state.plan.flatMap { PhasePlanner.check($0, input: input, from: today)?.headline }
             // Stamped at the start of its day, not when it's worked out: whatever the person changes
             // on the day's check-in (answers, own targets, a plan started) is stamped from the clock
             // and wins over it, on another device that made its own copy before the two synced too,
@@ -425,7 +425,8 @@ public enum MacroAnalyst {
             dayTargets: dayTargets, checkIn: checkIn, dueCheckIn: dueCheckIn, referenceKg: referenceKg,
             restingKcal: restingKcal)
         if let plan = state.plan, (dueCheckIn ?? checkIn)?.planCheck != nil {
-            analysis.planCheck = PhasePlanner.check(plan, input: input)
+            analysis.planCheck = PhasePlanner.check(
+                plan, input: input, from: PhasePlanner.changeDay(checkIn: (dueCheckIn ?? checkIn)?.day ?? today, today: today))
         }
         analysis.weekCheckIn = CheckIns.shown(
             state.checkIns + [dueCheckIn].compactMap { $0 }, planCheck: analysis.planCheck, putAway: state.settings.checkInPutAway, today: today)

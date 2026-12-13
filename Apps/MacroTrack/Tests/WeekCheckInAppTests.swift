@@ -53,16 +53,25 @@ struct WeekCheckInAppTests {
         #expect(again.analysis?.planCheck == nil && again.checkIns.count == model.checkIns.count)
     }
 
-    @Test func usingItStartsTheChangeToday() throws {
+    @Test func usingItStartsTheChangeOnTheCheckInsMonday() throws {
         let environment = TestEnvironment()
         let model = try cutting(environment, strength: .regressing)
         let change = try #require(model.analysis?.planCheck)
+        let first = model.plan?.phase(on: model.today)?.id
+        let begins = try #require(change.phases.last?.start)
         model.start(change)
         let plan = try #require(model.plan)
-        #expect(plan.phases.last?.kind == .dietBreak && plan.phases.last?.start == model.today)
-        #expect(model.analysis?.planCheck == nil, "the plan's new check-in replaces the one that found it")
-        #expect(model.analysis?.weekCheckIn == nil, "choosing the plan saw to the week's check-in")
-        #expect(environment.model().analysis?.planCheck == nil)
+        #expect(plan.phases.last?.kind == .dietBreak && plan.phases.last?.start == begins)
+        if begins == model.today {
+            // On a Monday the change still replaces the day's check-in.
+            #expect(model.analysis?.planCheck == nil, "the plan's new check-in replaces the one that found it")
+            #expect(model.analysis?.weekCheckIn == nil, "choosing the plan saw to the week's check-in")
+        } else {
+            // Used midweek the plan is saved, and today's phase, and so its targets, stay the cut's.
+            #expect(plan.phase(on: model.today)?.id == first)
+            #expect(model.checkIns.last?.day == model.today && model.checkIns.last?.planCheck != nil)
+        }
+        #expect(environment.model().plan?.id == plan.id)
     }
 
     @Test func aRuleThatHoldsBetweenCheckInsWaits() throws {

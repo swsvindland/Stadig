@@ -339,10 +339,10 @@ struct ManagedPlanTests {
         let falling = input(strength: .regressing)
         let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: today.adding(days: -14))
         let managed = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
-        #expect(PhasePlanner.check(managed, input: falling.planner) == nil)
+        #expect(PhasePlanner.check(managed, input: falling.planner, from: falling.planner.today) == nil)
         var manual = managed
         manual.managed = nil
-        #expect(PhasePlanner.check(manual, input: falling.planner) != nil)
+        #expect(PhasePlanner.check(manual, input: falling.planner, from: falling.planner.today) != nil)
     }
 
     @Test("A decision week is Stadig Lift's next deload, or the last week of each five")

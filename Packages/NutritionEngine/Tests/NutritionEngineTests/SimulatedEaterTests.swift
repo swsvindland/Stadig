@@ -328,17 +328,19 @@ struct PhaseTests {
         #expect(again.reasons.filter { $0 == reviewed.headline }.count == 1, "\(again.reasons)")
     }
 
-    @Test func endingACutMidWeekStartsTheBreakToday() throws {
+    @Test func endingACutMidWeekStartsTheBreakOnMonday() throws {
         let plan = PhasePlanner.recommend(input(waist: 104, goals: [.leaner]))
         var later = input(waist: 100, goals: [.leaner], trend: .regressing)
         later.today = today.adding(days: 13)
         let reviewed = try #require(PhasePlanner.review(plan, input: later))
         let cut = reviewed.phases[0]
         let rest = try #require(reviewed.phases.last)
-        // The full fortnight's break from today, and the cut as it ran: to yesterday.
-        #expect(rest.kind == .dietBreak && rest.start == later.today && rest.end == later.today.adding(days: 13), "\(rest)")
-        #expect(cut.kind == .cut && cut.start == today && cut.end == later.today.adding(days: -1) && cut.weeks == 2, "\(cut)")
-        #expect(reviewed.phase(on: later.today)?.kind == .dietBreak && reviewed.phase(on: later.today.adding(days: -1))?.kind == .cut)
+        // Reviewed on a Sunday, the change starts on the Monday after (a review never cuts a week in
+        // two): the full fortnight's break from then, and the cut as it ran, to that Sunday.
+        let monday = later.today.mondayOnOrAfter
+        #expect(rest.kind == .dietBreak && rest.start == monday && rest.end == monday.adding(days: 13), "\(rest)")
+        #expect(cut.kind == .cut && cut.start == today && cut.end == monday.adding(days: -1) && cut.weeks == 2, "\(cut)")
+        #expect(reviewed.phase(on: monday)?.kind == .dietBreak && reviewed.phase(on: monday.adding(days: -1))?.kind == .cut)
         // Accepted, the plan doesn't change again the same day, and it reads back as saved.
         #expect(PhasePlanner.review(reviewed, input: later) == nil)
         let saved = try JSONDecoder().decode(PhasePlan.self, from: JSONEncoder().encode(reviewed))
@@ -348,14 +350,16 @@ struct PhaseTests {
         #expect(PhasePlanner.review(plan, input: later)?.phases.map(\.kind) == [.dietBreak])
     }
 
-    @Test func aMiniCutAfterASurplusStartsToday() throws {
+    @Test func aMiniCutAfterASurplusStartsOnMonday() throws {
         let plan = PhasePlanner.recommend(input(waist: 80, goals: [.biggerAndStronger]))
         var later = input(waist: 98, goals: [.biggerAndStronger])
         later.today = today.adding(days: 30)
         let reviewed = try #require(PhasePlanner.review(plan, input: later))
         #expect(reviewed.phases.map(\.kind) == [.leanBulk, .miniCut])
-        #expect(reviewed.phases[1].start == later.today && reviewed.phases[1].weeks == 3)
-        #expect(reviewed.phases[0].end == later.today.adding(days: -1) && reviewed.phases[0].weeks == 5)
+        // Reviewed on a Wednesday (day 30), so the mini-cut waits for the Monday, five weeks in.
+        let monday = later.today.mondayOnOrAfter
+        #expect(reviewed.phases[1].start == monday && reviewed.phases[1].weeks == 3)
+        #expect(reviewed.phases[0].end == monday.adding(days: -1) && reviewed.phases[0].weeks == 5)
     }
 
     @Test func pastTheEndPlansAgain() throws {

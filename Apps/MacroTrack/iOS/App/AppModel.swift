@@ -1746,13 +1746,19 @@ final class AppModel {
         guard let analysis else { return }
         var plan = plan
         plan.updatedAt = Date()
+        // A plan check used midweek starts its change on the next Monday: today's phase is the one
+        // already in force, so today's targets and the week's check-in stay, and Monday's is made (or
+        // made again) for the new phase.
+        let changesToday = plan.phase(on: today)?.id != self.plan?.phase(on: today)?.id
         for old in store.all(PhasePlan.self) where old.id != plan.id { store.delete(PhasePlan.self, id: old.id) }
         store.save(plan)
         let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
-        saveForItsDay(
-            CheckIns.start(
-                plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
-                restingKcal: analysis.restingKcal))
+        if changesToday {
+            saveForItsDay(
+                CheckIns.start(
+                    plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
+                    restingKcal: analysis.restingKcal))
+        }
         // The plan is chosen, from Replan or not: Replan's offer goes with its sheet.
         showReplan = false
         var s = storedSettings

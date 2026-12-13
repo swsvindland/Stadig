@@ -98,7 +98,7 @@ struct WeeklyCheckInTests {
         let weekOne = [checkIn(on: cutStart), checkIn(on: cutStart.adding(days: 7))]
         let wednesday = cutStart.adding(days: 9)
         let midweek = MacroAnalyst.analyse(state(today: wednesday, strength: .regressing, checkIns: weekOne))
-        #expect(PhasePlanner.check(cut, input: midweek.plannerInput) != nil, "the rule holds")
+        #expect(PhasePlanner.check(cut, input: midweek.plannerInput, from: wednesday) != nil, "the rule holds")
         #expect(midweek.dueCheckIn == nil && midweek.planCheck == nil)
 
         let monday = cutStart.adding(days: 14)
@@ -142,15 +142,38 @@ struct WeeklyCheckInTests {
         let wednesday = monday.adding(days: 2)
         let a = MacroAnalyst.analyse(state(today: wednesday, strength: .regressing, checkIns: flagged))
         let change = try #require(a.planCheck)
-        // Used on Wednesday, the diet break starts Wednesday: Monday and Tuesday stay the cut's.
-        #expect(change.phases.last?.kind == .dietBreak && change.phases.last?.start == wednesday)
-        #expect(change.phases.first?.endedEarly == wednesday.adding(days: -1))
+        // Found on Monday and used on Wednesday, the diet break starts the Monday after: the week
+        // stays the cut's.
+        let nextMonday = monday.adding(days: 7)
+        #expect(change.phases.last?.kind == .dietBreak && change.phases.last?.start == nextMonday)
+        #expect(change.phases.first?.end == monday.adding(days: 6) && change.phases.first?.endedEarly == nil)
 
         // Gone once the data no longer says so, and once the person keeps their plan.
         #expect(MacroAnalyst.analyse(state(today: wednesday, strength: .onPace, checkIns: flagged)).planCheck == nil)
         var kept = flagged
         kept[2].planCheck = nil
         #expect(MacroAnalyst.analyse(state(today: wednesday, strength: .regressing, checkIns: kept)).planCheck == nil)
+    }
+
+    @Test("a plan check used on Sunday starts its change on Monday")
+    func usedOnSunday() throws {
+        let sunday = cutStart.adding(days: 20)
+        let monday = sunday.adding(days: 1)
+        let a = MacroAnalyst.analyse(state(today: sunday, strength: .regressing, checkIns: [checkIn(on: cutStart)]))
+        let changed = try #require(PhasePlanner.check(cut, input: a.plannerInput, from: monday))
+        #expect(changed.phase(on: sunday)?.kind == .cut && changed.phase(on: monday)?.kind == .dietBreak)
+        #expect(changed.phases.first?.end == sunday)
+        #expect(PhasePlanner.check(changed, input: a.plannerInput, from: monday) == nil)
+    }
+
+    @Test("used midweek, it waits for the next Monday")
+    func changeDayWaits() {
+        let monday = cutStart.adding(days: 14)
+        #expect(PhasePlanner.changeDay(checkIn: monday, today: monday.adding(days: 2)) == monday.adding(days: 7))
+        #expect(PhasePlanner.changeDay(checkIn: monday.adding(days: 7), today: monday.adding(days: 6)) == monday.adding(days: 7))
+        // A late check-in, made the day the app was opened, starts its change that day.
+        let wednesday = monday.adding(days: 2)
+        #expect(PhasePlanner.changeDay(checkIn: wednesday, today: wednesday) == wednesday)
     }
 
     @Test("a finished plan isn't a plan check: it's a new recommendation, on Plan and Today every day until one's chosen")
@@ -161,7 +184,7 @@ struct WeeklyCheckInTests {
         let monday = cutStart.adding(days: 21)
         let a = MacroAnalyst.analyse(state(today: monday, strength: .regressing, checkIns: [checkIn(on: cutStart.adding(days: 7))], plan: short))
         #expect(!short.inForce(on: monday) && short.inForce(on: cutStart) && !short.inForce(on: cutStart.adding(days: -1)))
-        #expect(PhasePlanner.check(short, input: a.plannerInput) == nil)
+        #expect(PhasePlanner.check(short, input: a.plannerInput, from: monday) == nil)
         #expect(PhasePlanner.review(short, input: a.plannerInput) != nil)
         #expect(a.dueCheckIn != nil && a.dueCheckIn?.planCheck == nil && a.planCheck == nil)
         #expect(a.actions.contains { $0.title == "Plan finished" })
