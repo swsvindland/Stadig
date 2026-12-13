@@ -31,21 +31,22 @@ struct TestEnvironment {
         AppModel(store: store, shared: shared, widgetURL: widgetURL, defaults: nil, catalog: Catalogs.food, supplementCatalog: nil)
     }
 
-    /// A model held at `day`, whatever day the tests run on (`AppModel.pinnedDay`). Made before
-    /// anything's in the store, so its first analysis with data is the day's, not the clock's: seed
-    /// the store after, then `reload()`.
+    /// A model held at `day`, whatever day the tests run on (`AppModel.pinnedDay`), from its first
+    /// analysis, so another over the same store is one relaunched that day, not on the clock's.
     func model(on day: Day) -> AppModel {
-        let model = model()
-        model.pinnedDay = day
-        model.recompute()
-        return model
+        AppModel.pinningNextModel = day
+        defer { AppModel.pinningNextModel = nil }
+        return model()
     }
 
-    /// Someone set up on `since`, eating a steady 2,600 kcal a day at 84 kg from then through the
-    /// day before `today`, every day complete and weighed each morning through `today`. Every record
-    /// is stamped from its own day, so two environments seeded alike hold the same numbers.
-    func seedSteadyEater(since: Day, today: Day) {
-        store.save(ProfileRecord(.sample(updatedAt: since.date())))
+    /// Someone (the sample profile, with `goals`) set up on `since`, eating a steady 2,600 kcal a day
+    /// at 84 kg from then through the day before `today`, every day complete and weighed each
+    /// morning through `today`. Every record is stamped from its own day, so two environments seeded
+    /// alike hold the same numbers.
+    func seedSteadyEater(since: Day, today: Day, goals: [OutcomeGoal] = [.leaner]) {
+        var profile = SharedProfile.sample(updatedAt: since.date())
+        profile.goals = goals
+        store.save(ProfileRecord(profile))
         store.save(MacroSettings(id: MacroSettings.singletonID, onboardedAt: since.date(), assessmentStart: since, updatedAt: since.date()))
         var entries: [FoodEntry] = []
         var statuses: [DayStatus] = []

@@ -46,18 +46,22 @@ extension ManagedPlan {
 extension PhasePlan {
     /// The one-off move of a plan saved before phases ended on Sundays onto the weeks: the phase in
     /// force ends on its nearest Sunday (the Sunday of this week when that's already behind us), and
-    /// each later one starts the Monday after the one before, with its length in days and its end
-    /// snapped the same way. Nil when no phase runs today, or when the phase in force and every
-    /// one after it already end on a Sunday.
-    public func onWeeks(today: Day) -> PhasePlan? {
-        guard let index = phases.firstIndex(where: { $0.range.contains(today) }),
-            phases[index...].contains(where: { $0.end.weekday != .sunday })
-        else { return nil }
+    /// each later one starts the day after the one before, with its length in days and its end
+    /// snapped the same way. A mini-cut in force until a trip in `lifeModes` (`MiniCuts.trip`) keeps
+    /// its end, the day before the trip, as it was made; the phases after it still move, the first
+    /// from the trip's first day to a Sunday, as one made after it now is. Nil when no phase runs
+    /// today, or when every phase from today's on that should end on a Sunday already does.
+    public func onWeeks(today: Day, lifeModes: [LifeModePeriod] = []) -> PhasePlan? {
+        guard let index = phases.firstIndex(where: { $0.range.contains(today) }) else { return nil }
+        let current = phases[index]
+        let untilTrip = MiniCuts.endsBeforeTrip(current, lifeModes)
+        guard phases[(untilTrip ? index + 1 : index)...].contains(where: { $0.end.weekday != .sunday }) else { return nil }
 
         var moved = self
-        let current = phases[index]
-        let nearest = current.end.nearestSunday
-        moved.phases[index] = current.ending(on: nearest < today ? today.endOfWeek : nearest)
+        if !untilTrip {
+            let nearest = current.end.nearestSunday
+            moved.phases[index] = current.ending(on: nearest < today ? today.endOfWeek : nearest)
+        }
         for later in phases.indices.dropFirst(index + 1) {
             let old = phases[later]
             let start = moved.phases[later - 1].end.adding(days: 1)

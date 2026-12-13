@@ -82,6 +82,30 @@ struct PlanWeeksTests {
         #expect(odd.onWeeks(today: day(2027, 3, 1)) == nil && odd.onWeeks(today: day(2026, 11, 1)) == nil)
     }
 
+    @Test("a mini-cut until a trip keeps its end, the day before the trip, and the phase after it snaps; with the trip deleted, it moves")
+    func miniCutUntilATrip() throws {
+        // Thursday, December 10 to Wednesday, January 6, the day before the trip; then maintenance,
+        // saved to end on a Wednesday.
+        let trip = LifeModePeriod(kind: .vacation, start: day(2027, 1, 7), end: day(2027, 1, 14), createdBy: .macroTrack)
+        let mini = MiniCuts.phase(DayRange(day(2026, 12, 10), day(2027, 1, 6)))
+        let today = day(2026, 12, 13)
+        #expect(plan([mini], managed: false).onWeeks(today: today, lifeModes: [trip]) == nil, "nothing to move")
+
+        let plan = plan([mini, PlannedPhase(kind: .maintenance, weeks: 4, start: day(2027, 1, 7))], managed: false)
+        let moved = try #require(plan.onWeeks(today: today, lifeModes: [trip]))
+        #expect(moved.phases[0] == mini, "the mini-cut as it was made")
+        #expect(moved.phases[1].start == day(2027, 1, 7) && moved.phases[1].end == day(2027, 1, 31))
+        #expect(moved.onWeeks(today: today, lifeModes: [trip]) == nil, "moved once")
+
+        // A deleted trip is no trip: the mini-cut ends on its nearest Sunday, as without one.
+        var deleted = trip
+        deleted.deletedAt = Date(timeIntervalSince1970: 200)
+        let untripped = try #require(plan.onWeeks(today: today, lifeModes: [deleted]))
+        #expect(untripped.phases[0].end == day(2027, 1, 3) && untripped.phases[1].start == day(2027, 1, 4))
+        #expect(untripped.phases[1].end == day(2027, 1, 31))
+        #expect(untripped == plan.onWeeks(today: today))
+    }
+
     /// Male, 180 cm, 100 kg, a waist well over the line, so the recommendation is three phases.
     func planner(today: Day) -> PlannerInput {
         let profile = SharedProfile(

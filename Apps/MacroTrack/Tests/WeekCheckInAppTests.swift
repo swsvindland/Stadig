@@ -188,6 +188,16 @@ struct WeekCheckInAppTests {
         #expect(environment.store.all(CheckIn.self).count == 2, "no other check-in made")
     }
 
+    @Test func choosingAPlanOnSundaySeesToNextWeeksCheckIn() throws {
+        let environment = TestEnvironment()
+        let model = try ownCut(environment, on: Self.sunday)
+        #expect(model.analysis?.weekCheckIn != nil, "next week's check-in, on Today from Sunday")
+
+        model.choose(.maintenance, over: nil)
+        #expect(model.plan?.phase(on: Self.monday)?.kind == .maintenance)
+        #expect(model.settings.checkInPutAway == Self.monday && model.analysis?.weekCheckIn == nil, "put away, not Sunday's")
+    }
+
     @Test func mealPlanFromSunday() throws {
         let environment = TestEnvironment()
         let model = try ownCut(environment, on: Self.sunday)

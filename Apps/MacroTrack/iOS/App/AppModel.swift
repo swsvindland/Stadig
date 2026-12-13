@@ -308,12 +308,20 @@ final class AppModel {
     /// The model's read of each estimate still working, to stop when its row is dismissed.
     @ObservationIgnored private var estimateReads: [UUID: Task<Void, Never>] = [:]
     var today: Day = .today
+    #if DEBUG
     /// A day tests hold `today` at, whatever day they run on (a Sunday's check-in on a Tuesday); nil
-    /// follows the clock. Set before anything's in the store: a model over data analyses the clock's
-    /// day as it's made.
+    /// follows the clock. A test hook, so not in a release build.
     @ObservationIgnored var pinnedDay: Day?
+    /// The day the next model made is held at (`pinnedDay`) from its first analysis: a model made
+    /// over records analyses them as it's made, which on the clock's day can save that day's
+    /// check-in. Set only around making one (`TestEnvironment.model(on:)`).
+    static var pinningNextModel: Day?
     /// Today by the clock, or the day a test holds it at.
     private var clockDay: Day { pinnedDay ?? .today }
+    #else
+    /// Today by the clock.
+    private var clockDay: Day { .today }
+    #endif
     /// The day the Log tab shows and everything logs to: today, unless the Log tab or Foods has moved
     /// it. It's the one place the day is kept, and it comes back to today on leaving those two, on
     /// launch, at midnight, on coming back after a while away, and from anywhere outside the app.
@@ -417,6 +425,9 @@ final class AppModel {
         weightAnchor = defaults?.data(forKey: Self.weightAnchorKey)
         tab = defaults?.string(forKey: Self.tabKey).flatMap(AppTab.init(rawValue:)) ?? .today
         foodClock = FoodClock { [weak self] in self?.refreshDay() }
+        #if DEBUG
+        pinnedDay = Self.pinningNextModel
+        #endif
         reload()
         self.backgroundAnalysis = backgroundAnalysis
         // A second device or a reinstall: onboarding waits while the person's data comes down.
@@ -663,22 +674,15 @@ final class AppModel {
     /// Moves a plan saved before phases ended on Sundays onto the weeks (`PhasePlan.onWeeks`), under
     /// its id and only over the copy it was worked out from, as a managed plan's own change is saved
     /// (`show`). It's stamped from that copy, so two devices that move the same copy write the same
-    /// record; once saved there's nothing left to move, so it happens once. A mini-cut until a trip
-    /// stays as it is: it ends the day before the trip, not on a Sunday.
+    /// record; once saved there's nothing left to move, so it happens once. A mini-cut until one of
+    /// the person's trips keeps its end, the day before the trip.
     private func putPlanOnWeeks() {
-        guard onboarded, let plan, let moved = plan.onWeeks(today: today), !endsBeforeATrip(plan),
+        guard onboarded, let plan, let moved = plan.onWeeks(today: today, lifeModes: lifeModes),
             store.get(PhasePlan.self, id: plan.id) == plan
         else { return }
         store.save(moved)
         self.plan = store.all(PhasePlan.self).first
         readRevisions[PhasePlan.kind] = store.revision(of: PhasePlan.self)
-    }
-
-    /// Whether the phase in force is a mini-cut that ends the day before a trip, as "Until your trip"
-    /// makes it (`MiniCuts.trip`).
-    private func endsBeforeATrip(_ plan: PhasePlan) -> Bool {
-        guard let phase = plan.phase(on: today), phase.kind == .miniCut else { return false }
-        return lifeModes.contains { $0.kind == .vacation && $0.deletedAt == nil && $0.start == phase.end.adding(days: 1) }
     }
 
     /// What a recompute works out from the whole log, which is why it can run off the main thread.
@@ -1731,9 +1735,6 @@ final class AppModel {
     /// A check-in for today, in place of any made today (`saveForItsDay`).
     private func saveOwn(_ checkIn: CheckIn) {
         saveForItsDay(checkIn)
-        // Setting their own targets, or going back, the person has seen to the week's check-in:
-        // on a Monday this one takes its place, and Today has nothing more to say about it.
-        updateSettings { $0.checkInPutAway = checkIn.day }
         // On a Sunday next week's check-in is already made, dated Monday: it follows, keeping their
         // numbers as theirs or going back to the plan's (`OwnTargets.carried`).
         if let next = store.all(CheckIn.self).filter({ $0.day == checkIn.day.adding(days: 1) }).max(by: { $0.updatedAt < $1.updatedAt }),
@@ -1741,6 +1742,17 @@ final class AppModel {
         {
             saveForItsDay(carried)
         }
+        // Setting their own targets, or going back, the person has seen to the week's check-in: on a
+        // Monday this one takes its place, on a Sunday next week's follows, and Today has nothing
+        // more to say about it.
+        let week = weekCheckInDay
+        updateSettings { $0.checkInPutAway = week }
+    }
+
+    /// The day of the week's check-in as the store has it now, to put away once the person has seen
+    /// to it: the newest (`CheckIns.newest`), next week's from the Sunday it's made; today without one.
+    private var weekCheckInDay: Day {
+        CheckIns.newest(Self.ordered(store.all(CheckIn.self)), today: today)?.day ?? today
     }
 
     /// Saves a check-in made with its day's id, so it replaces one made that day rather than sitting
@@ -1799,9 +1811,10 @@ final class AppModel {
         showReplan = false
         var s = storedSettings
         s.phaseOverride = nil
-        // Choosing the plan is seeing to the week's check-in: on a Monday its first targets take the
-        // check-in's place, and Today needn't show them as the week's.
-        s.checkInPutAway = today
+        // Choosing the plan is seeing to the week's check-in, the newest: on a Monday its first
+        // targets take the check-in's place, on a Sunday next week's is made again for it if Monday's
+        // phase changed, and Today needn't show either as the week's.
+        s.checkInPutAway = weekCheckInDay
         s.updatedAt = Date()
         store.save(s)
         reload()
