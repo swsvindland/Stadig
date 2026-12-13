@@ -3,6 +3,8 @@
     "dock" : {
       "kind" : "logger",
       "logger" : {
+        "compactLoadTitle" : false,
+        "compactRepsTitle" : false,
         "conditioning" : {
           "minutes" : 20,
           "summary" : "20 min at zone 2"

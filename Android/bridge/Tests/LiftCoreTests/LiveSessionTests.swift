@@ -248,6 +248,15 @@ extension LiftCoreSuites {
             #expect(two.status.revision == one.status.revision)
         }
 
+        @Test func theLoggerCarriesWhetherTheCompactLayoutTitlesItsSteppers() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
+            // The first set is a barbell lift (the plain bar) and not a rep-out: the phone says neither title.
+            #expect(first.load != nil && first.compactLoadTitle == false && first.compactRepsTitle == false)
+        }
+
         @Test func aStepUsesTheGymsSteps() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }

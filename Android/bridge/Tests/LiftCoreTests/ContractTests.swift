@@ -533,7 +533,8 @@ extension LiveSessionScreen {
                     header: HeaderView(
                         label: "work", number: 2, count: 3, reps: 5, stopAtFormBreakdown: true, style: "dropSet",
                         lastTime: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false)),
-                    platesPerSide: [20, 1.25], plateUnit: "kg", load: contractLoad, loadTitle: "weight", reps: 5, kind: "rated", styled: true,
+                    platesPerSide: [20, 1.25], plateUnit: "kg", load: contractLoad, loadTitle: "weight", reps: 5, kind: "rated",
+                    compactLoadTitle: true, compactRepsTitle: false, styled: true,
                     parts: PartsView(
                         style: "dropSet",
                         parts: [PartView(reps: 3, amount: 70, load: LoadView(kind: .external, amount: 70, unit: "kg"), guess: true)],
@@ -617,7 +618,8 @@ private func contractLoggerView(
         itemID: contractItemID, setID: contractSetID, controls: controls,
         header: HeaderView(label: "work", number: 2, count: 3, reps: nil, stopAtFormBreakdown: false, style: nil, lastTime: nil),
         platesPerSide: nil, plateUnit: "kg", load: controls == "strength" ? contractLoad : nil, loadTitle: controls == "strength" ? "weight" : nil,
-        reps: 8, kind: kind, styled: styled, parts: parts, missed: [], missedOpensSheet: false, seconds: nil,
+        reps: 8, kind: kind, compactLoadTitle: false, compactRepsTitle: kind == "repOut", styled: styled, parts: parts, missed: [],
+        missedOpensSheet: false, seconds: nil,
         timerStartedMillis: controls == "conditioning" ? 1_792_404_030_000 : nil, unilateral: false, conditioning: conditioning, heat: heat)
 }
 

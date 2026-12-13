@@ -324,6 +324,10 @@ data class LoggerView(
     val loadTitle: LoadTitle?,
     val reps: Int,
     val kind: SetKind,
+    /** Whether the compact logger titles the load stepper (Swift's `LoggerControls`); false with no load. */
+    val compactLoadTitle: Boolean,
+    /** Whether the compact logger titles the reps stepper. */
+    val compactRepsTitle: Boolean,
     val styled: Boolean,
     val parts: PartsView?,
     /** "How many did you get?": the choices, from Swift. */

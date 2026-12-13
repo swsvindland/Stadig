@@ -3,6 +3,8 @@
     "dock" : {
       "kind" : "logger",
       "logger" : {
+        "compactLoadTitle" : false,
+        "compactRepsTitle" : false,
         "controls" : "strength",
         "header" : {
           "count" : 3,

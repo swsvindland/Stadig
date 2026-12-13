@@ -249,6 +249,10 @@ struct LoggerView: Codable, Equatable {
     var reps: Int
     /// warmup, repOut or rated (`SetKind.isRated`).
     var kind: String
+    /// Whether the compact logger titles the load stepper (`LoggerControls.compactShowsLoadTitle`); false with no load.
+    var compactLoadTitle: Bool
+    /// Whether the compact logger titles the reps stepper (`LoggerControls.compactShowsRepsTitle`).
+    var compactRepsTitle: Bool
     var styled: Bool
     var parts: PartsView?
     /// "How many did you get?": the target less one, down to six fewer, none under 0.

@@ -228,6 +228,8 @@ struct LiveSessionBuilder {
             load: try hasLoad ? LoadView(LoadReading(kg: draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
             loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: draft.reps,
             kind: Self.kind(set.prescription.kind),
+            compactLoadTitle: hasLoad && LoggerControls.compactShowsLoadTitle(basis: exercise.loadBasis),
+            compactRepsTitle: LoggerControls.compactShowsRepsTitle(kind: set.prescription.kind),
             styled: set.prescription.style != nil,
             parts: partsShown,
             missed: strength ? SessionDraft.missedChoices(target: target) : [],
