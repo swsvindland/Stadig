@@ -75,7 +75,7 @@ struct OnboardingRecords {
     }
 
     /// Applies the text just typed in one field. Whether it was refused: empty text clears the field and is fine; text
-    /// that isn't wholly a number (in the locale's format, or with the other decimal mark), or a birth year outside `plausibleBirthYears`, leaves the field
+    /// that isn't wholly a number (any script's decimal digits and at most one '.', ',' or '٫' as the decimal mark, which may trail), or a birth year outside `plausibleBirthYears`, leaves the field
     /// empty and is refused, so what the screen shows never disagrees with what is kept.
     mutating func apply(_ typed: TypedText, today: Day) throws(LiftCoreError) -> Bool {
         let text = typed.text.trimmingCharacters(in: .whitespacesAndNewlines)

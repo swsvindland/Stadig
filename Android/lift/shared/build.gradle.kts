@@ -1,15 +1,16 @@
 plugins {
     id("stadig.android-library")
-    // SessionScreen.kt's types, which decode the JSON Swift sends.
+    // The contract's types (AppContract.kt, TodayContract.kt, SessionScreen.kt), which decode the JSON Swift sends.
     alias(libs.plugins.kotlin.serialization)
 }
 
-// What Stadig Lift's phone app and its Wear app both use: the session's ViewModel and the bridge it talks to,
-// which hold no screens, so neither app drags the other's UI in.
+// What Stadig Lift's phone app and its Wear app both use: the app model, the contract's types, the ViewModels
+// (onboarding, Today, the sample session), the bridge they talk to and the screens' text. It holds no screens, so
+// neither app drags the other's UI in.
 android {
     namespace = "dev.svindland.stadig.lift.shared"
 
-    // RealSessionBridge logs a failure, and android.util.Log has no body on the JVM: it does nothing there.
+    // The bridges (:swift's Bridge) log a failure, and android.util.Log has no body on the JVM: it does nothing there.
     testOptions.unitTests.isReturnDefaultValues = true
 
     sourceSets {
@@ -21,8 +22,8 @@ android {
 }
 
 dependencies {
-    // RealSessionBridge calls the Swift bridge's generated classes (SampleSession), and its signatures name the
-    // arena (swiftkit-core), which :swift exposes as api.
+    // The bridges (RealLiftAppBridge, RealSessionBridge) call the Swift bridge's generated classes, and their
+    // signatures name the arena (swiftkit-core), which :swift exposes as api.
     api(project(":swift"))
     // Strings, which the text built here is looked up in (and the screens' strings()).
     api(project(":design"))
