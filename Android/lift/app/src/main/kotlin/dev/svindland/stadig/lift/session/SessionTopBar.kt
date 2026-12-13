@@ -110,7 +110,7 @@ fun SessionTopBar(
 @Composable
 private fun ClockLine(live: LiveView) {
     val seconds by elapsedSeconds(live.startedMillis)
-    val clock = LiveText.clock(seconds)
+    val clock = LiveText.elapsed(seconds)
     val place = live.exercise?.let { stringResource(R.string.session_exercise_of, it, live.exercises) }
     val style =
         TextStyle(

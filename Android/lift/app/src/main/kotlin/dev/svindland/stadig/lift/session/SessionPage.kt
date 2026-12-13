@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.session
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,8 +51,9 @@ private val MAX_CONTENT_WIDTH = 560.dp
  * does through [viewModel]. The content scrolls above the dock, which sits inside the safe drawing insets (the keyboard's
  * too), so the dock goes up with the keyboard.
  *
- * Back, and the chevron, [onMinimize]: the session keeps running and Today offers Resume. [onEnded] is told once when there's
- * nothing left to show: the summary to open, or no session at all.
+ * The chevron is [onMinimize]: the session keeps running and Today offers Resume. Back is not handled here: Navigation's own
+ * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. [onEnded]
+ * is told once when there's nothing left to show: the summary to open, or no session at all.
  */
 @Composable
 fun SessionPage(
@@ -65,7 +65,6 @@ fun SessionPage(
     sheets: @Composable (LiveView) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    BackHandler(onBack = onMinimize)
     LaunchedEffect(state.ended) { state.ended?.let(onEnded) }
     SessionContent(
         state = state,

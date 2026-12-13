@@ -36,23 +36,69 @@ object LiveText {
         strings: Strings,
         locale: Locale,
         plus: Boolean,
-    ): String {
-        if (line.kind ==
-            LineKind.Duration
-        ) {
-            return duration(line.seconds.carried("A duration line carries its seconds"), strings)
+    ): String = runs(line, strings, locale, plus).joinToString("") { it.text }
+
+    /** A piece of a set's line: [figure] is a number the set is read by (big), the rest is a unit or the parts (small). */
+    data class Run(
+        val text: String,
+        val figure: Boolean,
+    )
+
+    /**
+     * [setLine] in the pieces iOS's `SetValue` sets at two sizes: the figures (a load's number, the reps, a duration) big, the
+     * unit and a styled set's parts small. The runs joined are [setLine]'s words.
+     */
+    fun setLineRuns(
+        line: SetLineView,
+        strings: Strings,
+        locale: Locale,
+    ): List<Run> = runs(line, strings, locale, plus = line.plus)
+
+    private fun runs(
+        line: SetLineView,
+        strings: Strings,
+        locale: Locale,
+        plus: Boolean,
+    ): List<Run> {
+        if (line.kind == LineKind.Duration) {
+            return listOf(Run(duration(line.seconds.carried("A duration line carries its seconds"), strings), true))
         }
-        val reps =
-            (if (plus) strings.get(R.string.live_reps_plus, line.reps) else line.reps.toString()) +
-                parts(line.parts, strings, locale)
+        val reps = if (plus) strings.get(R.string.live_reps_plus, line.reps) else line.reps.toString()
         val load = if (line.kind == LineKind.Load) line.load?.line(locale, strings) else null
-        return if (load ==
-            null
+        val out = mutableListOf<Run>()
+
+        fun add(
+            text: String,
+            figure: Boolean,
         ) {
-            strings.get(R.string.live_line_reps, reps)
-        } else {
-            strings.get(R.string.live_line_load, load, reps)
+            if (text.isNotEmpty()) out += Run(text, figure)
         }
+        if (load == null) {
+            // The sentence's own words around the reps: "8 reps" is the figure and " reps".
+            val (before, after) = strings.get(R.string.live_line_reps, MARK_FIRST).split(MARK_FIRST, limit = 2)
+            add(before, false)
+            add(reps, true)
+            add(after, false)
+        } else {
+            val (before, rest) =
+                strings
+                    .get(
+                        R.string.live_line_load,
+                        MARK_FIRST,
+                        MARK_SECOND,
+                    ).split(MARK_FIRST, limit = 2)
+            val (between, after) = rest.split(MARK_SECOND, limit = 2)
+            // The load splits at its first space, as iOS's scoreboard does: "82.5" big, " kg" small.
+            val number = load.substringBefore(' ')
+            add(before, false)
+            add(number, true)
+            add(load.removePrefix(number), false)
+            add(between, true)
+            add(reps, true)
+            add(after, false)
+        }
+        add(parts(line.parts, strings, locale), false)
+        return out
     }
 
     /** What follows a styled set's first set: " + 4 + 4 + 3", or " → 35 × 8 → 25 × about 7", each drop's weight a bare number. */
@@ -256,6 +302,22 @@ object LiveText {
         }
 
     /**
+     * The session's elapsed time on the top bar, as iOS's `Text(startedAt, style: .timer)` reads it: "0:59", "59:59", and
+     * from an hour "1:02:03". Nothing before zero. The rest's clock is [clock], which keeps counting minutes past an hour.
+     */
+    fun elapsed(seconds: Long): String {
+        val left = seconds.coerceAtLeast(0)
+        val hours = left / SECONDS_AN_HOUR
+        val minutes = left % SECONDS_AN_HOUR / SECONDS_A_MINUTE
+        val rest = left % SECONDS_A_MINUTE
+        return if (hours == 0L) {
+            String.format(Locale.ROOT, "%d:%02d", minutes, rest)
+        } else {
+            String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, rest)
+        }
+    }
+
+    /**
      * A clock's face, as iOS's `Format.clock` writes it: minutes and two-digit seconds, with the minutes running on past an
      * hour ("62:03"), and nothing before zero. Digits are plain, as iOS's.
      */
@@ -410,4 +472,9 @@ object LiveText {
     private fun <T : Any> T?.carried(what: String): T = checkNotNull(this) { "$what (Swift's contract)" }
 
     private const val SECONDS_A_MINUTE = 60
+    private const val SECONDS_AN_HOUR = 3_600
+
+    // Stand in for an argument while a sentence's own words are split from it; no string has them.
+    private const val MARK_FIRST = "\u0001"
+    private const val MARK_SECOND = "\u0002"
 }

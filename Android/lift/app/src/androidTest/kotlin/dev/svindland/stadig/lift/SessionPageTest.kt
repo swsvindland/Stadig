@@ -1,8 +1,13 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -98,10 +103,17 @@ class SessionPageTest {
     }
 
     /** The whole main screen over the started session: Today with the session's page on it. */
-    private fun hostMain(sessionAt: String? = null) {
+    private fun hostMain(
+        sessionAt: String? = null,
+        wide: Boolean = false,
+    ) {
         val made = built(sessionAt)
         rule.setContent {
-            StadigTheme(accent = Ink.lift) { MainScreen(made, initial = listOf(TodayKey, SessionKey)) }
+            StadigTheme(accent = Ink.lift) {
+                // A screen wider than the phone's: 900 dp, centred on the window, which is as wide as an unfolded phone or a tablet.
+                val frame = if (wide) Modifier.requiredWidth(900.dp).fillMaxHeight().testTag("wide") else Modifier
+                Box(frame) { MainScreen(made, initial = listOf(TodayKey, SessionKey)) }
+            }
         }
         waitFor("session.exerciseName")
     }
@@ -171,7 +183,10 @@ class SessionPageTest {
         assertTrue("The eyebrow names what it is", words("session.eyebrow").isNotBlank())
         rule.onNodeWithTag("session.strip").assertExists()
         // A running clock in minutes and seconds, and the place in the session.
-        assertTrue("The clock reads ${words("session.clock")}", Regex("""^\d+:\d\d$""").matches(words("session.clock")))
+        assertTrue(
+            "The clock reads ${words("session.clock")}",
+            Regex("""^(\d+:)?\d+:\d\d$""").matches(words("session.clock")),
+        )
         assertTrue(
             "The place reads ${words("session.place")}",
             Regex("""^exercise 1 of \d+$""").matches(words("session.place")),
@@ -184,14 +199,18 @@ class SessionPageTest {
 
     @Test
     fun theColumnIsNoWiderThan560dp() {
-        hostMain()
-        val width =
-            rule
-                .onNodeWithTag("session.screen")
-                .fetchSemanticsNode()
-                .size.width
-        val limit = with(rule.density) { 560.dp.roundToPx() }
-        assertTrue("The page is $width px wide, over the $limit px column", width <= limit)
+        hostMain(wide = true)
+        val screen = rule.onNodeWithTag("session.screen").fetchSemanticsNode().boundsInRoot
+        val frame = rule.onNodeWithTag("wide").fetchSemanticsNode().boundsInRoot
+        val limit = with(rule.density) { 560.dp.toPx() }
+        val one = with(rule.density) { 1.dp.toPx() }
+        assertTrue("The frame is ${frame.width} px, not wider than the column's cap $limit", frame.width > limit + one)
+        assertTrue("The column is ${screen.width} px wide, over the $limit px cap", screen.width <= limit + 1f)
+        assertTrue("The column is ${screen.width} px wide, not the cap $limit", screen.width >= limit - 1f)
+        assertTrue(
+            "The column's centre ${screen.center.x} is not the frame's ${frame.center.x}",
+            kotlin.math.abs(screen.center.x - frame.center.x) <= one,
+        )
     }
 
     @Test

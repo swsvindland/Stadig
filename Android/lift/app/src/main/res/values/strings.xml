@@ -170,7 +170,6 @@
     <string name="session_up_next">Up next</string>
     <string name="session_done">Done</string>
     <string name="session_edit_hint">Edit this set</string>
-    <string name="session_logged_on">On %1$s</string>
     <string name="session_item_options">%1$s options</string>
 
     <!-- An exercise\'s menu. -->

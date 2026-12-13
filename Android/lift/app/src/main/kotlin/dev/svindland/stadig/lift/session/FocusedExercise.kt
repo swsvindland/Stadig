@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -41,14 +43,19 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -309,7 +316,7 @@ private fun SetRow(
             SetNumber(number, state)
             when (row.state) {
                 RowState.Logged -> {
-                    Value(LiveText.setLine(row.line, strings, locale), quiet = true, Modifier.weight(1f))
+                    Value(LiveText.setLineRuns(row.line, strings, locale), quiet = true, Modifier.weight(1f))
                     row.ratingLabel?.let { RatingMark(row.rating, it) }
                 }
 
@@ -323,7 +330,7 @@ private fun SetRow(
 
                 RowState.Now, RowState.UpNext, RowState.Open -> {
                     val current = row.state != RowState.Open
-                    Value(LiveText.setLine(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
+                    Value(LiveText.setLineRuns(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
                     when {
                         current -> {
                             Chip(
@@ -347,13 +354,6 @@ private fun SetRow(
                 }
             }
         }
-        row.doneOn?.let {
-            BasicText(
-                stringResource(R.string.session_logged_on, it),
-                modifier = Modifier.padding(start = 42.dp),
-                style = TextStyle(fontSize = 12.sp, color = Ink.text3.resolve()),
-            )
-        }
         // What the last rating changed: under the set it changed, during the rest as after it.
         row.note?.let {
             BasicText(
@@ -370,25 +370,49 @@ private fun SetRow(
     }
 }
 
-/** A set's words: the load and reps in a numeral weight, quiet (grey) when it isn't the one in front of you. */
+/**
+ * A set's value as iOS's `SetValue` sets it: the figures 20 sp bold, the unit and the parts 13 sp semibold in the grey, one line
+ * that shrinks (to 0.7, as iOS's) rather than wrapping. The words and where they split are [LiveText.setLineRuns]'s.
+ */
 @Composable
 private fun Value(
-    words: String,
+    runs: List<LiveText.Run>,
     quiet: Boolean,
     modifier: Modifier,
 ) {
+    val figure = (if (quiet) Ink.text2 else Ink.text).resolve()
+    val small = Ink.text2.resolve()
+    // The small words are in em of the figure's size, so shrinking the line shrinks both together.
+    val words =
+        buildAnnotatedString {
+            for (run in runs) {
+                if (run.figure) {
+                    append(run.text)
+                } else {
+                    withStyle(
+                        SpanStyle(fontSize = SMALL_EM.em, fontWeight = FontWeight.SemiBold, color = small),
+                    ) { append(run.text) }
+                }
+            }
+        }
     BasicText(
         words,
         modifier = modifier,
+        maxLines = 1,
         style =
             TextStyle(
-                fontSize = 18.sp,
+                fontSize = FIGURE_SP.sp,
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum",
-                color = (if (quiet) Ink.text2 else Ink.text).resolve(),
+                color = figure,
             ),
+        autoSize = TextAutoSize.StepBased(minFontSize = (FIGURE_SP * MIN_SCALE).sp, maxFontSize = FIGURE_SP.sp),
     )
 }
+
+private const val FIGURE_SP = 20f
+private const val SMALL_EM = 13f / FIGURE_SP
+private const val MIN_SCALE = 0.7f
 
 /** A rating's dot and its label, which says it in words too: the dot is never the only mark. */
 @Composable
@@ -509,6 +533,10 @@ private fun WholeSession(
     }
 }
 
+/** How far a finished row steps back: 0.6, and 0.8 with Increase Contrast (iOS's `setBack`). */
+private const val BACK = 0.6f
+private const val INCREASED_BACK = 0.8f
+
 /** A row of the whole session: its name, how far along, a mark for now or done, and its menu. */
 @Composable
 private fun OtherExerciseRow(
@@ -516,8 +544,20 @@ private fun OtherExerciseRow(
     send: (SessionRequest) -> Unit,
 ) {
     val strings = strings()
+    // A row that is over, finished or skipped, steps back unless it is the one in front of you, as iOS's `setBack`: the engine's
+    // two facts, which iOS's `isDone` is the either of.
+    val over = (row.done || row.skipped) && !row.current
+    val contrast = LocalIncreasedContrast.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(
+            if (!over) {
+                1f
+            } else if (contrast) {
+                INCREASED_BACK
+            } else {
+                BACK
+            },
+        ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

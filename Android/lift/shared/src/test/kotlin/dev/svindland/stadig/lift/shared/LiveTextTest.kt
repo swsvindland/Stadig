@@ -129,6 +129,39 @@ class LiveTextTest {
         assertEquals("62:03", LiveText.clock(3_723))
     }
 
+    // The top bar's timer, as iOS's `Text(startedAt, style: .timer)` reads: an hour runs on as H:MM:SS (P106). The rest timer's
+    // `clock` above keeps minutes past an hour.
+    @Test
+    fun theSessionsElapsedTimeReadsAnHourAsHours() {
+        assertEquals("0:00", LiveText.elapsed(0))
+        assertEquals("0:59", LiveText.elapsed(59))
+        assertEquals("59:59", LiveText.elapsed(3_599))
+        assertEquals("1:00:00", LiveText.elapsed(3_600))
+        assertEquals("1:02:03", LiveText.elapsed(3_723))
+        assertEquals("0:00", LiveText.elapsed(-5))
+    }
+
+    // SetValue (SessionFocus.swift): the figures big, the unit and the parts small, and the runs say the line as `setLine` does.
+    @Test
+    fun aSetLineIsRunsOfFiguresAndSmallWords() {
+        fun runs(set: SetLineView) = LiveText.setLineRuns(set, strings, uk).map { it.text to it.figure }
+        assertEquals(
+            listOf("70" to true, " kg" to false, " × " to true, "8" to true),
+            runs(line()),
+        )
+        assertEquals(listOf("8" to true, " reps" to false), runs(line(kind = LineKind.Reps, load = null)))
+        assertEquals(listOf("8+" to true, " reps" to false), runs(line(kind = LineKind.Reps, load = null, plus = true)))
+        assertEquals(listOf("45 s" to true), runs(line(kind = LineKind.Duration, load = null, seconds = 45)))
+        assertEquals(
+            listOf("180" to true, " kg" to false, " × " to true, "12" to true, " + 4 + 4 + 3" to false),
+            runs(line(reps = 12, load = kg(180.0), parts = listOf(burst(4), burst(4), burst(3)))),
+        )
+        assertEquals(
+            listOf("45" to true, " kg" to false, " × " to true, "12" to true, " → 35 × 8 → 25 × 7" to false),
+            runs(line(reps = 12, load = kg(45.0), parts = listOf(drop(35.0, 8), drop(25.0, 7)))),
+        )
+    }
+
     // ScoreboardPlates: the total a side; the plates alongside when there are two.
     @Test
     fun platesAreTheTotalAndTwoPlatesTheirList() {
