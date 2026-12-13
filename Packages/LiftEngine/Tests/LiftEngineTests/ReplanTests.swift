@@ -150,14 +150,116 @@ struct ReplanTests {
         #expect(saved.map(\.id) == [waiting.id] && saved[0].block.end == cut.end && saved[0].phase.kind == .cut)
     }
 
-    @Test("Nothing to replan in an assessment, a deload, or with no block")
+    /// A block from a Wednesday as planned before weeks began on Mondays: its deload Wednesday to Tuesday.
+    private func offTheWeeks(_ profile: SharedProfile) -> Mesocycle {
+        var m = plan(profile, start: monday, phases: [], loadingWeeks: 4)
+        m.block = TrainingBlock(kind: .standard, start: monday.adding(days: 2), loadingWeeks: 4, deloadWeeks: 1)
+        return m
+    }
+
+    @Test("In a deload, Replan plans the next block from the coming Monday, the deload ending the Sunday before")
+    func deloadReplansTheNextBlock() throws {
+        let profile = Fixture.profile()
+        let old = offTheWeeks(profile)
+        let deload = try #require(old.block.deloadRange)
+        #expect(deload.start.weekday == .wednesday && deload.end.weekday == .tuesday)
+        let sunday = deload.start.adding(days: 4)
+        let target = try #require(
+            replanTarget(analyse([old], profile: profile, today: sunday), profile: profile, phases: [], today: sunday))
+        #expect(target.start == sunday.adding(days: 1) && !target.waiting && !target.inPlace)
+        #expect(target.deload?.id == old.id && target.mesocycle.id == old.id)
+        #expect(target.drift.isEmpty)
+
+        let next = plan(profile, start: target.start, phases: [], previous: old)
+        let saved = Replan.records(replacing: target, with: next)
+        #expect(saved.map(\.id) == [old.id, next.id])
+        #expect(saved[0].block.end == sunday && saved[0].block.deloadRange?.start == deload.start)
+        let onMonday = analyse(saved, profile: profile, today: sunday.adding(days: 1))
+        #expect(onMonday.mesocycle?.id == next.id && onMonday.next?.dayIndex == 0)
+    }
+
+    @Test("A deload is never lengthened: on its last day the next block starts today, or tomorrow after a session today")
+    func deloadNeverLengthened() throws {
+        let profile = Fixture.profile()
+        let old = offTheWeeks(profile)
+        let tuesday = try #require(old.block.deloadRange).end
+        let target = try #require(
+            replanTarget(analyse([old], profile: profile, today: tuesday), profile: profile, phases: [], today: tuesday))
+        #expect(target.start == tuesday)
+        #expect(
+            Replan.records(replacing: target, with: plan(profile, start: tuesday, phases: [], previous: old))[0].block.end == tuesday.adding(days: -1)
+        )
+
+        let sessions = [session(old, on: tuesday)]
+        let trained = try #require(
+            replanTarget(
+                analyse([old], profile: profile, sessions: sessions, today: tuesday), profile: profile, sessions: sessions, phases: [],
+                today: tuesday))
+        #expect(trained.start == tuesday.adding(days: 1))
+        // It follows the deload as planned: nothing of the old block changes.
+        let next = plan(profile, start: trained.start, phases: [], previous: old)
+        #expect(Replan.records(replacing: trained, with: next).map(\.id) == [next.id])
+    }
+
+    @Test("Where the next block starts: after the block running now, the coming Monday in its deload, or today")
+    func nextStart() {
+        let block = TrainingBlock(kind: .standard, start: monday, loadingWeeks: 4, deloadWeeks: 1)
+        let loading = monday.adding(days: 10)
+        #expect(Replan.nextStart(after: block, today: loading, trainedToday: false) == block.end.adding(days: 1))
+        let thursday = block.effectiveDeloadStart.adding(days: 3)
+        #expect(Replan.nextStart(after: block, today: thursday, trainedToday: false) == block.end.adding(days: 1))
+        // A Monday in the deload is the coming Monday: the next starts today, or next week after a session.
+        let first = block.effectiveDeloadStart
+        #expect(Replan.nextStart(after: block, today: first, trainedToday: false) == first)
+        #expect(Replan.nextStart(after: block, today: first, trainedToday: true) == block.end.adding(days: 1))
+        let after = block.end.adding(days: 3)
+        #expect(Replan.nextStart(after: block, today: after, trainedToday: false) == after)
+        #expect(Replan.nextStart(after: nil, today: loading, trainedToday: false) == loading)
+        let assessment = TrainingBlock(kind: .assessment, start: monday, loadingWeeks: 2, deloadWeeks: 0)
+        #expect(Replan.nextStart(after: assessment, today: loading, trainedToday: false) == loading)
+    }
+
+    @Test("Planning the next block in a deload off the weeks starts it on the Monday and ends the deload the Sunday before")
+    func nextBlockAfterADeloadOffTheWeeks() throws {
+        let profile = Fixture.profile()
+        let current = offTheWeeks(profile)
+        let sunday = current.block.end.adding(days: -2)
+        let analysis = analyse([current], profile: profile, today: sunday)
+        let start = Replan.nextStart(current: analysis.mesocycle, block: analysis.block, sessions: [], today: sunday)
+        #expect(start == sunday.adding(days: 1))
+        let next = plan(profile, start: start, phases: [], previous: current)
+        let saved = Replan.records(next: next, current: current)
+        #expect(saved.map(\.id) == [current.id, next.id] && saved[0].block.end == sunday)
+        // After a session today it's the same Monday; on a block that ends on the Sunday, nothing of it changes.
+        #expect(Replan.nextStart(current: current, block: current.block, sessions: [session(current, on: sunday)], today: sunday) == start)
+        let onTheWeeks = plan(profile, start: monday, phases: [], loadingWeeks: 4)
+        let after = plan(profile, start: onTheWeeks.block.end.adding(days: 1), phases: [], previous: onTheWeeks)
+        #expect(Replan.records(next: after, current: onTheWeeks).map(\.id) == [after.id])
+        #expect(Replan.records(next: after, current: nil).map(\.id) == [after.id])
+        #expect(ReplanTarget(mesocycle: current, start: start, waiting: false, drift: [], deload: current).plansNext)
+    }
+
+    @Test("A next block waiting for the day after a deload off the weeks is rebuilt from the coming Monday, the deload ending the Sunday before")
+    func waitingBlockAfterADeloadStartsMonday() throws {
+        let profile = Fixture.profile()
+        let current = offTheWeeks(profile)
+        let waiting = plan(profile, start: current.block.end.adding(days: 1), phases: [], previous: current)
+        let sunday = current.block.end.adding(days: -2)
+        let target = try #require(
+            replanTarget(analyse([current, waiting], profile: profile, today: sunday), profile: profile, phases: [], today: sunday))
+        #expect(target.waiting && target.inPlace && target.mesocycle.id == waiting.id && target.deload?.id == current.id)
+        #expect(target.start == sunday.adding(days: 1))
+        let saved = Replan.records(replacing: target, with: plan(profile, start: target.start, phases: [], previous: current))
+        #expect(saved.map(\.id) == [current.id, waiting.id])
+        #expect(saved[0].block.end == sunday && saved[1].block.start == sunday.adding(days: 1))
+    }
+
+    @Test("Nothing to replan in an assessment, or with no block")
     func nothingToReplan() {
         let profile = Fixture.profile()
         let assessment = ProgramGenerator.generate(Fixture.input(profile, kind: .assessment))
         #expect(replanTarget(analyse([assessment], profile: profile, today: monday), profile: profile, phases: [], today: monday) == nil)
         let block = plan(profile, start: monday, phases: [], loadingWeeks: 4)
-        let deload = block.block.effectiveDeloadStart.adding(days: 1)
-        #expect(replanTarget(analyse([block], profile: profile, today: deload), profile: profile, phases: [], today: deload) == nil)
         // The last day of loading, already trained: tomorrow is the deload.
         let last = block.block.effectiveDeloadStart.adding(days: -1)
         let sessions = [session(block, on: last)]

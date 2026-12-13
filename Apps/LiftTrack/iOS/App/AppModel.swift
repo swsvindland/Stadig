@@ -804,11 +804,11 @@ final class AppModel {
         save(m)
     }
 
-    /// Where a block planned now starts: today, or the day after the current block while it's still
-    /// running, so its deload and check-in stay. An assessment gives way today.
+    /// Where a block planned now starts (`Replan.nextStart`): the day after the current block while
+    /// it's still running, so its deload and check-in stay; in a deload that runs past the coming
+    /// Monday, that Monday. Today when it's over, and an assessment gives way today.
     var nextBlockStart: Day {
-        guard let block = analysis?.block else { return today }
-        return block.end >= today && block.kind != .assessment ? max(today, block.end.adding(days: 1)) : today
+        Replan.nextStart(current: analysis?.mesocycle, block: analysis?.block, sessions: sessions, today: today)
     }
 
     /// Whether "Plan the next block" is offered now: the assessment is done (or can finish early), or
@@ -917,12 +917,12 @@ final class AppModel {
         reload()
     }
 
-    /// Saves the next block. An assessment finished early ends the day before it starts.
+    /// Saves the next block (`Replan.records(next:current:)`). A block it starts before the end of,
+    /// an assessment finished early or a deload ended on the Sunday, ends the day before.
     func accept(nextBlock m: Mesocycle) {
-        if var current = currentMesocycle, current.block.kind == .assessment, current.block.end >= m.block.start {
-            current.block.endOverride = m.block.start.adding(days: -1)
-            current.updatedAt = Date()
-            store.save(current)
+        for var cut in Replan.records(next: m, current: currentMesocycle) where cut.id != m.id {
+            cut.updatedAt = Date()
+            store.save(cut)
         }
         save(m)
     }

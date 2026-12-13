@@ -125,8 +125,9 @@ struct PlanView: View {
         if model.nextBlockOffered {
             Button("Plan the next block", systemImage: "sparkles") { planning = true }
         }
-        if let target = model.replanTarget {
-            Button(target.waiting ? "Replan the next block" : "Replan this block", systemImage: "arrow.triangle.2.circlepath") {
+        // In a deload a replan plans the next block, which the item above does once it's offered.
+        if let target = model.replanTarget, !(target.plansNext && model.nextBlockOffered) {
+            Button(replanMenuLabel(target), systemImage: "arrow.triangle.2.circlepath") {
                 model.sheet = .replan
             }
             .accessibilityIdentifier("plan.replanMenu")
@@ -361,6 +362,11 @@ struct PlanView: View {
             }
             .card()
         }
+    }
+
+    private func replanMenuLabel(_ target: ReplanTarget) -> String {
+        if target.waiting { return "Replan the next block" }
+        return target.plansNext ? "Start the next block" : "Replan this block"
     }
 
     private func replanLabel(_ target: ReplanTarget) -> String {

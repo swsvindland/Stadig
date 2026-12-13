@@ -46,35 +46,47 @@ public struct ReplanTarget: Hashable, Sendable {
     /// The stored block it rebuilds: the one waiting for its start, or else the one running now.
     public var mesocycle: Mesocycle
     /// The rebuilt block's first day: the waiting block's own start; for the block running now,
-    /// today, or tomorrow once today's session in it is done.
+    /// today, or tomorrow once today's session in it is done. After a deload, where the next block
+    /// starts (`Replan.nextStart`).
     public var start: Day
     /// Whether it's the block waiting for its start.
     public var waiting: Bool
     /// What no longer fits. Empty when nothing has changed that Stadig Lift can tell; a replan is
     /// still there for what it can't (goals, the gym, Focus).
     public var drift: [PlanDrift]
+    /// The block running now when it's in its deload and the rebuilt block is the one after it:
+    /// the deload ends the day before `start`. Nil when it's the block running now that's rebuilt,
+    /// or the waiting one keeps its start.
+    public var deload: Mesocycle?
 
-    public init(mesocycle: Mesocycle, start: Day, waiting: Bool, drift: [PlanDrift]) {
+    public init(mesocycle: Mesocycle, start: Day, waiting: Bool, drift: [PlanDrift], deload: Mesocycle? = nil) {
         self.mesocycle = mesocycle
         self.start = start
         self.waiting = waiting
         self.drift = drift
+        self.deload = deload
     }
 
-    /// Whether the rebuilt block takes the old one's place outright, starting the same day: the
-    /// waiting block, or one that started today with nothing done in it. Otherwise the old block is
-    /// cut short the day before.
-    public var inPlace: Bool { start == mesocycle.block.start }
+    /// Whether the rebuilt block takes the old one's place outright, under its id: the waiting
+    /// block, or one that started today with nothing done in it. Otherwise it's a block of its own,
+    /// and the old one is cut short the day before.
+    public var inPlace: Bool { waiting || start == mesocycle.block.start }
+
+    /// Whether it's the next block that's planned, after the deload running now, not one already
+    /// planned that's rebuilt.
+    public var plansNext: Bool { deload != nil && !waiting }
 }
 
 /// Rebuilding a block already planned, from the settings and Stadig Macro's plan as they are now.
 /// The block waiting for its start is rebuilt for that start. The block running now is rebuilt
 /// from today while it's still loading: what's done stays with the old block, which ends the day
-/// before. An assessment and a deload aren't replanned: the next block is planned from what's set
-/// when it comes.
+/// before. In a deload it's the next block that's planned, from the coming Monday: the deload ends
+/// the Sunday before, however many of its sessions were done, and a block waiting for a later
+/// start comes forward to it. An assessment isn't replanned: the next block is planned from
+/// what's set when it comes.
 public enum Replan {
-    /// What a replan would rebuild today: the waiting block, or the one running now while it's
-    /// loading. Nil when neither: an assessment, a deload, or no block.
+    /// What a replan would rebuild today: the waiting block, the one running now while it's
+    /// loading, or in its deload the next one. Nil in an assessment, or with no block.
     /// - Parameters:
     ///   - block: the current block as the analysis shows it, after vacations.
     ///   - phases: Stadig Macro's plan (`NutritionSummary.plan`).
@@ -82,19 +94,62 @@ public enum Replan {
         current: Mesocycle?, block: TrainingBlock?, upcoming: Mesocycle?, sessions: [SessionRecord], schedule: TrainingSchedule,
         phases: [NutritionPhase], settings: LiftSettings, today: Day
     ) -> ReplanTarget? {
+        // A session done today keeps today: what's rebuilt starts tomorrow.
+        let trainedToday = trained(current, sessions: sessions, today: today)
+        // In the block running now's deload, the next block starts where `nextStart` says.
+        let deloading = current?.block.kind != .assessment && block?.week(of: today) == .deload
+        let afterDeload = deloading ? nextStart(after: block, today: today, trainedToday: trainedToday) : nil
         if let upcoming {
-            return ReplanTarget(
-                mesocycle: upcoming, start: upcoming.block.start, waiting: true,
-                drift: drift(upcoming, block: upcoming.block, schedule: schedule, phases: phases, settings: settings))
+            let drift = drift(upcoming, block: upcoming.block, schedule: schedule, phases: phases, settings: settings)
+            if let current, let afterDeload, afterDeload < upcoming.block.start {
+                return ReplanTarget(mesocycle: upcoming, start: afterDeload, waiting: true, drift: drift, deload: current)
+            }
+            return ReplanTarget(mesocycle: upcoming, start: upcoming.block.start, waiting: true, drift: drift)
         }
         guard let current, let block, current.block.kind != .assessment else { return nil }
-        // A session done today keeps today: the rebuilt block starts tomorrow.
-        let trainedToday = sessions.contains { $0.mesocycleID == current.id && $0.planned && $0.day == today }
+        if let afterDeload {
+            // What the block running now was planned for no longer matters: the next is planned afresh.
+            return ReplanTarget(mesocycle: current, start: afterDeload, waiting: false, drift: [], deload: current)
+        }
         let start = trainedToday ? today.adding(days: 1) : today
         guard case .loading = block.week(of: today), case .loading = block.week(of: start) else { return nil }
         return ReplanTarget(
             mesocycle: current, start: start, waiting: false,
             drift: drift(current, block: block, schedule: schedule, phases: phases, settings: settings))
+    }
+
+    /// Where the next block starts, planned today: the day after the block running now, so its
+    /// deload and check-in stay. In its deload, the coming Monday, the deload ending the Sunday
+    /// before, or today when the deload ends sooner: a deload is cut short to start afresh with the
+    /// week, never lengthened. After a session done today, tomorrow at the earliest. Today when
+    /// there's no block, it's over, or it's an assessment, which gives way.
+    /// - Parameter block: the block running now as the analysis shows it, after vacations.
+    public static func nextStart(after block: TrainingBlock?, today: Day, trainedToday: Bool) -> Day {
+        guard let block, block.kind != .assessment, today <= block.end else { return today }
+        let dayAfter = block.end.adding(days: 1)
+        guard block.week(of: today) == .deload else { return dayAfter }
+        let earliest = trainedToday ? today.adding(days: 1) : today
+        let monday = earliest.mondayOnOrAfter
+        return monday <= dayAfter ? monday : earliest
+    }
+
+    /// `nextStart` after the analysis's block, reading whether today's session in `current` is done.
+    public static func nextStart(current: Mesocycle?, block: TrainingBlock?, sessions: [SessionRecord], today: Day) -> Day {
+        nextStart(after: block, today: today, trainedToday: trained(current, sessions: sessions, today: today))
+    }
+
+    private static func trained(_ current: Mesocycle?, sessions: [SessionRecord], today: Day) -> Bool {
+        guard let current else { return false }
+        return sessions.contains { $0.mesocycleID == current.id && $0.planned && $0.day == today }
+    }
+
+    /// What planning the next block saves: it, and the block running now (the stored one) cut short
+    /// the day before when the next starts sooner: an assessment finished early, or a deload ended
+    /// on the Sunday.
+    public static func records(next: Mesocycle, current: Mesocycle?) -> [Mesocycle] {
+        guard var current, current.id != next.id, current.block.end >= next.block.start else { return [next] }
+        current.block.endOverride = next.block.start.adding(days: -1)
+        return [current, next]
     }
 
     /// What no longer matches `mesocycle` (its block as shown, `block`): the days a week and minutes
@@ -135,16 +190,14 @@ public enum Replan {
     public static let reason = "Replanned to fit your settings as they are now, and Stadig Macro's plan where there is one."
 
     /// What a replan saves: the rebuilt block (`rebuilt`, generated to start on `target.start`) in
-    /// the old one's place, under its id when it starts the same day; otherwise the old block cut
-    /// short the day before as well, keeping the sessions done in it.
+    /// the old one's place, under its id, when it takes it outright; otherwise as a block of its
+    /// own, the block running now cut short the day before, keeping the sessions done in it. A
+    /// deload that would end before the next block starts is left as it is.
     public static func records(replacing target: ReplanTarget, with rebuilt: Mesocycle) -> [Mesocycle] {
         var new = rebuilt
         new.rationale.reasons.insert(reason, at: 0)
-        if target.inPlace {
-            new.id = target.mesocycle.id
-            return [new]
-        }
-        var old = target.mesocycle
+        if target.inPlace { new.id = target.mesocycle.id }
+        guard var old = target.deload ?? (target.inPlace ? nil : target.mesocycle), old.block.end >= target.start else { return [new] }
         old.block.endOverride = target.start.adding(days: -1)
         return [old, new]
     }

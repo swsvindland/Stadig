@@ -37,7 +37,8 @@ public struct LiftSnapshot: Sendable {
     /// Builds a mesocycle from everything known right now. Not saved until accepted. Where Stadig
     /// Macro has a plan, the block follows it: it ends with the phase it runs in and is planned for
     /// that phase (`BlockScheduler.fit`). Only without one does the phase set the length. A replan of
-    /// the block running now keeps its turn of size and strength.
+    /// the block running now keeps its turn of size and strength; the block after a deload takes the
+    /// next turn, as any next block does.
     public func generate(kind: BlockKind, start: Day, phase: NutritionPhase? = nil, replanning target: ReplanTarget? = nil) -> Mesocycle {
         let fit = kind == .assessment ? nil : BlockScheduler.fit(start: start, phases: nutrition?.plan ?? [], experience: profile.experience)
         let phase = fit?.phase ?? phase ?? analysis?.phase ?? .assumedMaintenance
@@ -47,7 +48,7 @@ public struct LiftSnapshot: Sendable {
             : fit?.loadingWeeks ?? BlockScheduler.loadingWeeks(phase: phase.effects, experience: profile.experience)
         var input = generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: weeks, phase: phase)
         input.fit = fit
-        if let target, !target.waiting { input.keepFocus = target.mesocycle.focus }
+        if let target, !target.waiting, target.deload == nil { input.keepFocus = target.mesocycle.focus }
         return ProgramGenerator.generate(input)
     }
 

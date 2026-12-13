@@ -30,7 +30,8 @@ struct NextBlockView: View {
                     } else {
                         if let target {
                             SheetHeading(
-                                eyebrow: "Replan", title: target.waiting ? "The next block, rebuilt" : "This block, rebuilt",
+                                eyebrow: "Replan",
+                                title: target.plansNext ? "The next block" : target.waiting ? "The next block, rebuilt" : "This block, rebuilt",
                                 detail: replanDetail(target))
                         } else {
                             SheetHeading(eyebrow: "Plan", title: "The next block", detail: decision.reason)
@@ -135,9 +136,14 @@ struct NextBlockView: View {
     }
 
     /// What a replan does to the plan: rebuilt for the waiting block's start, or from today (or
-    /// tomorrow, after today's session), the block running now stopping there.
+    /// tomorrow, after today's session), the block running now stopping there. In a deload, the
+    /// next block from the coming Monday, the deload ending the day before.
     private func replanDetail(_ target: ReplanTarget) -> String {
         let basis = "from your settings and Stadig Macro's plan as they are now"
+        if target.deload != nil {
+            let from = target.start == model.today ? "today" : Format.day(target.start, style: .dateTime.weekday(.wide))
+            return "Starting \(from), \(basis). The deload ends the day before, and what you've done in it stays in History."
+        }
         if target.waiting { return "Rebuilt for its start, \(Format.day(target.start)), \(basis)." }
         if target.inPlace { return "Rebuilt from today, \(basis)." }
         let from = target.start == model.today ? "today" : Format.day(target.start, style: .dateTime.weekday(.wide))

@@ -41,25 +41,52 @@ public enum LiftReading {
 
     public static func mesocycles(_ records: [Mesocycle]) -> [Mesocycle] { records.sorted { $0.block.start < $1.block.start } }
 
-    /// The mesocycles to save so blocks planned before weeks began on Mondays end on a Sunday: the
-    /// current one (picked as the analysis picks it) and every later one, each with only its block
-    /// aligned. A block is left alone once it has a deload of its own or an end override (it was
-    /// shaped by a trip or by hand), already ends on a Sunday, or has reached its deload (its old
-    /// one or the aligned one) or its end. Empty when nothing qualifies, so saving them makes it a no-op.
+    /// The mesocycles to save so blocks planned before weeks began on Mondays end on a Sunday and
+    /// the next starts on the Monday: the current one (picked as the analysis picks it) and every
+    /// later one, each with only its block changed. Before its deload a block is aligned whole
+    /// (`BlockScheduler.aligned`), the deload its last Monday-to-Sunday week. Once the deload has
+    /// begun, or the week the aligned one would take has, the deload keeps its start and only the
+    /// end moves to the nearest Sunday, so a deload Wednesday to Tuesday ends on the Sunday and the
+    /// sessions missed in it don't hold the next block back; unless that Sunday is already behind
+    /// the Monday, which is Replan's to answer. A block with dates of its own (shaped by a trip, a
+    /// replan or by hand) is left as it is unless it's in its deload: an early deload taken before
+    /// weeks began on Mondays. A block planned to start the day after one that moved starts the day
+    /// after its new end. One already ending on a Sunday, or over, isn't touched. Empty when nothing
+    /// qualifies, so saving them makes it a no-op.
     public static func weekAligned(_ mesocycles: [Mesocycle], today: Day) -> [Mesocycle] {
         let ordered = mesocycles.sorted { ($0.block.start, $0.createdAt) < ($1.block.start, $1.createdAt) }
         guard let current = ordered.last(where: { $0.block.start <= today }) ?? ordered.last(where: { $0.block.start == ordered.first?.block.start })
         else { return [] }
-        return ordered.filter { $0.block.start >= current.block.start }.compactMap { mesocycle in
-            let block = mesocycle.block
-            guard block.deloadStart == nil, block.endOverride == nil, block.end.weekday != .sunday else { return nil }
-            let aligned = BlockScheduler.aligned(block)
-            guard today < block.effectiveDeloadStart, today < aligned.effectiveDeloadStart, today <= aligned.end else { return nil }
-            var changed = mesocycle
-            changed.block = aligned
-            changed.updatedAt = mesocycle.updatedAt.addingTimeInterval(0.001)
-            return changed
+        var changed: [Mesocycle] = []
+        // The block before's last day, as it was and as it is now, when it moved.
+        var moved: (from: Day, to: Day)?
+        for mesocycle in ordered where mesocycle.block.start >= current.block.start {
+            var block = mesocycle.block
+            if let moved, block.start == moved.from.adding(days: 1) { block.start = moved.to.adding(days: 1) }
+            block = onTheWeeks(block, today: today) ?? block
+            moved = block.end == mesocycle.block.end ? nil : (mesocycle.block.end, block.end)
+            guard block != mesocycle.block else { continue }
+            var aligned = mesocycle
+            aligned.block = block
+            aligned.updatedAt = mesocycle.updatedAt.addingTimeInterval(0.001)
+            changed.append(aligned)
         }
+        return changed
+    }
+
+    /// `block` ending on a Sunday as `weekAligned` moves it, or nil where it stays as it is.
+    private static func onTheWeeks(_ block: TrainingBlock, today: Day) -> TrainingBlock? {
+        guard block.end.weekday != .sunday, today <= block.end else { return nil }
+        let aligned = BlockScheduler.aligned(block)
+        let ownDates = block.deloadStart != nil || block.endOverride != nil
+        if !ownDates, today < block.effectiveDeloadStart, today < aligned.effectiveDeloadStart { return aligned }
+        // Begun: the days already lived as the deload, or as the end of the loading, stay as they were.
+        guard let deload = block.deloadRange, !ownDates || deload.contains(today),
+            aligned.end >= today.adding(days: -1), aligned.end >= deload.start
+        else { return nil }
+        var kept = aligned
+        kept.deloadStart = block.deloadStart
+        return kept
     }
 
     /// The merged periods still in force (deletes are kept as tombstones, so they keep spreading),
