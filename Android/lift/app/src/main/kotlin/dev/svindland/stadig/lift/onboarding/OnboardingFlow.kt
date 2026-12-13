@@ -68,7 +68,15 @@ fun OnboardingFlow(
     val screen = state.screen
     BackHandler(enabled = screen != null && screen.step != WELCOME) { viewModel.back() }
     Column(modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding()) {
-        if (screen == null) return@Column
+        if (screen == null) {
+            // The first call failed: there is no step to draw, so the problem and its retry are the page.
+            if (state.problem != null) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    Problem(viewModel::retry)
+                }
+            }
+            return@Column
+        }
         if (screen.step != WELCOME) {
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -112,7 +120,7 @@ private fun Step(
         "schedule" -> ScheduleStep(screen, viewModel)
         "equipment" -> EquipmentStep(screen, viewModel)
         "experience" -> ExperienceStep(screen, viewModel)
-        "outside" -> OutsideStep(screen, viewModel)
+        "outside" -> OutsideStep(screen, state, viewModel)
         "body" -> BodyStep(screen, state, viewModel)
         "phase" -> PhaseStep(screen, viewModel)
         "ready" -> ReadyStep(screen)

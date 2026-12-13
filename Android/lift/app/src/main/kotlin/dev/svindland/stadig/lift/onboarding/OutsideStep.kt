@@ -29,6 +29,7 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.shared.OnboardingState
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.lift.shared.RecurringAnswer
@@ -40,6 +41,7 @@ import dev.svindland.stadig.lift.shared.RecurringAnswer
 @Composable
 fun OutsideStep(
     screen: OnboardingScreen,
+    state: OnboardingState,
     viewModel: OnboardingViewModel,
 ) {
     var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<RecurringAnswer?>(null) }
@@ -79,7 +81,9 @@ fun OutsideStep(
     InkSecondaryButton(
         stringResource(R.string.outside_add),
         testTag = "outside.add",
-        // "Add" starts from what Swift sends for a new one, whose id is fresh on every screen.
+        // "Add" starts from what Swift sends for a new one, whose id is fresh on every answer: while a change that used it
+        // is out or failed, the id is spent, and a second activity under it would replace the first.
+        enabled = screen.newActivity.id !in state.draftActivityIds,
         onClick = { editing = screen.newActivity },
     )
     if (recurring.isEmpty()) Caption(stringResource(R.string.outside_none))

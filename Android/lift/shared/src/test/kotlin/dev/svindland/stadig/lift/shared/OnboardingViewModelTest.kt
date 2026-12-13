@@ -394,6 +394,164 @@ class OnboardingViewModelTest {
             )
         }
 
+    @Test
+    fun aFailedFirstCallHasNoScreenAndRetryLoadsTheStep() =
+        runTest {
+            fake.onboardingAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = viewModel("goals")
+            assertNull(model.state.value.screen)
+            assertEquals(BridgeProblem.Unexpected, model.state.value.problem)
+            assertFalse(model.state.value.busy)
+
+            fake.onboardingAnswers += shows("goals")
+            model.retry()
+            assertEquals(2, fake.onboardingCalls.size)
+            assertEquals(fake.onboardingCalls[0], fake.onboardingCalls[1])
+            assertEquals(
+                "goals",
+                model.state.value.screen
+                    ?.step,
+            )
+            assertNull(model.state.value.problem)
+        }
+
+    @Test
+    fun aChangeSentWhileTypedTextIsOutKeepsTheTypedValue() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS.copy(bodyweightKg = 80.0), false))
+            fake.onboardingAnswers +=
+                BridgeResult.Ok(screen("body", ANSWERS.copy(bodyweightKg = 80.0, sex = "female"), false))
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+
+            model.typed("bodyweight", "80")
+            model.change { it.copy(sex = "female") }
+            // The change waits for Swift to read the text: sent now, it would carry no weight and its answer would drop it.
+            assertEquals(2, fake.onboardingCalls.size)
+            hold?.complete(Unit)
+
+            val sent = fake.onboardingCalls.last()
+            assertEquals(3, fake.onboardingCalls.size)
+            assertNull(sent.typed)
+            assertEquals(80.0, sent.answers?.bodyweightKg)
+            assertEquals("female", sent.answers?.sex)
+            assertEquals(
+                80.0,
+                model.state.value.screen
+                    ?.answers
+                    ?.bodyweightKg,
+            )
+            assertEquals(
+                "female",
+                model.state.value.screen
+                    ?.answers
+                    ?.sex,
+            )
+        }
+
+    @Test
+    fun twoFieldsTypedInQuickSuccessionBothReachSwift() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS.copy(heightCm = 180.0), false))
+            fake.onboardingAnswers +=
+                BridgeResult.Ok(screen("body", ANSWERS.copy(heightCm = 180.0, bodyweightKg = 80.0), false))
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+
+            model.typed("height", "180")
+            model.typed("bodyweight", "80")
+            hold?.complete(Unit)
+
+            val sent = fake.onboardingCalls.last()
+            assertEquals(TypedText("bodyweight", "80"), sent.typed)
+            assertEquals(180.0, sent.answers?.heightCm)
+            val shown =
+                model.state.value.screen
+                    ?.answers
+            assertEquals(180.0, shown?.heightCm)
+            assertEquals(80.0, shown?.bodyweightKg)
+        }
+
+    @Test
+    fun theSameFieldTypedAgainWhileOutSendsOnlyTheLastText() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += shows("body")
+            fake.onboardingAnswers += shows("body")
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+
+            model.typed("height", "1")
+            model.typed("height", "18")
+            model.typed("height", "180")
+            hold?.complete(Unit)
+
+            assertEquals(
+                listOf(null, "1", "180"),
+                fake.onboardingCalls.map { it.typed?.text },
+            )
+        }
+
+    @Test
+    fun aFailedTypedRequestHoldsTheRestUntilRetryHasSentIt() =
+        runTest {
+            fake.onboardingAnswers += shows("body")
+            val model = viewModel("body")
+            fake.onboardingAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            model.typed("bodyweight", "80")
+            model.change { it.copy(sex = "female") }
+            assertEquals(2, fake.onboardingCalls.size)
+            assertEquals(BridgeProblem.Unexpected, model.state.value.problem)
+
+            fake.onboardingAnswers += BridgeResult.Ok(screen("body", ANSWERS.copy(bodyweightKg = 80.0), false))
+            fake.onboardingAnswers +=
+                BridgeResult.Ok(screen("body", ANSWERS.copy(bodyweightKg = 80.0, sex = "female"), false))
+            model.retry()
+
+            assertEquals(listOf(null, "bodyweight", "bodyweight", null), fake.onboardingCalls.map { it.typed?.field })
+            val sent = fake.onboardingCalls.last()
+            assertEquals(80.0, sent.answers?.bodyweightKg)
+            assertEquals("female", sent.answers?.sex)
+        }
+
+    @Test
+    fun theNewActivityIdIsSpentOnceAChangeUsedIt() =
+        runTest {
+            val fresh = RecurringAnswer("id2", "bjj", listOf(2), 60, 8, "evening")
+            fake.onboardingAnswers += shows("outside")
+            val model = viewModel("outside")
+            val added = RecurringAnswer("id", "bjj", listOf(2), 60, 8, "evening")
+            assertTrue(
+                model.state.value.draftActivityIds
+                    .isEmpty(),
+            )
+
+            fake.onboardingAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            model.change { it.copy(recurring = it.recurring + added) }
+            // The screen is the one before, whose new-activity id the failed change used: Add must wait.
+            assertEquals(
+                "id",
+                model.state.value.screen
+                    ?.newActivity
+                    ?.id,
+            )
+            assertTrue("id" in model.state.value.draftActivityIds)
+
+            fake.onboardingAnswers +=
+                BridgeResult.Ok(
+                    screen("outside", ANSWERS.copy(recurring = listOf(added)), false).copy(newActivity = fresh),
+                )
+            model.retry()
+            val state = model.state.value
+            assertEquals("id2", state.screen?.newActivity?.id)
+            assertFalse(state.screen?.newActivity?.id in state.draftActivityIds)
+        }
+
     private fun screen(
         step: String,
         answers: OnboardingAnswers,

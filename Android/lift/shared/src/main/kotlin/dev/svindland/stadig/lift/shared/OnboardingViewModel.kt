@@ -24,6 +24,12 @@ data class OnboardingState(
     val busy: Boolean,
     val problem: BridgeProblem?,
     val refused: Map<String, String> = emptyMap(),
+    /**
+     * The ids of the recurring activities in Kotlin's latest proposal, which can be ahead of [screen] (a change that
+     * failed, or is still out). "Add" waits while the screen's new-activity id is among them: that id is not fresh until
+     * Swift answers again, and a second activity under it would replace the first.
+     */
+    val draftActivityIds: Set<String> = emptySet(),
 ) {
     /** The field Swift refused last (null when none is), so its text shows the range or the reason under it. */
     val typedProblem: String? get() = refused.keys.lastOrNull()
@@ -36,7 +42,10 @@ data class OnboardingState(
  *
  * Each request has a sequence number, and an answer older than the newest request is dropped, so two quick taps keep
  * both picks: the second request builds on the first's draft, and the first answer, which doesn't know of the second,
- * never replaces it. A move (next, back) waits for its answer: edits and moves meanwhile are ignored, since the step
+ * never replaces it. Typed text is the exception, since only the answer to its own request holds the number Swift read
+ * (Kotlin never parses it): while a typed request is out, or has failed and waits for [retry], every other edit, move
+ * and typed text waits behind it, and goes once its answer has become the draft. So no text is lost to a request that
+ * was sent meanwhile, and the same field typed again before the answer keeps only its last text. A move (next, back) waits for its answer: edits and moves meanwhile are ignored, since the step
  * they were made on is about to change.
  *
  * It is held by the activity's ViewModel store, so a recreate keeps the step and the answers; a process Android
@@ -70,6 +79,16 @@ class OnboardingViewModel(
     private var finishing = false
     private var finished = false
 
+    /** Typed requests out, and whether the newest one failed: either holds back everything else (see the class doc). */
+    private var typedInFlight = 0
+    private var typedFailed = false
+    private val queued = ArrayDeque<Queued>()
+
+    private class Queued(
+        val field: String?,
+        val run: () -> Unit,
+    )
+
     /** The last thing sent, whole, so [retry] repeats it: a failed finish repeats the finish, not the step before it. */
     private var lastSent: Sent = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
 
@@ -91,6 +110,7 @@ class OnboardingViewModel(
     fun change(edit: (OnboardingAnswers) -> OnboardingAnswers) {
         val proposed = draft?.let(edit) ?: return
         if (moving || finished) return
+        if (holdBack(null) { change(edit) }) return
         draft = proposed
         send(Sent.Step(request(step(), 0, proposed, null)))
     }
@@ -105,6 +125,7 @@ class OnboardingViewModel(
     ) {
         val answers = draft ?: return
         if (moving) return
+        if (holdBack(field) { typed(field, text) }) return
         send(Sent.Step(request(step(), 0, answers, TypedText(field, text))))
     }
 
@@ -117,6 +138,7 @@ class OnboardingViewModel(
         val answers = draft ?: return
         val shown = state.value.screen ?: return
         if (moving || finishing || finished) return
+        if (holdBack(null, ::next)) return
         if (shown.isLast) {
             if (state.value.busy) return
             send(Sent.Finish(answers))
@@ -130,7 +152,11 @@ class OnboardingViewModel(
         val shown = state.value.screen ?: return false
         if (shown.step == WELCOME) return false
         val answers = draft
-        if (!moving && answers != null) send(Sent.Step(request(shown.step, -1, answers, null)))
+        if (!moving && answers != null &&
+            !holdBack(null) { back() }
+        ) {
+            send(Sent.Step(request(shown.step, -1, answers, null)))
+        }
         return true
     }
 
@@ -138,6 +164,24 @@ class OnboardingViewModel(
     fun retry() {
         if (state.value.problem == null || state.value.busy || finished) return
         send(lastSent)
+    }
+
+    /** True when [run] has been put behind a typed request, to go when it answers; a later text for [field] replaces an earlier one. */
+    private fun holdBack(
+        field: String?,
+        run: () -> Unit,
+    ): Boolean {
+        if (typedInFlight == 0 && !typedFailed) return false
+        if (field != null) queued.removeAll { it.field == field }
+        queued.addLast(Queued(field, run))
+        return true
+    }
+
+    private fun sendQueued() {
+        while (typedInFlight == 0 && !typedFailed) {
+            val held = queued.removeFirstOrNull() ?: return
+            held.run()
+        }
     }
 
     private fun step(): String = state.value.screen?.step ?: firstStep
@@ -194,12 +238,20 @@ class OnboardingViewModel(
         val mine = ++newest
         newestDone = false
         moving = request.move != 0
-        request.typed?.let { typedAt[it.field] = mine }
+        request.typed?.let {
+            typedAt[it.field] = mine
+            typedInFlight += 1
+            typedFailed = false
+        }
         inFlight += 1
-        mutableState.update { it.copy(busy = true, problem = null) }
+        mutableState.update { it.copy(busy = true, problem = null, draftActivityIds = draftActivityIds()) }
         viewModelScope.launch {
             val answer = model.onboarding(request)
             inFlight -= 1
+            if (request.typed != null) {
+                typedInFlight -= 1
+                if (answer is BridgeResult.Failed) typedFailed = true
+            }
             if (answer is BridgeResult.Ok) noteRefusal(mine, request, answer.value)
             if (answer is BridgeResult.Ok && mine > received.first) received = mine to answer.value
             if (mine == newest) {
@@ -224,8 +276,16 @@ class OnboardingViewModel(
                 // A newer request is under way and built on more than this one knew: its answer is the one to show.
                 mutableState.update { it.copy(busy = inFlight > 0) }
             }
+            sendQueued()
         }
     }
+
+    private fun draftActivityIds(): Set<String> =
+        draft
+            ?.recurring
+            ?.map { it.id }
+            ?.toSet()
+            .orEmpty()
 
     /**
      * Keeps what Swift refused (F9). An answer to a typed request says whether that text was refused, and counts only if
@@ -273,7 +333,14 @@ class OnboardingViewModel(
     ) {
         val shown = if (seq > shownSeq && screen != null) screen else mutableState.value.screen
         if (shown !== mutableState.value.screen) shownSeq = seq
-        mutableState.value = OnboardingState(shown, busy = inFlight > 0, problem = problem, refused = refused)
+        mutableState.value =
+            OnboardingState(
+                shown,
+                busy = inFlight > 0,
+                problem = problem,
+                refused = refused,
+                draftActivityIds = draftActivityIds(),
+            )
     }
 
     private companion object {
