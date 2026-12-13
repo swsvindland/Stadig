@@ -211,7 +211,7 @@
       "name" : "Barbell Row",
       "reps" : 8,
       "sets" : 3,
-      "styled" : "restPause",
+      "styled" : "2 × 12, then a drop set",
       "timed" : {
         "kind" : "duration",
         "parts" : [

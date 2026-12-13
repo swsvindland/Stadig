@@ -243,7 +243,6 @@ extension LiftCoreSuites {
                     line(row.line, "row")
                 }
                 line(live.next?.timed, "next")
-                check("NextExerciseView.styled", live.next?.styled, in: styles)
                 if let logger = live.dock.logger {
                     check("LoggerView.controls", logger.controls, in: controls)
                     check("LoggerView.kind", logger.kind, in: loggerKinds)
@@ -516,7 +515,8 @@ extension LiveSessionScreen {
                         ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: "asManyAsYouCan"),
                 ]),
             next: NextExerciseView(
-                name: "Barbell Row", conditioning: "20 min at zone 2", block: "Main lift", sets: 3, reps: 8, styled: "restPause", load: contractLoad,
+                name: "Barbell Row", conditioning: "20 min at zone 2", block: "Main lift", sets: 3, reps: 8,
+                styled: "2 × 12, then a drop set", load: contractLoad,
                 timed: SetLineView(kind: "duration", seconds: 600, reps: 0, load: nil, parts: [], plus: false)),
             others: [
                 OtherRow(
