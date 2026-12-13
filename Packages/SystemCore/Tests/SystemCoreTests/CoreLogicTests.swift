@@ -18,6 +18,23 @@ struct DayTests {
         #expect(String(data: data, encoding: .utf8) == "[\"2026-10-15\"]")
     }
 
+    @Test("a week runs Monday to Sunday, and a day's nearest Sunday is at most three days off")
+    func weeks() {
+        func d(_ month: Int, _ day: Int, _ year: Int = 2026) -> Day { Day(year: year, month: month, day: day) }
+        // December 2026: Monday the 7th to Sunday the 13th.
+        #expect(d(12, 9).endOfWeek == d(12, 13) && d(12, 13).endOfWeek == d(12, 13) && d(12, 14).endOfWeek == d(12, 20))
+        #expect([7, 8, 9].map { d(12, $0).nearestSunday } == Array(repeating: d(12, 6), count: 3))
+        #expect([10, 11, 12, 13].map { d(12, $0).nearestSunday } == Array(repeating: d(12, 13), count: 4))
+        #expect(d(12, 15).nearestSunday == d(12, 13))
+        #expect([7, 8, 9, 10].map { d(12, $0).nearestMonday } == Array(repeating: d(12, 7), count: 4))
+        #expect([11, 12, 13, 14].map { d(12, $0).nearestMonday } == Array(repeating: d(12, 14), count: 4))
+        #expect(d(12, 7).mondayOnOrAfter == d(12, 7) && d(12, 8).mondayOnOrAfter == d(12, 14) && d(12, 13).mondayOnOrAfter == d(12, 14))
+        for day in DayRange(d(12, 1), d(1, 31, 2027)).days {
+            #expect(day.nearestSunday.weekday == .sunday && abs(day.days(until: day.nearestSunday)) <= 3)
+            #expect(day.nearestMonday.weekday == .monday && day.endOfWeek.weekday == .sunday)
+        }
+    }
+
     static func gregorian(_ zone: String) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: zone)!

@@ -126,6 +126,20 @@ public struct Day: Hashable, Comparable, Sendable, Strideable, CustomStringConve
     /// The Monday that starts this day's week.
     public var startOfWeek: Day { adding(days: -(weekday.rawValue - 1)) }
 
+    /// The Sunday that ends this day's week; a Sunday is its own.
+    public var endOfWeek: Day { adding(days: 7 - weekday.rawValue) }
+
+    /// The Sunday this day is nearest: Monday to Wednesday the one before, Thursday to Saturday the one after.
+    public var nearestSunday: Day {
+        weekday.rawValue <= 3 ? adding(days: -weekday.rawValue) : adding(days: 7 - weekday.rawValue)
+    }
+
+    /// The Monday this day is nearest: Tuesday to Thursday the one before, Friday to Sunday the one after.
+    public var nearestMonday: Day { adding(days: -1).nearestSunday.adding(days: 1) }
+
+    /// This day if it is a Monday, otherwise the Monday after it.
+    public var mondayOnOrAfter: Day { weekday == .monday ? self : endOfWeek.adding(days: 1) }
+
     public func adding(days: Int) -> Day { Day(ordinal: ordinal + days) }
     public func adding(weeks: Int) -> Day { adding(days: weeks * 7) }
 
