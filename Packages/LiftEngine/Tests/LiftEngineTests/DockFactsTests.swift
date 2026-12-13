@@ -72,7 +72,8 @@ struct DockFactsTests {
     func history(_ days: [(Day, Double)]) -> [LoggedSet] {
         days.map { day, kg in
             LoggedSet(
-                exerciseID: "barbell-bench-press", date: day.date().addingTimeInterval(12 * 3600), kind: .working, loadKg: kg, reps: 8,
+                exerciseID: "barbell-bench-press", date: day.date(timeZone: TimeZone(identifier: "UTC")!).addingTimeInterval(12 * 3600),
+                kind: .working, loadKg: kg, reps: 8,
                 rating: .orange)
         }
     }

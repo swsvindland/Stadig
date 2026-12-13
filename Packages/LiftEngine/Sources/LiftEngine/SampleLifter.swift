@@ -132,16 +132,24 @@ public enum SampleLifter {
             var clock = now
             while let current = live.current, live.items[current.item].plan.block != .main { live.skip(item: current.item, now: now) }
             guard point != .lift else { return }
+            // A set with no weight yet (a fresh assessment's) takes the starting load, as the person's first log of it would; logged
+            // with none it reads 0.
+            func load(_ current: (item: Int, set: Int)) -> Double? {
+                let item = live.items[current.item]
+                let set = item.sets[current.set]
+                return set.prescription.loadKg ?? startingLoad(set, current.set, item, catalog.resolve(item.exerciseID))
+            }
             while let current = live.current, live.items[current.item].sets[current.set].prescription.kind == .warmup {
                 let set = live.items[current.item].sets[current.set].prescription
                 _ = live.log(
-                    item: current.item, set: current.set, reps: set.targetReps, loadKg: set.loadKg, rating: nil, environment: environment, now: clock)
+                    item: current.item, set: current.set, reps: set.targetReps, loadKg: load(current), rating: nil, environment: environment,
+                    now: clock)
                 clock.addTimeInterval(0.001)
             }
             if point == .rest, let current = live.current {
                 let set = live.items[current.item].sets[current.set].prescription
                 _ = live.log(
-                    item: current.item, set: current.set, reps: set.targetReps, loadKg: set.loadKg, rating: .orange, environment: environment,
+                    item: current.item, set: current.set, reps: set.targetReps, loadKg: load(current), rating: .orange, environment: environment,
                     now: clock)
             } else {
                 live.endRest(now: now)

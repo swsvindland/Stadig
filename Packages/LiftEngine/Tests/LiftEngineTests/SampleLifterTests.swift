@@ -102,6 +102,16 @@ struct SampleLifterTests {
         #expect(Set(dates).count == dates.count)
     }
 
+    @Test func restLogsTheStartingLoadOfASetWithNoWeightYet() throws {
+        // A fresh assessment's work sets have no load until the person finds one; the set the sample logs takes the starting load
+        // (20 here), as the styled path does, rather than a nil that every screen reads as 0.
+        let live = advanced(.rest)
+        let item = try #require(live.items.first { $0.exerciseID == "barbell-bench-press" })
+        let logged = try #require(item.loggedSets.last { $0.kind == .working })
+        #expect(logged.loadKg == 20)
+        #expect(item.loggedSets.first { $0.kind == .warmup }?.loadKg == 40, "the warm-up keeps its own weight")
+    }
+
     @Test func mobilityIsAskedAt0055() throws {
         let cooldown = DockSupport.item("90-90-hip-switch", [DockSupport.set(.working, nil, 8)], block: .cooldown)
         var live = DockSupport.session([DockSupport.curl(), cooldown])
