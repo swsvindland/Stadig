@@ -59,6 +59,8 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -369,8 +371,8 @@ fun InkButton(
 }
 
 /**
- * A choice beside the screen's one action: full width on the raised grey, its words in the accent (or in red when it
- * [destructive]ly removes something). A disabled one is dimmed and says so.
+ * A choice beside the screen's one action: full width on the raised grey, its words in the text colour (or in red when it
+ * [destructive]ly removes something), as iOS's secondary button sets them. A disabled one is dimmed and says so.
  * [description], when given, is what a screen reader says for it in place of its words.
  */
 @Composable
@@ -402,7 +404,7 @@ fun InkSecondaryButton(
                 TextStyle(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (destructive) Ink.bad.resolve() else LocalAccent.current.resolve(),
+                    color = if (destructive) Ink.bad.resolve() else Ink.text.resolve(),
                     textAlign = TextAlign.Center,
                 ),
         )
@@ -480,7 +482,9 @@ val STEPPER_BUTTON_WIDTH = 72.dp
  * [value] is what to show. [error], when the last thing typed was refused, is said under the stepper in red (tagged
  * `$tag.error`) and is the field's error for a screen reader. [minusLabel] and [plusLabel] are what a screen reader calls the
  * two buttons when "Decrease <label>" and "Increase <label>" don't say it. [buttonWidth] is each button's width, a fingertip
- * at least, where two steppers share a row.
+ * at least, where two steppers share a row. [unit], when given, is set smaller beside the [value], on its baseline, as iOS's
+ * stepper sets it ("95" and "lb"); a screen reader hears them together. [showsLabel] false leaves the label off the screen, as
+ * the phone's dock does where the unit says enough; a screen reader still hears it.
  */
 @Composable
 fun InkStepper(
@@ -496,12 +500,15 @@ fun InkStepper(
     minusLabel: String? = null,
     plusLabel: String? = null,
     buttonWidth: Dp = STEPPER_BUTTON_WIDTH,
+    unit: String? = null,
+    showsLabel: Boolean = true,
 ) {
     var typing by remember { mutableStateOf(false) }
     val decrease = minusLabel ?: stringResource(R.string.stepper_decrease, label)
     val increase = plusLabel ?: stringResource(R.string.stepper_increase, label)
     val type = stringResource(R.string.stepper_type, label)
-    val spoken = stringResource(R.string.stepper_value, label, value)
+    val reading = if (unit == null) value else "$value $unit"
+    val spoken = stringResource(R.string.stepper_value, label, reading)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier
@@ -525,7 +532,7 @@ fun InkStepper(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Eyebrow(label, color = Ink.text3.resolve())
+                if (showsLabel) Eyebrow(label, color = Ink.text3.resolve())
                 if (typing) {
                     StepperEntry(entry, tag = "$tag.entry", description = type) { text ->
                         typing = false
@@ -543,7 +550,28 @@ fun InkStepper(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        NumeralText(value, base = 30.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                        Row(
+                            Modifier
+                                .padding(horizontal = 4.dp)
+                                // The number and its unit are one reading, as they were one text.
+                                .clearAndSetSemantics { text = AnnotatedString(reading) },
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            NumeralText(value, base = 30.sp, modifier = Modifier.alignByBaseline())
+                            if (unit != null) {
+                                BasicText(
+                                    unit,
+                                    modifier = Modifier.alignByBaseline(),
+                                    maxLines = 1,
+                                    style =
+                                        TextStyle(
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Ink.text2.resolve(),
+                                        ),
+                                )
+                            }
+                        }
                     }
                 }
             }

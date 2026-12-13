@@ -108,9 +108,15 @@ internal fun RestPanel(
         val next = rest.next
         if (rest.filler != null || next != null) {
             Column(Modifier.padding(horizontal = 4.dp)) {
-                rest.filler?.let { Filler(it) }
-                if (rest.filler != null && next != null) DockHairline()
-                next?.let { NextSet(it) }
+                // A hairline over each row, as iOS's dock draws them.
+                rest.filler?.let {
+                    DockHairline()
+                    Filler(it)
+                }
+                next?.let {
+                    DockHairline()
+                    NextSet(it)
+                }
             }
         }
     }

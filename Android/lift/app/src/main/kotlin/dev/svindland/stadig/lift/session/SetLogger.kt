@@ -66,6 +66,7 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.detailRes
+import dev.svindland.stadig.lift.shared.figure
 import dev.svindland.stadig.lift.shared.formatLoadNumber
 import dev.svindland.stadig.lift.shared.labelRes
 import dev.svindland.stadig.lift.shared.line
@@ -224,6 +225,8 @@ internal fun LoadAndReps(
     loadTitle: LoadTitle?,
     reps: Int,
     repsLabel: String,
+    showsLoadTitle: Boolean,
+    showsRepsTitle: Boolean,
     tagPrefix: String,
     request: (action: String, step: Int?, text: String?) -> SessionRequest,
     send: (SessionRequest) -> Unit,
@@ -237,8 +240,12 @@ internal fun LoadAndReps(
         val sideBySide = load != null && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH
         val loadStepper: @Composable (Modifier) -> Unit = { modifier ->
             load?.let {
+                // The number big and its words ("lb", "kg each") small beside it, where there are both, as iOS sets them.
+                val figure = it.figure(locale, strings)
                 InkStepper(
-                    value = it.line(locale, strings).orEmpty(),
+                    value = figure?.numeral ?: it.line(locale, strings).orEmpty(),
+                    unit = figure?.words,
+                    showsLabel = showsLoadTitle,
                     label = LiveText.loadTitle(loadTitle ?: LoadTitle.Weight, strings),
                     onMinus = { send(request(SessionActions.LOAD, -1, null)) },
                     onPlus = { send(request(SessionActions.LOAD, 1, null)) },
@@ -258,6 +265,7 @@ internal fun LoadAndReps(
             InkStepper(
                 value = reps.toString(),
                 label = repsLabel,
+                showsLabel = showsRepsTitle,
                 onMinus = { send(request(SessionActions.REPS, -1, null)) },
                 onPlus = { send(request(SessionActions.REPS, 1, null)) },
                 onEntry = { text ->
@@ -309,6 +317,8 @@ private fun StrengthControls(
             load = logger.load,
             loadTitle = logger.loadTitle,
             reps = logger.reps,
+            showsLoadTitle = logger.compactLoadTitle,
+            showsRepsTitle = logger.compactRepsTitle,
             repsLabel =
                 stringResource(
                     if (logger.kind ==

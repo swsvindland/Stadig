@@ -204,7 +204,7 @@ private fun RoundButton(
         modifier
             .size(ICON_BUTTON)
             .clip(CircleShape)
-            .background(Ink.raised.resolve())
+            .background(Ink.surface.resolve())
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },

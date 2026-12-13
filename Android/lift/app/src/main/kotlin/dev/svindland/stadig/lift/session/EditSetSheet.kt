@@ -114,6 +114,9 @@ internal fun EditSetSheet(
             loadTitle = edit.loadTitle,
             reps = edit.reps,
             repsLabel = stringResource(R.string.logger_reps),
+            // The correction keeps its titles, as iOS's does.
+            showsLoadTitle = true,
+            showsRepsTitle = true,
             tagPrefix = "editSet",
             request = { action, step, text -> about(action, step = step, text = text, draft = true) },
             send = sendCommitted,
