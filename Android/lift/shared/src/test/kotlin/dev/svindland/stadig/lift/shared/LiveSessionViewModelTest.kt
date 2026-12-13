@@ -299,6 +299,59 @@ class LiveSessionViewModelTest {
         }
 
     @Test
+    fun aRunOfRequestsPullsNothingForRevisionsItMade() =
+        runTest {
+            fake.yieldInSession = true
+            fake.statusAnswers += readyStatus()
+            for (revision in 1L..4L) {
+                fake.sessionAnswers +=
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = revision))
+            }
+            val viewModel = viewModel()
+            runCurrent()
+            // Each answer moves the model's status, and the collector runs between them: revision 2's Moved is queued before
+            // revision 3 is answered, and must not pull when it is reached.
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            advanceUntilIdle()
+            assertEquals(1, shows())
+            assertEquals(4, fake.sessionCalls.size)
+            assertEquals(
+                4L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+        }
+
+    @Test
+    fun aRevisionItDidNotMakeStillPullsAmongItsOwn() =
+        runTest {
+            fake.yieldInSession = true
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 1))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 9))
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            advanceUntilIdle()
+            assertEquals(1, shows())
+            fake.statusAnswers += BridgeResult.Ok(LiveFixtures.status(revision = 9))
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(2, shows())
+            assertEquals(
+                9L,
+                viewModel.state.value.screen
+                    ?.status
+                    ?.revision,
+            )
+        }
+
+    @Test
     fun swapOptionsAreAskedInTheirTurn() =
         runTest {
             fake.statusAnswers += readyStatus()

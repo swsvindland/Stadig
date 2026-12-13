@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.yield
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** One call the model made: what it carried. */
@@ -62,6 +63,9 @@ class FakeLiftAppBridge(
 
     /** The next finish call waits for it before it returns its answer; then it clears. */
     @Volatile var finishHold: CompletableDeferred<Unit>? = null
+
+    /** Every session call gives up its turn before it answers, as a real bridge's hop to another thread does. */
+    @Volatile var yieldInSession = false
 
     private var lastStatus: BridgeResult<AppStatus>? = null
     private var lastSession: BridgeResult<LiveSessionScreen>? = null
@@ -130,6 +134,7 @@ class FakeLiftAppBridge(
         sessionHold = null
         val answer = sessionAnswers.poll() ?: checkNotNull(lastSession) { "No session answer queued" }
         lastSession = answer
+        if (yieldInSession) yield()
         gate?.await()
         return answer
     }

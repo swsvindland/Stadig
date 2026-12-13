@@ -1,17 +1,20 @@
 package dev.svindland.stadig.lift
 
 import android.database.sqlite.SQLiteDatabase
+import android.system.Os
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.lift.core.LiftApp
 import dev.svindland.stadig.lift.shared.AppStatus
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FinishRequest
+import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TypedText
@@ -28,6 +31,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -51,8 +55,17 @@ class LiftAppDeviceTest {
     private val folder = File(context.noBackupFilesDir, "lift-session-test-${UUID.randomUUID()}")
     private val sessionFile = File(folder, "lift.sqlite")
 
+    /** The zone the process had when the test began, which a test that changes the phone's zone puts back. */
+    private var zoneBefore = ""
+
+    @Before
+    fun noteTheZone() {
+        zoneBefore = DeviceZone.zone.value
+    }
+
     @After
-    fun deleteTheFile() {
+    fun putTheZoneBackAndDeleteTheFile() {
+        runBlocking { DeviceZone.apply(zoneBefore) }
         for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
         folder.deleteRecursively()
     }
@@ -73,7 +86,7 @@ class LiftAppDeviceTest {
         bridge: RealLiftAppBridge,
         startMillis: Long,
         zone: String,
-    ): String {
+    ): Reached {
         var screen = bridge.session(SessionRequest.of(SessionActions.START), startMillis, zone).ok()
         val id = checkNotNull(screen.live) { "No session started" }.id
         var minute = 1L
@@ -92,14 +105,42 @@ class LiftAppDeviceTest {
             }
         }
         assertTrue("No set counted", (screen.live?.progress ?: 0.0) > 0.0)
-        return id
+        return reached(screen)
+    }
+
+    /** What the person sees of where they are: the session, the set in front, how far along, and each row's state. */
+    private data class Reached(
+        val id: String,
+        val setId: String?,
+        val progress: Double,
+        val rows: List<Pair<String, RowState>>,
+    ) {
+        val loggedRows get() = rows.filter { it.second == RowState.Logged }
+    }
+
+    private fun reached(screen: LiveSessionScreen): Reached {
+        val live = checkNotNull(screen.live) { "No session" }
+        val rows =
+            live.focus
+                ?.sets
+                .orEmpty()
+                .map { it.setID to it.state }
+        return Reached(live.id, live.dock.logger?.setID, live.progress, rows)
+    }
+
+    @Test
+    fun theAppPointsTMPDIRAtItsCache() {
+        // Read on SwiftThread, where every setenv after the first runs: Bionic's getenv elsewhere can race it.
+        val tmpdir = runBlocking { withContext(SwiftThread.dispatcher) { Os.getenv("TMPDIR") } }
+        assertEquals(context.cacheDir.path, tmpdir)
+        assertTrue("$tmpdir isn't a folder", File(tmpdir).isDirectory)
     }
 
     @Test
     fun aSessionSurvivesANewHandle() =
         runBlocking {
             val first = sessionBridge()
-            val id =
+            val before =
                 try {
                     onboard(first)
                     startAndLogSome(first, START, OSLO)
@@ -108,10 +149,11 @@ class LiftAppDeviceTest {
                 }
             val second = sessionBridge()
             try {
-                // The live file brings the session back, with its set, on a handle that has made no write.
+                // The live file brings the session back on a handle that has made no write: the same session, the same set in
+                // front, the same progress, and the sets already logged still logged.
                 val shown = second.session(SessionRequest.of(SessionActions.SHOW), START + 5 * MINUTE, OSLO).ok()
-                assertEquals(id, shown.live?.id)
-                assertTrue(shown.live?.progress ?: 0.0 > 0.0)
+                assertEquals(before, reached(shown))
+                assertTrue("Nothing was logged", before.loggedRows.isNotEmpty() || before.progress > 0.0)
             } finally {
                 close(second)
             }
@@ -125,7 +167,7 @@ class LiftAppDeviceTest {
             val bridge = sessionBridge()
             try {
                 onboard(bridge)
-                val id = startAndLogSome(bridge, TOKYO_START, "Asia/Tokyo")
+                val id = startAndLogSome(bridge, TOKYO_START, "Asia/Tokyo").id
                 val finished =
                     bridge
                         .finishSession(
@@ -148,7 +190,7 @@ class LiftAppDeviceTest {
             val id =
                 try {
                     onboard(first)
-                    val id = startAndLogSome(first, START, OSLO)
+                    val id = startAndLogSome(first, START, OSLO).id
                     assertEquals(
                         id,
                         first.finishSession(FinishRequest(id, 3, 3, emptyList()), START + HOUR, OSLO).ok().summaryID,

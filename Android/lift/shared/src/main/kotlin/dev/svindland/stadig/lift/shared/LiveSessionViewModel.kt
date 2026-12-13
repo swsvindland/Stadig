@@ -124,13 +124,13 @@ class LiveSessionViewModel(
                 answered(model.session(work.request))
             }
 
-            // A status that is the one our own answer carried changes nothing: the screen we hold is that write's.
+            // A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model
+            // has since moved past is skipped too: requests sent in a run each move it, and a newer Moved follows, so only the
+            // model's current status is worth asking about (F15).
             is Work.Moved -> {
-                if (work.status !=
-                    ownStatus
-                ) {
-                    answered(model.session(SessionRequest.of(SessionActions.SHOW)))
-                }
+                val ours = work.status == ownStatus
+                val stale = work.status != currentStatus()
+                if (!ours && !stale) answered(model.session(SessionRequest.of(SessionActions.SHOW)))
             }
 
             is Work.Finish -> {
@@ -142,6 +142,12 @@ class LiveSessionViewModel(
             }
         }
     }
+
+    private fun currentStatus(): Pair<Long, String>? =
+        (model.state.value as? AppState.Ready)?.status?.let {
+            it.revision to
+                it.today
+        }
 
     private fun answered(answer: BridgeResult<LiveSessionScreen>) {
         when (answer) {
