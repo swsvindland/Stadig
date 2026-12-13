@@ -353,7 +353,10 @@ data class HeatView(
     val minutes: Int,
     val explanation: HeatExplanationView,
     val startedMillis: Long?,
-    /** While the timer runs, when its countdown ends: Swift's, so Kotlin adds no minutes to a start. */
+    /**
+     * While the timer runs, when its countdown ends: Swift's, so Kotlin adds no minutes to a start. Null before it starts and
+     * once Done is tapped.
+     */
     val endsAtMillis: Long?,
     /** Done was tapped: the thermometer gives way to how it felt. */
     val finished: Boolean,

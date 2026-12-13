@@ -311,10 +311,12 @@ struct LiveSessionBuilder {
         }
         let minutes = plan.minutes(at: celsius, room: room)
         let started = mine?.started.map(Self.millis)
+        let finished = mine?.finished != nil
         return HeatView(
             shown: shown(celsius), fahrenheit: fahrenheit, minutes: minutes, explanation: explanation, startedMillis: started,
-            // iOS's countdown runs to the start plus the minutes aimed for.
-            endsAtMillis: started.map { $0 + Int64(minutes) * 60_000 }, finished: mine?.finished != nil)
+            // iOS's countdown runs to the start plus the minutes aimed for, and goes when Done is tapped: nil then, so a clock
+            // reading it doesn't count on past the end.
+            endsAtMillis: finished ? nil : started.map { $0 + Int64(minutes) * 60_000 }, finished: finished)
     }
 
     /// What the last time's rating changed: more, same or less (a plan with no last time has none, and says same).

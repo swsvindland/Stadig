@@ -664,7 +664,8 @@ extension LiftCoreSuites {
             let done = started + 580_000
             screen = try Session.send(app, Session.request("heatDone", set: logger.setID), at: done)
             heat = try #require(try Session.logger(screen).heat)
-            #expect(heat.finished && heat.shown == 84)
+            // Done stops the countdown: its end goes with it, so what is shown is the one fact, not a clock Kotlin reads past the end.
+            #expect(heat.finished && heat.shown == 84 && heat.startedMillis == started && heat.endsAtMillis == nil)
             screen = try Session.send(app, Session.request("heatHotter", set: logger.setID), at: done + 1000)
             #expect(try Session.logger(screen).heat?.shown == 84)
             let revision = screen.status.revision
