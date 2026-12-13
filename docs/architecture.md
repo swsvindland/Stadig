@@ -44,7 +44,7 @@ flowchart TB
 | `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors, and the kinds and versions of the two records both apps keep (life mode, profile) |
 | `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (and `FamilySync`, which carries it to the person's other devices), backups |
 | `HealthBridge` | HealthKit read and write, and the Watch's live workout session |
-| `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, and Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records) |
+| `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records), and the app model's rules, so the iOS `AppModel` and Android's `LiftApp` decide the same way: reading the records (`LiftReading`), block generation and today's plan (`LiftSnapshot`), onboarding's steps and what finishing saves, and Today's hero, week and note (`TodayFacts`) |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |
 | `FoodIntelligence` | Meal photos, descriptions and label photos through Apple's models; nutrients from the catalog |
@@ -95,8 +95,8 @@ Stadig Lift and Stadig Macro are coming to Android as Compose screens over the s
 | `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |
-| `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: the ViewModel, the bridge's Kotlin side, the strings |
-| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone and on a watch (one sample screen each, for now) |
+| `Android/lift/shared` | What Stadig Lift's phone and Wear apps share: `LiftAppModel` over the bridge's Swift handle, the ViewModels, the contract's types, the strings |
+| `Android/lift/app`, `Android/lift/wear` | Stadig Lift on a phone (onboarding and Today, on Navigation 3) and on a watch (the sample screen, for now) |
 | `Android/build-logic` | Gradle's convention plugins and the check that only allowed groups ship |
 
 ## How the apps talk to each other

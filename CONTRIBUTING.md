@@ -24,7 +24,7 @@ open Apps/LiftTrack/LiftTrack.xcodeproj  # or Apps/MacroTrack/MacroTrack.xcodepr
 
 Simulator builds, and Mac builds through `Scripts/build.sh`, need no developer account. Launch a DEBUG build with `-inMemoryStore -seedSampleData` to see an app with data in it. [docs/building.md](docs/building.md) has the rest, including the optional food catalogs and building for your own devices.
 
-Android (in progress, in `Android/`) needs more: a second Swift toolchain, the Swift SDK for Android, the Android SDK and NDK. `Scripts/build.sh android-doctor` says what's missing and how to get it, and [docs/android.md](docs/android.md) has the commands (`android-test`, `android-build`, `android-lint` and the rest).
+Android (in progress, in `Android/`) needs more: a second Swift toolchain, the Swift SDK for Android, the Android SDK and NDK. `Scripts/build.sh android-doctor` says what's missing and how to get it, and [docs/android.md](docs/android.md) has the commands (`android-test`, `android-build`, `android-lint` and the rest, and `android-shot <name> [args…]` for a screenshot of the debug build on the phone emulator, to look at a screen change).
 
 ## Where code goes
 
