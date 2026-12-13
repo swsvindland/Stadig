@@ -77,6 +77,7 @@ fun GoalsStep(
             onClick = { toggle(goal.id) },
             modifier = modifier,
             stacked = stacked,
+            multi = true,
         )
     }
 

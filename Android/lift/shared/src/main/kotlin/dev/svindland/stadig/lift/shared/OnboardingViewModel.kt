@@ -49,6 +49,11 @@ class OnboardingViewModel(
     private var newest = 0
     private var inFlight = 0
     private var moving = false
+    private var newestDone = false
+
+    /** The newest answer received so far and the request it answered, whether or not it was shown. */
+    private var received: Pair<Int, OnboardingScreen?> = 0 to null
+    private var shownSeq = 0
 
     /** The last thing sent, whole, so [retry] repeats it: a failed finish (Task 8) repeats the finish. */
     private var lastSent: Sent = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
@@ -71,7 +76,10 @@ class OnboardingViewModel(
         send(Sent.Step(request(step(), 0, proposed, null)))
     }
 
-    /** Sends the text just typed in [field], as typed, for Swift to read in the locale's number format. */
+    /**
+     * Sends the text just typed in [field], as typed, for Swift to read: digits in any script, with one '.', ',' or '٫'
+     * as the decimal mark. The locale only picks the first units.
+     */
     fun typed(
         field: String,
         text: String,
@@ -128,29 +136,47 @@ class OnboardingViewModel(
 
     private fun sendStep(request: OnboardingRequest) {
         val mine = ++newest
+        newestDone = false
         moving = request.move != 0
         inFlight += 1
         mutableState.update { it.copy(busy = true, problem = null) }
         viewModelScope.launch {
             val answer = model.onboarding(request)
             inFlight -= 1
-            if (mine != newest) {
+            if (answer is BridgeResult.Ok && mine > received.first) received = mine to answer.value
+            if (mine == newest) {
+                newestDone = true
+                moving = false
+                when (answer) {
+                    is BridgeResult.Ok -> {
+                        draft = answer.value.answers
+                        publish(mine, answer.value, problem = null)
+                    }
+
+                    // The newest failed: show the newest answer that did arrive (an older one that was set aside), so
+                    // the person's picks don't vanish from view. The draft stays their latest proposal.
+                    is BridgeResult.Failed -> {
+                        publish(received.first, received.second, problem = answer.problem)
+                    }
+                }
+            } else if (newestDone && answer is BridgeResult.Ok) {
+                // An older answer that came after the newest had failed: still the newest one received.
+                publish(received.first, received.second, problem = mutableState.value.problem)
+            } else {
                 // A newer request is under way and built on more than this one knew: its answer is the one to show.
                 mutableState.update { it.copy(busy = inFlight > 0) }
-                return@launch
-            }
-            moving = false
-            when (answer) {
-                is BridgeResult.Ok -> {
-                    draft = answer.value.answers
-                    mutableState.value = OnboardingState(answer.value, busy = inFlight > 0, problem = null)
-                }
-
-                is BridgeResult.Failed -> {
-                    mutableState.update { it.copy(busy = inFlight > 0, problem = answer.problem) }
-                }
             }
         }
+    }
+
+    private fun publish(
+        seq: Int,
+        screen: OnboardingScreen?,
+        problem: BridgeProblem?,
+    ) {
+        val shown = if (seq > shownSeq && screen != null) screen else mutableState.value.screen
+        if (shown !== mutableState.value.screen) shownSeq = seq
+        mutableState.value = OnboardingState(shown, busy = inFlight > 0, problem = problem)
     }
 
     private companion object {

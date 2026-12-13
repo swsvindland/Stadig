@@ -8,13 +8,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -27,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +56,9 @@ import androidx.compose.ui.unit.sp
 private val CARD_CORNER = 22.dp
 private val CONTROL_CORNER = 10.dp
 private val TOUCH_TARGET = 48.dp
+
+/** From this font scale the weekday chips take two rows. */
+private const val LARGE_FONT_SCALE = 1.3f
 
 private fun Boolean.fade() = if (this) 1f else 0.5f
 
@@ -130,7 +139,9 @@ fun StepHeading(
 
 /**
  * One answer to a one-tap question, with its check: picked, it is outlined in the accent and its ring is filled.
- * [stacked] puts the check over the words, for a card in a grid. A disabled card is dimmed and says so to TalkBack.
+ * [stacked] is the compact form for a card in a grid: the same layout with a shorter line under the title, and a
+ * minimum height so a row's cards match. [multi] says several cards can be picked, so TalkBack reads a checkbox rather
+ * than a choice. A disabled card is dimmed and says so to TalkBack.
  */
 @Composable
 fun ChoiceCard(
@@ -142,6 +153,7 @@ fun ChoiceCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
+    multi: Boolean = false,
 ) {
     val accent = LocalAccent.current.resolve()
     val shape = RoundedCornerShape(CARD_CORNER)
@@ -154,24 +166,29 @@ fun ChoiceCard(
             .background(fill)
             .border(outline, shape)
             .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(if (stacked) 14.dp else 16.dp),
+            .then(
+                if (multi) {
+                    Modifier.toggleable(
+                        value = selected,
+                        enabled = enabled,
+                        role = Role.Checkbox,
+                        onValueChange = { onClick() },
+                    )
+                } else {
+                    Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics {
+                        this.selected =
+                            selected
+                    }
+                },
+            ).padding(if (stacked) 14.dp else 16.dp),
     ) {
-        if (stacked) {
-            Column(Modifier.fillMaxWidth().heightIn(min = 110.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Check(selected, accent) }
-                Words(title, detail, selected, stacked = true)
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(Modifier.weight(1f)) { Words(title, detail, selected, stacked = false) }
-                Check(selected, accent)
-            }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (stacked) 82.dp else 0.dp),
+            verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (stacked) 8.dp else 14.dp),
+        ) {
+            Box(Modifier.weight(1f)) { Words(title, detail, selected, stacked) }
+            Check(selected, accent)
         }
     }
 }
@@ -248,6 +265,7 @@ fun <T> InkSegmented(
     Row(
         modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(13.dp))
             .background(Ink.raised.resolve())
             .padding(3.dp)
@@ -259,6 +277,7 @@ fun <T> InkSegmented(
             Box(
                 Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(CONTROL_CORNER))
                     .background(if (on) lifted else Color.Transparent)
@@ -276,7 +295,7 @@ fun <T> InkSegmented(
                             color = (if (on) Ink.text else Ink.text2).resolve(),
                             textAlign = TextAlign.Center,
                         ),
-                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 )
             }
         }
@@ -331,35 +350,44 @@ fun WeekdayChips(
     names: List<String> = labels,
 ) {
     val accent = LocalAccent.current.resolve()
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        labels.forEachIndexed { index, label ->
-            val day = index + 1
-            val on = day in selected
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(CONTROL_CORNER))
-                    .background(if (on) accent else Ink.raised.resolve())
-                    .testTag("$testTagPrefix$day")
-                    .clickable(role = Role.Checkbox, onClick = { onToggle(day) })
-                    .semantics {
-                        this.selected = on
-                        contentDescription = names.getOrElse(index) { label }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    label,
-                    style =
-                        TextStyle(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = (if (on) Ink.onAccent else Ink.text).resolve(),
-                            textAlign = TextAlign.Center,
-                        ),
-                    maxLines = 1,
-                )
+    // At large text seven chips no longer fit in a row with their words whole: they go to two rows, four and three.
+    val perRow = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) 4 else labels.size
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in labels.indices.chunked(perRow)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (index in row) {
+                    val day = index + 1
+                    val on = day in selected
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(CONTROL_CORNER))
+                            .background(if (on) accent else Ink.raised.resolve())
+                            .testTag("$testTagPrefix$day")
+                            .clickable(role = Role.Checkbox, onClick = { onToggle(day) })
+                            .semantics {
+                                this.selected = on
+                                contentDescription = names.getOrElse(index) { labels[index] }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            labels[index],
+                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                            style =
+                                TextStyle(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = (if (on) Ink.onAccent else Ink.text).resolve(),
+                                    textAlign = TextAlign.Center,
+                                ),
+                        )
+                    }
+                }
+                // A short last row keeps its chips the width of the rows above.
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

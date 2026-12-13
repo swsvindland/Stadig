@@ -190,6 +190,33 @@ class OnboardingViewModelTest {
         }
 
     @Test
+    fun aFailedNewestKeepsTheNewestAnswerReceived() =
+        runTest {
+            fake.onboardingAnswers += shows("goals")
+            val model = viewModel("goals")
+            fake.onboardingAnswers += shows("goals", goals = listOf("leaner"))
+            fake.onboardingAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.onboardingHold = CompletableDeferred()
+            val hold = fake.onboardingHold
+
+            model.change { it.copy(goals = it.goals + "leaner") }
+            model.change { it.copy(goals = it.goals + "stronger") }
+            // The newest failed while the first was still out.
+            assertEquals(BridgeProblem.Unexpected, model.state.value.problem)
+            hold?.complete(Unit)
+
+            // The first answer came late and is what the person sees, not the screen from before both taps.
+            assertEquals(
+                listOf("leaner"),
+                model.state.value.screen
+                    ?.answers
+                    ?.goals,
+            )
+            assertEquals(BridgeProblem.Unexpected, model.state.value.problem)
+            assertFalse(model.state.value.busy)
+        }
+
+    @Test
     fun retryWithNothingFailedSendsNothing() =
         runTest {
             fake.onboardingAnswers += shows("goals")

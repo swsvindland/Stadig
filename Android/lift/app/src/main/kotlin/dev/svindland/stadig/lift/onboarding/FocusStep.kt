@@ -62,6 +62,7 @@ fun FocusStep(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
+                multi = true,
             )
         }
     }

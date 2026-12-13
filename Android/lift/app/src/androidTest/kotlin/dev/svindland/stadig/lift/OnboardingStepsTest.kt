@@ -75,6 +75,15 @@ class OnboardingStepsTest {
         tag(name).performScrollTo().performClick()
     }
 
+    private fun waitUntilChecked(name: String) {
+        var last: Throwable? = null
+        runCatching {
+            rule.waitUntil(timeoutMillis = 10_000) {
+                runCatching { tag(name).assertIsOn() }.onFailure { last = it }.isSuccess
+            }
+        }.onFailure { throw AssertionError("never on: ${last?.message}") }
+    }
+
     private fun waitUntilSelected(name: String) =
         rule.waitUntil(timeoutMillis = 10_000) { runCatching { tag(name).assertIsSelected() }.isSuccess }
 
@@ -91,7 +100,7 @@ class OnboardingStepsTest {
             rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         tag("onboarding.next").assertIsEnabled()
-        waitUntilSelected("onboarding.goalStronger")
+        waitUntilChecked("onboarding.goalStronger")
         // The summary says what was picked, in iOS's words.
         rule.waitUntil(timeoutMillis = 10_000) {
             rule.onAllNodesWithTag("onboarding.goalsSummary").fetchSemanticsNodes().isNotEmpty()
@@ -110,7 +119,7 @@ class OnboardingStepsTest {
         tag("onboarding.focusCalves").assertIsNotEnabled()
         // The two picked can still be put down.
         tag("onboarding.focusGlutes").assertIsEnabled()
-        waitUntilSelected("onboarding.focusGlutes")
+        waitUntilChecked("onboarding.focusGlutes")
     }
 
     @Test
@@ -148,12 +157,14 @@ class OnboardingStepsTest {
         tap("onboarding.days4")
         tap("onboarding.minutes60")
         tap("onboarding.weekday2")
-        rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodes(hasTestTag("onboarding.days4")).fetchSemanticsNodes().isNotEmpty()
+        // Each pick is Swift's answer, so the screen shows it a moment later.
+        for (picked in listOf(
+            "onboarding.days4",
+            "onboarding.minutes60",
+            "onboarding.weekday2",
+        )) {
+            waitUntilSelected(picked)
         }
-        tag("onboarding.days4").assertIsSelected()
-        tag("onboarding.minutes60").assertIsSelected()
-        tag("onboarding.weekday2").assertIsSelected()
         tag("onboarding.next").performClick()
         waitFor("onboarding.equipmentHomeGym")
         tap("onboarding.equipmentHomeGym")
@@ -190,16 +201,30 @@ class OnboardingRecreateTest {
         scenario = launched
         waitFor("onboarding.goalStronger")
         rule.onNodeWithTag("onboarding.goalStronger").performClick()
-        rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitUntilEnabled("onboarding.next")
+        rule.onNodeWithTag("onboarding.next").performClick()
+        waitFor("onboarding.focusChest")
+        rule.onNodeWithTag("onboarding.focusChest").performClick()
+        waitUntilOn("onboarding.focusChest")
 
         launched.recreate()
 
+        // Still on focus, not back at the goals the intent named, with its pick.
+        waitFor("onboarding.focusChest")
+        waitUntilOn("onboarding.focusChest")
+        // And the goal picked before is still in the answers: back one step shows it.
+        rule.onNodeWithTag("onboarding.back").performClick()
         waitFor("onboarding.goalStronger")
-        rule.onNodeWithTag("onboarding.goalStronger").assertIsSelected()
-        rule.onNodeWithTag("onboarding.next").assertIsEnabled()
+        waitUntilOn("onboarding.goalStronger")
     }
+
+    private fun waitUntilEnabled(name: String) =
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    private fun waitUntilOn(name: String) =
+        rule.waitUntil(timeoutMillis = 10_000) { runCatching { rule.onNodeWithTag(name).assertIsOn() }.isSuccess }
 
     private fun waitFor(name: String) =
         rule.waitUntil(timeoutMillis = 30_000) { rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty() }

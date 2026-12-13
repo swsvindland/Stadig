@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,7 +64,7 @@ fun ScheduleStep(
         Caption(screen.sessionLength)
     }
     val locale = LocalResources.current.configuration.locales[0]
-    val short = remember(locale) { DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale).take(2) } }
+    val short = remember(locale) { DayOfWeek.entries.map { it.getDisplayName(DayStyle.SHORT, locale) } }
     val full = remember(locale) { DayOfWeek.entries.map { it.getDisplayName(DayStyle.FULL, locale) } }
     Block(stringResource(R.string.onboarding_preferred_title), stringResource(R.string.onboarding_optional)) {
         WeekdayChips(
@@ -98,16 +99,23 @@ internal fun Block(
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().inkCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            BasicText(
-                title,
-                style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
-            )
-            if (detail != null) BasicText(detail, style = TextStyle(fontSize = 14.sp, color = Ink.text3.resolve()))
+        // At large text the title and what it counts no longer fit side by side: they stack.
+        val titleStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve())
+        val detailStyle = TextStyle(fontSize = 14.sp, color = Ink.text3.resolve())
+        if (LocalDensity.current.fontScale >= 1.3f) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(title, style = titleStyle)
+                if (detail != null) BasicText(detail, style = detailStyle)
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                BasicText(title, style = titleStyle)
+                if (detail != null) BasicText(detail, style = detailStyle)
+            }
         }
         content()
     }
