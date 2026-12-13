@@ -24,7 +24,7 @@ open Apps/LiftTrack/LiftTrack.xcodeproj  # or Apps/MacroTrack/MacroTrack.xcodepr
 
 Simulator builds, and Mac builds through `Scripts/build.sh`, need no developer account. Launch a DEBUG build with `-inMemoryStore -seedSampleData` to see an app with data in it. [docs/building.md](docs/building.md) has the rest, including the optional food catalogs and building for your own devices.
 
-Android (in progress, in `Android/`) needs more: a second Swift toolchain, the Swift SDK for Android, the Android SDK and NDK. `Scripts/build.sh android-doctor` says what's missing and how to get it, and [docs/android.md](docs/android.md) has the commands (`android-test`, `android-build`, `android-lint`, `android-connected` for the device tests, which fails when a module ran no tests, and the rest, and `android-shot <name> [args…]` for a screenshot of the debug build on the phone emulator, to look at a screen change; `SIZE=phone|foldable|tablet` puts it on a real phone's, a fold's or a tablet's screen).
+Android (in progress, in `Android/`) needs more: a second Swift toolchain, the Swift SDK for Android, the Android SDK and NDK. `Scripts/build.sh android-doctor` says what's missing and how to get it, and [docs/android.md](docs/android.md) has the commands (`android-test`, `android-build`, `android-lint`, `android-connected` for the device tests, which fails when a module ran no tests or left no results, and the rest, and `android-shot <name> [args…]` for a screenshot of the debug build on the phone emulator, to look at a screen change; `SIZE=phone|foldable|tablet` puts it on the Pixel 9's, the fold's or the tablet's screen, as far as this checkout's emulator allows: its small screen holds a size to 1920 px a side, so the phone's height is cut).
 
 ## Where code goes
 

@@ -74,16 +74,17 @@ android_triple() {
   esac
 }
 
-# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: a common phone's (the Pixel 9's
-# width and density), the Pixel 9 Pro Fold's inner screen and the Pixel Tablet's, in pixels and dpi. The AVD this checkout makes is a 320 by 640 dp
-# rectangle, smaller than any phone people carry, so a shot of "the phone" says SIZE=phone. Read once from the device definitions Android Studio's sdklib.jar
-# carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9_pro_fold and pixel_tablet):
-# x-dimension by y-dimension, and pixel-density (420dpi, 390dpi; xhdpi is 320). Nothing else in the repo says them.
-# The emulator takes no more than 1920 px on a side, whatever `wm size` is given (it clamps what it's given and `wm size`
-# then reports the clamp): the Pixel 9's 1080x2424 is 1080x1920, a 411 by 731 dp screen (the Pixel 9's own is 411 by 923,
-# so this is the shorter, harder case for height), and the fold's 2076x2152 and the tablet's 2560x1600 come out 1920x1920
-# and 1920x1600.
-PHONE_SIZE=1080x1920
+# The screens a shot or a test puts the phone emulator on with `wm size` and `wm density`: the Pixel 9's, the Pixel 9 Pro
+# Fold's inner screen and the Pixel Tablet's, in pixels and dpi. The AVD this checkout makes is a 320 by 640 dp rectangle,
+# smaller than any phone people carry, so a shot of "the phone" says SIZE=phone. Read once from the device definitions
+# Android Studio's sdklib.jar carries (com/android/sdklib/devices/nexus.xml; `avdmanager list device -c` names them pixel_9,
+# pixel_9_pro_fold and pixel_tablet): x-dimension by y-dimension, and pixel-density (420dpi, 390dpi; xhdpi is 320). Nothing
+# else in the repo says them.
+# What comes out is not always what is asked: Android's WindowManager holds a forced size to three times the display's longer
+# side, each axis on its own, and this AVD's screen is 320 by 640 px (config.ini), so 1920 px is the most either side gets.
+# The Pixel 9's 1080x2424 comes out 1080x1920, a 411 by 731 dp screen (the Pixel 9's own is 411 by 923, so this is the
+# shorter, harder case for height); the fold's 2076x2152 and the tablet's 2560x1600 come out 1920x1920 and 1920x1600.
+PHONE_SIZE=1080x2424
 PHONE_DENSITY=420
 FOLDABLE_SIZE=2076x2152
 FOLDABLE_DENSITY=390
