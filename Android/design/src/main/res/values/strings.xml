@@ -18,4 +18,5 @@
     <string name="stepper_decrease">Decrease %1$s</string>
     <string name="stepper_increase">Increase %1$s</string>
     <string name="stepper_type">Type %1$s</string>
+    <string name="stepper_value">%1$s %2$s</string>
 </resources>

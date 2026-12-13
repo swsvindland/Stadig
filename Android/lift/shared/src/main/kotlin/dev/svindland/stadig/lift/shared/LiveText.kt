@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * What the live session says from the facts Swift sends, in iOS's words: each function is a piece of iOS's English
@@ -30,6 +31,19 @@ object LiveText {
         strings: Strings,
         locale: Locale,
     ): String = words(next.target, strings, locale, plus = false) + if (next.target.plus) "+" else ""
+
+    /**
+     * [nextTarget] in the pieces [setLineRuns] makes, for the rest's next set: the figures big and the unit small, and a
+     * rep-out's "+" after them in the style of what it follows. The runs joined are [nextTarget]'s words.
+     */
+    fun nextTargetRuns(
+        next: NextSetView,
+        strings: Strings,
+        locale: Locale,
+    ): List<Run> {
+        val runs = runs(next.target, strings, locale, plus = false)
+        return if (next.target.plus) runs + Run("+", runs.lastOrNull()?.figure ?: true) else runs
+    }
 
     private fun words(
         line: SetLineView,
@@ -463,6 +477,122 @@ object LiveText {
             LoadTitle.Weight -> strings.get(R.string.live_load_title_weight)
         }
 
+    /** The rest's eyebrow: "Rest · Set 2 logged", and "Rest" when nothing was logged before it (SessionScreen.swift's RestPanel). */
+    fun restEyebrow(
+        logged: JustLoggedView?,
+        strings: Strings,
+    ): String =
+        logged?.let { strings.get(R.string.live_rest_logged, justLoggedName(it, strings)) }
+            ?: strings.get(R.string.live_rest)
+
+    /** What a screen reader calls Undo for the set just logged: "Undo set 2", "Undo warm-up" (UndoButton). */
+    fun undoLabel(
+        view: JustLoggedView,
+        strings: Strings,
+    ): String = strings.get(R.string.live_undo_label, justLoggedName(view, strings).lowercase(Locale.ROOT))
+
+    /** What it adds: "Set 2 logged · Just right. Takes it back to log again." */
+    fun undoHint(
+        view: JustLoggedView,
+        strings: Strings,
+    ): String = strings.get(R.string.live_undo_hint, justLogged(view, strings))
+
+    /** What is announced after Undo: "Set 2 undone" (SetDraft.swift). */
+    fun undone(
+        view: JustLoggedView,
+        strings: Strings,
+    ): String = strings.get(R.string.live_undone, justLoggedName(view, strings))
+
+    /** The length of the rest under its ruler: "of 1:30" (RestPanel), as long as it has run to its end now, whole seconds. */
+    fun restOf(
+        startedMillis: Long,
+        endsAtMillis: Long,
+        strings: Strings,
+    ): String {
+        val seconds = ((endsAtMillis - startedMillis) / MILLIS_A_SECOND.toDouble()).roundToInt().coerceAtLeast(1)
+        return strings.get(R.string.live_rest_of, duration(seconds, strings))
+    }
+
+    /** The button that logs a rep-out: "Log 9 reps". */
+    fun logRepOut(
+        reps: Int,
+        strings: Strings,
+    ): String = strings.plural(R.plurals.live_log_rep_out, reps, reps)
+
+    /** A choice under "How many did you get?": "5 reps". */
+    fun missedReps(
+        reps: Int,
+        strings: Strings,
+    ): String = strings.plural(R.plurals.live_missed_reps, reps, reps)
+
+    /** The button that starts a timed set's clock: "Start 45 s". */
+    fun startTimer(
+        seconds: Int,
+        strings: Strings,
+    ): String = strings.get(R.string.live_start_timer, duration(seconds, strings))
+
+    /** The reps a hold or a drill is done for, in the figure and its words: "8" and " reps", or " reps each side". */
+    fun holdReps(
+        reps: Int,
+        unilateral: Boolean,
+        strings: Strings,
+    ): List<Run> =
+        listOf(
+            Run(reps.toString(), true),
+            Run(" " + strings.get(if (unilateral) R.string.live_hold_each_side else R.string.live_hold_reps), false),
+        )
+
+    /** The sauna's start button: "Start 10 min". */
+    fun heatStart(
+        minutes: Int,
+        strings: Strings,
+    ): String = strings.get(R.string.live_heat_start, minutes)
+
+    /** The minutes aimed for, as the sauna's figure and its unit: "10" and " min". */
+    fun heatAim(
+        minutes: Int,
+        strings: Strings,
+    ): List<Run> = listOf(Run(minutes.toString(), true), Run(" " + strings.get(R.string.live_heat_unit), false))
+
+    /** A burst's or drop's name: "Burst 2", "Drop 1" (SetPartsRow). */
+    fun partName(
+        style: SetStyle,
+        number: Int,
+        strings: Strings,
+    ): String =
+        strings.get(
+            if (style ==
+                SetStyle.RestPause
+            ) {
+                R.string.live_part_name_burst
+            } else {
+                R.string.live_part_name_drop
+            },
+            number,
+        )
+
+    /** What a screen reader calls a part: a burst by its name, a drop by its name and its weight, "Drop 1, 35 kg". */
+    fun partLabel(
+        style: SetStyle,
+        number: Int,
+        weight: LoadView?,
+        locale: Locale,
+        strings: Strings,
+    ): String {
+        val name = partName(style, number, strings)
+        val load = if (style == SetStyle.DropSet) weight?.line(locale, strings) else null
+        return load?.let { strings.get(R.string.live_part_label_weight, name, it) } ?: name
+    }
+
+    /** A part's reps in words: "8 reps", "about 8 reps" while they are the logger's guess. */
+    fun partReps(
+        part: PartView,
+        strings: Strings,
+    ): String {
+        val reps = strings.plural(R.plurals.live_part_reps, part.reps, part.reps)
+        return if (part.guess) strings.get(R.string.live_part_about_reps, reps) else reps
+    }
+
     private fun joined(
         parts: List<String>,
         strings: Strings,
@@ -472,6 +602,7 @@ object LiveText {
     private fun <T : Any> T?.carried(what: String): T = checkNotNull(this) { "$what (Swift's contract)" }
 
     private const val SECONDS_A_MINUTE = 60
+    private const val MILLIS_A_SECOND = 1_000L
     private const val SECONDS_AN_HOUR = 3_600
 
     // Stand in for an argument while a sentence's own words are split from it; no string has them.

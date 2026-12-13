@@ -417,4 +417,122 @@ class LiveTextTest {
         assertEquals("Rest-pause", LiveText.styleLabel(SetStyle.RestPause, strings))
         assertEquals("Drop set", LiveText.styleLabel(SetStyle.DropSet, strings))
     }
+
+    // The rest-time words (SessionScreen.swift's RestPanel and UndoButton), the logger's buttons (SetLogger.swift), the parts row.
+    @Test
+    fun theRestsEyebrowNamesTheSetJustLogged() {
+        // SessionScreen.swift: Text(logged.map { "Rest · \($0.name) logged" } ?? "Rest")
+        assertEquals("Rest · Set 2 logged", LiveText.restEyebrow(just(number = 2, ratingLabel = "Just right"), strings))
+        assertEquals("Rest · Warm-up logged", LiveText.restEyebrow(just(warmup = true), strings))
+        assertEquals("Rest", LiveText.restEyebrow(null, strings))
+    }
+
+    @Test
+    fun undoIsSaidWithTheSetItTakesBack() {
+        // SessionScreen.swift: "Undo \(logged.name.lowercased())", hint "\(logged.text). Takes it back to log again."
+        assertEquals("Undo set 2", LiveText.undoLabel(just(number = 2), strings))
+        assertEquals("Undo warm-up", LiveText.undoLabel(just(warmup = true), strings))
+        assertEquals(
+            "Set 2 logged · Just right. Takes it back to log again.",
+            LiveText.undoHint(just(number = 2, ratingLabel = "Just right"), strings),
+        )
+    }
+
+    @Test
+    fun anUndoIsAnnouncedWithTheSetItTookBack() {
+        // SetDraft.swift: AccessibilityNotification.Announcement("\(name) undone")
+        assertEquals("Set 2 undone", LiveText.undone(just(number = 2), strings))
+        assertEquals("Warm-up undone", LiveText.undone(just(warmup = true), strings))
+    }
+
+    @Test
+    fun theRestsLengthIsItsWholeSecondsAsADuration() {
+        // SessionScreen.swift: "of \(Format.duration(Int(total.rounded())))"
+        assertEquals("of 1:30", LiveText.restOf(1_000_000, 1_090_000, strings))
+        assertEquals("of 2 min", LiveText.restOf(1_000_000, 1_120_000, strings))
+        assertEquals("of 45 s", LiveText.restOf(1_000_000, 1_044_600, strings))
+        // At least a second, as iOS's max(1, ...).
+        assertEquals("of 1 s", LiveText.restOf(1_000_000, 1_000_000, strings))
+    }
+
+    @Test
+    fun theRepOutsButtonSaysHowManyItLogs() {
+        // SetLogger.swift: Text("Log \(draft.reps) reps"); a single rep reads right where iOS says "1 reps"
+        assertEquals("Log 9 reps", LiveText.logRepOut(9, strings))
+        assertEquals("Log 1 rep", LiveText.logRepOut(1, strings))
+    }
+
+    @Test
+    fun aMissedChoiceIsItsReps() {
+        // SetLogger.swift: Button("\(n) reps")
+        assertEquals("5 reps", LiveText.missedReps(5, strings))
+        assertEquals("0 reps", LiveText.missedReps(0, strings))
+        assertEquals("1 rep", LiveText.missedReps(1, strings))
+    }
+
+    @Test
+    fun aTimedSetsStartButtonNamesItsLength() {
+        // SetLogger.swift: Label("Start \(Format.duration(seconds))", ...)
+        assertEquals("Start 45 s", LiveText.startTimer(45, strings))
+        assertEquals("Start 1 min", LiveText.startTimer(60, strings))
+        assertEquals("Start 1:30", LiveText.startTimer(90, strings))
+    }
+
+    @Test
+    fun aHoldWithoutAClockIsItsReps() {
+        // SetLogger.swift: Measure(value: "\(reps)", unit: unilateral ? "reps each side" : "reps")
+        fun runs(each: Boolean) = LiveText.holdReps(8, each, strings).map { it.text to it.figure }
+        assertEquals(listOf("8" to true, " reps" to false), runs(false))
+        assertEquals(listOf("8" to true, " reps each side" to false), runs(true))
+    }
+
+    @Test
+    fun theSaunaSaysItsStartAndItsAim() {
+        // SetLogger.swift: Label("Start \(minutes) min", ...), Measure(value: "\(minutes)", unit: "min")
+        assertEquals("Start 10 min", LiveText.heatStart(10, strings))
+        assertEquals(listOf("12" to true, " min" to false), LiveText.heatAim(12, strings).map { it.text to it.figure })
+    }
+
+    @Test
+    fun theNextSetsTargetIsRunsWithTheRepOutsPlusAfterThem() {
+        fun runs(target: SetLineView) =
+            LiveText.nextTargetRuns(next(target = target), strings, uk).map {
+                it.text to
+                    it.figure
+            }
+        assertEquals(listOf("70" to true, " kg" to false, " × " to true, "8" to true), runs(line()))
+        assertEquals(
+            listOf("70" to true, " kg" to false, " × " to true, "8" to true, "+" to true),
+            runs(line(plus = true)),
+        )
+        assertEquals(
+            listOf("8" to true, " reps" to false, "+" to false),
+            runs(line(kind = LineKind.Reps, load = null, plus = true)),
+        )
+        // The runs joined are the words nextTarget gives.
+        for (target in listOf(line(), line(plus = true), line(kind = LineKind.Reps, load = null, plus = true))) {
+            assertEquals(
+                LiveText.nextTarget(next(target = target), strings, uk),
+                LiveText.nextTargetRuns(next(target = target), strings, uk).joinToString("") { it.text },
+            )
+        }
+    }
+
+    @Test
+    fun aPartIsNamedByItsStyleAndPlace() {
+        // SetPartsRow.swift: "\(isDrop ? "Drop" : "Burst") \(index + 1)"; a drop's label adds its weight
+        assertEquals("Burst 2", LiveText.partName(SetStyle.RestPause, 2, strings))
+        assertEquals("Drop 1", LiveText.partName(SetStyle.DropSet, 1, strings))
+        assertEquals("Burst 2", LiveText.partLabel(SetStyle.RestPause, 2, kg(40.0), uk, strings))
+        assertEquals("Drop 1, 35 kg", LiveText.partLabel(SetStyle.DropSet, 1, kg(35.0), uk, strings))
+        assertEquals("Drop 1", LiveText.partLabel(SetStyle.DropSet, 1, null, uk, strings))
+    }
+
+    @Test
+    fun aGuessedPartsRepsSayAbout() {
+        // SetPartsRow.swift: "\(guess ? "about " : "")\(part.reps) reps"
+        assertEquals("about 8 reps", LiveText.partReps(drop(35.0, 8, guess = true), strings))
+        assertEquals("8 reps", LiveText.partReps(burst(8), strings))
+        assertEquals("1 rep", LiveText.partReps(burst(1), strings))
+    }
 }

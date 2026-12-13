@@ -180,9 +180,48 @@
     <string name="session_do_now">Do this now</string>
     <string name="session_skip">Skip</string>
 
-    <!-- What the dock\'s place says until the dock is built: its kind. -->
-    <string name="session_dock_logger">The set in front of you</string>
-    <string name="session_dock_rest">Resting</string>
-    <string name="session_dock_mobility">Mobility</string>
-    <string name="session_dock_done">Every set is done</string>
+    <!-- The dock: the logger (SetLogger.swift), the rest (SessionScreen.swift's RestPanel), mobility and the end. -->
+    <string name="rating_prompt">How did it feel? One tap logs the set and starts your rest.</string>
+    <string name="rating_prompt_styled">How did the first set feel? One tap logs it all and starts your rest.</string>
+    <string name="logger_reps">Reps</string>
+    <string name="logger_reps_done">Reps done</string>
+    <string name="logger_done">Done</string>
+    <string name="logger_start">Start</string>
+    <string name="logger_logged">Logged</string>
+    <string name="logger_refused">That isn\'t a number Stadig Lift can use. It stays as it was.</string>
+    <string name="logger_missed_title">How many did you get?</string>
+    <string name="logger_missed_message">Missed reps are just data. The next set adjusts.</string>
+    <string name="logger_then_bursts">Then bursts</string>
+    <string name="logger_then_drops">Then drops</string>
+    <string name="logger_add_burst">Add a burst</string>
+    <string name="logger_remove_burst">Take off the last burst</string>
+    <string name="logger_part_about">about</string>
+    <string name="logger_part_change_weight">Change the weight</string>
+    <string name="logger_timer_left">Time left</string>
+    <string name="logger_timer_elapsed">Time so far</string>
+    <string name="rest_less_spoken">Fifteen seconds less</string>
+    <string name="rest_more_spoken">Fifteen seconds more</string>
+    <string name="rest_skip_spoken">Skip rest</string>
+    <string name="rest_less">−15</string>
+    <string name="rest_more">+15</string>
+    <string name="rest_left">Rest left</string>
+    <string name="rest_use">Use the rest</string>
+    <string name="dock_undo">Undo</string>
+    <string name="dock_mobility">Mobility</string>
+    <string name="dock_mobility_do_it">Do it</string>
+    <string name="dock_every_set_done">Every set is done</string>
+    <string name="dock_finish">Finish session</string>
+    <!-- The sauna or steam room (SetLogger.swift's HeatControls and Thermometer). -->
+    <string name="heat_thermometer">Thermometer · optional</string>
+    <string name="heat_cooler">Cooler</string>
+    <string name="heat_hotter">Hotter</string>
+    <string name="heat_aim_for">Aim for</string>
+    <string name="heat_warning">Leave whenever you feel dizzy or unwell, and drink water afterwards.</string>
+    <string name="heat_how_was_it">How was it?</string>
+    <string name="heat_easy">Easy</string>
+    <string name="heat_easy_detail">Could stay longer</string>
+    <string name="heat_just_right">Just right</string>
+    <string name="heat_just_right_detail">Ready to leave</string>
+    <string name="heat_too_much">Too much</string>
+    <string name="heat_too_much_detail">Left early or felt rough</string>
 </resources>

@@ -1,0 +1,358 @@
+package dev.svindland.stadig.lift.session
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Eyebrow
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.DockKind
+import dev.svindland.stadig.lift.shared.JustLoggedView
+import dev.svindland.stadig.lift.shared.LiveText
+import dev.svindland.stadig.lift.shared.LiveView
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
+import kotlinx.coroutines.delay
+
+/** From this font scale the dock's rows stack one over the other, as iOS's do at accessibility sizes. */
+internal const val DOCK_STACKED_FONT_SCALE = 1.5f
+
+private const val MILLIS_A_SECOND = 1_000L
+
+/** The most of the screen the dock takes before it scrolls: the page above it keeps a place to show the set. */
+private const val DOCK_MAX_SHARE = 0.66f
+
+/**
+ * The bottom of the session page, as iOS's `BottomPanel`: exactly one of the set to log, the rest, the question before
+ * mobility, and the end. It words what [live]'s dock says and sends what the person does through [send], each request naming
+ * the item and set of the view it was drawn from; it decides nothing. [typedInvalid] is Swift's: the text just typed was
+ * refused and the draft is as it was. [onFinish] is Finish session, which the feedback sheet answers.
+ *
+ * Logging a set (or taking one back) is announced through a polite live region, as iOS announces it: the engine's message
+ * for what the rating changed, or "Logged".
+ */
+@Composable
+fun Dock(
+    live: LiveView,
+    typedInvalid: Boolean,
+    send: (SessionRequest) -> Unit,
+    onFinish: () -> Unit,
+) {
+    val dock = live.dock
+    val strings = strings()
+    val logged = stringResource(R.string.logger_logged)
+    // The set a tap logged, until the answer moves on from it; what is said after it, and how many times something was said.
+    var pending by remember { mutableStateOf<String?>(null) }
+    var announcement by remember { mutableStateOf(Announcement("", 0)) }
+    val inFront = dock.logger?.setID
+    LaunchedEffect(inFront, dock.kind) {
+        if (pending != null && pending != inFront) {
+            announcement = announcement.say(dock.rest?.message ?: logged)
+            pending = null
+        }
+    }
+    DockSlab {
+        when (dock.kind) {
+            DockKind.Logger -> {
+                dock.logger?.let { logger ->
+                    SetLogger(logger, typedInvalid, send, onLogging = { pending = logger.setID })
+                }
+            }
+
+            DockKind.Rest -> {
+                dock.rest?.let { rest ->
+                    RestPanel(rest, send, onUndo = { announcement = announcement.say(LiveText.undone(it, strings)) })
+                }
+            }
+
+            DockKind.Mobility -> {
+                dock.mobility?.let { MobilityQuestion(it, send) }
+            }
+
+            DockKind.Done -> {
+                EverySetDone(
+                    dock.undo,
+                    send,
+                    onFinish,
+                    onUndo = { announcement = announcement.say(LiveText.undone(it, strings)) },
+                )
+            }
+        }
+        if (announcement.text.isNotEmpty()) {
+            Box(
+                Modifier
+                    .size(1.dp)
+                    .testTag("session.announcement")
+                    // The same words said twice in a row are still a change: a zero-width mark on every other one.
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = announcement.text + if (announcement.count % 2 == 0) "​" else ""
+                    },
+            )
+        }
+    }
+}
+
+/** What the dock last said to a screen reader, and how many times it has said something. */
+private data class Announcement(
+    val text: String,
+    val count: Int,
+) {
+    fun say(words: String) = Announcement(words, count + 1)
+}
+
+/** The raised slab the dock sits in, at the bottom of the screen in thumb reach; it scrolls when large text makes it tall. */
+@Composable
+private fun DockSlab(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(32.dp)
+    val screenHeight =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp()
+        }
+    val tallest = screenHeight * DOCK_MAX_SHARE
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .heightIn(max = tallest)
+            .clip(shape)
+            .background(Ink.surface.resolve())
+            .border(1.dp, Ink.hairline.resolve(), shape)
+            .testTag("session.dock")
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+/** The question before mobility, in the engine's words as of now, and its two answers. */
+@Composable
+private fun MobilityQuestion(
+    text: String,
+    send: (SessionRequest) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Eyebrow(stringResource(R.string.dock_mobility))
+            BasicText(
+                text,
+                modifier = Modifier.testTag("session.mobilityQuestion"),
+                style =
+                    TextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            InkButton(
+                stringResource(R.string.dock_mobility_do_it),
+                enabled = true,
+                testTag = "session.mobilityDoIt",
+                onClick = { send(SessionRequest.of(SessionActions.MOBILITY_DO)) },
+                modifier = Modifier.weight(1f),
+            )
+            InkSecondaryButton(
+                stringResource(R.string.session_skip),
+                testTag = "session.mobilitySkip",
+                onClick = { send(SessionRequest.of(SessionActions.MOBILITY_SKIP)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Every set is done: Undo for the last one (there is no rest after it to hold Undo), and Finish session. */
+@Composable
+private fun EverySetDone(
+    undo: JustLoggedView?,
+    send: (SessionRequest) -> Unit,
+    onFinish: () -> Unit,
+    onUndo: (JustLoggedView) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Eyebrow(stringResource(R.string.dock_every_set_done), modifier = Modifier.weight(1f))
+        if (undo != null && undo.undoable) {
+            UndoButton(undo, tag = "session.undo") {
+                onUndo(undo)
+                send(SessionRequest.of(SessionActions.UNDO))
+            }
+        }
+    }
+    InkButton(
+        stringResource(R.string.dock_finish),
+        enabled = true,
+        testTag = "session.finish",
+        onClick = onFinish,
+    )
+}
+
+/** Undo for the set just logged, at the top right of the rest and of the end: the set is open again with the numbers it had. */
+@Composable
+internal fun UndoButton(
+    logged: JustLoggedView,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val strings = strings()
+    val label = LiveText.undoLabel(logged, strings)
+    val hint = LiveText.undoHint(logged, strings)
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                stateDescription = hint
+            }.padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            stringResource(R.string.dock_undo),
+            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink.text2.resolve()),
+        )
+    }
+}
+
+/** A thin line between the rest's rows. */
+@Composable
+internal fun DockHairline() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
+}
+
+/**
+ * Whether the text is large enough that the dock's rows stack one over the other (as iOS's do at accessibility sizes) and
+ * what only decorates is left out.
+ */
+@Composable
+internal fun largeText(): Boolean = LocalDensity.current.fontScale >= DOCK_STACKED_FONT_SCALE
+
+/**
+ * The moment now, kept up to date on every second of [alignedTo] (a start or an end) until [until] and no further, so a
+ * countdown or a clock reads whole seconds without a frame's work. Display only: nothing here decides anything.
+ */
+@Composable
+internal fun tickingNow(
+    alignedTo: Long,
+    until: Long? = null,
+): State<Long> =
+    produceState(initialValue = System.currentTimeMillis(), alignedTo, until) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            value = now
+            if (until != null && now >= until) break
+            delay(MILLIS_A_SECOND - Math.floorMod(now - alignedTo, MILLIS_A_SECOND))
+        }
+    }
+
+/** Whole seconds from [now] to [end], counting a part of a second as the whole one, as iOS's countdown does; none before zero. */
+internal fun secondsLeft(
+    end: Long,
+    now: Long,
+): Long = Math.floorDiv(end - now + MILLIS_A_SECOND - 1, MILLIS_A_SECOND).coerceAtLeast(0)
+
+/** Whole seconds since [start]. */
+internal fun secondsSince(
+    start: Long,
+    now: Long,
+): Long = Math.floorDiv(now - start, MILLIS_A_SECOND).coerceAtLeast(0)
+
+/**
+ * A set's value as the dock sets it: the figures [figureSp] and the unit beside them small, one line that shrinks rather than
+ * wraps. The words and where they split are LiveText's.
+ */
+@Composable
+internal fun RunsText(
+    runs: List<LiveText.Run>,
+    figureSp: Float,
+    modifier: Modifier = Modifier,
+    figureColor: Color = Ink.text.resolve(),
+) {
+    val small = Ink.text2.resolve()
+    val words =
+        buildAnnotatedString {
+            for (run in runs) {
+                if (run.figure) {
+                    append(run.text)
+                } else {
+                    withStyle(
+                        SpanStyle(fontSize = (SMALL_SP / figureSp).em, fontWeight = FontWeight.SemiBold, color = small),
+                    ) {
+                        append(run.text)
+                    }
+                }
+            }
+        }
+    BasicText(
+        words,
+        modifier = modifier,
+        maxLines = 1,
+        style =
+            TextStyle(
+                fontSize = figureSp.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+                color = figureColor,
+            ),
+        autoSize = TextAutoSize.StepBased(minFontSize = (figureSp * MIN_SCALE).sp, maxFontSize = figureSp.sp),
+    )
+}
+
+private const val SMALL_SP = 14f
+private const val MIN_SCALE = 0.6f

@@ -14,7 +14,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import dev.svindland.stadig.lift.session.SessionDockPlaceholder
+import dev.svindland.stadig.lift.session.Dock
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.Ended
@@ -108,7 +108,8 @@ fun MainScreen(
                                 }
                             }
                         },
-                        dock = { SessionDockPlaceholder(it) },
+                        // Finish session opens the feedback sheet when the sheets come (Task 10): until then it does nothing.
+                        dock = { live, typedInvalid -> Dock(live, typedInvalid, send = session::send, onFinish = {}) },
                         sheets = {},
                     )
                 }

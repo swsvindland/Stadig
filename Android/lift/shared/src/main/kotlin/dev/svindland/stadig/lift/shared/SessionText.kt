@@ -16,6 +16,14 @@ fun Rating.detailRes(): Int =
         Rating.Missed -> R.string.rating_missed_detail
     }
 
+/** The few words the phone's rating buttons have room for ("0–2 left"); a miss has no shorter one than "Fell short". */
+fun Rating.shortDetailRes(): Int =
+    when (this) {
+        Rating.Easy -> R.string.rating_easy_short
+        Rating.JustRight -> R.string.rating_just_right_short
+        Rating.Missed -> R.string.rating_missed_detail
+    }
+
 /** The string resource that says a problem in the person's words. */
 fun SessionProblem.messageRes(): Int =
     when (this) {

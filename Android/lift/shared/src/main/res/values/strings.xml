@@ -66,6 +66,9 @@
     <string name="rating_easy_detail">3+ reps left</string>
     <string name="rating_just_right_detail">0–2 reps left</string>
     <string name="rating_missed_detail">Fell short</string>
+    <!-- The few words the phone's rating buttons have room for (Theme.swift's SetRating.shortDetail). -->
+    <string name="rating_easy_short">3+ left</string>
+    <string name="rating_just_right_short">0–2 left</string>
     <!-- A rating button as a screen reader says it: the word, then how it felt. -->
     <string name="rating_spoken">%1$s: %2$s</string>
 
@@ -217,6 +220,36 @@
     <string name="live_heat_felt_same">was right, so the same</string>
     <string name="live_heat_hotter">Hotter today, so shorter.</string>
     <string name="live_heat_cooler">Cooler today, so longer.</string>
+
+    <!-- The rest and the dock's buttons (SessionScreen.swift's RestPanel and UndoButton, SetLogger.swift). -->
+    <string name="live_rest">Rest</string>
+    <string name="live_rest_logged">Rest · %1$s logged</string>
+    <string name="live_undo_label">Undo %1$s</string>
+    <string name="live_undo_hint">%1$s. Takes it back to log again.</string>
+    <string name="live_rest_of">of %1$s</string>
+    <string name="live_undone">%1$s undone</string>
+    <plurals name="live_log_rep_out">
+        <item quantity="one">Log %1$d rep</item>
+        <item quantity="other">Log %1$d reps</item>
+    </plurals>
+    <plurals name="live_missed_reps">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
+    <string name="live_start_timer">Start %1$s</string>
+    <string name="live_hold_reps">reps</string>
+    <string name="live_hold_each_side">reps each side</string>
+    <string name="live_heat_start">Start %1$d min</string>
+    <string name="live_heat_unit">min</string>
+    <!-- A rest-pause or drop set's parts (SetPartsRow): their names, and what a screen reader says for one. -->
+    <string name="live_part_name_burst">Burst %1$d</string>
+    <string name="live_part_name_drop">Drop %1$d</string>
+    <string name="live_part_label_weight">%1$s, %2$s</string>
+    <plurals name="live_part_reps">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
+    <string name="live_part_about_reps">about %1$s</string>
 
     <!-- What a finished session taught (SessionSummaryView.swift). -->
     <string name="summary_eyebrow">%1$s · done · %2$s</string>

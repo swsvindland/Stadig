@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -21,11 +22,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
-import dev.svindland.stadig.lift.session.SessionDockPlaceholder
+import dev.svindland.stadig.lift.session.Dock
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppBridge
@@ -122,8 +124,9 @@ class SessionPageTest {
     private fun hostPage(
         failFirst: Boolean = false,
         fontScale: Float? = null,
+        sessionAt: String? = null,
     ) {
-        val made = built()
+        val made = built(sessionAt)
         if (failFirst) checkNotNull(bridge).failing.set(true)
         rule.setContent {
             val base = LocalDensity.current
@@ -136,7 +139,7 @@ class SessionPageTest {
                         session,
                         onMinimize = {},
                         onEnded = {},
-                        dock = { SessionDockPlaceholder(it) },
+                        dock = { live, typedInvalid -> Dock(live, typedInvalid, send = session::send, onFinish = {}) },
                         sheets = {},
                     )
                 }
@@ -281,13 +284,55 @@ class SessionPageTest {
         assertUncut(rowTag)
     }
 
+    @Test
+    fun atTwiceTheFontTheLoggerIsNotCutOff() {
+        hostPage(fontScale = 2f, sessionAt = "set")
+        waitFor("logger.panel")
+        // The dock scrolls when large text makes it tall: each part is scrolled to before it is looked at.
+        for (tag in listOf(
+            "logger.header",
+            "logger.load.entry",
+            "logger.reps.entry",
+            "logger.ratingOrange",
+            "logger.ratingGreen",
+            "logger.ratingRed",
+        )) {
+            assertUncut(tag)
+        }
+        // The set's number in the list above, in its pill (its text is cleared from semantics, so its place is what is read).
+        assertPillShown("session.setNumber")
+    }
+
+    @Test
+    fun atTwiceTheFontTheRestIsNotCutOff() {
+        hostPage(fontScale = 2f, sessionAt = "rest")
+        waitFor("rest.clock")
+        for (tag in listOf(
+            "rest.eyebrow",
+            "rest.clock",
+            "rest.length",
+            "rest.less",
+            "rest.more",
+            "rest.skip",
+            "rest.next",
+        )) {
+            if (!exists(tag)) continue
+            assertUncut(tag)
+        }
+        assertTrue("The countdown is in the dock", exists("rest.clock"))
+        assertPillShown("session.setNumber")
+    }
+
     /** The node's bounds sit inside the screen's, and no text in it is laid out cut off. */
     private fun assertUncut(
         tag: String,
         index: Int = 0,
     ) {
         val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val node = rule.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode()
+        // Where something scrolls (the page, the dock), the node is brought into view first: what is scrolled out is not cut.
+        val found = rule.onAllNodesWithTag(tag, useUnmergedTree = true)[index]
+        if (isScrolled(found.fetchSemanticsNode())) found.performScrollTo()
+        val node = found.fetchSemanticsNode()
         assertInside(tag, node.boundsInRoot, root)
         var seen = 0
 
@@ -297,9 +342,18 @@ class SessionPageTest {
             if (read != null) assertTrue("$tag: a text's layout can't be read", read(results))
             for (layout in results) {
                 seen++
+                val said = layout.layoutInput.text.text
+                val rights = (0 until layout.lineCount).map { layout.getLineRight(it) }
                 assertFalse(
-                    "$tag: '${layout.layoutInput.text.text}' is cut off (${layout.size} in ${layout.layoutInput.constraints})",
+                    "$tag: '$said' is cut off (${layout.size} in ${layout.layoutInput.constraints}; " +
+                        "${layout.lineCount} lines, right edges $rights, " +
+                        "overflow height ${layout.didOverflowHeight}, " +
+                        "max lines ${layout.multiParagraph.didExceedMaxLines})",
                     isCut(layout),
+                )
+                assertFalse(
+                    "$tag: '$said' is clipped by what holds it (${at.boundsInRoot} of ${unclipped(at)})",
+                    isClippedByAncestor(at),
                 )
             }
             at.children.forEach(::walk)
@@ -310,13 +364,53 @@ class SessionPageTest {
 
     /**
      * Whether a laid-out text lost any of itself: it ran past its lines' limit or its height, or a line is wider than the box it
-     * got. (`hasVisualOverflow` says the width part of this for text that fills its box, but it compares the box with the
-     * paragraph's constraint, so any short text that wraps its content reads as cut.)
+     * got: the paragraph's own width, which is the constraint it was laid out in, not the text's size (centred text is placed in
+     * the wider paragraph, so its line's right edge is past the size it takes). (`hasVisualOverflow` says the width part of this
+     * for text that fills its box, but it compares the box with the paragraph's constraint, so any short text that wraps its
+     * content reads as cut.)
      */
     private fun isCut(layout: TextLayoutResult): Boolean =
         layout.didOverflowHeight ||
             layout.multiParagraph.didExceedMaxLines ||
-            (0 until layout.lineCount).any { layout.getLineRight(it) > layout.size.width + 0.5f }
+            (0 until layout.lineCount).any { layout.getLineRight(it) > layout.multiParagraph.width + 0.5f }
+
+    /**
+     * A node with no text of its own (the pill's content, inside its padding), whole inside the screen and not clipped by what
+     * holds it, brought into view first.
+     */
+    private fun assertPillShown(tag: String) {
+        val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val found = rule.onAllNodesWithTag(tag, useUnmergedTree = true)[0]
+        if (isScrolled(found.fetchSemanticsNode())) found.performScrollTo()
+        val node = found.fetchSemanticsNode()
+        assertInside(tag, node.boundsInRoot, root)
+        assertFalse(
+            "$tag is clipped by what holds it (${node.boundsInRoot} of ${unclipped(node)})",
+            isClippedByAncestor(node),
+        )
+        assertTrue("$tag has a size, not ${node.size}", node.size.width > 0 && node.size.height > 0)
+    }
+
+    /** Whether the node is inside something that scrolls vertically. */
+    private fun isScrolled(node: SemanticsNode): Boolean =
+        generateSequence(node.parent) { it.parent }.any {
+            it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) !=
+                null
+        }
+
+    /** Where the node sits and how large it is laid out, whatever holds it clips: its own place, not the part still shown. */
+    private fun unclipped(node: SemanticsNode): Rect =
+        Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
+
+    /**
+     * Whether something holding the node (a scroll, a clip) hides part of it: `boundsInRoot` is the node's place cut to its
+     * ancestors' clips, so it is smaller than the node laid out where its parts are hidden.
+     */
+    private fun isClippedByAncestor(node: SemanticsNode): Boolean {
+        val whole = unclipped(node)
+        val shown = node.boundsInRoot
+        return shown.width < whole.width - 1f || shown.height < whole.height - 1f
+    }
 
     private fun assertInside(
         tag: String,

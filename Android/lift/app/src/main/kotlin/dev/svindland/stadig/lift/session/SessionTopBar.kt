@@ -149,11 +149,6 @@ private fun elapsedSeconds(startedMillis: Long): State<Long> =
         }
     }
 
-private fun secondsSince(
-    startedMillis: Long,
-    now: Long,
-): Long = ((now - startedMillis) / MILLIS_A_SECOND).coerceAtLeast(0)
-
 /**
  * One slim ruler for each exercise, filled as its sets are done, where you are in the session; past the count Swift
  * allows, one ruler for the whole session. A screen reader hears one progress bar.

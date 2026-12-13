@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -18,14 +17,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,7 +30,6 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
@@ -47,8 +43,8 @@ private val MAX_CONTENT_WIDTH = 560.dp
 /**
  * The live session's page, over Today: the top bar with its strip of rulers, the exercise in front of you and its sets, the
  * next exercise and the whole session, with the [dock] at the bottom (the set to log, the rest, the mobility question or
- * the end) and [sheets] drawn over it all. Both are slots: a [LiveView] is what they are given, and they send what the person
- * does through [viewModel]. The content scrolls above the dock, which sits inside the safe drawing insets (the keyboard's
+ * the end) and [sheets] drawn over it all. Both are slots: a [LiveView] is what they are given (and the dock whether the text
+ * just typed was refused), and they send what the person does through [viewModel]. The content scrolls above the dock, which sits inside the safe drawing insets (the keyboard's
  * too), so the dock goes up with the keyboard.
  *
  * The chevron is [onMinimize]: the session keeps running and Today offers Resume. Back is not handled here: Navigation's own
@@ -61,7 +57,7 @@ fun SessionPage(
     onMinimize: () -> Unit,
     onEnded: (Ended) -> Unit,
     modifier: Modifier = Modifier,
-    dock: @Composable (LiveView) -> Unit,
+    dock: @Composable (LiveView, Boolean) -> Unit,
     sheets: @Composable (LiveView) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,7 +80,7 @@ fun SessionContent(
     send: (SessionRequest) -> Unit,
     onRetry: () -> Unit,
     onMinimize: () -> Unit,
-    dock: @Composable (LiveView) -> Unit,
+    dock: @Composable (LiveView, Boolean) -> Unit,
     sheets: @Composable (LiveView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -120,7 +116,7 @@ fun SessionContent(
                 ) {
                     SessionBody(live, send)
                 }
-                dock(live)
+                dock(live, state.screen?.typedInvalid == true)
             }
         }
         if (live != null) sheets(live)
@@ -144,38 +140,6 @@ private fun Problem(onRetry: () -> Unit) {
             enabled = true,
             testTag = "session.retry",
             onClick = onRetry,
-        )
-    }
-}
-
-/**
- * What the dock's place says until the dock is built: the kind of dock the session has now, on the slab the dock will sit
- * in. A [SessionPage] is given its real dock instead.
- */
-@Composable
-fun SessionDockPlaceholder(
-    live: LiveView,
-    modifier: Modifier = Modifier,
-) {
-    val words =
-        when (live.dock.kind) {
-            DockKind.Logger -> R.string.session_dock_logger
-            DockKind.Rest -> R.string.session_dock_rest
-            DockKind.Mobility -> R.string.session_dock_mobility
-            DockKind.Done -> R.string.session_dock_done
-        }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(Ink.surface.resolve())
-            .padding(20.dp)
-            .testTag("session.dock"),
-    ) {
-        BasicText(
-            stringResource(words),
-            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
         )
     }
 }

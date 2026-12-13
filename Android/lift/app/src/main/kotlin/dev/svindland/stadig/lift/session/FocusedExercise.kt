@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -248,7 +249,8 @@ private fun SetNumber(
                 },
             ).then(if (state == NumberState.Done) Modifier.border(1.5.dp, hairline, CircleShape) else Modifier)
             .padding(horizontal = 6.dp, vertical = 4.dp)
-            .clearAndSetSemantics { },
+            // The row says its number in its own words; a reader doesn't read the pill too. Its tag is for the tests.
+            .clearAndSetSemantics { testTag = "session.setNumber" },
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

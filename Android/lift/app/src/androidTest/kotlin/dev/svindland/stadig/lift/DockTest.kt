@@ -1,0 +1,372 @@
+package dev.svindland.stadig.lift
+
+import android.app.LocaleManager
+import android.content.Intent
+import android.os.LocaleList
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The session's dock on a device, over the real Swift: the app launched as the debug arguments say, at a point in a started
+ * session, and what a person taps in the logger, the rest, the mobility question and the end. Everything a number says is
+ * Swift's; these look at what is shown and at what logging does to the session.
+ */
+class DockTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private var localeChanged = false
+
+    @After
+    fun close() {
+        scenario?.close()
+        if (localeChanged) {
+            context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList()
+        }
+    }
+
+    private fun launch(vararg args: String) {
+        val intent =
+            Intent(
+                context,
+                MainActivity::class.java,
+            ).putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", "-startSession", *args))
+        scenario = ActivityScenario.launch(intent)
+    }
+
+    private fun at(
+        point: String,
+        vararg more: String,
+    ) {
+        launch("-sessionAt", point, *more)
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    // The first call loads the Swift libraries: a slow emulator takes a while.
+    private fun waitFor(
+        tag: String,
+        timeout: Long = 30_000,
+    ) = rule.waitUntil(timeoutMillis = timeout) { exists(tag) }
+
+    private fun waitGone(
+        tag: String,
+        timeout: Long = 10_000,
+    ) = rule.waitUntil(timeoutMillis = timeout) { !exists(tag) }
+
+    private fun words(
+        tag: String,
+        index: Int = 0,
+    ): String =
+        rule
+            .onAllNodesWithTag(tag)[index]
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
+    private fun click(tag: String) {
+        waitFor(tag)
+        rule.onNodeWithTag(tag).performClick()
+    }
+
+    /** A clock's face, "1:23", in seconds. */
+    private fun seconds(clock: String): Int {
+        assertTrue("The clock reads $clock", Regex("""^\d+:\d\d$""").matches(clock))
+        val (minutes, rest) = clock.split(':')
+        return minutes.toInt() * 60 + rest.toInt()
+    }
+
+    /** The number at the start of a load's words, in either decimal mark. */
+    private fun figure(text: String): Double =
+        Regex("""^[+]?\d+(?:[.,]\d+)?""")
+            .find(text.trim())!!
+            .value
+            .replace(',', '.')
+            .toDouble()
+
+    @Test
+    fun aRatingStartsTheRest() {
+        at("set")
+        click("logger.ratingOrange")
+        waitFor("rest.clock")
+        assertTrue("The countdown reads ${words("rest.clock")}", Regex("""^\d+:\d\d$""").matches(words("rest.clock")))
+        // The eyebrow is set in capitals.
+        assertEquals("REST · SET 1 LOGGED", words("rest.eyebrow"))
+    }
+
+    @Test
+    fun aRatingIsAnnouncedPolitely() {
+        at("set")
+        click("logger.ratingOrange")
+        waitFor("session.announcement")
+        val node = rule.onNodeWithTag("session.announcement").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, node.config.getOrNull(SemanticsProperties.LiveRegion))
+        val said =
+            node.config
+                .getOrNull(
+                    SemanticsProperties.ContentDescription,
+                )?.joinToString()
+                .orEmpty()
+                .replace("​", "")
+        assertTrue("It says something", said.isNotBlank())
+    }
+
+    @Test
+    fun missedAsksHowMany() {
+        at("set")
+        click("logger.ratingRed")
+        waitFor("logger.missedSheet")
+        // Missed at the target asks how many it got: the choices Swift offers, which are below the target.
+        val offered = rule.onAllNodes(startsWith("logger.missed.")).fetchSemanticsNodes()
+        assertTrue("The sheet offers reps", offered.isNotEmpty())
+        val reps =
+            offered
+                .first()
+                .config[SemanticsProperties.TestTag]
+                .removePrefix("logger.missed.")
+                .toInt()
+        assertEquals("$reps reps".replace("1 reps", "1 rep"), words("logger.missed.$reps"))
+        click("logger.missed.$reps")
+        waitFor("rest.clock")
+        waitFor("session.loggedSet")
+        val row = words("session.loggedSet")
+        assertTrue("The set logged shows $reps: $row", Regex("""(× $reps\b|\b$reps reps)""").containsMatchIn(row))
+    }
+
+    private fun startsWith(prefix: String) =
+        SemanticsMatcher("has a test tag starting with $prefix") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+        }
+
+    @Test
+    fun stepsMoveTheLoad() {
+        at("set")
+        waitFor("logger.load.entry")
+        val before = figure(words("logger.load.entry"))
+        click("logger.load.plus")
+        rule.waitUntil(timeoutMillis = 10_000) { figure(words("logger.load.entry")) != before }
+        assertTrue("The next load is more than $before", figure(words("logger.load.entry")) > before)
+    }
+
+    @Test
+    fun aCommaLoadUnderNorwegianLogsThatLoad() {
+        // The device's own number format, as a Norwegian's keyboard and screen have it.
+        context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("nb-NO")
+        localeChanged = true
+        at("set")
+        waitFor("logger.load.entry")
+        // The unit is the one the screen's own facts carry: whatever the seeded person lifts in.
+        val unit = words("logger.load.entry").substringAfter(' ')
+        click("logger.load.entry")
+        rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
+        rule.onNodeWithTag("logger.load.entry").performImeAction()
+        rule.waitUntil(timeoutMillis = 10_000) {
+            exists("logger.load.entry") &&
+                words("logger.load.entry").startsWith("82,5")
+        }
+        assertEquals("82,5 $unit", words("logger.load.entry"))
+        click("logger.ratingOrange")
+        waitFor("session.loggedSet")
+        assertTrue(
+            "The set logged shows 82,5: ${words("session.loggedSet")}",
+            words("session.loggedSet").contains("82,5"),
+        )
+    }
+
+    @Test
+    fun aRefusedLoadSaysSo() {
+        at("set")
+        waitFor("logger.load.entry")
+        val before = words("logger.load.entry")
+        click("logger.load.entry")
+        rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5,0")
+        rule.onNodeWithTag("logger.load.entry").performImeAction()
+        waitFor("logger.load.error")
+        assertEquals("The load is as it was", before, words("logger.load.entry"))
+    }
+
+    @Test
+    fun undoInTheRestOpensTheSetAgain() {
+        at("rest")
+        waitFor("session.loggedSet")
+        click("rest.undo")
+        // The set is open again in the list, and the rest is the one before it, as iOS's Undo puts it back.
+        waitGone("session.loggedSet")
+        waitFor("rest.eyebrow")
+        assertEquals("REST · WARM-UP LOGGED", words("rest.eyebrow"))
+    }
+
+    @Test
+    fun skipEndsTheRest() {
+        at("rest")
+        click("rest.skip")
+        waitFor("logger.panel")
+        assertFalse("The rest went", exists("rest.panel"))
+    }
+
+    @Test
+    fun aRecreateMidRestKeepsTheRest() {
+        at("rest")
+        waitFor("rest.clock")
+        val before = seconds(words("rest.clock"))
+        scenario!!.recreate()
+        waitFor("rest.clock")
+        val after = seconds(words("rest.clock"))
+        assertTrue("The rest ran on from $before, not back to $after", after <= before && before - after <= 3)
+        assertTrue("Undo is still there", exists("rest.undo"))
+    }
+
+    @Test
+    fun aFoldMidRestKeepsTheRest() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val size =
+            checkNotNull(
+                arguments.getString("foldableSize"),
+            ) { "The run gives the foldable's size (Scripts/android.sh)" }
+        val density = checkNotNull(arguments.getString("foldableDensity")) { "The run gives the foldable's density" }
+        at("rest")
+        waitFor("rest.clock")
+        val before = seconds(words("rest.clock"))
+        val width =
+            rule
+                .onRoot()
+                .fetchSemanticsNode()
+                .size.width
+        try {
+            shell("wm size $size")
+            shell("wm density $density")
+            rule.waitUntil(timeoutMillis = 20_000) {
+                exists("rest.clock") && rule
+                    .onRoot()
+                    .fetchSemanticsNode()
+                    .size.width != width
+            }
+            val after = seconds(words("rest.clock"))
+            assertTrue("The rest ran on from $before, not back to $after", after <= before && before - after <= 20)
+            assertTrue("Undo is still there", exists("rest.undo"))
+        } finally {
+            shell("wm size reset")
+            shell("wm density reset")
+        }
+        rule.waitUntil(timeoutMillis = 20_000) {
+            exists("rest.clock") &&
+                rule
+                    .onRoot()
+                    .fetchSemanticsNode()
+                    .size.width == width
+        }
+    }
+
+    /** A shell command as the shell runs it, read to its end so it has finished when this returns. */
+    private fun shell(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        val said =
+            android.os.ParcelFileDescriptor
+                .AutoCloseInputStream(output)
+                .use { it.readBytes().decodeToString() }
+        assertFalse("$command failed: $said", said.contains("rror"))
+    }
+
+    @Test
+    fun theMobilityQuestionDoIt() {
+        at("mobility")
+        waitFor("session.mobilityDoIt")
+        assertTrue("The question is in the engine's words", words("session.mobilityQuestion").isNotBlank())
+        click("session.mobilityDoIt")
+        waitGone("session.mobilityDoIt")
+        assertTrue("The dock moved on to a set", exists("logger.panel"))
+    }
+
+    @Test
+    fun theMobilityQuestionSkip() {
+        at("mobility")
+        click("session.mobilitySkip")
+        waitGone("session.mobilitySkip")
+        assertTrue("The dock is still there", exists("session.dock"))
+    }
+
+    @Test
+    fun aDropSetShowsItsDrops() {
+        at("drop-set")
+        waitFor("logger.part.1")
+        assertTrue(
+            "The first drop's reps are a guess: ${words("logger.part.1")}",
+            words("logger.part.1").contains("about"),
+        )
+        assertTrue("A drop has its weight to change", exists("logger.part.1.weight"))
+    }
+
+    @Test
+    fun aRestPauseSetShowsItsBursts() {
+        at("rest-pause")
+        waitFor("logger.part.1")
+        assertTrue("Bursts can be added or taken off", exists("logger.addBurst") || exists("logger.removeBurst"))
+        val before = words("logger.part.1")
+        click("logger.part.1.plus")
+        rule.waitUntil(timeoutMillis = 10_000) { words("logger.part.1") != before }
+        assertNotEquals(before, words("logger.part.1"))
+    }
+
+    @Test
+    fun theSaunaLogsARating() {
+        at("heat", "-gymSauna")
+        click("heat.start")
+        waitFor("heat.done")
+        assertTrue("The countdown runs", exists("heat.clock"))
+        click("heat.done")
+        waitFor("heat.ratingOrange")
+        click("heat.ratingOrange")
+        waitGone("heat.ratingOrange")
+        assertTrue("The dock moved on", exists("session.dock"))
+    }
+
+    @Test
+    fun everySetDoneShowsFinish() {
+        launch()
+        var skipped = 0
+        while (!exists("session.finish")) {
+            assertTrue("Skipped $skipped exercises and the end didn't come", skipped++ < 25)
+            waitFor("session.dock")
+            when {
+                exists("session.mobilitySkip") -> {
+                    click("session.mobilitySkip")
+                }
+
+                exists("session.options") -> {
+                    val name = if (exists("session.exerciseName")) words("session.exerciseName") else ""
+                    click("session.options")
+                    click("session.skipExercise")
+                    rule.waitUntil(timeoutMillis = 10_000) {
+                        exists("session.finish") || exists("session.mobilitySkip") ||
+                            (exists("session.exerciseName") && words("session.exerciseName") != name)
+                    }
+                }
+            }
+            rule.waitForIdle()
+        }
+        assertTrue("Finish is shown", exists("session.finish"))
+    }
+}

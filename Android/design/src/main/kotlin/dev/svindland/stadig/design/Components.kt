@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
@@ -321,7 +322,10 @@ fun <T> InkSegmented(
     }
 }
 
-/** The one action on a screen: full width, filled with the accent. A disabled button is dimmed and says so. */
+/**
+ * The one action on a screen: full width, filled with the accent. A disabled button is dimmed and says so. [description],
+ * when given, is what a screen reader says for it in place of its words.
+ */
 @Composable
 fun InkButton(
     text: String,
@@ -329,6 +333,7 @@ fun InkButton(
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    description: String? = null,
 ) {
     Box(
         modifier
@@ -338,6 +343,7 @@ fun InkButton(
             .clip(RoundedCornerShape(16.dp))
             .background(LocalAccent.current.resolve())
             .testTag(testTag)
+            .semantics { if (description != null) contentDescription = description }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
@@ -358,6 +364,7 @@ fun InkButton(
 /**
  * A choice beside the screen's one action: full width on the raised grey, its words in the accent (or in red when it
  * [destructive]ly removes something). A disabled one is dimmed and says so.
+ * [description], when given, is what a screen reader says for it in place of its words.
  */
 @Composable
 fun InkSecondaryButton(
@@ -367,6 +374,7 @@ fun InkSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    description: String? = null,
 ) {
     Box(
         modifier
@@ -376,6 +384,7 @@ fun InkSecondaryButton(
             .clip(RoundedCornerShape(16.dp))
             .background(Ink.raised.resolve())
             .testTag(testTag)
+            .semantics { if (description != null) contentDescription = description }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
@@ -450,13 +459,17 @@ fun WeekdayChips(
     }
 }
 
-private val STEPPER_HEIGHT = 72.dp
+private val STEPPER_MIN_HEIGHT = 72.dp
 
 /**
- * A number to step and to type: minus, the value over its [label], plus, on the raised grey, 72.dp tall. Minus and plus are
- * tagged `$tag.minus` and `$tag.plus`, and each is a fingertip wide. Tapping the [value] opens a field for typing, tagged
- * `$tag.entry` (the keyboard is the decimal one); Done, or leaving the field, hands what was typed to [onEntry] exactly as
- * typed, and the caller (Swift) decides what it means. The stepper holds no number: [value] is what to show.
+ * A number to step and to type: minus, the value over its [label], plus, on the raised grey, at least 72.dp tall (it grows
+ * with large text, so the label and the value are never cut). Minus and plus are tagged `$tag.minus` and `$tag.plus`, and
+ * each is a fingertip wide. Tapping the [value] opens a field for typing, tagged `$tag.entry` (the keyboard is the decimal
+ * one), which starts from [entry] (the number without its unit, where [value] has one); Done, or leaving the field, hands
+ * what was typed to [onEntry] exactly as typed, and the caller (Swift) decides what it means. The stepper holds no number:
+ * [value] is what to show. [error], when the last thing typed was refused, is said under the stepper in red (tagged
+ * `$tag.error`) and is the field's error for a screen reader. [minusLabel] and [plusLabel] are what a screen reader calls the
+ * two buttons when "Decrease <label>" and "Increase <label>" don't say it.
  */
 @Composable
 fun InkStepper(
@@ -467,45 +480,70 @@ fun InkStepper(
     onEntry: (String) -> Unit,
     tag: String,
     modifier: Modifier = Modifier,
+    entry: String = value,
+    error: String? = null,
+    minusLabel: String? = null,
+    plusLabel: String? = null,
 ) {
     var typing by remember { mutableStateOf(false) }
-    val decrease = stringResource(R.string.stepper_decrease, label)
-    val increase = stringResource(R.string.stepper_increase, label)
+    val decrease = minusLabel ?: stringResource(R.string.stepper_decrease, label)
+    val increase = plusLabel ?: stringResource(R.string.stepper_increase, label)
     val type = stringResource(R.string.stepper_type, label)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(STEPPER_HEIGHT)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Ink.raised.resolve()),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StepperButton(plus = false, description = decrease, tag = "$tag.minus", onClick = onMinus)
-        Column(
-            Modifier.weight(1f).fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+    val spoken = stringResource(R.string.stepper_value, label, value)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = STEPPER_MIN_HEIGHT)
+                // The row is as tall as its tallest part, and the buttons fill that.
+                .height(IntrinsicSize.Min)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Ink.raised.resolve()),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Eyebrow(label, color = Ink.text3.resolve())
-            if (typing) {
-                StepperEntry(value, tag = "$tag.entry", description = type) { text ->
-                    typing = false
-                    if (text != null) onEntry(text)
-                }
-            } else {
-                Box(
-                    Modifier
-                        .heightIn(min = TOUCH_TARGET)
-                        .testTag("$tag.entry")
-                        .clickable(role = Role.Button, onClickLabel = type) { typing = true }
-                        .semantics { contentDescription = "$label $value" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NumeralText(value, base = 30.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            StepperButton(plus = false, description = decrease, tag = "$tag.minus", onClick = onMinus)
+            Column(
+                Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Eyebrow(label, color = Ink.text3.resolve())
+                if (typing) {
+                    StepperEntry(entry, tag = "$tag.entry", description = type) { text ->
+                        typing = false
+                        if (text != null) onEntry(text)
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .heightIn(min = TOUCH_TARGET)
+                            .testTag("$tag.entry")
+                            .clickable(role = Role.Button, onClickLabel = type) { typing = true }
+                            .semantics {
+                                contentDescription = spoken
+                                if (error != null) error(error)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NumeralText(value, base = 30.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
                 }
             }
+            StepperButton(plus = true, description = increase, tag = "$tag.plus", onClick = onPlus)
         }
-        StepperButton(plus = true, description = increase, tag = "$tag.plus", onClick = onPlus)
+        if (error != null) {
+            BasicText(
+                error,
+                // The value says it as its error; a reader doesn't walk here too.
+                modifier =
+                    Modifier
+                        .padding(
+                            horizontal = 4.dp,
+                        ).testTag("$tag.error")
+                        .semantics { hideFromAccessibility() },
+                style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.bad.resolve()),
+            )
+        }
     }
 }
 
