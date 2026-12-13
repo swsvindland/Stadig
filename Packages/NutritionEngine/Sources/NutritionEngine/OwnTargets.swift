@@ -164,6 +164,23 @@ public enum OwnTargets {
             plan: planned.own, graceWeeks: planned.graceWeeks, madeFor: planned.madeFor)
     }
 
+    /// Next week's check-in, made on Sunday and dated Monday, after the person set their own targets
+    /// or went back to the plan's on Sunday (`today` is what they saved): their numbers kept as
+    /// theirs, or Monday's own put back to the plan's. Nil when Monday's already agrees with Sunday's
+    /// (both the plan's), or has no plan side to go back to. Monday's id, day, answers, tape and the
+    /// phase it was made for stay.
+    public static func carried(_ next: CheckIn, after today: CheckIn) -> CheckIn? {
+        if today.isOwn { return kept(today, planned: next.planned ?? next).carrying(from: next) }
+        guard next.isOwn, let plans = next.planned else { return nil }
+        let expenditure = (plans.expenditure / 10).rounded() * 10
+        return CheckIn(
+            id: next.id, day: next.day, expenditure: expenditure, kcal: plans.kcal, protein: plans.protein, carbs: plans.carbs,
+            fat: plans.fat, status: .updated,
+            reason: "Back to the plan's targets, from maintenance of about \(Int(expenditure).formatted()) kcal.",
+            graceWeeks: next.graceWeeks, madeFor: next.madeFor
+        ).carrying(from: next)
+    }
+
     /// What going back to the plan's targets does today.
     public enum Back: Hashable, Sendable {
         /// The plan's targets from today, as a check-in of the plan's.
@@ -205,6 +222,17 @@ extension CheckIn {
 
     /// The numbers in force, as the targets sheet edits them.
     public var own: MacroTargets { MacroTargets(kcal: kcal, protein: protein, carbs: carbs, fat: fat) }
+
+    /// This check-in with the week's answers and tape from `other`, which it replaces, stamped just
+    /// after it rather than from the clock so every device writes the same record.
+    fileprivate func carrying(from other: CheckIn) -> CheckIn {
+        var copy = self
+        copy.answers = other.answers
+        copy.waist = other.waist
+        copy.planCheck = other.planCheck
+        copy.updatedAt = other.updatedAt.addingTimeInterval(0.001)
+        return copy
+    }
 
     /// The plan's side of this check-in: itself, or with the person's own targets on, the plan's
     /// targets carried underneath (nil when there were none, in the assessment).

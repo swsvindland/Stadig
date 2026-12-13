@@ -1705,6 +1705,13 @@ final class AppModel {
         // Setting their own targets, or going back, the person has seen to the week's check-in:
         // on a Monday this one takes its place, and Today has nothing more to say about it.
         updateSettings { $0.checkInPutAway = checkIn.day }
+        // On a Sunday next week's check-in is already made, dated Monday: it follows, keeping their
+        // numbers as theirs or going back to the plan's (`OwnTargets.carried`).
+        if let next = store.all(CheckIn.self).filter({ $0.day == checkIn.day.adding(days: 1) }).max(by: { $0.updatedAt < $1.updatedAt }),
+            let carried = OwnTargets.carried(next, after: checkIn)
+        {
+            saveForItsDay(carried)
+        }
     }
 
     /// Saves a check-in made with its day's id, so it replaces one made that day rather than sitting
