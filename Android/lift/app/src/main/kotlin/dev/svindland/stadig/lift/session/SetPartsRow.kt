@@ -43,6 +43,7 @@ import dev.svindland.stadig.design.InkStepper
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.PartView
@@ -53,6 +54,23 @@ import dev.svindland.stadig.lift.shared.SetStyle
 import dev.svindland.stadig.lift.shared.figure
 import dev.svindland.stadig.lift.shared.formatLoadNumber
 import dev.svindland.stadig.lift.shared.line
+
+/**
+ * The set whose parts a row changes, and which numbers: the dock's (`draft` "dock", tags `logger.*`) or the open correction's
+ * ("edit", tags `editSet.*`). Every request names the item and set of the view the row was drawn from (P63).
+ */
+internal data class PartsTarget(
+    val itemID: String,
+    val setID: String,
+    val draft: String,
+    val tagPrefix: String,
+) {
+    companion object {
+        fun dock(logger: LoggerView) = PartsTarget(logger.itemID, logger.setID, SessionActions.DRAFT_DOCK, "logger")
+
+        fun edit(edit: EditView) = PartsTarget(edit.itemID, edit.setID, SessionActions.DRAFT_EDIT, "editSet")
+    }
+}
 
 /** A rest-pause set's bursts to a row on the phone: the planned three; a fourth goes on the next. */
 private const val BURSTS_A_ROW = 3
@@ -73,7 +91,7 @@ private val PART_HEIGHT = 48.dp
 @Composable
 internal fun SetPartsRow(
     parts: PartsView,
-    logger: LoggerView,
+    target: PartsTarget,
     send: (SessionRequest) -> Unit,
     typedInvalid: Boolean,
     onTyped: (String) -> Unit,
@@ -93,8 +111,8 @@ internal fun SetPartsRow(
                 Box(
                     Modifier
                         .size(PART_HEIGHT)
-                        .testTag("logger.removeBurst")
-                        .clickable(role = Role.Button) { send(request(logger, SessionActions.REMOVE_BURST)) }
+                        .testTag("${target.tagPrefix}.removeBurst")
+                        .clickable(role = Role.Button) { send(request(target, SessionActions.REMOVE_BURST)) }
                         .semantics { contentDescription = description },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -105,8 +123,8 @@ internal fun SetPartsRow(
                 Box(
                     Modifier
                         .heightIn(min = PART_HEIGHT)
-                        .testTag("logger.addBurst")
-                        .clickable(role = Role.Button) { send(request(logger, SessionActions.ADD_BURST)) }
+                        .testTag("${target.tagPrefix}.addBurst")
+                        .clickable(role = Role.Button) { send(request(target, SessionActions.ADD_BURST)) }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -132,7 +150,7 @@ internal fun SetPartsRow(
             parts.empty?.let {
                 BasicText(
                     LiveText.partsEmpty(it, strings),
-                    modifier = Modifier.testTag("logger.partsEmpty"),
+                    modifier = Modifier.testTag("${target.tagPrefix}.partsEmpty"),
                     style = TextStyle(fontSize = 12.sp, color = Ink.text3.resolve()),
                 )
             }
@@ -148,7 +166,7 @@ internal fun SetPartsRow(
                         part = part,
                         index = index,
                         style = parts.style,
-                        logger = logger,
+                        target = target,
                         send = send,
                         onWeight = { changing = if (changing == index) null else index },
                         modifier =
@@ -164,7 +182,7 @@ internal fun SetPartsRow(
                     PartWeight(
                         part = part,
                         index = index,
-                        logger = logger,
+                        target = target,
                         send = send,
                         error = typedInvalid,
                         onTyped = onTyped,
@@ -176,19 +194,19 @@ internal fun SetPartsRow(
 }
 
 private fun request(
-    logger: LoggerView,
+    target: PartsTarget,
     action: String,
     part: Int? = null,
     step: Int? = null,
     text: String? = null,
 ) = SessionRequest.of(
     action,
-    itemID = logger.itemID,
-    setID = logger.setID,
+    itemID = target.itemID,
+    setID = target.setID,
     step = step,
     text = text,
     part = part,
-    draft = SessionActions.DRAFT_DOCK,
+    draft = target.draft,
 )
 
 /** One burst or drop: its reps between − and +, and a drop's weight before them, which a tap opens to change. */
@@ -197,7 +215,7 @@ private fun PartControl(
     part: PartView,
     index: Int,
     style: SetStyle,
-    logger: LoggerView,
+    target: PartsTarget,
     send: (SessionRequest) -> Unit,
     onWeight: () -> Unit,
     modifier: Modifier,
@@ -217,7 +235,7 @@ private fun PartControl(
             .heightIn(min = PART_HEIGHT)
             .clip(RoundedCornerShape(14.dp))
             .background(Ink.raised.resolve())
-            .testTag("logger.part.$number")
+            .testTag("${target.tagPrefix}.part.$number")
             // One element for a screen reader: "Drop 1, 35 kg, about 8 reps"; its buttons stay their own.
             .semantics(mergeDescendants = true) {
                 contentDescription = label
@@ -230,7 +248,7 @@ private fun PartControl(
             Box(
                 Modifier
                     .heightIn(min = PART_HEIGHT)
-                    .testTag("logger.part.$number.weight")
+                    .testTag("${target.tagPrefix}.part.$number.weight")
                     .clickable(role = Role.Button, onClickLabel = change, onClick = onWeight)
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -247,10 +265,10 @@ private fun PartControl(
         }
         StepButton(
             plus = false,
-            tag = "logger.part.$number.minus",
+            tag = "${target.tagPrefix}.part.$number.minus",
             description = stringResource(R.string.logger_part_fewer, name),
         ) {
-            send(request(logger, SessionActions.PART_REPS, part = index, step = -1))
+            send(request(target, SessionActions.PART_REPS, part = index, step = -1))
         }
         Row(
             Modifier.weight(1f),
@@ -278,10 +296,10 @@ private fun PartControl(
         }
         StepButton(
             plus = true,
-            tag = "logger.part.$number.plus",
+            tag = "${target.tagPrefix}.part.$number.plus",
             description = stringResource(R.string.logger_part_more, name),
         ) {
-            send(request(logger, SessionActions.PART_REPS, part = index, step = 1))
+            send(request(target, SessionActions.PART_REPS, part = index, step = 1))
         }
     }
 }
@@ -293,7 +311,7 @@ private const val PART_FIGURE_SP = 22f
 private fun PartWeight(
     part: PartView,
     index: Int,
-    logger: LoggerView,
+    target: PartsTarget,
     send: (SessionRequest) -> Unit,
     error: Boolean,
     onTyped: (String) -> Unit,
@@ -307,13 +325,13 @@ private fun PartWeight(
     InkStepper(
         value = weight.line(locale, strings).orEmpty(),
         label = name,
-        onMinus = { send(request(logger, SessionActions.PART_LOAD, part = index, step = -1)) },
-        onPlus = { send(request(logger, SessionActions.PART_LOAD, part = index, step = 1)) },
+        onMinus = { send(request(target, SessionActions.PART_LOAD, part = index, step = -1)) },
+        onPlus = { send(request(target, SessionActions.PART_LOAD, part = index, step = 1)) },
         onEntry = {
             onTyped("part.$index")
-            send(request(logger, SessionActions.TYPE_PART_LOAD, part = index, text = it))
+            send(request(target, SessionActions.TYPE_PART_LOAD, part = index, text = it))
         },
-        tag = "logger.part.${index + 1}.load",
+        tag = "${target.tagPrefix}.part.${index + 1}.load",
         entry = formatLoadNumber(amount, locale),
         error = if (error) stringResource(R.string.logger_refused) else null,
     )

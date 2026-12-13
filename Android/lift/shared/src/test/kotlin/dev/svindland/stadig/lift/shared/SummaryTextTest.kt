@@ -112,4 +112,18 @@ class SummaryTextTest {
         assertEquals("Upper A · done · Thu 10 Dec", SummaryText.eyebrow("Upper A", "2026-12-10", strings, uk))
         assertEquals("Upper A · done · Thu, Dec 10", SummaryText.eyebrow("Upper A", "2026-12-10", strings, Locale.US))
     }
+
+    // SessionSummaryView.swift:171: unit: model.gym.unit.symbol
+    @Test
+    fun theEstimatesUnitIsTheGymsSymbol() {
+        assertEquals("kg", SummaryText.unit(WeightUnit.Kg, strings))
+        assertEquals("lb", SummaryText.unit(WeightUnit.Lb, strings))
+    }
+
+    // SessionSummaryView.swift:196: Text("\(before) →")
+    @Test
+    fun whatItWasIsFollowedByAnArrow() {
+        assertEquals("98.4 →", SummaryText.movedBefore("98.4", strings))
+        assertEquals("40 →", SummaryText.movedBefore("40", strings))
+    }
 }

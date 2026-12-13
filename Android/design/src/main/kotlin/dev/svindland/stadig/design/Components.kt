@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -272,6 +273,8 @@ private fun Check(
  * A few choices on the raised grey, the chosen one lifted onto the card colour. Each segment is tagged
  * [testTagPrefix] plus its value with a capital first letter ("onboarding.days" and 3 give `onboarding.days3`,
  * "onboarding.weightUnit" and "kg" give `onboarding.weightUnitKg`). [groupLabel] is what TalkBack says for the group.
+ * [fitWords] keeps each word on one line, shrinking it a little where the segment is narrower than the word (five choices
+ * across a phone) rather than breaking it in two.
  */
 @Composable
 fun <T> InkSegmented(
@@ -281,6 +284,7 @@ fun <T> InkSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     groupLabel: String? = null,
+    fitWords: Boolean = false,
 ) {
     val lifted = Ink.surface.resolve()
     Row(
@@ -317,6 +321,8 @@ fun <T> InkSegmented(
                             textAlign = TextAlign.Center,
                         ),
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                    maxLines = if (fitWords) 1 else Int.MAX_VALUE,
+                    autoSize = if (fitWords) TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp) else null,
                 )
             }
         }

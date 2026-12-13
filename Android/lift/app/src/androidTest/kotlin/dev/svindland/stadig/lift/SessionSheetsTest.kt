@@ -1,0 +1,270 @@
+package dev.svindland.stadig.lift
+
+import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The session's sheets on a device, over the real Swift: finishing with how it felt, discarding, swapping an exercise and
+ * correcting a logged set. Every number and name is Swift's; these look at what the sheets show and what the answers do to
+ * the session behind them.
+ */
+class SessionSheetsTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After
+    fun close() {
+        scenario?.close()
+    }
+
+    private fun launch(vararg args: String) {
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", "-startSession", *args))
+        scenario = ActivityScenario.launch(intent)
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    // The first call loads the Swift libraries: a slow emulator takes a while.
+    private fun waitFor(
+        tag: String,
+        timeout: Long = 30_000,
+    ) = rule.waitUntil(timeoutMillis = timeout) { exists(tag) }
+
+    private fun waitGone(
+        tag: String,
+        timeout: Long = 15_000,
+    ) = rule.waitUntil(timeoutMillis = timeout) { !exists(tag) }
+
+    private fun click(tag: String) {
+        waitFor(tag)
+        rule.onNodeWithTag(tag).performClick()
+    }
+
+    private fun words(
+        tag: String,
+        index: Int = 0,
+    ): String =
+        rule
+            .onAllNodesWithTag(tag)[index]
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
+    private fun count(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
+
+    /** An option's name, which sits inside the row a screen reader hears whole: found in the unmerged tree. */
+    private fun optionName(index: Int = 0): String =
+        rule
+            .onAllNodesWithTag("swap.optionName", useUnmergedTree = true)[index]
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
+    @Test
+    fun finishNowSavesTheSession() {
+        launch("-sessionAt", "rest")
+        click("session.options")
+        click("session.finishNow")
+        waitFor("feedback.save")
+        // The picks start where iOS's do: OK, and a little sore.
+        click("feedback.save")
+        waitFor("summary.done")
+        assertTrue(
+            "The summary shows what it taught",
+            exists("summary.lessons") || exists("summary.moved") || exists("summary.minutes"),
+        )
+    }
+
+    @Test
+    fun finishingWithNothingLoggedGoesToToday() {
+        launch()
+        click("session.options")
+        click("session.finishNow")
+        click("feedback.save")
+        waitFor("today.screen")
+        assertFalse("A session with nothing in it has no summary", exists("summary.done"))
+        assertFalse("The page went", exists("session.screen"))
+    }
+
+    @Test
+    fun theFeedbackSheetHasItsPicksAndGoesBack() {
+        launch("-sessionAt", "rest", "-sessionSheet", "feedback")
+        waitFor("feedback.save")
+        assertTrue("Energy is asked", exists("feedback.energy3"))
+        assertTrue("Soreness is asked", exists("feedback.soreness1"))
+        click("feedback.energy5")
+        click("feedback.back")
+        waitGone("feedback.save")
+        assertTrue("Back to the session", exists("session.screen"))
+    }
+
+    @Test
+    fun theDocksFinishOpensTheFeedbackSheet() {
+        launch()
+        var skipped = 0
+        while (!exists("session.finish")) {
+            assertTrue("Skipped $skipped exercises and the end didn't come", skipped++ < 25)
+            waitFor("session.dock")
+            when {
+                exists("session.mobilitySkip") -> click("session.mobilitySkip")
+                exists("session.skipExercise") -> click("session.skipExercise")
+                else -> click("session.options")
+            }
+            rule.waitForIdle()
+        }
+        click("session.finish")
+        waitFor("feedback.save")
+    }
+
+    @Test
+    fun discardAsksThenDiscards() {
+        launch("-sessionAt", "rest")
+        click("session.options")
+        click("session.discard")
+        waitFor("session.confirmDiscard")
+        // Asked first: the session is still behind the question.
+        assertTrue("Nothing is discarded until it is confirmed", exists("session.screen"))
+        click("session.confirmDiscard")
+        waitFor("today.screen")
+        assertFalse("There is no session to resume", exists("today.resumeSession"))
+        assertFalse("No summary for a discarded session", exists("summary.done"))
+    }
+
+    @Test
+    fun cancellingDiscardKeepsTheSession() {
+        launch("-sessionAt", "rest")
+        click("session.options")
+        click("session.discard")
+        click("session.cancelDiscard")
+        waitGone("session.confirmDiscard")
+        assertTrue("The session is still there", exists("session.screen"))
+        assertTrue("With its rest", exists("rest.clock"))
+    }
+
+    @Test
+    fun aSwapReplacesTheExercise() {
+        launch()
+        waitFor("session.exerciseName")
+        val before = words("session.exerciseName")
+        click("session.options")
+        click("session.swap")
+        waitFor("swap.option")
+        val name = optionName()
+        assertTrue("An option has a name", name.isNotBlank())
+        rule.onAllNodesWithTag("swap.option")[0].performClick()
+        rule.waitUntil(
+            timeoutMillis = 15_000,
+        ) { exists("session.exerciseName") && words("session.exerciseName") == name }
+        waitFor("session.insteadOf")
+        assertEquals("Instead of $before", words("session.insteadOf"))
+        assertFalse("The sheet closed", exists("swap.option"))
+    }
+
+    @Test
+    fun theSwapSearchFilters() {
+        launch("-sessionSheet", "swap")
+        waitFor("swap.option")
+        val all = count("swap.option")
+        val first = optionName()
+        // A word of the first option's own name finds it, and fewer or as many; nonsense finds none.
+        val word = first.split(' ').maxBy { it.length }.take(4)
+        rule.onNodeWithTag("swap.search").performTextReplacement(word)
+        rule.waitUntil(timeoutMillis = 10_000) {
+            count("swap.option") in 1..all && runCatching { optionName().contains(word, true) }.getOrDefault(false)
+        }
+        rule.onNodeWithTag("swap.search").performTextReplacement("zzzzqq")
+        rule.waitUntil(timeoutMillis = 10_000) { count("swap.option") == 0 }
+        click("swap.cancel")
+        waitGone("swap.search")
+    }
+
+    /** The reps of the open correction, as its stepper shows them. */
+    private fun correctionReps(): Int = words("editSet.reps.entry").trim().toInt()
+
+    /** The last logged row's words: the set just logged, which the correction was opened for. */
+    private fun lastLoggedRow(): String = words("session.loggedSet", count("session.loggedSet") - 1)
+
+    @Test
+    fun aCorrectionChangesTheLoggedSet() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.save")
+        val before = correctionReps()
+        click("editSet.reps.minus")
+        rule.waitUntil(timeoutMillis = 10_000) { correctionReps() == before - 1 }
+        click("editSet.save")
+        waitGone("editSet.save")
+        rule.waitUntil(timeoutMillis = 10_000) { lastLoggedRow().contains("× ${before - 1}") }
+    }
+
+    @Test
+    fun aTypedLoadIsKeptWhenSaveIsTappedWithoutDone() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.load.entry")
+        click("editSet.load.entry")
+        rule.onNodeWithTag("editSet.load.entry").performTextReplacement("47.5")
+        // No Done on the keyboard: the field is still open when Save is tapped.
+        click("editSet.save")
+        waitGone("editSet.save")
+        rule.waitUntil(timeoutMillis = 10_000) { lastLoggedRow().contains("47.5") }
+    }
+
+    @Test
+    fun cancelLeavesTheSetAsItWas() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.cancel")
+        val row = lastLoggedRow()
+        click("editSet.reps.plus")
+        click("editSet.cancel")
+        waitGone("editSet.cancel")
+        assertEquals(row, lastLoggedRow())
+    }
+
+    @Test
+    fun aLoggedRowOpensItsCorrection() {
+        launch("-sessionAt", "rest")
+        waitFor("session.loggedSet")
+        // Scrolled into the page's own part of the screen: the rest's dock covers the rest.
+        rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
+        waitFor("editSet.save")
+    }
+
+    @Test
+    fun anOpenCorrectionSurvivesARecreate() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.save")
+        val before = correctionReps()
+        click("editSet.reps.minus")
+        rule.waitUntil(timeoutMillis = 10_000) { correctionReps() == before - 1 }
+        click("editSet.reps.minus")
+        rule.waitUntil(timeoutMillis = 10_000) { correctionReps() == before - 2 }
+        checkNotNull(scenario).recreate()
+        waitFor("editSet.save")
+        rule.waitUntil(timeoutMillis = 10_000) { exists("editSet.reps.entry") && correctionReps() == before - 2 }
+        assertEquals(before - 2, correctionReps())
+    }
+}

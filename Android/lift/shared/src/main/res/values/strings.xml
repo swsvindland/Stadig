@@ -228,6 +228,13 @@
     <string name="live_undo_hint">%1$s. Takes it back to log again.</string>
     <string name="live_rest_of">of %1$s</string>
     <string name="live_undone">%1$s undone</string>
+    <!-- The feedback sheet's eyebrow and the joints count (SetLogger.swift's FeedbackSheet). -->
+    <string name="live_feedback_eyebrow">%1$s · Finish</string>
+    <string name="live_joints_none">None</string>
+    <plurals name="live_joints_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
     <plurals name="live_log_rep_out">
         <item quantity="one">Log %1$d rep</item>
         <item quantity="other">Log %1$d reps</item>
@@ -295,6 +302,7 @@
         <item quantity="other">+%1$d today</item>
     </plurals>
     <string name="summary_score">%1$s %2$d</string>
+    <string name="summary_moved_before">%1$s →</string>
     <string name="summary_next">Next: %1$s</string>
     <string name="summary_next_on">Next: %1$s on %2$s</string>
 </resources>

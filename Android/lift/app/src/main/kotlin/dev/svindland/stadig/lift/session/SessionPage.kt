@@ -15,6 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,11 +33,15 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.LiveView
+import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.shared.SwapScreen
+import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The widest the page gets: a column centred at this at every width, on a phone, a fold or a tablet (P80). */
@@ -42,14 +49,14 @@ private val MAX_CONTENT_WIDTH = 560.dp
 
 /**
  * The live session's page, over Today: the top bar with its strip of rulers, the exercise in front of you and its sets, the
- * next exercise and the whole session, with the [dock] at the bottom (the set to log, the rest, the mobility question or
- * the end) and [sheets] drawn over it all. Both are slots: a [LiveView] is what they are given (and the dock whether the text
- * just typed was refused), and they send what the person does through [viewModel]. The content scrolls above the dock, which sits inside the safe drawing insets (the keyboard's
- * too), so the dock goes up with the keyboard.
+ * next exercise and the whole session, with the dock at the bottom (the set to log, the rest, the mobility question or the end)
+ * and the sheets drawn over it all: how the session felt, the swap, the correction and Discard's question. The content scrolls
+ * above the dock, which sits inside the safe drawing insets (the keyboard's too), so the dock goes up with the keyboard.
  *
  * The chevron is [onMinimize]: the session keeps running and Today offers Resume. Back is not handled here: Navigation's own
  * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. [onEnded]
- * is told once when there's nothing left to show: the summary to open, or no session at all.
+ * is told once when there's nothing left to show: the summary to open, or no session at all. [launchSheet] is the debug launch's
+ * `-sessionSheet`: the sheet to open once the session is there, and [onLaunched] says it has been.
  */
 @Composable
 fun SessionPage(
@@ -57,8 +64,8 @@ fun SessionPage(
     onMinimize: () -> Unit,
     onEnded: (Ended) -> Unit,
     modifier: Modifier = Modifier,
-    dock: @Composable (LiveView, Boolean) -> Unit,
-    sheets: @Composable (LiveView) -> Unit,
+    launchSheet: String? = null,
+    onLaunched: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.ended) { state.ended?.let(onEnded) }
@@ -67,24 +74,61 @@ fun SessionPage(
         send = viewModel::send,
         onRetry = viewModel::retry,
         onMinimize = onMinimize,
-        dock = dock,
-        sheets = sheets,
+        finish = viewModel::finish,
+        swapOptions = viewModel::swapOptions,
         modifier = modifier,
+        launchSheet = launchSheet,
+        onLaunched = onLaunched,
     )
 }
 
-/** [SessionPage]'s content for a [state]: nothing to look up, so a test can host it directly. */
+/**
+ * [SessionPage]'s content for a [state]: nothing to look up, so a test can host it directly. [finish] ends the session with how
+ * it felt, and [swapOptions] asks for what an exercise can be swapped for.
+ */
 @Composable
 fun SessionContent(
     state: LiveSessionState,
     send: (SessionRequest) -> Unit,
     onRetry: () -> Unit,
     onMinimize: () -> Unit,
-    dock: @Composable (LiveView, Boolean) -> Unit,
-    sheets: @Composable (LiveView) -> Unit,
+    finish: (energy: Int, soreness: Int, joints: List<String>) -> Unit,
+    swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
     modifier: Modifier = Modifier,
+    launchSheet: String? = null,
+    onLaunched: () -> Unit = {},
 ) {
     val live = state.screen?.live
+    // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(live != null, launchSheet) {
+        if (live != null && launchSheet != null) {
+            onLaunched()
+            when (launchSheet) {
+                "feedback" -> {
+                    sheet = SHEET_FEEDBACK
+                }
+
+                "swap" -> {
+                    live.focus?.itemID?.let { sheet = SHEET_SWAP + it }
+                }
+
+                // Android's own, for a shot of Discard's question: iOS has no sheet to open for it.
+                "discard" -> {
+                    sheet = SHEET_DISCARD
+                }
+
+                // The set just logged: the last row of the exercise in front that a correction opens for.
+                "edit" -> {
+                    live.focus?.let { focus ->
+                        focus.sets.lastOrNull { it.editable }?.let {
+                            send(SessionRequest.of(SessionActions.EDIT_OPEN, itemID = focus.itemID, setID = it.setID))
+                        }
+                    }
+                }
+            }
+        }
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -104,6 +148,9 @@ fun SessionContent(
                     live = live,
                     onMinimize = onMinimize,
                     send = send,
+                    onSwap = { sheet = SHEET_SWAP + it },
+                    onFinishNow = { sheet = SHEET_FEEDBACK },
+                    onDiscard = { sheet = SHEET_DISCARD },
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                 )
                 Column(
@@ -114,14 +161,97 @@ fun SessionContent(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SessionBody(live, send)
+                    SessionBody(live, send, onSwap = { sheet = SHEET_SWAP + it })
                 }
-                dock(live, state.screen?.typedInvalid == true)
+                Dock(
+                    live,
+                    state.screen?.typedInvalid == true,
+                    send,
+                    onFinish = { sheet = SHEET_FEEDBACK },
+                )
             }
         }
-        if (live != null) sheets(live)
+        if (live != null) {
+            SessionSheets(
+                live = live,
+                edit = state.screen?.edit,
+                typedInvalid = state.screen?.typedInvalid == true,
+                sheet = sheet,
+                finishing = state.finishing,
+                send = send,
+                finish = finish,
+                swapOptions = swapOptions,
+                onClose = { sheet = null },
+            )
+        }
     }
 }
+
+private const val SHEET_FEEDBACK = "feedback"
+private const val SHEET_SWAP = "swap:"
+private const val SHEET_DISCARD = "discard"
+
+/** The sheet open over the session, if one is: how it felt, a swap, Discard's question, or the correction Swift has open. */
+@Composable
+private fun SessionSheets(
+    live: LiveView,
+    edit: EditView?,
+    typedInvalid: Boolean,
+    sheet: String?,
+    finishing: Boolean,
+    send: (SessionRequest) -> Unit,
+    finish: (energy: Int, soreness: Int, joints: List<String>) -> Unit,
+    swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
+    onClose: () -> Unit,
+) {
+    when {
+        sheet == SHEET_FEEDBACK -> {
+            FeedbackSheet(
+                title = live.title,
+                joints = live.joints,
+                saving = finishing,
+                onSave = { energy, soreness, joints ->
+                    onClose()
+                    finish(energy, soreness, joints)
+                },
+                onBack = onClose,
+            )
+        }
+
+        sheet == SHEET_DISCARD -> {
+            DiscardSheet(
+                onDiscard = {
+                    onClose()
+                    send(SessionRequest.of(SessionActions.DISCARD))
+                },
+                onCancel = onClose,
+            )
+        }
+
+        sheet != null && sheet.startsWith(SHEET_SWAP) -> {
+            val itemId = sheet.removePrefix(SHEET_SWAP)
+            SwapSheet(
+                itemId = itemId,
+                name = live.nameOf(itemId).orEmpty(),
+                options = swapOptions,
+                onPick = { exerciseId ->
+                    onClose()
+                    send(SessionRequest.of(SessionActions.SWAP, itemID = itemId, exerciseID = exerciseId))
+                },
+                onCancel = onClose,
+            )
+        }
+
+        // The correction is Swift's: while it holds one open the sheet shows its numbers.
+        edit != null -> {
+            EditSetSheet(edit, typedInvalid, send)
+        }
+    }
+}
+
+/** An exercise's name by its item: the one in front of you, or a row of the whole session. */
+private fun LiveView.nameOf(itemId: String): String? =
+    focus?.takeIf { it.itemID == itemId }?.name ?: others.firstOrNull { it.itemID == itemId }?.name
 
 /** A request that failed: said in words with Try again, over the screen already there if there is one. */
 @Composable

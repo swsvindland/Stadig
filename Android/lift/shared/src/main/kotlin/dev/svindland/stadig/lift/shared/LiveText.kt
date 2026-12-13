@@ -477,6 +477,23 @@ object LiveText {
             LoadTitle.Weight -> strings.get(R.string.live_load_title_weight)
         }
 
+    /** The feedback sheet's eyebrow, over "How was it?": "Upper A · Finish" (SetLogger.swift's FeedbackSheet). */
+    fun feedbackEyebrow(
+        title: String,
+        strings: Strings,
+    ): String = strings.get(R.string.live_feedback_eyebrow, title)
+
+    /** What the joint pain question has so far, at its right: "None", or "2 picked". */
+    fun jointsPicked(
+        count: Int,
+        strings: Strings,
+    ): String =
+        if (count <= 0) {
+            strings.get(R.string.live_joints_none)
+        } else {
+            strings.plural(R.plurals.live_joints_picked, count, count)
+        }
+
     /** The rest's eyebrow: "Rest · Set 2 logged", and "Rest" when nothing was logged before it (SessionScreen.swift's RestPanel). */
     fun restEyebrow(
         logged: JustLoggedView?,

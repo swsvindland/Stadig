@@ -535,4 +535,18 @@ class LiveTextTest {
         assertEquals("8 reps", LiveText.partReps(burst(8), strings))
         assertEquals("1 rep", LiveText.partReps(burst(1), strings))
     }
+
+    @Test
+    fun theFeedbackSheetNamesTheSessionItEnds() {
+        // SetLogger.swift: eyebrow: model.live.map { "\($0.plan.title) · Finish" }
+        assertEquals("Upper A · Finish", LiveText.feedbackEyebrow("Upper A", strings))
+    }
+
+    @Test
+    fun theJointsPickedAreCounted() {
+        // SetLogger.swift: SectionEyebrow("Any joint pain?", detail: pain.isEmpty ? "None" : "\(pain.count) picked")
+        assertEquals("None", LiveText.jointsPicked(0, strings))
+        assertEquals("1 picked", LiveText.jointsPicked(1, strings))
+        assertEquals("3 picked", LiveText.jointsPicked(3, strings))
+    }
 }

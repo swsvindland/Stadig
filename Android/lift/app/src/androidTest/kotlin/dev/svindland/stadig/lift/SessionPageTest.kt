@@ -27,7 +27,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
-import dev.svindland.stadig.lift.session.Dock
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppBridge
@@ -139,8 +138,6 @@ class SessionPageTest {
                         session,
                         onMinimize = {},
                         onEnded = {},
-                        dock = { live, typedInvalid -> Dock(live, typedInvalid, send = session::send, onFinish = {}) },
-                        sheets = {},
                     )
                 }
             }

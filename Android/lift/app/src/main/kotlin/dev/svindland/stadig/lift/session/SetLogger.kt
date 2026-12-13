@@ -59,6 +59,7 @@ import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LoadTitle
+import dev.svindland.stadig.lift.shared.LoadView
 import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -149,7 +150,7 @@ internal fun SetLogger(
 }
 
 /** The requests that carry a typed number: they are the commit itself, so they don't first let go of the focus. */
-private val TYPED_ACTIONS =
+internal val TYPED_ACTIONS =
     setOf(
         SessionActions.TYPE_LOAD,
         SessionActions.TYPE_REPS,
@@ -211,6 +212,78 @@ private fun about(
     draft = if (draft) SessionActions.DRAFT_DOCK else null,
 )
 
+/**
+ * The load and the reps steppers, the dock's and the correction's: side by side as iOS keeps them, the reps at a fixed width and
+ * the load taking the rest, where the room is wide enough for both at the narrower buttons; one over the other below that and at
+ * large text. [request] makes the request an action is, naming the set it was drawn from; [refused] says whether what was last
+ * typed into a field ("load" or "reps") was refused, and [onTyped] is told which field is being typed into.
+ */
+@Composable
+internal fun LoadAndReps(
+    load: LoadView?,
+    loadTitle: LoadTitle?,
+    reps: Int,
+    repsLabel: String,
+    tagPrefix: String,
+    request: (action: String, step: Int?, text: String?) -> SessionRequest,
+    send: (SessionRequest) -> Unit,
+    refused: (String) -> Boolean,
+    onTyped: (String) -> Unit,
+) {
+    val strings = strings()
+    val locale = LocalConfiguration.current.locales[0]
+    val refusal = stringResource(R.string.logger_refused)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val sideBySide = load != null && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH
+        val loadStepper: @Composable (Modifier) -> Unit = { modifier ->
+            load?.let {
+                InkStepper(
+                    value = it.line(locale, strings).orEmpty(),
+                    label = LiveText.loadTitle(loadTitle ?: LoadTitle.Weight, strings),
+                    onMinus = { send(request(SessionActions.LOAD, -1, null)) },
+                    onPlus = { send(request(SessionActions.LOAD, 1, null)) },
+                    onEntry = { text ->
+                        onTyped("load")
+                        send(request(SessionActions.TYPE_LOAD, null, text))
+                    },
+                    tag = "$tagPrefix.load",
+                    modifier = modifier,
+                    entry = it.amount?.let { amount -> formatLoadNumber(amount, locale) }.orEmpty(),
+                    error = if (refused("load")) refusal else null,
+                    buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
+                )
+            }
+        }
+        val repsStepper: @Composable (Modifier) -> Unit = { modifier ->
+            InkStepper(
+                value = reps.toString(),
+                label = repsLabel,
+                onMinus = { send(request(SessionActions.REPS, -1, null)) },
+                onPlus = { send(request(SessionActions.REPS, 1, null)) },
+                onEntry = { text ->
+                    onTyped("reps")
+                    send(request(SessionActions.TYPE_REPS, null, text))
+                },
+                tag = "$tagPrefix.reps",
+                modifier = modifier,
+                error = if (refused("reps")) refusal else null,
+                buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
+            )
+        }
+        if (sideBySide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                loadStepper(Modifier.weight(1f))
+                repsStepper(Modifier.width(REPS_STEPPER_WIDTH))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                loadStepper(Modifier)
+                repsStepper(Modifier)
+            }
+        }
+    }
+}
+
 /** The load and the reps, the parts of a styled set, and what logs the set: Done, "Log N reps" or how it felt. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -232,70 +305,30 @@ private fun StrengthControls(
         send(about(logger, SessionActions.LOG, rating = rating?.raw))
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Side by side as iOS keeps them, the reps at a fixed width and the load taking the rest, where the dock is wide enough for
-        // both steppers at the narrower buttons; one over the other below that and at large text.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val sideBySide = logger.load != null && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH
-            val loadStepper: @Composable (Modifier) -> Unit = { modifier ->
-                logger.load?.let { load ->
-                    InkStepper(
-                        value = load.line(locale, strings).orEmpty(),
-                        label = LiveText.loadTitle(logger.loadTitle ?: LoadTitle.Weight, strings),
-                        onMinus = { send(about(logger, SessionActions.LOAD, step = -1, draft = true)) },
-                        onPlus = { send(about(logger, SessionActions.LOAD, step = 1, draft = true)) },
-                        onEntry = {
-                            onTyped("load")
-                            send(about(logger, SessionActions.TYPE_LOAD, text = it, draft = true))
-                        },
-                        tag = "logger.load",
-                        modifier = modifier,
-                        entry = load.amount?.let { formatLoadNumber(it, locale) }.orEmpty(),
-                        error = if (refused("load")) refusal else null,
-                        buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
-                    )
-                }
-            }
-            val repsStepper: @Composable (Modifier) -> Unit = { modifier ->
-                InkStepper(
-                    value = logger.reps.toString(),
-                    label =
-                        stringResource(
-                            if (logger.kind ==
-                                SetKind.RepOut
-                            ) {
-                                R.string.logger_reps_done
-                            } else {
-                                R.string.logger_reps
-                            },
-                        ),
-                    onMinus = { send(about(logger, SessionActions.REPS, step = -1, draft = true)) },
-                    onPlus = { send(about(logger, SessionActions.REPS, step = 1, draft = true)) },
-                    onEntry = {
-                        onTyped("reps")
-                        send(about(logger, SessionActions.TYPE_REPS, text = it, draft = true))
+        LoadAndReps(
+            load = logger.load,
+            loadTitle = logger.loadTitle,
+            reps = logger.reps,
+            repsLabel =
+                stringResource(
+                    if (logger.kind ==
+                        SetKind.RepOut
+                    ) {
+                        R.string.logger_reps_done
+                    } else {
+                        R.string.logger_reps
                     },
-                    tag = "logger.reps",
-                    modifier = modifier,
-                    error = if (refused("reps")) refusal else null,
-                    buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
-                )
-            }
-            if (sideBySide) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    loadStepper(Modifier.weight(1f))
-                    repsStepper(Modifier.width(REPS_STEPPER_WIDTH))
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    loadStepper(Modifier)
-                    repsStepper(Modifier)
-                }
-            }
-        }
+                ),
+            tagPrefix = "logger",
+            request = { action, step, text -> about(logger, action, step = step, text = text, draft = true) },
+            send = send,
+            refused = refused,
+            onTyped = onTyped,
+        )
         logger.parts?.let { parts ->
             SetPartsRow(
                 parts,
-                logger,
+                PartsTarget.dock(logger),
                 send,
                 typedInvalid = refused("part"),
                 onTyped = { onTyped("part") },

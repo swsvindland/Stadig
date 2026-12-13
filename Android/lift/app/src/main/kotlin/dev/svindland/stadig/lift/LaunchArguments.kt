@@ -20,7 +20,7 @@ data class LaunchArguments(
     val sessionAt: String?,
     /** `-gymSauna`: give the gym a sauna, for the heat step. */
     val gymSauna: Boolean,
-    /** `-sessionSheet <sheet>`: open that sheet over the session (`feedback`, `swap`, `edit`), which the sheets read. */
+    /** `-sessionSheet <sheet>`: open that sheet over the session (`feedback`, `swap`, `edit`, and Android's own `discard`), which the session page reads. */
     val sessionSheet: String?,
 ) {
     companion object {

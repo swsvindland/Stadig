@@ -95,7 +95,7 @@ private fun RootContent(
 
             is AppState.Ready -> {
                 if (now.status.onboarded) {
-                    MainScreen(model, initial = arguments.firstBackStack())
+                    MainScreen(model, initial = arguments.firstBackStack(), sessionSheet = arguments.sessionSheet)
                 } else {
                     // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
                     val onboarding =

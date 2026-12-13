@@ -125,6 +125,18 @@ object SummaryText {
         strings: Strings,
     ): String = strings.get(R.string.summary_score, name, score)
 
+    /** The unit beside a lift's estimate: the gym's own, "kg" or "lb". */
+    fun unit(
+        unit: WeightUnit,
+        strings: Strings,
+    ): String = strings.get(unit.symbolRes())
+
+    /** What a figure was before the session, with the arrow to what it is now: "98.4 →". */
+    fun movedBefore(
+        before: String,
+        strings: Strings,
+    ): String = strings.get(R.string.summary_moved_before, before)
+
     /** The line under Done: "Next: Lower B on Friday", or "Next: Lower B" with no day. */
     fun next(
         name: String,

@@ -80,11 +80,12 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 internal fun SessionBody(
     live: LiveView,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
 ) {
     val resting = live.dock.kind == DockKind.Rest
     live.focus?.let { FocusedExercise(it, resting, send) }
     live.next?.let { NextLine(it) }
-    WholeSession(live, send)
+    WholeSession(live, send, onSwap)
     Spacer(Modifier.height(12.dp))
 }
 
@@ -122,6 +123,7 @@ private fun FocusedExercise(
             focus.insteadOf?.let {
                 BasicText(
                     stringResource(R.string.session_instead_of, it),
+                    modifier = Modifier.testTag("session.insteadOf"),
                     style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
                 )
             }
@@ -504,6 +506,7 @@ private fun NextLine(next: NextExerciseView) {
 private fun WholeSession(
     live: LiveView,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Eyebrow(
@@ -529,7 +532,7 @@ private fun WholeSession(
         Column(Modifier.fillMaxWidth().inkCard().padding(horizontal = 14.dp)) {
             live.others.forEachIndexed { index, row ->
                 if (index > 0) Hairline()
-                OtherExerciseRow(row, send)
+                OtherExerciseRow(row, send, onSwap)
             }
         }
     }
@@ -544,6 +547,7 @@ private const val INCREASED_BACK = 0.8f
 private fun OtherExerciseRow(
     row: OtherRow,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
 ) {
     val strings = strings()
     // A row that is over, finished or skipped, steps back unless it is the one in front of you, as iOS's `setBack`: the engine's
@@ -594,7 +598,7 @@ private fun OtherExerciseRow(
         } else if (row.done && !row.skipped) {
             Tick(stringResource(R.string.session_done))
         }
-        if (row.options.offersAnything()) RowMenu(row, send)
+        if (row.options.offersAnything()) RowMenu(row, send, onSwap)
     }
 }
 
@@ -603,6 +607,7 @@ private fun OtherExerciseRow(
 private fun RowMenu(
     row: OtherRow,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val description = stringResource(R.string.session_item_options, row.name)
@@ -623,7 +628,10 @@ private fun RowMenu(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send) { open = false }
+            ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send, onSwap = onSwap) {
+                open =
+                    false
+            }
         }
     }
 }

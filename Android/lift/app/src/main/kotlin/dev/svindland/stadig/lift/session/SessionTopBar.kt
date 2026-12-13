@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -66,12 +67,18 @@ private const val MILLIS_A_SECOND = 1000L
 /** The round button the bar's two ends are: a fingertip across. */
 private val ICON_BUTTON = 48.dp
 
-/** Minimize, the session's name with its clock and place, and its menu, over a slim ruler for each exercise. */
+/**
+ * Minimize, the session's name with its clock and place, and its menu, over a slim ruler for each exercise. [onSwap] opens the
+ * swap for an exercise's item, [onFinishNow] the feedback sheet and [onDiscard] Discard's question.
+ */
 @Composable
 fun SessionTopBar(
     live: LiveView,
     onMinimize: () -> Unit,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
+    onFinishNow: () -> Unit,
+    onDiscard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -100,7 +107,7 @@ fun SessionTopBar(
                 )
                 ClockLine(live)
             }
-            ItemsMenuButton(live.options, live.focus?.itemID, send)
+            ItemsMenuButton(live.options, live.focus?.itemID, send, onSwap, onFinishNow, onDiscard)
         }
         SessionStrip(live)
     }
@@ -213,20 +220,19 @@ private fun RoundButton(
 }
 
 /**
- * The exercise in front of you's menu: add a set, do a superset separately or as straight sets, skip it, by what Swift's
- * [options] offer. With nothing on offer (the last set is done) there is no menu to open.
+ * The session's menu, as iOS's: the exercise in front of you's own items by what Swift's [options] offer (swap it, add a set, do a
+ * superset separately or as straight sets, skip it), then Finish now and Discard session, which are there whatever the exercise
+ * is: the menu has them even once every set is done, when [options] and [itemId] are null.
  */
 @Composable
 private fun ItemsMenuButton(
     options: ItemOptionsView?,
     itemId: String?,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
+    onFinishNow: () -> Unit,
+    onDiscard: () -> Unit,
 ) {
-    if (options == null || itemId == null || !options.offersAnything()) {
-        // Keeps the title centred where the menu would be.
-        Box(Modifier.size(ICON_BUTTON))
-        return
-    }
     var open by remember { mutableStateOf(false) }
     Box {
         RoundButton(
@@ -236,17 +242,57 @@ private fun ItemsMenuButton(
             onClick = { open = true },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ItemMenuItems(options, itemId, skipWords = R.string.session_skip_exercise, send = send) { open = false }
+            if (options != null && itemId != null && options.offersAnything()) {
+                ItemMenuItems(
+                    options,
+                    itemId,
+                    skipWords = R.string.session_skip_exercise,
+                    send = send,
+                    onSwap = onSwap,
+                ) {
+                    open =
+                        false
+                }
+                HorizontalDivider(color = Ink.hairline.resolve())
+            }
+            MenuItem(R.string.session_finish_now, "session.finishNow") {
+                open = false
+                onFinishNow()
+            }
+            MenuItem(R.string.session_discard, "session.discard", destructive = true) {
+                open = false
+                onDiscard()
+            }
         }
     }
 }
 
-/** Whether the menu shows anything: Swap, weight steps and About are not on this page yet (or at all, on Android). */
-internal fun ItemOptionsView.offersAnything(): Boolean = doNow || addSet || split || straighten || skip
+/** Whether the exercise's own items show anything: weight steps and About are not on this page (or at all, on Android). */
+internal fun ItemOptionsView.offersAnything(): Boolean = doNow || swap || addSet || split || straighten || skip
+
+@Composable
+private fun MenuItem(
+    words: Int,
+    tag: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            BasicText(
+                stringResource(words),
+                style = TextStyle(fontSize = 16.sp, color = (if (destructive) Ink.bad else Ink.text).resolve()),
+            )
+        },
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+    )
+}
 
 /**
- * The items an exercise's menu offers by [options]: Do this now (a row's, not the exercise in front of you's), Add a set,
- * Do separately, Straight sets instead and Skip. Each sends its action for [itemId] and closes the menu with [dismiss].
+ * The items an exercise's menu offers by [options]: Do this now (a row's, not the exercise in front of you's), Swap exercise
+ * (which opens the swap for [itemId] through [onSwap]), Add a set, Do separately, Straight sets instead and Skip. Each other
+ * sends its action for [itemId]; all of them close the menu with [dismiss].
  */
 @Composable
 internal fun ItemMenuItems(
@@ -254,6 +300,7 @@ internal fun ItemMenuItems(
     itemId: String,
     skipWords: Int,
     send: (SessionRequest) -> Unit,
+    onSwap: (String) -> Unit,
     dismiss: () -> Unit,
 ) {
     @Composable
@@ -279,6 +326,12 @@ internal fun ItemMenuItems(
         )
     }
     item(options.doNow, R.string.session_do_now, "session.doNow", SessionActions.DO_NOW)
+    if (options.swap) {
+        MenuItem(R.string.session_swap, "session.swap") {
+            dismiss()
+            onSwap(itemId)
+        }
+    }
     item(options.addSet, R.string.session_add_set, "session.addSet", SessionActions.ADD_SET)
     item(options.split, R.string.session_split, "session.splitSuperset", SessionActions.SPLIT)
     item(options.straighten, R.string.session_straighten, "session.straightSets", SessionActions.STRAIGHTEN)
