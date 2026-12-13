@@ -22,10 +22,10 @@ public enum SampleLifter {
     /// lifts, as a session that ends on a new best is, each one's last set taken a few reps past what
     /// was asked: the smallest good day, from 2% over the lifter's trend, on which the session moves
     /// Strength a whole point, so the summary has Strength's gain whichever day of the week the sample
-    /// lands on.
+    /// lands on. Its days are read in `timeZone`, never the process's.
     public static func doneToday(
         _ started: LiveSession, state: LiftState, analysis: LiftAnalysis, environment: SessionEnvironment, zones: HeartRateZones,
-        sessionsDone: Int, now: Date
+        sessionsDone: Int, now: Date, timeZone: TimeZone
     ) -> LiveSession {
         let trend = growth(after: sessionsDone)
         // Everything in a session is timed from its start, so a session done from the same start is
@@ -38,7 +38,7 @@ public enum SampleLifter {
         }
         func strength(with session: LiveSession, end: Date) -> Int? {
             var after = state
-            after.sessions.append(session.record(feedback: nil, now: end))
+            after.sessions.append(trialRecord(session, end: end, timeZone: timeZone))
             return Analyst.analyse(after).strength.overall.map { Int($0.rounded()) }
         }
         let before = analysis.strength.overall.map { Int($0.rounded()) }
@@ -54,6 +54,11 @@ public enum SampleLifter {
         live.startedAt = now.addingTimeInterval(-length)
         perform(&live, growth: trend, mainLifts: boost, environment: environment, begin: live.startedAt, timed: true, heartRate: zones)
         return live
+    }
+
+    /// The session as it would be saved if it ended at `end`, its days read in `timeZone`: what a good day is tried against.
+    static func trialRecord(_ session: LiveSession, end: Date, timeZone: TimeZone) -> SessionRecord {
+        session.record(feedback: nil, now: end, timeZone: timeZone)
     }
 
     /// What `-sessionAt summary` answers when it finishes: soreness 1, no joints, energy 4.

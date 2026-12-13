@@ -10,6 +10,25 @@ struct SampleLifterTests {
     let environment = DockSupport.environment
     let now = DockSupport.at(0)
 
+    static let utc = TimeZone(identifier: "UTC")!
+
+    @Test func theTrialSessionsDayIsReadInTheZoneGiven() throws {
+        // 2026-10-19 23:30 UTC is already the 20th in Kiritimati (UTC+14) and still the 19th in Pago Pago (UTC-11).
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Self.utc
+        let night = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 19, hour: 23, minute: 30)))
+        var live = plan()
+        live.startedAt = night
+        let kiritimati = try #require(TimeZone(identifier: "Pacific/Kiritimati"))
+        let pago = try #require(TimeZone(identifier: "Pacific/Pago_Pago"))
+        let east = SampleLifter.trialRecord(live, end: night.addingTimeInterval(3600), timeZone: kiritimati)
+        let west = SampleLifter.trialRecord(live, end: night.addingTimeInterval(3600), timeZone: pago)
+        #expect(east.timeZoneID == "Pacific/Kiritimati" && west.timeZoneID == "Pacific/Pago_Pago")
+        #expect(east.day == Day(night, timeZone: kiritimati))
+        #expect(west.day == Day(night, timeZone: pago))
+        #expect(east.day == Day(year: 2026, month: 10, day: 20) && west.day == Day(year: 2026, month: 10, day: 19))
+    }
+
     func plan() -> LiveSession {
         let lift = DockSupport.item(
             "barbell-bench-press", [DockSupport.set(.warmup, 40, 8), DockSupport.set(.working, nil, 8), DockSupport.set(.working, nil, 8)],
@@ -173,18 +192,21 @@ struct SampleLifterTests {
             history: analysis.history, enduranceScore: nil, heartRateGuidedRest: false)
         let zones = HeartRateZones.estimated(age: 35, resting: 60)
         let end = begun.addingTimeInterval(5 * 3600)
-        let done = SampleLifter.doneToday(started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end)
+        let done = SampleLifter.doneToday(
+            started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end, timeZone: Self.utc)
         #expect(done.current == nil, "every set done")
         let last = try #require(done.items.flatMap(\.loggedSets).map(\.date).max())
         #expect(abs(last.timeIntervalSince(end)) < 1)
         #expect(done.startedAt < end && done.startedAt != begun)
         // The same start gives the same session.
-        let again = SampleLifter.doneToday(started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end)
+        let again = SampleLifter.doneToday(
+            started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end, timeZone: Self.utc)
         #expect(again.startedAt == done.startedAt)
         #expect(again.items.flatMap(\.loggedSets).map(\.loadKg) == done.items.flatMap(\.loggedSets).map(\.loadKg))
         // A later now moves the whole session later, by the same length.
         let later = SampleLifter.doneToday(
-            started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end.addingTimeInterval(600))
+            started, state: state, analysis: analysis, environment: env, zones: zones, sessionsDone: 0, now: end.addingTimeInterval(600),
+            timeZone: Self.utc)
         #expect(later.startedAt.timeIntervalSince(done.startedAt) == 600)
     }
 }

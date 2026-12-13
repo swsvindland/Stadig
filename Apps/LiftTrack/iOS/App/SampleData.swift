@@ -124,7 +124,7 @@ enum SampleData {
         guard let started = model.live, let environment = model.environment, let state = model.state, let analysis = model.analysis else { return }
         let done = SampleLifter.doneToday(
             started, state: state, analysis: analysis, environment: environment, zones: model.heartRateZones,
-            sessionsDone: model.sessions.count, now: now)
+            sessionsDone: model.sessions.count, now: now, timeZone: .current)
         model.update { $0 = done }
         model.finish(feedback: SampleLifter.todaysFeedback)
     }
