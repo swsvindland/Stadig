@@ -37,7 +37,7 @@ Scripts/build.sh android-doctor [build|phone]  # check the Android toolchain and
 Scripts/build.sh android-setup      # after installing the NDK: link the Swift SDK for Android to it
 Scripts/build.sh android-packages|android-test [Package]  # the shared packages for every Android ABI; their tests on an emulator
 Scripts/build.sh android-build|android-lint   # Gradle: allowed groups, debug build, JVM tests and Lint; Lint and ktlint
-Scripts/build.sh android-connected [:module]  # the device tests (:swift, :lift:app) on this checkout's phone emulator, booted if needed and left running
+Scripts/build.sh android-connected [:module]  # the device tests (:swift, :lift:app) on this checkout's phone emulator, booted if needed and left running; fails when a module ran no tests
 Scripts/build.sh android-bridge-test         # the bridge's Swift tests (Android/bridge), on this Mac
 Scripts/build.sh android-gradle <task>...    # any Gradle task in Android/, with the SDK and JDK the scripts find
 Scripts/build.sh android-shot <name> [args…]  # a screenshot of the debug build on the phone emulator (FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|foldable|tablet)
