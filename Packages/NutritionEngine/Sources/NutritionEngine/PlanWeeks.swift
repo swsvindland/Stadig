@@ -35,6 +35,14 @@ extension PlannedPhase {
     }
 }
 
+extension ManagedPlan {
+    /// The Monday a managed decision for `week` lands on: the Monday after the Sunday nearest the
+    /// week's end. Stadig Lift's deload on the weeks ends on a Sunday and lands the day after, as
+    /// before; one that isn't (a trip stretched it, or it began before this was shipped) lands on the
+    /// nearest week's edge rather than the day after it, so a phase never starts midweek.
+    static func landing(after week: DayRange) -> Day { week.end.nearestSunday.adding(days: 1) }
+}
+
 extension PhasePlan {
     /// The one-off move of a plan saved before phases ended on Sundays onto the weeks: the phase in
     /// force ends on its nearest Sunday (the Sunday of this week when that's already behind us), and

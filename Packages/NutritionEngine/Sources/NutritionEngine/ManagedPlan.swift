@@ -271,7 +271,8 @@ extension ManagedPlan {
             return carriedOn(inForce, input: input)
         }
         guard inForce.kind != first.kind, let week = decisionWeek(for: inForce, input: input) else { return recommended }
-        let end = min(inForce.end, week.end)
+        // The phase runs to its own end when that's before the decision week; else to the week's landing.
+        let end = inForce.end < week.start ? inForce.end : landing(after: week).adding(days: -1)
         let after = end.adding(days: 1)
         let held = phase(inForce.kind, rate: inForce.ratePerWeek, from: inForce.start, through: end)
         var plan = recommended
@@ -284,7 +285,7 @@ extension ManagedPlan {
         }
         let what = held.kind.label.lowercased()
         let reason =
-            if end < week.end {
+            if end == inForce.end && inForce.end < week.start {
                 "Your \(what) runs to its planned end, then the new plan starts."
             } else if input.deloads.contains(week) {
                 "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
@@ -310,8 +311,10 @@ extension ManagedPlan {
     /// then, and won't be decided there.
     static func decisionWeek(after start: Day, from day: Day, deloads: [DayRange]) -> DayRange {
         if let deload = deloads.filter({ $0.start > start && $0.end >= day }).min(by: { $0.start < $1.start }) { return deload }
-        let span = max(0, start.days(until: day)) / decisionEvery
-        let end = start.adding(days: (span + 1) * decisionEvery - 1)
+        // From the Monday nearest the start, so the grid's Sunday is the snapped phase's own.
+        let anchor = start.nearestMonday
+        let span = max(0, anchor.days(until: day)) / decisionEvery
+        let end = anchor.adding(days: (span + 1) * decisionEvery - 1)
         return DayRange(end.adding(days: -6), end)
     }
 

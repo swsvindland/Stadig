@@ -214,10 +214,11 @@ struct ManagedDecisionTests {
         #expect(decision.deload == DayRange(day(28), day(38)))
         #expect(decision.outcome == .carryOn && decision.keptCutting && decision.cause == .strength)
         #expect(!decision.offersKeepCutting)
-        // Still one block past the deload's end.
+        // Still one block past the deload's end, which lands on the Monday after the Sunday nearest
+        // it (the 38th is a Thursday: the Sunday after, the 41st).
         let cut = try #require(held.phases.first)
-        #expect(cut.start == start && cut.end == day(73) && cut.id == plan.phases.first?.id)
-        #expect(held.phases.dropFirst().first?.start == day(74))
+        #expect(cut.start == start && cut.end == day(76) && cut.id == plan.phases.first?.id)
+        #expect(held.phases.dropFirst().first?.start == day(77))
         #expect(ManagedPlan.update(held, input: stretched) == nil)
     }
 
@@ -659,8 +660,9 @@ struct ManagedDecisionTests {
             #expect(again.decision?.deload == DayRange(day(28), day(38)))
             #expect(again.decision?.outcome == .slowGain && again.decision?.cause == .keepGoing)
             try #require(again.phases.count >= 2)
-            #expect(again.phases[0].end == day(38) && again.phases[0].weeks == 6 && again.phases[0].endedEarly == day(38))
-            #expect(again.phases[1].kind == .leanBulk && again.phases[1].start == day(39))
+            // The deload ends on a Thursday, so the cut runs on to the Sunday after it, six whole weeks.
+            #expect(again.phases[0].end == day(41) && again.phases[0].weeks == 6 && again.phases[0].endedEarly == nil)
+            #expect(again.phases[1].kind == .leanBulk && again.phases[1].start == day(42))
             #expect(ManagedPlan.update(again, input: now) == nil)
         }
     }
@@ -723,5 +725,44 @@ struct ManagedDecisionTests {
         var offered = manual
         offered.decision = PlanDecision(deload: DayRange(day(28), day(34)), outcome: .slowGain, cause: .strength, reason: "")
         #expect(ManagedPlan.keepCutting(offered, input: input()) == nil)
+    }
+
+    @Test("a decision for a deload off the weeks lands on the Monday nearest its end")
+    func offTheWeeks() throws {
+        let falling = { (deload: DayRange, today: Int) in self.input(today: today, deloads: [deload], strength: .regressing) }
+        // Wednesday to Tuesday and Thursday to Wednesday end the Sunday before; Friday to Thursday, the one after.
+        for (first, ends, lands) in [(2, 6, 7), (3, 6, 7), (4, 13, 14)] {
+            let now = falling(DayRange(day(first), day(first + 6)), first)
+            let decided = try #require(ManagedPlan.update(plan, input: now))
+            let cut = try #require(decided.phases.first)
+            #expect(decided.decision?.outcome == .slowGain)
+            #expect(cut.kind == .cut && cut.end == day(ends) && cut.end.weekday == .sunday)
+            #expect(decided.phases.dropFirst().first?.start == day(lands))
+        }
+    }
+
+    @Test("Keep cutting after a decision on a deload off the weeks finds the cut and runs it a block past the landing")
+    func keepCuttingOffTheWeeks() throws {
+        let now = input(today: 2, deloads: [DayRange(day(2), day(8))], strength: .regressing)
+        let decided = try #require(ManagedPlan.update(plan, input: now))
+        #expect(decided.phases.first?.end == day(6))
+        let kept = try #require(ManagedPlan.keepCutting(decided, input: now))
+        #expect(kept.phases.first?.end == day(6 + ManagedPlan.blockWeeks(now) * 7))
+    }
+
+    @Test("a grid week moved by up to three days isn't decided twice")
+    func movedGridWeek() throws {
+        let begun = Day(year: 2026, month: 11, day: 10)
+        let cut = PlannedPhase(id: PlannedPhase.stableID(start: begun), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: begun)
+        let rest = cut.end.adding(days: 1)
+        let maintenance = PlannedPhase(id: PlannedPhase.stableID(start: rest), kind: .maintenance, ratePerWeek: 0, weeks: 10, start: rest)
+        var old = PhasePlan(phases: [cut, maintenance], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        let oldWeek = DayRange(Day(year: 2026, month: 12, day: 8), Day(year: 2026, month: 12, day: 14))
+        old.decision = PlanDecision(deload: oldWeek, outcome: .carryOn, cause: .none, reason: "After this week: another block of cutting.")
+        let today = Day(year: 2026, month: 12, day: 10)
+        let moved = try #require(old.onWeeks(today: today))
+        let now = input(today: today.days(until: start) * -1, checkIns: [], deloads: [])
+        #expect(ManagedPlan.decisionWeek(for: moved.phases[0], input: now) == DayRange(start, day(6)))
+        #expect((ManagedPlan.update(moved, input: now) ?? moved).decision == old.decision)
     }
 }

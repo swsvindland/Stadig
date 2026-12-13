@@ -33,7 +33,7 @@ extension ManagedPlan {
     /// is still running.
     public static func keepCutting(_ plan: PhasePlan, input: ManagedInput) -> PhasePlan? {
         guard plan.isManaged, let made = plan.decision, made.offersKeepCutting, input.planner.today <= made.deload.end,
-            let index = plan.phases.firstIndex(where: { $0.kind == .cut && $0.end == made.deload.end })
+            let index = plan.phases.firstIndex(where: { $0.kind == .cut && $0.end == landing(after: made.deload).adding(days: -1) })
         else { return nil }
         var kept = plan
         keep(&kept, cutAt: index, past: made.deload, decision: made, input: input)
@@ -46,7 +46,7 @@ extension ManagedPlan {
     static func keep(_ plan: inout PhasePlan, cutAt index: Int, past week: DayRange, decision made: PlanDecision, input: ManagedInput) {
         let cut = plan.phases[index]
         var forecast = Forecast(input: input, from: cut.start)
-        forecast.keep(ending(cut, on: week.end.adding(days: blockWeeks(input) * 7)))
+        forecast.keep(ending(cut, on: landing(after: week).adding(days: -1 + blockWeeks(input) * 7)))
         forecast.onward()
         plan.phases = Array(plan.phases.prefix(index)) + forecast.phases
         plan.phases[index].id = cut.id
@@ -115,7 +115,9 @@ extension ManagedPlan {
     static func decide(_ plan: inout PhasePlan, input: ManagedInput) {
         guard let (index, week) = decisionPoint(plan, input: input) else { return }
         let phase = plan.phases[index]
-        if let made = plan.decision, made.deload == week {
+        // A moved grid doesn't decide a week twice: a decision whose dates overlap the week is for it,
+        // unless the week is a deload, which was moved after it was made and is decided again.
+        if let made = plan.decision, made.deload == week || (made.deload.overlaps(week) && !input.deloads.contains(week)) {
             guard made.outcome == .carryOn, !made.keptCutting, let cause = said(plan, phase: phase, week: week, input: input) else { return }
             apply(.slowGain, cause: cause, to: &plan, at: index, week: week, input: input)
             return
@@ -230,8 +232,8 @@ extension ManagedPlan {
     }
 
     /// Lands a decision. A carry-on runs the cut on its remaining blocks, at least one more; anything
-    /// else ends the phase decided on the week's last day and starts what was decided the day after,
-    /// with the forecast behind it.
+    /// else ends the phase decided on the Sunday before the week's landing Monday (`landing`) and
+    /// starts what was decided that Monday, with the forecast behind it.
     static func apply(
         _ outcome: PlanDecision.Outcome, cause: PlanDecision.Cause, to plan: inout PhasePlan, at index: Int, week: DayRange,
         input: ManagedInput
@@ -264,14 +266,15 @@ extension ManagedPlan {
         let runStart = CutRun.current(input.checkIns, through: input.planner.today)?.start ?? cut.start
         var forecast = Forecast(input: input, from: cut.start, previousRate: cut.ratePerWeek)
         forecast.toTheLine(blocksDone: 0, carrying: runStart, atLeast: 1)
-        return [ending(cut, on: forecast.phases.first?.end ?? week.end)] + forecast.phases.dropFirst()
+        return [ending(cut, on: forecast.phases.first?.end ?? landing(after: week).adding(days: -1))] + forecast.phases.dropFirst()
     }
 
-    /// The phase decided, ended on the week's last day, and the forecast `lay` makes from the day after.
+    /// The phase decided, ended on the Sunday before the week's landing, and the forecast `lay` makes from that Monday.
     static func ended(_ phase: PlannedPhase, week: DayRange, input: ManagedInput, _ lay: (inout Forecast) -> Void) -> [PlannedPhase] {
-        var forecast = Forecast(input: input, from: week.end.adding(days: 1))
+        let monday = landing(after: week)
+        var forecast = Forecast(input: input, from: monday)
         lay(&forecast)
-        return [ending(phase, on: week.end)] + forecast.phases
+        return [ending(phase, on: monday.adding(days: -1))] + forecast.phases
     }
 
     /// The phase as it was (its id, kind, rate and start), ending on `end`.
