@@ -116,7 +116,7 @@ internal fun HeatDock(
             if (ends != null) {
                 val now by tickingNow(alignedTo = ends, until = ends)
                 val clock = LiveText.clock(secondsLeft(ends, now))
-                val spoken = stringResource(R.string.rest_left)
+                val spoken = stringResource(R.string.logger_timer_left)
                 NumeralText(
                     clock,
                     base = HEAT_CLOCK_SP.sp,

@@ -38,7 +38,8 @@ import org.junit.runner.RunWith
 /**
  * The rest alarm end to end on the device: the real app model over a real bridge in memory, with the real AlarmManager alarm.
  * A rest end a few seconds away is reached through the model's clock (it logs at a time chosen so the end is the wall clock
- * plus three seconds), never by stepping the rest down. Exact alarms are allowed for the run, and put back after.
+ * plus three seconds), never by stepping the rest down. Exact alarms are allowed for the run and not put back: revoking the grant kills the instrumentation's own process, so the run's
+ * uninstall is what clears it.
  */
 @RunWith(AndroidJUnit4::class)
 class RestAlarmDeviceTest {

@@ -3,8 +3,12 @@ package dev.svindland.stadig.lift
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -177,8 +181,9 @@ class SummaryPageTest {
             rule.onAllNodesWithTag("summary.lesson").fetchSemanticsNodes().size,
         )
         assertTrue("Done is there", exists("summary.done"))
-        // Every set isn't on Android (P57).
-        assertFalse("There is no Every set row", exists("summary.sets.link"))
+        // Every set isn't on Android (P57): the sets numeral goes nowhere, and no row says "Every set".
+        rule.onNodeWithTag("summary.sets").assert(hasNoClickAction())
+        rule.onAllNodesWithText("Every set", substring = true, ignoreCase = true).assertCountEquals(0)
     }
 
     @Test

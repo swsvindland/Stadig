@@ -41,8 +41,9 @@ import dev.svindland.stadig.lift.shared.R as SharedR
  * holds the numbers as they stand (`edit`), so the sheet is only its picture: a step or a typed number is a request that
  * names the set, and the answer redraws it, which is why an open correction survives a recreate. Save and Cancel end it.
  *
- * A number typed into a field is sent when the field loses focus, which a tap on Save, a rating or Cancel doesn't do in touch
- * mode: so each of them lets go of the focus first, and what was typed is sent before it (the dock does the same).
+ * A number typed into a field is sent when the field loses focus, which a tap on Save or a rating doesn't do in touch mode: so
+ * each of those lets go of the focus first, and what was typed is sent before it (the dock does the same). Cancel doesn't: a
+ * typed edit is dropped with the correction, as Swift drops it once the correction is closed (ruling P112).
  */
 @Composable
 internal fun EditSetSheet(

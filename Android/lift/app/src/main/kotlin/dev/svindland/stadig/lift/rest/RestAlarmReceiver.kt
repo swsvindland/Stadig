@@ -12,7 +12,9 @@ import dev.svindland.stadig.lift.shared.RestAlarmRequest
 
 /**
  * Rung when a rest ends. It posts "Rest's up" only when the alarm is the one the record holds (a stale one, for another
- * session or an earlier end, or one cancelled, posts nothing) and the app isn't on screen. The record is cleared either way.
+ * session or an earlier end, or one cancelled, posts nothing) and the app isn't on screen. The record is cleared only by its own
+ * alarm, current or not in front: a late broadcast for an earlier alarm must not erase the running rest's record, or its own
+ * alarm would find nothing and post nothing.
  */
 class RestAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -23,8 +25,9 @@ class RestAlarmReceiver : BroadcastReceiver() {
         val sessionId = intent.getStringExtra(SESSION)
         val endsAt = intent.getLongExtra(ENDS_AT, NONE)
         val current = sessionId != null && endsAt != NONE && record.matches(sessionId, endsAt)
+        if (!current) return
         record.clear()
-        if (!current || AppForeground.inFront) return
+        if (AppForeground.inFront) return
         val open =
             PendingIntent.getActivity(
                 context,

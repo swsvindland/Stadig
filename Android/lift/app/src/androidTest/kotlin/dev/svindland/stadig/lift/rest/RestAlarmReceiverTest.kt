@@ -59,14 +59,26 @@ class RestAlarmReceiverTest {
     }
 
     @Test
-    fun aStaleAlarmPostsNothing() {
+    fun aStaleAlarmPostsNothingAndLeavesTheRecordToItsOwnAlarm() {
         // Another session's record, another end's, and none at all (cancelled or already spent): each is a stale alarm.
         for (held in listOf("session-2|1000", "session-1|2000", null)) {
             if (held == null) record.clear() else record.write(held)
             ring()
             assertEquals("A stale alarm posted for $held", emptyList<Any>(), RestTestSupport.awaitRestNotification(700))
-            assertNull("The record is cleared either way", record.read())
+            assertEquals("A stale alarm touched the record held for $held", held, record.read())
         }
+    }
+
+    @Test
+    fun aLateStaleBroadcastDoesNotCostTheRunningRestItsNotification() {
+        // The running rest ends at 2000; a late broadcast for the earlier alarm (1000) arrives first, then its own.
+        val running = request.copy(endsAtMillis = 2_000L)
+        record.write(RestAlarmKey.of(running.sessionId, running.endsAtMillis))
+        ring(request)
+        assertEquals(emptyList<Any>(), RestTestSupport.awaitRestNotification(700))
+        ring(running)
+        assertEquals("Rest's up", RestTestSupport.title(RestTestSupport.awaitRestNotification().single()))
+        assertNull("The record is spent by its own alarm", record.read())
     }
 
     @Test
