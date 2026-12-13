@@ -1,0 +1,134 @@
+package dev.svindland.stadig.lift
+
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.lift.shared.LiftStoreChoice
+import dev.svindland.stadig.swift.liftStorePath
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/**
+ * The whole app on a device, launched as the debug arguments say (the intent's `args` extra), over the real Swift: a new
+ * person onboards into Today, the step argument opens a step, back from Today leaves, and a store that won't open is a
+ * problem with Try again and never onboarding.
+ */
+class FirstRunTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After
+    fun close() {
+        scenario?.close()
+    }
+
+    private fun launch(vararg args: String) {
+        val intent = Intent(context, MainActivity::class.java).putExtra("args", arrayOf(*args))
+        scenario = ActivityScenario.launch(intent)
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitFor(
+        tag: String,
+        timeout: Long = 30_000,
+    ) = rule.waitUntil(timeoutMillis = timeout) { exists(tag) }
+
+    /** The button's words: its text, as a screen reader says it. */
+    private fun nextButton(): String =
+        rule
+            .onNodeWithTag("onboarding.next")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Text)
+            ?.joinToString { it.text }
+            .orEmpty()
+
+    @Test
+    fun aNewPersonOnboardsIntoToday() {
+        launch("-inMemoryStore")
+        // The first call loads the Swift libraries: a slow emulator takes a while.
+        waitFor("onboarding.next")
+        rule.onNodeWithTag("onboarding.next").performClick()
+        waitFor("onboarding.goalStronger")
+        rule.onNodeWithTag("onboarding.goalStronger").performScrollTo().performClick()
+        // Continue until the last step's button says what it does, then press it once more.
+        var presses = 0
+        while (true) {
+            // Enabled again: Swift has answered the last move.
+            rule.waitUntil(timeoutMillis = 10_000) {
+                rule.onAllNodes(hasTestTag("onboarding.next") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            val last = nextButton() == "Start the assessment"
+            rule.onNodeWithTag("onboarding.next").performClick()
+            if (last) break
+            assertTrue("Onboarding went on past 15 steps", ++presses < 15)
+            rule.waitForIdle()
+        }
+        waitFor("today.screen", 10_000)
+    }
+
+    @Test
+    fun theStepArgumentOpensThatStep() {
+        launch("-inMemoryStore", "-onboardingStep", "focus")
+        waitFor("onboarding.focusGlutes")
+    }
+
+    @Test
+    fun backFromTodayLeavesTheApp() {
+        launch("-inMemoryStore", "-skipOnboarding")
+        waitFor("today.screen")
+        Espresso.pressBackUnconditionally()
+        rule.waitUntil(timeoutMillis = 10_000) { scenario!!.state == Lifecycle.State.DESTROYED }
+        assertEquals(Lifecycle.State.DESTROYED, scenario!!.state)
+    }
+
+    @Test
+    fun aNewerStoreShowsTheProblem() {
+        val file = File(liftStorePath(context))
+        val aside = File(file.path + ".aside")
+        // The real file is the one a launch without -inMemoryStore opens; whatever is there is put back afterwards.
+        val had = file.exists()
+        if (had) check(file.renameTo(aside))
+        try {
+            // A newer Stadig Lift's file, made with the platform's own SQLite (test code only).
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { it.version = 2 }
+            instrumentation.runOnMainSync {
+                // A model this process already holds for the file would have read the file as it was.
+                (context.applicationContext as LiftApplication).model(LiftStoreChoice.InMemory, freshLaunch = true)
+            }
+            launch()
+            waitFor("root.retry")
+            assertTrue("Onboarding shows over a store that won't open", !exists("onboarding.next"))
+        } finally {
+            scenario?.close()
+            scenario = null
+            // The model for the file goes, so the file's handle is closed before the file is.
+            instrumentation.runOnMainSync {
+                (context.applicationContext as LiftApplication).model(LiftStoreChoice.InMemory, freshLaunch = true)
+            }
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
+            if (had) aside.renameTo(file)
+        }
+    }
+}

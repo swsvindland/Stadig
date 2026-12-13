@@ -137,4 +137,8 @@
     <string name="today_no_block">No block yet</string>
     <string name="today_week">This week</string>
     <string name="today_problem">Couldn\'t load Today.</string>
+
+    <!-- The root, when the store won't open or read: said in words, with Try again under it. -->
+    <string name="root_problem">Couldn\'t open your data.</string>
+    <string name="root_newer_data">Your data is from a newer Stadig Lift. Update the app to open it.</string>
 </resources>

@@ -18,6 +18,10 @@
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests
 #                         (default :swift :lift:app) with Gradle's connectedDebugAndroidTest on it
+#   android_shot <name> [launch arg...]  launch Stadig Lift's debug build on the phone emulator with the arguments (and
+#                         -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png; FONT_SCALE, NIGHT=yes|no,
+#                         LOCALE (a language tag) and SCROLL (swipes up before the shot) set the conditions, and
+#                         what they changed is put back after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine; args go to swift test
@@ -511,6 +515,67 @@ android_gradle() {
   gradle_run "$@"
 }
 
+# A screenshot of Stadig Lift's debug build on this checkout's phone emulator (booted if it isn't running), for
+# looking at a screen and for the shots a task's report points at. Run `android_gradle :lift:app:installDebug` first:
+# nothing is installed here. Launch arguments are the debug ones (LaunchArguments.kt); -inMemoryStore is always
+# added, so the person's own store is never opened or changed. Environment:
+#   SHOT_DIR    where the PNG goes (default .superpowers/sdd/2026-12-11-android-apps/shots)
+#   FONT_SCALE  the system font scale (default 1.0)      NIGHT  yes or no (default no)
+#   LOCALE      the app's language tag, such as nb-NO (default: the device's)
+#   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
+# The font scale, night mode and app locale the device had are read first and put back afterwards, even when the
+# shot fails.
+android_shot() {
+  local name=${1:-}
+  [[ -n $name ]] || { print -u2 "Usage: android_shot <name> [launch arg...]"; return 2 }
+  shift
+  local serial adb=$ANDROID_HOME/platform-tools/adb pkg=dev.svindland.stadig.lift
+  serial=$(android_serial phone) || return 1
+  local dir=${SHOT_DIR:-.superpowers/sdd/2026-12-11-android-apps/shots}
+  mkdir -p $dir || return 1
+  local args=${(j:,:)@}
+  args=-inMemoryStore${args:+,$args}
+
+  # What the device has now, to put back. "null" is a font scale nobody set.
+  local was_scale was_night was_locale
+  was_scale=$($adb -s $serial shell settings get system font_scale | tr -d '\r')
+  was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
+  was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
+  local rc=0
+  {
+    $adb -s $serial shell settings put system font_scale ${FONT_SCALE:-1.0} || return 1
+    $adb -s $serial shell cmd uimode night ${NIGHT:-no} >/dev/null || return 1
+    [[ -n ${LOCALE:-} ]] && { $adb -s $serial shell cmd locale set-app-locales $pkg --locales $LOCALE || return 1 }
+    $adb -s $serial shell am force-stop $pkg
+    $adb -s $serial shell am start -W -n $pkg/.MainActivity --esa args $args >/dev/null || return 1
+    sleep 3
+    local swipes=${SCROLL:-0} size w h
+    size=$($adb -s $serial shell wm size | tr -d '\r' | sed -n 's/.*: *//p' | tail -1)
+    w=${size%x*} h=${size#*x}
+    while (( swipes-- > 0 )); do
+      # From four fifths of the way down to one fifth, in the middle: a drag that scrolls content, clear of the edges.
+      $adb -s $serial shell input swipe $(( w / 2 )) $(( h * 4 / 5 )) $(( w / 2 )) $(( h / 5 )) 300
+      sleep 1
+    done
+    $adb -s $serial exec-out screencap -p > $dir/$name.png || return 1
+    print "== $dir/$name.png"
+  } always {
+    if [[ $was_scale == null || -z $was_scale ]]; then
+      $adb -s $serial shell settings delete system font_scale >/dev/null
+    else
+      $adb -s $serial shell settings put system font_scale $was_scale
+    fi
+    [[ $was_night == (yes|no|auto|custom*) ]] && $adb -s $serial shell cmd uimode night ${was_night%% *} >/dev/null
+    if [[ -n ${LOCALE:-} ]]; then
+      if [[ -n $was_locale ]]; then
+        $adb -s $serial shell cmd locale set-app-locales $pkg --locales $was_locale >/dev/null
+      else
+        $adb -s $serial shell cmd locale set-app-locales $pkg --locales "" >/dev/null
+      fi
+    fi
+  }
+}
+
 # Prints the path of Google's bundletool jar at BUNDLETOOL_VERSION, downloading it from its GitHub release the first
 # time into Android/build/bundletool (git-ignored), and checks it against BUNDLETOOL_SHA256 before every use. Google
 # publishes no checksum for it, so the pin is the SHA-256 GitHub records for the release's asset, which the
@@ -870,6 +935,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_shot|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

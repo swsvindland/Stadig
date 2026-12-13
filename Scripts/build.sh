@@ -24,6 +24,9 @@
 #                  phone emulator, booted if needed and left running
 #   android-gradle <task>...  any Gradle tasks in Android/, with the JDK and SDK the other android-* commands use
 #                  (android-gradle :lift:app:signingReport; android-gradle ktlintFormat fixes Kotlin's formatting)
+#   android-shot <name> [launch arg...]  a screenshot of Stadig Lift's debug build on the phone emulator, into SHOT_DIR
+#                  (FONT_SCALE, NIGHT=yes|no, LOCALE and SCROLL set the conditions; install first with android-gradle
+#                  :lift:app:installDebug)
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
 #   android-bridge-test  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac

@@ -302,6 +302,7 @@ Stadig Lift is one app on iPhone, iPad, the Mac and Apple Vision Pro, its record
 - `-yourShape` with `-tab progress` opens Your shape on a narrow window.
 - `-progressRange year|month` (with `-tab progress`) starts Progress on Year or Month, whatever the scene kept from an earlier launch; under `-uiTesting` it starts on Month unless asked, so UI tests and the store screenshots don't depend on the last run.
 - `-onboardingStep goals` (any step's name: `welcome`, `goals`, `focus`, `schedule`, `equipment`, `experience`, `outside`, `body`, `phase`, `health`, `ready`) opens onboarding on that step, with no `-seedSampleData`.
+- Android (docs/android.md): the same names, sent as the intent's `args` extra in debug builds, plus `-skipOnboarding` and `-sampleSession`.
 - `-tab plan|program|library|history|progress|body` opens a destination (program, library and history are the sidebar's; in a narrow window they show the tab that reaches them).
 - `-programLift <id>` (with `-tab program`) selects that exercise's first slot on the program desk, opening it in the inspector (`-programLift barbell-bench-press`).
 - `-exercise <id>` opens Library on that exercise (`-exercise barbell-bench-press`); in a narrow window, the exercise's page on Plan.

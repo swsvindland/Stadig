@@ -4,6 +4,8 @@ import dev.svindland.stadig.buildlogic.pinned
 plugins {
     id("stadig.android-application")
     alias(libs.plugins.kotlin.compose)
+    // The back stack's keys are @Serializable, so the stack survives the process being recreated.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // Stadig Lift on a phone. The Wear app shares the application id, so both listings are one app on Play.
@@ -85,6 +87,10 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.kotlinx.serialization.json)
     constraints {
         // Raises what Compose brings (see libs.versions.toml); it adds nothing the app wouldn't have.
         implementation(libs.androidx.lifecycle.runtime)
@@ -93,6 +99,8 @@ dependencies {
     // Only the Drive check's builds: nothing else in the app reaches Google Play services.
     "driveCheckAImplementation"(libs.play.services.auth)
     "driveCheckBImplementation"(libs.play.services.auth)
+
+    testImplementation(libs.junit)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
