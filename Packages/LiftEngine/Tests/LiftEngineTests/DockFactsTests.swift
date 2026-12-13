@@ -186,7 +186,10 @@ struct DockFactsTests {
         // The drop set is one set in the count and the target is its first set's numbers.
         #expect(next.style == .dropSet && !next.warmup && !next.repOut)
         #expect(next.number == 2 && next.count == 2)
-        #expect(next.target == live.items[0].sets[2].prescription)
+        let planned = live.items[0].sets[2].prescription
+        try #require(planned.parts?.isEmpty == false)
+        #expect(next.target.parts == nil)
+        #expect(next.target.loadKg == planned.loadKg && next.target.targetReps == planned.targetReps && next.target.style == .dropSet)
         #expect(next.platesPerSide == nil && next.barWeight == nil)
         #expect(next.plateUnit == .kg)
     }
@@ -232,12 +235,12 @@ struct DockFactsTests {
     }
 
     @Test func setChips() {
-        func chip(_ set: SetPrescription) -> String? { SetChip.text(for: set) }
-        #expect(chip(DockSupport.set(.working, 45, 12, style: .dropSet)) == SetStyle.dropSet.label)
-        #expect(chip(SetPrescription(kind: .repOut, loadKg: 60, targetReps: 8, targetRIR: 0, stopAtFormBreakdown: true)) == "To form breakdown")
-        #expect(chip(SetPrescription(kind: .repOut, loadKg: 60, targetReps: 8, targetRIR: 0)) == "As many as you can")
-        #expect(chip(SetPrescription(kind: .findingWeight, loadKg: nil, targetReps: 7, targetRIR: 3)) == "Find weight")
-        #expect(chip(SetPrescription(kind: .deload, loadKg: 40, targetReps: 8, targetRIR: 4)) == "Easy")
+        func chip(_ set: SetPrescription) -> SetChip? { SetChip.of(set) }
+        #expect(chip(DockSupport.set(.working, 45, 12, style: .dropSet)) == .style(.dropSet))
+        #expect(chip(SetPrescription(kind: .repOut, loadKg: 60, targetReps: 8, targetRIR: 0, stopAtFormBreakdown: true)) == .toFormBreakdown)
+        #expect(chip(SetPrescription(kind: .repOut, loadKg: 60, targetReps: 8, targetRIR: 0)) == .asManyAsYouCan)
+        #expect(chip(SetPrescription(kind: .findingWeight, loadKg: nil, targetReps: 7, targetRIR: 3)) == .findWeight)
+        #expect(chip(SetPrescription(kind: .deload, loadKg: 40, targetReps: 8, targetRIR: 4)) == .easy)
         #expect(chip(DockSupport.set(.working, 45, 12)) == nil)
         #expect(SetKind.working.isRated && !SetKind.warmup.isRated && !SetKind.repOut.isRated)
     }

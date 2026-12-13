@@ -685,7 +685,7 @@ struct SetRow: View {
                     if let note = set.note, isCurrent { Text(note).font(.caption).foregroundStyle(Ink.words(.accentColor)) }
                 }
                 Spacer()
-                if let chip = SetChip.text(for: set.prescription) {
+                if let chip = SetChip.of(set.prescription)?.text {
                     Pill(text: chip, color: .accentColor)
                 }
             }

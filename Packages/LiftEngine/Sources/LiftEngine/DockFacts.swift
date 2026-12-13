@@ -59,15 +59,21 @@ extension SetKind {
     public var isRated: Bool { self != .warmup && self != .repOut }
 }
 
-/// The chip a set's row wears when it isn't the one in front of you.
-public enum SetChip {
-    /// The style's name, else what a rep-out, a weight-finding set or a deload set is; nil for the rest.
-    public static func text(for prescription: SetPrescription) -> String? {
-        if let style = prescription.style { return style.label }
+/// The chip a set's row wears when it isn't the one in front of you. A fact: the screens say it in words.
+public enum SetChip: Equatable, Sendable {
+    case style(SetStyle)
+    case toFormBreakdown
+    case asManyAsYouCan
+    case findWeight
+    case easy
+
+    /// The style, else what a rep-out, a weight-finding set or a deload set is; nil for the rest.
+    public static func of(_ prescription: SetPrescription) -> SetChip? {
+        if let style = prescription.style { return .style(style) }
         return switch prescription.kind {
-        case .repOut: prescription.stopAtFormBreakdown ? "To form breakdown" : "As many as you can"
-        case .findingWeight: "Find weight"
-        case .deload: "Easy"
+        case .repOut: prescription.stopAtFormBreakdown ? .toFormBreakdown : .asManyAsYouCan
+        case .findingWeight: .findWeight
+        case .deload: .easy
         default: nil
         }
     }
@@ -129,7 +135,7 @@ public struct NextSetFacts: Equatable, Sendable {
     public var otherExercise: Bool
     public var repOut: Bool
     public var stopAtFormBreakdown: Bool
-    /// Its prescription; the first set alone of a rest-pause or drop set is what's shown.
+    /// Its prescription as the first set alone: a rest-pause or drop set's parts are left off.
     public var target: SetPrescription
     public var platesPerSide: [Double]?
     public var plateUnit: WeightUnit
@@ -148,10 +154,12 @@ public struct NextSetFacts: Equatable, Sendable {
         let increments = increments(exercise)
         let work = item.sets.filter { $0.prescription.kind != .warmup }
         let number = item.sets[...position.set].filter { $0.prescription.kind != .warmup }.count
+        var first = set.prescription
+        first.parts = nil
         return NextSetFacts(
             warmup: set.prescription.kind == .warmup, number: number, count: work.count, style: set.prescription.style,
             exerciseID: item.exerciseID, otherExercise: item.id != rest.itemID, repOut: set.prescription.kind == .repOut,
-            stopAtFormBreakdown: set.prescription.stopAtFormBreakdown, target: set.prescription,
+            stopAtFormBreakdown: set.prescription.stopAtFormBreakdown, target: first,
             platesPerSide: exercise.equipment.platePaired ? increments.platesPerSide(set.prescription.loadKg ?? 0) : nil,
             plateUnit: increments.gym.unit,
             barWeight: exercise.equipment.platePaired ? increments.gym.unit.fromKilograms(increments.barKg) : nil)

@@ -122,6 +122,19 @@ extension PartsDraft {
     }
 }
 
+extension SetChip {
+    /// The chip's words.
+    var text: String {
+        switch self {
+        case .style(let style): style.label
+        case .toFormBreakdown: "To form breakdown"
+        case .asManyAsYouCan: "As many as you can"
+        case .findWeight: "Find weight"
+        case .easy: "Easy"
+        }
+    }
+}
+
 extension LiveItem {
     /// The style of a rest-pause or drop set still to do: the pill or eyebrow that names the exercise's set says it.
     var openStyle: SetStyle? { sets.first { $0.isOpen && $0.prescription.style != nil }?.prescription.style }

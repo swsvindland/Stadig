@@ -426,7 +426,7 @@ struct SetListCard: View {
                     Spacer(minLength: 4)
                     if isNow {
                         Chip(text: model.activeRest == nil ? "Now" : "Up next", accent: true)
-                    } else if let chip = SetChip.text(for: set.prescription) {
+                    } else if let chip = SetChip.of(set.prescription)?.text {
                         Chip(text: chip)
                     }
                 }
