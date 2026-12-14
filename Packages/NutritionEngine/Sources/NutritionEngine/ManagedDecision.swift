@@ -28,12 +28,12 @@ extension ManagedPlan {
         return updated
     }
 
-    /// Keep cutting, against a decision the data made: the cut runs one more block past its
-    /// decision week and the forecast follows it. Nil unless the decision offers it and its week
-    /// is still running.
+    /// Keep cutting, against a decision the data made: the cut runs one more block past the Sunday
+    /// the decision ended it on (the one nearest its week's end, `landing`) and the forecast follows
+    /// it. Nil unless the decision offers it and its week is still running.
     public static func keepCutting(_ plan: PhasePlan, input: ManagedInput) -> PhasePlan? {
         guard plan.isManaged, let made = plan.decision, made.offersKeepCutting, input.planner.today <= made.deload.end,
-            let index = plan.phases.firstIndex(where: { $0.kind == .cut && $0.end == made.deload.end })
+            let index = plan.phases.firstIndex(where: { $0.kind == .cut && $0.end == landing(after: made.deload).adding(days: -1) })
         else { return nil }
         var kept = plan
         keep(&kept, cutAt: index, past: made.deload, decision: made, input: input)
@@ -41,12 +41,13 @@ extension ManagedPlan {
         return kept
     }
 
-    /// The cut at `index` kept on, by the person's choice, one block past `week`, the forecast
-    /// after it, and the decision saying so for that week with the cause it was made for.
+    /// The cut at `index` kept on, by the person's choice, one block past the Sunday nearest
+    /// `week`'s end (`landing`), the forecast after it, and the decision saying so for that week
+    /// with the cause it was made for.
     static func keep(_ plan: inout PhasePlan, cutAt index: Int, past week: DayRange, decision made: PlanDecision, input: ManagedInput) {
         let cut = plan.phases[index]
         var forecast = Forecast(input: input, from: cut.start)
-        forecast.keep(ending(cut, on: week.end.adding(days: blockWeeks(input) * 7)))
+        forecast.keep(ending(cut, on: landing(after: week).adding(days: -1 + blockWeeks(input) * 7)))
         forecast.onward()
         plan.phases = Array(plan.phases.prefix(index)) + forecast.phases
         plan.phases[index].id = cut.id
@@ -58,12 +59,13 @@ extension ManagedPlan {
         told(&plan, decision: decision, input: input)
     }
 
-    /// A check-in today sets the cut in force to the distance's pace, so its calories and the
-    /// plan's rate move together; a tape too old to pace it keeps the cut's own.
+    /// A check-in today, or tomorrow's made on Sunday, sets the cut it's dated in to the distance's
+    /// pace, so its calories and the plan's rate move together; a tape too old to pace it keeps the
+    /// cut's own.
     static func pace(_ plan: inout PhasePlan, input: ManagedInput) {
         let today = input.planner.today
-        guard input.checkIns.contains(where: { $0.day == today }), let index = plan.phases.firstIndex(where: { $0.range.contains(today) }),
-            plan.phases[index].kind == .cut
+        guard let checkIn = input.checkIns.filter({ $0.day == today || $0.day == today.adding(days: 1) }).max(by: { $0.day < $1.day }),
+            let index = plan.phases.firstIndex(where: { $0.range.contains(checkIn.day) }), plan.phases[index].kind == .cut
         else { return }
         plan.phases[index].ratePerWeek = paced(plan.phases[index], input: input)
     }
@@ -74,38 +76,41 @@ extension ManagedPlan {
         return cutRate(FinishLine.make(input), heightCm: profile.heightCm, sex: profile.sex, previous: cut.ratePerWeek)
     }
 
-    /// The phase a check-in made today sets calories for: the plan's, and a managed cut's at the rate
-    /// that check-in gives it (`pace`), so the calories it sets and the plan it's saved beside agree.
-    static func checkInPhase(_ plan: PhasePlan?, input: ManagedInput) -> PlannedPhase? {
-        let today = input.planner.today
-        guard let plan, var phase = plan.phase(on: today) else { return nil }
-        if plan.isManaged, phase.kind == .cut, phase.range.contains(today) { phase.ratePerWeek = paced(phase, input: input) }
+    /// The phase a check-in dated `day` sets calories for: the plan's on that day, and a managed
+    /// cut's at the rate that check-in gives it (`pace`), so the calories it sets and the plan it's
+    /// saved beside agree.
+    static func checkInPhase(_ plan: PhasePlan?, on day: Day, input: ManagedInput) -> PlannedPhase? {
+        guard let plan, var phase = plan.phase(on: day) else { return nil }
+        if plan.isManaged, phase.kind == .cut, phase.range.contains(day) { phase.ratePerWeek = paced(phase, input: input) }
         return phase
     }
 
     /// A "No" on the latest check-in, with the cut's next decision week (a mini-cut's own last)
-    /// more than two weeks off, is a week at maintenance from today; the cut then carries on to the
-    /// decision, where the "No" ends it. One "No" gets one week: another takes a later check-in.
+    /// more than two weeks off, is a week at maintenance from today, or from Monday when the check-in
+    /// was made on Sunday and is dated for it; the cut then carries on to the decision, where the
+    /// "No" ends it. One "No" gets one week: another takes a later check-in.
     /// A "No" taken back (changed, or cleared) takes the rest of its week with it, from today: the
     /// days already eaten at maintenance stay as they were.
     static func holdBreakWeek(_ plan: inout PhasePlan, input: ManagedInput) {
         let today = input.planner.today
-        guard let latest = byDay(input.checkIns, through: today).last else { return }
+        guard let latest = byDay(input.checkIns, through: today.adding(days: 1)).last else { return }
         if let week = plan.breakWeek, week.start >= latest.day, week.end >= today, latest.answers?.keepGoing != .no {
             plan.breakWeek = week.start < today ? DayRange(week.start, today.adding(days: -1)) : nil
             return
         }
+        // The week starts today, or on the Monday a Sunday's check-in is dated.
+        let from = max(today, latest.day)
         guard latest.answers?.keepGoing == .no, plan.breakWeek.map({ $0.end < latest.day }) ?? true,
-            let inForce = plan.phases.first(where: { $0.range.contains(today) })
+            let inForce = plan.phases.first(where: { $0.range.contains(from) })
         else { return }
         let next: Day? =
             switch inForce.kind {
-            case .cut: decisionWeek(for: inForce, input: input)?.start
+            case .cut: decisionWeek(for: inForce, asOf: from, input: input)?.start
             case .miniCut: miniCutWeek(inForce, deloads: input.deloads).start
             default: nil
             }
-        guard let next, today.days(until: next) > breakLeadDays else { return }
-        plan.breakWeek = DayRange(today, today.adding(days: 6))
+        guard let next, from.days(until: next) > breakLeadDays else { return }
+        plan.breakWeek = DayRange(from, from.adding(days: 6))
     }
 
     /// The decision for the week running today, made once. Made already, only a carry-on the
@@ -115,7 +120,9 @@ extension ManagedPlan {
     static func decide(_ plan: inout PhasePlan, input: ManagedInput) {
         guard let (index, week) = decisionPoint(plan, input: input) else { return }
         let phase = plan.phases[index]
-        if let made = plan.decision, made.deload == week {
+        // A moved grid doesn't decide a week twice: a decision whose dates overlap the week is for it,
+        // unless the week is a deload, which was moved after it was made and is decided again.
+        if let made = plan.decision, made.deload == week || (made.deload.overlaps(week) && !input.deloads.contains(week)) {
             guard made.outcome == .carryOn, !made.keptCutting, let cause = said(plan, phase: phase, week: week, input: input) else { return }
             apply(.slowGain, cause: cause, to: &plan, at: index, week: week, input: input)
             return
@@ -230,8 +237,8 @@ extension ManagedPlan {
     }
 
     /// Lands a decision. A carry-on runs the cut on its remaining blocks, at least one more; anything
-    /// else ends the phase decided on the week's last day and starts what was decided the day after,
-    /// with the forecast behind it.
+    /// else ends the phase decided on the Sunday before the week's landing Monday (`landing`) and
+    /// starts what was decided that Monday, with the forecast behind it.
     static func apply(
         _ outcome: PlanDecision.Outcome, cause: PlanDecision.Cause, to plan: inout PhasePlan, at index: Int, week: DayRange,
         input: ManagedInput
@@ -264,14 +271,15 @@ extension ManagedPlan {
         let runStart = CutRun.current(input.checkIns, through: input.planner.today)?.start ?? cut.start
         var forecast = Forecast(input: input, from: cut.start, previousRate: cut.ratePerWeek)
         forecast.toTheLine(blocksDone: 0, carrying: runStart, atLeast: 1)
-        return [ending(cut, on: forecast.phases.first?.end ?? week.end)] + forecast.phases.dropFirst()
+        return [ending(cut, on: forecast.phases.first?.end ?? landing(after: week).adding(days: -1))] + forecast.phases.dropFirst()
     }
 
-    /// The phase decided, ended on the week's last day, and the forecast `lay` makes from the day after.
+    /// The phase decided, ended on the Sunday before the week's landing, and the forecast `lay` makes from that Monday.
     static func ended(_ phase: PlannedPhase, week: DayRange, input: ManagedInput, _ lay: (inout Forecast) -> Void) -> [PlannedPhase] {
-        var forecast = Forecast(input: input, from: week.end.adding(days: 1))
+        let monday = landing(after: week)
+        var forecast = Forecast(input: input, from: monday)
         lay(&forecast)
-        return [ending(phase, on: week.end)] + forecast.phases
+        return [ending(phase, on: monday.adding(days: -1))] + forecast.phases
     }
 
     /// The phase as it was (its id, kind, rate and start), ending on `end`.

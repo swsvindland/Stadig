@@ -61,6 +61,28 @@ struct OwnTargetsAppTests {
         #expect(model.checkIns.last == back)
     }
 
+    /// On Sunday next week's check-in already exists, dated Monday, and setting or giving up their
+    /// own targets carries into it.
+    @Test func setOrGivenUpOnSundayCarriesIntoMondaysCheckIn() throws {
+        let model = try planned()
+        let plans = try #require(model.analysis?.planNumbers)
+        let monday = model.today.adding(days: 1)
+        let answers = WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes)
+        model.store.save(
+            CheckIn(
+                id: CheckIn.id(for: monday), day: monday, expenditure: 2_600, kcal: plans.kcal, protein: plans.protein, carbs: plans.carbs,
+                fat: plans.fat, status: .updated, reason: "Weekly", answers: answers,
+                madeFor: model.plan?.phases.first.map(PhaseStamp.init)))
+        model.setOwnTargets(coach)
+        let carried = try #require(model.store.get(CheckIn.self, id: CheckIn.id(for: monday)))
+        #expect(
+            carried.isOwn && carried.own == coach && carried.plan == plans && carried.answers == answers
+                && carried.madeFor != nil)
+        model.useThePlansTargets()
+        let back = try #require(model.store.get(CheckIn.self, id: CheckIn.id(for: monday)))
+        #expect(!back.isOwn && back.own == plans && back.answers == answers && back.madeFor != nil)
+    }
+
     @Test func startingAPlanTakesOverFromThem() throws {
         let model = try planned()
         model.setOwnTargets(coach)

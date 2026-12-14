@@ -52,21 +52,33 @@ struct PhasePaceTests {
         #expect(PhasePace.aim(trendKg: 81.4, phase: hold, today: start) == nil)
     }
 
-    @Test("The next check-in is the Monday nearest a week after the last, or today when it's due")
+    @Test("The next check-in is made the Sunday before the Monday nearest a week after the last, or today when it's due")
     func nextCheckIn() {
-        // `start` is a Monday.
+        // `start` is a Monday. The check-in after it is Monday's a week on, made the Sunday before
+        // (it was made on that Monday before check-ins moved to Sunday).
         let last = CheckIn(
             day: start, expenditure: 2_700, kcal: 2_200, protein: 165, carbs: 240, fat: 65, status: .updated, reason: "Start")
-        #expect(PhasePace.nextCheckIn(last: last, today: start.adding(days: 3)) == start.adding(days: 7))
+        #expect(PhasePace.nextCheckIn(last: last, today: start.adding(days: 3)) == start.adding(days: 6))
         #expect(PhasePace.nextCheckIn(last: last, today: start.adding(days: 9)) == start.adding(days: 9))
         #expect(PhasePace.nextCheckIn(last: nil, today: start) == start)
-        // A plan started on a Thursday checks in on the Monday, and one made late, on a Wednesday,
-        // is followed by the next Monday's, five days on.
+        // A plan started on a Thursday checks in on the Sunday for the Monday, and one made late, on
+        // a Wednesday, is followed by the Sunday's, four days on (the Monday's, five, before).
         var thursday = last
         thursday.day = start.adding(days: 3)
-        #expect(PhasePace.nextCheckIn(last: thursday, today: start.adding(days: 4)) == start.adding(days: 7))
+        #expect(PhasePace.nextCheckIn(last: thursday, today: start.adding(days: 4)) == start.adding(days: 6))
         var wednesday = last
         wednesday.day = start.adding(days: 9)
-        #expect(PhasePace.nextCheckIn(last: wednesday, today: start.adding(days: 10)) == start.adding(days: 14))
+        #expect(PhasePace.nextCheckIn(last: wednesday, today: start.adding(days: 10)) == start.adding(days: 13))
+    }
+
+    @Test("After the check-in made on Sunday for Monday, the next is the Sunday after")
+    func nextCheckInAfterSunday() {
+        let monday = CheckIn(
+            day: Day(year: 2026, month: 12, day: 14), expenditure: 2_700, kcal: 2_200, protein: 165, carbs: 240, fat: 65, status: .updated,
+            reason: "Made on Sunday for Monday")
+        #expect(PhasePace.nextCheckIn(last: monday, today: Day(year: 2026, month: 12, day: 15)) == Day(year: 2026, month: 12, day: 20))
+        // Read on the Sunday it's made: dated Monday, so not due again.
+        #expect(PhasePace.nextCheckIn(last: monday, today: Day(year: 2026, month: 12, day: 13)) == Day(year: 2026, month: 12, day: 20))
+        #expect(PhasePace.nextCheckIn(last: monday, today: Day(year: 2026, month: 12, day: 20)) == Day(year: 2026, month: 12, day: 20))
     }
 }

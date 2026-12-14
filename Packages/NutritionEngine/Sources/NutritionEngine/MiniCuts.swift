@@ -12,9 +12,17 @@ public enum MiniCuts {
         let reach = (weeks.lowerBound * 7)...(weeks.upperBound * 7)
         let next =
             periods
-            .filter { $0.kind == .vacation && $0.deletedAt == nil && reach.contains(today.days(until: $0.start)) }
+            .filter { isTrip($0) && reach.contains(today.days(until: $0.start)) }
             .min { $0.start < $1.start }
         return next.map { DayRange(today, $0.start.adding(days: -1)) }
+    }
+
+    /// Whether a life mode is a trip a mini-cut can run until: a vacation that isn't deleted.
+    static func isTrip(_ period: LifeModePeriod) -> Bool { period.kind == .vacation && period.deletedAt == nil }
+
+    /// Whether `phase` is a mini-cut run until a trip (`trip`): it ends the day before one starts.
+    static func endsBeforeTrip(_ phase: PlannedPhase, _ periods: [LifeModePeriod]) -> Bool {
+        phase.kind == .miniCut && periods.contains { isTrip($0) && $0.start == phase.end.adding(days: 1) }
     }
 
     /// A mini-cut over exactly `range`: whole weeks rounded up, ended early on the range's last

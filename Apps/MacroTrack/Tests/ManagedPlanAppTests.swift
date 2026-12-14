@@ -15,17 +15,31 @@ struct ManagedPlanAppTests {
     /// Stadig Lift's deload week, from two days ago to four days on: a decision week running today.
     static func deload(_ today: Day) -> DayRange { DayRange(today.adding(days: -2), today.adding(days: 4)) }
 
+    /// Thursday, December 10, 2026: the day the deload decision tests are held at. Its deload
+    /// (`deload`) runs Tuesday to Monday, off the weeks, so the decision lands on the Monday after
+    /// the Sunday nearest its end and the cut ends that Sunday, the 13th, a day before the deload does.
+    static let thursday = Day(year: 2026, month: 12, day: 10)
+
     /// The sample person (Bigger and stronger and Leaner, 180 cm, about 84 kg) in a cut begun `begun`
     /// days ago, Stadig Macro's to run or their own, with a check-in on each of `checkIns` days back,
     /// the latest carrying `answers` and `waist`. With the latest three days back none is due today;
     /// ten days back, one is due and applies itself. 20 days in, without Stadig Lift, the cut's own
-    /// decision week (the last of its first five) is a week off.
+    /// decision week (the last of its first five) is a week off. Held at `day`, the person is
+    /// someone eating a steady 2,600 kcal at 84 kg for four weeks (`seedSteadyEater`) with the same
+    /// goals, rather than the sample data, which follows the clock.
     func cutting(
-        _ environment: TestEnvironment, managed: Bool, begun: Int = 20, checkIns: [Int] = [3], answers: WeekAnswers? = nil,
-        waist: TapeReading? = nil
+        _ environment: TestEnvironment, managed: Bool, on day: Day? = nil, begun: Int = 20, checkIns: [Int] = [3],
+        answers: WeekAnswers? = nil, waist: TapeReading? = nil
     ) throws -> AppModel {
-        let model = environment.model()
-        SampleData.seedIfEmpty(model)
+        let model: AppModel
+        if let day {
+            model = environment.model(on: day)
+            environment.seedSteadyEater(since: day.adding(days: -28), today: day, goals: [.biggerAndStronger, .leaner])
+            model.reload()
+        } else {
+            model = environment.model()
+            SampleData.seedIfEmpty(model)
+        }
         let start = model.today.adding(days: -begun)
         let cut = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: start)
         model.start(
@@ -114,18 +128,20 @@ struct ManagedPlanAppTests {
     @Test("Two models over one store apply the deload's decision once")
     func decisionOnce() throws {
         let environment = TestEnvironment()
-        let first = try cutting(environment, managed: true, answers: WeekAnswers(keepGoing: .no))
+        let first = try cutting(environment, managed: true, on: Self.thursday, answers: WeekAnswers(keepGoing: .no))
         let today = first.today
         let analysed = try #require(first.plan)
         #expect(analysed.decision == nil, "no decision before the deload")
-        let second = environment.model()
+        let second = environment.model(on: today)
 
         try publishDeload(environment, today: today)
         first.reload()
         let decided = try #require(first.plan)
         #expect(decided.decision?.deload == Self.deload(today))
         #expect(decided.decision?.outcome == .slowGain && decided.decision?.cause == .keepGoing)
-        #expect(decided.phases.first?.end == Self.deload(today).end && decided.phases.dropFirst().first?.kind == .leanBulk)
+        // The decision lands on the Monday after the Sunday nearest the deload's end, so the cut ends
+        // that Sunday, not on the deload's last day, a Monday.
+        #expect(decided.phases.first?.end == Self.deload(today).end.nearestSunday && decided.phases.dropFirst().first?.kind == .leanBulk)
         #expect(Self.milliseconds(decided.updatedAt) == Self.milliseconds(analysed.updatedAt) + 1, "stamped from the copy it was made from")
         // The second hears of the deload before it reads the first's save, as a device before the
         // two have synced, and works the decision out from its own copy of the plan: an older one
@@ -141,7 +157,7 @@ struct ManagedPlanAppTests {
         #expect(second.plan?.phases == decided.phases && second.plan?.decision == decided.decision)
 
         let revision = environment.store.revision(of: PhasePlan.self)
-        let third = environment.model()
+        let third = environment.model(on: today)
         first.reload()
         second.reload()
         #expect(environment.store.revision(of: PhasePlan.self) == revision, "applied once: reloading again saves nothing")
@@ -205,8 +221,8 @@ struct ManagedPlanAppTests {
     @Test("Keep cutting stands against a model that worked the decision out from an older copy")
     func keepCuttingOverAStaleModel() throws {
         let environment = TestEnvironment()
-        let first = try cutting(environment, managed: true)
-        let second = environment.model()
+        let first = try cutting(environment, managed: true, on: Self.thursday)
+        let second = environment.model(on: first.today)
         let today = first.today
         let falling = AppSummary(app: .liftTrack, stats: [StatReading(stat: .strength, score: 55, label: "Strength", trend: .regressing)])
         try publishDeload(environment, today: today, lift: falling)
@@ -222,8 +238,84 @@ struct ManagedPlanAppTests {
         let stored = try #require(environment.store.get(PhasePlan.self, id: kept.id))
         #expect(stored == kept, "the person's choice stands")
         #expect(stored.decision?.keptCutting == true)
-        #expect(stored.phases.first?.end == Self.deload(today).end.adding(days: ManagedPlan.blockWeeks(input) * 7))
+        // A block past the Sunday the decision ended the cut on (`thursday`).
+        #expect(stored.phases.first?.end == Self.deload(today).end.nearestSunday.adding(days: ManagedPlan.blockWeeks(input) * 7))
         #expect(second.plan == kept)
+    }
+
+    /// The owner's December, as saved before phases ended on Sundays: a managed reverse diet from
+    /// Tuesday, November 3 to Tuesday, December 15 (Stadig Lift's deload ran Wednesday to Tuesday), the
+    /// cut from Wednesday the 16th, last Monday's check-in for the reverse diet, a steady 2,600 kcal
+    /// at 84 kg since October and Saturday's 92 cm tape; the model held at `today`.
+    func owners(_ environment: TestEnvironment, plan: PhasePlan, on today: Day) throws -> AppModel {
+        let model = environment.model(on: today)
+        environment.seedSteadyEater(since: Day(year: 2026, month: 10, day: 5), today: today)
+        environment.store.save(plan)
+        let lastWeek = Day(year: 2026, month: 12, day: 7)
+        environment.store.save(
+            CheckIn(
+                id: CheckIn.id(for: lastWeek), day: lastWeek, expenditure: 2_600, kcal: 2_690, protein: 150, carbs: 340, fat: 80, status: .updated,
+                reason: "Maintenance holding at about 2,600 kcal.", madeFor: plan.phases.first.map(PhaseStamp.init), updatedAt: lastWeek.date()))
+        let deload = DayRange(Day(year: 2026, month: 12, day: 9), Day(year: 2026, month: 12, day: 15))
+        let calendar = SystemCalendar(currentBlock: nil, deloads: [deload], checkIns: [], updated: lastWeek.date(), publishedBy: .liftTrack)
+        try environment.shared.write(calendar, to: .calendar, by: .liftTrack)
+        let tape = BodyMeasurements(day: Day(year: 2026, month: 12, day: 12), waistCm: 92)
+        try environment.shared.write(AppSummary(app: .liftTrack, measurements: tape), to: .summary(.liftTrack), by: .liftTrack)
+        model.reload()
+        return model
+    }
+
+    @Test("The owner's Sunday: the plan goes onto the weeks, and Replan offers what's saved")
+    func ownersSunday() throws {
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let monday = sunday.adding(days: 1)
+        let begun = Day(year: 2026, month: 11, day: 3)
+        let tuesday = Day(year: 2026, month: 12, day: 15)
+        let reverse = PlannedPhase(
+            id: PlannedPhase.stableID(start: begun), kind: .reverseDiet, ratePerWeek: ManagedPlan.reverseRate, weeks: 7, start: begun,
+            endedEarly: tuesday)
+        let cut = PlannedPhase(
+            id: PlannedPhase.stableID(start: tuesday.adding(days: 1)), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: tuesday.adding(days: 1))
+        let stored = PhasePlan(
+            phases: [reverse, cut], headline: "", reasons: [], confidence: nil, arc: "", created: begun.date(), updatedAt: begun.date(),
+            managed: true, goals: [.leaner])
+        let environment = TestEnvironment()
+        let model = try owners(environment, plan: stored, on: sunday)
+
+        // The reverse diet ends today, on its nearest Sunday, and the cut starts Monday.
+        let saved = try #require(environment.store.get(PhasePlan.self, id: stored.id))
+        #expect(saved.phase(on: sunday)?.kind == .reverseDiet && saved.phase(on: sunday)?.end == sunday)
+        #expect(saved.phase(on: monday)?.kind == .cut && saved.phase(on: monday)?.start == monday)
+        #expect(model.plan == saved && environment.store.all(PhasePlan.self).count == 1)
+        // Sunday's check-in is Monday's, for the cut, and Plan shows that week from today.
+        let week = try #require(model.checkIns.last)
+        #expect(week.day == monday && week.madeFor == PhaseStamp(PlannedPhase(kind: .cut, weeks: 1, start: monday)))
+        let next = try #require(model.analysis?.nextWeek)
+        #expect(next.day == monday && next.phase?.kind == .cut && next.phase?.start == monday)
+        #expect(next.targets.mode == .dietBreak, "Monday is the deload's last day but one, at maintenance")
+
+        // Once on the weeks there's nothing to move: loading again saves nothing.
+        let revisions = (plans: environment.store.revision(of: PhasePlan.self), checkIns: environment.store.revision(of: CheckIn.self))
+        model.reload()
+        #expect(environment.store.revision(of: PhasePlan.self) == revisions.plans)
+        #expect(environment.store.revision(of: CheckIn.self) == revisions.checkIns)
+
+        // Another device with the same records moves the plan the same way, to the same record.
+        let other = TestEnvironment()
+        _ = try owners(other, plan: stored, on: sunday)
+        #expect(other.store.get(PhasePlan.self, id: stored.id) == saved, "equal in every field, updatedAt included")
+        #expect(other.store.get(CheckIn.self, id: week.id) == week)
+
+        // Replan offers the plan as it's saved, and Use this plan saves what it showed.
+        model.showReplan = true
+        let offer = try #require(model.replanPlan)
+        #expect(offer.phase(on: sunday)?.end == sunday && offer.phase(on: monday)?.kind == .cut && offer.phase(on: monday)?.start == monday)
+        model.start(offer)
+        let started = try #require(environment.store.all(PhasePlan.self).first)
+        #expect(environment.store.all(PhasePlan.self).count == 1)
+        #expect(started.phases.map(\.range) == offer.phases.map(\.range) && model.plan?.phases.map(\.range) == offer.phases.map(\.range))
+        #expect(model.analysis?.nextWeek?.day == monday && model.analysis?.nextWeek?.phase?.start == monday)
+        #expect(model.settings.checkInPutAway == monday && model.analysis?.weekCheckIn == nil, "choosing the plan saw to next week's check-in")
     }
 
     @Test("Replan shows the plan from today and saves nothing until Use this plan")
@@ -314,23 +406,25 @@ struct ManagedPlanAppTests {
     @Test("Keep cutting saves the longer cut")
     func keepCutting() throws {
         let environment = TestEnvironment()
-        let model = try cutting(environment, managed: true)
+        let model = try cutting(environment, managed: true, on: Self.thursday)
         let today = model.today
         let falling = AppSummary(app: .liftTrack, stats: [StatReading(stat: .strength, score: 55, label: "Strength", trend: .regressing)])
         try publishDeload(environment, today: today, lift: falling)
         model.reload()
         let decided = try #require(model.plan)
         let week = Self.deload(today)
+        // The deload ends on a Monday: the cut ends the Sunday before, where the decision lands (`thursday`).
+        let sunday = week.end.nearestSunday
         #expect(decided.decision?.cause == .strength && decided.decision?.offersKeepCutting == true)
-        #expect(decided.phases.first?.end == week.end, "the data ended the cut at the deload")
+        #expect(decided.phases.first?.end == sunday, "the data ended the cut at the deload")
         let input = try #require(model.analysis?.managedInput)
 
         model.keepCutting()
         let kept = try #require(model.plan)
         #expect(kept.id == decided.id && kept.decision?.keptCutting == true && kept.decision?.outcome == .carryOn)
-        #expect(kept.phases.first?.kind == .cut && kept.phases.first?.end == week.end.adding(days: ManagedPlan.blockWeeks(input) * 7))
+        #expect(kept.phases.first?.kind == .cut && kept.phases.first?.end == sunday.adding(days: ManagedPlan.blockWeeks(input) * 7))
         #expect(model.analysis?.decision?.offersKeepCutting == false)
-        #expect(environment.model().plan?.phases == kept.phases, "saved, and the next analysis leaves it be")
+        #expect(environment.model(on: today).plan?.phases == kept.phases, "saved, and the next analysis leaves it be")
     }
 
     @Test("Changing the goal at the finish line writes the shared profile and opens Replan")
@@ -603,7 +697,9 @@ struct ManagedPlanAppTests {
         let environment = TestEnvironment()
         let model = environment.model()
         SampleData.seedIfEmpty(model)
-        let start = model.today.adding(days: -22)
+        // Four weeks to this week's Sunday: on the weeks, as a mini-cut is made now, so the plan isn't
+        // moved onto them on load (`PhasePlan.onWeeks`), and today is in its last week whatever the day.
+        let start = model.today.endOfWeek.adding(days: -27)
         let mini = PlannedPhase(id: PlannedPhase.stableID(start: start), kind: .miniCut, ratePerWeek: -0.015, weeks: 4, start: start)
         model.start(
             PhasePlan(phases: [mini], headline: "Mini-cut", reasons: [], confidence: nil, arc: "", managed: true, goals: model.profile?.goals))

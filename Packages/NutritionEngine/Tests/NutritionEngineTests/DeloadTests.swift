@@ -17,10 +17,10 @@ struct DeloadTests {
             reasons: [], confidence: nil, arc: "")
     }
 
-    func targets(_ plan: PhasePlan, checkIn: CheckIn? = nil, deload: Bool) -> DailyTargets {
+    func targets(_ plan: PhasePlan, checkIn: CheckIn? = nil, deload: Bool, on today: Day? = nil) -> DailyTargets {
         Targets.today(
-            day: day, assessing: false, plan: plan, override: nil, maintenance: maintenance, checkIn: checkIn, weightKg: 85, restingKcal: 1_800,
-            heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: deload)
+            day: today ?? day, assessing: false, plan: plan, override: nil, maintenance: maintenance, checkIn: checkIn, weightKg: 85,
+            restingKcal: 1_800, heightCm: 180, waistToHeight: nil, life: LifeModeEffects(), deload: deload)
     }
 
     @Test("a lean bulk's deload week is just under maintenance, about 0.1% of body weight a week")
@@ -45,12 +45,13 @@ struct DeloadTests {
         #expect(mini.mode == .dietBreak && mini.kcal == 2600)
     }
 
-    /// A phase of `kind` ending four days from `day`, the last day of the deload running today, and
-    /// `next` from the day after, with the decision made for that deload.
-    func ending(_ kind: PhaseKind, then next: PhaseKind?, decision: PlanDecision.Outcome? = nil) -> PhasePlan {
-        let first = PlannedPhase(kind: kind, ratePerWeek: kind.typicalRate, weeks: 5, start: day.adding(days: -30))
+    /// A phase of `kind` ended by the decision made for the deload `week` (unless given, Saturday to
+    /// Friday, running on `day`): on the Sunday nearest the week's end (`ManagedPlan.landing`), with
+    /// `next` from the Monday after.
+    func ending(_ kind: PhaseKind, then next: PhaseKind?, decision: PlanDecision.Outcome? = nil, week: DayRange? = nil) -> PhasePlan {
+        let week = week ?? DayRange(day.adding(days: -2), day.adding(days: 4))
+        let first = PlannedPhase(kind: kind, ratePerWeek: kind.typicalRate, weeks: 5, start: ManagedPlan.landing(after: week).adding(days: -35))
         let after = next.map { [PlannedPhase(kind: $0, ratePerWeek: $0.typicalRate, weeks: 5, start: first.end.adding(days: 1))] } ?? []
-        let week = DayRange(day.adding(days: -2), first.end)
         return PhasePlan(
             phases: [first] + after, headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner],
             decision: decision.map { PlanDecision(deload: week, outcome: $0, cause: $0 == .finish ? .finishLine : .none, reason: "") })
@@ -78,6 +79,16 @@ struct DeloadTests {
                 == "\(deloadLead); then maintenance: you've reached your finish line.")
         // Maintenance after a cut the person chose, with no finish to speak of.
         #expect(targets(ending(.cut, then: .maintenance), deload: true).note == "\(deloadLead); then maintenance.")
+    }
+
+    @Test("a finish decided for a deload that runs on past the cut's end still says it's the finish line")
+    func finishBeforeTheDeloadEnds() {
+        // Wednesday to Tuesday, off the weeks: the decision ends the cut on the Sunday, the 8th, two
+        // days before the deload does.
+        let week = DayRange(day.adding(days: 2), day.adding(days: 8))
+        let plan = ending(.cut, then: .maintenance, decision: .finish, week: week)
+        #expect(plan.phases.first?.end == Day(year: 2026, month: 3, day: 8) && plan.decision?.deload.end == Day(year: 2026, month: 3, day: 10))
+        #expect(targets(plan, deload: true, on: week.start).note == "\(deloadLead); then maintenance: you've reached your finish line.")
     }
 
     @Test("a cut ending with nothing after it says nothing about next week")

@@ -156,7 +156,8 @@ struct ManagedRun {
                 Issue.record("The analysis on \(day.iso) kept finding more to save")
                 break
             }
-            if let due = found.dueCheckIn { checkIns[day] = due }
+            // By the day it's dated, as the app saves it by its id: Sunday's is Monday's.
+            if let due = found.dueCheckIn { checkIns[due.day] = due }
             if let update = found.managedUpdate { plan = update }
             found = MacroAnalyst.analyse(state(on: day))
         }
@@ -261,5 +262,104 @@ struct ManagedRunTests {
 
         // One plan all the way: its decisions change it, they don't replace it.
         #expect(outcome.planIDs == [plan.id], "seed \(seed): \(outcome.planIDs.count) plan ids")
+    }
+
+    /// The owner's December: a managed reverse diet from Tuesday, November 3 to Sunday, December 13,
+    /// then the cut from Monday the 14th, not yet decided (or `plan`); Stadig Lift's deload `deload`;
+    /// eating a steady 2,600 kcal at 84 kg since October, with a 92 cm tape on Saturday the 12th;
+    /// and last week's check-in, made Monday, December 7, for the reverse diet (and `saved`).
+    static func owners(deload: DayRange, today: Day = Day(year: 2026, month: 12, day: 13), plan: PhasePlan? = nil, saved: [CheckIn] = [])
+        -> MacroState
+    {
+        let since = Day(year: 2026, month: 10, day: 5)
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let reverse = ManagedPlan.phase(.reverseDiet, rate: ManagedPlan.reverseRate, from: Day(year: 2026, month: 11, day: 3), through: sunday)
+        let cut = PlannedPhase(
+            id: PlannedPhase.stableID(start: sunday.adding(days: 1)), kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: sunday.adding(days: 1))
+        let stored = PhasePlan(
+            phases: [reverse, cut], headline: "", reasons: [], confidence: nil, arc: "", created: reverse.start.date(),
+            updatedAt: reverse.start.date(), managed: true, goals: [.leaner])
+        let lastWeek = Day(year: 2026, month: 12, day: 7)
+        let checkIn = CheckIn(
+            id: CheckIn.id(for: lastWeek), day: lastWeek, expenditure: 2_600, kcal: 2_690, protein: 150, carbs: 340, fat: 80, status: .updated,
+            reason: "Maintenance holding at about 2,600 kcal.", madeFor: PhaseStamp(reverse), updatedAt: lastWeek.date())
+        var entries: [FoodEntry] = []
+        var statuses: [DayStatus] = []
+        for day in DayRange(since, today.adding(days: -1)).days {
+            let noon = day.date().addingTimeInterval(12 * 3600)
+            entries.append(
+                FoodEntry(
+                    date: noon, name: "The day's food", amountLabel: "1", nutrients: Nutrients(kcal: 2_600, protein: 160, carbs: 320, fat: 80),
+                    source: .search, updatedAt: noon))
+            statuses.append(DayStatus(day: day, state: .complete))
+        }
+        let weighIns = DayRange(since, today).days.map { WeighIn(date: $0.date().addingTimeInterval(7 * 3600), kg: 84) }
+        let lift = AppSummary(app: .liftTrack, measurements: BodyMeasurements(day: sunday.adding(days: -1), waistCm: 92))
+        let calendar = SystemCalendar(currentBlock: nil, deloads: [deload], checkIns: [], updated: since.date(), publishedBy: .liftTrack)
+        return MacroState(
+            profile: profile(goals: [.leaner]), settings: MacroSettings(assessmentStart: since), entries: entries, weighIns: weighIns,
+            dayStatus: statuses, plan: plan ?? stored, calendar: calendar, lift: lift, checkIns: [checkIn] + saved, today: today,
+            now: today.date().addingTimeInterval(9 * 3600))
+    }
+
+    @Test("the owner's Sunday: the check-in is for Monday's cut, made after the deload's decision")
+    func ownersSunday() throws {
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let monday = sunday.adding(days: 1)
+        let cut = PhaseStamp(PlannedPhase(kind: .cut, weeks: 1, start: monday))
+
+        // Stadig Lift's deload on the weeks, ending today.
+        let onWeeks = DayRange(Day(year: 2026, month: 12, day: 7), sunday)
+        let a = MacroAnalyst.analyse(Self.owners(deload: onWeeks))
+        let due = try #require(a.dueCheckIn)
+        #expect(due.day == monday && due.madeFor == cut)
+        #expect(due.kcal < due.expenditure - 400, "the cut's calories, under maintenance: \(due.kcal) on \(due.expenditure)")
+        let update = try #require(a.managedUpdate)
+        #expect(update.decision?.deload == onWeeks && update.decision?.outcome == .cutAgain)
+        #expect(update.phase(on: sunday)?.kind == .reverseDiet && update.phase(on: monday)?.kind == .cut)
+        #expect(update.phase(on: monday)?.start == monday)
+        // Today keeps the reverse diet's numbers; Monday's are the cut's.
+        #expect(a.targets.kcal == 2_690)
+        #expect(a.nextWeek?.day == monday && a.nextWeek?.targets.kcal == due.kcal)
+
+        // Off the weeks, Wednesday to Tuesday: the decision still lands on Monday and the check-in
+        // is still the cut's, and Monday, the deload's, is at maintenance.
+        let offWeeks = DayRange(Day(year: 2026, month: 12, day: 9), Day(year: 2026, month: 12, day: 15))
+        let b = MacroAnalyst.analyse(Self.owners(deload: offWeeks))
+        let offDue = try #require(b.dueCheckIn)
+        #expect(offDue.day == monday && offDue.madeFor == cut && offDue.kcal == due.kcal)
+        #expect(b.managedUpdate?.phase(on: monday)?.kind == .cut && b.managedUpdate?.phase(on: monday)?.start == monday)
+        let next = try #require(b.nextWeek)
+        #expect(next.day == monday && next.targets.mode == .dietBreak)
+        #expect(next.targets.kcal == (offDue.expenditure / 10).rounded() * 10)
+        // Saved before plans were put on the weeks, the reverse diet running to the deload's Tuesday:
+        // the week's decision lands the cut on Monday all the same, and Sunday shows that, not the
+        // plan as it was saved.
+        let begun = Day(year: 2026, month: 11, day: 3)
+        let tuesday = Day(year: 2026, month: 12, day: 15)
+        let unsnapped = PhasePlan(
+            phases: [
+                ManagedPlan.phase(.reverseDiet, rate: ManagedPlan.reverseRate, from: begun, through: tuesday),
+                PlannedPhase(
+                    id: PlannedPhase.stableID(start: tuesday.adding(days: 1)), kind: .cut, ratePerWeek: -0.0075, weeks: 15,
+                    start: tuesday.adding(days: 1)),
+            ], headline: "", reasons: [], confidence: nil, arc: "", created: begun.date(), updatedAt: begun.date(), managed: true,
+            goals: [.leaner])
+        let c = MacroAnalyst.analyse(Self.owners(deload: offWeeks, plan: unsnapped))
+        #expect(c.dueCheckIn?.madeFor == cut && c.managedUpdate?.phase(on: monday)?.start == monday)
+        #expect(c.nextWeek?.phase?.kind == .cut && c.nextWeek?.phase?.start == monday)
+        #expect(c.nextWeek?.targets == next.targets)
+
+        // Saved as the app saves them: Monday and Tuesday are the deload's, at maintenance, and the
+        // cut's own calories start on Wednesday. Nothing moves.
+        let plan = try #require(b.managedUpdate)
+        for (offset, mode) in [(1, DailyTargets.Mode.dietBreak), (2, .dietBreak), (3, .phase)] {
+            let day = sunday.adding(days: offset)
+            let then = MacroAnalyst.analyse(Self.owners(deload: offWeeks, today: day, plan: plan, saved: [offDue]))
+            #expect(then.phase?.kind == .cut && then.targets.mode == mode, "\(day)")
+            #expect(then.targets.kcal == (mode == .phase ? offDue.kcal : next.targets.kcal), "\(day)")
+            #expect(then.dueCheckIn == nil, "\(day)")
+            #expect((then.managedUpdate ?? plan).phases.map(\.range) == plan.phases.map(\.range), "\(day)")
+        }
     }
 }

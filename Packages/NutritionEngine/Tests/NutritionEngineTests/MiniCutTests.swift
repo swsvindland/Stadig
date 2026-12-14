@@ -63,7 +63,7 @@ struct MiniCutTests {
         #expect(input.leanness == .higher)
         let bulk = PlannedPhase(kind: .leanBulk, weeks: 12, start: today.adding(days: -14))
         let plan = PhasePlan(phases: [bulk], headline: "", reasons: [], confidence: nil, arc: "")
-        let changed = try #require(PhasePlanner.check(plan, input: input))
+        let changed = try #require(PhasePlanner.check(plan, input: input, from: input.today.mondayOnOrAfter))
         let mini = try #require(changed.phases.last)
         #expect(mini.kind == .miniCut && mini.weeks == 3 && mini.ratePerWeek == -0.015)
     }

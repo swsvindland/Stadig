@@ -244,9 +244,11 @@ private struct UpNextRow: View {
 // MARK: - The weekly check-in's note
 
 extension CheckIn {
-    /// "Weekly check-in", and its day once it's not today's.
+    /// "Weekly check-in", and its day once it's not today's; "Next week" for the one made on Sunday
+    /// for the week ahead, until its Monday.
     func eyebrow(today: Day) -> String {
-        day == today ? "Weekly check-in" : "Weekly check-in · \(Format.day(day, style: .dateTime.weekday(.wide)))"
+        if day > today { return "Next week" }
+        return day == today ? "Weekly check-in" : "Weekly check-in · \(Format.day(day, style: .dateTime.weekday(.wide)))"
     }
 
     /// What the check-in did to the calories: "−100" ("100 less"), or "holds".

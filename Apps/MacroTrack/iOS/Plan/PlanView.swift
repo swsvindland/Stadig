@@ -95,7 +95,7 @@ extension PlanView {
     func cards(_ analysis: MacroAnalysis) -> some View {
         if let plan = model.plan {
             PlanChangeCard(analysis: analysis)
-            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today) }
+            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
             YearCard(plan: plan, today: model.today)
             NextCheckInRow(analysis: analysis)
@@ -124,7 +124,7 @@ extension PlanView {
     func phase(_ analysis: MacroAnalysis) -> some View {
         if let plan = model.plan {
             PlanChangeCard(analysis: analysis)
-            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today) }
+            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
             YearCard(plan: plan, today: model.today)
             CheckInHistory(checkIns: model.checkIns)
@@ -150,11 +150,14 @@ extension PlanView {
 }
 
 /// The phase in force as its name, big, which week and its pace; a ruler a week, the one it is
-/// filling. In a cut with Leaner among the goals, how far the finish line is under them.
+/// filling. In a cut with Leaner among the goals, how far the finish line is under them. From the
+/// Sunday next week's check-in is made, the phase Monday starts, when it's another.
 struct PhaseCard: View {
     @Environment(AppModel.self) private var model
     let phase: PlannedPhase
     let today: Day
+    /// Next week, from the Sunday its check-in is made (`MacroAnalysis.nextWeek`).
+    var next: MacroAnalysis.NextWeek?
 
     var body: some View {
         let week = phase.week(on: today)
@@ -193,12 +196,22 @@ struct PhaseCard: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Week \(week) of \(phase.weeks)")
+            if let next, let coming = next.phase {
+                Text(Self.nextPhase(coming, on: next.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("plan.nextPhase")
+            }
             if let finish = model.finishLineProgress {
                 Text(finish).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("plan.finishLineProgress")
             }
         }
         .inkCard()
+    }
+
+    /// "Cut from Monday": the phase next week starts, by the weekday its check-in is dated.
+    static func nextPhase(_ phase: PlannedPhase, on day: Day) -> String {
+        "\(phase.kind.label) from \(Format.day(day, style: .dateTime.weekday(.wide)))"
     }
 
     /// A week's label under the ruler. "Week 1" is too wide for a column of a long phase: with the
@@ -282,6 +295,9 @@ struct TargetsCard: View {
                     Spacer().frame(maxWidth: .infinity)
                 }
             }
+            if let next = analysis.nextWeek, let words = Self.nextWeek(next, allMacros: model.settings.showAllMacros) {
+                nextWeekLine(words)
+            }
             if let own = analysis.own { ownLine(own) }
             if targets.mode != .phase, targets.mode != .own {
                 Text(targets.note).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
@@ -351,6 +367,44 @@ struct TargetsCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Next week's numbers under today's, which hold until then: "From Monday" in grey, then the
+    /// numbers, tabular as the ones above.
+    func nextWeekLine(_ words: NextWeekWords) -> some View {
+        Text("\(Text(words.from).foregroundStyle(Ink.text2)) · \(words.numbers)")
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Ink.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(words.spoken)
+            .accessibilityIdentifier("plan.nextWeek")
+    }
+
+    /// Next week's line in words: "From Monday", "2,300 kcal · 180 P · 230 C · 60 F", and the two as
+    /// VoiceOver says them, where "180 P" doesn't read aloud as it means.
+    struct NextWeekWords: Equatable {
+        let from: String
+        let numbers: String
+        let spoken: String
+    }
+
+    /// The words for next week's targets, from the Sunday its check-in is made: its weekday (so a
+    /// check-in made late reads right), calories and protein, and carbs and fat where the macros above
+    /// show them. Nil without a number to show (a trip from Monday, say).
+    static func nextWeek(_ next: MacroAnalysis.NextWeek, allMacros: Bool) -> NextWeekWords? {
+        let targets = next.targets
+        var macros: [(grams: Double?, letter: String, name: String)] = [(targets.protein, "P", "protein")]
+        if allMacros { macros += [(targets.carbs, "C", "carbs"), (targets.fat, "F", "fat")] }
+        var shown = targets.kcal.map { [Format.kcal($0)] } ?? []
+        var spoken = shown
+        for macro in macros {
+            guard let grams = macro.grams else { continue }
+            shown.append("\(Format.whole(grams)) \(macro.letter)")
+            spoken.append("\(Format.grams(grams)) \(macro.name)")
+        }
+        guard !shown.isEmpty else { return nil }
+        let from = "From \(Format.day(next.day, style: .dateTime.weekday(.wide)))"
+        return NextWeekWords(from: from, numbers: shown.joined(separator: " · "), spoken: "\(from): \(spoken.joined(separator: ", "))")
     }
 
     /// "Your own · Since Nov 13. The plan would set 2,150 kcal and 165 g protein.", and the way back.
@@ -478,14 +532,14 @@ struct NextCheckInRow: View {
     let analysis: MacroAnalysis
 
     var body: some View {
-        let next = PhasePace.nextCheckIn(last: analysis.checkIn, today: model.today)
         NavigationLink {
             CheckInsScreen()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "calendar").font(.title3.weight(.light)).foregroundStyle(Ink.text2).frame(width: 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Check-in \(Format.prepDay(next, today: model.today))").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
+                    Text("Check-in \(Self.day(model.nextCheckIn, today: model.today))").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Ink.text)
                     // Under the person's own targets the check-in learns and leaves them be.
                     Text(analysis.own == nil ? "Targets adjust to your trend" : "Learns your maintenance; keeps your targets")
                         .font(.caption).foregroundStyle(Ink.text3)
@@ -502,6 +556,16 @@ struct NextCheckInRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("plan.checkIn")
+    }
+
+    /// "today" while one's due, else its weekday, "Sunday", the one a week on included (as it is once
+    /// this Sunday's is made); the date when it's further, after a check-in made late.
+    static func day(_ next: Day, today: Day) -> String {
+        switch today.days(until: next) {
+        case ...0: "today"
+        case 1...7: Format.day(next, style: .dateTime.weekday(.wide))
+        default: Format.day(next)
+        }
     }
 }
 
@@ -908,7 +972,7 @@ struct ReviewCard: View {
     }
 
     var use: some View {
-        Button("Use the updated plan") { model.start(plan) }.primaryAction().accessibilityIdentifier("plan.useUpdated")
+        Button("Use the updated plan") { model.start(plan, fromPlanCheck: true) }.primaryAction().accessibilityIdentifier("plan.useUpdated")
     }
 
     var keep: some View {

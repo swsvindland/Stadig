@@ -60,7 +60,7 @@ public enum Assessment {
         if week >= 3, let first = strength.priorities.first { learned.append("Imbalance spotted: \(first.reason)") }
 
         let complete =
-            today > block.loadingEnd
+            today > block.end
             || (week >= block.loadingWeeks && found.count == exercises.count && mine.count >= 2 * mesocycle.days.count * (block.loadingWeeks - 1))
         let canFinishEarly = !complete && week >= 2 && trust.provenAccurate && found.count == exercises.count
         if canFinishEarly { learned.append("Your ratings have proven reliable, so you can finish the lifting assessment early.") }
@@ -92,8 +92,4 @@ public enum Assessment {
         }
         return NextBlockDecision(kind: .standard, phase: .assumedMaintenance, reason: "Are you cutting, maintaining or bulking?", askPhase: true)
     }
-}
-
-extension TrainingBlock {
-    var loadingEnd: Day { start.adding(days: loadingWeeks * 7 - 1) }
 }

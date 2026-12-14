@@ -105,6 +105,11 @@ struct OwnTargetsTests {
         let plans = CheckIn(day: start, expenditure: 2_600, kcal: 2_200, protein: 170, carbs: 230, fat: 70, status: .updated, reason: "")
         let set = OwnTargets.record(mine, on: start.adding(days: 3), expenditure: 2_600, plan: nil)
         let kept = OwnTargets.kept(set, planned: plans)
+        #expect(kept.madeFor == nil)
+        var stamped = plans
+        let phase = PlannedPhase(kind: .cut, weeks: 8, start: start)
+        stamped.madeFor = PhaseStamp(phase)
+        #expect(OwnTargets.kept(set, planned: stamped).madeFor == PhaseStamp(phase), "the phase the plan's numbers were made for")
         let week = CheckIn(
             id: CheckIn.id(for: start.adding(days: 10)), day: start.adding(days: 10), expenditure: kept.expenditure, kcal: kept.kcal,
             protein: kept.protein, carbs: kept.carbs, fat: kept.fat, status: .manual, reason: kept.reason, plan: kept.plan)
@@ -113,6 +118,38 @@ struct OwnTargetsTests {
         #expect(OwnTargets.inForce([plans, set, week], due: nil, on: start.adding(days: 1)) == nil, "before them, the plan's")
         let back = CheckIn(day: today, expenditure: 2_600, kcal: 2_200, protein: 170, carbs: 230, fat: 70, status: .updated, reason: "")
         #expect(OwnTargets.inForce([plans, set, week, back], due: nil, on: today) == nil)
+    }
+
+    @Test("own targets set on Sunday carry over to next week's check-in, and going back does too")
+    func carriedOver() throws {
+        let sunday = start.adding(days: 6)
+        let monday = sunday.adding(days: 1)
+        let phase = PlannedPhase(kind: .cut, weeks: 8, start: monday)
+        let answers = WeekAnswers(hunger: .some, tiredness: .fine, keepGoing: .yes)
+        let next = CheckIn(
+            day: monday, expenditure: 2_600, kcal: 2_200, protein: 170, carbs: 230, fat: 70, status: .updated, reason: "Weekly",
+            answers: answers, graceWeeks: 2, madeFor: PhaseStamp(phase))
+        let set = OwnTargets.record(mine, on: sunday, expenditure: 2_600, plan: nil)
+        let carried = OwnTargets.carried(next, after: set)
+        #expect(carried?.isOwn == true && carried?.own == mine)
+        #expect(carried?.plan == next.own, "Monday's plan numbers underneath")
+        #expect(carried?.id == next.id && carried?.day == monday)
+        #expect(carried?.answers == answers && carried?.madeFor == PhaseStamp(phase))
+
+        // Given up on Sunday: Monday's check-in goes back to the plan's numbers.
+        let own = try #require(carried)
+        let plansSunday = CheckIn(day: sunday, expenditure: 2_600, kcal: 2_150, protein: 170, carbs: 220, fat: 70, status: .updated, reason: "")
+        let back = OwnTargets.carried(own, after: plansSunday)
+        #expect(back?.isOwn == false && back?.status == .updated && back?.own == next.own)
+        #expect(back?.id == next.id && back?.day == monday && back?.answers == answers && back?.madeFor == PhaseStamp(phase))
+
+        // Own on Sunday and own on Monday already: new numbers replace Monday's, nothing else.
+        let other = OwnTargets.record(MacroTargets.grams(protein: 170, carbs: 250, fat: 70), on: sunday, expenditure: 2_600, plan: nil)
+        let again = OwnTargets.carried(own, after: other)
+        #expect(again?.own == other.own && again?.plan == next.own)
+        #expect(again?.madeFor == PhaseStamp(phase) && again?.graceWeeks == 2 && again?.answers == answers)
+
+        #expect(OwnTargets.carried(next, after: plansSunday) == nil, "two plan check-ins: nothing to carry")
     }
 
     // MARK: Weeks of them

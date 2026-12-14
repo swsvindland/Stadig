@@ -69,4 +69,108 @@ struct LiftReadingTests {
         #expect(LiftReading.onboarded(profile: Fixture.profile(), settings: settings))
         #expect(!LiftReading.onboarded(profile: nil, settings: settings))
     }
+
+    /// A block as it was planned before weeks began on Mondays: raw, ending where its length says.
+    private func running(from start: Day, loadingWeeks: Int = 4, edit: (inout TrainingBlock) -> Void = { _ in }) -> Mesocycle {
+        var m = ProgramGenerator.generate(Fixture.input(Fixture.profile()))
+        var block = TrainingBlock(kind: .standard, start: start, loadingWeeks: loadingWeeks, deloadWeeks: 1)
+        edit(&block)
+        m.block = block
+        return m
+    }
+
+    @Test("blocks running when weeks moved to Mondays end on a Sunday, once, the deload the last Monday-to-Sunday week before it begins")
+    func runningBlocksMoveOnce() throws {
+        let wednesday = Day(year: 2026, month: 11, day: 11)
+        let old = running(from: wednesday)
+        #expect(old.block.end == Day(year: 2026, month: 12, day: 15))
+        let today = Day(year: 2026, month: 12, day: 2)
+        let changed = LiftReading.weekAligned([old], today: today)
+        let moved = try #require(changed.first)
+        #expect(changed.count == 1)
+        #expect(moved.id == old.id)
+        #expect(moved.block.end == Day(year: 2026, month: 12, day: 13))
+        #expect(moved.block.deloadRange?.start == Day(year: 2026, month: 12, day: 7))
+        #expect(moved.updatedAt == old.updatedAt.addingTimeInterval(0.001))
+        #expect(LiftReading.weekAligned([moved], today: today).isEmpty)
+        // A block that already ends where it says, or starts on a Monday, isn't touched.
+        let pinned = running(from: wednesday) { $0.endOverride = Day(year: 2026, month: 12, day: 16) }
+        #expect(LiftReading.weekAligned([pinned], today: today).isEmpty)
+        let monday = running(from: Day(year: 2026, month: 11, day: 9))
+        #expect(LiftReading.weekAligned([monday], today: today).isEmpty)
+    }
+
+    @Test("a deload already under way ends on the Sunday too, keeping its start, so the next block starts on the Monday")
+    func deloadUnderWayEndsOnSunday() throws {
+        // Deloading Wednesday, December 9 to Tuesday the 15th; opened on Sunday the 13th, the last day
+        // of Stadig Macro's week.
+        let old = running(from: Day(year: 2026, month: 11, day: 11))
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let moved = try #require(LiftReading.weekAligned([old], today: sunday).first)
+        #expect(moved.block.end == sunday)
+        #expect(moved.block.deloadRange == DayRange(Day(year: 2026, month: 12, day: 9), sunday))
+        #expect(moved.block.deloadReason == "This block ends on Sunday, December 13, two days early, so the next starts on a Monday.")
+        #expect(LiftReading.weekAligned([moved], today: sunday).isEmpty)
+        // Midweek in the deload; before it, when the deload the last week would take has begun; and
+        // on the Monday, when the block ended yesterday and the next starts today.
+        for day in [10, 8, 14] {
+            let today = Day(year: 2026, month: 12, day: day)
+            let block = try #require(LiftReading.weekAligned([old], today: today).first).block
+            #expect(block.end == sunday && block.deloadRange?.start == Day(year: 2026, month: 12, day: 9))
+        }
+        // By Tuesday that Sunday is behind the Monday: it's left to Replan.
+        #expect(LiftReading.weekAligned([old], today: Day(year: 2026, month: 12, day: 15)).isEmpty)
+    }
+
+    @Test("a deload taken early before weeks began on Mondays ends on the Sunday; a block over, or cut short in its loading, stays")
+    func deloadTakenEarlyEndsOnSunday() throws {
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let early = running(from: Day(year: 2026, month: 11, day: 4), loadingWeeks: 6) {
+            $0.deloadStart = Day(year: 2026, month: 12, day: 9)
+            $0.endOverride = Day(year: 2026, month: 12, day: 15)
+            $0.deloadReason = "Signs of accumulated fatigue, so the deload comes early."
+        }
+        let moved = try #require(LiftReading.weekAligned([early], today: sunday).first)
+        #expect(moved.block.end == sunday && moved.block.deloadRange?.start == Day(year: 2026, month: 12, day: 9))
+        #expect(moved.block.deloadReason == early.block.deloadReason)
+        // Over on Thursday: the Friday after isn't put back in it.
+        let over = running(from: Day(year: 2026, month: 11, day: 6))
+        #expect(over.block.end == Day(year: 2026, month: 12, day: 10))
+        #expect(LiftReading.weekAligned([over], today: Day(year: 2026, month: 12, day: 11)).isEmpty)
+        // Cut short by a replan from tomorrow: it ends tonight, still loading, as asked.
+        let cut = running(from: Day(year: 2026, month: 11, day: 30)) { $0.endOverride = Day(year: 2026, month: 12, day: 9) }
+        #expect(LiftReading.weekAligned([cut], today: Day(year: 2026, month: 12, day: 9)).isEmpty)
+    }
+
+    @Test("the current block is the latest started, and later ones move with it; earlier and past ones stay")
+    func onlyCurrentAndLater() throws {
+        let past = running(from: Day(year: 2026, month: 9, day: 2))
+        let current = running(from: Day(year: 2026, month: 11, day: 11))
+        let next = running(from: Day(year: 2026, month: 12, day: 16))
+        let changed = LiftReading.weekAligned([past, current, next], today: Day(year: 2026, month: 12, day: 2))
+        #expect(Set(changed.map(\.id)) == [current.id, next.id])
+        // The next followed the current one's last day, so it starts the Monday after the new one.
+        let moved = try #require(changed.first { $0.id == next.id })
+        #expect(moved.block.start == Day(year: 2026, month: 12, day: 14) && moved.block.end.weekday == .sunday)
+    }
+
+    @Test("a next block planned to start the day after a deload under way starts on the Monday; one planned later stays")
+    func waitingBlockFollowsTheDeload() throws {
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let current = running(from: Day(year: 2026, month: 11, day: 11))
+        // As the app plans one now: ending on a Sunday, its deload the last week, both its own.
+        let waiting = running(from: Day(year: 2026, month: 12, day: 16)) {
+            $0.deloadStart = Day(year: 2027, month: 1, day: 11)
+            $0.endOverride = Day(year: 2027, month: 1, day: 17)
+        }
+        let changed = LiftReading.weekAligned([current, waiting], today: sunday)
+        let moved = try #require(changed.first { $0.id == waiting.id })
+        #expect(changed.count == 2)
+        #expect(moved.block.start == sunday.adding(days: 1))
+        #expect(moved.block.end == waiting.block.end && moved.block.deloadRange == waiting.block.deloadRange)
+        #expect(moved.updatedAt == waiting.updatedAt.addingTimeInterval(0.001))
+        // A break planned between them is kept.
+        let later = running(from: Day(year: 2026, month: 12, day: 21)) { $0.endOverride = Day(year: 2027, month: 1, day: 24) }
+        #expect(LiftReading.weekAligned([current, later], today: sunday).map(\.id) == [current.id])
+    }
 }

@@ -16,8 +16,9 @@ struct ManagedPlanTests {
     func input(
         waist: Double? = 92, goals: [OutcomeGoal] = [.leaner], history: DietHistory = .none, deloads: [DayRange] = [],
         checkIns: [CheckIn] = [], strength: Trajectory? = nil, physique: PhysiqueDirection? = nil,
-        experience: TrainingExperience = .intermediate, restingKcal: Double = 1955
+        experience: TrainingExperience = .intermediate, restingKcal: Double = 1955, on today: Day? = nil
     ) -> ManagedInput {
+        let today = today ?? self.today
         let profile = SharedProfile(
             goals: goals, experience: experience, sex: .male, birthYear: 1991, heightCm: 180,
             units: UnitPreference(weight: .kg, length: .cm), createdBy: .macroTrack)
@@ -311,10 +312,15 @@ struct ManagedPlanTests {
         let now = input(goals: [.biggerAndStronger], deloads: [deload])
         let plan = ManagedPlan.replan(managed, input: now)
         let first = try #require(plan.phases.first)
-        #expect(first.kind == .cut && first.start == begun && first.end == today.adding(days: 16))
+        // The deload ends on a Wednesday, so the cut runs to the Sunday before it and the change
+        // lands on that Monday rather than the day after the deload.
+        #expect(first.kind == .cut && first.start == begun && first.end == today.adding(days: 13))
+        #expect(
+            plan.reasons.first
+                == "Your cut runs on to the Sunday nearest the end of Stadig Lift's next deload, so the change lands between training blocks.")
         let usual = PhasePlanner.recommend(now.planner)
         let after = Array(plan.phases.dropFirst())
-        #expect(after.first?.start == today.adding(days: 17))
+        #expect(after.first?.start == today.adding(days: 14))
         #expect(after.map(\.kind) == usual.phases.map(\.kind))
         #expect(after.map(\.weeks) == usual.phases.map(\.weeks))
         #expect(contiguous(plan))
@@ -336,10 +342,10 @@ struct ManagedPlanTests {
         let falling = input(strength: .regressing)
         let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: today.adding(days: -14))
         let managed = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
-        #expect(PhasePlanner.check(managed, input: falling.planner) == nil)
+        #expect(PhasePlanner.check(managed, input: falling.planner, from: falling.planner.today) == nil)
         var manual = managed
         manual.managed = nil
-        #expect(PhasePlanner.check(manual, input: falling.planner) != nil)
+        #expect(PhasePlanner.check(manual, input: falling.planner, from: falling.planner.today) != nil)
     }
 
     @Test("A decision week is Stadig Lift's next deload, or the last week of each five")
@@ -351,10 +357,73 @@ struct ManagedPlanTests {
         #expect(ManagedPlan.decisionWeek(for: cut, input: input(deloads: [later])) == later)
         // Without Stadig Lift: days 28 to 34 of each 35 from the phase's start.
         #expect(ManagedPlan.decisionWeek(for: cut, input: input()) == DayRange(today.adding(days: 14), today.adding(days: 20)))
+        // The grid counts from the Monday nearest the start (a Wednesday here: the one before), so
+        // its weeks are Monday to Sunday.
         let late = PlannedPhase(kind: .cut, weeks: 15, start: today.adding(days: -40))
-        #expect(ManagedPlan.decisionWeek(for: late, input: input()) == DayRange(today.adding(days: 23), today.adding(days: 29)))
+        #expect(ManagedPlan.decisionWeek(for: late, input: input()) == DayRange(today.adding(days: 21), today.adding(days: 27)))
         // A phase that's over has none ahead.
         let over = PlannedPhase(kind: .cut, weeks: 1, start: today.adding(days: -14))
         #expect(ManagedPlan.decisionWeek(for: over, input: input()) == nil)
+    }
+
+    @Test("the owner's Sunday: Replan offers the cut from Monday, and the next analysis keeps it there")
+    func ownersSunday() throws {
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let begun = Day(year: 2026, month: 11, day: 3)
+        // A reverse diet that began on a Tuesday and ends today, Sunday, then the cut.
+        let reverse = ManagedPlan.phase(.reverseDiet, rate: ManagedPlan.reverseRate, from: begun, through: sunday)
+        let cut = PlannedPhase(
+            id: PlannedPhase.stableID(start: sunday.adding(days: 1)), kind: .cut, weeks: 15, start: sunday.adding(days: 1))
+        let plan = PhasePlan(phases: [reverse, cut], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        // Stadig Lift's deload off the weeks (Wednesday to Tuesday), and on them.
+        for deload in [DayRange(Day(year: 2026, month: 12, day: 9), Day(year: 2026, month: 12, day: 15)), DayRange(sunday.adding(days: -6), sunday)] {
+            let now = input(deloads: [deload], on: sunday)
+            let replanned = ManagedPlan.replan(plan, input: now)
+            #expect(replanned.phases[0].end == sunday)
+            #expect(replanned.phases[1].kind == .cut && replanned.phases[1].start == Day(year: 2026, month: 12, day: 14))
+            let kept = ManagedPlan.update(replanned, input: now) ?? replanned
+            #expect(kept.phases.map(\.range) == replanned.phases.map(\.range) && kept.phases.map(\.id) == replanned.phases.map(\.id))
+            // The diet ends on its own planned end, whatever the deload: the sheet says so.
+            #expect(replanned.reasons.first == "Your reverse diet runs to its planned end, then the new plan starts.")
+            // The owner opens the app on Monday: the cut is in force and nothing moves.
+            let monday = ManagedPlan.update(replanned, input: input(deloads: [deload], on: sunday.adding(days: 1))) ?? replanned
+            #expect(monday.phases.map(\.range) == replanned.phases.map(\.range) && monday.phases.map(\.id) == replanned.phases.map(\.id))
+        }
+    }
+
+    @Test("Replan to goals Stadig Macro doesn't manage lays the new phases on the weeks")
+    func replanUnmanagedOnTheWeeks() throws {
+        let thursday = Day(year: 2026, month: 12, day: 10)
+        let begun = Day(year: 2026, month: 11, day: 23)
+        let cut = PlannedPhase(kind: .cut, ratePerWeek: -0.0075, weeks: 15, start: begun)
+        let managed = PhasePlan(phases: [cut], headline: "", reasons: [], confidence: nil, arc: "", managed: true, goals: [.leaner])
+        let deload = DayRange(Day(year: 2026, month: 12, day: 14), Day(year: 2026, month: 12, day: 20))
+        let plan = ManagedPlan.replan(managed, input: input(goals: [.biggerAndStronger], deloads: [deload], on: thursday))
+        #expect(plan.phases.first?.end == Day(year: 2026, month: 12, day: 20))
+        // On the weeks the Sunday nearest the deload's end is its last day.
+        #expect(
+            plan.reasons.first
+                == "Your cut runs on to the Sunday nearest the end of Stadig Lift's next deload, so the change lands between training blocks.")
+        let after = plan.phases.dropFirst()
+        #expect(!after.isEmpty)
+        #expect(after.allSatisfy { $0.start.weekday == .monday && $0.end.weekday == .sunday })
+        #expect(contiguous(plan))
+    }
+
+    @Test("without Stadig Lift, a phase started Thursday, Friday or Sunday is decided in its own last week")
+    func decidedInItsOwnLastWeek() {
+        for start in [Day(year: 2026, month: 12, day: 10), Day(year: 2026, month: 12, day: 11), Day(year: 2026, month: 12, day: 13)] {
+            let phase = PlannedPhase.snapped(.reverseDiet, weeks: 5, start: start)
+            #expect(ManagedPlan.decisionWeek(after: phase.start, from: phase.start, deloads: []) == ManagedPlan.lastWeek(phase))
+        }
+    }
+
+    @Test("a managed recommendation started midweek ends its first phase on a Sunday and starts every later one on a Monday")
+    func managedRecommendationSnaps() {
+        let plan = ManagedPlan.recommend(input(waist: 100, on: Day(year: 2026, month: 12, day: 10)))
+        #expect(plan.isManaged && plan.phases.count > 1)
+        #expect(plan.phases[0].start.weekday == .thursday && plan.phases[0].end.weekday == .sunday)
+        #expect(plan.phases.dropFirst().allSatisfy { $0.start.weekday == .monday && $0.end.weekday == .sunday })
+        #expect(contiguous(plan))
     }
 }

@@ -254,8 +254,9 @@ extension ManagedPlan {
     /// managed one, a cut or mini-cut in force carries on, so neither it nor its count of blocks
     /// starts over: a mini-cut as it was planned when the recommendation also starts with one (the
     /// line is close), else as a cut. Any other phase the recommendation would change runs to its
-    /// own end or the end of its next decision week, whichever comes first, so the change lands
-    /// between Stadig Lift's blocks without stretching a short phase.
+    /// own end when that comes before its next decision week, else to the Sunday nearest that
+    /// week's end (`landing`), so the change lands on a Monday between Stadig Lift's blocks without
+    /// stretching a short phase.
     public static func replan(_ current: PhasePlan?, input: ManagedInput) -> PhasePlan {
         let today = input.planner.today
         let inForce = current?.phase(on: today).flatMap { $0.range.contains(today) ? $0 : nil }
@@ -271,23 +272,32 @@ extension ManagedPlan {
             return carriedOn(inForce, input: input)
         }
         guard inForce.kind != first.kind, let week = decisionWeek(for: inForce, input: input) else { return recommended }
-        let end = min(inForce.end, week.end)
+        // The phase runs to its own end when that's before the decision week; else to the week's landing.
+        let end = inForce.end < week.start ? inForce.end : landing(after: week).adding(days: -1)
         let after = end.adding(days: 1)
         let held = phase(inForce.kind, rate: inForce.ratePerWeek, from: inForce.start, through: end)
         var plan = recommended
         if recommended.isManaged {
             plan.phases = [held] + forecast(from: after, input: input, blocksDone: 0, reverseFirst: reverseFirst)
         } else {
-            // `PhasePlanner`'s phases run end to end from today: the same, from the day after.
-            let shift = today.days(until: after)
-            plan.phases = [held] + recommended.phases.map { moved($0, by: shift) }
+            // `PhasePlanner`'s phases run end to end from today: the same kinds, rates and lengths laid
+            // again from the day after, each snapped to the weeks from where the one before ended, so
+            // a shift that isn't whole weeks doesn't take their ends off Sundays.
+            var next = after
+            var laid: [PlannedPhase] = []
+            for phase in recommended.phases {
+                let snapped = PlannedPhase.snapped(phase.kind, ratePerWeek: phase.ratePerWeek, weeks: phase.weeks, start: next, id: phase.id)
+                laid.append(snapped)
+                next = snapped.end.adding(days: 1)
+            }
+            plan.phases = [held] + laid
         }
         let what = held.kind.label.lowercased()
         let reason =
-            if end < week.end {
+            if end == inForce.end {
                 "Your \(what) runs to its planned end, then the new plan starts."
             } else if input.deloads.contains(week) {
-                "Your \(what) runs on to the end of Stadig Lift's next deload, so the change lands between training blocks."
+                "Your \(what) runs on to the Sunday nearest the end of Stadig Lift's next deload, so the change lands between training blocks."
             } else {
                 "Your \(what) runs on to the end of its current \(decisionEvery / 7)-week block, so the change lands between blocks."
             }
@@ -297,10 +307,11 @@ extension ManagedPlan {
 
     /// The week a phase's next decision falls in: Stadig Lift's deload running today or next to
     /// start (one that began no later than the phase isn't its), or without one, the last 7 days of
-    /// the 35-day span from the phase's start that's running today or next. A phase that's over
-    /// has none.
-    public static func decisionWeek(for phase: PlannedPhase, input: ManagedInput) -> DayRange? {
-        let today = input.planner.today
+    /// the 35-day span, counted from the Monday nearest the phase's start, that's running today or
+    /// next. A phase that's over has none. As of `day` when given (a Sunday's check-in looks from
+    /// the Monday it's dated), else today.
+    public static func decisionWeek(for phase: PlannedPhase, asOf day: Day? = nil, input: ManagedInput) -> DayRange? {
+        let today = day ?? input.planner.today
         guard today <= phase.end else { return nil }
         return decisionWeek(after: phase.start, from: max(today, phase.start), deloads: input.deloads)
     }
@@ -310,8 +321,10 @@ extension ManagedPlan {
     /// then, and won't be decided there.
     static func decisionWeek(after start: Day, from day: Day, deloads: [DayRange]) -> DayRange {
         if let deload = deloads.filter({ $0.start > start && $0.end >= day }).min(by: { $0.start < $1.start }) { return deload }
-        let span = max(0, start.days(until: day)) / decisionEvery
-        let end = start.adding(days: (span + 1) * decisionEvery - 1)
+        // From the Monday nearest the start, so the grid's Sunday is the snapped phase's own.
+        let anchor = start.nearestMonday
+        let span = max(0, anchor.days(until: day)) / decisionEvery
+        let end = anchor.adding(days: (span + 1) * decisionEvery - 1)
         return DayRange(end.adding(days: -6), end)
     }
 
@@ -375,13 +388,6 @@ extension ManagedPlan {
         forecast.keep(inForce)
         forecast.onward()
         return described(forecast.phases, input: input, carrying: .miniCut)
-    }
-
-    static func moved(_ phase: PlannedPhase, by days: Int) -> PlannedPhase {
-        var phase = phase
-        phase.start = phase.start.adding(days: days)
-        phase.endedEarly = phase.endedEarly?.adding(days: days)
-        return phase
     }
 
     /// A managed plan of `phases` and what it says about itself: the headline for its first phase,
@@ -475,6 +481,7 @@ extension ManagedPlan {
             )
         }
         if slowGains { reasons.append("A slow gain between cuts lets hunger and training recover before the next one.") }
+        if let note = first?.weeksNote { reasons.append(note) }
         reasons.append(PhasePlanner.maintenanceReason(planner.maintenance))
 
         let ending = phases.last?.kind == .maintenance ? ", then \(finishMaintenanceWeeks) weeks of maintenance to hold it" : ""

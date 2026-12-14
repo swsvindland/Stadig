@@ -192,7 +192,7 @@ public enum PhasePlanner {
 
         func add(_ kind: PhaseKind, rate: Double? = nil, weeks: Int) {
             let begin = phases.last.map { $0.end.adding(days: 1) } ?? start
-            phases.append(PlannedPhase(kind: kind, ratePerWeek: rate, weeks: thin ? min(weeks, 4) : weeks, start: begin))
+            phases.append(.snapped(kind, ratePerWeek: rate, weeks: thin ? min(weeks, 4) : weeks, start: begin))
         }
 
         let leanness = input.leanness
@@ -327,6 +327,7 @@ public enum PhasePlanner {
                 "Over the assessment you've been \(change < 0 ? "losing" : "gaining") about \(abs(pct).formatted(.number.precision(.fractionLength(1))))% a week while eating as usual."
             )
         }
+        if let note = phases.first?.weeksNote { reasons.append(note) }
         reasons.append(maintenanceReason(input.maintenance))
         if input.strengthScore != nil, phases.first?.kind.energy == .deficit {
             reasons.append("Stadig Lift holds volume and protects heavy lifts during the cut; a strength drop ends it early.")
@@ -353,16 +354,24 @@ public enum PhasePlanner {
     /// keeps the plan.
     public static func review(_ plan: PhasePlan, input: PlannerInput) -> PhasePlan? {
         guard plan.inForce(on: input.today) else { return recommend(input) }
-        return check(plan, input: input)
+        return check(plan, input: input, from: input.today.mondayOnOrAfter)
     }
 
-    /// Changes worth making to the phase in force, by rule: what the weekly check-in looks for
-    /// (`CheckIn.planCheck`). Nil keeps the plan, and so does a plan with no phase in force today,
-    /// which `review` plans again. A managed plan gets none: its changes wait for a deload week
+    /// Where a plan check's change starts: the check-in's own day when it's still ahead (the Monday
+    /// a Sunday's check-in is for), else the next Monday, so a change used midweek never cuts a week
+    /// in two. A late check-in, made on the day the app was opened, starts its change that day.
+    static func changeDay(checkIn: Day, today: Day) -> Day {
+        checkIn >= today ? checkIn : today.mondayOnOrAfter
+    }
+
+    /// Changes worth making to the phase in force on `start`, by rule: what the weekly check-in looks
+    /// for (`CheckIn.planCheck`). A change ends that phase on the day before `start` and starts the
+    /// next on `start`. Nil keeps the plan, and so does a plan with no phase in force then, which
+    /// `review` plans again. A managed plan gets none: its changes wait for a deload week
     /// (`ManagedPlan`), so a cut never ends halfway through one of Stadig Lift's blocks.
-    public static func check(_ plan: PhasePlan, input: PlannerInput) -> PhasePlan? {
+    public static func check(_ plan: PhasePlan, input: PlannerInput, from start: Day) -> PhasePlan? {
         guard !plan.isManaged else { return nil }
-        guard let current = plan.phase(on: input.today), input.today <= current.end,
+        guard let current = plan.phase(on: start), start <= current.end,
             let index = plan.phases.firstIndex(where: { $0.id == current.id })
         else { return nil }
         var plan = plan
@@ -376,16 +385,16 @@ public enum PhasePlanner {
             } else if input.leanness == .lean {
                 reason = "You've reached a lean range, so the cut ends here."
             }
-            if reason != nil { endEarly(&plan, at: index, today: input.today, then: PlannedPhase(kind: .dietBreak, weeks: 2, start: input.today)) }
+            if reason != nil {
+                endEarly(&plan, at: index, from: start, then: .snapped(.dietBreak, weeks: 2, start: start))
+            }
         case .surplus:
             if let rate = rateNow, rate > current.ratePerWeek * 1.6, rate > 0.003 {
                 plan.phases[index].ratePerWeek = current.ratePerWeek * 0.7
                 reason = "Weight is rising faster than planned, so the surplus comes down a little."
             } else if input.leanness == .higher || input.leanness == .high {
                 reason = "Waist has grown past the target range, so a short mini-cut comes next."
-                endEarly(
-                    &plan, at: index, today: input.today,
-                    then: PlannedPhase(kind: .miniCut, weeks: 3, start: input.today))
+                endEarly(&plan, at: index, from: start, then: .snapped(.miniCut, weeks: 3, start: start))
             }
         case .maintenance:
             break
@@ -397,16 +406,16 @@ public enum PhasePlanner {
         return plan
     }
 
-    /// Ends the phase at `index` yesterday, then `next` (starting today, at its full length), so a
-    /// review mid-week doesn't start the diet break in the past. The days already spent stay in the
-    /// plan as they happened; a phase that hadn't begun is dropped.
-    static func endEarly(_ plan: inout PhasePlan, at index: Int, today: Day, then next: PlannedPhase) {
+    /// Ends the phase at `index` the day before `from`, then `next` (starting on `from`, at its full
+    /// length), so a change never starts in the past. The days already spent stay in the plan as they
+    /// happened; a phase that hadn't begun is dropped.
+    static func endEarly(_ plan: inout PhasePlan, at index: Int, from: Day, then next: PlannedPhase) {
         var phases = Array(plan.phases.prefix(index))
         var current = plan.phases[index]
-        let spent = current.start.days(until: today)
+        let spent = current.start.days(until: from)
         if spent > 0 {
             current.weeks = max(1, Int((Double(spent) / 7).rounded(.up)))
-            current.endedEarly = spent % 7 == 0 ? nil : today.adding(days: -1)
+            current.endedEarly = spent % 7 == 0 ? nil : from.adding(days: -1)
             phases.append(current)
         }
         plan.phases = phases + [next]

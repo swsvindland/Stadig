@@ -52,13 +52,18 @@ struct PlanAppTests {
         model.choose(.leanBulk, over: recommended)
         let chosen = try #require(model.plan)
         #expect(chosen.managed == nil && chosen.goals == model.profile?.goals)
-        #expect(chosen.phases.map(\.kind) == [.leanBulk] && chosen.phases.first?.start == model.today && chosen.phases.first?.weeks == 8)
+        // Eight weeks from today, ended on the nearest Sunday: whole weeks rounded up, nine from a Friday to a Sunday.
+        let bulkEnd = model.today.adding(days: 8 * 7 - 1).nearestSunday
+        #expect(chosen.phases.map(\.kind) == [.leanBulk] && chosen.phases.first?.start == model.today)
+        #expect(chosen.phases.first?.end == bulkEnd && chosen.phases.first?.end.weekday == .sunday)
+        #expect(chosen.phases.first?.weeks == (model.today.days(until: bulkEnd) + 7) / 7)
         #expect(chosen.headline == "Lean bulk, your choice.")
         #expect(chosen.reasons.first?.hasPrefix("You picked this over the recommendation: ") == true)
         #expect(environment.store.all(PhasePlan.self).map(\.id) == [chosen.id], "in place of the managed plan")
 
         model.choose(.miniCut, over: nil)
-        #expect(model.plan?.phases.first?.weeks == MiniCutChoice.standardWeeks, "a mini-cut is two to six weeks")
+        let miniEnd = model.today.adding(days: MiniCutChoice.standardWeeks * 7 - 1).nearestSunday
+        #expect(model.plan?.phases.first?.end == miniEnd && model.plan?.phases.first?.weeks == (model.today.days(until: miniEnd) + 7) / 7)
         #expect(model.plan?.managed == nil && model.plan?.goals == model.profile?.goals)
     }
 
@@ -72,8 +77,11 @@ struct PlanAppTests {
         model.startMiniCut(choice.range, over: recommended)
         let plan = try #require(model.plan)
         let phase = try #require(plan.phases.first)
-        #expect(plan.phases.count == 1 && phase.kind == .miniCut && phase.weeks == 3)
-        #expect(phase.start == model.today && phase.end == model.today.adding(days: 20))
+        #expect(plan.phases.count == 1 && phase.kind == .miniCut)
+        // Three weeks from today, ended on the nearest Sunday: the phase covers exactly the choice's range.
+        #expect(choice.range.end == model.today.adding(days: 20).nearestSunday && choice.range.end.weekday == .sunday)
+        #expect(phase.start == model.today && phase.end == choice.range.end)
+        #expect(phase.weeks == (choice.range.count + 6) / 7)
         let built = PhasePlan.chosen(phase, over: recommended, goals: model.profile?.goals)
         #expect(plan.headline == built.headline && plan.reasons == built.reasons && plan.arc == built.arc)
         #expect(plan.managed == nil && plan.goals == model.profile?.goals)
@@ -85,7 +93,9 @@ struct PlanAppTests {
         let lengths = MiniCutChoice.all(today: today, trip: nil)
         #expect(lengths.map(\.id) == ["weeks.2", "weeks.3", "weeks.4", "weeks.5", "weeks.6"])
         #expect(lengths.map(\.label) == ["2 weeks", "3 weeks", "4 weeks", "5 weeks", "6 weeks"])
-        #expect(lengths.allSatisfy { $0.range == DayRange(today, today.adding(days: $0.weeks * 7 - 1)) })
+        // From a Monday, each runs its whole weeks and ends on a Sunday.
+        #expect(lengths.allSatisfy { $0.range == DayRange(today, today.adding(days: $0.weeks * 7 - 1).nearestSunday) })
+        #expect(lengths.allSatisfy { $0.range.end == today.adding(days: $0.weeks * 7 - 1) && $0.range.end.weekday == .sunday })
         #expect(MiniCutChoice.standard(in: lengths)?.id == "weeks.4")
 
         // A trip 20 days out: the mini-cut runs to the day before, three weeks rounded up.

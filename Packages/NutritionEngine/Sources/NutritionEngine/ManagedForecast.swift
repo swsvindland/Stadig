@@ -197,16 +197,17 @@ struct Forecast {
         let rate = pace()
         let from = max(today, start)
         let week = ManagedPlan.decisionWeek(after: start, from: from, deloads: input.deloads)
+        let landing = ManagedPlan.landing(after: week)
         let byWeek = blocksDone + CutRun(start: runStart ?? start).blocks(through: week.end, blockWeeks: blockWeeks)
         var more = Double(max(0, ManagedPlan.cutBlocks - byWeek))
         let perWeek = losing(.cut, rate: rate)
         if let toGo = toGoKg, perWeek > 0 {
-            let lostByWeek = perWeek * Double(Self.days(from: from, through: week.end)) / 7
+            let lostByWeek = perWeek * Double(Self.days(from: from, through: landing.adding(days: -1))) / 7
             let needed = ((toGo - lostByWeek - ManagedPlan.closeEnoughKg) / (perWeek * Double(blockWeeks))).rounded(.up)
             more = min(more, max(0, needed))
         }
         more = max(more, Double(atLeast))
-        let end = week.end.adding(days: Int(more) * blockWeeks * 7)
+        let end = landing.adding(days: -1 + Int(more) * blockWeeks * 7)
         append(ManagedPlan.phase(.cut, rate: rate, from: start, through: end))
         // The days before today are already in the tape.
         if let toGo = toGoKg { toGoKg = toGo - perWeek * Double(Self.days(from: from, through: end)) / 7 }
@@ -248,7 +249,7 @@ struct Forecast {
     }
 
     mutating func append(_ kind: PhaseKind, rate: Double, weeks: Int) {
-        append(ManagedPlan.phase(kind, rate: rate, from: next, through: next.adding(days: weeks * 7 - 1)))
+        append(ManagedPlan.phase(kind, rate: rate, from: next, through: next.adding(days: weeks * 7 - 1).nearestSunday))
     }
 
     mutating func append(_ phase: PlannedPhase) {

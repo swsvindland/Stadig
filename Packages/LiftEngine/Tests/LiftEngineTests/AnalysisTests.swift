@@ -245,4 +245,17 @@ struct AnalysisTests {
         let neither = state(health: nil, measured: nil, tape: [])
         #expect(neither.measuredBodyweight == nil && neither.effectiveBodyweight == 80)
     }
+
+    @Test("an assessment snapped past its weeks finishes on its last day")
+    func assessmentFinishesOnItsLastDay() {
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.start = Day(year: 2026, month: 12, day: 11)
+        input.loadingWeeks = 3
+        let assessment = ProgramGenerator.generate(input)
+        #expect(assessment.block.end == Day(year: 2027, month: 1, day: 3))
+        let early = Analyst.analyse(state([assessment], today: Day(year: 2027, month: 1, day: 1)))
+        #expect(early.assessment?.complete == false)
+        let done = Analyst.analyse(state([assessment], today: Day(year: 2027, month: 1, day: 4)))
+        #expect(done.assessment?.complete == true)
+    }
 }

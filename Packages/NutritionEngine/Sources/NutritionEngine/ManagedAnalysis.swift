@@ -81,7 +81,7 @@ extension MacroAnalyst {
         }
         analysis.asksHowItFelt = true
         analysis.deliveredRate = delivered(
-            phase, checkIn: analysis.dueCheckIn ?? analysis.checkIn, maintenance: analysis.maintenance.kcal, weightKg: input.planner.weightKg,
+            phase, checkIn: analysis.checkInToday, maintenance: analysis.maintenance.kcal, weightKg: input.planner.weightKg,
             restingKcal: input.restingKcal)
     }
 

@@ -15,7 +15,7 @@ extension AppModel {
             case .reverseDiet: 6
             default: 8
             }
-        start(.chosen(PlannedPhase(kind: kind, weeks: weeks, start: today), over: recommended, goals: profile?.goals))
+        start(.chosen(.snapped(kind, weeks: weeks, start: today), over: recommended, goals: profile?.goals))
     }
 
     /// The goals change Plan's card shows: the analysis's, while the plan in force is the one it
@@ -51,6 +51,11 @@ extension AppModel {
         return (min(0, delivered) / 0.0005).rounded() * 0.0005
     }
 
+    /// The day the next weekly check-in is made: a Sunday, or today while one's due. Worked out from
+    /// the newest check-in, not the one in force, so once Sunday's is made (dated Monday) it's the
+    /// Sunday after, not today again.
+    var nextCheckIn: Day { PhasePace.nextCheckIn(last: CheckIns.newest(checkIns, today: today), today: today) }
+
     /// What the phase card says of the finish line in a cut or mini-cut, with Leaner among the
     /// goals: how far it is, or the ask for a tape (`FinishLine.progress`).
     var finishLineProgress: String? {
@@ -70,7 +75,8 @@ extension PhasePlan {
         let over = recommended.map { "You picked this over the recommendation: \(Self.lowercasingFirst($0.headline))" }
         return PhasePlan(
             phases: [phase], headline: "\(phase.kind.label), your choice.",
-            reasons: [over ?? "You picked this over the recommendation.", "Targets still adapt each week from your logs and weigh-ins."],
+            reasons: [over ?? "You picked this over the recommendation."] + [phase.weeksNote].compactMap { $0 }
+                + ["Targets still adapt each week from your logs and weigh-ins."],
             confidence: nil, arc: "Revisited when the phase ends or the data says to.", goals: goals)
     }
 
@@ -103,7 +109,7 @@ struct MiniCutChoice: Identifiable, Hashable {
     static let standardWeeks = 4
 
     /// Until the trip first, when one starts two to six weeks out (`MiniCuts.trip`, which ends it the
-    /// day before), then two to six weeks, `n` of them running today through today + 7n − 1.
+    /// day before), then two to six weeks, `n` of them running today through the Sunday nearest today + 7n − 1.
     static func all(today: Day, trip: DayRange?) -> [MiniCutChoice] {
         let untilTrip = trip.map { range in
             let weeks = MiniCuts.phase(range).weeks
@@ -111,7 +117,7 @@ struct MiniCutChoice: Identifiable, Hashable {
         }
         let lengths = MiniCuts.weeks.map { weeks in
             MiniCutChoice(
-                id: "weeks.\(weeks)", weeks: weeks, label: "\(weeks) weeks", range: DayRange(today, today.adding(days: weeks * 7 - 1)),
+                id: "weeks.\(weeks)", weeks: weeks, label: "\(weeks) weeks", range: DayRange(today, today.adding(days: weeks * 7 - 1).nearestSunday),
                 isTrip: false)
         }
         return [untilTrip].compactMap { $0 } + lengths
