@@ -22,6 +22,11 @@ data class LaunchArguments(
     val gymSauna: Boolean,
     /** `-sessionSheet <sheet>`: open that sheet over the session (`feedback`, `swap`, `edit`, and Android's own `discard`), which the session page reads. */
     val sessionSheet: String?,
+    /**
+     * `-locale <tag>` (Android's own): the device's locale the screens read, as a language tag (`nb-NO`). A test of a decimal
+     * comma needs it on every API level the app runs on, and the per-app language that sets it from outside is API 33 and up.
+     */
+    val locale: String? = null,
 ) {
     companion object {
         val NONE =
@@ -51,6 +56,7 @@ data class LaunchArguments(
                 sessionAt = valueAfter("-sessionAt", args),
                 gymSauna = "-gymSauna" in args,
                 sessionSheet = valueAfter("-sessionSheet", args),
+                locale = valueAfter("-locale", args),
             )
         }
 

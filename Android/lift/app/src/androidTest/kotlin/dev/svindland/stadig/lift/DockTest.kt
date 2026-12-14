@@ -1,8 +1,6 @@
 package dev.svindland.stadig.lift
 
-import android.app.LocaleManager
 import android.content.Intent
-import android.os.LocaleList
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -36,14 +34,10 @@ class DockTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
-    private var localeChanged = false
 
     @After
     fun close() {
         scenario?.close()
-        if (localeChanged) {
-            context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList()
-        }
     }
 
     private fun launch(vararg args: String) {
@@ -174,9 +168,7 @@ class DockTest {
     @Test
     fun aCommaLoadUnderNorwegianLogsThatLoad() {
         // The device's own number format, as a Norwegian's keyboard and screen have it.
-        context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("nb-NO")
-        localeChanged = true
-        at("set")
+        at("set", "-locale", "nb-NO")
         waitFor("logger.load.entry")
         // The unit is the one the screen's own facts carry: whatever the seeded person lifts in.
         val unit = words("logger.load.entry").substringAfter(' ')
@@ -198,9 +190,7 @@ class DockTest {
 
     @Test
     fun aTypedLoadIsKeptWhenARatingIsTappedWithoutDone() {
-        context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("nb-NO")
-        localeChanged = true
-        at("set")
+        at("set", "-locale", "nb-NO")
         waitFor("logger.load.entry")
         click("logger.load.entry")
         rule.onNodeWithTag("logger.load.entry").performTextReplacement("82,5")
@@ -243,10 +233,27 @@ class DockTest {
         waitFor("logger.reps.minus")
         val stacked = top("logger.reps.minus") > top("logger.load.minus")
         assertTrue("On the narrow phone one is over the other", stacked)
+        // WindowManager holds a forced size to a multiple of the display's own: API 31 allows twice each side (a later release
+        // three times the longer one), so ask for twice, which both allow, and set the density that makes it 400 dp wide, where
+        // the dock's content (352 dp) is past where the two fit.
+        val metrics = context.resources.displayMetrics
+        val width = metrics.widthPixels * 2
+        val height = metrics.heightPixels * 2
+        val density = width * 160 / 400
         try {
-            // 400 dp wide: the dock's content is 352 dp, past where the two fit.
-            shell("wm size 800x1280")
-            shell("wm density 320")
+            shell("wm size ${width}x$height")
+            shell("wm density $density")
+            // A fresh page at the new size, not the old one recreated under the rule: what the layout does is what is asked.
+            launchAgain("set")
+            waitFor("logger.reps.minus")
+            assertEquals(
+                "The display took the size asked for",
+                width,
+                rule
+                    .onRoot()
+                    .fetchSemanticsNode()
+                    .size.width,
+            )
             rule.waitUntil(timeoutMillis = 20_000) {
                 exists("logger.reps.minus") && top("logger.reps.minus") == top("logger.load.minus")
             }
@@ -255,8 +262,7 @@ class DockTest {
                 left("logger.reps.minus") > left("logger.load.plus"),
             )
             // iOS caps the reps at 132 pt.
-            val density = context.resources.displayMetrics.density
-            val reps = (left("logger.reps.plus") - left("logger.reps.minus")) / density
+            val reps = (left("logger.reps.plus") - left("logger.reps.minus")) / context.resources.displayMetrics.density
             assertTrue("The reps stepper is narrow beside the load, $reps dp", reps < 132f)
         } finally {
             shell("wm size reset")

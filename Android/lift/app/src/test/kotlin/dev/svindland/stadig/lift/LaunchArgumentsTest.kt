@@ -35,6 +35,13 @@ class LaunchArgumentsTest {
     }
 
     @Test
+    fun theLocaleIsTheTagAfterIt() {
+        assertEquals("nb-NO", LaunchArguments.parse(listOf("-locale", "nb-NO"), debug = true).locale)
+        assertNull(LaunchArguments.parse(listOf("-startSession"), debug = true).locale)
+        assertNull(LaunchArguments.parse(listOf("-locale", "nb-NO"), debug = false).locale)
+    }
+
+    @Test
     fun uiTestingIsInMemory() {
         val parsed = LaunchArguments.parse(listOf("-uiTesting"), debug = true)
         assertTrue(parsed.uiTesting)
