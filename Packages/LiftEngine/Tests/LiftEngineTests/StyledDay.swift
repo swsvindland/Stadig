@@ -14,10 +14,10 @@ struct StyledDay {
     var context: PlanningContext
 
     init(
-        experience: TrainingExperience = .intermediate, settings: LiftSettings = LiftSettings(), minutes: Int = 60,
+        experience: TrainingExperience = .intermediate, settings: LiftSettings = LiftSettings(), days: Int = 4, minutes: Int = 60,
         recurring: [RecurringActivity] = []
     ) throws {
-        let profile = Fixture.profile(minutes: minutes, experience: experience, recurring: recurring)
+        let profile = Fixture.profile(days: days, minutes: minutes, experience: experience, recurring: recurring)
         var input = Fixture.input(profile, settings: settings)
         input.loadingWeeks = 4
         mesocycle = ProgramGenerator.generate(input)

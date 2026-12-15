@@ -108,9 +108,9 @@ extension WatchModel {
 enum SampleContext {
     static func make() -> PhoneContext {
         let gym = Gym.preset(.fullGym, unit: .kg)
-        let heavy = Rest.plan(role: .heavyCompound, reps: 8, defaultSeconds: 180, enduranceScore: nil, hrGuidance: true)
-        let accessory = Rest.plan(role: .accessory, reps: 12, defaultSeconds: 75, enduranceScore: nil, hrGuidance: true)
-        let compound = Rest.plan(role: .compound, reps: 8, defaultSeconds: 120, enduranceScore: nil, hrGuidance: true)
+        let heavy = Rest.plan(role: .heavyCompound, reps: 8, seconds: 120, hrGuidance: true)
+        let accessory = Rest.plan(role: .accessory, reps: 12, seconds: 75, hrGuidance: true)
+        let compound = Rest.plan(role: .compound, reps: 8, seconds: 120, hrGuidance: true)
         let work = { (load: Double?, reps: Int) in SetPrescription(kind: .working, loadKg: load, targetReps: reps, targetRIR: 2) }
         let intervals = ConditioningPlan(minutes: 10, zones: 4...5, style: .intervals, workSeconds: 30, restSeconds: 30)
         let items = [

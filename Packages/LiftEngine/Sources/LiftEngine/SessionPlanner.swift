@@ -131,7 +131,7 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
 
     /// A superset runs as the live session runs it: the walk to the partner after each set it
     /// answers, the full rest after the pair, and one setup for the pair, as `SessionTimeline` counts.
-    private static func minutes(of items: [PlannedItem]) -> Int {
+    static func minutes(of items: [PlannedItem]) -> Int {
         var partnered = PlannedItem.partnered(items.map { ($0, $0.sets) })
         var pairsSetUp = Set<Int>()
         var seconds = 0
@@ -197,9 +197,9 @@ public struct PlanningContext: Sendable {
     public var volumeSteps = 0
     /// Lifts that have stalled, which get the extra sets first outside a cut.
     public var stalled: Set<String> = []
-    /// The rest each lift has been taking where the sets held up (`RestHabits`), which its planned
-    /// rest moves toward.
-    public var learnedRests: [String: Int] = [:]
+    /// The rest each lift has learned from how the person does on it (`RestHabits`): what's planned in
+    /// place of the one it starts at.
+    public var learnedRests: [String: LearnedRest] = [:]
 
     public init(
         catalog: ExerciseCatalog, gym: Gym, profile: SharedProfile, settings: LiftSettings, trust: TrustState, phase: NutritionPhase,
@@ -258,6 +258,19 @@ public enum SessionPlanner {
             extra -= 1
             plan = Self.plan(day, of: mesocycle, on: date, context: context, budgetMinutes: budgetMinutes, extraSets: extra)
         }
+        guard SessionLength.isHardStop(minutes: budget), plan.estimatedMinutes > budget else { return plan }
+        let whole = day
+        var day = day
+        var cuts: [DayTrim.Cut] = []
+        let week = mesocycle.block.loadingWeek(of: date)
+        // A day fitted for today alone can go without a lift: that isn't a week without it.
+        let kept = budgetMinutes == nil ? DayTrim.kept(in: day, of: mesocycle.days, catalog: context.catalog) : []
+        while plan.estimatedMinutes > budget, let cut = DayTrim.next(day, week: week, kept: kept) {
+            day = DayTrim.applying(cut, to: day, week: week)
+            cuts.append(cut)
+            plan = Self.plan(day, of: mesocycle, on: date, context: context, budgetMinutes: budgetMinutes, extraSets: 0)
+        }
+        if let note = DayTrim.note(cuts, day: whole, minutes: budget, catalog: context.catalog) { plan.notes.append(note) }
         return plan
     }
 
@@ -277,12 +290,7 @@ public enum SessionPlanner {
         let med = life.minimumEffectiveDose || block.kind == .minimumEffective
         let light = life.lightOnly
         if light { deload = true }
-        let week: Int =
-            switch blockWeek {
-            case .loading(let w): w
-            case .before: 0
-            case .after, .deload: block.loadingWeeks - 1
-            }
+        let week = block.loadingWeek(of: date)
         let firstWeek = !deload && (blockWeek == .loading(0) || blockWeek == .before)
         let gym = context.todaysGym
         let availability = gym.availability
@@ -342,6 +350,7 @@ public enum SessionPlanner {
                     }, steps: extraSets, stalled: context.stalled, deficit: deficit) : [])
         var moreSets: [String] = []
         var shorterRests: [String] = []
+        var longerRests: [String] = []
 
         // Styles go on after the extra sets: a slot's sets as the rule sees them include the one it
         // earned, so a styled set stands for the last two of those.
@@ -388,13 +397,14 @@ public enum SessionPlanner {
                         exercise: exercise, role: slot.role, increments: increments, findingWeight: true)
                 }
                 let all = warmups + prescription.sets
-                let planned = Rest.plan(
-                    role: exercise.restRole, reps: prescription.sets.first?.targetReps ?? slot.repRange.middle,
-                    defaultSeconds: slot.restSeconds, enduranceScore: context.enduranceScore,
+                // The rest the person has taught for sets like these, from the first session on, else the lift's own.
+                let reps = prescription.sets.first?.targetReps ?? slot.repRange.middle
+                let start = slot.startingRest(exercise)
+                let rest = Rest.plan(
+                    role: exercise.restRole, reps: reps, seconds: context.learnedRests[exercise.id]?.seconds(reps: reps) ?? start,
                     hrGuidance: context.settings.heartRateGuidedRest)
-                // Nearer the rest the person takes, once the sets have held up on it; not while finding weights.
-                let rest = RestHabits.adjusted(planned, learned: assessment ? nil : context.learnedRests[exercise.id])
-                if rest.target < planned.target { shorterRests.append(exercise.name) }
+                if rest.target < start { shorterRests.append(exercise.name) }
+                if rest.target > start { longerRests.append(exercise.name) }
                 var item = PlannedItem(
                     id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: resolved.block, exerciseID: exercise.id, role: slot.role,
                     sets: all,
@@ -447,6 +457,9 @@ public enum SessionPlanner {
         }
         if !shorterRests.isEmpty {
             notes.append("Shorter rests on \(spoken(shorterRests)): you've been ready before the timer with the reps there.")
+        }
+        if !longerRests.isEmpty {
+            notes.append("Longer rests on \(spoken(longerRests)): your sets have been falling short after a full one.")
         }
 
         // Heat afterwards where the gym has it, from an hour: offered, never required, and not on a sick day.

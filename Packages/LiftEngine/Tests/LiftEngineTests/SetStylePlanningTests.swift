@@ -37,7 +37,7 @@ struct SetStylePlanningTests {
     }
 
     @Test func theLatestQualifyingSlotsGetTheStyles() throws {
-        var fixture = try StyledDay()
+        var fixture = try StyledDay(days: 6)
         let cap = FailurePolicy.capPerSession(experience: .intermediate, assessment: false)
         let qualifying = { (day: PlannedDay) in
             day.inSessionOrder(offeringMobility: true).blocks.filter { $0.kind == .accessory }.flatMap(\.slots).filter {
@@ -52,7 +52,7 @@ struct SetStylePlanningTests {
 
     @Test("A lift only ever warmed up has no weight to style, so it gets no style or Why?, and an earlier one takes the style")
     func warmUpsAloneAreNoHistory() throws {
-        var fixture = try StyledDay()
+        var fixture = try StyledDay(days: 6)
         let cap = FailurePolicy.capPerSession(experience: .intermediate, assessment: false)
         let qualifying = { (day: PlannedDay) in
             day.inSessionOrder(offeringMobility: true).blocks.filter { $0.kind == .accessory }.flatMap(\.slots).filter {

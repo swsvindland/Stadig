@@ -463,6 +463,8 @@ def safety_tier(e):
 
 
 def rest_role(e):
+    if e["id"] in DEADLIFTS:
+        return "deadlift"
     if e["id"] in HEAVY_COMPOUNDS:
         return "heavyCompound"
     if e["id"] in ACCESSORIES or e["equipment"] == "band":
@@ -486,10 +488,11 @@ def failure_multiplier(e, role):
 
 
 def rest_for(role, muscles):
-    if role == "heavyCompound":
-        return {"strength": 180, "hypertrophy": 150}
-    if role == "compound":
-        return {"strength": 150, "hypertrophy": 120}
+    """Where a lift's rest starts; it then adapts to the person inside its role's range (RestRole.range)."""
+    if role == "deadlift":
+        return {"strength": 180, "hypertrophy": 180}
+    if role in ("heavyCompound", "compound"):
+        return {"strength": 120, "hypertrophy": 120}
     primary = [m for m, w in muscles if w >= 1]
     if primary and all(m in SMALL_MUSCLES for m in primary):
         return {"strength": 75, "hypertrophy": 60}
@@ -503,7 +506,7 @@ def strength_reps(e, role):
         return [lo, hi]
     if e["id"] == "kb-swing":
         return [10, 15]
-    if role == "heavyCompound":
+    if role in ("deadlift", "heavyCompound"):
         return [3, 6]
     if role == "compound":
         return [5, 8]

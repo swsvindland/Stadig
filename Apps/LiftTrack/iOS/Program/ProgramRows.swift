@@ -74,7 +74,7 @@ enum ProgramRows {
         return ProgramRow(
             id: slot.id, dayID: day.id, exerciseID: exercise.id, exercise: exercise.name, role: kind.label, blockKind: kind,
             sets: slot.conditioning?.summary ?? ProgramLayout.summary(ProgramLayout.setsByWeek(slot, block: block)), reps: reps,
-            rest: strength && slot.restSeconds > 0 ? Format.duration(slot.restSeconds) : "", superset: letter, why: why,
+            rest: strength && slot.restSeconds > 0 ? Format.duration(slot.startingRest(exercise)) : "", superset: letter, why: why,
             setAside: avoid.contains(exercise.id), isStrength: strength)
     }
 

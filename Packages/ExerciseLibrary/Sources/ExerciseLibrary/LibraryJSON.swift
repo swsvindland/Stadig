@@ -70,8 +70,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -144,8 +144,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -210,8 +210,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -284,7 +284,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -349,7 +349,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -422,7 +422,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -483,7 +483,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -617,7 +617,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -685,7 +685,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -753,7 +753,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -816,7 +816,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -883,7 +883,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -951,7 +951,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1018,7 +1018,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1093,8 +1093,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -1167,7 +1167,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1236,7 +1236,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1305,7 +1305,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1372,7 +1372,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1440,7 +1440,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1970,7 +1970,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2037,7 +2037,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2114,8 +2114,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2187,8 +2187,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2255,8 +2255,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2328,8 +2328,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2400,7 +2400,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2473,7 +2473,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2544,7 +2544,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2618,7 +2618,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2692,7 +2692,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2763,7 +2763,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2834,7 +2834,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2903,7 +2903,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2974,7 +2974,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3041,7 +3041,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3113,7 +3113,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3185,7 +3185,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3253,7 +3253,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3324,7 +3324,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3398,7 +3398,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3526,7 +3526,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3591,7 +3591,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3655,7 +3655,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3719,7 +3719,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3779,7 +3779,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3843,7 +3843,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3907,7 +3907,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3971,7 +3971,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4041,7 +4041,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4111,7 +4111,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4181,7 +4181,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4245,7 +4245,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4909,8 +4909,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -4987,8 +4987,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -5062,8 +5062,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -5137,7 +5137,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5212,7 +5212,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5283,7 +5283,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5350,7 +5350,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5420,7 +5420,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5487,7 +5487,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5555,7 +5555,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5628,7 +5628,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5689,7 +5689,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9139,8 +9139,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -9206,7 +9206,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9273,7 +9273,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9343,7 +9343,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9470,7 +9470,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10037,8 +10037,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10115,8 +10115,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10196,8 +10196,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10273,8 +10273,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10358,8 +10358,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [
@@ -10443,8 +10443,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10514,7 +10514,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10577,7 +10577,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10642,7 +10642,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10703,7 +10703,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10764,7 +10764,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10827,7 +10827,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10899,7 +10899,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10970,7 +10970,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11033,7 +11033,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11100,7 +11100,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11164,7 +11164,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11223,7 +11223,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11290,7 +11290,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11361,7 +11361,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11432,7 +11432,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11502,7 +11502,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11567,7 +11567,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11634,7 +11634,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11697,7 +11697,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11760,7 +11760,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11829,7 +11829,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11890,7 +11890,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11954,7 +11954,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12019,7 +12019,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12088,7 +12088,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12154,7 +12154,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12438,9 +12438,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Bar over midfoot; pull the slack out, then push the floor away.",
@@ -12511,9 +12511,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Wide stance, hands inside the knees; spread the floor and keep the chest up.",
@@ -12586,9 +12586,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Stand centered, grip the handles, and drive up with hips and knees together.",
@@ -12651,9 +12651,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Set the bar just below the knees; lock the hips through without leaning back.",
@@ -12715,8 +12715,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [
@@ -12781,7 +12781,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12851,7 +12851,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12916,7 +12916,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12980,8 +12980,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [
@@ -13051,7 +13051,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13112,7 +13112,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13176,7 +13176,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13418,7 +13418,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13474,7 +13474,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13531,7 +13531,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13586,7 +13586,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13641,7 +13641,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13694,7 +13694,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -15943,8 +15943,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -16019,9 +16019,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Stand on a 3–5 cm plate; hips lower than usual, chest up, push the floor away.",
@@ -16329,7 +16329,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -16402,7 +16402,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",

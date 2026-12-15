@@ -213,6 +213,13 @@ public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
     }
 
     public func sets(week: Int) -> Int { sets.isEmpty ? 3 : sets[min(max(0, week), sets.count - 1)] }
+
+    /// Where the rest starts with `exercise` in the slot: a compound's is its own, whichever block the
+    /// slot was planned in (a block stored before the rests changed still has the old ones); isolation
+    /// work keeps the slot's, which follows the block's focus.
+    public func startingRest(_ exercise: Exercise) -> Int {
+        exercise.kind == .strength && exercise.restRole != .accessory ? exercise.rest.hypertrophy : restSeconds
+    }
 }
 
 public struct SessionBlockPlan: Codable, Hashable, Sendable, Identifiable {
