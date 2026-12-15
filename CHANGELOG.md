@@ -39,10 +39,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Stadig Macro
 
+#### Added
+
+- **Connect Apple Health from Today.** A phone or iPad that got your log from iCloud was never asked about Apple Health, so nothing was saved there. Today now offers to connect it. Not now puts the offer away on that device for good, and Settings still has it.
+
 #### Changed
 
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
+- **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on.
+
+#### Fixed
+
+- If you said no to Apple Health and allow it later, the food, drinks, supplements and weigh-ins you logged in the last 30 days are saved to it, not only what you log from then on.
+- Deleting a food no longer leaves an empty entry behind in the Health app.
+- A scale's weigh-ins arrive as soon as you connect Apple Health, without closing the app and opening it again.
 
 ## Stadig Lift 1.1 and Stadig Macro 1.1 (2026-12-10)
 

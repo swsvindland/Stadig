@@ -212,6 +212,20 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
         try await expectEverythingEmpty(HealthBridge.shared)
     }
 
+    /// "Not asked" while the system's sheet would still show for either, and afterwards what each was told.
+    @Test func theConnectionIsWhatEachKindWasTold() {
+        #expect(HealthConnection(food: nil, weighIns: nil) == .notAsked)
+        #expect(HealthConnection(food: nil, weighIns: true) == .notAsked)
+        #expect(HealthConnection(food: false, weighIns: nil) == .notAsked)
+        #expect(HealthConnection(food: true, weighIns: true) == .connected)
+        #expect(HealthConnection(food: true, weighIns: false) == .foodOnly)
+        #expect(HealthConnection(food: false, weighIns: true) == .weighInsOnly)
+        #expect(HealthConnection(food: false, weighIns: false) == .off)
+        let all = [HealthConnection.unavailable, .notAsked, .connected, .foodOnly, .weighInsOnly, .off]
+        #expect(all.filter(\.savesFood) == [.connected, .foodOnly])
+        #expect(all.filter(\.savesWeighIns) == [.connected, .weighInsOnly])
+    }
+
     @Test func aDisabledBridgeIsUnavailableEverywhere() async throws {
         let bridge = HealthBridge()
         bridge.disable()

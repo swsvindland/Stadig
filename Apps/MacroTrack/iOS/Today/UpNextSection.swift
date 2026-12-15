@@ -9,7 +9,8 @@ import SystemCore
 /// before had: the check-in card's Review and Got it, the meal plan's Log, the plan's asks, What
 /// fits tonight's Log, and Not now for a nutrient over its limit. A managed plan adds what its
 /// deload decided (Keep cutting, or at the finish line Change goal with Not now) and Replan when
-/// the goals have changed; in a cut the check-in asks how the week felt, under its words.
+/// the goals have changed; in a cut the check-in asks how the week felt, under its words. A device
+/// that was never asked about Apple Health gets Connect and Not now.
 struct UpNextSection: View {
     let items: [UpNext.Item]
 
@@ -28,8 +29,8 @@ struct UpNextSection: View {
     }
 }
 
-/// One thing waiting: what it is over a line saying more, and its action beside them. The finish
-/// line's two actions go under the words, and so do the week's questions on a check-in that asks
+/// One thing waiting: what it is over a line saying more, and its action beside them. Where there
+/// are two (the finish line's, connecting Health's) they go under the words, and so do the week's questions on a check-in that asks
 /// them.
 private struct UpNextRow: View {
     @Environment(AppModel.self) private var model
@@ -129,6 +130,8 @@ private struct UpNextRow: View {
                 reading.sources.first.map { "Most is from \($0): take it every other day, or a lower strength." }
                 ?? reading.upper.map { "The safe upper limit is \(Format.nutrient($0, reading.nutrient.unit)) a day." } ?? ""
             return Words("\(reading.nutrient.label) is over the safe upper limit", caption)
+        case .connectHealth:
+            return Words("Connect Apple Health", HealthWords.offer, identifier: "upNext.connectHealth", inFull: true)
         case .planCheck(let plan):
             return Words("Plan check", plan.headline)
         case .decision(let decision):
@@ -181,6 +184,15 @@ private struct UpNextRow: View {
                 Action(title: "Not now", spoken: "Not now: put \(reading.nutrient.label) away for a few days") {
                     model.hideNutrient(reading.nutrient.key)
                 }
+            ]
+        case .connectHealth:
+            return [
+                Action(title: "Connect", spoken: "Connect Apple Health", identifier: "upNext.connect") {
+                    Task { await model.connectHealth() }
+                },
+                Action(title: "Not now", spoken: "Not now: leave Apple Health unconnected", identifier: "upNext.declineHealth") {
+                    withAnimation(.snappy) { model.healthLink.decline() }
+                },
             ]
         case .planCheck:
             return [Action(title: "Review", spoken: "Review the plan change") { model.tab = .plan }]

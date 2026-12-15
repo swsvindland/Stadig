@@ -344,7 +344,8 @@ final class AppModel {
     @ObservationIgnored private(set) var healthBackfill: HealthBackfill?
     @ObservationIgnored private var sharedObserver: AnyObject?
     @ObservationIgnored private var storeObserver: AnyObject?
-    @ObservationIgnored private var healthObserver: AnyObject?
+    /// What Health allows on this device, and the observer that brings weigh-ins in (HealthLink.swift).
+    let healthLink: HealthLink
     @ObservationIgnored private var healthReads = HealthReads()
     /// Where the last read of Health's weigh-ins left off, kept on this device; nil reads them all.
     @ObservationIgnored private(set) var weightAnchor: Data?
@@ -413,7 +414,7 @@ final class AppModel {
     init(
         store: RecordStore, shared: SharedContainer, widgetURL: URL?, defaults: UserDefaults? = nil,
         catalog: FoodCatalog = .standard(), supplementCatalog: SupplementCatalog? = .standard(), usesSystemServices: Bool = false,
-        backgroundAnalysis: Bool = false
+        backgroundAnalysis: Bool = false, health: any DeviceHealth = LiveDeviceHealth()
     ) {
         self.store = store
         self.shared = shared
@@ -422,6 +423,7 @@ final class AppModel {
         self.catalog = catalog
         self.supplementCatalog = supplementCatalog
         self.usesSystemServices = usesSystemServices
+        healthLink = HealthLink(device: health, defaults: defaults)
         weightAnchor = defaults?.data(forKey: Self.weightAnchorKey)
         tab = defaults?.string(forKey: Self.tabKey).flatMap(AppTab.init(rawValue:)) ?? .today
         foodClock = FoodClock { [weak self] in self?.refreshDay() }
@@ -2023,23 +2025,43 @@ final class AppModel {
 
     // MARK: Health
 
+    /// The person asked to connect (Today's card, Settings, setup) or turned on drinks, which Health
+    /// has to allow: the system's sheet, the first time on this device, and then everything that
+    /// waited for it.
     func connectHealth() async {
-        _ = await HealthBridge.shared.requestAuthorization(.nutrition)
-        // What the Watch and the Mac logged before Health was connected waited for this.
+        await healthLink.ask()
+        // What was logged before Health was connected, here, on the Watch and on the Mac.
         healthBackfill?.run()
         healthReads.permissionAsked()
-        await refreshHealth()
+        // A fresh query: one from before the person answered has stopped, and won't start again. Ahead
+        // of the read, which stands for the call it makes as it starts.
+        healthLink.stopObserving()
         startHealthObserving()
+        await refreshHealth()
     }
 
-    /// Weigh-ins from a scale arrive while the app runs. Asks nothing: without permission the query
-    /// just doesn't report, so it's started at every launch, not only by "Connect Apple Health".
+    /// Weigh-ins from a scale arrive while the app runs. Asks nothing: before Health has been asked
+    /// there's nothing to start, and `connectHealth` starts it then.
     func startHealthObserving() {
-        guard healthObserver == nil, HealthBridge.shared.isAvailable else { return }
-        healthReads.observerStarted(at: Date())
-        healthObserver = HealthBridge.shared.observeChanges { [weak self] in
+        let started = healthLink.observe { [weak self] in
             Task { @MainActor in await self?.refreshHealth(.changed) }
         }
+        if started { healthReads.observerStarted(at: Date()) }
+    }
+
+    /// Whether Today's Up next offers to connect Apple Health.
+    var offersHealth: Bool { healthLink.offersToConnect(setUp: onboarded, saves: settings.saveToHealth, arriving: isICloudArriving) }
+
+    /// Whether this launch's first look at iCloud is still under way: what it brings can be the
+    /// person's settings from another device.
+    private var isICloudArriving: Bool { store.syncState.place == .iCloud && !store.syncState.firstImportSettled }
+
+    /// Health on opening the app and on each return to it: what's allowed, which the person may have
+    /// changed in the Health app since, the observer, and what came in meanwhile.
+    func lookAtHealth() async {
+        await healthLink.look()
+        startHealthObserving()
+        await refreshHealthIfStale()
     }
 
     /// `refreshHealth`, unless it ran in the last few minutes: for each return to the app, since the

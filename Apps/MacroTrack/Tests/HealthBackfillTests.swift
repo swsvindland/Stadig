@@ -9,7 +9,7 @@ import Testing
 
 /// Health as the backfill sees it: what it holds by sync identifier, and every write and delete.
 final class FakeHealth: HealthCopies {
-    var access = HealthAccessNow.writable
+    var takes = HealthTakes.everything
     /// Versions held, by id: this app's writes on any device.
     var held: [UUID: Int] = [:]
     var savedFoods: [HealthFood] = []
@@ -17,7 +17,7 @@ final class FakeHealth: HealthCopies {
     var deleted: [UUID] = []
     var reads = 0
 
-    func access() async -> HealthAccessNow { access }
+    func takes() async -> HealthTakes { takes }
 
     func versions(foods ids: [UUID]) async -> [UUID: Int]? {
         reads += 1
@@ -394,10 +394,10 @@ struct HealthBackfillTests {
         let watch = entry("From the Watch")
         store.save(watch)
         let backfill = backfill()
-        health.access = .later
+        health.takes = []
         await backfill.pass(now: now)
         #expect(health.savedFoods.isEmpty && backfill.ledger.isEmpty)
-        health.access = .writable
+        health.takes = .everything
         await backfill.pass(now: now)
         #expect(health.savedFoods.map(\.id) == [watch.id])
 
@@ -414,6 +414,65 @@ struct HealthBackfillTests {
         store.save(settings)
         await backfill.pass(now: now)
         #expect(!health.savedFoods.contains { $0.id == mac.id })
+    }
+
+    @Test("a refusal waits: once the person allows it, what's here goes in, but nothing from while saving was off")
+    func aRefusalWaits() async {
+        let lunch = entry("Lunch", daysAgo: 3)
+        store.save(lunch)
+        let backfill = backfill()
+        health.takes = HealthTakes(.off, locked: false)
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.isEmpty && backfill.ledger.isEmpty, "nothing is written, nor counted as handled")
+
+        // Their own switch off for a while, with Health still refusing: that's handled, for good.
+        var settings = MacroSettings.inForce(store.all(MacroSettings.self)) ?? MacroSettings()
+        settings.saveToHealth = false
+        settings.updatedAt = Date()
+        store.save(settings)
+        await backfill.pass(now: now)
+        settings.saveToHealth = true
+        settings.updatedAt = Date().addingTimeInterval(1)
+        store.save(settings)
+        let dinner = entry("Dinner", daysAgo: 1)
+        store.save(dinner)
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.isEmpty)
+
+        health.takes = HealthTakes(.connected, locked: false)
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [dinner.id])
+    }
+
+    @Test("with one of food and weigh-ins turned off in Health, the other goes in and that one waits")
+    func eachKindWaitsOnItsOwn() async {
+        let lunch = entry("Lunch")
+        let typed = WeighIn(date: today.at(hour: 7, minute: 0), kg: 82, updatedAt: today.at(hour: 7, minute: 0))
+        store.save(lunch)
+        store.save(typed)
+        let backfill = backfill()
+        health.takes = HealthTakes(.foodOnly, locked: false)
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [lunch.id] && health.savedWeights.isEmpty)
+        #expect(backfill.ledger[typed.id] == nil, "not counted as handled")
+
+        // Food off instead: its delete waits too, while the weigh-in goes in.
+        store.delete(FoodEntry.self, id: lunch.id)
+        health.takes = HealthTakes(.weighInsOnly, locked: false)
+        await backfill.pass(now: now)
+        #expect(health.savedWeights == [typed.id] && health.deleted.isEmpty)
+        health.takes = .everything
+        await backfill.pass(now: now)
+        #expect(health.deleted == [lunch.id])
+    }
+
+    @Test("what Health takes: each kind it allows, and nothing while the phone is locked or before it's been asked")
+    func whatHealthTakes() {
+        #expect(HealthTakes(.connected, locked: false) == .everything)
+        #expect(HealthTakes(.foodOnly, locked: false) == .food)
+        #expect(HealthTakes(.weighInsOnly, locked: false) == .weighIns)
+        for connection in [HealthConnection.off, .notAsked, .unavailable] { #expect(HealthTakes(connection, locked: false).isEmpty) }
+        #expect(HealthTakes(.connected, locked: true).isEmpty)
     }
 
     @Test("setup's weigh-in stays out, and an ignored one is neither written nor taken out")

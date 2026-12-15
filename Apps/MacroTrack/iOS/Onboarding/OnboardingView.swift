@@ -271,7 +271,11 @@ struct OnboardingView: View {
                 .buttonStyle(.solid).controlSize(.large)
                 .disabled(connecting || !HealthBridge.shared.isAvailable)
                 .accessibilityIdentifier("onboarding.connectHealth")
-                quiet("Not now", identifier: "onboarding.notNow", action: onward)
+                quiet("Not now", identifier: "onboarding.notNow") {
+                    // The same answer as on Today's card, which then doesn't ask again.
+                    model.healthLink.decline()
+                    onward()
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)

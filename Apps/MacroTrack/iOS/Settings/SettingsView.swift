@@ -1,6 +1,5 @@
 import FoodDatabase
 import FoodIntelligence
-import HealthBridge
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -218,22 +217,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     var health: some View {
-        Section {
-            if Platform.isMac {
-                Label("Apple Health isn't on the Mac", systemImage: "heart.slash")
-                    .accessibilityIdentifier("settings.healthElsewhere")
-            } else {
-                Button("Connect Apple Health", systemImage: "heart.fill") { Task { await model.connectHealth() } }
-                    .disabled(!HealthBridge.shared.isAvailable)
-                    .accessibilityIdentifier("settings.connectHealth")
-                Toggle("Save food and weigh-ins to Health", isOn: setting(\.saveToHealth))
-                    .accessibilityIdentifier("settings.saveToHealth")
-            }
-        } header: {
-            Text("Health").eyebrow()
-        } footer: {
-            if Platform.isMac { Text(HealthWords.notOnThisDevice) }
-        }
+        HealthSection(saves: setting(\.saveToHealth))
 
         Section {
             let modes = model.lifeModes.filter { ($0.end ?? model.today) >= model.today }
