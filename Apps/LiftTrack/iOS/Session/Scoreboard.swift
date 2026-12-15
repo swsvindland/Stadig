@@ -9,10 +9,14 @@ import SystemCore
 // over with the countdown at the same scale. Everything it does goes through the calls the dock
 // makes (`SetDraft`, `AppModel.update`), so logging here is logging there.
 
-/// The iPad's scoreboard: the set or the rest on the left, the session's tape on the right.
+/// The iPad's scoreboard: the set or the rest on the left, the session's tape on the right. A tap on the
+/// tape opens an exercise on the left, over the set's logger or the rest, until it's closed.
 struct Scoreboard: View {
     @Environment(AppModel.self) private var model
     let live: LiveSession
+    @Binding var look: SessionLook
+    let swap: (Int) -> Void
+    let edit: (Int, Int) -> Void
     let finish: () -> Void
 
     var body: some View {
@@ -21,7 +25,7 @@ struct Scoreboard: View {
                 left
                     .frame(width: geometry.size.width * 2 / 3)
                     .frame(maxHeight: .infinity)
-                SessionTape(live: live)
+                SessionTape(live: live, shown: look.shown(in: live)) { look.open($0, in: live) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.cardBackground)
             }
@@ -37,7 +41,10 @@ struct Scoreboard: View {
 
     @ViewBuilder
     private var left: some View {
-        if let rest = model.activeRest {
+        if look.away(in: live) != nil {
+            ExercisePane(live: live, look: $look, swap: swap, edit: edit, finish: finish)
+                .padding(.vertical, 16)
+        } else if let rest = model.activeRest {
             BoardRest(live: live, rest: rest)
         } else if model.asksMobility {
             // In place of the first drill's board, as on the floor.

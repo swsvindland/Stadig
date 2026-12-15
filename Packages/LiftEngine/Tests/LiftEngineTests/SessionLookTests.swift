@@ -278,10 +278,16 @@ struct SessionLookTests {
     @Test func theRatingsSentenceStaysWithItsExercise() {
         var live = session()
         log(&live)
-        #expect(live.message != nil && live.message(about: live.items[0].id) == live.message)
+        #expect(live.message != nil && live.messageForNextSet == live.message)
         live.doNext(item: 2)
-        #expect(live.rest != nil && live.current?.item == 0)
-        #expect(live.message(about: live.items[0].id) == nil)
-        #expect(live.message(about: live.items[1].id) == live.message)
+        #expect(live.rest != nil && live.message != nil && live.messageForNextSet == nil)
+        // Back to the first one before its rest is over, and it's about the next set again.
+        live.doNext(item: 1)
+        #expect(live.messageForNextSet == live.message)
+
+        // A superset's partner is next: the sentence was about the first half's own next set.
+        var pair = session(groups: [1, 1, nil, nil])
+        log(&pair)
+        #expect(pair.rest != nil && pair.message != nil && pair.messageForNextSet == nil)
     }
 }

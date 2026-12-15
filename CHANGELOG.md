@@ -16,11 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - **Start the next block from a deload.** In a deload, Plan's menu can start the next block: it begins the coming Monday and the deload ends the Sunday before.
 - **The time you pick is your longest session.** Setup and Settings ask for the longest session you could do. Past an hour, sessions aim for about an hour, and only the later weeks of a block run longer, with more sets on the same lifts, never past your time.
 - **What each length holds.** 30 minutes is lifting only: no cardio, no mobility and no sauna. 45 minutes adds cardio. Mobility and the sauna are offered from an hour.
+- **Go back, or look ahead, during a session.** Tap any exercise in the whole session to open it: see its sets, correct one you've logged, or tap Do this now to jump to it. A bar over the timer takes you back to the exercise you're on, and your rest keeps running meanwhile. It works the same on the iPad, the Mac and Vision Pro.
 
 #### Fixed
 
 - A deload that was under way when blocks moved to Mondays now ends on the Sunday, so the next block starts on Monday with Stadig Macro's week, whatever sessions you missed in it. A next block you'd already planned moves up to that Monday.
 - A 30-minute session no longer runs past 30 minutes: a superset's time counts the quick switch between its two lifts, so Today's length matches how it goes.
+- During a rest, the note on what your last rating changed no longer shows under another exercise's set.
 
 ### Stadig Macro
 
