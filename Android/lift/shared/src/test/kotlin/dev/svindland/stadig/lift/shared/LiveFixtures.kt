@@ -18,6 +18,81 @@ object LiveFixtures {
         logger: LoggerView? = null,
     ) = DockView(kind = kind, logger = logger, rest = rest, mobility = null, undo = null)
 
+    /** What's in front: a set, or with a [stage] a cardio piece. */
+    fun logger(
+        setID: String,
+        itemID: String,
+        stage: CardioStage? = null,
+    ) = LoggerView(
+        itemID = itemID,
+        setID = setID,
+        controls = if (stage == null) Controls.Strength else Controls.Conditioning,
+        header =
+            HeaderView(
+                label = HeaderLabel.Work,
+                number = 1,
+                count = 3,
+                reps = null,
+                stopAtFormBreakdown = false,
+                style = null,
+                lastTime = null,
+            ),
+        platesPerSide = null,
+        plateUnit = WeightUnit.Kg,
+        load = null,
+        loadTitle = null,
+        reps = 8,
+        kind = SetKind.Rated,
+        compactLoadTitle = false,
+        compactRepsTitle = false,
+        styled = false,
+        parts = null,
+        missed = emptyList(),
+        missedOpensSheet = false,
+        seconds = null,
+        timerStartedMillis = null,
+        unilateral = false,
+        conditioning = stage?.let { conditioning(it) },
+        heat = null,
+    )
+
+    private fun conditioning(stage: CardioStage) =
+        ConditioningView(
+            summary = "Level 8 until 120 floors · about 15 min",
+            minutes = 15,
+            stage = stage,
+            fields = emptyList(),
+            needsNumbers = false,
+            noteForTheEnd = null,
+            missingNumbers = null,
+            offersKeepGoing = false,
+        )
+
+    fun row(
+        itemID: String,
+        done: Boolean,
+    ) = OtherRow(
+        itemID = itemID,
+        name = itemID,
+        current = false,
+        done = done,
+        skipped = false,
+        conditioning = null,
+        block = null,
+        setsDone = null,
+        setsCount = null,
+        options =
+            ItemOptionsView(
+                doNow = false,
+                swap = false,
+                addSet = false,
+                weightSteps = false,
+                split = false,
+                straighten = false,
+                skip = false,
+            ),
+    )
+
     fun rest(endsAtMillis: Long) =
         RestView(
             startedMillis = endsAtMillis - 90_000,

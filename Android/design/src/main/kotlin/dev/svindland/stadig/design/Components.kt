@@ -61,10 +61,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -732,7 +734,10 @@ private fun StepperError(
     )
 }
 
-/** The field the stepper's value turns into: focused at once, finished by Done or by leaving it (null when nothing was changed). */
+/**
+ * The field the stepper's value turns into: focused at once with all of it selected, so typing replaces it, and finished by Done or
+ * by leaving it (null when nothing was changed).
+ */
 @Composable
 private fun StepperEntry(
     value: String,
@@ -740,7 +745,7 @@ private fun StepperEntry(
     description: String,
     onDone: (String?) -> Unit,
 ) {
-    var text by remember { mutableStateOf(value) }
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(0, value.length))) }
     var finished by remember { mutableStateOf(false) }
     var hadFocus by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -750,11 +755,11 @@ private fun StepperEntry(
         if (finished) return
         finished = true
         // Nothing typed over the value is nothing to say.
-        onDone(text.takeIf { it != value })
+        onDone(field.text.takeIf { it != value })
     }
     BasicTextField(
-        value = text,
-        onValueChange = { text = it },
+        value = field,
+        onValueChange = { field = it },
         modifier =
             Modifier
                 .widthIn(min = 96.dp)

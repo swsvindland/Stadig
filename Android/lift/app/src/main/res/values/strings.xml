@@ -245,7 +245,7 @@
     <!-- A cardio piece (CardioControls.swift). What it asks for, what's missing and what a number can be are the engine's sentences. -->
     <string name="cardio_how_did_it_go">How did it go?</string>
     <string name="cardio_keep_going">Keep going</string>
-    <string name="cardio_keep_going_hint">Goes back to the clock, which hasn\'t stopped</string>
+    <string name="cardio_keep_going_hint">Go back to the clock, which hasn\'t stopped</string>
     <string name="cardio_easy">Easy</string>
     <string name="cardio_just_right">Just right</string>
     <string name="cardio_didnt_finish">Didn\'t finish</string>

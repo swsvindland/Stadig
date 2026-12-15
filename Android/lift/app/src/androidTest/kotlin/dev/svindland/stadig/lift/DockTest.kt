@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import android.content.Intent
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -465,6 +467,116 @@ class DockTest {
         click("cardio.logHowFar")
         waitGone("cardio.logHowFar")
         assertTrue("The dock moved on", exists("session.dock"))
+    }
+
+    /** A number's field opens with the number selected, so what's typed takes its place, as a tap on it promises. */
+    @Test
+    fun typingOverANumberReplacesIt() {
+        at("cardio")
+        click("logger.startTimer")
+        waitFor("logger.timer")
+        passTheDoubleTap()
+        click("logger.done")
+        waitFor("cardio.amount.entry")
+        assertTrue("It holds the amount asked for", figure(words("cardio.amount.entry")) > 0)
+        typeOver("cardio.amount", "75")
+        launchAgain("set")
+        waitFor("logger.load.entry")
+        typeOver("logger.load", "75")
+    }
+
+    /** Opens a number's field, types as a keyboard does (where the cursor is, over what's selected), confirms it and reads it. */
+    private fun typeOver(
+        stepper: String,
+        text: String,
+    ) {
+        val entry = "$stepper.entry"
+        click(entry)
+        rule.onNodeWithTag(entry).performTextInput(text)
+        rule.onNodeWithTag(entry).performImeAction()
+        // Taken, or refused when the old digits are still in it.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            exists("$stepper.error") || words(entry).startsWith(text)
+        }
+        assertEquals(text.toDouble(), figure(words(entry)), 0.0)
+    }
+
+    /** On the emulator's own 320 dp, "Didn't finish" beside the other two lost its second word at a text size of 1.4. */
+    @Test
+    fun theRatingsStackRatherThanLoseAWord() {
+        atHowDidItGo()
+        assertEquals("Three across at normal text", top("cardio.ratingEasy"), top("cardio.ratingMissed"), 0f)
+        withText(1.4f) {
+            atHowDidItGo()
+            assertTrue("One under another", top("cardio.ratingMissed") > top("cardio.ratingJustRight"))
+            assertTrue("One under another", top("cardio.ratingJustRight") > top("cardio.ratingEasy"))
+        }
+    }
+
+    private fun atHowDidItGo() {
+        launchAgain("cardio")
+        click("logger.done")
+        waitFor("cardio.ratingMissed")
+    }
+
+    /** With the system's text at [scale], put back afterwards. */
+    private fun withText(
+        scale: Float,
+        body: () -> Unit,
+    ) {
+        try {
+            shell("settings put system font_scale $scale")
+            body()
+        } finally {
+            shell("settings put system font_scale 1.0")
+        }
+    }
+
+    @Test
+    fun cardiosQuestionsAreAnnounced() {
+        atHowDidItGo()
+        waitToHear("How did it go?")
+        passTheDoubleTap()
+        click("cardio.ratingMissed")
+        waitToHear("How far did you get?")
+        click("cardio.back")
+        waitToHear("How did it go?")
+        passTheDoubleTap()
+        click("cardio.ratingJustRight")
+        waitToHear("Logged")
+    }
+
+    private fun waitToHear(words: String) =
+        rule.waitUntil("Says $words", timeoutMillis = 10_000) {
+            exists("session.announcement") && description("session.announcement").replace("\u200B", "") == words
+        }
+
+    /** What a button does belongs to its action ("double tap to …"): a state would be read as something it's in. */
+    @Test
+    fun keepGoingSaysWhatItDoes() {
+        at("cardio")
+        click("logger.startTimer")
+        waitFor("logger.timer")
+        passTheDoubleTap()
+        click("logger.done")
+        waitFor("cardio.keepGoing")
+        val node = rule.onNodeWithTag("cardio.keepGoing").fetchSemanticsNode().config
+        assertEquals("Go back to the clock, which hasn't stopped", node.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals(null, node.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("Keep going", description("cardio.keepGoing"))
+    }
+
+    /** At double text it would push Start and Done off the dock; the iPhone leaves it out there too. */
+    @Test
+    fun theFirstTimesNoteIsLeftOutAtDoubleText() {
+        at("cardioBaseline")
+        waitFor("cardio.target")
+        assertTrue("What to read off at the end", exists("cardio.note"))
+        withText(2f) {
+            launchAgain("cardioBaseline")
+            waitFor("cardio.target")
+            assertFalse("The note is left out", exists("cardio.note"))
+        }
     }
 
     @Test

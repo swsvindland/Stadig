@@ -20,14 +20,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
@@ -54,6 +56,15 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 
 private const val CARDIO_CLOCK_SP = 40
 private const val CARDIO_RATING_HEIGHT = 56
+private const val CARDIO_RATING_SP = 15
+private const val CARDIO_RATING_SMALLEST_SP = 10
+private val CARDIO_RATING_GAP = 8.dp
+private val CARDIO_RATING_PADDING = 6.dp
+private val CARDIO_RATING_DOT = 8.dp
+private val CARDIO_RATING_DOT_GAP = 6.dp
+
+/** The font scale from which a first time's note is left out. */
+private const val DOUBLE_TEXT = 2f
 
 /** What a cardio dock does with what's tapped: the requests it makes, each naming the set it was drawn from. */
 private class CardioTaps(
@@ -145,7 +156,10 @@ internal fun CardioDock(
     }
 }
 
-/** "Level 8 until 120 floors · about 15 min", and the first time on a machine what to read off it at the end. */
+/**
+ * "Level 8 until 120 floors · about 15 min", and the first time on a machine what to read off it at the end. That is left out at
+ * double text, where it would push Start and Done towards the screen's edge, as iOS leaves it out at its largest sizes.
+ */
 @Composable
 private fun Asked(cardio: ConditioningView) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -161,7 +175,7 @@ private fun Asked(cardio: ConditioningView) {
                     color = Ink.text.resolve(),
                 ),
         )
-        cardio.noteForTheEnd?.let {
+        cardio.noteForTheEnd?.takeIf { LocalDensity.current.fontScale < DOUBLE_TEXT }?.let {
             BasicText(
                 it,
                 modifier = Modifier.testTag("cardio.note"),
@@ -293,11 +307,10 @@ private fun KeepGoing(onClick: () -> Unit) {
         Modifier
             .heightIn(min = 48.dp)
             .testTag("cardio.keepGoing")
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                stateDescription = hint
-            }.padding(horizontal = 4.dp),
+            // What it does is the action's to say: "double tap to go back to the clock".
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
@@ -401,39 +414,58 @@ private fun MainField(
     )
 }
 
-/** Easy, Just right and Didn't finish: three across, or one under another at large text, where three would cut the words short. */
+/**
+ * Easy, Just right and Didn't finish: three across, or one under another at large text and wherever three would cut a word short.
+ * At normal text the words may shrink a little to stay side by side. Someone who has asked for larger text isn't shown it smaller
+ * than normal for that.
+ */
 @Composable
 private fun CardioRatings(
     filled: Rating?,
     onRate: (Rating) -> Unit,
 ) {
     val ratings = listOf(Rating.Easy, Rating.JustRight, Rating.Missed)
-    if (largeText()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (rating in ratings) CardioRating(rating, rating == filled, onRate, Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (rating in ratings) CardioRating(rating, rating == filled, onRate, Modifier.weight(1f))
+    val density = LocalDensity.current
+    val smallest =
+        if (density.fontScale > 1f) with(density) { CARDIO_RATING_SP.dp.toSp() } else CARDIO_RATING_SMALLEST_SP.sp
+    val measurer = rememberTextMeasurer()
+    val words = ratings.map { stringResource(it.label()) }
+    val widest = words.maxOf { measurer.measure(it, ratingStyle(smallest), maxLines = 1).size.width }
+    val each: @Composable (Rating, Modifier) -> Unit = { rating, modifier ->
+        CardioRating(rating, rating == filled, smallest, onRate, modifier)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val across = (maxWidth - CARDIO_RATING_GAP * (ratings.size - 1)) / ratings.size
+        val room = across - CARDIO_RATING_PADDING * 2 - CARDIO_RATING_DOT - CARDIO_RATING_DOT_GAP
+        if (largeText() || with(density) { widest.toDp() } > room) {
+            Column(verticalArrangement = Arrangement.spacedBy(CARDIO_RATING_GAP)) {
+                for (rating in ratings) each(rating, Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(CARDIO_RATING_GAP)) {
+                for (rating in ratings) each(rating, Modifier.weight(1f))
+            }
         }
     }
 }
+
+private fun Rating.label() =
+    when (this) {
+        Rating.Easy -> R.string.cardio_easy
+        Rating.JustRight -> R.string.cardio_just_right
+        Rating.Missed -> R.string.cardio_didnt_finish
+    }
+
+private fun ratingStyle(size: TextUnit) = TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold)
 
 @Composable
 private fun CardioRating(
     rating: Rating,
     filled: Boolean,
+    smallest: TextUnit,
     onRate: (Rating) -> Unit,
     modifier: Modifier,
 ) {
-    val label =
-        stringResource(
-            when (rating) {
-                Rating.Easy -> R.string.cardio_easy
-                Rating.JustRight -> R.string.cardio_just_right
-                Rating.Missed -> R.string.cardio_didnt_finish
-            },
-        )
     val dot =
         when (rating) {
             Rating.Easy -> Ink.good
@@ -453,22 +485,17 @@ private fun CardioRating(
             .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
             .clickable(role = Role.Button) { onRate(rating) }
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = CARDIO_RATING_PADDING, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(CARDIO_RATING_DOT_GAP, Alignment.CenterHorizontally),
     ) {
-        if (!filled) Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        if (!filled) Box(Modifier.size(CARDIO_RATING_DOT).clip(CircleShape).background(dot))
         // Whole words: three across leave no room to break "Didn't finish" in two.
         BasicText(
-            label,
+            stringResource(rating.label()),
             maxLines = 1,
-            style =
-                TextStyle(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = (if (filled) Ink.onAccent else Ink.text).resolve(),
-                ),
-            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp),
+            style = ratingStyle(CARDIO_RATING_SP.sp).copy(color = (if (filled) Ink.onAccent else Ink.text).resolve()),
+            autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = CARDIO_RATING_SP.sp),
         )
     }
 }

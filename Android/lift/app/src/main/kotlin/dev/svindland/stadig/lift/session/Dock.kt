@@ -56,11 +56,13 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.shared.CardioStage
 import dev.svindland.stadig.lift.shared.DockKind
+import dev.svindland.stadig.lift.shared.DockSaying
+import dev.svindland.stadig.lift.shared.DockSpeech
 import dev.svindland.stadig.lift.shared.JustLoggedView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
+import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import kotlinx.coroutines.delay
@@ -80,7 +82,7 @@ private const val DOCK_MAX_SHARE = 0.66f
  * refused and the draft is as it was. [onFinish] is Finish session, which the feedback sheet answers.
  *
  * Logging a set (or taking one back) is announced through a polite live region, as iOS announces it: the engine's message
- * for what the rating changed, or "Logged".
+ * for what the rating changed, or "Logged". So is each question a cardio piece comes to ([DockSpeech] says which and when).
  */
 @Composable
 fun Dock(
@@ -92,27 +94,28 @@ fun Dock(
     val dock = live.dock
     val strings = strings()
     val logged = stringResource(R.string.logger_logged)
-    // The set a tap logged, until the answer moves on from it; what is said after it, and how many times something was said.
-    var pending by remember { mutableStateOf<String?>(null) }
-    var announcement by remember { mutableStateOf(Announcement("", 0)) }
-    val inFront = dock.logger?.setID
+    val howDidItGo = stringResource(R.string.cardio_how_did_it_go)
     val howFar = stringResource(R.string.cardio_how_far)
-    val asksHowFar = dock.logger?.conditioning?.stage == CardioStage.HowFar
-    LaunchedEffect(inFront, dock.kind, asksHowFar) {
-        if (pending != null && pending != inFront) {
-            announcement = announcement.say(dock.rest?.message ?: logged)
-            pending = null
-        } else if (pending != null && asksHowFar) {
-            // "Didn't finish" on a cardio piece: not logged yet, it's another question.
-            announcement = announcement.say(howFar)
-            pending = null
+    // What a tap meant to log, until the dock next changes; what is said after it, and how many times something was said.
+    var pending by remember { mutableStateOf<LoggerView?>(null) }
+    var announcement by remember { mutableStateOf(Announcement("", 0)) }
+    val place = DockSpeech.place(live)
+    var before by remember { mutableStateOf(place) }
+    LaunchedEffect(place, dock.kind) {
+        when (DockSpeech.said(before, live, pending)) {
+            DockSaying.Logged -> announcement = announcement.say(dock.rest?.message ?: logged)
+            DockSaying.HowDidItGo -> announcement = announcement.say(howDidItGo)
+            DockSaying.HowFar -> announcement = announcement.say(howFar)
+            null -> Unit
         }
+        before = place
+        pending = null
     }
     DockSlab {
         when (dock.kind) {
             DockKind.Logger -> {
                 dock.logger?.let { logger ->
-                    SetLogger(logger, typedInvalid, send, onLogging = { pending = logger.setID })
+                    SetLogger(logger, typedInvalid, send, onLogging = { pending = logger })
                 }
             }
 
