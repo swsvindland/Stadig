@@ -78,6 +78,17 @@ public struct CardioResult: Codable, Hashable, Sendable {
     }
 }
 
+extension CardioResult {
+    // As in the log it becomes (`ConditioningLog`): a change from a Watch a version ahead still logs the piece.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        numbers = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)) ?? nil
+        setting = try c.decodeIfPresent(Double.self, forKey: .setting)
+        rating = (try? c.decodeIfPresent(SetRating.self, forKey: .rating)) ?? nil
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+    }
+}
+
 public enum CardioText {
     public static func rating(_ rating: SetRating) -> String {
         switch rating {

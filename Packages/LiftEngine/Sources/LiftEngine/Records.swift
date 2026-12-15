@@ -173,6 +173,19 @@ public struct ConditioningPlan: Codable, Hashable, Sendable {
     }
 }
 
+extension ConditioningPlan {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        minutes = try c.decode(Int.self, forKey: .minutes)
+        zones = try c.decode(ClosedRange<Int>.self, forKey: .zones)
+        style = try c.decode(ConditioningSpec.Style.self, forKey: .style)
+        workSeconds = try c.decodeIfPresent(Int.self, forKey: .workSeconds)
+        restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds)
+        // A kind or a unit a later version adds, on a device without it: the piece is for its minutes, and the session opens.
+        target = (try? c.decodeIfPresent(CardioTarget.self, forKey: .target)) ?? nil
+    }
+}
+
 /// One exercise in a planned day.
 public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
@@ -472,7 +485,7 @@ public struct ConditioningLog: Codable, Hashable, Sendable {
 
 extension ConditioningLog {
     // Kept in a session in progress as well as a finished one (see LiveSession): minutes in each
-    // zone decode as none when absent.
+    // zone decode as none when absent, and so do numbers or a rating a later version says another way.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         exerciseID = try c.decode(String.self, forKey: .exerciseID)
@@ -480,11 +493,11 @@ extension ConditioningLog {
         averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
         zoneMinutes = try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]
         zone = try c.decode(Int.self, forKey: .zone)
-        numbers = try c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)
+        numbers = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)) ?? nil
         setting = try c.decodeIfPresent(Double.self, forKey: .setting)
-        rating = try c.decodeIfPresent(SetRating.self, forKey: .rating)
+        rating = (try? c.decodeIfPresent(SetRating.self, forKey: .rating)) ?? nil
         seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
-        asked = try c.decodeIfPresent(CardioNumbers.self, forKey: .asked)
+        asked = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .asked)) ?? nil
         counts = try c.decodeIfPresent(Bool.self, forKey: .counts)
     }
 }

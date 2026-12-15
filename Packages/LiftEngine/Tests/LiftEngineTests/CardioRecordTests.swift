@@ -92,4 +92,79 @@ struct CardioRecordTests {
         let withTarget = plan("treadmill-incline-walk", .progress, intensity: 5, amount: 1200, setting: 10, minutes: 14)
         #expect(try JSONDecoder().decode(ConditioningPlan.self, from: JSONEncoder().encode(withTarget)) == withTarget)
     }
+
+    // MARK: From a later version
+
+    /// `value` as a later version would send it: `key` says something this one has never heard of, wherever it said `old`.
+    func later<T: Codable>(_ value: T, _ key: String, _ old: String) throws -> T {
+        var found = false
+        func changed(_ json: Any) -> Any {
+            if let list = json as? [Any] { return list.map(changed) }
+            guard let object = json as? [String: Any] else { return json }
+            return Dictionary(
+                uniqueKeysWithValues: object.map { name, value in
+                    guard name == key, value as? String == old else { return (name, changed(value)) }
+                    found = true
+                    return (name, "a-later-versions")
+                })
+        }
+        let json = changed(try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)))
+        #expect(found, "\(key) \(old) is there to change")
+        return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    /// A kind of target, or a number in a unit, that a later version adds: the piece has no target here, and the session opens
+    /// with the rest of it as it was, from the file and from the other device.
+    @Test func aTargetFromALaterVersionLeavesTheSession() throws {
+        let (live, index) = try CardioSwapTests().session()
+        let target = try #require(live.items[index].plan.conditioning?.target)
+        var without = live
+        without.items[index].plan.conditioning?.target = nil
+        for item in without.plan.items.indices { without.plan.items[item].conditioning?.target = nil }
+        for (key, old) in [
+            ("kind", target.kind.rawValue), ("unit", target.spec.intensity.unit.rawValue), ("unit", target.spec.amount.unit.rawValue),
+            ("distance", target.distance.rawValue),
+        ] {
+            #expect(try later(live, key, old) == without, "\(key)")
+            let message = try later(MirrorMessage.session(live, context: nil, sentAt: DockSupport.start), key, old)
+            guard case .session(let sent, _, _) = message else {
+                Issue.record("not a session")
+                return
+            }
+            #expect(sent == without)
+        }
+        #expect(without.items[index].plan.conditioning?.summary == "\(live.items[index].plan.conditioning?.minutes ?? 0) min · steady")
+    }
+
+    /// The same for how a piece went, wherever a log is kept or sent: the time and the numbers are still read.
+    @Test func aRatingFromALaterVersionLeavesTheRest() throws {
+        var (live, index) = try CardioSwapTests().session()
+        let result = CardioResult(numbers: CardioNumbers(intensity: 8, amount: 120), setting: 2, rating: .orange, seconds: 900)
+        let change = SessionChange(
+            .logConditioning(item: live.items[index].id, minutes: 15, averageHeartRate: 140, zoneMinutes: [2: 15], result: result),
+            session: live.id, sequence: 1, date: DockSupport.at(900))
+        live.logConditioning(item: index, minutes: 15, averageHeartRate: 140, zoneMinutes: [2: 15], result: result, now: DockSupport.at(900))
+        let record = live.record(feedback: nil, now: DockSupport.at(1000), timeZone: .gmt)
+
+        var (unrated, unratedRecord, unratedResult) = (live, record, result)
+        unrated.items[index].conditioning?.rating = nil
+        unratedRecord.conditioning[0].rating = nil
+        unratedResult.rating = nil
+        #expect(try later(live, "rating", "orange") == unrated && live != unrated)
+        #expect(try later(record, "rating", "orange") == unratedRecord)
+        guard case .logConditioning(_, let minutes, _, _, let sent, _, _) = try later(change, "rating", "orange").kind else {
+            Issue.record("not the piece")
+            return
+        }
+        #expect(minutes == 15 && sent == unratedResult)
+    }
+
+    /// And numbers said another way, as ones in a unit this version hasn't would be.
+    @Test func numbersFromALaterVersionLeaveTheRest() throws {
+        let log = #"{"exerciseID":"stairmaster-zone-2","minutes":15,"zone":2,"numbers":{"steps":900},"asked":"more","rating":"green","seconds":900}"#
+        let read = try JSONDecoder().decode(ConditioningLog.self, from: Data(log.utf8))
+        #expect(read == ConditioningLog(exerciseID: "stairmaster-zone-2", minutes: 15, zone: 2, rating: .green, seconds: 900))
+        let result = try JSONDecoder().decode(CardioResult.self, from: Data(#"{"numbers":{"steps":900},"rating":"green","seconds":900}"#.utf8))
+        #expect(result == CardioResult(rating: .green, seconds: 900))
+    }
 }
