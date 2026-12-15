@@ -225,7 +225,9 @@ struct PlanningTests {
         let model = app.onboarded()
         var current = blockRunningAWeek(app, model)
         // Seven weeks of loading, as a lean bulk's block was planned before it was fitted to Stadig Macro's plan.
-        current.block.loadingWeeks = 7
+        // Made afresh, since the block it replaces may carry its own end, on the Sunday nearest a shorter one's.
+        current.block = BlockScheduler.aligned(
+            TrainingBlock(id: current.block.id, kind: .standard, start: current.block.start, loadingWeeks: 7))
         model.save(current)
         #expect(model.replanTarget?.mesocycle.id == current.id)
         #expect(model.replanTarget?.drift == [], "nothing has moved yet")
