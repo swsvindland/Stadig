@@ -8,8 +8,7 @@ struct CheckInView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var measuring = false
-    @State private var values: [MobilityTest: Double] = [:]
-    @State private var painful: Set<MobilityTest> = []
+    @State private var tests = MobilityTest.current.map(MobilityTestDraft.init)
     @State private var benchmark: EnduranceBenchmark = .stairs10min
     @State private var benchmarkValue: Double?
     @State private var minutes = 8
@@ -37,50 +36,7 @@ struct CheckInView: View {
                     } footer: {
                         Text("The full set once a block: the next block's physique priorities and the left and right check come from it.")
                     }
-                    ForEach(MobilityTest.allCases) { test in
-                        Section {
-                            Text(test.instructions).font(.caption).foregroundStyle(.secondary)
-                            switch test.measure {
-                            case .quality:
-                                Picker(
-                                    "Result", selection: Binding(get: { Int(values[test] ?? -1) }, set: { values[test] = $0 < 0 ? nil : Double($0) })
-                                ) {
-                                    Text("—").tag(-1)
-                                    ForEach(0..<4) { Text(MobilityTest.qualityLabels[$0]).tag($0) }
-                                }
-                                .valueTint()
-                            case .seconds, .centimetres:
-                                HStack {
-                                    Text(test.measure == .seconds ? "Held" : "Distance")
-                                    Spacer()
-                                    TextField(
-                                        "—", value: Binding(get: { values[test] }, set: { values[test] = $0 }),
-                                        format: .number.precision(.fractionLength(0...1))
-                                    )
-                                    .fieldKeyboard(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(width: 80)
-                                    Text(test.unit).foregroundStyle(.secondary)
-                                }
-                            }
-                            Toggle(
-                                "It hurt",
-                                isOn: Binding(
-                                    get: { painful.contains(test) },
-                                    set: { on in
-                                        if on { painful.insert(test) } else { painful.remove(test) }
-                                    }))
-                            // Pain is kept with a result, so it needs one: what was managed, even none.
-                            if painful.contains(test) && values[test] == nil {
-                                Text(
-                                    test.measure == .quality
-                                        ? "Pick what you managed (Can't counts) so the pain is recorded."
-                                        : "Enter what you managed, even 0, so the pain is recorded."
-                                )
-                                .font(.caption).foregroundStyle(Ink.words(Ink.ok))
-                            }
-                        } header: {
-                            Text(test.label).eyebrow()
-                        }
-                    }
+                    ForEach($tests, id: \.test) { MobilityTestSection(draft: $0) }
                     Section {
                         Picker("Test", selection: $benchmark) {
                             ForEach(EnduranceBenchmark.allCases) { Text($0.label).tag($0) }
@@ -152,13 +108,11 @@ struct CheckInView: View {
 
     private var hasBenchmark: Bool { benchmark.measure == .timeSeconds ? recordTime : benchmarkValue != nil }
 
-    /// Something to save, and no pain flag that would be lost for want of a result.
-    private var canSave: Bool { (!values.isEmpty || hasBenchmark) && !painful.contains { values[$0] == nil } }
+    /// Something to save, and nothing that saving would lose: a hold still counting, or pain without a result.
+    private var canSave: Bool { (hasBenchmark || tests.contains { $0.value != nil }) && tests.allSatisfy(\.isSettled) }
 
     private func save() {
-        let results = values.compactMap { test, value -> MobilityResult? in
-            value < 0 ? nil : MobilityResult(test: test, day: .today, value: value, painful: painful.contains(test))
-        }
+        let results = tests.compactMap { $0.result(on: .today) }
         if !results.isEmpty { model.save(mobility: results) }
         if hasBenchmark {
             let value = benchmark.measure == .timeSeconds ? Double(minutes * 60 + seconds) : (benchmarkValue ?? 0)
@@ -170,5 +124,40 @@ struct CheckInView: View {
             }
         }
         dismiss()
+    }
+}
+
+/// One test at the check-in: how it's done, then the app's clock for a hold or the ratings for the
+/// rest, and whether it hurt.
+private struct MobilityTestSection: View {
+    @Binding var draft: MobilityTestDraft
+
+    var body: some View {
+        let test = draft.test
+        Section {
+            Text(test.instructions).font(.caption).foregroundStyle(.secondary)
+            if test.measure == .seconds {
+                HoldControls(clock: $draft.clock, clockSize: 44, prominent: false, identifier: "checkIn.\(test.rawValue)")
+            } else {
+                Picker(test == .toeTouch ? "Reach" : "Result", selection: $draft.rating) {
+                    Text("—").tag(Int?.none)
+                    ForEach(test.ratings.indices, id: \.self) { Text(test.ratings[$0]).tag(Int?.some($0)) }
+                }
+                .valueTint()
+                .accessibilityIdentifier("checkIn.\(test.rawValue)")
+            }
+            Toggle("It hurt", isOn: $draft.painful)
+            // Pain is kept with a result, so it needs one: what was managed, even none.
+            if draft.painful && draft.value == nil {
+                Text(
+                    test.measure == .seconds
+                        ? "Time what you managed, even a second, so the pain is recorded."
+                        : "Pick what you managed (\(test.ratings.first ?? "") counts) so the pain is recorded."
+                )
+                .font(.caption).foregroundStyle(Ink.words(Ink.ok))
+            }
+        } header: {
+            Text(test.label).eyebrow()
+        }
     }
 }

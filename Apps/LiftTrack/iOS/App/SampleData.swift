@@ -75,9 +75,10 @@ enum SampleData {
         model.save(mobility: [
             MobilityResult(test: .hip9090, day: start.adding(days: 3), value: 1),
             MobilityResult(test: .deepSquatHold, day: start.adding(days: 3), value: 35),
-            MobilityResult(test: .kneeToWall, day: start.adding(days: 3), value: 9),
-            MobilityResult(test: .sitAndReach, day: start.adding(days: 3), value: -4),
+            MobilityResult(test: .kneeToWallFist, day: start.adding(days: 3), value: 3),
+            MobilityResult(test: .toeTouch, day: start.adding(days: 3), value: 2),
             MobilityResult(test: .overheadReach, day: start.adding(days: 3), value: 2),
+            MobilityResult(test: .openBook, day: start.adding(days: 3), value: 2),
         ])
         model.save(benchmark: BenchmarkResult(benchmark: .stairs10min, day: start.adding(days: 4), value: 52))
         model.steps = steps()

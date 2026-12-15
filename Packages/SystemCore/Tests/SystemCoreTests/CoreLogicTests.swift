@@ -1249,14 +1249,15 @@ struct StatsTests {
 
     @Test func weakestMobilityTestBecomesTheLimiter() {
         let day = Day(year: 2026, month: 1, day: 1)
-        let analysis = Agility.analyse([
-            MobilityResult(test: .kneeToWall, day: day, value: 11),
-            MobilityResult(test: .hip9090, day: day, value: 1),
-            MobilityResult(test: .sitAndReach, day: day, value: 2),
-        ])
+        let analysis = Agility.analyse(
+            [
+                MobilityResult(test: .kneeToWall, day: day, value: 11),
+                MobilityResult(test: .hip9090, day: day, value: 1),
+                MobilityResult(test: .sitAndReach, day: day, value: 2),
+            ], today: day)
         #expect(analysis.limiter == .hips)
         #expect(analysis.limiterTest == .hip9090)
-        let painful = Agility.analyse([MobilityResult(test: .overheadReach, day: day, value: 1, painful: true)])
+        let painful = Agility.analyse([MobilityResult(test: .overheadReach, day: day, value: 1, painful: true)], today: day)
         #expect(painful.seePhysio == [.overheadReach])
     }
 
@@ -1281,7 +1282,7 @@ struct StatsTests {
                 }
         }
         for order in permutations(results) {
-            let analysis = Agility.analyse(order)
+            let analysis = Agility.analyse(order, today: day)
             #expect(analysis.limiter == .hips)
             #expect(analysis.limiterTest == .hip9090)
         }

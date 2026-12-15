@@ -128,7 +128,7 @@ enum Format {
 
     static func mobility(_ value: Double, _ test: MobilityTest) -> String {
         switch test.measure {
-        case .quality: MobilityTest.qualityLabels[clamp(Int(value), 0, 3)]
+        case .quality: test.ratings[clamp(Int(value), 0, test.ratings.count - 1)]
         case .seconds: "\(number(value, digits: 0)) s"
         case .centimetres: "\(number(value)) cm"
         }

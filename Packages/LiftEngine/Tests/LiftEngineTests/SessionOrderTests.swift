@@ -245,7 +245,7 @@ struct SessionOrderTests {
         let plain = ProgramGenerator.generate(Fixture.input(Fixture.profile()))
         #expect(!plain.days.flatMap(\.slots).contains { ($0.reason ?? "").hasPrefix("Your weakest mobility test") })
         var input = Fixture.input(Fixture.profile())
-        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)])
+        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)], today: Fixture.start)
         let limiter = try #require(input.agility?.limiter)
         for day in ProgramGenerator.generate(input).days {
             let slots = try #require(day.blocks.last { $0.kind == .cooldown }?.slots)

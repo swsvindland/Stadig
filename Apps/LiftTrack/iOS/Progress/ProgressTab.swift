@@ -611,21 +611,26 @@ struct AgilityCard: View {
                 Spacer()
                 if let limiter = analysis.limiter { Pill(text: "Limiter: \(limiter.label)", color: Ink.ok) }
             }
-            if analysis.latest.isEmpty {
-                Text("Five quick mobility tests set your limiter: the area every session works on for a few minutes.")
+            if analysis.counted.isEmpty {
+                Text("Six quick mobility tests find your weakest area: the one a session's mobility works on.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(MobilityTest.allCases) { test in
-                if let result = analysis.latest[test] {
+            ForEach(MobilityTest.current) { test in
+                // A retired test's result stands in until the test that replaced it is taken, under its own name.
+                if let result = analysis.counted[test] {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(test.label).font(.subheadline)
+                            Text(result.test.label).font(.subheadline)
                             Spacer()
-                            Text(Format.mobility(result.value, test)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(Format.mobility(result.value, result.test)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         ScoreBar(score: result.score, highlight: analysis.limiterTest == test)
                     }
                 }
+            }
+            if !analysis.counted.isEmpty {
+                Text("Each is your best in the last \(Agility.bestWithinDays) days, or your latest if there's none that recent.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if !analysis.seePhysio.isEmpty {
                 Label(
