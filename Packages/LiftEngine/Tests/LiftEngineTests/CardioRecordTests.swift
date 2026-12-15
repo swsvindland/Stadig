@@ -47,6 +47,12 @@ struct CardioRecordTests {
             plan("stairmaster-intervals", .held, intensity: 10, amount: 5, minutes: 10, intervals: true).summary
                 == "Level 10 for 5 rounds · 60s on / 60s off · about 10 min")
         #expect(plan("stairmaster-zone-2", .held, intensity: 8, minutes: 14).summary == "Level 8 for 14 min")
+        #expect(
+            plan("treadmill-incline-walk", .held, intensity: 5, setting: 10, minutes: 14).summary
+                == "\((5.0).formatted()) km/h for 14 min · 10% incline")
+        var asked = plan("stairmaster-intervals", .baseline, minutes: 8, intervals: true)
+        asked.target?.amount = 6
+        #expect(asked.summary == "6 rounds at a level you can hold · 60s on / 60s off · about 8 min")
     }
 
     @Test func whatWasDone() {

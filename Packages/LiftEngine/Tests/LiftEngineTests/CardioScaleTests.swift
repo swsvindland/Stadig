@@ -76,6 +76,37 @@ struct CardioScaleTests {
         #expect(abs(mph / 0.3 - (mph / 0.3).rounded()) < 1e-9 && mph > walkMiles.shown(stored))
         let back = CardioScale(walkMiles.measure, distance: .km)
         #expect(back.shown(stored) == 5 && back.stored(back.shown(up)) == up)
-        #expect(walkMiles.stored(walkMiles.shown(stored)) - stored < 1e-9)
+        #expect(abs(walkMiles.stored(walkMiles.shown(stored)) - stored) < 1e-9)
+    }
+
+    @Test func eachUnitStepsOneStepAsShown() throws {
+        let stored = 5000.0
+        let inKm = CardioScale(km.measure, distance: .km)
+        let inMiles = CardioScale(km.measure, distance: .mile)
+        let upKm = try #require(inKm.harder(stored, by: 1))
+        #expect(abs(inKm.shown(upKm) - inKm.shown(stored) - 0.1) < 1e-9)
+        let upMiles = try #require(inMiles.harder(upKm, by: 1))
+        #expect(abs(inMiles.shown(upMiles) - inMiles.shown(upKm) - 0.05) < 0.05 + 1e-9 && inMiles.isHarder(upMiles, than: upKm))
+        let backKm = try #require(inKm.harder(upMiles, by: 1))
+        #expect(inKm.isHarder(backKm, than: upMiles) && inKm.shown(backKm) > inKm.shown(upMiles))
+        #expect(abs(inKm.shown(backKm) / 0.1 - (inKm.shown(backKm) / 0.1).rounded()) < 1e-9)
+    }
+
+    @Test func aPaceInMilesIsHarderAsTheNumberFalls() throws {
+        let next = try #require(runMiles.harder(360, by: 1))
+        let shown = runMiles.shown(next)
+        #expect(shown < runMiles.shown(360) && abs(shown / 15 - (shown / 15).rounded()) < 1e-9)
+        #expect(runMiles.number(next) == "9:30")
+    }
+
+    @Test func typedInMiles() {
+        #expect(abs((bikeMiles.typed("3,1") ?? 0) - bikeMiles.stored(3.1)) < 1e-9)
+        let pace = runMiles.typed("9:00")
+        #expect(pace != nil && abs((pace ?? 0) - 540 / DistanceUnit.metresPerMile * 1000) < 1e-9)
+        #expect(runMiles.typed("900") == pace && runMiles.typed("9") == nil)
+    }
+
+    @Test func aDamagedNumberReadsAsADash() {
+        #expect(pace500.number(.nan) == "–" && floors.number(.infinity) == "–")
     }
 }

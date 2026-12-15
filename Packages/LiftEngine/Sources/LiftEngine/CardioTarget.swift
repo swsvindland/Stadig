@@ -18,11 +18,11 @@ public struct CardioTarget: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
         /// Nothing to go on yet: do it at a level you can hold, and say what that was.
         case baseline
-        /// A step past last time.
+        /// Whatever the rules ask next; after a miss that can be the same or less.
         case progress
-        /// The same again.
+        /// Too long for this day's slice, so the same intensity for the minutes there are; it counts neither for nor against the progression.
         case held
-        /// A lighter piece after a hard one.
+        /// A deload week or the first week back: the same intensity at the window's bottom; it doesn't count either.
         case easy
     }
 
@@ -59,7 +59,7 @@ public struct CardioTarget: Codable, Hashable, Sendable {
         return CardioNumbers(intensity: intensity, amount: amount)
     }
 
-    /// Whether finishing it counts toward the next target: a baseline sets one and a progress step moves it.
+    /// Whether it counts toward the next target: a baseline sets one and a progress piece moves it; a held or easy piece neither.
     public var counts: Bool { kind == .baseline || kind == .progress }
 }
 
@@ -108,7 +108,7 @@ extension ConditioningPlan {
         let about = "about \(minutes) min"
         func parts(_ items: String?...) -> String { items.compactMap { $0 }.joined(separator: " · ") }
 
-        if target.kind == .baseline || target.intensity == nil {
+        guard target.kind != .baseline, let value = target.intensity else {
             let word =
                 switch target.spec.intensity.unit {
                 case .level: "a level"
@@ -116,12 +116,11 @@ extension ConditioningPlan {
                 default: "a pace"
                 }
             if let work = workSeconds, let rest = restSeconds, style == .intervals, work + rest > 0 {
-                let rounds = max(1, Int((Double(minutes * 60) / Double(work + rest)).rounded()))
+                let rounds = target.amount.map { max(1, Int($0.rounded())) } ?? max(1, Int((Double(minutes * 60) / Double(work + rest)).rounded()))
                 return parts("\(rounds) \(rounds == 1 ? "round" : "rounds") at \(word) you can hold", pattern, about)
             }
             return "\(minutes) minutes at \(word) you can hold"
         }
-        guard let value = target.intensity else { return "\(minutes) min" }
         let level = intensity.text(value).capitalizedFirst
         if style == .intervals {
             let rounds = target.amount.map { amount.text($0) } ?? "\(minutes) min"

@@ -110,6 +110,7 @@ public struct CardioScale: Hashable, Sendable {
     /// "8", "2:30", "5.5", "1,200".
     public func number(_ stored: Double) -> String {
         let value = shown(stored)
+        guard value.isFinite else { return "–" }
         if isPace {
             let seconds = Int(value.rounded())
             return String(format: "%d:%02d", seconds / 60, seconds % 60)
