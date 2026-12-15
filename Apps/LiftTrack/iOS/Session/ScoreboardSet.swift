@@ -97,8 +97,9 @@ struct BoardSet: View {
                     }
                 }
             }
-            if let last {
-                Text("Last time \(last)").font(.system(size: 32, weight: .medium)).tracking(-0.8).foregroundStyle(Ink.text3)
+            // A superset's warm-ups have no last time to show: how the pair goes is said there.
+            if let line = last.map({ "Last time \($0)" }) ?? live.supersetWarmupLine(item: self.item) {
+                Text(line).font(.system(size: 32, weight: .medium)).tracking(-0.8).foregroundStyle(Ink.text3)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.leading, 10)
             }

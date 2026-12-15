@@ -149,6 +149,10 @@ struct FocusedExercise: View {
                 if let replaced = facts.insteadOf {
                     Text("Instead of \(replaced)").font(.caption).foregroundStyle(Ink.text2)
                 }
+                if let line = live.supersetWarmupLine(item: index) {
+                    Text(line).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("session.supersetWarmup")
+                }
                 // What to do today, or how to do it when the plan has nothing to say; the cue is on
                 // the exercise's own page (the menu's About this exercise) either way.
                 if let line = facts.advice {

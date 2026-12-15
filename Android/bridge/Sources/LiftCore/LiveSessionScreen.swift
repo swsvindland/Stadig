@@ -72,6 +72,8 @@ struct LiveSessionBuilder {
         let exercise = catalog.resolve(item.exerciseID)
         let resting = live.activeRest(now: moment.now) != nil
         let facts = FocusFacts.of(item, exercise: exercise, catalog: catalog, resting: resting)
+        // How a superset goes heads the advice, while it's warming up.
+        let advice = [live.supersetWarmupLine(item: index).map { "\($0)." }, facts.advice].compactMap(\.self)
         var warmups: WarmupsView?
         var rows: [SetRowView] = []
         // A conditioning exercise has no set list: its plan's sentence stands in for it.
@@ -88,7 +90,8 @@ struct LiveSessionBuilder {
         }
         return FocusView(
             itemID: item.id.uuidString, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
-            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf, advice: facts.advice,
+            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf,
+            advice: advice.isEmpty ? nil : advice.joined(separator: " "),
             conditioning: item.plan.conditioning?.summary,
             conditioningDone: item.conditioning.map {
                 ConditioningDoneView(minutes: $0.minutes, averageHeartRate: $0.averageHeartRate.map { Int($0) })

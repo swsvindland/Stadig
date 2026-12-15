@@ -61,8 +61,9 @@ struct SetView: View {
                                 SetDots(index: set, sets: liveItem.sets)
                                 if let style = liveSet.prescription.style {
                                     Text(style.label).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
-                                } else if let kind = Self.kindWord(liveSet.prescription.kind) {
-                                    Text(kind).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
+                                } else if let words = live.supersetWarmupLine(item: item) ?? Self.kindWord(liveSet.prescription.kind) {
+                                    Text(words).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                 }
                             }
                         }

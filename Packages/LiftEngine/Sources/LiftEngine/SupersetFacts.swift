@@ -1,0 +1,31 @@
+import SystemCore
+
+// What a superset is doing, for every screen that says it: how it starts, and where Next goes.
+
+extension LiveSession {
+    /// How a superset goes, said on either of its lifts while it's still warming up: the partner's
+    /// warm-ups follow the first lift's, and nothing else on the page says so. Nil once its work has
+    /// started, and for a lift on its own.
+    public func supersetWarmupLine(item index: Int) -> String? {
+        guard canSplitSuperset(item: index) else { return nil }
+        let members = items.filter { $0.plan.supersetGroup == items[index].plan.supersetGroup && !$0.isDone }
+        let warmup = { (set: LiveSet) in set.prescription.kind == .warmup }
+        guard members.contains(where: { $0.sets.contains { warmup($0) && $0.isOpen } }),
+            members.allSatisfy({ $0.sets.allSatisfy { warmup($0) || $0.isOpen } })
+        else { return nil }
+        // Pull-ups without added weight, say, have no warm-up of their own.
+        return members.allSatisfy { $0.sets.contains(where: warmup) } ? "Warm up both, then alternate" : "Warm up, then alternate"
+    }
+
+    /// The exercise the session goes to after the one at `index` (the page's "Next"): where `current`
+    /// will be once this one's next sets are done, so a superset's partner while the pair alternates.
+    public func nextItem(after index: Int) -> Int? {
+        guard items.indices.contains(index) else { return nil }
+        var ahead = self
+        while let set = ahead.items[index].nextSet {
+            ahead.items[index].sets[set].skipped = true
+            if let next = ahead.current?.item, next != index { return next }
+        }
+        return ahead.current?.item
+    }
+}
