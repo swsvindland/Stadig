@@ -1,0 +1,23 @@
+---
+import Base from "../../../layouts/Base.astro";
+import Rule from "../../../components/Rule.astro";
+// Where Premium's server sends someone when it couldn't take the request: not an address, too many tries, or the
+// server can't send email. It doesn't say which, because it isn't told.
+---
+<Base title="Not sent" description="Your request to delete your Stadig Premium account didn't go through." ogImage="/og-premium.png" accent="premium" noindex>
+  <section class="wrap page" aria-labelledby="failed-title">
+    <Rule label="Delete your Stadig Premium account" />
+    <div class="intro">
+      <h1 class="h1" id="failed-title">That didn't go through.</h1>
+      <div class="stack">
+        <p class="lede">
+          No email was sent, and nothing was deleted. Check the address and try again. If you've already tried a few times, wait an hour first.
+        </p>
+        <p class="lede">Still stuck? Tell us on the <a class="inline-link" href="/support">support page</a> and we'll delete it for you.</p>
+        <div class="cta">
+          <a class="btn" href="/premium/delete-account">Try again</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>

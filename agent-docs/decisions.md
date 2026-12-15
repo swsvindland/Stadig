@@ -102,11 +102,12 @@ Product calls an agent made without your sign-off, newest first: what was decide
   - **Lines that describe today's setup, and change when it does.**
     - The analytics service may work out a rough location from your IP address.
     - AI providers may keep requests, or train on them, under their own terms.
-    - The analytics and subscription services' records survive an account deletion until someone asks through the support page.
     - The backup and log windows: backups and restore history for up to 30 days, and server logs for as long as the server's host keeps them.
 - **Stadig Premium's account deletion page** (2026-12-15). stadig.dev/premium/delete-account is the address for Google Play's account deletion field: the steps in the app, a form for people without it, what's deleted and what's kept.
   - **Your calls.**
-    - It promises that a request is answered by email, to check the address is theirs, and done within 30 days, with the PostHog and RevenueCat records deleted too. Each one is done by hand.
+    - The form no longer files a request for someone to handle. Premium's server emails a link that works for 24 hours, and confirming there deletes the account at once, with its sign-in, photos, and PostHog and RevenueCat records. This page must not go live before that server does, with its keys set: until then the form leads to the failed page.
+    - The form posts to the server's Laravel Cloud address, the one the app uses, because `api.stadig.dev` isn't attached to it yet.
+    - Resend joins the privacy page's list, since it sends that email.
     - It names the app's old name and Svindland Software LLC, because Google checks the page against the store listing. The old name can go once the listing shows the new one.
     - The privacy page no longer says that deleting a sign-in any other way deletes the data: the server answers Clerk's webhook with 404 until its signing secret is set. The line can come back once it is.
 - **Stadig Premium on the site** (2026-12-12). stadig.dev now shows Stadig Premium, the separate paid app for iPhone, Android and the web, beside the free apps, and every free-app promise names Stadig Lift and Stadig Macro.

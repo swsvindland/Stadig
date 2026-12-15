@@ -824,6 +824,10 @@ export const premiumPrivacy: LegalPage = {
           body: "Progress photos, stored privately without their location data, and shown only through links that expire after 6 hours. The app loads them straight from Cloudflare, which sees your IP address.",
         },
         {
+          term: "Resend",
+          body: "Sends the email that confirms deleting your account, if you ask for that without the app. It receives your email address and that message, nothing else.",
+        },
+        {
           term: "Vercel",
           body: "Serves the web app's files, so it receives the IP address of anyone who opens the web app.",
         },
@@ -838,7 +842,7 @@ export const premiumPrivacy: LegalPage = {
         },
         {
           term: "Deleting your account",
-          body: "Go to Settings, then Delete account: it deletes your account, everything you've logged and every progress photo at once, and removes your sign-in. Your records at PostHog and RevenueCat aren't deleted with it. To have those deleted too, or if you don't have the app, ask on the [account deletion page](/premium/delete-account), which also says what is kept and for how long.",
+          body: "Go to Settings, then Delete account: it deletes your account, everything you've logged and every progress photo at once, and removes your sign-in and your records at PostHog and RevenueCat. If you don't have the app, the [account deletion page](/premium/delete-account) does the same by email. It also says what is kept and for how long.",
         },
         {
           term: "A copy of your data",
@@ -941,11 +945,12 @@ export const premiumTerms: LegalPage = {
 
 /** The deletion page: a legal page with a form on it, for someone who no longer has the app. */
 export type DeletePage = LegalPage & {
-  request: { label: string; email: string; hint: string; button: string; note: string; fields: Record<string, string> };
+  request: { label: string; email: string; hint: string; button: string; note: string; action: string };
 };
 
 // Google Play links here from the store listing and checks it: the app and developer named as the store names them,
-// the steps, a way to ask without the app, and what's deleted and kept. The form posts to api/feedback.ts, as /support does.
+// the steps, a way to ask without the app, and what's deleted and kept. The form posts to Premium's own server, which emails a link
+// to confirm and sends the browser back to this page's /sent or /failed.
 export const premiumDelete: DeletePage = {
   title: "Delete your Stadig Premium account",
   h1: "Delete your account, and everything in it.",
@@ -973,6 +978,10 @@ export const premiumDelete: DeletePage = {
           body: "Training, food, weights, measurements, blood pressure, supplements, soreness and meal plans, and the programs you wrote.",
         },
         { term: "Your progress photos", body: "Every progress photo you've saved." },
+        {
+          term: "Analytics and subscription records",
+          body: "What PostHog and RevenueCat hold under your account's ID, whether you delete in the app or by email. PostHog removes the events a little later, on its own schedule.",
+        },
       ],
     },
     {
@@ -980,10 +989,6 @@ export const premiumDelete: DeletePage = {
       items: [
         { term: "Backups", body: "The database's backups and restore history may hold your data for up to 30 days after it's deleted." },
         { term: "Server logs", body: "Requests the app made, with your IP address, for a limited time set by Laravel Cloud, which runs Premium's server." },
-        {
-          term: "PostHog and RevenueCat",
-          body: "Analytics and subscription records, kept under your account's ID. Deleting your account in the app leaves them. To have them deleted too, use the form on this page instead: once your account is gone, nothing links them to your email.",
-        },
         {
           term: "Everyone else",
           body: "Apple and Google keep their own record of what you bought. The other services on the [privacy page](/premium/privacy) keep theirs under their own terms.",
@@ -1004,14 +1009,9 @@ export const premiumDelete: DeletePage = {
     label: "Without the app",
     email: "Your account's email",
     hint: "The address you sign in to Stadig Premium with.",
-    button: "Ask to delete my account",
-    note: `${brand.publisher} reads your request and emails that address to check it's yours. Then your account, everything in it and your records at PostHog and RevenueCat are deleted, within 30 days of you asking. The request is filed in a private tracker on GitHub ([privacy](/privacy)).`,
-    fields: {
-      app: "premium",
-      kind: "question",
-      summary: "Delete my Stadig Premium account",
-      details: "Please delete the Stadig Premium account under this email address, with everything in it and its records at PostHog and RevenueCat. Sent from the account deletion page.",
-    },
+    button: "Email me the link",
+    note: "If that address has an account, we email it a link that works for 24 hours. Open it and confirm, and the account and everything in it are deleted at once. Nothing is deleted until you confirm.",
+    action: "https://fitnessbackendrust-production-ae2lvv.laravel.cloud/api/AccountDeletion",
   },
 };
 
