@@ -873,6 +873,13 @@ struct SessionSetsList: View {
                     Text(model.catalog.resolve(c.exerciseID).name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
                 }
             }
+            ForEach(record.tests) { result in
+                Section {
+                    ValueRow(title: "Mobility test", value: Format.mobility(result))
+                } header: {
+                    Text(result.test.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
+                }
+            }
             ForEach(Array((record.heat ?? []).enumerated()), id: \.offset) { _, heat in
                 Section {
                     HStack {

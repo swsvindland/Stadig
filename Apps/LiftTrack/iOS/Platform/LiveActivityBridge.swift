@@ -70,7 +70,7 @@ enum LiveActivityBridge {
             let label =
                 set.prescription.kind == .warmup
                 ? "Warm-up" : set.prescription.style.map { "\($0.label) · set \(index) of \(work.count)" } ?? "Set \(index) of \(work.count)"
-            detail = "\(label) · \(Format.firstSet(set.prescription, exercise: e, unit: unit))"
+            detail = item.mobilityTest != nil ? "Mobility test" : "\(label) · \(Format.firstSet(set.prescription, exercise: e, unit: unit))"
         }
         let rest = session.rest.flatMap { $0.endsAt > now ? $0 : nil }
         return SessionActivityAttributes.ContentState(

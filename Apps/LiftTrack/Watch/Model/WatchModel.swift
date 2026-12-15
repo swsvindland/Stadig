@@ -18,6 +18,8 @@ enum SessionStep: Equatable {
     case conditioning(item: Int)
     /// The sauna or steam room, in a session the iPhone runs: the thermometer is logged there.
     case heat(item: Int)
+    /// The session's mobility test: a hold or a rating, and whether it hurt.
+    case mobilityTest(item: Int, test: MobilityTest)
     /// Mobility is next and would run past the time the person set aside: ask before starting it.
     case mobilityAsk
     /// Everything is done, or the person chose to end: feedback, then save.
@@ -291,6 +293,7 @@ final class WatchModel {
         if planned.block == .cooldown, asksMobility { return .mobilityAsk }
         if planned.role == .conditioning || planned.conditioning != nil { return .conditioning(item: item) }
         if planned.role == .recovery, mirrored != nil { return .heat(item: item) }
+        if let test = stored.live.items[item].mobilityTest { return .mobilityTest(item: item, test: test) }
         let exercise = catalog.resolve(stored.live.items[item].exerciseID)
         if !planned.isStrength || (exercise.timed && exercise.loadBasis == .none) { return .timed(item: item, set: set) }
         return .set(item: item, set: set)
@@ -392,6 +395,12 @@ final class WatchModel {
         let average = stored.live.averageHeartRate(from: started, to: now)
         let zoneMinutes = stored.live.zoneMinutes(from: started, to: now, zones: stored.context.zones)
         perform(.logConditioning(item: id, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes)) { $0.timer = nil }
+    }
+
+    /// Logs the session's mobility test: its seconds or the place in its ratings, and whether it hurt.
+    func logMobility(item: Int, value: Double, painful: Bool) {
+        guard let id = itemID(item) else { return }
+        perform(.logMobility(item: id, value: value, painful: painful)) { $0.timer = nil }
     }
 
     func skipSet(item: Int, set: Int) {

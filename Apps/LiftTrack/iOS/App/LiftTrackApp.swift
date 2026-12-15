@@ -69,6 +69,7 @@ struct LiftTrackApp: App {
         // -sessionAt heat skips everything before the sauna (with -gymSauna), for its thermometer.
         // -sessionAt mobility skips everything before the mobility block and starts the clock 55 minutes
         // back, so the prompt shows.
+        // -sessionAt mobility-test|mobility-hold opens on the mobility test: a rated one, or a hold.
         // -sessionAt rest-pause|drop-set makes the last accessory end in one and skips to it.
         // An unknown point is taken as `set`, as it always was.
         if let at = launch.value(after: "-sessionAt") {

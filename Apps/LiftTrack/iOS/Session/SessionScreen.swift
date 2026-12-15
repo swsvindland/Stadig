@@ -496,7 +496,8 @@ private struct OutlineRow: View {
                 }
                 Text(
                     item.plan.conditioning?.summary
-                        ?? (work.isEmpty ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
+                        ?? (work.isEmpty || item.mobilityTest != nil
+                            ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
                 )
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
@@ -612,6 +613,10 @@ struct ItemCard: View {
                 if let log = item.conditioning {
                     Text("Done: \(log.minutes) min\(log.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")").font(.subheadline).foregroundStyle(
                         .secondary)
+                }
+            } else if item.mobilityTest != nil {
+                if let result = item.mobility {
+                    Text("Done: \(Format.mobility(result))").font(.subheadline).foregroundStyle(.secondary)
                 }
             } else {
                 VStack(spacing: 6) {

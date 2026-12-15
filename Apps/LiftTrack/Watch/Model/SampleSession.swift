@@ -5,7 +5,8 @@ import LiftEngine
 import SystemCore
 
 /// Debug launch arguments for trying the app without a phone:
-/// `-sampleContext` seeds a small context; `-sampleScreen set|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|finish`
+/// `-sampleContext` seeds a small context; `-sampleScreen set|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|
+/// mobility-test|mobility-hold|finish`
 /// also starts a fresh sample session (without HealthKit) and moves it to that screen (`go` is the set
 /// face in the accent as a rest running out leaves it, `last` the bench's last set, `controls` the
 /// session's controls left of the set), and
@@ -27,6 +28,9 @@ extension WatchModel {
         var plan = samplePlan
         if screen == "rest-pause" || screen == "drop-set" {
             plan.items[0] = styledSampleItem(plan.items[0], style: screen == "rest-pause" ? .restPause : .dropSet, gym: context?.gym)
+        }
+        if screen.hasSuffix("mobility-test") || screen.hasSuffix("mobility-hold") {
+            plan.items.insert(sampleTest(screen.hasSuffix("hold") ? .deepSquatHold : .hip9090), at: 4)
         }
         if screen.hasPrefix("phone") {
             followSample(plan, context: SampleContext.make())
@@ -62,8 +66,8 @@ extension WatchModel {
         case "conditioning":
             for item in 0..<3 { skip(item: item) }
             startTimer(item: 3, set: 0)
-        case "timed":
-            // The mobility drill, under budget so it isn't asked about first.
+        case "timed", "mobility-test", "mobility-hold":
+            // The mobility drill, or the test put before it, under budget so it isn't asked about first.
             for item in 0..<4 { skip(item: item) }
         case "mobility":
             // Lifts and conditioning done or skipped; the clock is past the plan's budget when the drills come up.
@@ -88,6 +92,15 @@ extension WatchModel {
 }
 
 extension WatchModel {
+    /// A session's mobility test, rated or a hold.
+    fileprivate func sampleTest(_ test: MobilityTest) -> PlannedItem {
+        let hold = test.measure == .seconds ? MobilityTest.longestHold : nil
+        return PlannedItem(
+            slotID: nil, block: .cooldown, exerciseID: test.exerciseID, role: .mobility,
+            sets: [SetPrescription(kind: .working, loadKg: nil, targetReps: 10, targetRIR: 5, seconds: hold)],
+            repRange: RepRange(10, 10), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false), seconds: hold)
+    }
+
     /// The sample's first exercise as a lat pulldown (rest-pause) or a seated leg curl (a drop set),
     /// three work sets with the last two made one styled set, as the rule does.
     fileprivate func styledSampleItem(_ item: PlannedItem, style: SetStyle, gym: Gym?) -> PlannedItem {

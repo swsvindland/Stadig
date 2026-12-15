@@ -166,6 +166,14 @@ struct FocusedExercise: View {
                     }
                 }
                 .card(padding: 14, radius: 18)
+            } else if let test = item.mobilityTest {
+                // In place of the sets: how it's done, which the dock has no room for.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("How").eyebrow()
+                    Text(test.instructions).font(.body).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(padding: 14, radius: 18)
             } else if !item.sets.isEmpty {
                 SetListCard(item: item, exercise: exercise, current: live.current?.item == index ? live.current?.set : nil, edit: edit)
             }

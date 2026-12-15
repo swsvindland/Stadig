@@ -40,6 +40,10 @@ final class SetDraft {
     /// A conditioning exercise's minutes when Done is tapped: its clock's, else the plan's.
     func conditioningMinutes(_ plan: ConditioningPlan, now: Date) -> Int { draft.conditioningMinutes(plan, now: now) }
 
+    /// The session's mobility test while it's taken: kept here so a hold goes on counting when the board
+    /// or the dock takes the other's place, and Undo finds what was saved.
+    var testDraft = MobilityTestDraft(.hip9090)
+
     /// The parts as they stand; none for a straight set.
     var parts: [SetPart] { styledParts?.parts ?? [] }
     /// Whether a part has been changed by hand, or a burst added or taken off.
@@ -52,6 +56,7 @@ final class SetDraft {
         let item = live.items[index]
         let set = item.sets[setIndex]
         guard setID != set.id else { return }
+        if let test = item.mobilityTest { testDraft = MobilityTestDraft(test) }
         let exercise = model.catalog.resolve(item.exerciseID)
         draft.prepare(
             set, startingLoad: model.startingLoad(for: set, at: setIndex, of: item, exercise: exercise),

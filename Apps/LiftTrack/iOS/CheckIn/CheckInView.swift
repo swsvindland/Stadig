@@ -149,12 +149,7 @@ private struct MobilityTestSection: View {
             Toggle("It hurt", isOn: $draft.painful)
             // Pain is kept with a result, so it needs one: what was managed, even none.
             if draft.painful && draft.value == nil {
-                Text(
-                    test.measure == .seconds
-                        ? "Time what you managed, even a second, so the pain is recorded."
-                        : "Pick what you managed (\(test.ratings.first ?? "") counts) so the pain is recorded."
-                )
-                .font(.caption).foregroundStyle(Ink.words(Ink.ok))
+                Text(Format.painNeedsResult(test)).font(.caption).foregroundStyle(Ink.words(Ink.ok))
             }
         } header: {
             Text(test.label).eyebrow()
