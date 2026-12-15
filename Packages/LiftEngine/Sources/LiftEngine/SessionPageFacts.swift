@@ -220,7 +220,8 @@ public struct ItemOptions: Equatable, Sendable {
         }
         let item = live.items[index]
         return ItemOptions(
-            doNow: !item.isDone && !current, swap: item.plan.isStrength, addSet: item.takesMoreSets,
+            doNow: !item.isDone && !current, swap: item.plan.isStrength || (item.plan.conditioning != nil && item.takesSwap),
+            addSet: item.takesMoreSets,
             weightSteps: item.plan.isStrength && GymIncrements.takesOwnStep(catalog.resolve(item.exerciseID)),
             split: live.canSplitSuperset(item: index), straighten: live.canStraightenSets(item: index), skip: !item.isDone)
     }

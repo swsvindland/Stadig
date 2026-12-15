@@ -192,7 +192,10 @@ struct AppModelTests {
         let next = NextTime.items(after: record, state: state, analysis: after)
         for lesson in lessons where lesson.kind == .up || lesson.kind == .held {
             let id = try #require(lesson.exerciseID)
-            let load = try #require(next[id]?.workSets.first?.loadKg)
+            let item = try #require(next[id])
+            // Cardio's says its level and its floors instead.
+            guard item.isStrength else { continue }
+            let load = try #require(item.workSets.first?.loadKg)
             #expect(lesson.detail.contains(Format.number(load, digits: 2)), "\(lesson.title): \(lesson.detail), next time \(load)")
         }
     }
@@ -243,7 +246,10 @@ struct AppModelTests {
         model.finish(feedback: nil)
 
         let files = try model.exportCSV()
-        #expect(Set(files.map(\.lastPathComponent)) == ["sets.csv", "sessions.csv", "outside-activities.csv", "measurements.csv", "tests.csv"])
+        #expect(
+            Set(files.map(\.lastPathComponent)) == [
+                "sets.csv", "sessions.csv", "cardio.csv", "outside-activities.csv", "measurements.csv", "tests.csv",
+            ])
         let sessions = try #require(files.first { $0.lastPathComponent == "sessions.csv" })
         let lines = try String(contentsOf: sessions, encoding: .utf8).split(whereSeparator: \.isNewline)
         #expect(lines.count == 2, "a header and the session")

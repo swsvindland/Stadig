@@ -147,8 +147,9 @@ public struct CardioScale: Hashable, Sendable {
         }
     }
 
-    /// What a person typed, in stored units; nil when it isn't a number or sits outside the range. A comma is a
-    /// point, and a pace takes "5:30", "5.30" or "530" (a decimal pad has no colon) but not a bare "5".
+    /// What a person typed, in stored units; nil when it isn't a number or sits outside the range. Less than a step
+    /// past an end is that end: 9 km/h is 5.59 mph, and the treadmill says 5.6. A comma is a point, and a pace takes
+    /// "5:30", "5.30" or "530" (a decimal pad has no colon) but not a bare "5".
     public func typed(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
@@ -163,8 +164,8 @@ public struct CardioScale: Hashable, Sendable {
             else { return nil }
             value = number
         }
-        let result = stored(value)
-        return inRange(result) ? clamped(result) : nil
+        let result = clamped(stored(value))
+        return abs(shown(result) - value) < step - Self.slack ? result : nil
     }
 
     private static func seconds(_ text: String) -> Double? {

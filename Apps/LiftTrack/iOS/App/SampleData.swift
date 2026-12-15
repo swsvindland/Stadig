@@ -53,6 +53,8 @@ enum SampleData {
                     enduranceScore: analysis.endurance.score, sessionIndexInWeek: next.doneThisWeek)
                 // The mobility a session that day would have had, its test included.
                 context.mobility = analysis.mobilityHistory
+                // And cardio that asks for more than the last time.
+                context.cardio = analysis.cardio
                 let plan = SessionPlanner.plan(next.day, of: mesocycle, on: day, context: context)
                 let begin = day.date().addingTimeInterval(17.5 * 3600)
                 var live = LiveSession(plan: plan, device: "iPhone", now: begin)

@@ -228,6 +228,121 @@ struct SessionLessonsTests {
         #expect(lessons.map(\.tone) == [.bad, .good, .ok, .accent])
     }
 
+    // MARK: Cardio
+
+    static let stairs = "stairmaster-zone-2"
+
+    /// A StairMaster piece at eight floors a minute, against what it was asked; nil for the first.
+    func climb(
+        _ level: Double, _ floors: Double, _ rating: SetRating?, asked: (Double, Double)? = (8, 120), counts: Bool = true
+    ) -> ConditioningLog {
+        ConditioningLog(
+            exerciseID: Self.stairs, minutes: Int((floors / 8).rounded()), zone: 2, numbers: CardioNumbers(intensity: level, amount: floors),
+            rating: rating, seconds: Int(floors / 8 * 60), asked: asked.map { CardioNumbers(intensity: $0.0, amount: $0.1) }, counts: counts)
+    }
+
+    /// The program with twenty minutes of `exerciseID` after each day's lifts.
+    func withCardio(_ exerciseID: String = stairs) -> Mesocycle {
+        var m = m
+        for day in m.days.indices {
+            let plan = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
+            let slot = SlotPlan(
+                exerciseID: exerciseID, role: .conditioning, sets: [1], repRange: RepRange(1, 1), restSeconds: 0, seconds: 1200, conditioning: plan)
+            m.days[day].blocks.append(SessionBlockPlan(kind: .conditioning, minutes: 20, slots: [slot]))
+        }
+        return m
+    }
+
+    /// What's said of the last of `pieces`, done today after the others, and the next session's cardio.
+    func taughtCardio(
+        _ pieces: [ConditioningLog], lifts: [[LoggedSet]] = [], rest: RestReview? = nil, on day: Day? = nil, exerciseID: String = stairs
+    ) throws -> (lessons: [SessionLesson], cardio: SessionLesson?, next: ConditioningPlan?) {
+        let m = withCardio(exerciseID)
+        let day = day ?? monday
+        var record = session(on: day, lifts)
+        record.mesocycleID = m.id
+        record.conditioning = [try #require(pieces.last)]
+        let earlier = pieces.dropLast().enumerated().map { index, piece in
+            let start = day.adding(days: index - pieces.count).date().addingTimeInterval(18 * 3600)
+            return SessionRecord(start: start, end: start.addingTimeInterval(3600), title: "", conditioning: [piece])
+        }
+        let state = LiftState(
+            profile: profile, settings: LiftSettings(selfReportedPhase: .maintaining), gym: Gym.preset(.fullGym, unit: .kg),
+            catalog: Fixture.catalog, sessions: earlier + [record], mesocycles: [m], bodyweightKg: 80, today: record.day)
+        let next = NextTime.items(after: record, state: state, analysis: Analyst.analyse(state))
+        let lessons = SessionLessons.lessons(record: record, plan: nil, next: next, rest: rest, catalog: Fixture.catalog, unit: .kg)
+        return (lessons, lesson(lessons, exerciseID), next[exerciseID]?.conditioning)
+    }
+
+    @Test func theSummarySaysWhatsNext() throws {
+        let met = climb(8, 120, .orange)
+        let short = climb(8, 90, .red)
+        for (pieces, kind, tone, title, detail) in [
+            ([met], .up, .good, "StairMaster: level 8 until 130 floors next time", "120 floors today, just right"),
+            ([climb(8, 120, .green)], .up, .good, "StairMaster: level 8 until 140 floors next time", "120 floors today, felt easy"),
+            (
+                [climb(8, 94, .orange, asked: nil)], .up, .good, "StairMaster: level 8 until 100 floors next time",
+                "Today's level 8 and 94 floors set your start"
+            ),
+            // Past the window's top: up a level, for less of it.
+            ([climb(8, 160, .orange, asked: (8, 160))], .up, .good, "StairMaster: level 9 until 90 floors next time", "160 floors today, just right"),
+            ([short], .held, .ok, "StairMaster: level 8 until 120 floors again next time", "90 floors today"),
+            // Nothing was said of how it went, so it's asked again.
+            ([climb(8, 120, nil)], .held, .ok, "StairMaster: level 8 until 120 floors again next time", "120 floors today"),
+            // The floors it asked for, a level down: why it's the same again.
+            ([climb(7, 120, .orange)], .held, .ok, "StairMaster: level 8 until 120 floors again next time", "Level 7 and 120 floors today"),
+            ([short, short], .down, .ok, "StairMaster: level 8 until 110 floors next time", "Short of it twice, so a little less"),
+            // Twice at a level they chose themselves isn't twice short of it.
+            (
+                [climb(7, 120, .orange), climb(7, 120, .orange)], .down, .ok, "StairMaster: level 7 until 130 floors next time",
+                "Level 7 and 120 floors today, just right"
+            ),
+        ] as [([ConditioningLog], SessionLesson.Kind, SessionLesson.Tone, String, String)] {
+            let said = try taughtCardio(pieces)
+            #expect(said.cardio == SessionLesson(kind: kind, tone: tone, title: title, detail: detail, exerciseID: Self.stairs))
+            #expect(said.next?.target?.kind == .progress)
+        }
+    }
+
+    @Test func anIntervalPieceIsForItsRounds() throws {
+        let id = "stairmaster-intervals"
+        let rounds = ConditioningLog(
+            exerciseID: id, minutes: 12, zone: 4, numbers: CardioNumbers(intensity: 10, amount: 6), rating: .orange, seconds: 720,
+            asked: CardioNumbers(intensity: 10, amount: 6), counts: true)
+        let said = try taughtCardio([rounds], exerciseID: id)
+        #expect(said.cardio?.title == "StairMaster Intervals: level 10 for 7 rounds next time" && said.cardio?.detail == "6 rounds today, just right")
+    }
+
+    @Test func cardioSaysNothingWhenNextTimeIsntCounted() throws {
+        // Done without numbers, or held for a short day: neither moves the target.
+        #expect(try taughtCardio([ConditioningLog(exerciseID: Self.stairs, minutes: 15, zone: 2)]).cardio == nil)
+        #expect(try taughtCardio([climb(8, 120, .orange), climb(8, 90, .orange, asked: nil, counts: false)]).cardio == nil)
+        // The last loading week: next time is the deload's easy piece.
+        let last = Fixture.start.adding(weeks: 4).adding(days: 3)
+        let easy = try taughtCardio([climb(8, 120, .orange)], on: last)
+        #expect(easy.cardio == nil && easy.next?.target?.kind == .easy)
+    }
+
+    @Test func cardioKeepsAPlaceInTheFour() throws {
+        // Ahead of the rests, after the lifts.
+        let rest = RestReview(rests: (0..<6).map { _ in RestReview.Entry(planned: 90, taken: 50, recoveredEarly: true, setOnTarget: true) })
+        let row = sets("barbell-row", 60, [11, 11, 11], target: 8, [.green], on: monday)
+        let press = sets("barbell-overhead-press", 40, [6, 6, 6], target: 6, [.orange], on: monday, at: 10)
+        let roomy = try taughtCardio([climb(8, 120, .orange)], lifts: [row, press], rest: rest).lessons
+        #expect(roomy.map(\.exerciseID) == ["barbell-row", "barbell-overhead-press", Self.stairs, nil])
+
+        // Four lifts that rank above it.
+        let lifts = [
+            row, sets("barbell-back-squat", 100, [4, 4, 4], target: 6, [.red], on: monday, at: 20),
+            sets("conventional-deadlift", 120, [3, 3, 3], target: 5, [.red], on: monday, at: 30),
+            sets("barbell-bench-press", 80, [3, 3, 3], target: 6, [.red], on: monday, at: 40),
+        ]
+        let without = taught(session(on: monday, lifts), rest: rest).lessons
+        #expect(without.count == 4 && without.allSatisfy { $0.exerciseID != nil })
+        let full = try taughtCardio([climb(8, 120, .orange)], lifts: lifts, rest: rest).lessons
+        #expect(full.map(\.exerciseID) == without.prefix(3).map(\.exerciseID) + [Self.stairs])
+    }
+
     // MARK: Rests
 
     /// Curls with 90 s of rest that heart rate may end after 45: the first set, then one after each

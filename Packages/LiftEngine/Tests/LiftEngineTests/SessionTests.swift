@@ -747,7 +747,7 @@ struct JourneyTests {
                     ])
             ])
         let tables = Export.tables(state)
-        #expect(tables.map(\.name) == ["sessions", "sets", "outside-activities", "measurements", "tests"])
+        #expect(tables.map(\.name) == ["sessions", "sets", "cardio", "outside-activities", "measurements", "tests"])
         #expect(tables[1].rows.first?[4] == "Barbell Bench Press")
         #expect(tables.allSatisfy { t in t.rows.allSatisfy { $0.count == t.header.count } })
     }

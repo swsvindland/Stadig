@@ -106,6 +106,26 @@ struct CardioScaleTests {
         #expect(runMiles.typed("900") == pace && runMiles.typed("9") == nil)
     }
 
+    /// 9 and 2 km/h are 5.59 and 1.24 mph, and a treadmill is set in tenths: 5.6 and 1.2 are its ends, a hair past them.
+    @Test func whatsTypedAboutAnEndIsThatEnd() {
+        #expect(walkMiles.typed("5.6") == 9 && walkMiles.typed("1.2") == 2)
+        #expect(walkMiles.typed("5.5") == walkMiles.stored(5.5) && walkMiles.typed("1.3") == walkMiles.stored(1.3))
+        #expect(walkMiles.typed("5.9") == nil && walkMiles.typed("0.9") == nil)
+        // Nothing done is never a little.
+        for exercise in ExerciseLibrary.bundled {
+            guard let spec = exercise.conditioning?.progression else { continue }
+            for (measure, unit) in [(spec.intensity, DistanceUnit.km), (spec.intensity, .mile), (spec.amount, .km), (spec.amount, .mile)] {
+                #expect(CardioScale(measure, distance: unit).typed("0") == nil, "\(exercise.id), \(measure.label) in \(unit)")
+            }
+        }
+    }
+
+    @Test func steppingInMilesGetsToTheEnds() {
+        #expect(walkMiles.stepped(walkMiles.stored(5.4), by: 1) == 9 && walkMiles.stepped(9, by: 1) == 9)
+        #expect(walkMiles.stepped(walkMiles.stored(1.5), by: -1) == 2 && walkMiles.stepped(2, by: -1) == 2)
+        #expect(abs(walkMiles.shown(walkMiles.stepped(9, by: -1)) - 5.4) < 1e-9 && abs(walkMiles.shown(walkMiles.stepped(2, by: 1)) - 1.5) < 1e-9)
+    }
+
     @Test func aDamagedNumberReadsAsADash() {
         #expect(pace500.number(.nan) == "–" && floors.number(.infinity) == "–")
     }

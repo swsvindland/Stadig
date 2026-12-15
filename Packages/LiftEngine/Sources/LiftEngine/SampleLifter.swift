@@ -207,7 +207,9 @@ public enum SampleLifter {
             }
             begun.insert(i)
             if item.plan.role == .conditioning {
-                live.logConditioning(item: i, minutes: item.plan.conditioning?.minutes ?? 10, averageHeartRate: 128, zoneMinutes: [2: 10], now: clock)
+                live.logConditioning(
+                    item: i, minutes: item.plan.conditioning?.minutes ?? 10, averageHeartRate: 128, zoneMinutes: [2: 10],
+                    result: cardio(item, environment: environment), now: clock)
                 continue
             }
             if let test = item.mobilityTest {
@@ -225,6 +227,21 @@ public enum SampleLifter {
                 now: clock)
         }
         return clock
+    }
+
+    /// What the lifter does on a cardio piece: what it asks, just right. The first time on a machine that's where its control
+    /// starts, and where no amount is asked, what the minutes hold there.
+    private static func cardio(_ item: LiveItem, environment: SessionEnvironment) -> CardioResult? {
+        let exercise = environment.catalog.resolve(item.exerciseID)
+        guard let plan = item.plan.conditioning else { return nil }
+        var result = CardioResult(setting: plan.target?.setting, rating: .orange, seconds: plan.minutes * 60)
+        guard let spec = plan.spec(for: exercise) else { return result }
+        let start = CardioNumbers(intensity: plan.target?.intensity ?? spec.intensity.start, amount: spec.amount.start)
+        let takes = CardioProgression.minutes(start, of: exercise, logs: environment.cardio[exercise.id] ?? [])
+        let amount = CardioScale(spec.amount, distance: plan.target?.distance ?? .km)
+        let held = takes > 0 ? amount.rounded(start.amount * Double(plan.minutes) / takes) : start.amount
+        result.numbers = CardioNumbers(intensity: start.intensity, amount: plan.target?.amount ?? held)
+        return result
     }
 
     /// What the lifter does with a lifting set: its reps, at what weight, and how it felt. A warm-up

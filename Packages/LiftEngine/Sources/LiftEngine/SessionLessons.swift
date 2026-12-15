@@ -38,7 +38,7 @@ public enum NextTime {
         return result
     }
 
-    /// Each exercise's item in the first session after today's that has it, planned as the planner
+    /// Each exercise's item, a lift's or cardio's, in the first session after today's that has it, planned as the planner
     /// will plan that day on the day it falls (its week of the block, a deload included). `context`
     /// is today's, with today's sets in its history. An exercise the rest of the block doesn't have
     /// again, or only after the block ends (when the next one isn't planned yet), has none.
@@ -52,7 +52,7 @@ public enum NextTime {
             var context = context
             context.sessionIndexInWeek = upcoming.indexInWeek
             let plan = SessionPlanner.plan(upcoming.day, of: next.mesocycle, on: upcoming.date, context: context)
-            for item in plan.items where item.isStrength && wanted.contains(item.exerciseID) {
+            for item in plan.items where (item.isStrength || item.conditioning != nil) && wanted.contains(item.exerciseID) {
                 found[item.exerciseID] = item
                 wanted.remove(item.exerciseID)
             }
@@ -60,7 +60,7 @@ public enum NextTime {
         return found
     }
 
-    /// Each of a finished session's lifts in the next session that has it, planned from what's known
+    /// Each of a finished session's lifts and cardio pieces in the next session that has it, planned from what's known
     /// with the session saved (`state` and its `analysis`), as Today will plan that day.
     public static func items(after record: SessionRecord, state: LiftState, analysis: LiftAnalysis) -> [String: PlannedItem] {
         guard let next = analysis.next else { return [:] }
@@ -70,7 +70,8 @@ public enum NextTime {
             enduranceScore: analysis.endurance.score, sessionIndexInWeek: 0)
         context.adopt(analysis)
         return items(
-            for: record.exercises.map(\.exerciseID), after: next, trainingDays: state.profile.schedule.trainingDays, today: state.today,
+            for: record.exercises.map(\.exerciseID) + record.conditioning.map(\.exerciseID), after: next,
+            trainingDays: state.profile.schedule.trainingDays, today: state.today,
             context: context)
     }
 }
@@ -190,11 +191,11 @@ public struct RestReview: Hashable, Sendable {
 /// it means.
 public struct SessionLesson: Hashable, Sendable, Identifiable {
     public enum Kind: String, Hashable, Sendable {
-        /// Heavier next time (less help on an assisted lift).
+        /// Heavier next time (less help on an assisted lift); more of a cardio piece, or a harder one.
         case up
-        /// The same weight next time.
+        /// The same weight next time, or the same cardio.
         case held
-        /// Lighter next time, without a miss behind it.
+        /// Lighter next time, without a miss behind it; less cardio, after being short of it twice.
         case down
         /// A set fell short: what next time does about it, or that it will.
         case missed
@@ -236,11 +237,13 @@ public enum SessionLessons {
     /// 2. a main lift's load moving next time
     /// 3. a working weight found
     /// 4. a main lift held (the first one only)
-    /// 5. the rests
-    /// 6. an accessory's miss
-    /// 7. ratings that were off
-    /// 8. an accessory's load moving
-    /// 9. ratings that were right on
+    /// 5. what the cardio asks next time, which keeps the last place when four lifts come before it: nothing else in
+    ///    the summary says it
+    /// 6. the rests
+    /// 7. an accessory's miss
+    /// 8. ratings that were off
+    /// 9. an accessory's load moving
+    /// 10. ratings that were right on
     ///
     /// `next` is each exercise's item in the next session that has it (`NextTime.items`); a lift
     /// without one (the block ends first, or next time is the deload) says nothing about next time.
@@ -274,7 +277,7 @@ public enum SessionLessons {
                                 detail: "\(load(working.loadKg, basis: exercise.loadBasis, unit: unit)) for \(working.reps)", exerciseID: id)
                         ))
                 } else if sets.contains(where: { $0.rating == .red }) {
-                    ranked.append((main ? 0 : 5, missedSet(name, id: id)))
+                    ranked.append((main ? 0 : 6, missedSet(name, id: id)))
                 }
                 continue
             }
@@ -282,21 +285,70 @@ public enum SessionLessons {
                 let lesson = loadLesson(name: name, exercise: exercise, sets: sets, today: today, next: item, unit: unit)
             {
                 switch lesson.kind {
-                case .missed: ranked.append((main ? 0 : 5, lesson))
-                case .up, .down: ranked.append((main ? 1 : 7, lesson))
+                case .missed: ranked.append((main ? 0 : 6, lesson))
+                case .up, .down: ranked.append((main ? 1 : 8, lesson))
                 case .held where main && !heldShown:
                     heldShown = true
                     ranked.append((3, lesson))
                 default: break
                 }
             } else if sets.contains(where: { $0.rating == .red }) {
-                ranked.append((main ? 0 : 5, missedSet(name, id: id)))
+                ranked.append((main ? 0 : 6, missedSet(name, id: id)))
             }
         }
-        if let lesson = rest?.lesson { ranked.append((4, lesson)) }
-        if let ratings = ratings(record, catalog: catalog) { ranked.append((ratings.tone == .good ? 8 : 6, ratings)) }
+        let cardioRank = 4
+        for (index, log) in record.conditioning.enumerated()
+        where !record.conditioning[(index + 1)...].contains(where: { $0.exerciseID == log.exerciseID }) {
+            if let lesson = cardioLesson(log, name: catalog.resolve(log.exerciseID).name, next: next[log.exerciseID]?.conditioning) {
+                ranked.append((cardioRank, lesson))
+            }
+        }
+        if let lesson = rest?.lesson { ranked.append((5, lesson)) }
+        if let ratings = ratings(record, catalog: catalog) { ranked.append((ratings.tone == .good ? 9 : 7, ratings)) }
         // A stable sort: within a rank, the order the session went in.
-        return Array(ranked.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element.lesson).prefix(limit))
+        let sorted = ranked.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element)
+        var kept = Array(sorted.prefix(limit))
+        if !kept.contains(where: { $0.rank == cardioRank }), let cardio = sorted.first(where: { $0.rank == cardioRank }) {
+            kept[kept.count - 1] = cardio
+        }
+        return kept.map(\.lesson)
+    }
+
+    /// What a cardio piece asks for next time, set against what it asked today, and why. Nil for one without numbers or that
+    /// doesn't count (a deload's, or one held for a short day), and when next time doesn't either.
+    static func cardioLesson(_ log: ConditioningLog, name: String, next: ConditioningPlan?) -> SessionLesson? {
+        guard let done = log.numbers, log.counts != false, let next, let target = next.target, target.kind == .progress,
+            let asks = target.numbers
+        else { return nil }
+        let intensity = CardioScale(target.spec.intensity, distance: target.distance)
+        let amount = CardioScale(target.spec.amount, distance: target.distance)
+        // Until the floors are climbed, but for a number of rounds, as the piece itself says it.
+        let ask = "\(intensity.text(asks.intensity)) \(next.style == .intervals ? "for" : "until") \(amount.text(asks.amount))"
+        func lesson(_ kind: SessionLesson.Kind, _ detail: String) -> SessionLesson {
+            SessionLesson(
+                kind: kind, tone: kind == .up ? .good : .ok, title: "\(name): \(ask)\(kind == .held ? " again" : "") next time", detail: detail,
+                exerciseID: log.exerciseID)
+        }
+        guard let asked = log.asked else {
+            return lesson(.up, "Today's \(intensity.text(done.intensity)) and \(amount.text(done.amount)) set your start")
+        }
+        // At another level than asked the amount alone wouldn't say why next time is what it is.
+        let asAsked = intensity.isSame(done.intensity, asked.intensity)
+        let today = asAsked ? amount.text(done.amount) : "\(intensity.text(done.intensity).capitalizedFirst) and \(amount.text(done.amount))"
+        let felt =
+            switch log.rating {
+            case .green: ", felt easy"
+            case .orange: ", just right"
+            case .red, nil: ""
+            }
+        let sameLevel = intensity.isSame(asks.intensity, asked.intensity)
+        if sameLevel, amount.isSame(asks.amount, asked.amount) { return lesson(.held, "\(today) today") }
+        if intensity.isHarder(asks.intensity, than: asked.intensity) || (sameLevel && amount.isHarder(asks.amount, than: asked.amount)) {
+            return lesson(.up, "\(today) today\(felt)")
+        }
+        // Less after a piece that was done is a shorter session's, or a level they chose twice themselves.
+        let short = log.rating == .red || (asAsked && amount.isHarder(asked.amount, than: done.amount))
+        return lesson(.down, short ? "Short of it twice, so a little less" : "\(today) today\(felt)")
     }
 
     /// What next time does with a lift's load, and why: up, held or down against the heaviest sets

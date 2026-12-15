@@ -79,7 +79,7 @@ extension LiveSession {
             endRest(now: now)
         case .swap(let id, let exerciseID):
             guard let index = item(id), let exercise = environment.catalog[exerciseID], items[index].exerciseID != exerciseID,
-                items[index].mobilityTest == nil
+                items[index].takesSwap
             else { return false }
             swap(item: index, to: exercise, environment: environment, now: now)
         case .endRest:

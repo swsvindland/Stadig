@@ -27,6 +27,34 @@ public enum Export {
         }
     }
 
+    /// A cardio measure's unit as its numbers are stored, whatever the person sees them in.
+    static func unit(of measure: CardioMeasure) -> String {
+        switch measure.unit {
+        case .level: "level"
+        case .speed: "km/h"
+        case .splitPace: "s/500m"
+        case .pace: "s/km"
+        case .skips: "skips/min"
+        case .floors: "floors"
+        case .metres, .distance: "m"
+        case .rounds: "rounds"
+        }
+    }
+
+    /// One row for every piece, with numbers or only its minutes. The units are there for what was asked, too.
+    private static func cardio(_ log: ConditioningLog, in session: SessionRecord, catalog: ExerciseCatalog) -> [String] {
+        let exercise = catalog.resolve(log.exerciseID)
+        let spec = exercise.conditioning?.progression
+        let units = log.numbers == nil && log.asked == nil ? nil : spec
+        return [
+            session.id.uuidString, date(session.start), log.exerciseID, exercise.name, String(log.minutes), number(log.numbers?.intensity),
+            units.map { unit(of: $0.intensity) } ?? "", number(log.numbers?.amount), units.map { unit(of: $0.amount) } ?? "",
+            spec?.setting == .incline ? number(log.setting) : "", spec?.setting == .easyInterval ? number(log.setting) : "",
+            log.rating.map(CardioText.rating) ?? "", number(log.asked?.intensity), number(log.asked?.amount),
+            log.numbers == nil ? "" : log.counts == false ? "no" : "yes", number(log.averageHeartRate),
+        ]
+    }
+
     public static func tables(_ state: LiftState) -> [ExportTable] {
         let catalog = state.catalog
         let sets = ExportTable(
@@ -48,6 +76,15 @@ public enum Export {
                         ]
                     }
                 }
+            })
+        let cardio = ExportTable(
+            name: "cardio",
+            header: [
+                "session_id", "session_start", "exercise_id", "exercise", "minutes", "intensity", "intensity_unit", "amount", "amount_unit",
+                "incline_pct", "easy_interval", "rating", "target_intensity", "target_amount", "counted", "avg_hr",
+            ],
+            rows: state.sessions.sorted { $0.start < $1.start }.flatMap { session in
+                session.conditioning.map { Self.cardio($0, in: session, catalog: catalog) }
             })
         let sessions = ExportTable(
             name: "sessions",
@@ -113,6 +150,6 @@ public enum Export {
                         }
                     return [b.day.iso, b.benchmark.label, number(b.value), unit, ""]
                 })
-        return [sessions, sets, activities, measurements, tests]
+        return [sessions, sets, cardio, activities, measurements, tests]
     }
 }

@@ -331,7 +331,7 @@ struct SessionPageFactsTests {
             item("barbell-bench-press", [.working]), item("db-curl", [.working], role: .recovery), item("db-curl", [.working], role: .conditioning),
             item("db-curl", [.working], role: .mobility),
         ]
-        // Swap is for strength; a sauna or a cardio piece is logged once, whole.
+        // Swap is for strength and a planned cardio piece (`CardioSwapTests`); a sauna or a cardio piece is logged once, whole.
         #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).swap } == [true, false, false, false])
         #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).addSet } == [true, false, false, true])
         // Straight sets only where a styled set is still to do.

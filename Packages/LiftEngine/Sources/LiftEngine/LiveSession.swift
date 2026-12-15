@@ -690,6 +690,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     /// straight sets when it isn't safe to take to failure or has no weight to work from.
     public mutating func swap(item index: Int, to exercise: Exercise, environment: SessionEnvironment, now: Date = Date()) {
         guard items.indices.contains(index), items[index].mobilityTest == nil else { return }
+        if items[index].plan.conditioning != nil { return swapConditioning(item: index, to: exercise, environment: environment, now: now) }
         var item = items[index]
         let open = item.sets.filter { $0.isOpen && $0.prescription.kind != .warmup }
         // A styled set stood in for two: the new exercise has as many sets to do as the old one had.
