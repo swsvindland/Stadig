@@ -154,6 +154,10 @@ struct FocusedExercise: View {
                 if let replaced = facts.insteadOf {
                     Text("Instead of \(replaced)").font(.caption).foregroundStyle(Ink.text2)
                 }
+                if let line = live.supersetWarmupLine(item: index) {
+                    Text(line).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("session.supersetWarmup")
+                }
                 // What to do today, or how to do it when the plan has nothing to say; the cue is on
                 // the exercise's own page (the menu's About this exercise) either way.
                 if let line = facts.advice {
@@ -360,7 +364,7 @@ struct SetListCard: View {
     var body: some View {
         let facts = SetListFacts.of(
             item, exercise: exercise, catalog: model.catalog, unit: model.gym.unit, current: current,
-            message: model.live?.messageForNextSet, resting: model.activeRest != nil)
+            message: model.live?.nextSetMessage, resting: model.activeRest != nil)
         VStack(spacing: 0) {
             if facts.foldedWarmups != nil {
                 warmupLine(facts)

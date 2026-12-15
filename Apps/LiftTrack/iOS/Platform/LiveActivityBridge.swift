@@ -75,7 +75,7 @@ enum LiveActivityBridge {
         let rest = session.rest.flatMap { $0.endsAt > now ? $0 : nil }
         return SessionActivityAttributes.ContentState(
             exercise: exercise, detail: detail, restEndsAt: rest?.endsAt, restStartedAt: rest?.started,
-            message: rest == nil ? nil : session.message, progress: session.progress)
+            message: rest == nil ? nil : session.nextSetMessage, progress: session.progress)
     }
 }
 #else

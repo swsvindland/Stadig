@@ -168,7 +168,8 @@ private struct FloorSetView: View {
 
     /// The details as shown, or `spoken` as VoiceOver reads them, the parts in words rather than arrows.
     private func detailLines(_ item: LiveItem, _ set: LiveSet, _ exercise: Exercise, spoken: Bool) -> [String] {
-        var lines: [String] = []
+        // A superset's warm-ups: both lifts' first, which the one name on the screen can't say.
+        var lines = [live.supersetWarmupLine(item: self.item)].compactMap(\.self)
         // Picked up to change; set down, the tap logs them as they stand.
         if let parts = draft.styledParts, draft.setID == set.id {
             let after =
@@ -579,9 +580,8 @@ private struct FloorRestContent: View {
                         .font(.system(size: 88, weight: .heavy)).tracking(-4)
                         .monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.3)
-                    if let note = next.repOut
-                        ? (next.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can") : live.messageForNextSet
-                    {
+                    let repOut = next.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can"
+                    if let note = next.repOut ? repOut : live.nextSetMessage {
                         Text(note).font(.title2.weight(.bold)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
                     if let bpm = model.currentHeartRate {

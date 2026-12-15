@@ -129,7 +129,7 @@ struct SlotInspector: View {
         let group = slots.first { $0.id == slot.id }?.supersetGroup
         let partners = group == nil ? [] : slots.filter { $0.id != slot.id && $0.supersetGroup == group }
         RowCard(minHeight: 40) {
-            InspectorLine(title: "Rest", value: Format.duration(slot.restSeconds))
+            InspectorLine(title: "Rest", value: Format.duration(slot.startingRest(model.catalog.resolve(slot.exerciseID))))
             if let filler = slot.restFiller { InspectorLine(title: "In the rests", value: model.catalog.resolve(filler).name) }
             if !partners.isEmpty {
                 InspectorLine(title: "Superset with", value: partners.map { model.catalog.resolve($0.exerciseID).name }.joined(separator: ", "))

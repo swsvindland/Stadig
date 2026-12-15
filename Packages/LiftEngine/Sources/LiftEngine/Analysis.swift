@@ -181,8 +181,8 @@ public struct LiftAnalysis: Sendable {
     /// Steps of sets today's sessions get from the week's questions (`VolumeSteps`): none outside a
     /// block's loading, while easing in, or while the Fatigue Budget says strained or worse.
     public var volumeSteps = 0
-    /// The rest each lift has been taking where the sets held up (`RestHabits`).
-    public var learnedRests: [String: Int] = [:]
+    /// The rest each lift has learned from how the person does on it (`RestHabits`).
+    public var learnedRests: [String: LearnedRest] = [:]
 }
 
 public enum Analyst {
@@ -341,7 +341,7 @@ public enum Analyst {
             today: today, sessions: sessions, activities: state.activities, recurring: state.profile.recurring, answers: state.weeks,
             since: state.settings.onboardedAt.map { Day($0) } ?? Day(state.profile.createdAt))
         analysis.volumeSteps = volumeSteps(state, block: block, phase: phase, life: life, fatigue: fatigue, sessions: sessions)
-        analysis.learnedRests = RestHabits.learned(history: history)
+        analysis.learnedRests = RestHabits.learned(history: history, catalog: state.catalog)
         analysis.actions = actions(state, analysis)
         analysis.quests = quests(state, analysis)
         return analysis

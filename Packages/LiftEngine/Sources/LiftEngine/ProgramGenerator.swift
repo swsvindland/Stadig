@@ -207,7 +207,9 @@ public enum ProgramGenerator {
         let budget = builder.weeklyBudget(outside: .zero)
         let cost = lifting.strengthSlots.map { Double($0.sets(week: 0)) * input.catalog.resolve($0.exerciseID).fatigue.systemic }.reduce(0, +)
         let allowance = max(0, budget / Double(max(1, input.profile.schedule.daysPerWeek)) - cost)
-        return builder.fitTime(lifting, minutes: SessionLength.aim(ceiling: minutes), ceiling: minutes, allowance: allowance)
+        let fitted = builder.fitTime(lifting, minutes: SessionLength.aim(ceiling: minutes), ceiling: minutes, allowance: allowance)
+        // Nothing has to keep its place: one day without a lift isn't a week without it.
+        return builder.keptToLength(fitted, minutes: minutes, kept: [])
     }
 
     /// Cardio's minutes in a session this long: at least the bottom, and the top is its slice of the
@@ -489,6 +491,7 @@ struct Builder {
         let unfitted = days
         days = days.map { fitTime($0, minutes: minutes, ceiling: ceiling, allowance: allowance) }
         keepEveryScoredLift(&days, unfitted: unfitted, minutes: minutes, ceiling: ceiling, allowance: allowance)
+        keepToLength(&days, minutes: ceiling)
 
         let block = BlockScheduler.aligned(
             TrainingBlock(
@@ -825,13 +828,7 @@ struct Builder {
             }
         }
         var liftingBudget = ((allocation[.main] ?? 0) + (allocation[.accessory] ?? 0)) * 60
-        func seconds(_ slots: [SlotPlan], week: Int = 0) -> Int {
-            slots.map { slot in
-                let s = Self.seconds(for: slot, exercise: resolve(slot), week: week)
-                // Supersets share their rests.
-                return slot.supersetGroup != nil ? s - slot.sets(week: week) * slot.restSeconds / 2 : s
-            }.reduce(0, +)
-        }
+        let seconds = { (slots: [SlotPlan]) in liftingSeconds(slots) }
         let unthinned = main
         var thinning = 0
         while seconds(main) > liftingBudget, thinning < 20 {
@@ -912,7 +909,7 @@ struct Builder {
         // the block stays near the aim. The day's minutes are its first week's.
         if let ceiling, ceiling > minutes, input.kind == .standard, input.loadingWeeks > 1 {
             let building = input.loadingWeeks / 2
-            var spare = (ceiling - otherMinutes) * 60 - seconds(main + accessory, week: building)
+            var spare = (ceiling - otherMinutes) * 60 - liftingSeconds(main + accessory, week: building)
             growing = true
             while growing, spare > 0 {
                 growing = false

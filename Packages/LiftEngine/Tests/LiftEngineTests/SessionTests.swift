@@ -531,7 +531,7 @@ struct SessionTests {
         #expect(live.items[0].sets[2].prescription.targetReps == 5)
     }
 
-    @Test("a superset done ahead of an open lift alternates, with the 20-second changeover")
+    @Test("a superset done ahead of an open lift alternates: the 20-second changeover, then the full rest after both")
     func supersetDoneNext() throws {
         let start = Fixture.start.date().addingTimeInterval(18 * 3600)
         var live = session(
@@ -552,7 +552,9 @@ struct SessionTests {
             if live.items[1].isDone {
                 #expect(rest.plan.target == 90, "the pair is done: the usual rest before the bench")
             } else {
-                #expect(rest.plan.target == 20 && rest.endsAt == clock.addingTimeInterval(20) && rest.itemID == live.items[item].id)
+                let target = item == 0 ? 20 : 90
+                #expect(rest.plan.target == target && rest.itemID == live.items[item].id)
+                #expect(rest.endsAt == clock.addingTimeInterval(TimeInterval(target)))
             }
             clock = clock.addingTimeInterval(60)
         }

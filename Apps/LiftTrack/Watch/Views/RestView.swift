@@ -23,7 +23,7 @@ struct RestView: View {
                     face(rest)
                         .containerRelativeFrame(.vertical)
                     VStack(spacing: 8) {
-                        if let message = live.message {
+                        if let message = live.nextSetMessage {
                             Text(message)
                                 .font(.footnote)
                                 .multilineTextAlignment(.center)

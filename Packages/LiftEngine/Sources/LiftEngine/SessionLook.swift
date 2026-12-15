@@ -91,12 +91,3 @@ public enum DoNowOffer: Equatable, Sendable {
         return .ready(with: partners, first: partners.first { live.items[$0].id == next })
     }
 }
-
-extension LiveSession {
-    /// What the last rating changed, for the set that comes after the rest: none when that set is another
-    /// exercise's (a partner's, or one done now ahead of the plan's order), which it says nothing about.
-    public var messageForNextSet: String? {
-        guard let rest, let current, items[current.item].id == rest.itemID else { return nil }
-        return message
-    }
-}
