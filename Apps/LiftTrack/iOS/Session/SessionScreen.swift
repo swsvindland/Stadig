@@ -561,6 +561,7 @@ struct ItemCard: View {
                     if exercise.kind == .strength { MuscleLine(exercise: exercise) }
                 }
                 Spacer()
+                HowToButton(exercise: exercise, raised: true)
                 if item.isDone {
                     Image(systemName: item.skipped ? "forward.fill" : "checkmark.circle.fill")
                         .foregroundStyle(item.skipped ? Color.secondary : Ink.good)

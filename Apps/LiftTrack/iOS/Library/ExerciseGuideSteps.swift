@@ -129,3 +129,73 @@ private struct Hairline: View {
             .accessibilityHidden(true)
     }
 }
+
+/// The still a session shows for a drill that has steps, one tap from its page: the drawing of its
+/// last step, the drill finished, on the card's fill. It's nothing for any other exercise. It keeps
+/// its 72 points whatever the text size, so the name beside it is what gives way.
+struct HowToButton: View {
+    @Environment(\.showExercise) private var showExercise
+    let exercise: Exercise
+    /// Where it sits on a card already, it takes the raised fill to be seen against it.
+    var raised = false
+
+    private static let side: CGFloat = 72
+
+    /// The drawing the button shows: the guide's last step, or nil when the exercise has no guide.
+    static func drawing(for exercise: Exercise) -> String? {
+        ExerciseGuide.of(exercise.id)?.steps.last?.drawing
+    }
+
+    var body: some View {
+        if let drawing = Self.drawing(for: exercise) {
+            Button {
+                showExercise?(exercise.id)
+            } label: {
+                GuideDrawing(name: drawing)
+                    .padding(6)
+                    .frame(width: Self.side, height: Self.side)
+                    #if os(visionOS)
+                .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                    #else
+                .background(raised ? Ink.raised : Ink.surface, in: .rect(cornerRadius: 18, style: .continuous))
+                    #endif
+                    .contentShape(.rect(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .hoverHighlight()
+            .accessibilityLabel("How to do \(exercise.name)")
+            .accessibilityIdentifier("session.howTo")
+        }
+    }
+}
+
+extension View {
+    /// Puts the how-to button at the right of this, an exercise's name and what goes with it. It's this,
+    /// unchanged, for an exercise with no guide and while resting (the dock is tall then). At an
+    /// accessibility text size the button goes under it: beside a huge title 72 points is too tight.
+    func howToBeside(_ exercise: Exercise, resting: Bool = false) -> some View {
+        modifier(HowToBeside(exercise: exercise, resting: resting))
+    }
+}
+
+private struct HowToBeside: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let exercise: Exercise
+    let resting: Bool
+
+    func body(content: Content) -> some View {
+        if resting || HowToButton.drawing(for: exercise) == nil {
+            content
+        } else if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                content
+                HowToButton(exercise: exercise)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                HowToButton(exercise: exercise)
+            }
+        }
+    }
+}

@@ -135,6 +135,21 @@ enum SampleData {
         advance(model, to: style == .restPause ? .restPause : .dropSet)
     }
 
+    /// `-drill <id>` (with `-startSession`): today's session skipped on to its mobility block, without
+    /// moving the clock (so no prompt covers the screen), and the block's first drill swapped for that
+    /// one, to see each drill with its steps in a session. An unknown id, or a session with no
+    /// mobility block, does nothing.
+    static func showDrill(_ model: AppModel, id: String, now: Date = Date()) {
+        guard let environment = model.environment, ExerciseLibrary.byID[id] != nil,
+            let first = model.live?.items.firstIndex(where: { $0.plan.block == .cooldown })
+        else { return }
+        let drill = model.catalog.resolve(id)
+        model.update { live in
+            while let current = live.current, live.items[current.item].plan.block != .cooldown { live.skip(item: current.item, now: now) }
+            live.swap(item: first, to: drill, environment: environment, now: now)
+        }
+    }
+
     /// `-sessionAt <point>` for every point but summary.
     static func advance(_ model: AppModel, to point: SampleLifter.Point) {
         guard let environment = model.environment else { return }

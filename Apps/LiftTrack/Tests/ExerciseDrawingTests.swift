@@ -63,4 +63,10 @@ struct ExerciseDrawingTests {
         #expect(!named.isEmpty)
         for name in named { #expect(used.contains(name), "\(name) is drawn but no step shows it") }
     }
+
+    @Test func theSessionOffersItOnlyWithAGuide() {
+        let catalog = ExerciseCatalog()
+        #expect(HowToButton.drawing(for: catalog.resolve("wall-slides")) == "wall-slides-2")
+        #expect(HowToButton.drawing(for: catalog.resolve("barbell-bench-press")) == nil)
+    }
 }
