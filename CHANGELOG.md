@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Stadig Lift
 
+#### Added
+
+- **Drawings that show how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have a drawing and a sentence for each step on their own page. In a session, tap the small drawing beside the drill's name to open it. More are coming.
+
 #### Changed
 
 - Blocks start on Mondays and deloads run Monday to Sunday; a block running now may end a few days early or late so the next starts on a Monday.
