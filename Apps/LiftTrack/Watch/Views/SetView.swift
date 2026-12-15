@@ -57,13 +57,24 @@ struct SetView: View {
                                 .faceEyebrow(Color.accentColor)
                                 .faceTopLine()
                                 .accessibilityAddTraits(.isHeader)
-                            HStack(spacing: 7) {
-                                SetDots(index: set, sets: liveItem.sets)
-                                if let style = liveSet.prescription.style {
-                                    Text(style.label).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
-                                } else if let words = live.supersetWarmupLine(item: item) ?? Self.kindWord(liveSet.prescription.kind) {
-                                    Text(words).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
-                                        .minimumScaleFactor(0.75)
+                            if let line = live.supersetWarmupLine(item: item) {
+                                // A heavy lift's five warm-ups leave no room beside their dots.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 7) {
+                                        SetDots(index: set, sets: liveItem.sets)
+                                        faceWords(line)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        SetDots(index: set, sets: liveItem.sets)
+                                        faceWords(line).minimumScaleFactor(0.75)
+                                    }
+                                }
+                            } else {
+                                HStack(spacing: 7) {
+                                    SetDots(index: set, sets: liveItem.sets)
+                                    if let words = liveSet.prescription.style?.label ?? Self.kindWord(liveSet.prescription.kind) {
+                                        faceWords(words)
+                                    }
                                 }
                             }
                         }
@@ -134,6 +145,11 @@ struct SetView: View {
         case .deload: "Deload"
         case .working: nil
         }
+    }
+
+    /// What the set is, beside its dots: the style, the kind, or how a superset goes.
+    private func faceWords(_ words: String) -> some View {
+        Text(words).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
     }
 
     // MARK: Values

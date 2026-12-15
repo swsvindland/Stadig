@@ -25,6 +25,17 @@ extension LiveSession {
         return items[current.item].sets[current.set].note
     }
 
+    /// The rest, in seconds, the set in front of you will be followed by, for a screen that says so
+    /// ahead of it: a warm-up's breather, the switch to a superset's partner, or the lift's own. None
+    /// after the session's last set.
+    public var restAfterCurrentSet: Int {
+        guard let current else { return 0 }
+        var ahead = self
+        ahead.items[current.item].sets[current.set].skipped = true
+        ahead.startRest(after: current.item, set: current.set, now: updatedAt)
+        return ahead.rest?.plan.target ?? 0
+    }
+
     /// The exercise the session goes to after the one at `index` (the page's "Next"): where `current`
     /// will be once this one's next sets are done, so a superset's partner while the pair alternates.
     public func nextItem(after index: Int) -> Int? {

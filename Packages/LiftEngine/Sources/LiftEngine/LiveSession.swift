@@ -384,19 +384,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         if prescription.kind == .findingWeight { item.carryFindingWeight(of: logged, after: setIndex) }
         items[index] = item
         if !item.plan.isStrength, item.isDone, !mobilityDone.contains(item.exerciseID) { mobilityDone.append(item.exerciseID) }
-        startRest(after: index, warmup: prescription.kind == .warmup, environment: environment, now: now)
-        // Warm-ups need only a short breather. The last one, at or near the working weight, gets
-        // half the work's rest, so the first work set doesn't start tired from it.
-        if prescription.kind == .warmup, var state = rest {
-            let next = item.sets.indices.first { $0 > setIndex && item.sets[$0].isOpen }
-            let beforeWork = next.map { item.sets[$0].prescription.kind != .warmup } ?? false
-            let breather = beforeWork ? max(45, item.plan.rest.target / 2) : 45
-            if state.plan.target > breather {
-                state.plan = RestPlan(target: breather, minimum: 0, heartRateGuided: false)
-                state.endsAt = now.addingTimeInterval(TimeInterval(breather))
-                rest = state
-            }
-        }
+        startRest(after: index, set: setIndex, now: now)
         updatedAt = now
         return adjustment
     }
@@ -762,8 +750,30 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     // MARK: Rest
 
+    /// The rest after one of an item's sets, just done: a warm-up's is a breather.
+    mutating func startRest(after index: Int, set setIndex: Int, now: Date) {
+        let item = items[index]
+        let warmup = item.sets[setIndex].prescription.kind == .warmup
+        startRest(after: index, warmup: warmup, now: now)
+        // Warm-ups need only a short breather. The last one, at or near the working weight, gets
+        // half the work's rest, so the first work set doesn't start tired from it.
+        guard warmup, var state = rest else { return }
+        let next = item.sets.indices.first { $0 > setIndex && item.sets[$0].isOpen }
+        let beforeWork = next.map { item.sets[$0].prescription.kind != .warmup } ?? false
+        let breather = beforeWork ? max(45, item.plan.rest.target / 2) : 45
+        if state.plan.target > breather {
+            state.plan = RestPlan(target: breather, minimum: 0, heartRateGuided: false)
+            state.endsAt = now.addingTimeInterval(TimeInterval(breather))
+            rest = state
+        }
+    }
+
     /// The rest after a set of the item at `index`; `warmup` when the set was a warm-up.
     public mutating func startRest(after index: Int, warmup: Bool = false, environment: SessionEnvironment, now: Date = Date()) {
+        startRest(after: index, warmup: warmup, now: now)
+    }
+
+    private mutating func startRest(after index: Int, warmup: Bool, now: Date) {
         let item = items[index]
         // Within a superset, move straight to the partner: on to its warm-ups, or to the work set that
         // answers this one. The last warm-up before the pairing starts keeps its breather (`log`), so

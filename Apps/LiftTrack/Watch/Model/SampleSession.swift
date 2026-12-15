@@ -30,6 +30,11 @@ extension WatchModel {
         }
         if screen == "superset" {
             for index in plan.items.indices.prefix(2) { plan.items[index].supersetGroup = 1 }
+            // As much as the face has to hold: a heavy lift's five warm-ups, and one for its partner.
+            if let warmup = plan.items[0].sets.first {
+                plan.items[0].sets.insert(contentsOf: Array(repeating: warmup, count: 3), at: 0)
+                plan.items[1].sets.insert(warmup, at: 0)
+            }
         }
         if screen.hasPrefix("phone") {
             followSample(plan, context: SampleContext.make())

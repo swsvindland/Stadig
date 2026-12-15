@@ -136,12 +136,12 @@ enum SampleData {
     }
 
     /// `-sessionAt <point>` for every point but summary.
-    static func advance(_ model: AppModel, to point: SampleLifter.Point) {
+    static func advance(_ model: AppModel, to point: SampleLifter.Point, now: Date = Date()) {
         guard let environment = model.environment else { return }
         model.update { live in
             SampleLifter.advance(
                 &live, to: point, environment: environment, catalog: model.catalog,
-                startingLoad: { set, index, item, exercise in model.startingLoad(for: set, at: index, of: item, exercise: exercise) }, now: Date())
+                startingLoad: { set, index, item, exercise in model.startingLoad(for: set, at: index, of: item, exercise: exercise) }, now: now)
         }
     }
 }

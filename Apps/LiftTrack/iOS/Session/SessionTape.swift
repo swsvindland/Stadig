@@ -189,8 +189,7 @@ struct SessionTape: View {
 
     private func footer(doneBy: Date) -> some View {
         let rest = model.activeRest
-        let after = live.current.map { live.items[$0.item].plan.rest.target } ?? 0
-        let seconds = rest.map { Int($0.endsAt.timeIntervalSince($0.started).rounded()) } ?? after
+        let seconds = rest.map { Int($0.endsAt.timeIntervalSince($0.started).rounded()) } ?? live.restAfterCurrentSet
         // Two columns of the same width, as the board's foot has them.
         return HStack(alignment: .bottom, spacing: 16) {
             Group {

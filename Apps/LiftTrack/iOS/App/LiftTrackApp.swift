@@ -67,7 +67,10 @@ struct LiftTrackApp: App {
         let minutes = launch.value(after: "-sessionMinutes").flatMap(Int.init)
         if launch.has("-startSession"), model.live == nil, var plan = model.plan(minutes: minutes) {
             if launch.has("-superset") {
-                for index in plan.items.indices.filter({ plan.items[$0].isStrength }).prefix(2) { plan.items[index].supersetGroup = 1 }
+                for index in plan.items.indices.filter({ plan.items[$0].isStrength }).prefix(2) {
+                    plan.items[index].supersetGroup = 1
+                    plan.items[index].block = .main
+                }
             }
             model.start(plan)
         }
@@ -78,10 +81,15 @@ struct LiftTrackApp: App {
         // -sessionAt mobility skips everything before the mobility block and starts the clock 55 minutes
         // back, so the prompt shows.
         // -sessionAt rest-pause|drop-set makes the last accessory end in one and skips to it.
+        // -sessionAt pair, with -superset, is the full rest after both lifts' first sets.
         // An unknown point is taken as `set`, as it always was.
         if let at = launch.value(after: "-sessionAt") {
             if at == SampleLifter.Point.summary.rawValue {
                 SampleData.finishToday(model)
+            } else if at == "pair" {
+                // The partner's a second after: the set just logged is found by its date.
+                let now = Date()
+                for second in 0..<2 { SampleData.advance(model, to: .rest, now: now.addingTimeInterval(Double(second - 1))) }
             } else {
                 SampleData.advance(model, to: SampleLifter.Point(rawValue: at) ?? .set)
             }

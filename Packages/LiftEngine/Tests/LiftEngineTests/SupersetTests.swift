@@ -199,6 +199,23 @@ struct SupersetTests {
         #expect(pullUps.supersetWarmupLine(item: 0) == nil)
     }
 
+    @Test("the rest to come, said before a set is done, is the one it gets: breather, switch or full")
+    func restToCome() {
+        for partnerWarmsUp in [false, true] {
+            var live = session(partnerWarmsUp: partnerWarmsUp)
+            var said: [Int] = []
+            while let current = live.current, said.count < 20 {
+                let coming = live.restAfterCurrentSet
+                _ = walk(&live, limit: 1)
+                #expect(coming == live.rest?.plan.target ?? 0, "set \(said.count + 1), item \(current.item)")
+                said.append(coming)
+            }
+            // Bench's breathers, its switches and the pull-ups' full rests, and none after the last set.
+            if !partnerWarmsUp { #expect(said == [45, 45, 75, 20, 120, 20, 120, 20, 0]) }
+        }
+        #expect(session().restAfterCurrentSet == 45)
+    }
+
     @Test("a rest's advice is for the lift that's next: a partner's set shows its own, never the other lift's")
     func adviceIsForTheNextSet() throws {
         var live = session()
