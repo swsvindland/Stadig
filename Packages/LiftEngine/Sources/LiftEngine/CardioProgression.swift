@@ -90,6 +90,13 @@ private struct CardioRates {
             self.logs[piece.log].numbers = nil
             pieces.removeAll { $0.log == piece.log }
         }
+        // The target a slip led to is still in the next log, and nobody can get near it: coming down from it a step at a
+        // time would take weeks of misses. With it gone, what was done says what's next. Where the numbers state their own
+        // rate a slip never gets that far: a target past the window there is from a longer session.
+        for (index, log) in self.logs.enumerated() {
+            guard let asked = log.asked, fixedRate(at: asked.intensity) == nil, let rate = shownRate(at: asked.intensity) else { continue }
+            if asked.amount / rate > Double(window.upperBound) * Self.leeway { self.logs[index].asked = nil }
+        }
         // A first piece has no other to show that its clock was left running, so it took no longer than it was asked to.
         // The easy and held ones after it go by its target, and don't show it either.
         let counting = pieces.indices.filter { pieces[$0].counts }
@@ -116,17 +123,22 @@ private struct CardioRates {
         return numbers
     }
 
-    /// 500 typed for 50: by the pace it was done at, or by the other counting pieces at its level, it took far longer than
-    /// the clock says and than the window has room for. Nothing else is a measure of it: an easy piece is slower, and
-    /// another level's rate is only a guess at this one's. When the clock is too short to be a piece's it's the likelier
-    /// mistake, so the amount has to be past twice the window.
+    /// 500 typed for 50: by the rate its level is known to have, it took far longer than the clock says and than the window
+    /// has room for. When the clock is too short to be a piece's, or there was none and the minutes are the plan's, that's
+    /// the likelier mistake, so the amount has to be past twice the window.
     private func isSlip(_ piece: Piece) -> Bool {
-        let others = settled(pieces.filter { $0.log != piece.log && $0.counts && intensity.isSame($0.level, piece.level) }, other: nil)
-        // One whose own clock can't be a piece's is no measure either.
-        guard let rate = fixedRate(at: piece.level) ?? others.flatMap({ fits($0) ? $0.rate : nil }) else { return false }
+        guard let rate = fixedRate(at: piece.level) ?? shownRate(at: piece.level, without: piece) else { return false }
         let minutes = piece.amount / rate
-        let room = piece.minutes * Self.leeway < Double(window.lowerBound) ? 2 : Self.leeway
-        return minutes > piece.minutes * Self.disagreement && minutes > Double(window.upperBound) * room
+        let clocked = logs[piece.log].seconds != nil && piece.minutes * Self.leeway >= Double(window.lowerBound)
+        return minutes > piece.minutes * Self.disagreement && minutes > Double(window.upperBound) * (clocked ? Self.leeway : 2)
+    }
+
+    /// The rate the counting pieces at that very level show, to judge numbers by. Nothing else is a measure: an easy piece
+    /// is slower, another level's rate is only a guess at this one's, and a piece whose own clock can't be a piece's says
+    /// nothing.
+    private func shownRate(at level: Double, without piece: Piece? = nil) -> Double? {
+        let own = pieces.filter { $0.log != piece?.log && $0.counts && intensity.isSame($0.level, level) }
+        return settled(own, other: nil).flatMap { fits($0) ? $0.rate : nil }
     }
 
     /// Rates further apart than this aren't the same person at the same level: a clock or an amount is wrong.

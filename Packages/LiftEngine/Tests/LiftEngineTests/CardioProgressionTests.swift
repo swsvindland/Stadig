@@ -271,6 +271,10 @@ struct CardioProgressionTests {
         let target = plan(after: logs, window: 8...12).target
         #expect(target?.kind == .progress && target?.counts == true)
         #expect(target?.numbers == numbers(8, 90))
+        // What was asked of a longer session wasn't a slip: just short of it still asks for the same again, as much as fits.
+        #expect(next(after: [log(8, 140, .orange), log(8, 140, .orange, asked: numbers(8, 150))], window: 8...12) == numbers(8, 90))
+        let run = log("outdoor-run", 360, 3200, .orange, asked: numbers(360, 3300), minutes: 19.2)
+        #expect(next("outdoor-run", after: [run], window: 8...12) == numbers(360, 2000))
         // And it goes on from there.
         #expect(next(after: logs + [log(8, 90, .orange, asked: numbers(8, 90))], window: 8...12) == numbers(9, 70))
     }
@@ -294,11 +298,10 @@ struct CardioProgressionTests {
         var logs = [log(8, 500, .orange, asked: numbers(8, 50), minutes: 10)]
         let wrong = try #require(next(after: logs))
         logs.append(log(8, 55, .red, asked: wrong, minutes: 10))
-        let target = try #require(next(after: logs))
-        #expect(target.intensity == 8 && target.amount >= 50 && target.amount / 5.5 <= 20)
-        // Two more short of that and it's back to about what they do.
-        logs += Array(repeating: log(8, 55, .red, asked: target, minutes: 10), count: 2)
-        #expect(next(after: logs) == numbers(8, 70))
+        // It's back to what they did, in round numbers, and goes on from there.
+        #expect(next(after: logs) == numbers(8, 50))
+        logs.append(log(8, 50, .orange, asked: numbers(8, 50), minutes: 9))
+        #expect(next(after: logs) == numbers(8, 60))
     }
 
     @Test func aRateThatWandersASecondDoesntMoveTheTarget() {
@@ -336,6 +339,23 @@ struct CardioProgressionTests {
         #expect(next("outdoor-run", after: runs) == numbers(360, 2200))
     }
 
+    @Test(arguments: [SetRating.orange, .red]) func aSlipsTargetGoesWithIt(rating: SetRating) throws {
+        // 50 km typed for 5, which the next target was built on. Then they ride what they can.
+        let id = "bike-zone-2"
+        var rides = [log(id, 10, 10000, .orange, minutes: 20), log(id, 11, 50000, .orange, asked: numbers(11, 5000), minutes: 10)]
+        let ride = try #require(next(id, after: rides))
+        #expect(ride == numbers(11, 50500))
+        rides.append(log(id, 11, 6000, rating, asked: ride, minutes: 12))
+        #expect(next(id, after: rides) == numbers(11, rating == .red ? 6000 : 6500))
+
+        var climbs = [log(8, 160, .orange), log(9, 300, .orange, asked: numbers(9, 90), minutes: 10)]
+        climbs.append(log(9, 100, rating, asked: next(after: climbs)))
+        #expect(next(after: climbs) == numbers(9, rating == .red ? 100 : 110))
+        // The slip put right afterwards leaves the target it led to, and that goes too.
+        climbs[1] = log(9, 90, .orange, asked: numbers(9, 90))
+        #expect(next(after: climbs) == numbers(9, rating == .red ? 100 : 110))
+    }
+
     @Test func onlyACountingPieceAtItsLevelCallsASlip() {
         // An easy ride or climb, and a held one with its clock left running, are no measure of a piece that counts.
         let climbed = log(8, 160, .orange)
@@ -356,6 +376,15 @@ struct CardioProgressionTests {
         // 500 floors would be an hour.
         #expect(next(after: climbs(then: 500, minutes: 1.0 / 3)) == numbers(8, 130))
         #expect(next(after: climbs(then: 230, minutes: 1.0 / 3)) == numbers(9, 90))
+    }
+
+    @Test func minutesNothingMeasuredCallOnlyTheWildestASlip() {
+        // Asked for two kilometres and ran five with no clock on, so the log has the plan's twelve minutes.
+        var run = log("outdoor-run", 360, 5000, .orange, asked: numbers(360, 2000), minutes: 12)
+        run.seconds = nil
+        #expect(next("outdoor-run", after: [run]) == numbers(350, 1800))
+        run.numbers = numbers(360, 20000)
+        #expect(plan("outdoor-run", after: [run]).target?.kind == .baseline)
     }
 
     @Test func aDamagedLogIsAPieceWithoutNumbers() {
