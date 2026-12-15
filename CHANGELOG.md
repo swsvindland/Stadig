@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Added
 
-- **Cardio that goes up as you get fitter.** Each piece now has a target, like "Level 8 until 120 floors, about 15 min". Afterwards, check the two numbers and say whether it was easy, just right or you didn't finish, and the next one asks for a little more, the same, or less. The first time on a machine there's no target: do it at a level you can hold and put in what you did. Works for the stair climber, bike, rower, treadmill, walking, running and jump rope, with intervals counted in rounds.
+- **Cardio that goes up as you get fitter.** Each piece now has a target, like "Level 8 until 120 floors, about 15 min". Afterwards, check the two numbers and say whether it was easy, just right or you didn't finish, and the next one asks for more, the same, or less: further at the same level, then a harder level for a shorter piece. The first time on a machine there's no target: do it at a level you can hold and put in what you did. Works for the stair climber, bike, rower, treadmill, walking, running and jump rope, with intervals counted in rounds.
 - **Swap a cardio machine mid-session, or fix a number afterwards.** Each machine keeps its own target. Tap a finished piece in the session's list to correct it.
 - Cardio's numbers are in the CSV export, in a table of their own.
 - **Steps that say how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have two or three short steps on their own page, in place of the one-line cue. In a session, tap the numbered list beside the drill's name to open them. More are coming.
