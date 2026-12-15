@@ -104,6 +104,8 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     public var conditioning: ConditioningLog?
     /// The sauna or steam room, as it went.
     public var heat: HeatLog?
+    /// The mobility test's result, once it's taken (`mobilityTest`).
+    public var mobility: MobilityResult?
 
     public init(plan: PlannedItem) {
         id = plan.id
@@ -118,9 +120,11 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     public var nextSet: Int? { skipped ? nil : sets.firstIndex { $0.isOpen } }
     public var loggedSets: [LoggedSet] { sets.compactMap(\.logged) }
 
-    /// Whether "Add a set" means anything: a conditioning piece or a sauna round is logged once, as
-    /// a whole, so a second bout would write over the first.
-    public var takesMoreSets: Bool { plan.conditioning == nil && plan.role != .conditioning && plan.role != .recovery }
+    /// Whether "Add a set" means anything: a conditioning piece, a sauna round or a mobility test is
+    /// logged once, as a whole, so a second would write over the first.
+    public var takesMoreSets: Bool {
+        plan.conditioning == nil && plan.role != .conditioning && plan.role != .recovery && mobilityTest == nil
+    }
 
     /// Adapts the exercise's open work sets to a rated set: the next one gets the adjustment and its
     /// message, and every later one the same weight, its reps falling on from the next one's as
@@ -206,6 +210,8 @@ extension LiveItem {
         verified = try c.decodeIfPresent(Bool.self, forKey: .verified) ?? false
         conditioning = try c.decodeIfPresent(ConditioningLog.self, forKey: .conditioning)
         heat = try c.decodeIfPresent(HeatLog.self, forKey: .heat)
+        // A test a later version adds, on a device without it: the session opens all the same.
+        mobility = (try? c.decodeIfPresent(MobilityResult.self, forKey: .mobility)) ?? nil
     }
 }
 
@@ -383,7 +389,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         }
         if prescription.kind == .findingWeight { item.carryFindingWeight(of: logged, after: setIndex) }
         items[index] = item
-        if !item.plan.isStrength, item.isDone, !mobilityDone.contains(item.exerciseID) { mobilityDone.append(item.exerciseID) }
+        if !item.plan.isStrength, item.isDone, item.mobilityTest == nil, !mobilityDone.contains(item.exerciseID) {
+            mobilityDone.append(item.exerciseID)
+        }
         startRest(after: index, set: setIndex, now: now)
         updatedAt = now
         return adjustment
@@ -679,7 +687,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     /// A rest-pause or drop set still to do asks the rule again: the new exercise gets its own style, or
     /// straight sets when it isn't safe to take to failure or has no weight to work from.
     public mutating func swap(item index: Int, to exercise: Exercise, environment: SessionEnvironment, now: Date = Date()) {
-        guard items.indices.contains(index) else { return }
+        guard items.indices.contains(index), items[index].mobilityTest == nil else { return }
         var item = items[index]
         let open = item.sets.filter { $0.isOpen && $0.prescription.kind != .warmup }
         // A styled set stood in for two: the new exercise has as many sets to do as the old one had.
@@ -892,12 +900,14 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             guard let done = item.loggedSets.last, let seconds = done.seconds, seconds > 0 else { return nil }
             return HeatLog(exerciseID: item.exerciseID, date: done.date, minutes: Double(seconds) / 60, temperatureC: nil, rating: nil)
         }
-        return SessionRecord(
+        var record = SessionRecord(
             id: id, start: startedAt, end: now, title: plan.title, mesocycleID: plan.mesocycleID, dayID: plan.dayID,
             planned: plan.mesocycleID != nil, deload: plan.deload, exercises: exercises, conditioning: conditioning,
             mobility: mobilityDone.filter { id in !items.contains { $0.exerciseID == id && $0.plan.role == .recovery } },
             feedback: feedback, device: device, averageHeartRate: average, heat: heat.isEmpty ? nil : heat,
             timeZoneID: timeZone.identifier, updatedAt: now)
+        record.mobilityTests = tests(on: record.day)
+        return record
     }
 }
 

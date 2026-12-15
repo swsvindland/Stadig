@@ -877,6 +877,11 @@ extension LiftCoreSuites {
                     #expect(screen.live?.dock.kind == "rest" && screen.live?.dock.rest?.logged != nil)
                 case .mobility:
                     #expect(screen.live?.dock.kind == "mobility" && screen.live?.dock.mobility?.hasPrefix("You're at 0:55.") == true)
+                case .mobilityTest, .mobilityHold:
+                    // No session here has a test to move to yet, so it stays at its first lift.
+                    let logger = try Session.logger(screen)
+                    #expect(logger.controls == "strength")
+                    #expect(logger.itemID == (try Tools.session(app)).items[0].id.uuidString)
                 case .heat:
                     let logger = try Session.logger(screen)
                     #expect(logger.controls == "heat" && logger.heat?.shown == 80)

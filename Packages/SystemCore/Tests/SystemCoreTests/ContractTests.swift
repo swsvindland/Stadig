@@ -138,7 +138,7 @@ struct ContractTests {
                     metrics: ["intensity": 7], fatigue: FatigueLoad(systemic: 4), statCredit: [.endurance: 0.5], planned: false)
             ],
             measurements: BodyMeasurements(day: day, weightKg: 80, neckCm: 39, waistCm: 84),
-            mobility: [MobilityResult(test: .hip9090, day: day, value: 2)],
+            mobility: MobilityTest.allCases.map { MobilityResult(test: $0, day: day, value: 2) },
             stalls: [
                 StallReport(
                     exerciseID: "barbell-bench-press", weeks: 4, bestE1RM: 120, since: day, reading: .programming,
@@ -147,7 +147,13 @@ struct ContractTests {
             phaseUsed: NutritionPhase(kind: .cut, source: .macroTrack),
             steps: StepSummary(days: [StepDay(day: day, steps: 9000)], aim: 10_000, baseline: 8000))
         #expect(try roundTrips(summary))
-        #expect(AppSummary.schemaVersion == 1)
+        // Stadig Lift's is at 2 for the mobility tests with no tape measure; Stadig Macro's carries none.
+        #expect(AppSummary.schemaVersion(of: .liftTrack) == 2 && AppSummary.schemaVersion(of: .macroTrack) == 1)
+        // The names results are stored and published under, which never change.
+        #expect(
+            MobilityTest.allCases.map(\.rawValue) == [
+                "hip9090", "deepSquatHold", "kneeToWall", "sitAndReach", "overheadReach", "kneeToWallFist", "toeTouch", "openBook",
+            ])
     }
 
     /// Each app's score history, the file beside its summary: a reading a day for each stat.

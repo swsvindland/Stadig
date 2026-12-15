@@ -101,7 +101,7 @@ public enum Export {
         let tests = ExportTable(
             name: "tests",
             header: ["day", "test", "value", "unit", "painful"],
-            rows: state.mobility.sorted { $0.day < $1.day }.map {
+            rows: state.mobilityResults.map {
                 [$0.day.iso, $0.test.label, number($0.value), $0.test.unit, $0.painful ? "yes" : "no"]
             }
                 + state.benchmarks.sorted { $0.day < $1.day }.map { b in

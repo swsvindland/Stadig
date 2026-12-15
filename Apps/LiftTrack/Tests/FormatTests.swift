@@ -23,6 +23,22 @@ struct FormatTests {
         #expect(Format.load(100, unit: .lb) == "220.46 lb")
     }
 
+    @Test("a mobility result reads in its own test's words, a retired one's too")
+    func mobilityResults() {
+        #expect(Format.mobility(2, .hip9090) == "Mostly clean" && Format.mobility(1, .kneeToWallFist) == "Heel lifts")
+        #expect(Format.mobility(4, .toeTouch) == "Palms flat" && Format.mobility(9, .toeTouch) == "Palms flat")
+        #expect(Format.mobility(42, .deepSquatHold) == "42 s")
+        #expect(Format.mobility(9, .kneeToWall) == "9 cm" && Format.mobility(-4, .sitAndReach) == "-4 cm")
+    }
+
+    @Test("an activity never says it counts toward Agility, which only the mobility tests move")
+    func activityCredit() {
+        #expect(ActivityLogSheet.counts(.yoga) == "Counts against the same recovery budget as lifting.")
+        #expect(ActivityLogSheet.counts(.bjj) == "Counts against the same recovery budget as lifting, and toward Endurance.")
+        #expect(ActivityLogSheet.counts(.hiking) == "Counts against the same recovery budget as lifting, and toward Endurance and Vitality.")
+        #expect(ActivityType.allCases.allSatisfy { !ActivityLogSheet.counts($0).contains("Agility") })
+    }
+
     @Test("Every basis, unit and edge of a load reads the same as it always has")
     func loadsInEveryBasis() {
         for basis in [LoadBasis.external, .perHand, .bodyweightPlus, .assisted, .none] {

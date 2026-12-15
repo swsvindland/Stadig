@@ -149,7 +149,7 @@ public struct SetListFacts: Equatable, Sendable {
 public enum ItemLine: Equatable, Sendable {
     /// `ConditioningPlan.summary`.
     case conditioning(String)
-    /// No work sets: the block's label.
+    /// No work sets, or a mobility test, which isn't sets and reps: the block's label.
     case block(SessionBlockKind)
     /// `styled` is `SetStyles.summary`'s words, for a styled set counted as the two it stands for.
     case sets(count: Int, reps: Int, styled: String?, load: LoadReading?)
@@ -158,7 +158,7 @@ public enum ItemLine: Equatable, Sendable {
     public static func of(_ item: LiveItem, exercise: Exercise, unit: WeightUnit) -> ItemLine {
         if let conditioning = item.plan.conditioning { return .conditioning(conditioning.summary) }
         let work = item.sets.filter { $0.prescription.kind != .warmup }
-        guard let first = work.first else { return .block(item.plan.block) }
+        guard let first = work.first, item.mobilityTest == nil else { return .block(item.plan.block) }
         if item.plan.isStrength, !exercise.timed {
             // "3 × 8", or "2 × 12, then a drop set": a styled set counts as the two it stands for, as the tape and Today say.
             let styled = work.compactMap(\.prescription.style).first.map {
@@ -178,7 +178,7 @@ public enum ItemProgress: Equatable, Sendable {
     case skipped
     /// `ConditioningPlan.summary`, the engine's own sentence.
     case conditioning(String)
-    /// No work sets: the block's label.
+    /// No work sets, or a mobility test: the block's label.
     case block(SessionBlockKind)
     /// Work sets done (logged or skipped) of all of them; warm-ups aren't counted.
     case sets(done: Int, of: Int)
@@ -187,7 +187,7 @@ public enum ItemProgress: Equatable, Sendable {
         if item.skipped { return .skipped }
         if let conditioning = item.plan.conditioning { return .conditioning(conditioning.summary) }
         let work = item.sets.filter { $0.prescription.kind != .warmup }
-        if work.isEmpty { return .block(item.plan.block) }
+        if work.isEmpty || item.mobilityTest != nil { return .block(item.plan.block) }
         return .sets(done: work.filter { !$0.isOpen }.count, of: work.count)
     }
 }

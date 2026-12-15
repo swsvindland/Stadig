@@ -149,7 +149,12 @@ struct RestView: View {
         if let live = model.live, let (item, set) = model.position {
             let exercise = model.exercise(item)
             let prescription = live.items[item].sets[set].prescription
-            Text("Next \(WatchFormat.nextSet(prescription, exercise: exercise, unit: model.unit, plannedSeconds: live.items[item].plan.seconds))")
+            let test = live.items[item].mobilityTest
+            // A mobility test isn't sets and reps: its name says what's next.
+            let next =
+                test?.label
+                ?? WatchFormat.nextSet(prescription, exercise: exercise, unit: model.unit, plannedSeconds: live.items[item].plan.seconds)
+            Text("Next \(next)")
                 .faceFont(15, weight: .semibold)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -193,9 +198,11 @@ struct RestView: View {
                 Text("Up next").font(.caption2).foregroundStyle(WatchInk.text2)
                 Text(exercise.name).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                 Text(
-                    WatchFormat.prescription(
-                        liveItem.sets[set].prescription, exercise: exercise, unit: model.unit,
-                        plannedSeconds: liveItem.plan.seconds)
+                    liveItem.mobilityTest != nil
+                        ? "Mobility test"
+                        : WatchFormat.prescription(
+                            liveItem.sets[set].prescription, exercise: exercise, unit: model.unit,
+                            plannedSeconds: liveItem.plan.seconds)
                 )
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(WatchInk.text2)

@@ -198,7 +198,7 @@ export const apps: App[] = [
       },
       {
         title: "Scores that only move on tests",
-        body: "Strength is scored against bodyweight standards, free weights only, and imbalances become priorities. Endurance from VO₂ max, resting heart rate and benchmarks. Agility from five mobility tests. Physique from the tape.",
+        body: "Strength is scored against bodyweight standards, free weights only, and imbalances become priorities. Endurance from VO₂ max, resting heart rate and benchmarks. Agility from six short mobility tests. Physique from the tape.",
       },
       {
         title: "Your equipment, your joints",
@@ -495,7 +495,7 @@ export const scores: Score[] = [
   {
     name: "Agility",
     apps: ["lift"],
-    source: "Five mobility tests. The weakest is named.",
+    source: "Six short mobility tests. The weakest is named.",
     value: 61,
     trend: "steady",
     next: "Hip mobility is the limiter",

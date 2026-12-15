@@ -200,6 +200,8 @@ public struct PlanningContext: Sendable {
     /// The rest each lift has learned from how the person does on it (`RestHabits`): what's planned in
     /// place of the one it starts at.
     public var learnedRests: [String: LearnedRest] = [:]
+    /// What today's mobility block is picked from; nil keeps the one the program stored.
+    public var mobility: MobilityHistory?
 
     public init(
         catalog: ExerciseCatalog, gym: Gym, profile: SharedProfile, settings: LiftSettings, trust: TrustState, phase: NutritionPhase,
@@ -222,13 +224,15 @@ public struct PlanningContext: Sendable {
     public var fahrenheit: Bool { profile.units.weight == .lb }
 
     /// What the analysis knows that shapes a session beyond the block: past heat, the steps of sets
-    /// the week's questions earned, the lifts that stalled and the rests the person takes.
+    /// the week's questions earned, the lifts that stalled, the rests the person takes, and where their
+    /// mobility stands.
     public mutating func adopt(_ analysis: LiftAnalysis) {
         heat = analysis.heat
         volumeSteps = analysis.volumeSteps
         // As the next block reads them: a stall that's a programming problem, not a cut's or a beat-up one's.
         stalled = Set(analysis.stalls.filter { $0.reading == .programming }.map(\.exerciseID))
         learnedRests = analysis.learnedRests
+        mobility = analysis.mobilityHistory
     }
 
     /// The gym for today: crunch mode turns the equipment down. The same every time it's asked for
@@ -280,7 +284,7 @@ public enum SessionPlanner {
         let minutesBudget = budgetMinutes ?? mesocycle.minutesPerSession
         // Days stored before the new order still carry a warm-up and limiter; they run lifts first now.
         // The mobility block and a cardio quest stay only where the session's length has them.
-        let day = day.inSessionOrder(minutes: minutesBudget, settings: context.settings, goals: context.profile.goals)
+        let day = day.inSessionOrder(minutes: minutesBudget, context: context)
         let block = mesocycle.block
         let blockWeek = block.week(of: date)
         let assessment = block.kind == .assessment

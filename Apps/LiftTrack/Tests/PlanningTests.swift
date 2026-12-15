@@ -136,7 +136,11 @@ struct PlanningTests {
         #expect(shown.blocks.allSatisfy { $0.kind != .warmup && $0.kind != .limiter })
         #expect(shown.mobilityMinutes > 0)
         #expect(Format.mobilityNote(shown) == " · +\(shown.mobilityMinutes) min mobility")
-        #expect(Set(shown.slots.map(\.id)).isSubset(of: Set(day.slots.map(\.id))), "the ledger and selection match slots by id")
+        let planned = shown.blocks.filter { $0.kind != .cooldown }.flatMap(\.slots).map(\.id)
+        #expect(Set(planned).isSubset(of: Set(day.slots.map(\.id))), "the ledger and selection match slots by id")
+        // The mobility is the day's own, with a test the stored day hasn't got: its ids only have to hold still.
+        #expect(Set(shown.slots.map(\.id)).count == shown.slots.count)
+        #expect(model.inSessionOrder(day, minutes: minutes) == shown)
 
         var settings = model.settings
         settings.offersMobility = false

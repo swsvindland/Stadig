@@ -214,7 +214,10 @@ public struct PublishedFast: Hashable, Codable, Sendable {
 /// What each app publishes to the shared container for the other: small, recent and
 /// self-describing. The app's own database stays private.
 public struct AppSummary: Hashable, Codable, Sendable {
-    public static let schemaVersion = 1
+    /// Version 2 is Stadig Lift's alone: the mobility tests with no tape measure, which copies of
+    /// either app from before them can't decode. Version 1 files decode as they are. Stadig Macro's
+    /// summary carries no mobility, so it stays at 1 and an older Stadig Lift still reads it.
+    public static func schemaVersion(of app: AppID) -> Int { app == .liftTrack ? 2 : 1 }
 
     public var app: AppID
     public var updated: Date
@@ -230,6 +233,7 @@ public struct AppSummary: Hashable, Codable, Sendable {
     public var measurements: BodyMeasurements?
     /// Whether fat loss or building would do more for proportions (Stadig Lift), for the phase planner.
     public var physique: PhysiqueDirection?
+    /// What each mobility test counts as today (Stadig Lift), in the tests' order.
     public var mobility: [MobilityResult]
     public var benchmarks: [BenchmarkResult]
     public var stalls: [StallReport]

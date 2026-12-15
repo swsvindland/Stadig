@@ -40,10 +40,10 @@ class BridgeContractDeviceTest {
                     // Swift wrote them.
                     val loads = screens.mapNotNull { it.prompt?.load }
                     assertEquals(
-                        mapOf(LoadKind.External to 14, LoadKind.Pick to 4, LoadKind.None to 12),
+                        mapOf(LoadKind.External to 14, LoadKind.Pick to 4, LoadKind.None to 10),
                         loads.groupingBy { it.kind }.eachCount(),
                     )
-                    assertEquals(16, loads.count { it.amount == null })
+                    assertEquals(14, loads.count { it.amount == null })
                     assertEquals(14, loads.count { it.amount != null })
                 } finally {
                     bridge.close()

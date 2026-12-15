@@ -213,18 +213,29 @@ extension LiftCoreSuites {
             #expect(session.heatName == "sauna")
         }
 
-        @Test func aSteamRoomIsEightMinutesWhereMobilityIsTen() throws {
-            // The first steam-room dose is 8 minutes (a sauna's is 10) and the mobility block is 10, so a mapping that
-            // swaps or crosses the two fails here, whatever the engine's other figures do.
-            var steam = Self.answers
-            steam.minutesPerSession = 75
-            steam.rooms = ["steamRoom"]
+        @Test func mobilityHasNoTestUntilTheScreensCanTakeOne() throws {
+            var long = Self.answers
+            long.minutesPerSession = 60
             let folder = try Self.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
-            let session = try #require(try Self.today(try Self.seeded(in: folder, answers: steam), Self.monday).session)
-            #expect(session.heatName == "steam room")
-            #expect(session.heatMinutes == 8)
-            #expect(session.mobilityMinutes == 10)
+            let app = try Self.seeded(in: folder, answers: long)
+            _ = try Self.today(app, Self.monday)
+            let mobility = try #require(app.read?.snapshot?.plan()).items.filter { $0.block == .cooldown }
+            #expect(!mobility.isEmpty && mobility.allSatisfy { MobilityTest(exerciseID: $0.exerciseID) == nil })
+        }
+
+        @Test func aSaunaIsTenMinutesWhereMobilityIsEight() throws {
+            // The first sauna dose is 10 minutes (a steam room's is 8) and the mobility block is 8, so a mapping that
+            // swaps or crosses the two fails here, whatever the engine's other figures do.
+            var sauna = Self.answers
+            sauna.minutesPerSession = 75
+            sauna.rooms = ["sauna"]
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let session = try #require(try Self.today(try Self.seeded(in: folder, answers: sauna), Self.monday).session)
+            #expect(session.heatName == "sauna")
+            #expect(session.heatMinutes == 10)
+            #expect(session.mobilityMinutes == 8)
         }
 
         @Test func aSessionOffersNothingAfterTheHourWithoutThem() throws {

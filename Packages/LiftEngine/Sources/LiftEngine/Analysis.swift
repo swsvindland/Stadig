@@ -183,6 +183,8 @@ public struct LiftAnalysis: Sendable {
     public var volumeSteps = 0
     /// The rest each lift has learned from how the person does on it (`RestHabits`).
     public var learnedRests: [String: LearnedRest] = [:]
+    /// The day each mobility drill was last done, so a session's are the ones that have waited longest.
+    public var drillsDone: [String: Day] = [:]
 }
 
 public enum Analyst {
@@ -289,7 +291,7 @@ public enum Analyst {
             state.measurements, sex: state.profile.sex, heightCm: state.profile.heightCm,
             weightKg: state.measuredBodyweight, measuredBodyFat: state.bodyFatPercent,
             targets: state.settings.proportionTargets)
-        let agility = Agility.analyse(state.mobility)
+        let agility = Agility.analyse(state.mobilityResults, today: today)
         let conditioningMinutes =
             Double(sessions.filter { $0.day > today.adding(days: -28) }.flatMap(\.conditioning).map(\.minutes).reduce(0, +))
             + Double(
@@ -342,6 +344,7 @@ public enum Analyst {
             since: state.settings.onboardedAt.map { Day($0) } ?? Day(state.profile.createdAt))
         analysis.volumeSteps = volumeSteps(state, block: block, phase: phase, life: life, fatigue: fatigue, sessions: sessions)
         analysis.learnedRests = RestHabits.learned(history: history, catalog: state.catalog)
+        analysis.drillsDone = LiftAnalysis.drillsDone(in: sessions)
         analysis.actions = actions(state, analysis)
         analysis.quests = quests(state, analysis)
         return analysis
@@ -478,13 +481,16 @@ public enum Analyst {
                     id: "check-in-\(checkIn.iso)", kind: .checkIn, stat: .agility, title: "Check-in \(days <= 0 ? "today" : "this week")",
                     detail: "Plain check-ins land at the end of the deload, when you're fresh.",
                     action: "Mobility tests, a \(state.settings.benchmark.label) and measurements.", priority: 7))
-        } else if a.mesocycle?.block.kind == .assessment, state.mobility.isEmpty, let start = a.mesocycle?.block.start,
+        } else if a.mesocycle?.block.kind == .assessment, MobilityTest.current.count - a.agility.counted.count > 1,
+            // A session's own test is one area, not the starting point. All but one taken is a check-in
+            // from before the upper back had a test.
+            let start = a.mesocycle?.block.start,
             start.days(until: today) >= 3
         {
             list.append(
                 NextAction(
                     id: "baseline-tests", kind: .checkIn, stat: .agility, title: "Baseline tests",
-                    detail: "Five quick mobility tests set the starting point and choose your limiter.",
+                    detail: "Six quick mobility tests set the starting point and find your weakest area.",
                     action: "Take the mobility tests after your next session (about 10 minutes).", priority: 6))
         }
 
@@ -629,7 +635,7 @@ public enum Analyst {
             app: .liftTrack, stats: stats, sessions: shared.sorted { $0.start < $1.start }, quests: a.quests,
             strength: a.strength.categories.isEmpty ? nil : a.strength, fatigue: a.fatigue.status, discipline: a.discipline,
             measurements: a.physique.latest, physique: a.physique.latest == nil ? nil : a.physique.direction,
-            mobility: Array(a.agility.latest.values), benchmarks: state.benchmarks.suffix(6),
+            mobility: a.agility.results, benchmarks: state.benchmarks.suffix(6),
             stalls: a.stalls, phaseUsed: a.phase, steps: steps)
     }
 

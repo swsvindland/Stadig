@@ -176,6 +176,7 @@ struct SessionTape: View {
     /// "Done", or what it'll be.
     private func detail(_ index: Int, _ item: LiveItem, _ exercise: Exercise, current: Bool, resting: Bool) -> String? {
         let work = item.sets.filter { $0.prescription.kind != .warmup }
+        if current, item.mobilityTest != nil { return resting ? "Rest, then mobility" : "Mobility test" }
         if current, let set = live.current?.set {
             let prescription = item.sets[set].prescription
             let warmup = prescription.kind == .warmup

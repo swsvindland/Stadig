@@ -55,13 +55,16 @@ struct Scoreboard: View {
             BoardSet(live: live, item: item, set: set, kind: kind)
                 .id(live.items[item].sets[set].id)
         } else {
-            // A conditioning piece, the sauna, or every set done: the logger as the two panes have it.
+            // A conditioning piece, the sauna, a mobility test, or every set done: the logger as the two panes have it.
             VStack(alignment: .leading, spacing: 16) {
                 if let index = live.current?.item {
                     Text(model.catalog.resolve(live.items[index].exerciseID).name)
                         .font(.system(size: 56, weight: .heavy)).tracking(-2)
                         .foregroundStyle(Ink.text)
                         .lineLimit(2).minimumScaleFactor(0.5)
+                    if let test = live.items[index].mobilityTest {
+                        Text(test.instructions).font(.title2).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 BottomPanel(finish: finish)
