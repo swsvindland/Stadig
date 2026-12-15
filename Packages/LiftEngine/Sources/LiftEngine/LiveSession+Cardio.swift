@@ -2,15 +2,50 @@ import ExerciseLibrary
 import Foundation
 import SystemCore
 
-// A cardio piece in the session: swapped for another machine before it's done, and put right after.
+// A cardio piece in the session: its clock, swapped for another machine before it's done, and put right after.
 
 extension LiveItem {
     /// Whether it can still be another exercise. A mobility test can't, and a cardio piece only until it's done: it's logged
     /// whole, so there'd be nothing left to do on the other machine.
     var takesSwap: Bool { mobilityTest == nil && (plan.conditioning == nil || !isDone) }
+
+    fileprivate var isOpenCardio: Bool { plan.conditioning != nil && !isDone }
+
+    /// The piece is over, or is another one now.
+    mutating func putCardioClockAway() {
+        cardioStarted = nil
+        cardioEnded = nil
+    }
+
+    /// A cardio piece's row in the session's lists: what it asks for, and once it's logged what was done ("Level 8 · 50 floors
+    /// · 25 min"). Nil for anything else.
+    public var cardioLine: String? {
+        guard let plan = plan.conditioning else { return nil }
+        guard let log = conditioning else { return plan.summary }
+        let spec = plan.target?.spec ?? ExerciseLibrary.byID[log.exerciseID]?.conditioning?.progression
+        return log.summary(spec, distance: plan.target?.distance ?? .km)
+    }
 }
 
 extension LiveSession {
+    // MARK: The clock
+
+    /// Start, kept in the session so a piece goes on with the app closed (`CardioDraft(resuming:)`). Once, on a piece not done.
+    /// The Watch has a clock of its own and leaves this one alone.
+    public mutating func startConditioning(item index: Int, now: Date = Date()) {
+        guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioStarted == nil, items[index].cardioEnded == nil
+        else { return }
+        items[index].cardioStarted = now
+        updatedAt = now
+    }
+
+    /// Done, with Start before it or not: a piece left at "How did it go?" hasn't gone on meanwhile. Once.
+    public mutating func endConditioning(item index: Int, now: Date = Date()) {
+        guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioEnded == nil else { return }
+        items[index].cardioEnded = now
+        updatedAt = now
+    }
+
     // MARK: Another machine
 
     /// Does the session's cardio on another machine: it asks what that machine's own logs say, in the same minutes and
@@ -34,6 +69,7 @@ extension LiveSession {
         item.exerciseID = exercise.id
         item.plan.conditioning = piece
         item.plan.seconds = piece.minutes * 60
+        item.putCardioClockAway()
         // A new set, so a clock started for the old machine isn't this one's. The phone and the Watch each make the swap on
         // their own copy, and it's the same set on both. It's made from the set it replaces, so back on a machine it isn't
         // the one from before.

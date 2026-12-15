@@ -308,9 +308,9 @@ struct Builder {
                         ? "Your aerobic base is light. Sessions of 45 minutes or more give cardio time for it."
                         : "Your conditioning benchmark hasn't moved. Sessions of 45 minutes or more give cardio time for it."
                 case (true, true):
-                    "Your conditioning benchmark hasn't moved and your aerobic base is light, so cardio uses intervals and gets five more minutes."
+                    "Your conditioning benchmark hasn't moved and your aerobic base is light, so cardio uses intervals and can run five minutes longer."
                 case (true, false): "Your conditioning benchmark hasn't moved, so the post-lift block uses intervals."
-                default: "Your aerobic base is light, so cardio gets five more minutes."
+                default: "Your aerobic base is light, so cardio can run five minutes longer."
                 }
             list.append(TrainingPriority(target: .conditioning, emphasis: 0.5, reason: reason, source: .endurance))
         }

@@ -43,7 +43,7 @@ struct CardioDraftTests {
     /// What a rating logs, and where it leaves the entry: `#expect` can't call a mutating function itself.
     func rated(_ draft: CardioDraft, _ rating: SetRating) -> (logged: CardioDraft.Logged?, draft: CardioDraft) {
         var draft = draft
-        let logged = draft.rate(rating)
+        let logged = draft.rate(rating, now: .distantFuture)
         return (logged, draft)
     }
 
@@ -235,14 +235,14 @@ struct CardioDraftTests {
     @Test func aMissAsksHowFar() throws {
         // Review Focus 2: tapped with the numbers still at the target.
         var draft = done(after: 9)
-        let rating = draft.rate(.red)
+        let rating = draft.rate(.red, now: Self.start.addingTimeInterval(545))
         #expect(rating == nil)
         #expect(draft.stage == .howFar && draft.value(.amount) == 70 && draft.value(.intensity) == 8)
-        let logged = try #require(draft.logHowFar())
+        let logged = try #require(draft.logHowFar(now: .distantFuture))
         #expect(logged.result == CardioResult(numbers: numbers(8, 70), rating: .red, seconds: 540))
         #expect(logged.minutes == 9 && logged.from == Self.start && logged.to == Self.start.addingTimeInterval(540))
         draft.step(.amount, by: 1)
-        #expect(draft.logHowFar()?.result.numbers?.amount == 80)
+        #expect(draft.logHowFar(now: .distantFuture)?.result.numbers?.amount == 80)
     }
 
     /// "Didn't finish" tapped for "Just right", or a number seen to be wrong.
@@ -250,10 +250,10 @@ struct CardioDraftTests {
         var draft = done(after: 9)
         let took = draft.type("130", .amount)
         let before = draft
-        let rating = draft.rate(.red)
+        let rating = draft.rate(.red, now: Self.start.addingTimeInterval(545))
         #expect(took && rating == nil && draft.stage == .howFar && draft.value(.amount) == 70)
         draft.step(.amount, by: 1)
-        draft.back()
+        draft.back(now: Self.start.addingTimeInterval(540))
         #expect(draft == before && draft.stage == .confirming && draft.value(.amount) == 130)
         #expect(rated(draft, .orange).logged?.result.numbers == numbers(8, 130))
         #expect(rated(draft, .red).draft.value(.amount) == 70)
@@ -265,8 +265,8 @@ struct CardioDraftTests {
         let correcting = try #require(CardioDraft.correcting(afterTheClimb().items[0], exercise: Self.exercise(Self.stairs), distance: .km))
         for before in [draft(), running, done(after: 9), correcting] {
             var draft = before
-            draft.back()
-            #expect(draft == before && draft.logHowFar() == nil, "\(before.stage)")
+            draft.back(now: .distantFuture)
+            #expect(draft == before && draft.logHowFar(now: .distantFuture) == nil, "\(before.stage)")
         }
     }
 
@@ -431,6 +431,140 @@ struct CardioDraftTests {
         #expect(CardioDraft.correcting(live.items[0], exercise: Self.exercise(id), distance: .km)?.fields == [.minutes])
 
         #expect(try asks(before + [log], on: Fixture.start.adding(weeks: 6)).conditioning?.target == usual)
+    }
+
+    // MARK: A second tap
+
+    /// The ratings come up where Done was, Log where "Didn't finish" was, and the ratings again where Back was. A double tap
+    /// would give an answer nobody meant, and there's no Undo.
+    @Test func aTapTooSoonIsNoAnswer() throws {
+        let finish = Self.start.addingTimeInterval(540)
+        func at(_ seconds: Double) -> Date { finish.addingTimeInterval(seconds) }
+        let confirming = done(after: 9)
+        var draft = confirming
+        for rating in SetRating.allCases {
+            let early = draft.rate(rating, now: at(0.49))
+            #expect(early == nil && draft == confirming, "\(rating)")
+        }
+        let right = draft.rate(.orange, now: at(0.5))
+        #expect(right?.result.rating == .orange)
+
+        _ = draft.rate(.red, now: at(2))
+        #expect(draft.stage == .howFar && draft.logHowFar(now: at(2.49)) == nil && draft.logHowFar(now: at(2.5)) != nil)
+        draft.back(now: at(4))
+        let afterBack = [draft.rate(.green, now: at(4.49)), draft.rate(.green, now: at(4.5))]
+        #expect(afterBack[0] == nil && afterBack[1]?.result.rating == .green)
+
+        // The phone's time set back meanwhile: waiting for it to come round again would leave nothing to tap.
+        let earlier = draft.rate(.orange, now: at(-3600))
+        #expect(earlier != nil)
+        // A correction is opened to be rated: nothing was tapped to get there.
+        var correcting = try #require(CardioDraft.correcting(afterTheClimb().items[0], exercise: Self.exercise(Self.stairs), distance: .km))
+        let saved = correcting.rate(.green, now: Self.start)
+        #expect(saved != nil)
+    }
+
+    // MARK: What it says
+
+    /// Every bundled piece, and the numbers a first time on it asks for: an interval's rounds are known before it starts.
+    static let firstTime: [String: [String]] = [
+        "stairmaster-zone-2": ["level", "floors"], "stairmaster-intervals": ["level"], "bike-zone-2": ["level", "distance"],
+        "bike-30-30-intervals": ["level"], "rower-zone-2": ["pace", "distance"], "rower-500m-repeats": ["pace"],
+        "treadmill-incline-walk": ["speed", "distance"], "treadmill-intervals": ["speed"], "outdoor-run": ["pace", "distance"],
+        "brisk-walk": ["pace", "distance"], "jump-rope-intervals": ["skips a minute"],
+    ]
+
+    static var bundled: [Exercise] { Fixture.catalog.all.filter { $0.conditioning?.progression != nil } }
+
+    static func piece(_ exercise: Exercise, _ kind: CardioTarget.Kind, distance: DistanceUnit = .km) -> ConditioningPlan {
+        let spec = exercise.conditioning!.progression!
+        var plan = CardioProgression.plan(for: exercise, slice: 20, window: 10...20, easy: false, logs: [], distance: distance)
+        guard kind != .baseline else { return plan }
+        plan.target?.kind = kind
+        plan.target?.intensity = spec.intensity.start
+        // A steady piece held for a time has no amount; its rounds an interval always has.
+        if kind != .held { plan.target?.amount = spec.amount.start }
+        return plan
+    }
+
+    @Test func aFirstTimeSaysWhatToNote() throws {
+        #expect(Set(Self.bundled.map(\.id)) == Set(Self.firstTime.keys))
+        for exercise in Self.bundled {
+            let names = try #require(Self.firstTime[exercise.id])
+            let them = names == ["level"] || names == ["pace"] || names == ["speed"] ? "it" : "them"
+            var draft = draft(Self.piece(exercise, .baseline), exercise.id)
+            let note = "Note your \(names.joined(separator: " and ")) at the end: next time builds on \(them)."
+            #expect(draft.noteForTheEnd == note, "\(exercise.id)")
+            draft.start(now: Self.start)
+            #expect(draft.noteForTheEnd == note)
+            let missing = "Fill in \(names.map { "the \($0)" }.joined(separator: " and ")): next time builds on \(them)."
+            #expect(draft.missingNumbers == missing, "\(exercise.id)")
+            // With a target there's nothing to note: the numbers are there already.
+            for kind in [CardioTarget.Kind.progress, .held, .easy] {
+                #expect(self.draft(Self.piece(exercise, kind), exercise.id).noteForTheEnd == nil, "\(exercise.id), \(kind)")
+            }
+        }
+        #expect(draft(Self.plan(Self.stairs, .baseline)).noteForTheEnd == "Note your level and floors at the end: next time builds on them.")
+    }
+
+    /// The promise is only made where it's kept: a held piece moves nothing.
+    @Test func whatsMissingIsNamed() {
+        for exercise in Self.bundled {
+            let steady = exercise.conditioning?.style == .steady
+            for kind in [CardioTarget.Kind.progress, .easy] {
+                #expect(draft(Self.piece(exercise, kind), exercise.id).missingNumbers == nil, "\(exercise.id), \(kind)")
+            }
+            let amount = exercise.conditioning!.progression!.amount.label.lowercased()
+            #expect(
+                draft(Self.piece(exercise, .held), exercise.id).missingNumbers == (steady ? "Fill in the \(amount)." : nil), "\(exercise.id)")
+        }
+        var first = done(Self.plan(Self.stairs, .baseline), after: 15)
+        #expect(first.missingNumbers == "Fill in the level and the floors: next time builds on them.")
+        first.step(.intensity, by: 1)
+        #expect(first.missingNumbers == "Fill in the floors: next time builds on them.")
+        first.step(.amount, by: 1)
+        #expect(first.missingNumbers == nil)
+        // Nothing to measure, so nothing to ask for.
+        let easy = ConditioningPlan(minutes: 10, zones: 2...2, style: .steady)
+        #expect(draft(easy, "stairmaster-intervals").missingNumbers == nil && draft(easy, "stairmaster-intervals").noteForTheEnd == nil)
+    }
+
+    /// What a refused number is answered with. Both ends it names are taken as they're written there, in either unit.
+    @Test(arguments: DistanceUnit.allCases) func whatsTakenIsWhatItSays(distance: DistanceUnit) throws {
+        for exercise in Self.bundled {
+            let draft = done(Self.piece(exercise, .progress, distance: distance), exercise.id, after: 15, distance: distance)
+            for field in draft.fields {
+                let says = draft.accepts(field)
+                let pace = draft.typing(field) == .minutesAndSeconds
+                // A pace begins with how it's typed: "like 230 for 2:30".
+                let range = try #require(says.range(of: "between ", options: .caseInsensitive))
+                let ends = says[range.upperBound...].matches(of: try Regex(pace ? #"\d+:\d\d"# : #"\d+(?:[.,]\d+)?"#)).prefix(2)
+                    .map { String(says[$0.range]) }
+                #expect(ends.count == 2, "\(says)")
+                for end in ends { #expect(draft.takes(end, field), "\(exercise.id), \(field): \(end) in \(says)") }
+                if pace {
+                    let example = try #require(says.firstMatch(of: try Regex(#"like (\d+) for (\d+:\d\d)"#)))
+                    let typed = try #require(example.output[1].substring.map(String.init))
+                    #expect(draft.takes(typed, field), "\(says)")
+                }
+                for bad in ["", "abc", "99999999", "-1"] { #expect(!draft.takes(bad, field), "\(bad)") }
+            }
+        }
+    }
+
+    @Test func whatsTakenReadsPlainly() {
+        func says(_ id: String, _ field: CardioDraft.Field, _ distance: DistanceUnit = .km) -> String {
+            done(Self.piece(Self.exercise(id), .progress, distance: distance), id, after: 15, distance: distance).accepts(field)
+        }
+        #expect(says(Self.stairs, .intensity) == "Between 1 and 20.")
+        #expect(says(Self.stairs, .amount) == "Between 10 and 500 floors.")
+        #expect(says(Self.stairs, .minutes) == "Between 1 and 1440 min.")
+        #expect(says("treadmill-incline-walk", .intensity) == "Between 2 and 9 km/h.")
+        #expect(says("treadmill-incline-walk", .intensity, .mile) == "Between 1.2 and 5.6 mph.")
+        #expect(says("treadmill-incline-walk", .setting) == "Between 0 and 30%.")
+        #expect(says("rower-zone-2", .intensity) == "Minutes and seconds, like 230 for 2:30. Between 1:20 and 4:00 per 500 m.")
+        #expect(says("rower-zone-2", .amount) == "Between 250 and 30000 m.")
+        #expect(says("outdoor-run", .intensity, .mile).hasSuffix("per mi."))
     }
 
     // MARK: Putting a finished piece right

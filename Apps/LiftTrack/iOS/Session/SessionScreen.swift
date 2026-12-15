@@ -585,7 +585,7 @@ private struct OutlineRow: View {
                     if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                 }
                 Text(
-                    item.plan.conditioning?.summary
+                    item.cardioLine
                         ?? (work.isEmpty || item.mobilityTest != nil
                             ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
                 )

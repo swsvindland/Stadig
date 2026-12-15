@@ -37,6 +37,8 @@ public struct CardioDraft: Hashable, Sendable {
     private var values: [Field: Double] = [:]
     /// The amount as it was when "Didn't finish" was tapped, while it asks how far.
     private var beforeHowFar: Double?
+    /// When a tap brought up the buttons there are now; nil in a correction, which is opened to be rated.
+    private var askedAt: Date?
     private var correcting = false
 
     /// A plan with no target (a session from before this version, or an older iPhone's) is asked as a baseline.
@@ -56,6 +58,15 @@ public struct CardioDraft: Hashable, Sendable {
         if spec?.setting != nil { values[.setting] = target?.setting }
     }
 
+    /// The entry for a session's cardio piece, as far as its clock has got (`LiveItem.cardioStarted` and `cardioEnded`): one
+    /// the app was closed on goes on from there, with only what had been typed gone. Nil when there's none to do.
+    public init?(resuming item: LiveItem, exercise: Exercise, distance: DistanceUnit) {
+        guard let plan = item.plan.conditioning, let next = item.nextSet else { return nil }
+        self.init(setID: item.sets[next].id, plan: plan, exercise: exercise, distance: distance)
+        if let started = item.cardioStarted { start(now: started) }
+        if let ended = item.cardioEnded { finish(now: ended) }
+    }
+
     public var stage: Stage {
         if beforeHowFar != nil { return .howFar }
         if finished != nil { return .confirming }
@@ -67,6 +78,31 @@ public struct CardioDraft: Hashable, Sendable {
 
     /// The intensity or the amount is still blank. The piece can be logged without, and then teaches nothing about the next.
     public var needsNumbers: Bool { spec != nil && numbers == nil }
+
+    // MARK: What it says
+
+    /// Before and during a first time on a machine, what to read off it before getting off: "Note your level and floors at
+    /// the end: next time builds on them." Only the numbers it'll ask for; an interval's rounds are the plan's. Nil with a
+    /// target, whose numbers are there to begin with.
+    public var noteForTheEnd: String? {
+        guard target?.kind == .baseline, let blank = blanks else { return nil }
+        return "Note your \(blank.names.joined(separator: " and ")) at the end: next time builds on \(blank.them)."
+    }
+
+    /// After it, what's still blank: "Fill in the floors: next time builds on them." A held or easy piece moves nothing, so
+    /// there it doesn't say it will. Nil with nothing missing.
+    public var missingNumbers: String? {
+        guard let blank = blanks else { return nil }
+        let line = "Fill in \(blank.names.map { "the \($0)" }.joined(separator: " and "))"
+        return target?.counts == true ? "\(line): next time builds on \(blank.them)." : "\(line)."
+    }
+
+    /// "level" and "floors", as many as are blank, and the word that stands for them after.
+    private var blanks: (names: [String], them: String)? {
+        let blank = [Field.intensity, .amount].filter { scale($0) != nil && values[$0] == nil }
+        guard let first = blank.first.flatMap(scale) else { return nil }
+        return (blank.map { label($0).lowercased() }, blank.count > 1 || first.isPlural ? "them" : "it")
+    }
 
     private var numbers: CardioNumbers? {
         guard let intensity = values[.intensity], let amount = values[.amount] else { return nil }
@@ -85,6 +121,7 @@ public struct CardioDraft: Hashable, Sendable {
     public mutating func finish(now: Date) {
         guard finished == nil else { return }
         finished = now
+        askedAt = now
         // Start and Done together, or the phone's own time set back, is no measure of the piece.
         if let started, now.timeIntervalSince(started) >= 60 { clock = Int(now.timeIntervalSince(started)) }
     }
@@ -138,9 +175,31 @@ public struct CardioDraft: Hashable, Sendable {
     /// Takes what was typed. One that isn't a number, or that the piece can't be done at, is refused and changes nothing, and
     /// so are minutes before the piece is done.
     public mutating func type(_ text: String, _ field: Field) -> Bool {
-        guard takes(field), let value = scale(field)?.typed(text, decimals: isIncline(field)) else { return false }
+        guard let value = typed(text, field) else { return false }
         set(field, to: value)
         return true
+    }
+
+    /// Whether `type` would take it: what it refuses is answered with `accepts`.
+    public func takes(_ text: String, _ field: Field) -> Bool { typed(text, field) != nil }
+
+    /// What can be typed, in the person's units: "Between 2 and 9 km/h.", and how a pace is typed, as the keypad has no
+    /// colon. The numbers are as they'd be typed too, without a comma in the thousands.
+    public func accepts(_ field: Field) -> String {
+        guard let scale = scale(field) else { return "" }
+        let (low, high) = scale.ends
+        let range = "Between \(low) and \(high)"
+        if isIncline(field) { return "\(range)%." }
+        if typing(field) == .minutesAndSeconds {
+            let example = scale.number(scale.rounded(scale.measure.start))
+            let per = symbol(field).map { " per \($0.drop { $0 == "/" })" } ?? ""
+            return "Minutes and seconds, like \(example.filter { $0 != ":" }) for \(example). \(range)\(per)."
+        }
+        return "\(range)\(symbol(field).map { " \($0)" } ?? "")."
+    }
+
+    private func typed(_ text: String, _ field: Field) -> Double? {
+        takes(field) ? scale(field)?.typed(text, decimals: isIncline(field)) : nil
     }
 
     private func takes(_ field: Field) -> Bool { field != .minutes || finished != nil }
@@ -184,11 +243,22 @@ public struct CardioDraft: Hashable, Sendable {
         public var to: Date
     }
 
+    /// Half a second: longer than between a double tap's two, shorter than anyone reads the question in.
+    private static let pause: TimeInterval = 0.5
+
+    /// Whether the buttons have been there long enough for a tap to be meant for them. Each stage's come up under the finger
+    /// that brought it, and there's no Undo for a rating. With the clock set back since, it doesn't wait for it to come round.
+    private func isMeant(_ now: Date) -> Bool {
+        guard let askedAt else { return true }
+        let since = now.timeIntervalSince(askedAt)
+        return since < 0 || since >= Self.pause
+    }
+
     /// What a rating does: logs the piece, or, for "Didn't finish" with the amount still at the target or over it, asks how
     /// far (`howFar`) and returns nil, so a miss never reads as the target done. With the intensity blank there's nowhere to
-    /// keep the answer, so it logs like any other rating with a blank. Nothing before `confirming`.
-    public mutating func rate(_ rating: SetRating) -> Logged? {
-        guard stage == .confirming else { return nil }
+    /// keep the answer, so it logs like any other rating with a blank. Nothing before `confirming`, nor in its first half second.
+    public mutating func rate(_ rating: SetRating, now: Date) -> Logged? {
+        guard stage == .confirming, isMeant(now) else { return nil }
         if rating == .red, !correcting, let amount = scale(.amount), let asked = target?.amount, let done = numbers?.amount,
             !amount.isHarder(asked, than: done)
         {
@@ -196,20 +266,22 @@ public struct CardioDraft: Hashable, Sendable {
             let share = Double(seconds ?? plannedMinutes * 60) / Double(plannedMinutes * 60)
             values[.amount] = min(amount.stepped(asked, by: -1), amount.rounded(asked * share))
             beforeHowFar = done
+            askedAt = now
             return nil
         }
         return logged(rating)
     }
 
     /// Leaves `howFar` for `confirming`, with the amount as it was before the tap. Nothing at any other stage.
-    public mutating func back() {
+    public mutating func back(now: Date) {
         guard let before = beforeHowFar else { return }
         values[.amount] = before
         beforeHowFar = nil
+        askedAt = now
     }
 
-    /// After `howFar`: logs as "Didn't finish" with the amount as it stands. Nil at any other stage.
-    public func logHowFar() -> Logged? { stage == .howFar ? logged(.red) : nil }
+    /// After `howFar`: logs as "Didn't finish" with the amount as it stands. Nil at any other stage, and in its first half second.
+    public func logHowFar(now: Date) -> Logged? { stage == .howFar && isMeant(now) ? logged(.red) : nil }
 
     private func logged(_ rating: SetRating) -> Logged {
         // Only a finished piece is ever logged; the stages see to it.

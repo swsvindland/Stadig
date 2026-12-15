@@ -195,6 +195,49 @@ struct SharedSessionTests {
         }
     }
 
+    /// Both devices logged it. The phone's has the numbers the person put right there; a late one from the Watch, with its own
+    /// or with none, would write over them.
+    @Test("cardio the phone has logged isn't logged again by a late change from the Watch")
+    func cardioIsLoggedOnce() throws {
+        var (phone, environment) = session()
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        let item = phone.items[index]
+        phone.logConditioning(
+            item: index, minutes: 15, averageHeartRate: 131, zoneMinutes: [2: 15],
+            result: CardioResult(numbers: CardioNumbers(intensity: 8, amount: 120), rating: .orange, seconds: 900), now: start)
+        let before = phone
+        for result in [nil, CardioResult(numbers: CardioNumbers(intensity: 7, amount: 90), rating: .red)] {
+            let kind = SessionChange.Kind.logConditioning(
+                item: item.id, minutes: 20, averageHeartRate: nil, zoneMinutes: [:], result: result, exerciseID: item.exerciseID)
+            let applied = phone.apply(kind, environment: environment, now: start.addingTimeInterval(60))
+            #expect(!applied && phone == before)
+        }
+        // It's still taken, changing nothing, so the changes after it can be.
+        let taken = phone.take(
+            SessionChange(
+                .logConditioning(item: item.id, minutes: 20, averageHeartRate: nil, zoneMinutes: [:]), session: phone.id, sequence: 1, date: start),
+            environment: environment)
+        #expect(taken && phone.takenChanges == 1 && phone.items == before.items)
+        // Nor does a second log on the phone write over the first: putting it right has its own way.
+        phone.logConditioning(item: index, minutes: 3, averageHeartRate: nil, zoneMinutes: [:], now: start.addingTimeInterval(90))
+        #expect(phone.items == before.items)
+    }
+
+    /// As with a set: skipped on the phone while it was being done with only the Watch there, it was done all the same.
+    @Test("cardio skipped on the phone and done on the Watch is logged")
+    func skippedCardioDoneOnTheWatch() throws {
+        var (phone, environment) = session()
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        phone.skip(item: index, now: start)
+        let kind = SessionChange.Kind.logConditioning(
+            item: phone.items[index].id, minutes: 20, averageHeartRate: 128, zoneMinutes: [2: 20],
+            result: CardioResult(numbers: CardioNumbers(intensity: 8, amount: 120), rating: .orange), exerciseID: phone.items[index].exerciseID)
+        let applied = phone.apply(kind, environment: environment, now: start.addingTimeInterval(60))
+        #expect(applied && phone.items[index].conditioning?.numbers?.amount == 120)
+        // Its row says what was done, not that it was skipped.
+        #expect(!phone.items[index].skipped && phone.items[index].sets.allSatisfy { !$0.skipped && $0.logged != nil })
+    }
+
     @Test("a change made to another session isn't taken")
     func anotherSessionsChange() throws {
         var (phone, environment) = session()

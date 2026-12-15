@@ -37,8 +37,8 @@ final class SetDraft {
         set { draft.parts = newValue }
     }
 
-    /// A cardio piece's clock, its numbers and how far through entering them it is; nil for anything else. Kept here, so
-    /// the clock goes on while another exercise is looked at.
+    /// A cardio piece's clock, its numbers and how far through entering them it is; nil for anything else. The clock is the
+    /// session's (`startCardio`, `finishCardio`), so this one can be made again from it after the app was closed.
     var cardio: CardioDraft? {
         get { draft.cardio }
         set { draft.cardio = newValue }
@@ -65,7 +65,7 @@ final class SetDraft {
         draft.prepare(
             set, startingLoad: model.startingLoad(for: set, at: setIndex, of: item, exercise: exercise),
             increments: model.gymForToday.increments(for: exercise),
-            cardio: item.plan.conditioning.map { CardioDraft(setID: set.id, plan: $0, exercise: exercise, distance: model.units.distance) })
+            cardio: CardioDraft(resuming: item, exercise: exercise, distance: model.units.distance))
     }
 
     /// Whether Missed asks how many first: only when the reps are still at or over the target.
@@ -103,25 +103,48 @@ final class SetDraft {
         timerStart = nil
     }
 
+    /// Start on the cardio piece, kept in the session so it goes on with the app closed.
+    func startCardio(item index: Int, model: AppModel, now: Date = Date()) {
+        guard isOpenCardio(index, model) else { return }
+        model.update { $0.startConditioning(item: index, now: now) }
+        cardio?.start(now: now)
+    }
+
+    /// Done on it: its time stands, and the numbers are asked for.
+    func finishCardio(item index: Int, model: AppModel, now: Date = Date()) {
+        guard isOpenCardio(index, model) else { return }
+        model.update { $0.endConditioning(item: index, now: now) }
+        cardio?.finish(now: now)
+    }
+
     /// Rates the cardio piece, which logs it; "Didn't finish" with the amount still at the target asks how far first.
-    func rateCardio(_ rating: SetRating, item index: Int, model: AppModel) {
-        let logged = cardio?.rate(rating)
-        logCardio(logged, item: index, model: model)
+    func rateCardio(_ rating: SetRating, item index: Int, model: AppModel, now: Date = Date()) {
+        let logged = cardio?.rate(rating, now: now)
+        logCardio(logged, item: index, model: model, now: now)
         if logged == nil, cardio?.stage == .howFar { AccessibilityNotification.Announcement("How far did you get?").post() }
     }
 
     /// Logs the cardio piece that wasn't finished, with how far it got.
-    func logHowFar(item index: Int, model: AppModel) { logCardio(cardio?.logHowFar(), item: index, model: model) }
+    func logHowFar(item index: Int, model: AppModel, now: Date = Date()) {
+        logCardio(cardio?.logHowFar(now: now), item: index, model: model, now: now)
+    }
+
+    /// Whether the numbers here are for the session's piece, and it's still to be logged: a second tap, or the Watch's log of
+    /// it meanwhile, leaves nothing to write.
+    private func isOpenCardio(_ index: Int, _ model: AppModel) -> Bool {
+        guard let live = model.live, live.items.indices.contains(index) else { return false }
+        return live.items[index].sets.contains { $0.id == setID && $0.isOpen }
+    }
 
     /// The heart rate is what was measured while the clock ran, however long the numbers took to put right after it.
-    private func logCardio(_ logged: CardioDraft.Logged?, item index: Int, model: AppModel) {
-        guard let logged, let live = model.live, live.items.indices.contains(index), live.items[index].sets.contains(where: { $0.id == setID })
-        else { return }
+    private func logCardio(_ logged: CardioDraft.Logged?, item index: Int, model: AppModel, now: Date) {
+        guard let logged, isOpenCardio(index, model), let live = model.live else { return }
         let average = live.averageHeartRate(from: logged.from, to: logged.to)
         let zones = live.zoneMinutes(from: logged.from, to: logged.to, zones: model.heartRateZones)
         model.update {
             $0.logConditioning(
-                item: index, minutes: logged.minutes, averageHeartRate: average, zoneMinutes: zones, result: logged.result, now: logged.to)
+                item: index, minutes: logged.minutes, averageHeartRate: average, zoneMinutes: zones, result: logged.result,
+                doneAt: logged.to, now: now)
         }
         AccessibilityNotification.Announcement("Logged").post()
     }

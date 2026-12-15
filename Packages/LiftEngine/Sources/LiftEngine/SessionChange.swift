@@ -90,10 +90,13 @@ extension LiveSession {
             guard rest != nil else { return false }
             extendRest(by: seconds, now: now)
         case .logConditioning(let id, let minutes, let average, let zoneMinutes, var result, let exerciseID):
-            guard let index = item(id) else { return false }
+            // Logged on the phone first, where the person saw its numbers: a late one isn't a correction.
+            guard let index = item(id), items[index].conditioning == nil else { return false }
             // The phone swapped it while this was on its way. The time and the heart rate were theirs whatever they did it on,
             // but the numbers are another machine's.
             if let exerciseID, exerciseID != items[index].exerciseID { result = result.map { CardioResult(seconds: $0.seconds) } }
+            items[index].skipped = false
+            for set in items[index].sets.indices { items[index].sets[set].skipped = false }
             logConditioning(item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, result: result, now: now)
         case .logMobility(let id, let value, let painful):
             guard let index = item(id), items[index].mobilityTest != nil else { return false }

@@ -134,7 +134,7 @@ struct SessionOrderTests {
         let base = ProgramGenerator.generate(Fixture.input(Fixture.profile(minutes: 60, goals: [.stronger]), endurance: lagging))
         #expect(base.days.contains { !Fixture.borrowed($0) })
         for day in base.days where !Fixture.borrowed(day) { #expect(Fixture.conditioning(day) == 25, "\(day.name)") }
-        #expect(base.priorities.contains { $0.reason == "Your aerobic base is light, so cardio gets five more minutes." })
+        #expect(base.priorities.contains { $0.reason == "Your aerobic base is light, so cardio can run five minutes longer." })
     }
 
     @Test("a stalled benchmark gets intervals, not five more minutes")

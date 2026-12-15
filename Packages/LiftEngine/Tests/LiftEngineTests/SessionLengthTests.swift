@@ -152,7 +152,8 @@ struct SessionLengthTests {
             thirty.priorities.first { $0.source == .endurance }?.reason
                 == "Your aerobic base is light. Sessions of 45 minutes or more give cardio time for it.")
         let fortyFive = ProgramGenerator.generate(Fixture.input(Fixture.profile(minutes: 45), endurance: lagging))
-        #expect(fortyFive.priorities.first { $0.source == .endurance }?.reason == "Your aerobic base is light, so cardio gets five more minutes.")
+        #expect(
+            fortyFive.priorities.first { $0.source == .endurance }?.reason == "Your aerobic base is light, so cardio can run five minutes longer.")
     }
 
     @Test("the length set is the most a session runs: past an hour it aims for the hour")

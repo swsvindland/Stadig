@@ -8,11 +8,15 @@ import SystemCore
 struct CorrectCardioSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicType
     let itemIndex: Int
     /// The corrected numbers, started from the logged piece's once the sheet appears.
     @State private var draft: CardioDraft?
     @State private var rating: SetRating?
     @State private var loaded = false
+
+    /// Tall enough for the ratings over Save, with an incline or an easy part to fill in too.
+    static let height: CGFloat = 660
 
     var body: some View {
         NavigationStack {
@@ -20,20 +24,8 @@ struct CorrectCardioSheet: View {
                 let item = live.items[itemIndex]
                 let exercise = model.catalog.resolve(item.exerciseID)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SheetHeading(eyebrow: "Correct your cardio", title: exercise.name)
-                        CardioFields(draft: $draft, screen: "editCardio")
-                        Text("Tap a number to type it.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
-                        VStack(alignment: .leading, spacing: 10) {
-                            // One logged with its minutes alone has no rating yet, and is saved with one.
-                            SectionEyebrow("How it went", detail: rating == nil ? "Pick one to save" : nil)
-                            CardioRatings(filled: rating, chosen: true, screen: "editCardio") { rating = $0 }
-                        }
-                        .card()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                    .readableWidth(620)
+                    CorrectCardioForm(name: exercise.name, draft: $draft, rating: $rating)
+                        .readableWidth(620)
                 }
                 .inkSheet {
                     SheetBar(label: "Cancel", identifier: "editCardio.cancel") { dismiss() }
@@ -59,12 +51,44 @@ struct CorrectCardioSheet: View {
             }
         }
         .sheetFrame()
-        .presentationDetents([.medium, .large])
+        .presentationDetents(dynamicType.isAccessibilitySize ? [.large] : [.height(Self.height), .large])
     }
 
     private func save() {
-        guard let rating, let logged = draft?.rate(rating) else { return }
-        model.update { $0.correctConditioning(item: itemIndex, minutes: logged.minutes, result: logged.result) }
+        guard let draft, let rating else { return }
+        model.correctCardio(draft, rating: rating, item: itemIndex)
         dismiss()
+    }
+}
+
+/// What the sheet scrolls: the numbers, and the rating given.
+struct CorrectCardioForm: View {
+    let name: String
+    @Binding var draft: CardioDraft?
+    @Binding var rating: SetRating?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SheetHeading(eyebrow: "Correct your cardio", title: name)
+            CardioFields(draft: $draft, screen: "editCardio")
+            Text("Tap a number to type it.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
+            VStack(alignment: .leading, spacing: 10) {
+                // One logged with its minutes alone has no rating yet, and is saved with one.
+                SectionEyebrow("How it went", detail: rating == nil ? "Pick one to save" : nil)
+                CardioRatings(filled: rating, chosen: true, screen: "editCardio") { rating = $0 }
+            }
+            .card()
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+}
+
+extension AppModel {
+    /// Saves a correction to the session's finished cardio piece.
+    func correctCardio(_ correction: CardioDraft, rating: SetRating, item index: Int, now: Date = Date()) {
+        var correction = correction
+        guard let logged = correction.rate(rating, now: now) else { return }
+        update { $0.correctConditioning(item: index, minutes: logged.minutes, result: logged.result, now: now) }
     }
 }

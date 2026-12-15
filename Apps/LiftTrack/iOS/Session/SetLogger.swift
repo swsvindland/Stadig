@@ -259,8 +259,10 @@ struct Stepperish: View {
         var unit: String
         var text: String
         var decimal = false
-        /// Said in place of "In <unit>" where that isn't how it's typed, a pace's minutes and seconds.
+        /// What it can be, said in place of "In <unit>".
         var note: String?
+        /// Whether what's typed can be taken. Until it can, Set is off and the box stays open over the note.
+        var takes: (String) -> Bool = { _ in true }
         var apply: (String) -> Void
     }
 
@@ -288,6 +290,8 @@ struct Stepperish: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var typing = false
     @State private var typed = ""
+    /// Set was pressed on something that can't be taken, where the system's alert has no disabled buttons.
+    @State private var refused = false
 
     /// Typed reps: a whole number from 0, at most 100.
     static func typedReps(_ text: String) -> Int? {
@@ -295,6 +299,7 @@ struct Stepperish: View {
         return SessionEntry.reps(n)
     }
 
+    private var spokenValue: String { spoken ?? unit.map { "\(value) \($0)" } ?? value }
     private var height: CGFloat { quiet ? 44 : scale.isLarge ? 96 : 72 }
     private var stepWidth: CGFloat { quiet ? max(44, scale.stepButton) : scale.stepButton }
     private var numeral: CGFloat { quiet ? (scale.isLarge ? 30 : 24) : scale.isLarge ? 64 : 44 }
@@ -350,6 +355,9 @@ struct Stepperish: View {
                 .disabled(entry == nil)
                 // The number wins the space over the buttons.
                 .layoutPriority(1)
+                // By name: alone, a number says nothing of what it's of, and a blank one is read as a dash.
+                .accessibilityLabel(title)
+                .accessibilityValue(spokenValue)
                 .accessibilityHint(entry == nil ? "" : "Type a value")
                 .accessibilityIdentifier(identifier ?? "")
                 Button(action: plus) {
@@ -368,11 +376,15 @@ struct Stepperish: View {
             .frame(maxWidth: quiet && !dynamicType.isAccessibilitySize ? (scale.isLarge ? 260 : 190) : nil)
         }
         .alert(title, isPresented: $typing) {
-            TextField(entry?.unit ?? "", text: $typed)
+            TextField(title, text: $typed)
                 .fieldKeyboard(entry?.decimal == true ? .decimal : .number)
                 .accessibilityIdentifier(identifier.map { "\($0)Field" } ?? "")
-            Button("Set") { entry?.apply(typed) }
-                .accessibilityIdentifier(identifier.map { "\($0)Set" } ?? "")
+            Button("Set") {
+                guard let entry else { return }
+                if entry.takes(typed) { entry.apply(typed) } else { refused = true }
+            }
+            .disabled(entry?.takes(typed) == false)
+            .accessibilityIdentifier(identifier.map { "\($0)Set" } ?? "")
             Button("Cancel", role: .cancel) {}
         } message: {
             if let note = entry?.note {
@@ -381,11 +393,17 @@ struct Stepperish: View {
                 Text("In \(unit)")
             }
         }
+        .onChange(of: typing) {
+            guard !typing, refused else { return }
+            refused = false
+            // After this update: back to true within it, the alert would never have been seen to close.
+            Task { typing = true }
+        }
         .padding(.horizontal, 2)
         .background(quiet ? Color.clear : .insetBackground, in: .rect(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
-        .accessibilityValue(spoken ?? unit.map { "\(value) \($0)" } ?? value)
+        .accessibilityValue(spokenValue)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: plus()

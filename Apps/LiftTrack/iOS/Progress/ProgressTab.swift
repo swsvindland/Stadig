@@ -590,7 +590,7 @@ struct EnduranceCard: View {
                 let cardio = SessionLength.hasCardio(minutes: model.profile?.schedule.minutesPerSession ?? SessionLength.hour)
                 Label(
                     cardio
-                        ? "Under an hour of easy cardio a week: cardio after lifting gets five more minutes."
+                        ? "Under an hour of easy cardio a week: cardio after lifting can run five minutes longer."
                         : "Under an hour of easy cardio a week. Sessions of 45 minutes or more give cardio time for it.",
                     systemImage: "arrow.right.circle"
                 )

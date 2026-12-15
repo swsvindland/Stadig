@@ -104,6 +104,10 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     public var skipped: Bool
     public var verified: Bool
     public var conditioning: ConditioningLog?
+    /// When a cardio piece not logged yet was started and done (`startConditioning`, `endConditioning`), so its clock outlives
+    /// the screen showing it. Nil before, after, and for anything else.
+    public internal(set) var cardioStarted: Date?
+    public internal(set) var cardioEnded: Date?
     /// The sauna or steam room, as it went.
     public var heat: HeatLog?
     /// The mobility test's result, once it's taken (`mobilityTest`).
@@ -211,6 +215,8 @@ extension LiveItem {
         skipped = try c.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
         verified = try c.decodeIfPresent(Bool.self, forKey: .verified) ?? false
         conditioning = try c.decodeIfPresent(ConditioningLog.self, forKey: .conditioning)
+        cardioStarted = try c.decodeIfPresent(Date.self, forKey: .cardioStarted)
+        cardioEnded = try c.decodeIfPresent(Date.self, forKey: .cardioEnded)
         heat = try c.decodeIfPresent(HeatLog.self, forKey: .heat)
         // A test a later version adds, on a device without it: the session opens all the same.
         mobility = (try? c.decodeIfPresent(MobilityResult.self, forKey: .mobility)) ?? nil
@@ -425,6 +431,8 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func undoLastSet(now: Date = Date()) -> Bool {
         guard let undo, undoableSet != nil, let index = item(undo.itemID) else { return false }
         items[index] = undo.item
+        // It's to do again, not something that's been going on since.
+        items[index].putCardioClockAway()
         rest = undo.rest
         message = undo.message
         lastAdjustment = undo.lastAdjustment
@@ -594,6 +602,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func skipSet(item index: Int, set setIndex: Int, now: Date = Date()) {
         guard items.indices.contains(index), items[index].sets.indices.contains(setIndex) else { return }
         items[index].sets[setIndex].skipped = true
+        items[index].putCardioClockAway()
         undo = nil
         updatedAt = now
     }
@@ -601,6 +610,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func skip(item index: Int, now: Date = Date()) {
         guard items.indices.contains(index) else { return }
         items[index].skipped = true
+        items[index].putCardioClockAway()
         if rest?.itemID == items[index].id { rest = nil }
         undo = nil
         updatedAt = now
@@ -734,11 +744,14 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         updatedAt = now
     }
 
-    /// Logs a cardio piece: its minutes, the numbers confirmed after it, and what it had asked for.
+    /// Logs a cardio piece: its minutes, the numbers confirmed after it, and what it had asked for. Once: one already logged
+    /// stays as it is (`correctConditioning` puts it right). `doneAt` is when it ended, where the numbers took a while to
+    /// confirm after it: the session has only moved on `now`.
     public mutating func logConditioning(
-        item index: Int, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, now: Date = Date()
+        item index: Int, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, doneAt: Date? = nil,
+        now: Date = Date()
     ) {
-        guard items.indices.contains(index) else { return }
+        guard items.indices.contains(index), items[index].conditioning == nil else { return }
         let zone = items[index].plan.conditioning?.zones.lowerBound ?? 2
         let target = items[index].plan.conditioning?.target
         items[index].conditioning = ConditioningLog(
@@ -747,9 +760,10 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             rating: result?.rating, seconds: result?.seconds, asked: target?.numbers, counts: target?.counts)
         for s in items[index].sets.indices where items[index].sets[s].isOpen {
             items[index].sets[s].logged = LoggedSet(
-                exerciseID: items[index].exerciseID, date: now, kind: .working, loadKg: 0, reps: 1,
+                exerciseID: items[index].exerciseID, date: doneAt ?? now, kind: .working, loadKg: 0, reps: 1,
                 seconds: minutes * 60)
         }
+        items[index].putCardioClockAway()
         rest = nil
         undo = nil
         updatedAt = now

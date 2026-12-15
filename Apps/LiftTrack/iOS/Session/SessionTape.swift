@@ -173,7 +173,7 @@ struct SessionTape: View {
     }
 
     /// What the tape says under an exercise: the set in front of you, "Rest, then set 2 of 3",
-    /// "Done", or what it'll be.
+    /// "Done" (a cardio piece's numbers), or what it'll be.
     private func detail(_ index: Int, _ item: LiveItem, _ exercise: Exercise, current: Bool, resting: Bool) -> String? {
         let work = item.sets.filter(\.prescription.kind.countsAsWork)
         if current, item.mobilityTest != nil { return resting ? "Rest, then mobility" : "Mobility test" }
@@ -188,7 +188,8 @@ struct SessionTape: View {
             let target = Format.firstSet(prescription, exercise: exercise, unit: model.gym.unit)
             return "\(which.prefix(1).uppercased())\(which.dropFirst()) · \(target)"
         }
-        if item.isDone { return item.skipped ? "Skipped" : "Done" }
+        // A cardio piece says what was done: its sets say nothing.
+        if item.isDone { return item.skipped ? "Skipped" : item.cardioLine ?? "Done" }
         if let conditioning = item.plan.conditioning { return conditioning.summary }
         guard item.plan.isStrength, let first = work.first?.prescription else { return item.plan.block.label }
         // "3 × 8 · 60 kg", as a program lists it; "2 × 12, then a drop set · 45 kg", as Today does.

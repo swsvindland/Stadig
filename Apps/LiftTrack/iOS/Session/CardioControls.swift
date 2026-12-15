@@ -20,8 +20,8 @@ struct CardioControls: View {
         // Drawn before it's prepared, the entry would be another piece's, or none.
         if let draft = shared.cardio, draft.setID == setID {
             switch draft.stage {
-            case .ready: ready
-            case .running: running(since: draft.started)
+            case .ready: ready(draft)
+            case .running: running(draft)
             case .confirming: confirming(draft)
             case .howFar: howFar
             }
@@ -37,22 +37,37 @@ struct CardioControls: View {
             .accessibilityIdentifier("cardio.target")
     }
 
-    private var ready: some View {
+    /// The first time on a machine, what to read off it at the end. Left out at the largest text sizes, where it would push
+    /// Start and Done towards the screen's edge.
+    @ViewBuilder
+    private func note(_ draft: CardioDraft) -> some View {
+        if let note = draft.noteForTheEnd, dynamicType <= .accessibility2 {
+            Text(note)
+                .font(.subheadline).foregroundStyle(Ink.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("cardio.note")
+        }
+    }
+
+    private func ready(_ draft: CardioDraft) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            target
+            VStack(alignment: .leading, spacing: 4) {
+                target
+                note(draft)
+            }
             HeartRateLine()
             // Side by side a word and its symbol break in two at the accessibility sizes.
             let layout = dynamicType.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 Button {
-                    shared.cardio?.start(now: Date())
+                    shared.startCardio(item: itemIndex, model: model)
                 } label: {
                     Label("Start", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
                 }
                 .primaryAction()
                 .accessibilityIdentifier("logger.startTimer")
                 Button {
-                    shared.cardio?.finish(now: Date())
+                    shared.finishCardio(item: itemIndex, model: model)
                 } label: {
                     Text("Done").frame(maxWidth: .infinity)
                 }
@@ -70,17 +85,20 @@ struct CardioControls: View {
         }
     }
 
-    private func running(since started: Date?) -> some View {
+    private func running(_ draft: CardioDraft) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            target
-            if let started {
+            VStack(alignment: .leading, spacing: 4) {
+                target
+                note(draft)
+            }
+            if let started = draft.started {
                 Text(started, style: .timer)
                     .numeral(scale.clockSize, weight: .heavy)
                     .foregroundStyle(Ink.text)
             }
             HeartRateLine()
             Button {
-                shared.cardio?.finish(now: Date())
+                shared.finishCardio(item: itemIndex, model: model)
             } label: {
                 Text("Done").font(.headline).frame(maxWidth: .infinity)
             }
@@ -93,31 +111,43 @@ struct CardioControls: View {
 
     private func confirming(_ draft: CardioDraft) -> some View {
         @Bindable var shared = shared
+        let scrolls = dynamicType.isAccessibilitySize && !scale.isLarge
         let numbers = VStack(alignment: .leading, spacing: 12) {
             SectionEyebrow("How did it go?")
-            if draft.needsNumbers {
-                Text("Read both off the machine: next time builds on them.")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("cardio.needsNumbers")
-            }
+            // Under the numbers where they scroll: over them, its lines fill all there is to see.
+            if !scrolls { missing(draft) }
             CardioFields(draft: $shared.cardio, screen: Self.screen)
+            if scrolls { missing(draft) }
         }
         return VStack(spacing: 12) {
-            if dynamicType.isAccessibilitySize && !scale.isLarge {
+            if scrolls {
                 // The numbers scroll at the largest text sizes, so the ratings are always in reach under them.
                 ScrollView { numbers }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicatorsFlash(onAppear: true)
-                    .frame(maxHeight: 300)
+                    .frame(maxHeight: Self.scrollHeight)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 numbers
             }
-            // Just right is the accent as a set's is, but not while there's a number to read first.
-            CardioRatings(filled: draft.needsNumbers ? nil : .orange, screen: Self.screen) { rating in
+            // Just right is the accent as a set's is, but not while there's a number to read first. Nor do the keys rate it
+            // then: a 2 pressed at an outlined box is meant for the box.
+            CardioRatings(filled: draft.needsNumbers ? nil : .orange, hasKeys: !draft.needsNumbers, screen: Self.screen) { rating in
                 shared.rateCardio(rating, item: itemIndex, model: model)
             }
+        }
+    }
+
+    /// Room for "How did it go?" and the first number whole, with the second's top showing there's more.
+    static let scrollHeight: CGFloat = 300
+
+    @ViewBuilder
+    private func missing(_ draft: CardioDraft) -> some View {
+        if let missing = draft.missingNumbers {
+            Text(missing)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("cardio.needsNumbers")
         }
     }
 
@@ -127,7 +157,7 @@ struct CardioControls: View {
             SectionEyebrow("How far did you get?")
             CardioField(draft: $shared.cardio, field: .amount, screen: Self.screen)
             HStack(spacing: 8) {
-                Button("Back") { shared.cardio?.back() }
+                Button("Back") { shared.cardio?.back(now: Date()) }
                     .secondaryAction()
                     .accessibilityHint("Goes back to how it went")
                     .accessibilityIdentifier("cardio.back")
@@ -194,11 +224,11 @@ struct CardioField: View {
                 title: label, value: draft.number(field), unit: blank && !narrow ? nil : Self.unit(symbol, under: label),
                 minus: { self.draft?.step(field, by: -1) }, plus: { self.draft?.step(field, by: 1) },
                 entry: .init(
-                    unit: symbol ?? "", text: draft.typedText(field), decimal: draft.typing(field) != .whole,
-                    note: draft.typing(field) == .minutesAndSeconds ? Self.paceNote(symbol) : nil
+                    unit: symbol ?? "", text: draft.typedText(field), decimal: draft.typing(field) != .whole, note: draft.accepts(field),
+                    takes: { self.draft?.takes($0, field) ?? true }
                 ) { text in _ = self.draft?.type(text, field) },
                 identifier: "\(screen).\(field == .minutes ? "time" : field.rawValue)", quiet: quiet, unitInTitle: narrow,
-                spoken: blank ? "Not filled in" : [draft.number(field), symbol].compactMap { $0 }.joined(separator: " ")
+                spoken: blank ? "not filled in" : [draft.number(field), symbol].compactMap { $0 }.joined(separator: " ")
             )
             .overlay {
                 if blank && !quiet { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2) }
@@ -211,11 +241,6 @@ struct CardioField: View {
         guard let symbol, let word = label.lowercased().split(separator: " ").first, !symbol.hasPrefix(word) else { return nil }
         return symbol
     }
-
-    /// The keypad has no colon: "Minutes and seconds per 500 m. 230 is 2:30."
-    static func paceNote(_ symbol: String?) -> String {
-        "Minutes and seconds\(symbol.map { " per \($0.drop { $0 == "/" })" } ?? ""). 230 is 2:30."
-    }
 }
 
 /// How a cardio piece went: Easy, Just right or Didn't finish. In the dock a tap logs it; a correction marks the one it has.
@@ -226,6 +251,8 @@ struct CardioRatings: View {
     let filled: SetRating?
     /// Whether the filled one is the answer given, rather than the usual one.
     var chosen = false
+    /// 1, 2 and 3 for them, in the wide layout.
+    var hasKeys = true
     let screen: String
     let action: (SetRating) -> Void
 
@@ -261,7 +288,7 @@ struct CardioRatings: View {
         }
         .buttonStyle(.plain)
         .hoverHighlight()
-        .keyboardShortcut(scale.shortcut(key))
+        .keyboardShortcut(hasKeys ? scale.shortcut(key) : nil)
         .accessibilityAddTraits(chosen && isFilled ? .isSelected : [])
         .accessibilityIdentifier("\(screen).rating\(name)")
     }

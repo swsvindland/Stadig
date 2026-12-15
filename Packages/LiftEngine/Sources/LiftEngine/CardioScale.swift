@@ -117,6 +117,19 @@ public struct CardioScale: Hashable, Sendable {
         }
     }
 
+    /// "Floors", "Rounds" and "Skips a minute" are them; a level, a pace, a speed and a distance are it.
+    var isPlural: Bool {
+        switch measure.unit {
+        case .floors, .rounds, .skips: true
+        case .level, .speed, .splitPace, .pace, .metres, .distance: false
+        }
+    }
+
+    /// The ends of its range as they're typed, the smaller number first.
+    var ends: (low: String, high: String) {
+        (number(measure.range.lowerBound, grouping: .never), number(measure.range.upperBound, grouping: .never))
+    }
+
     private var isPace: Bool { typing == .minutesAndSeconds }
 
     /// "8", "2:30", "5.5", "1,200"; "1200" when it's to be typed over, where the comma would be read as a point.

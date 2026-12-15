@@ -16,8 +16,8 @@ struct CardioTests {
 
     /// An hour's program with twenty minutes on the stairs every day, done once last week by a version that logged only
     /// the minutes.
-    private func model() throws -> AppModel {
-        let model = TestApp().onboarded()
+    private func model(_ app: TestApp = TestApp()) throws -> AppModel {
+        let model = app.onboarded()
         var block = try #require(model.currentMesocycle)
         let spec = try #require(model.catalog.resolve(Self.stairs).conditioning)
         for d in block.days.indices {
@@ -64,8 +64,8 @@ struct CardioTests {
 
         // Twenty minutes on the clock: the time is filled in, and the two numbers are asked for.
         let end = Date()
-        draft.cardio?.start(now: end.addingTimeInterval(-20 * 60))
-        draft.cardio?.finish(now: end)
+        draft.startCardio(item: item, model: model, now: end.addingTimeInterval(-20 * 60))
+        draft.finishCardio(item: item, model: model, now: end)
         let blank = try #require(draft.cardio)
         #expect(blank.stage == .confirming && blank.needsNumbers && blank.number(.minutes) == "20")
         #expect(blank.value(.intensity) == nil && blank.value(.amount) == nil)
@@ -73,7 +73,7 @@ struct CardioTests {
         let level = draft.cardio?.type("7", .intensity)
         let floors = draft.cardio?.type("80", .amount)
         #expect(level == true && floors == true)
-        draft.rateCardio(.orange, item: item, model: model)
+        draft.rateCardio(.orange, item: item, model: model, now: end.addingTimeInterval(20))
         let log = try #require(model.live?.items[item].conditioning)
         #expect(log.numbers == CardioNumbers(intensity: 7, amount: 80) && log.rating == .orange && log.minutes == 20)
         #expect(
@@ -93,14 +93,19 @@ struct CardioTests {
         #expect(rows.contains { $0["exercise_id"] == Self.stairs && $0["intensity"] == "7" && $0["amount"] == "80" && $0["rating"] == "Just right" })
     }
 
+    /// Level 7 and 80 floors, rated just right, a minute after Done.
+    private func logTheBaseline(_ model: AppModel, _ item: Int, _ draft: SetDraft, done: Date = Date()) {
+        draft.finishCardio(item: item, model: model, now: done)
+        _ = draft.cardio?.type("7", .intensity)
+        _ = draft.cardio?.type("80", .amount)
+        draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(60))
+    }
+
     @Test("Didn't finish asks how far, and logs the amount it got to")
     func didntFinish() throws {
         let model = try model()
         let (first, baseline) = try atTheCardio(model)
-        baseline.cardio?.finish(now: Date())
-        _ = baseline.cardio?.type("7", .intensity)
-        _ = baseline.cardio?.type("80", .amount)
-        baseline.rateCardio(.orange, item: first, model: model)
+        logTheBaseline(model, first, baseline)
         model.finish(feedback: nil)
 
         model.start(try #require(model.plan()))
@@ -108,25 +113,24 @@ struct CardioTests {
         let asked = try #require(model.live?.items[item].plan.conditioning?.target?.numbers)
         let draft = SetDraft()
         draft.prepare(item: item, set: 0, model: model)
-        draft.cardio?.finish(now: Date())
+        let done = Date()
+        draft.finishCardio(item: item, model: model, now: done)
         // The amount is still the one asked for, so it can't be what was done.
-        draft.rateCardio(.red, item: item, model: model)
+        draft.rateCardio(.red, item: item, model: model, now: done.addingTimeInterval(10))
         #expect(draft.cardio?.stage == .howFar && model.live?.items[item].conditioning == nil)
         _ = draft.cardio?.type("60", .amount)
-        draft.logHowFar(item: item, model: model)
+        draft.logHowFar(item: item, model: model, now: done.addingTimeInterval(20))
         let log = try #require(model.live?.items[item].conditioning)
         #expect(log.rating == .red && log.numbers?.amount == 60 && log.asked == asked)
     }
 
+    /// Through the sheet's own save. The numbers are the ones on the screen, and what was measured stays.
     @Test("A finished piece is put right, and the next one works from that")
     func correcting() throws {
         let model = try model()
         let (item, draft) = try atTheCardio(model)
         #expect(model.live?.canCorrectConditioning(item: item) == false)
-        draft.cardio?.finish(now: Date())
-        _ = draft.cardio?.type("7", .intensity)
-        _ = draft.cardio?.type("80", .amount)
-        draft.rateCardio(.orange, item: item, model: model)
+        logTheBaseline(model, item, draft)
         let live = try #require(model.live)
         #expect(live.canCorrectConditioning(item: item))
 
@@ -134,34 +138,143 @@ struct CardioTests {
             CardioDraft.correcting(live.items[item], exercise: model.catalog.resolve(Self.stairs), distance: model.units.distance))
         #expect(correction.rated == .orange)
         let typed = correction.type("95", .amount)
-        let corrected = correction.rate(.orange)
-        let logged = try #require(corrected)
         #expect(typed)
-        model.update { $0.correctConditioning(item: item, minutes: logged.minutes, result: logged.result) }
-        #expect(model.live?.items[item].conditioning?.numbers?.amount == 95)
+        model.correctCardio(correction, rating: .green, item: item)
+        let log = try #require(model.live?.items[item].conditioning)
+        #expect(log.numbers == CardioNumbers(intensity: 7, amount: 95) && log.rating == .green && log.minutes == 20)
 
         model.finish(feedback: nil)
         let asked = try #require(try nextTarget(model).numbers)
         #expect(asked.amount > 95 || asked.intensity > 7)
     }
 
+    // MARK: The clock
+
+    @Test("The clock goes on with the session minimised, and after the app was killed")
+    func stillRunning() throws {
+        let app = TestApp()
+        let model = try model(app)
+        let (item, draft) = try atTheCardio(model)
+        let start = Date().addingTimeInterval(-600)
+        draft.startCardio(item: item, model: model, now: start)
+
+        // The session's screen opened again makes a new draft; a relaunch, a new model too.
+        for reopened in [model, app.model()] {
+            let again = SetDraft()
+            again.prepare(item: item, set: 0, model: reopened)
+            let cardio = try #require(again.cardio)
+            #expect(cardio.stage == .running && abs(cardio.started?.timeIntervalSince(start) ?? 99) < 0.01)
+        }
+
+        // Left at "How did it go?", it's the time it was at Done.
+        draft.finishCardio(item: item, model: model, now: start.addingTimeInterval(480))
+        let after = SetDraft()
+        after.prepare(item: item, set: 0, model: app.model())
+        #expect(after.cardio?.stage == .confirming && after.cardio?.number(.minutes) == "8")
+        // Logged, there's none to come back to.
+        draft.rateCardio(.orange, item: item, model: model, now: start.addingTimeInterval(500))
+        #expect(model.live?.items[item].cardioStarted == nil && model.live?.items[item].conditioning?.seconds == 480)
+    }
+
+    @Test("Five minutes with the numbers isn't five minutes of cardio, and only the clock's heart rate counts")
+    func heartRateAndTheWait() throws {
+        let model = try model()
+        let (item, draft) = try atTheCardio(model)
+        let start = Date().addingTimeInterval(-1800)
+        let done = start.addingTimeInterval(900)
+        let zones = model.heartRateZones
+        func measured(_ bpm: Double, at date: Date) { model.update { $0.record(heartRate: bpm, zones: zones, now: date) } }
+        measured(90, at: start.addingTimeInterval(-60))
+        draft.startCardio(item: item, model: model, now: start)
+        measured(140, at: start.addingTimeInterval(300))
+        draft.finishCardio(item: item, model: model, now: done)
+        measured(100, at: done.addingTimeInterval(120))
+        draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(300))
+
+        let live = try #require(model.live)
+        let log = try #require(live.items[item].conditioning)
+        #expect(log.averageHeartRate == 140 && log.minutes == 15)
+        #expect(Array(log.zoneMinutes.keys) == [zones.zone(for: 140)])
+        #expect(live.items[item].sets[0].logged?.date == done && live.updatedAt == done.addingTimeInterval(300))
+    }
+
+    @Test("A second tap logs nothing")
+    func aSecondTap() throws {
+        let model = try model()
+        let (item, draft) = try atTheCardio(model)
+        let done = Date()
+        // Done tapped twice: the second lands on a rating.
+        draft.finishCardio(item: item, model: model, now: done)
+        draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(0.2))
+        #expect(model.live?.items[item].conditioning == nil && draft.cardio?.stage == .confirming)
+        draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(3))
+        let logged = try #require(model.live)
+        #expect(logged.items[item].conditioning?.rating == .orange)
+        // And a rating tapped twice, with the piece already logged by the first.
+        draft.rateCardio(.green, item: item, model: model, now: done.addingTimeInterval(3.1))
+        #expect(model.live == logged)
+    }
+
+    // MARK: The sizes
+
     #if os(iOS)
-    /// The numbers scroll so the ratings under them don't leave the screen: an incline piece has the most to fill in.
-    @Test("Confirming fits a small phone at the largest text size")
-    func confirmingFits() throws {
+    private static let sizes: [DynamicTypeSize] = [
+        .large, .xxxLarge, .accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5,
+    ]
+
+    private func height(_ view: some View, width: CGFloat, _ size: DynamicTypeSize) -> CGFloat {
+        UIHostingController(rootView: view.dynamicTypeSize(size)).sizeThatFits(in: CGSize(width: width, height: 5000)).height
+    }
+
+    /// A first time on every machine, whose line about what to note is the dock's longest, at each text size. An incline
+    /// piece has the most to fill in, and its numbers scroll so the ratings under them don't leave the screen.
+    @Test("The dock fits a small phone at every text size")
+    func dockFits() throws {
         let model = TestApp().onboarded()
-        let exercise = model.catalog.resolve("treadmill-incline-walk")
-        let plan = CardioProgression.plan(for: exercise, slice: 20, window: 10...20, easy: false, logs: [], distance: .km)
-        var entry = CardioDraft(setID: UUID(), plan: plan, exercise: exercise, distance: .km)
-        entry.finish(now: Date())
-        #expect(entry.stage == .confirming && entry.fields.count == 4 && entry.needsNumbers)
-        let draft = SetDraft()
-        draft.cardio = entry
-        let dock = CardioControls(itemIndex: 0, setID: entry.setID, plan: plan).sessionDock()
-            .environment(model).environment(draft).dynamicTypeSize(.accessibility5)
-        let height = UIHostingController(rootView: dock).sizeThatFits(in: CGSize(width: 359, height: 5000)).height
-        // An 812-point phone less its safe areas and the session's bar.
-        #expect(height > 300 && height < 620)
+        for exercise in model.catalog.all where exercise.conditioning?.progression != nil {
+            let plan = CardioProgression.plan(for: exercise, slice: 20, window: 10...20, easy: false, logs: [], distance: .km)
+            let start = Date()
+            let ready = CardioDraft(setID: UUID(), plan: plan, exercise: exercise, distance: .km)
+            var running = ready
+            running.start(now: start)
+            var confirming = running
+            confirming.finish(now: start.addingTimeInterval(900))
+            #expect(confirming.stage == .confirming && confirming.needsNumbers)
+            for entry in [ready, running, confirming] {
+                let draft = SetDraft()
+                draft.cardio = entry
+                let dock = CardioControls(itemIndex: 0, setID: entry.setID, plan: plan).sessionDock().environment(model).environment(draft)
+                for size in Self.sizes {
+                    let height = height(dock, width: 359, size)
+                    // An 812-point phone less its safe areas and the session's bar.
+                    #expect(height > 100 && height < 620, "\(exercise.id), \(entry.stage), \(size)")
+                }
+            }
+            // The first number is whole under the question, where they scroll.
+            for size in Self.sizes where size.isAccessibilitySize {
+                let first = VStack(alignment: .leading, spacing: 12) {
+                    SectionEyebrow("How did it go?")
+                    CardioField(draft: .constant(confirming), field: .intensity, screen: "test")
+                }
+                #expect(height(first, width: 327, size) < CardioControls.scrollHeight, "\(exercise.id), \(size)")
+            }
+        }
+    }
+
+    @Test("The correction opens tall enough to show how it went")
+    func correctionShowsTheRatings() throws {
+        let model = TestApp().onboarded()
+        for exercise in model.catalog.all where exercise.conditioning?.progression != nil {
+            let plan = CardioProgression.plan(for: exercise, slice: 20, window: 10...20, easy: false, logs: [], distance: .km)
+            var entry = CardioDraft(setID: UUID(), plan: plan, exercise: exercise, distance: .km)
+            entry.finish(now: Date())
+            let form = CorrectCardioForm(name: exercise.name, draft: .constant(entry), rating: .constant(.orange))
+            let bars = VStack(spacing: 0) {
+                SheetBar(label: "Cancel", identifier: "test.cancel") {}
+                SheetFoot { Button("Save") {}.primaryAction() }
+            }
+            #expect(height(form, width: 375, .large) + height(bars, width: 375, .large) <= CorrectCardioSheet.height, "\(exercise.id)")
+        }
     }
     #endif
 }
