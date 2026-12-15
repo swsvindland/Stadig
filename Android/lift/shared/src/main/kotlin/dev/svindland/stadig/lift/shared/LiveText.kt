@@ -163,9 +163,9 @@ object LiveText {
     }
 
     /**
-     * The set's header over the logger: "Set 2 of 3", "Warm-up 1 of 2", "Rep-out: as many good reps as you can", "Pick a
-     * weight you think you can do for 8", "Finding your weight · set 1 of 3", "Drop set · set 2 of 3", and with a last time
-     * "Set 2 of 3 · last time 80 kg × 5".
+     * The set's header over the logger: "Set 2 of 3", "Warm-up 1 of 2", "Fast 1 of 2", "Rep-out: as many good reps as you
+     * can", "Pick a weight you think you can do for 8", "Finding your weight · set 1 of 3", "Drop set · set 2 of 3", and with
+     * a last time "Set 2 of 3 · last time 80 kg × 5".
      */
     fun header(
         header: HeaderView,
@@ -178,6 +178,10 @@ object LiveText {
             when (header.label) {
                 HeaderLabel.Warmup -> {
                     strings.get(R.string.warmup_position, number(), count())
+                }
+
+                HeaderLabel.Fast -> {
+                    strings.get(R.string.fast_position, number(), count())
                 }
 
                 HeaderLabel.RepOut -> {
@@ -214,7 +218,7 @@ object LiveText {
     }
 
     /**
-     * The set after a rest: "Next · set 3 of 3", "Next · drop set · set 3 of 3", "Next · warm-up", then " · as many as you
+     * The set after a rest: "Next · set 3 of 3", "Next · drop set · set 3 of 3", "Next · fast 1 of 2", "Next · warm-up", then " · as many as you
      * can" for a rep-out and " · Cable Row" when it is another exercise's.
      */
     fun nextSet(
@@ -225,6 +229,10 @@ object LiveText {
             when {
                 next.warmup -> {
                     strings.get(R.string.live_next_warmup)
+                }
+
+                next.fast -> {
+                    strings.get(R.string.live_next_fast, next.number, next.count)
                 }
 
                 next.style != null -> {
@@ -262,12 +270,16 @@ object LiveText {
             ?: strings.get(R.string.live_logged, name)
     }
 
-    /** What the set just logged is called: "Set 2", "Warm-up". */
+    /** What the set just logged is called: "Set 2", "Warm-up", "Fast 1". */
     fun justLoggedName(
         view: JustLoggedView,
         strings: Strings,
     ): String =
-        if (view.warmup) strings.get(R.string.live_just_warmup) else strings.get(R.string.live_just_set, view.number)
+        when {
+            view.warmup -> strings.get(R.string.live_just_warmup)
+            view.fast -> strings.get(R.string.live_just_fast, view.number)
+            else -> strings.get(R.string.live_just_set, view.number)
+        }
 
     /**
      * What goes on the bar: "25 kg a side · 20 + 5" for two plates, and the total alone, "45 kg a side", for one or for three
@@ -430,7 +442,7 @@ object LiveText {
     ): String =
         strings.get(if (fahrenheit) R.string.live_temperature_fahrenheit else R.string.live_temperature_celsius, shown)
 
-    /** A chip's words: "Rest-pause", "To form breakdown", "As many as you can", "Find weight", "Easy". */
+    /** A chip's words: "Rest-pause", "To form breakdown", "As many as you can", "Find weight", "Easy", "Fast". */
     fun chip(
         chip: Chip,
         strings: Strings,
@@ -442,6 +454,7 @@ object LiveText {
             Chip.AsManyAsYouCan -> strings.get(R.string.live_chip_as_many_as_you_can)
             Chip.FindWeight -> strings.get(R.string.live_chip_find_weight)
             Chip.Easy -> strings.get(R.string.live_chip_easy)
+            Chip.Fast -> strings.get(R.string.live_chip_fast)
         }
 
     /** A set style's name: "Rest-pause", "Drop set". */

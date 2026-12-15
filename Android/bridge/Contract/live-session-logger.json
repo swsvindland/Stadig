@@ -87,6 +87,7 @@
         {
           "doneOn" : "Cable Row",
           "editable" : true,
+          "fast" : false,
           "line" : {
             "kind" : "load",
             "load" : {
@@ -111,6 +112,7 @@
         },
         {
           "editable" : false,
+          "fast" : false,
           "line" : {
             "kind" : "load",
             "load" : {
@@ -140,6 +142,7 @@
         {
           "chip" : "asManyAsYouCan",
           "editable" : false,
+          "fast" : false,
           "line" : {
             "kind" : "reps",
             "parts" : [

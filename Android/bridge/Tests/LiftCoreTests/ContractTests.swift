@@ -192,13 +192,13 @@ extension LiftCoreSuites {
             let styles = Set(SetStyle.allCases.map(\.rawValue))
             let chips =
                 styles.union(
-                    [SetChip.toFormBreakdown, .asManyAsYouCan, .findWeight, .easy].map { LiveSessionBuilder.token($0) })
+                    [SetChip.toFormBreakdown, .asManyAsYouCan, .findWeight, .easy, .fast].map { LiveSessionBuilder.token($0) })
             let empties = Set([PartsDraft.Empty.noBursts, .noDrops, .nothingLighter].map { LiveSessionBuilder.token($0) })
             let docks: Set = ["logger", "rest", "mobility", "done"]
             let controls = Set(LoggerControls.allCases.map(\.rawValue))
-            let labels: Set = ["warmup", "repOut", "pickWeight", "findingWeight", "work"]
+            let labels: Set = ["warmup", "fast", "repOut", "pickWeight", "findingWeight", "work"]
             let loadTitles = Set([LoadBasis.external, .perHand, .bodyweightPlus, .assisted, .none].map { LiveSessionBuilder.loadTitle($0) })
-            let loggerKinds: Set = ["warmup", "rated", "repOut"]
+            let loggerKinds: Set = ["warmup", "fast", "rated", "repOut"]
             let ratings = Set(SetRating.allCases.map(\.rawValue))
             let loadKinds = Set(LoadView.Kind.allCases.map(\.rawValue))
             var seen: [String: Set<String>] = [:]
@@ -368,7 +368,7 @@ extension SessionScreen {
     static let contractMidSession = SessionScreen(
         title: "Upper A",
         prompt: SetView(
-            exerciseName: "Barbell bench press", position: PositionView(warmup: false, number: 2, count: 3), targetReps: 8,
+            exerciseName: "Barbell bench press", position: PositionView(warmup: false, fast: false, number: 2, count: 3), targetReps: 8,
             load: LoadView(kind: .external, amount: 82.5, unit: "kg")),
         done: 5, total: 27, isComplete: false)
 
@@ -499,18 +499,18 @@ extension LiveSessionScreen {
                 warmups: WarmupsView(sets: [ShortView(amount: 20, reps: 5), ShortView(amount: nil, reps: 3)], done: true),
                 sets: [
                     SetRowView(
-                        setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", warmup: false, number: 1, state: "logged",
+                        setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", warmup: false, fast: false, number: 1, state: "logged",
                         line: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false), rating: "orange",
                         ratingLabel: "Just right", doneOn: "Cable Row", style: "dropSet", note: "Felt heavy", editable: true, chip: nil),
                     SetRowView(
-                        setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", warmup: false, number: 2, state: "now",
+                        setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", warmup: false, fast: false, number: 2, state: "now",
                         line: SetLineView(
                             kind: "load", seconds: nil, reps: 5, load: contractLoad,
                             parts: [PartView(reps: 3, amount: 70, guess: true), PartView(reps: 3, amount: nil, guess: false)], plus: false),
                         rating: nil, ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: nil),
                     // Only an open row wears a chip.
                     SetRowView(
-                        setID: "3399FB76-ADC6-478E-AF65-7014D683A194", warmup: false, number: 3, state: "open",
+                        setID: "3399FB76-ADC6-478E-AF65-7014D683A194", warmup: false, fast: false, number: 3, state: "open",
                         line: SetLineView(kind: "reps", seconds: nil, reps: 5, load: nil, parts: [], plus: true), rating: nil,
                         ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: "asManyAsYouCan"),
                 ]),
@@ -555,10 +555,12 @@ extension LiveSessionScreen {
                 kind: "rest", logger: nil,
                 rest: RestView(
                     startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: "Shake out your arms.",
-                    logged: JustLoggedView(warmup: false, number: 2, rating: "red", ratingLabel: "Too heavy", repOutReps: 9, undoable: true),
+                    logged: JustLoggedView(
+                        warmup: false, fast: false, number: 2, rating: "red", ratingLabel: "Too heavy", repOutReps: 9, undoable: true),
                     message: "Take your time.",
                     next: NextSetView(
-                        warmup: false, number: 3, count: 3, style: "restPause", exercise: "Barbell Row", repOut: true, stopAtFormBreakdown: true,
+                        warmup: false, fast: false, number: 3, count: 3, style: "restPause", exercise: "Barbell Row", repOut: true,
+                        stopAtFormBreakdown: true,
                         target: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: true),
                         platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil),
             options: nil, joints: []),
@@ -583,7 +585,8 @@ extension LiveSessionScreen {
             exercises: 4, strip: nil, focus: nil, next: nil, others: [], notes: [],
             dock: DockView(
                 kind: "done", logger: nil, rest: nil, mobility: nil,
-                undo: JustLoggedView(warmup: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true)),
+                undo: JustLoggedView(
+                    warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true)),
             options: nil, joints: []),
         ended: nil, typedInvalid: false, edit: nil)
 

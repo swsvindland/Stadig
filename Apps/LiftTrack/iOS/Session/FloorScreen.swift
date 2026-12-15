@@ -119,17 +119,12 @@ private struct FloorSetView: View {
 
     // MARK: Pieces
 
-    /// "Set 2 of 3", "Warm-up 1 of 3", or a drill's block, and the sets in the strip: the warm-ups
-    /// during the warm-ups, the work sets after.
+    /// "Set 2 of 3", "Warm-up 1 of 3", "Fast 1 of 2", or a drill's block, and the sets in the strip: the
+    /// warm-ups during the warm-ups, the work sets after, then the fast ones.
     private func position(_ item: LiveItem, _ set: LiveSet) -> (label: String, indices: [Int]) {
-        let warmup = set.prescription.kind == .warmup
-        let indices = item.sets.indices.filter { (item.sets[$0].prescription.kind == .warmup) == warmup }
-        let number = (indices.firstIndex(of: self.set) ?? 0) + 1
-        let label =
-            indices.count <= 1 && !item.plan.isStrength
-            ? item.plan.block.label
-            : "\(warmup ? "Warm-up" : "Set") \(number) of \(indices.count)"
-        return (label, indices)
+        let place = SetPosition(self.set, in: item.sets)
+        let label = place.count <= 1 && !item.plan.isStrength ? item.plan.block.label : place.title
+        return (label, SetPosition.group(of: self.set, in: item.sets))
     }
 
     private func header(_ item: LiveItem, _ set: LiveSet, _ exercise: Exercise) -> some View {
@@ -183,14 +178,15 @@ private struct FloorSetView: View {
             lines.append(set.prescription.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can")
         case .timed(let seconds):
             lines.append(draft.timerStart == nil ? "Hold for \(Format.duration(seconds))" : "Holding")
+        case .fast:
+            lines.append("As fast as good form allows")
         case .done where exercise.unilateral:
             lines.append("Each side")
         default:
             break
         }
-        if set.prescription.kind != .warmup, item.plan.isStrength {
-            let number = item.sets[...self.set].filter { $0.prescription.kind != .warmup }.count
-            if let last = model.lastTime(exercise, setNumber: number) {
+        if set.prescription.kind.countsAsWork, item.plan.isStrength {
+            if let last = model.lastTime(exercise, setNumber: SetPosition(self.set, in: item.sets).number) {
                 lines.append("Last time \(Format.logged(last, exercise: exercise, unit: model.gym.unit))")
             }
         }
@@ -209,7 +205,7 @@ private struct FloorSetView: View {
             return .clock(start: draft.timerStart, seconds: seconds)
         case .done:
             return .reps(set.prescription.targetReps)
-        case .rated, .warmup, .repOut:
+        case .rated, .warmup, .fast, .repOut:
             let load = Format.load(draft.load, unit: model.gym.unit, basis: exercise.loadBasis)
             let parts = load.split(separator: " ", maxSplits: 1).map(String.init)
             // A number to lift: "70 kg", "+10 kg", "15 kg each". Bodyweight is the reps alone.
@@ -239,7 +235,7 @@ private struct FloorSetView: View {
     private var tapLabel: String {
         switch kind {
         case .rated: SetRating.orange.label
-        case .warmup, .done: "Done"
+        case .warmup, .fast, .done: "Done"
         case .repOut: "Log \(draft.reps) reps"
         case .timed: draft.timerStart == nil ? "Start" : "Done"
         }
@@ -250,7 +246,7 @@ private struct FloorSetView: View {
         case .rated: "Double-tap to log it as Just right. Easy and Missed are in the actions."
         case .repOut: "Swipe up or down to count the reps, double-tap to log them."
         case .timed: draft.timerStart == nil ? "Double-tap to start the clock." : "Double-tap when you're done."
-        case .warmup, .done: "Double-tap to log it."
+        case .warmup, .fast, .done: "Double-tap to log it."
         }
     }
 
@@ -273,7 +269,7 @@ private struct FloorSetView: View {
     private func tap() {
         switch kind {
         case .rated: log(.orange)
-        case .warmup, .repOut: log(nil)
+        case .warmup, .fast, .repOut: log(nil)
         case .done: logTimed()
         case .timed:
             if draft.timerStart == nil {
@@ -343,7 +339,7 @@ private struct SwipeActions: ViewModifier {
                 @unknown default: break
                 }
             }
-        case .warmup, .timed, .done:
+        case .warmup, .fast, .timed, .done:
             content
         }
     }

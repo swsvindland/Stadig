@@ -211,7 +211,9 @@ data class ShortView(
 data class SetRowView(
     val setID: String,
     val warmup: Boolean,
-    /** Counted apart for warm-ups and work. */
+    /** One of a strength block's fast sets: light, unrated, after the work. */
+    val fast: Boolean,
+    /** Counted apart for warm-ups, work and fast sets. */
     val number: Int,
     val state: RowState,
     val line: SetLineView,
@@ -423,6 +425,7 @@ data class RestView(
 @Serializable
 data class JustLoggedView(
     val warmup: Boolean,
+    val fast: Boolean,
     val number: Int,
     val rating: String?,
     val ratingLabel: String?,
@@ -433,6 +436,7 @@ data class JustLoggedView(
 @Serializable
 data class NextSetView(
     val warmup: Boolean,
+    val fast: Boolean,
     val number: Int,
     val count: Int,
     val style: SetStyle?,
@@ -547,6 +551,9 @@ enum class Chip {
 
     @SerialName("easy")
     Easy,
+
+    @SerialName("fast")
+    Fast,
 }
 
 /** How a [SetLineView] reads. */
@@ -593,11 +600,14 @@ enum class Controls {
     Heat,
 }
 
-/** What kind of set it is: a warm-up, a rep-out, or one that is rated. */
+/** What kind of set it is: a warm-up, a fast set, a rep-out, or one that is rated. */
 @Serializable
 enum class SetKind {
     @SerialName("warmup")
     Warmup,
+
+    @SerialName("fast")
+    Fast,
 
     @SerialName("repOut")
     RepOut,
@@ -611,6 +621,9 @@ enum class SetKind {
 enum class HeaderLabel {
     @SerialName("warmup")
     Warmup,
+
+    @SerialName("fast")
+    Fast,
 
     @SerialName("repOut")
     RepOut,

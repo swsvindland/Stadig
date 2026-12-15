@@ -44,20 +44,22 @@ class LiveTextTest {
 
     private fun next(
         warmup: Boolean = false,
+        fast: Boolean = false,
         number: Int = 3,
         count: Int = 3,
         style: SetStyle? = null,
         exercise: String? = null,
         repOut: Boolean = false,
         target: SetLineView = line(),
-    ) = NextSetView(warmup, number, count, style, exercise, repOut, false, target, null, WeightUnit.Kg, null)
+    ) = NextSetView(warmup, fast, number, count, style, exercise, repOut, false, target, null, WeightUnit.Kg, null)
 
     private fun just(
         warmup: Boolean = false,
+        fast: Boolean = false,
         number: Int = 2,
         ratingLabel: String? = null,
         repOutReps: Int? = null,
-    ) = JustLoggedView(warmup, number, null, ratingLabel, repOutReps, true)
+    ) = JustLoggedView(warmup, fast, number, null, ratingLabel, repOutReps, true)
 
     // Format.words (Format.swift's logged and the set rows).
     @Test
@@ -185,6 +187,7 @@ class LiveTextTest {
     @Test
     fun theHeaderNamesTheSet() {
         assertEquals("Warm-up 1 of 2", LiveText.header(header(HeaderLabel.Warmup, 1, 2), strings, uk))
+        assertEquals("Fast 1 of 2", LiveText.header(header(HeaderLabel.Fast, 1, 2), strings, uk))
         assertEquals("Set 2 of 3", LiveText.header(header(HeaderLabel.Work, 2, 3), strings, uk))
         assertEquals(
             "Drop set · set 2 of 3",
@@ -228,6 +231,7 @@ class LiveTextTest {
             LiveText.nextSet(next(number = 2, style = SetStyle.RestPause), strings),
         )
         assertEquals("Next · warm-up", LiveText.nextSet(next(warmup = true), strings))
+        assertEquals("Next · fast 1 of 2", LiveText.nextSet(next(fast = true, number = 1, count = 2), strings))
         assertEquals("Next · set 3 of 3 · as many as you can", LiveText.nextSet(next(repOut = true), strings))
         assertEquals(
             "Next · set 1 of 3 · Cable row",
@@ -244,6 +248,7 @@ class LiveTextTest {
         assertEquals("Set 4 logged", LiveText.justLogged(just(number = 4), strings))
         assertEquals("Set 2", LiveText.justLoggedName(just(), strings))
         assertEquals("Warm-up", LiveText.justLoggedName(just(warmup = true), strings))
+        assertEquals("Fast 1 logged", LiveText.justLogged(just(fast = true, number = 1), strings))
     }
 
     private fun focus(
@@ -392,6 +397,7 @@ class LiveTextTest {
         assertEquals("As many as you can", LiveText.chip(Chip.AsManyAsYouCan, strings))
         assertEquals("Find weight", LiveText.chip(Chip.FindWeight, strings))
         assertEquals("Easy", LiveText.chip(Chip.Easy, strings))
+        assertEquals("Fast", LiveText.chip(Chip.Fast, strings))
     }
 
     @Test

@@ -428,7 +428,7 @@ struct SetListCard: View {
         let unit = model.gym.unit
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
-                SetNumber(text: row.warmup ? "W\(row.number)" : "\(row.number)", state: SetNumber.State(row.state))
+                SetNumber(text: "\(row.warmup ? "W" : row.fast ? "F" : "")\(row.number)", state: SetNumber.State(row.state))
                 if set.logged != nil {
                     SetValue(line: row.line, plus: false, unit: unit, quiet: true)
                     Spacer(minLength: 4)

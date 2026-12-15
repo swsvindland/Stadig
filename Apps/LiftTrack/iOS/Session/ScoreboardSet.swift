@@ -81,14 +81,12 @@ struct BoardSet: View {
 
     /// "Set 2 of 3", a strip of the sets, and last time.
     private func position(_ item: LiveItem, _ exercise: Exercise) -> some View {
-        let warmup = item.sets[set].prescription.kind == .warmup
-        let indices = item.sets.indices.filter { (item.sets[$0].prescription.kind == .warmup) == warmup }
-        let number = (indices.firstIndex(of: set) ?? 0) + 1
-        let label =
-            indices.count <= 1 && !item.plan.isStrength ? item.plan.block.label : "\(warmup ? "Warm-up" : "Set") \(number) of \(indices.count)"
+        let place = SetPosition(set, in: item.sets)
+        let indices = SetPosition.group(of: set, in: item.sets)
+        let label = place.count <= 1 && !item.plan.isStrength ? item.plan.block.label : place.title
         let last =
-            warmup || !item.plan.isStrength
-            ? nil : model.lastTime(exercise, setNumber: number).map { Format.logged($0, exercise: exercise, unit: model.gym.unit) }
+            !item.sets[set].prescription.kind.countsAsWork || !item.plan.isStrength
+            ? nil : model.lastTime(exercise, setNumber: place.number).map { Format.logged($0, exercise: exercise, unit: model.gym.unit) }
         let strip = HStack(spacing: 16) {
             Text(label).font(.system(size: 32, weight: .bold)).tracking(-0.8).foregroundStyle(Ink.text).fixedSize()
             if indices.count > 1 {
@@ -202,7 +200,7 @@ struct BoardSet: View {
             return .clock(start: draft.timerStart, seconds: seconds)
         case .done:
             return .reps(live.items[item].sets[set].prescription.targetReps)
-        case .rated, .warmup, .repOut:
+        case .rated, .warmup, .fast, .repOut:
             let load = Format.load(draft.load, unit: model.gym.unit, basis: exercise.loadBasis)
             let parts = load.split(separator: " ", maxSplits: 1).map(String.init)
             guard exercise.loadBasis != .none, let number = parts.first, number.contains(where: \.isNumber) else {
@@ -240,6 +238,7 @@ struct BoardSet: View {
         switch kind {
         case .rated: "How did it feel?"
         case .warmup: "Warm-up: log it when it's done"
+        case .fast: "Lift it as fast as you can with good form. It should feel easy."
         case .repOut: set.prescription.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can"
         case .timed(let seconds): draft.timerStart == nil ? "Hold for \(Format.duration(seconds))" : "Holding"
         case .done: "Log it when it's done"
@@ -277,6 +276,10 @@ struct BoardSet: View {
                     .accessibilityLabel("One more rep")
             case .warmup:
                 BoardZone(title: "Done", detail: "Warm-up", filled: true) { log(nil) }
+                    .keyboardShortcut(.return, modifiers: [])
+                    .accessibilityIdentifier("scoreboard.done")
+            case .fast:
+                BoardZone(title: "Done", detail: "Fast", filled: true) { log(nil) }
                     .keyboardShortcut(.return, modifiers: [])
                     .accessibilityIdentifier("scoreboard.done")
             case .timed(let seconds):

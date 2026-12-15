@@ -41,7 +41,7 @@ public enum LastTime {
     public static func set(_ history: [LoggedSet], setNumber: Int, today: Day, timeZone: TimeZone) -> LoggedSet? {
         var sets: [LoggedSet] = []
         var day: Day?
-        for set in history.reversed() where set.kind != .warmup {
+        for set in history.reversed() where set.kind.countsAsWork {
             let setDay = Day(set.date, timeZone: timeZone)
             guard setDay < today else { continue }
             if let day, setDay != day { break }
@@ -55,8 +55,8 @@ public enum LastTime {
 }
 
 extension SetKind {
-    /// Whether the set is rated when logged: a warm-up and a rep-out aren't.
-    public var isRated: Bool { self != .warmup && self != .repOut }
+    /// Whether the set is rated when logged: a warm-up, a fast set and a rep-out aren't.
+    public var isRated: Bool { countsAsWork && self != .repOut }
 }
 
 /// The chip a set's row wears when it isn't the one in front of you. A fact: the screens say it in words.
@@ -66,14 +66,16 @@ public enum SetChip: Equatable, Sendable {
     case asManyAsYouCan
     case findWeight
     case easy
+    case fast
 
-    /// The style, else what a rep-out, a weight-finding set or a deload set is; nil for the rest.
+    /// The style, else what a rep-out, a weight-finding set, a deload set or a fast set is; nil for the rest.
     public static func of(_ prescription: SetPrescription) -> SetChip? {
         if let style = prescription.style { return .style(style) }
         return switch prescription.kind {
         case .repOut: prescription.stopAtFormBreakdown ? .toFormBreakdown : .asManyAsYouCan
         case .findingWeight: .findWeight
         case .deload: .easy
+        case .fast: .fast
         default: nil
         }
     }
@@ -87,10 +89,11 @@ public struct LoggerHeader: Equatable, Sendable {
         case pickWeight(reps: Int)
         case findingWeight(number: Int, count: Int)
         case work(number: Int, count: Int, style: SetStyle?)
+        case fast(number: Int, count: Int)
     }
 
     public var label: Label
-    /// Nil for a warm-up.
+    /// Nil for a warm-up and a fast set: neither has a last time worth beating.
     public var lastTime: LoggedSet?
     /// Plate-paired strength work, at the draft's load.
     public var platesPerSide: [Double]?
@@ -100,24 +103,20 @@ public struct LoggerHeader: Equatable, Sendable {
         lastTime: (_ setNumber: Int) -> LoggedSet?
     ) -> LoggerHeader {
         let set = item.sets[index]
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        let position = item.sets[...index].filter {
-            $0.prescription.kind == set.prescription.kind || set.prescription.kind != .warmup && $0.prescription.kind != .warmup
-        }.count
+        let place = SetPosition(index, in: item.sets)
+        let position = place.number
         let label: Label =
             switch set.prescription.kind {
-            case .warmup:
-                .warmup(
-                    number: item.sets[...index].filter { $0.prescription.kind == .warmup }.count,
-                    count: item.sets.filter { $0.prescription.kind == .warmup }.count)
+            case .warmup: .warmup(number: position, count: place.count)
+            case .fast: .fast(number: position, count: place.count)
             case .repOut:
                 .repOut(stopAtFormBreakdown: set.prescription.stopAtFormBreakdown)
             case .findingWeight:
                 set.prescription.loadKg == nil
-                    ? .pickWeight(reps: set.prescription.targetReps) : .findingWeight(number: position, count: work.count)
-            default: .work(number: position, count: work.count, style: set.prescription.style)
+                    ? .pickWeight(reps: set.prescription.targetReps) : .findingWeight(number: position, count: place.count)
+            default: .work(number: position, count: place.count, style: set.prescription.style)
             }
-        let last = set.prescription.kind == .warmup ? nil : lastTime(position)
+        let last = set.prescription.kind.countsAsWork ? lastTime(position) : nil
         let plates = exercise.equipment.platePaired && item.plan.isStrength ? increments.platesPerSide(draftLoadKg) : nil
         return LoggerHeader(label: label, lastTime: last, platesPerSide: plates)
     }
@@ -126,7 +125,8 @@ public struct LoggerHeader: Equatable, Sendable {
 /// The set after a rest, as the rest's dock and Floor mode name it.
 public struct NextSetFacts: Equatable, Sendable {
     public var warmup: Bool
-    /// Work sets counted from 1, this one included.
+    public var fast: Bool
+    /// Sets of its kind (work, warm-up or fast) counted from 1, this one included.
     public var number: Int
     public var count: Int
     public var style: SetStyle?
@@ -152,12 +152,11 @@ public struct NextSetFacts: Equatable, Sendable {
         let set = item.sets[position.set]
         let exercise = catalog.resolve(item.exerciseID)
         let increments = increments(exercise)
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        let number = item.sets[...position.set].filter { $0.prescription.kind != .warmup }.count
+        let place = SetPosition(position.set, in: item.sets)
         var first = set.prescription
         first.parts = nil
         return NextSetFacts(
-            warmup: set.prescription.kind == .warmup, number: number, count: work.count, style: set.prescription.style,
+            warmup: place.isWarmup, fast: place.isFast, number: place.number, count: place.count, style: set.prescription.style,
             exerciseID: item.exerciseID, otherExercise: item.id != rest.itemID, repOut: set.prescription.kind == .repOut,
             stopAtFormBreakdown: set.prescription.stopAtFormBreakdown, target: first,
             platesPerSide: exercise.equipment.platePaired ? increments.platesPerSide(set.prescription.loadKg ?? 0) : nil,
@@ -169,7 +168,8 @@ public struct NextSetFacts: Equatable, Sendable {
 /// The set a rest follows, and whether Undo takes it back.
 public struct JustLoggedFacts: Equatable, Sendable {
     public var warmup: Bool
-    /// Work sets counted from 1.
+    public var fast: Bool
+    /// Work sets, or fast ones, counted from 1.
     public var number: Int
     public var rating: SetRating?
     /// A rep-out's reps.
@@ -182,10 +182,13 @@ public struct JustLoggedFacts: Equatable, Sendable {
         else { return nil }
         let sets = live.items[index].sets
         let undoable = live.undoableSet.map { $0.item == index && $0.set == set } ?? false
-        if logged.kind == .warmup { return JustLoggedFacts(warmup: true, number: 0, rating: nil, repOutReps: nil, undoable: undoable) }
-        let number = sets[...set].filter { $0.prescription.kind != .warmup }.count
+        if logged.kind == .warmup {
+            return JustLoggedFacts(warmup: true, fast: false, number: 0, rating: nil, repOutReps: nil, undoable: undoable)
+        }
+        let number = SetPosition(set, in: sets).number
         return JustLoggedFacts(
-            warmup: false, number: number, rating: logged.rating, repOutReps: logged.kind == .repOut ? logged.reps : nil, undoable: undoable)
+            warmup: false, fast: logged.kind == .fast, number: number, rating: logged.rating, repOutReps: logged.kind == .repOut ? logged.reps : nil,
+            undoable: undoable)
     }
 
     /// The set last logged in an exercise (the one a rest follows), or nil when none is.

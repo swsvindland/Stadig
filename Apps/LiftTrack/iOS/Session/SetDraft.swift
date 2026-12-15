@@ -141,6 +141,7 @@ extension SetChip {
         case .asManyAsYouCan: "As many as you can"
         case .findWeight: "Find weight"
         case .easy: "Easy"
+        case .fast: "Fast"
         }
     }
 }
@@ -148,7 +149,7 @@ extension SetChip {
 /// The set a rest follows, as the rest names it ("Set 2 logged · Just right"), and whether Undo
 /// takes it back.
 struct JustLogged: Equatable {
-    /// "Set 2", "Warm-up".
+    /// "Set 2", "Warm-up", "Fast 1".
     var name: String
     var rating: SetRating?
     /// The rating, or a rep-out's reps.
@@ -162,7 +163,7 @@ struct JustLogged: Equatable {
 extension JustLogged {
     /// The words for the facts LiftEngine works out. In an extension, so the memberwise initializer stays.
     init(_ facts: JustLoggedFacts) {
-        name = facts.warmup ? "Warm-up" : "Set \(facts.number)"
+        name = facts.warmup ? "Warm-up" : "\(facts.fast ? "Fast" : "Set") \(facts.number)"
         rating = facts.rating
         detail = facts.warmup ? nil : facts.rating?.label ?? facts.repOutReps.map { "\($0) reps" }
         undoable = facts.undoable

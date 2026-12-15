@@ -101,12 +101,12 @@ struct LiveSessionBuilder {
 
     private func setRow(_ row: SetListFacts.Row, of item: LiveItem) throws(LiftCoreError) -> SetRowView {
         SetRowView(
-            setID: item.sets[row.index].id.uuidString, warmup: row.warmup, number: row.number, state: Self.token(row.state),
+            setID: item.sets[row.index].id.uuidString, warmup: row.warmup, fast: row.fast, number: row.number, state: Self.token(row.state),
             line: try SetLineView(row.line, plus: row.repOut, unit: unit), rating: row.rating?.rawValue, ratingLabel: row.rating?.label,
             doneOn: row.doneOn, style: row.style?.rawValue, note: row.note, editable: row.editable, chip: row.chip.map(Self.token))
     }
 
-    /// The chip as one token: a style's raw value, or what a rep-out, a weight-finding set or a deload set is.
+    /// The chip as one token: a style's raw value, or what a rep-out, a weight-finding set, a deload set or a fast set is.
     static func token(_ chip: SetChip) -> String {
         switch chip {
         case .style(let style): style.rawValue
@@ -114,6 +114,7 @@ struct LiveSessionBuilder {
         case .asManyAsYouCan: "asManyAsYouCan"
         case .findWeight: "findWeight"
         case .easy: "easy"
+        case .fast: "fast"
         }
     }
 
@@ -198,7 +199,7 @@ struct LiveSessionBuilder {
     private func nextSet(_ facts: NextSetFacts) throws(LiftCoreError) -> NextSetView {
         let exercise = catalog.resolve(facts.exerciseID)
         return NextSetView(
-            warmup: facts.warmup, number: facts.number, count: facts.count, style: facts.style?.rawValue,
+            warmup: facts.warmup, fast: facts.fast, number: facts.number, count: facts.count, style: facts.style?.rawValue,
             exercise: facts.otherExercise ? exercise.name : nil, repOut: facts.repOut, stopAtFormBreakdown: facts.stopAtFormBreakdown,
             target: try SetLineView(SetLineFacts.firstSet(facts.target, exercise: exercise, unit: unit), plus: facts.repOut, unit: unit),
             platesPerSide: try Self.finite(facts.platesPerSide), plateUnit: facts.plateUnit.rawValue, bar: try Self.finite(facts.barWeight))
@@ -261,6 +262,8 @@ struct LiveSessionBuilder {
         switch header.label {
         case .warmup(let number, let count):
             (view.label, view.number, view.count) = ("warmup", number, count)
+        case .fast(let number, let count):
+            (view.label, view.number, view.count) = ("fast", number, count)
         case .repOut(let stop):
             view.label = "repOut"
             view.stopAtFormBreakdown = stop
@@ -366,8 +369,14 @@ struct LiveSessionBuilder {
             parts: parts)
     }
 
-    /// warmup, repOut or rated: the same token for a prescription's kind and a logged set's.
-    static func kind(_ kind: SetKind) -> String { kind == .warmup ? "warmup" : (kind.isRated ? "rated" : "repOut") }
+    /// warmup, fast, repOut or rated: the same token for a prescription's kind and a logged set's.
+    static func kind(_ kind: SetKind) -> String {
+        switch kind {
+        case .warmup: "warmup"
+        case .fast: "fast"
+        default: kind.isRated ? "rated" : "repOut"
+        }
+    }
 
     static func token(_ empty: PartsDraft.Empty) -> String {
         switch empty {
@@ -403,7 +412,7 @@ extension ItemOptionsView {
 extension JustLoggedView {
     init(_ facts: JustLoggedFacts) {
         self.init(
-            warmup: facts.warmup, number: facts.number, rating: facts.rating?.rawValue, ratingLabel: facts.rating?.label,
+            warmup: facts.warmup, fast: facts.fast, number: facts.number, rating: facts.rating?.rawValue, ratingLabel: facts.rating?.label,
             repOutReps: facts.repOutReps, undoable: facts.undoable)
     }
 }

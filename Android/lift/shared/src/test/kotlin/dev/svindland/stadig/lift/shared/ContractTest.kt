@@ -414,7 +414,7 @@ class ContractTest {
                 prompt =
                     SetView(
                         exerciseName = "Barbell bench press",
-                        position = SetPositionView(warmup = false, number = 2, count = 3),
+                        position = SetPositionView(warmup = false, fast = false, number = 2, count = 3),
                         targetReps = 8,
                         load = LoadView(LoadKind.External, amount = 82.5, unit = WeightUnit.Kg),
                     ),

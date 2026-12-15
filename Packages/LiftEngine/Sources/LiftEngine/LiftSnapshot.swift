@@ -138,6 +138,11 @@ public struct LiftSnapshot: Sendable {
                 profile: profile, gym: gymForToday, kind: next.mesocycle.block.kind, start: next.mesocycle.block.start,
                 loadingWeeks: next.mesocycle.block.loadingWeeks, phase: analysis.phase)
             input.profile.schedule.minutesPerSession = minutesAvailable
+            // The minimum dose does its lifts one after the other, so a longer day cut down to it keeps its
+            // two main lifts instead of giving the second's place to a partner for the first.
+            if analysis.life.minimumEffectiveDose, !planned.strengthSlots.contains(where: { $0.supersetGroup != nil }) {
+                input.settings.pairsSupersets = false
+            }
             day = ProgramGenerator.refit(planned, minutes: minutesAvailable, input: input)
         }
         let context = context(analysis, sessionIndexInWeek: sessionIndexInWeek)

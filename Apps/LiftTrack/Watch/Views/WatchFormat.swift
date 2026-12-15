@@ -99,15 +99,8 @@ enum WatchFormat {
         return seconds % 60 == 0 ? "\(seconds / 60) min" : clock(seconds)
     }
 
-    /// "Warm-up 1 of 2" or "Set 2 of 3": warm-ups and work are counted apart.
-    static func setPosition(_ index: Int, in sets: [LiveSet]) -> String {
-        let position = SetPosition(index, in: sets)
-        if position.isWarmup {
-            return "Warm-up \(position.number) of \(position.count)"
-        } else {
-            return "Set \(position.number) of \(position.count)"
-        }
-    }
+    /// "Warm-up 1 of 2", "Set 2 of 3" or "Fast 1 of 2": each is counted apart.
+    static func setPosition(_ index: Int, in sets: [LiveSet]) -> String { SetPosition(index, in: sets).title }
 
     /// What a set asks for, in a few words.
     static func hint(_ prescription: SetPrescription) -> String {
@@ -120,6 +113,7 @@ enum WatchFormat {
         case .repOut:
             return prescription.stopAtFormBreakdown ? "Rep-out: as many as you can, stop when form breaks." : "Rep-out: as many as you can."
         case .deload: return "Deload: nowhere near failure."
+        case .fast: return "As fast as you can, good form. Easy."
         case .working:
             let reserve = Int(prescription.targetRIR.rounded())
             return reserve == 0 ? "Close to failure." : "Leave about \(reserve) in the tank."

@@ -504,7 +504,7 @@ struct DayCard: View {
     var body: some View {
         // A handful of blocks: cheap enough to put in order here, for every caller alike.
         let shown = model.inSessionOrder(day, minutes: mesocycle.minutesPerSession)
-        let styleLines = model.styleLines(for: day, of: mesocycle)
+        let setLines = model.setLines(for: day, of: mesocycle)
         let name = Text(shown.name).font(.system(size: nameSize, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -540,7 +540,7 @@ struct DayCard: View {
                         Spacer()
                         Text("\(slot.sets(week: 0)) × \(slot.repRange.label)").font(.subheadline.monospacedDigit()).foregroundStyle(Ink.text2)
                     }
-                    if let line = styleLines[slot.id] {
+                    if let line = setLines[slot.id] {
                         Text(line).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("plan.styleLine")
                     }
@@ -579,7 +579,7 @@ struct DayDetail: View {
         {
             // As the session will run it: a day stored before the new order loses its warm-up here too.
             let day = model.inSessionOrder(stored, minutes: mesocycle.minutesPerSession)
-            let styleLines = model.styleLines(for: stored, of: mesocycle)
+            let setLines = model.setLines(for: stored, of: mesocycle)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !sizeClass.isWide {
@@ -592,7 +592,7 @@ struct DayDetail: View {
                             title: block.kind.label, detail: block.kind == .cooldown ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
                             minHeight: 48
                         ) {
-                            ForEach(block.slots) { slot in row(slot, styleLine: styleLines[slot.id]) }
+                            ForEach(block.slots) { slot in row(slot, setLine: setLines[slot.id]) }
                         }
                     }
                     if let heat = model.heatOffer(minutes: mesocycle.minutesPerSession) {
@@ -650,8 +650,8 @@ struct DayDetail: View {
     }
 
     /// A slot: the exercise and what's asked of it, its sets each week at the right, and for a lift
-    /// the round swap button. `styleLine` says the weeks it ends in a rest-pause or drop set.
-    private func row(_ slot: SlotPlan, styleLine: String?) -> some View {
+    /// the round swap button. `setLine` says the weeks it ends in a rest-pause or drop set, or its fast sets.
+    private func row(_ slot: SlotPlan, setLine: String?) -> some View {
         let exercise = model.catalog.resolve(slot.exerciseID)
         let strength = slot.role == .main || slot.role == .accessory
         return HStack(spacing: 10) {
@@ -664,8 +664,8 @@ struct DayDetail: View {
                         if strength {
                             Text(strengthLine(slot, exercise: exercise)).font(.caption).foregroundStyle(Ink.text3)
                         }
-                        if let styleLine {
-                            Text(styleLine).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                        if let setLine {
+                            Text(setLine).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("plan.styleLine")
                         }
                         if let reason = slot.reason {
