@@ -41,7 +41,7 @@ extension LiftCoreSuites {
             // Fifty minutes against the plan's estimate: under it by the difference, which is negative when it ran over.
             #expect(summary.minutes == 50)
             #expect(summary.underPlan == planMinutes - 50)
-            #expect(summary.plannedSets == 8 && summary.sets == 8)
+            #expect(summary.plannedSets == 9 && summary.sets == 9)
             // Weights were lifted, so it says how much and not how it kept to its plan.
             let lifted = try #require(summary.lifted)
             #expect(lifted.unit == "t" && lifted.digits == 1 && lifted.amount > 1 && lifted.amount < 2)
