@@ -7,16 +7,22 @@ import SystemCore
 // and doing the one looked at now. The same two on the phone, the scoreboard and the two panes.
 
 /// The way back, over the dock for as long as another exercise shows. It names the exercise in front
-/// of you, since the dock under it still logs that one's set or runs its rest.
+/// of you, since the dock under it still logs that one's set or runs its rest. Where
+/// the dock is folded away (`folded(_:)`), it keeps a running rest's countdown.
 struct BackToCurrent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.sessionScale) private var scale
     let live: LiveSession
+    /// Whether the dock is folded away, so the rest's countdown is here.
+    let folded: Bool
     let back: () -> Void
 
     var body: some View {
         if let index = SessionLook.followed(in: live) {
             let name = model.catalog.resolve(live.items[index].exerciseID).name
+            let countdown =
+                folded
+                ? model.activeRest.map { Text(timerInterval: Date()...max(Date(), $0.endsAt), countsDown: true) } : nil
             Button(action: back) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -24,6 +30,10 @@ struct BackToCurrent: View {
                         Text(name).font(scale.isLarge ? .title3.weight(.semibold) : .subheadline.weight(.semibold)).foregroundStyle(Ink.text)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                        if let countdown {
+                            countdown.font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.text2)
+                                .multilineTextAlignment(.leading)
+                        }
                     }
                     Spacer(minLength: 8)
                     Label("Back", systemImage: "arrow.uturn.backward")
@@ -47,8 +57,36 @@ struct BackToCurrent: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Back to \(name)")
+            .accessibilityValue(countdown ?? Text(verbatim: ""))
             .accessibilityHint(live.isComplete ? "Every set is done" : "The exercise you're on")
             .accessibilityIdentifier("session.backToCurrent")
+        }
+    }
+}
+
+extension View {
+    /// The dock out of the way of another exercise's sets, where it and the way back would cover them:
+    /// at the accessibility text sizes, and in a short window (`tooShort(_:)`). Folded rather than gone,
+    /// so a load already changed, or a drill's timer, is as it was on the way back; disabled, so its
+    /// keyboard shortcuts don't log a set out of sight.
+    func folded(_ folds: Bool) -> some View {
+        frame(height: folds ? 0 : nil, alignment: .top)
+            .opacity(folds ? 0 : 1)
+            .disabled(folds)
+            .accessibilityHidden(folds)
+    }
+
+    /// Notes whether a session's page is too short to show another exercise's sets over a rest: the
+    /// Mac's and Vision Pro's windows at their first size, an iPhone Duo closed. The keyboard doesn't
+    /// count, or typing a load would fold the dock it's typed in.
+    func tooShort(_ short: Binding<Bool>) -> some View {
+        background {
+            Color.clear.ignoresSafeArea(.keyboard)
+                .onGeometryChange(for: Bool.self) {
+                    $0.size.height < 740
+                } action: {
+                    short.wrappedValue = $0
+                }
         }
     }
 }

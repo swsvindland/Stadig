@@ -11,6 +11,7 @@ struct SessionScreen: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The set's load, reps and clock, shared by the dock and Floor mode.
     @State private var draft = SetDraft()
     @State private var floor = FloorMode()
@@ -26,6 +27,8 @@ struct SessionScreen: View {
     /// Another exercise opened in place of the one in front of you. The screen's own: the session, the
     /// Watch and the Live Activity carry on as they were.
     @State private var look = SessionLook()
+    /// Whether the phone's page is too short for the dock and another exercise's sets.
+    @State private var short = false
     @State private var confirmDiscard = false
     @State private var about: ExerciseAbout?
     /// The exercise whose steps at the gym are being set.
@@ -213,6 +216,7 @@ struct SessionScreen: View {
     private func column(_ live: LiveSession) -> some View {
         let index = look.shown(in: live)
         let looking = look.away(in: live) != nil
+        let folds = looking && (short || typeSize.isAccessibilitySize)
         return VStack(spacing: 0) {
             SessionTopBar(live: live, menu: AnyView(options(live)))
                 .padding(.horizontal, 16)
@@ -256,11 +260,12 @@ struct SessionScreen: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 if looking {
-                    BackToCurrent(live: live) { show(live) { $0.close() } }
+                    BackToCurrent(live: live, folded: folds) { show(live) { $0.close() } }
                         .padding(.horizontal, 8)
                         .transition(.rise(reduceMotion: reduceMotion))
                 }
                 BottomPanel(finish: { showFeedback = true })
+                    .folded(folds)
             }
             // What scrolls under the dock fades into the ground rather than showing round its corners,
             // or, gone sooner, between the way back and the dock.
@@ -274,6 +279,7 @@ struct SessionScreen: View {
                 .allowsHitTesting(false)
             }
         }
+        .tooShort($short)
     }
 
     /// Opens an exercise, or goes back, and says which shows now.
@@ -413,11 +419,13 @@ struct SessionWorkspace: View {
 /// rest: the two panes' wider one, and the scoreboard's left side while another exercise is open.
 struct ExercisePane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     let live: LiveSession
     @Binding var look: SessionLook
     let swap: (Int) -> Void
     let edit: (Int, Int) -> Void
     let finish: () -> Void
+    @State private var short = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -442,7 +450,7 @@ struct ExercisePane: View {
             }
             .background(.pageBackground)
             if looking {
-                BackToCurrent(live: live) { look.close() }
+                BackToCurrent(live: live, folded: folds) { look.close() }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .frame(maxWidth: 820)
@@ -451,16 +459,20 @@ struct ExercisePane: View {
             // of a short window (Vision Pro's at its first size), a rest-pause or drop set's parts row
             // ran into the ratings, and they past the logger's foot.
             BottomPanel(finish: finish)
+                .folded(folds)
                 .frame(maxWidth: 820)
                 .padding(.top, 8)
                 .layoutPriority(1)
             KeyboardHints()
+                .folded(folds)
                 .padding(.bottom, 8)
         }
         .background(.pageBackground)
+        .tooShort($short)
     }
 
     private var looking: Bool { look.away(in: live) != nil }
+    private var folds: Bool { looking && (short || typeSize.isAccessibilitySize) }
 }
 
 /// The session's exercises, in order: each one's block, sets done and state. Drag to reorder what
@@ -780,7 +792,7 @@ struct BottomPanel: View {
                 // The rest gives way to the set when its time is up, though the session keeps it until
                 // the set is logged: the logger then stays put, so a load already changed isn't reset.
                 if let rest = model.activeRest {
-                    RestPanel(rest: rest, message: live.message)
+                    RestPanel(rest: rest, message: live.messageForNextSet)
                 } else {
                     current(live)
                 }

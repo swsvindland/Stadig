@@ -150,10 +150,11 @@ struct SessionTape: View {
             }
             .padding(.top, CGFloat(warmups.count) * 8 - 4)
             Spacer(minLength: 0)
-            // Nothing further to open on the one the board shows.
-            Image(systemName: "chevron.right").font(.callout.weight(.semibold)).foregroundStyle(Ink.text3)
+            // Nothing further to open on the one the board shows; its room stays, so the names line up.
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
                 .opacity(shown == index ? 0 : 1)
                 .padding(.top, CGFloat(warmups.count) * 8)
+                .padding(.leading, -6)
         }
         .padding(.vertical, current ? 8 : 0)
         .contentShape(.rect)

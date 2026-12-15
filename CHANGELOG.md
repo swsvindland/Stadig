@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - A deload that was under way when blocks moved to Mondays now ends on the Sunday, so the next block starts on Monday with Stadig Macro's week, whatever sessions you missed in it. A next block you'd already planned moves up to that Monday.
 - A 30-minute session no longer runs past 30 minutes: a superset's time counts the quick switch between its two lifts, so Today's length matches how it goes.
-- During a rest, the note on what your last rating changed no longer shows under another exercise's set.
+- In a rest, the session's page no longer shows what your last rating changed under another exercise's set.
 
 ### Stadig Macro
 

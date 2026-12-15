@@ -21,7 +21,7 @@ struct ExerciseLookTests {
                 repRange: RepRange(6, 10), rest: RestPlan(target: 120, minimum: 0, heartRateGuided: false), supersetGroup: group)
         }
         let plan = SessionPlan(
-            day: CalendarDay(year: 2026, month: 12, day: 14), title: "Upper A", mesocycleID: nil, dayID: nil, week: 1, deload: false,
+            day: Day(year: 2026, month: 12, day: 14), title: "Upper A", mesocycleID: nil, dayID: nil, week: 1, deload: false,
             checkIn: false, assessment: false, minimumEffectiveDose: false,
             items: [
                 item("barbell-bench-press", .main, .main), item("cable-row", .accessory, .accessory, group: 1),
