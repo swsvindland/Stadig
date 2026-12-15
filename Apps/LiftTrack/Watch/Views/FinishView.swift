@@ -131,7 +131,7 @@ struct SummaryView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     if summary.conditioningMinutes > 0 {
-                        Label("\(summary.conditioningMinutes) min conditioning", systemImage: "heart.circle")
+                        Label("\(summary.conditioningMinutes) min of cardio", systemImage: "heart.circle")
                     }
                     if let bpm = summary.averageHeartRate {
                         Label("Average \(Int(bpm.rounded())) bpm", systemImage: "heart.fill")

@@ -5,11 +5,13 @@ import LiftEngine
 import SystemCore
 
 /// Debug launch arguments for trying the app without a phone:
-/// `-sampleContext` seeds a small context; `-sampleScreen set|superset|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|
-/// mobility-test|mobility-hold|finish`
+/// `-sampleContext` seeds a small context; `-sampleScreen set|superset|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|
+/// cardioConfirm|intervals|mobility|mobility-test|mobility-hold|finish`
 /// also starts a fresh sample session (without HealthKit) and moves it to that screen (`go` is the set
 /// face in the accent as a rest running out leaves it, `last` the bench's last set, `controls` the
-/// session's controls left of the set, `superset` the first warm-up of its first two lifts paired), and
+/// session's controls left of the set, `superset` the first warm-up of its first two lifts paired,
+/// `conditioning` a stair climber until 120 floors and `cardioConfirm` its Done after a quarter of an hour,
+/// `intervals` a bike's, with no target, as an iPhone a version behind sends them), and
 /// `-sampleScreen home` drops any session to show the home screen. `-sampleScreen phone` shows the
 /// sample session as if the iPhone ran it and this Watch were logging into it, and `phone-set`,
 /// `phone-rating`, `phone-finish` and so on move it to that screen; `phone-saving` is the wait for the
@@ -39,6 +41,9 @@ extension WatchModel {
         }
         if screen.hasSuffix("mobility-test") || screen.hasSuffix("mobility-hold") {
             plan.items.insert(sampleTest(screen.hasSuffix("hold") ? .deepSquatHold : .hip9090), at: 4)
+        }
+        if screen.hasSuffix("conditioning") || screen.hasSuffix("cardioConfirm") {
+            plan.items[3] = sampleClimb(plan.items[3])
         }
         if screen.hasPrefix("phone") {
             followSample(plan, context: SampleContext.make())
@@ -71,9 +76,13 @@ extension WatchModel {
             // The first work set done, so the face is the styled one.
             log(item: 0, set: 0, reps: 12, loadKg: nil, rating: .orange)
             endRest()
-        case "conditioning":
+        case "conditioning", "intervals":
             for item in 0..<3 { skip(item: item) }
             startTimer(item: 3, set: 0)
+        case "cardioConfirm":
+            for item in 0..<3 { skip(item: item) }
+            startTimer(item: 3, set: 0, now: Date().addingTimeInterval(-15 * 60))
+            endCardio(item: 3)
         case "timed", "mobility-test", "mobility-hold":
             // The mobility drill, or the test put before it, under budget so it isn't asked about first.
             for item in 0..<4 { skip(item: item) }
@@ -107,6 +116,18 @@ extension WatchModel {
             slotID: nil, block: .cooldown, exerciseID: test.exerciseID, role: .mobility,
             sets: [SetPrescription(kind: .working, loadKg: nil, targetReps: 10, targetRIR: 5, seconds: hold)],
             repRange: RepRange(10, 10), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false), seconds: hold)
+    }
+
+    /// The sample's cardio as a stair climber with a target: level 8 until 120 floors, about a quarter of an hour.
+    fileprivate func sampleClimb(_ item: PlannedItem) -> PlannedItem {
+        var item = item
+        item.exerciseID = "stairmaster-zone-2"
+        guard let cardio = catalog.resolve(item.exerciseID).conditioning, let spec = cardio.progression else { return item }
+        item.conditioning = ConditioningPlan(
+            minutes: 15, zones: cardio.zones, style: cardio.style,
+            target: CardioTarget(kind: .progress, spec: spec, distance: .km, intensity: 8, amount: 120, slice: 20, window: 10...20))
+        item.seconds = 15 * 60
+        return item
     }
 
     /// The sample's first exercise as a lat pulldown (rest-pause) or a seated leg curl (a drop set),

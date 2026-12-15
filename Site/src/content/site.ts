@@ -165,7 +165,7 @@ export const apps: App[] = [
         },
         {
           title: "On the wrist",
-          body: "The Watch app logs and rates sets, times rest by heart rate and runs conditioning by zone. A Live Activity holds the rest on the phone.",
+          body: "The Watch app logs and rates sets, times rest by heart rate, and shows cardio's target with the clock and your heart rate. A Live Activity holds the rest on the phone.",
         },
       ],
       figures: [

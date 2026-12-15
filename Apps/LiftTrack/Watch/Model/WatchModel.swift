@@ -143,6 +143,10 @@ final class WatchModel {
     var debugHeartRate: Double?
     #endif
 
+    /// The cardio piece's numbers as they've been put right since Done. Only in memory, and only good for the piece and the
+    /// clock they were for: read it through `cardio(_:)`, which checks.
+    private var heldCardio: CardioEntry?
+
     @ObservationIgnored private var alarm: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var goTask: Task<Void, Never>?
@@ -311,7 +315,7 @@ final class WatchModel {
     /// What an item's exercise could be swapped for here, closest first. It searches the whole
     /// library, so off the main actor.
     func swaps(for item: Int) async -> [Exercise] {
-        guard let context = sessionContext, let live, live.items.indices.contains(item), live.items[item].plan.isStrength else { return [] }
+        guard let context = sessionContext, let live, live.items.indices.contains(item), live.items[item].offersSwap else { return [] }
         let exercise = exercise(item)
         let catalog = catalog
         return await Task.detached(priority: .userInitiated) { context.swaps(for: exercise, catalog: catalog, limit: 8) }.value
@@ -337,7 +341,7 @@ final class WatchModel {
         }
     }
 
-    /// The countdown or stopwatch running for this set (conditioning runs as set 0).
+    /// The countdown or stopwatch running for this set. Cardio's, as set 0, is read through `cardio(_:)`.
     func timer(for item: Int, set: Int) -> ItemTimer? {
         guard let stored = session, stored.live.items.indices.contains(item), let timer = stored.timer,
             timer.item == stored.live.items[item].id, timer.set == set
@@ -379,22 +383,68 @@ final class WatchModel {
         log(item: item, set: set, reps: prescription.targetReps, loadKg: nil, rating: nil, seconds: seconds)
     }
 
-    func startTimer(item: Int, set: Int) {
+    func startTimer(item: Int, set: Int, now: Date = Date()) {
         update { stored in
             guard stored.live.items.indices.contains(item) else { return }
-            stored.timer = ItemTimer(item: stored.live.items[item].id, set: set, started: Date())
+            stored.timer = ItemTimer(item: stored.live.items[item].id, set: set, started: now)
         }
     }
 
-    /// Logs conditioning with its minutes, average heart rate and minutes in each zone.
-    func finishConditioning(item: Int) {
-        guard let stored = session, let id = itemID(item) else { return }
-        let now = Date()
-        let started = timer(for: item, set: 0)?.started ?? now
-        let minutes = max(1, Int((now.timeIntervalSince(started) / 60).rounded()))
-        let average = stored.live.averageHeartRate(from: started, to: now)
-        let zoneMinutes = stored.live.zoneMinutes(from: started, to: now, zones: stored.context.zones)
-        perform(.logConditioning(item: id, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes)) { $0.timer = nil }
+    // MARK: Cardio
+
+    /// The entry for a cardio piece: its clock, its numbers and how far through confirming them it is. The clock is this
+    /// Watch's timer, or the phone's for a piece started there. Nil once there's nothing left to do of it.
+    func cardio(_ item: Int) -> CardioEntry? {
+        guard let stored = session, stored.live.items.indices.contains(item) else { return nil }
+        return CardioEntry(
+            for: stored.live.items[item], clock: stored.timer, held: heldCardio, exercise: exercise(item),
+            distance: stored.context.units.distance)
+    }
+
+    /// Done: the clock stops, and the numbers are asked for. A tap on Start that lands here too does nothing.
+    func endCardio(item: Int) {
+        guard let timer = cardio(item)?.done(now: Date()) else { return }
+        update { $0.timer = timer }
+    }
+
+    /// Done was pressed by mistake: the clock goes on from the same start.
+    func keepCardioGoing(item: Int) {
+        guard let timer = cardio(item)?.keptGoing(now: Date()) else { return }
+        update { $0.timer = timer }
+    }
+
+    func stepCardio(item: Int, _ field: CardioDraft.Field, by steps: Int) {
+        changeCardio(item) { $0.step(field, by: steps) }
+    }
+
+    /// Rates the cardio piece, which logs it; "Didn't finish" with the amount still at the target asks how far first.
+    func rateCardio(item: Int, _ rating: SetRating) {
+        logCardio(changeCardio(item) { $0.rate(rating, now: Date()) } ?? nil, item: item)
+    }
+
+    /// Back to the ratings from "How far did you get?".
+    func backFromHowFar(item: Int) {
+        changeCardio(item) { $0.back(now: Date()) }
+    }
+
+    /// Logs the cardio piece that wasn't finished, with how far it got.
+    func logHowFar(item: Int) {
+        logCardio(cardio(item)?.draft.logHowFar(now: Date()), item: item)
+    }
+
+    @discardableResult
+    private func changeCardio<Result>(_ item: Int, _ change: (inout CardioDraft) -> Result) -> Result? {
+        guard var entry = cardio(item) else { return nil }
+        let result = change(&entry.draft)
+        heldCardio = entry
+        return result
+    }
+
+    /// Logs the piece with the numbers confirmed, and the heart rate while its clock ran, however long they took to put right.
+    private func logCardio(_ logged: CardioDraft.Logged?, item: Int) {
+        guard let logged, let stored = session, let kind = stored.live.logging(logged, item: item, zones: stored.context.zones) else { return }
+        perform(kind) { $0.timer = nil }
+        heldCardio = nil
     }
 
     /// Logs the session's mobility test: its seconds or the place in its ratings, and whether it hurt.
@@ -689,8 +739,13 @@ final class WatchModel {
         if var here = mirrored, here.session.id == copy.id {
             guard here.receive(copy, sentAt: sentAt, environment: environment) else { return }
             mirrored = here
-            session?.live = here.session
-            session?.context = context
+            if var stored = session {
+                // Logged, skipped or swapped on the phone, what a clock here was running for is over.
+                if let timer = stored.timer, !timer.goesOn(from: stored.live, to: here.session) { stored.timer = nil }
+                stored.live = here.session
+                stored.context = context
+                session = stored
+            }
         } else {
             // The first copy, or a new session started on the phone (the last one's end never came).
             if let old = mirrored { remember(left: old.session.id) }
@@ -881,32 +936,22 @@ final class WatchModel {
     // MARK: Timers and haptics
 
     private enum Alarm {
-        case restOver, timerDone, conditioningDone
-        case interval(work: Bool)
+        case restOver, timerDone
+        case cardio(CardioCue)
     }
 
-    /// The next moment something should happen on its own: a rest ending, a drill's countdown,
-    /// conditioning reaching its minutes, or an interval switching. A rest in the phone's session
-    /// that has run out is left for the phone, which keeps it until the next set.
+    /// The next moment something should happen on its own: a rest ending, a drill's countdown, a cardio
+    /// piece that's for a time reaching its minutes, or an interval switching. One that runs until an
+    /// amount has none, and nor does a clock Done has stopped. A rest in the phone's session that has
+    /// run out is left for the phone, which keeps it until the next set.
     private func nextAlarm(after now: Date) -> (date: Date, alarm: Alarm)? {
         guard let stored = session else { return nil }
         if let rest = stored.live.rest, mirrored == nil || rest.endsAt > now { return (rest.endsAt, .restOver) }
-        guard let timer = stored.timer, let item = stored.live.items.first(where: { $0.id == timer.item }) else { return nil }
-        if let plan = item.plan.conditioning {
-            let target = timer.started.addingTimeInterval(TimeInterval(plan.minutes * 60))
-            var next: (date: Date, alarm: Alarm)? = target > now ? (target, .conditioningDone) : nil
-            if plan.style == .intervals, let work = plan.workSeconds, let easy = plan.restSeconds, work > 0, easy > 0 {
-                let cycle = Double(work + easy)
-                let round = (now.timeIntervalSince(timer.started) / cycle).rounded(.down)
-                let workEnds = timer.started.addingTimeInterval(round * cycle + Double(work))
-                let switchAt: (date: Date, alarm: Alarm) =
-                    workEnds > now
-                    ? (workEnds, .interval(work: false))
-                    : (timer.started.addingTimeInterval((round + 1) * cycle), .interval(work: true))
-                if switchAt.date < target { next = switchAt }
-            }
-            return next
-        }
+        // A cardio piece started on the phone taps here too: it's the clock on this face.
+        guard let timer = stored.timer ?? stored.live.phonesCardioClock, timer.ended == nil,
+            let item = stored.live.items.first(where: { $0.id == timer.item })
+        else { return nil }
+        if let plan = item.cardioPlan { return plan.nextCue(started: timer.started, after: now).map { ($0.date, .cardio($0.cue)) } }
         guard item.sets.indices.contains(timer.set),
             let seconds = item.sets[timer.set].prescription.seconds ?? item.plan.seconds
         else { return nil }
@@ -939,11 +984,11 @@ final class WatchModel {
                 endRest()
             }
             if !late { showGo(early: nil) }
-        case .timerDone, .conditioningDone:
+        case .timerDone, .cardio(.timeUp):
             if !late { device.play(.notification) }
             scheduleAlarm(after: max(Date(), due.addingTimeInterval(0.01)))
-        case .interval(let work):
-            if !late { device.play(work ? .start : .stop) }
+        case .cardio(let part):
+            if !late { device.play(part == .work ? .start : .stop) }
             scheduleAlarm(after: max(Date(), due.addingTimeInterval(0.01)))
         }
     }

@@ -4,72 +4,99 @@ import LiftEngine
 import SwiftUI
 import SystemCore
 
-/// Conditioning: time against the planned minutes, and live heart rate against the target zones.
-/// Done logs the minutes, the average heart rate and the minutes spent in each zone.
+/// A cardio piece: what it asks for and Start, then its clock and the heart rate, then the numbers it came to and how it went
+/// (`CardioConfirmView`). The rules are LiftEngine's `CardioDraft`; the clock is this Watch's, or the phone's for a piece
+/// started there.
 struct ConditioningView: View {
     @Environment(WatchModel.self) private var model
     let item: Int
 
     var body: some View {
-        if let live = model.live, live.items.indices.contains(item) {
-            let liveItem = live.items[item]
-            let plan =
-                liveItem.plan.conditioning
-                ?? ConditioningPlan(minutes: max(1, (liveItem.plan.seconds ?? 600) / 60), zones: 2...3, style: .steady)
-            ScrollView {
-                VStack(spacing: 6) {
-                    NoticeRow()
-                    Text(model.exercise(item).name)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                    Text(plan.summary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    if let timer = model.timer(for: item, set: 0) {
-                        clock(plan, started: timer.started)
-                        heartRate(plan)
-                        Button {
-                            model.finishConditioning(item: item)
-                        } label: {
-                            Label("Done", systemImage: "checkmark")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .handGestureShortcut(.primaryAction)
+        if let live = model.live, live.items.indices.contains(item), let plan = live.items[item].cardioPlan, let entry = model.cardio(item) {
+            switch entry.draft.stage {
+            case .ready, .running:
+                face(plan, entry.draft)
+            case .confirming, .howFar:
+                // Each asks something else, so it begins at its top with a crown of its own.
+                CardioConfirmView(item: item, entry: entry)
+                    .id(entry.draft.stage)
+            }
+        }
+    }
+
+    private func face(_ plan: ConditioningPlan, _ draft: CardioDraft) -> some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                NoticeRow()
+                Text(model.exercise(item).name)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                Text(plan.summary)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(WatchInk.text2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("cardio.target")
+                if let started = draft.started {
+                    if plan.isTimed {
+                        timedClock(plan, started: started)
                     } else {
-                        Text(targetRange(plan))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Button {
-                            model.startTimer(item: item, set: 0)
-                        } label: {
-                            Label("Start", systemImage: "play.fill")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .handGestureShortcut(.primaryAction)
+                        clock(started)
                     }
+                    heartRate
+                    button("Done", "checkmark") { model.endCardio(item: item) }
+                        .accessibilityIdentifier("cardio.done")
+                } else {
+                    button("Start", "play.fill") { model.startTimer(item: item, set: 0) }
+                        .accessibilityIdentifier("cardio.start")
+                }
+                // Under the button: worth knowing before and during, but never in the way of Start or Done.
+                if let note = draft.noteForTheEnd {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(WatchInk.text2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("cardio.note")
                 }
             }
         }
     }
 
-    private func clock(_ plan: ConditioningPlan, started: Date) -> some View {
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glassProminent)
+        .handGestureShortcut(.primaryAction)
+    }
+
+    /// The time so far, which is all there is to say of a piece that runs until an amount: the machine counts that.
+    private func clock(_ started: Date) -> some View {
+        Text(timerInterval: started...started.addingTimeInterval(24 * 3600), countsDown: false)
+            .font(.system(size: 40 * WatchFace.scale, weight: .bold).monospacedDigit())
+            .tracking(-1)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .multilineTextAlignment(.center)
+            .accessibilityLabel("Time")
+    }
+
+    /// The time against the planned minutes, and which part of an interval it's in.
+    private func timedClock(_ plan: ConditioningPlan, started: Date) -> some View {
         TimelineView(.periodic(from: started, by: 1)) { context in
             let elapsed = max(0, context.date.timeIntervalSince(started))
-            let target = Double(plan.minutes * 60)
+            let planned = Double(max(1, plan.minutes) * 60)
             VStack(spacing: 4) {
-                Text(timerInterval: started...started.addingTimeInterval(24 * 3600), countsDown: false)
-                    .font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit())
-                    .foregroundStyle(elapsed >= target ? WatchInk.good : .primary)
-                ProgressView(value: min(1, elapsed / target))
-                    .tint(elapsed >= target ? WatchInk.good : Color.accentColor)
+                clock(started)
+                    .foregroundStyle(elapsed >= planned ? WatchInk.good : WatchInk.text)
+                ProgressView(value: min(1, elapsed / planned))
+                    .tint(elapsed >= planned ? WatchInk.good : Color.accentColor)
                     .accessibilityHidden(true)
                 Text("of \(plan.minutes) min")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
-                if let phase = phase(plan, elapsed: elapsed) {
+                    .foregroundStyle(WatchInk.text2)
+                if let phase = plan.phase(elapsed: elapsed) {
                     Label(
                         phase.work ? "Work · \(phase.left) s" : "Easy · \(phase.left) s",
                         systemImage: phase.work ? "flame.fill" : "wind"
@@ -82,45 +109,17 @@ struct ConditioningView: View {
         }
     }
 
-    @ViewBuilder private func heartRate(_ plan: ConditioningPlan) -> some View {
-        if let bpm = model.workout.heartRate {
+    /// "142 bpm · Zone 3": how it's going, not something to keep to.
+    @ViewBuilder private var heartRate: some View {
+        if let bpm = model.heartRate {
             let zone = model.zones.zone(for: bpm)
-            let status: (text: String, symbol: String) =
-                zone < plan.zones.lowerBound
-                ? ("Pick it up", "arrow.up")
-                : zone > plan.zones.upperBound
-                    ? ("Ease off", "arrow.down")
-                    : ("In the zone", "checkmark")
-            VStack(spacing: 2) {
-                Label {
-                    Text("\(Int(bpm.rounded())) bpm · Zone \(zone)").monospacedDigit()
-                } icon: {
-                    Image(systemName: "heart.fill").foregroundStyle(HeartRateZones.tint(for: zone))
-                }
-                .font(.headline)
-                Label(status.text, systemImage: status.symbol)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            Label {
+                Text("\(Int(bpm.rounded())) bpm · Zone \(zone)").monospacedDigit()
+            } icon: {
+                Image(systemName: "heart.fill").foregroundStyle(HeartRateZones.tint(for: zone))
             }
+            .font(.headline)
             .accessibilityElement(children: .combine)
-        } else {
-            Text(targetRange(plan))
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
         }
-    }
-
-    /// "Target 128–152 bpm".
-    private func targetRange(_ plan: ConditioningPlan) -> String {
-        let low = model.zones.range(zone: plan.zones.lowerBound).lowerBound
-        let high = model.zones.range(zone: plan.zones.upperBound).upperBound
-        return "Target \(Int(low.rounded()))–\(Int(high.rounded())) bpm"
-    }
-
-    /// Work or easy, and seconds left in it, for interval conditioning.
-    private func phase(_ plan: ConditioningPlan, elapsed: TimeInterval) -> (work: Bool, left: Int)? {
-        guard plan.style == .intervals, let work = plan.workSeconds, let easy = plan.restSeconds, work > 0, easy > 0 else { return nil }
-        let into = Int(elapsed) % (work + easy)
-        return into < work ? (true, work - into) : (false, work + easy - into)
     }
 }

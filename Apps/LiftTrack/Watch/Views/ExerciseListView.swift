@@ -54,7 +54,7 @@ struct ExerciseListView: View {
 
     private func status(_ item: LiveItem, done: Int, of total: Int) -> LocalizedStringKey {
         if item.skipped { return "Skipped" }
-        if let conditioning = item.plan.conditioning { return item.isDone ? "Done" : "\(conditioning.minutes) min" }
+        if let cardio = item.cardioLine { return item.isDone ? "Done · \(cardio)" : "\(cardio)" }
         return "\(done) of ^[\(total) set](inflect: true)"
     }
 }
@@ -79,9 +79,13 @@ struct ItemDetailView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-                Section("Sets") {
-                    ForEach(Array(liveItem.sets.enumerated()), id: \.element.id) { index, set in
-                        setRow(set, index: index, in: liveItem, exercise: exercise)
+                if let cardio = liveItem.cardioLine {
+                    Section { cardioRow(liveItem, cardio) }
+                } else {
+                    Section("Sets") {
+                        ForEach(Array(liveItem.sets.enumerated()), id: \.element.id) { index, set in
+                            setRow(set, index: index, in: liveItem, exercise: exercise)
+                        }
                     }
                 }
                 Section {
@@ -91,7 +95,7 @@ struct ItemDetailView: View {
                             close()
                         }
                     }
-                    if !liveItem.isDone, liveItem.plan.isStrength {
+                    if liveItem.offersSwap {
                         NavigationLink {
                             SwapListView(item: item, close: close)
                         } label: {
@@ -114,6 +118,23 @@ struct ItemDetailView: View {
             }
             .navigationTitle(liveItem.plan.block.label)
         }
+    }
+
+    /// A cardio piece has no sets to list: what it asks for, or what was done and how it went.
+    private func cardioRow(_ item: LiveItem, _ line: String) -> some View {
+        let rating = item.conditioning?.rating
+        return HStack(spacing: 6) {
+            Image(
+                systemName: item.skipped ? "forward.fill" : rating?.symbol ?? (item.isDone ? "checkmark" : "circle")
+            )
+            .foregroundStyle(rating?.tint ?? .secondary)
+            Text(item.skipped ? "Skipped" : line)
+                .foregroundStyle(item.conditioning == nil ? .secondary : .primary)
+        }
+        .font(.footnote.monospacedDigit())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            item.skipped ? "Skipped" : item.isDone ? "Done, \(line)\(rating.map { ", \(CardioText.rating($0))" } ?? "")" : line)
     }
 
     private func setRow(_ set: LiveSet, index: Int, in item: LiveItem, exercise: Exercise) -> some View {
@@ -190,7 +211,7 @@ struct SwapListView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(exercise.name).font(.footnote)
-                            Text(exercise.equipment.label).font(.caption2).foregroundStyle(.secondary)
+                            Text(caption(exercise)).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -200,5 +221,10 @@ struct SwapListView: View {
         }
         .navigationTitle("Swap")
         .task { options = await model.swaps(for: item) }
+    }
+
+    /// What it's done with; for cardio also how, "Steady · Rower", as a machine's intervals are offered too.
+    private func caption(_ exercise: Exercise) -> String {
+        exercise.kind == .conditioning ? SwapReason.line(for: exercise, replacing: model.exercise(item)) : exercise.equipment.label
     }
 }

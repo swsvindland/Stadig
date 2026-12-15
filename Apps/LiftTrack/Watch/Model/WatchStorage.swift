@@ -25,13 +25,6 @@ nonisolated enum WatchJSON {
     }
 }
 
-/// A countdown or stopwatch the Watch is running for one item: a timed drill or conditioning.
-nonisolated struct ItemTimer: Codable, Hashable, Sendable {
-    var item: UUID
-    var set: Int
-    var started: Date
-}
-
 /// The session in progress and what the Watch keeps alongside it. Saved after every change so a
 /// relaunch picks up where the person left off.
 nonisolated struct StoredSession: Codable, Sendable {

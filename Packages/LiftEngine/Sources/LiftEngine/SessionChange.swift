@@ -22,8 +22,10 @@ public struct SessionChange: Codable, Hashable, Sendable {
         case extendRest(seconds: Int)
         /// A cardio piece, with the numbers confirmed after it and the exercise they're for. A change from a Watch a version
         /// behind has no result, and logs the minutes alone; one that doesn't say the exercise is for the one the item has.
+        /// `doneAt` is when the piece ended, which the numbers can be confirmed well after; without it, it's when they were.
         case logConditioning(
-            item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, exerciseID: String? = nil)
+            item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, exerciseID: String? = nil,
+            doneAt: Date? = nil)
         /// The session's mobility test: its seconds or its place in the ratings, and whether it hurt.
         case logMobility(item: UUID, value: Double, painful: Bool)
     }
@@ -89,7 +91,7 @@ extension LiveSession {
         case .extendRest(let seconds):
             guard rest != nil else { return false }
             extendRest(by: seconds, now: now)
-        case .logConditioning(let id, let minutes, let average, let zoneMinutes, var result, let exerciseID):
+        case .logConditioning(let id, let minutes, let average, let zoneMinutes, var result, let exerciseID, let doneAt):
             // Logged on the phone first, where the person saw its numbers: a late one isn't a correction.
             guard let index = item(id), items[index].conditioning == nil else { return false }
             // The phone swapped it while this was on its way. The time and the heart rate were theirs whatever they did it on,
@@ -97,7 +99,8 @@ extension LiveSession {
             if let exerciseID, exerciseID != items[index].exerciseID { result = result.map { CardioResult(seconds: $0.seconds) } }
             items[index].skipped = false
             for set in items[index].sets.indices { items[index].sets[set].skipped = false }
-            logConditioning(item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, result: result, now: now)
+            logConditioning(
+                item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, result: result, doneAt: doneAt, now: now)
         case .logMobility(let id, let value, let painful):
             guard let index = item(id), items[index].mobilityTest != nil else { return false }
             logMobility(item: index, value: value, painful: painful, now: now)

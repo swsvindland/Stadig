@@ -68,7 +68,7 @@ SCORES THAT MOVE ON REAL TESTS
 Strength against bodyweight standards, Endurance from VO₂ max and resting heart rate, Agility from six short mobility tests, Physique from the tape, and Discipline from four weeks of the plan kept. Opening the app moves nothing, and each score names what's holding it back.
 
 ON YOUR WRIST
-The Apple Watch app logs and rates sets, times rest by heart rate, ending it early once you've recovered, and runs conditioning by zone. A Live Activity holds the rest timer on your iPhone.
+The Apple Watch app logs and rates sets, times rest by heart rate, ending it early once you've recovered, and shows cardio's target with the clock and your heart rate. A Live Activity holds the rest timer on your iPhone.
 
 ON EVERY SCREEN
 iPhone for the gym floor. On iPad, the Mac and Apple Vision Pro, Stadig Lift lays out your whole program and the exercise library. Everything syncs through your own iCloud.

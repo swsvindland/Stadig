@@ -64,10 +64,12 @@ public struct PhoneContext: Codable, Hashable, Sendable {
     }
 
     /// What an exercise could be swapped for in this gym, as the phone's session offers it: none that
-    /// an injury rules out or the person set aside, closest first.
+    /// an injury rules out or the person set aside, closest first, and a cardio piece's own kind before the other.
     public func swaps(for exercise: Exercise, catalog: ExerciseCatalog, limit: Int = 12) -> [Exercise] {
-        Substitutions.candidates(
-            for: exercise, in: catalog.all, availability: gym.availability, injuries: injuries ?? [], avoid: avoid ?? [], limit: limit)
+        Array(
+            SwapOptions.options(
+                for: exercise, query: "", catalog: catalog, availability: gym.availability, injuries: injuries ?? [], avoid: avoid ?? []
+            ).prefix(limit))
     }
 }
 

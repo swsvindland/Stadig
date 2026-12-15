@@ -31,7 +31,7 @@ extension LiveSession {
     // MARK: The clock
 
     /// Start, kept in the session so a piece goes on with the app closed (`CardioDraft(resuming:)`). Once, on a piece not done.
-    /// The Watch has a clock of its own and leaves this one alone.
+    /// The Watch has a clock of its own, which goes on from this one for a piece started on the phone (`CardioEntry`).
     public mutating func startConditioning(item index: Int, now: Date = Date()) {
         guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioStarted == nil, items[index].cardioEnded == nil
         else { return }
