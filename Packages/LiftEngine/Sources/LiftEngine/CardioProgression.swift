@@ -38,64 +38,149 @@ public enum CardioProgression {
         return window.lowerBound...max(window.lowerBound, longest ?? window.upperBound)
     }
 
-    /// How long this much takes at that intensity, going by the exercise's own `logs` where the machine doesn't say.
+    /// How long this much takes at that intensity, going by the exercise's own `logs` where the machine doesn't say. An
+    /// hour's window is what their clocks are judged by.
     static func minutes(_ numbers: CardioNumbers, of exercise: Exercise, logs: [ConditioningLog]) -> Double {
-        CardioRates(exercise, logs: logs)?.minutes(numbers) ?? 0
+        CardioRates(exercise, window: 10...20, logs: logs, distance: .km)?.minutes(numbers) ?? 0
     }
 }
 
-/// How much of a piece's amount a minute holds.
+/// The exercise's own logs with the numbers that can't be right taken out, and how much of its amount a minute holds by the rest.
 private struct CardioRates {
+    /// A piece as a rate: what was done, and the minutes the clock gave it.
+    struct Piece {
+        var level: Double
+        var amount: Double
+        var minutes: Double
+        var counts: Bool
+
+        var rate: Double { amount / minutes }
+    }
+
     let spec: CardioSpec
     /// A round is its work and the easy part after it.
     let roundMinutes: Double
+    /// Oldest first. One whose numbers are damaged or a slip has none, like a piece only marked done.
+    private(set) var logs: [ConditioningLog]
+    private let window: ClosedRange<Int>
     private let intensity: CardioScale
-    /// What each piece with numbers and a time did a minute, oldest first.
-    private let pieces: [(level: Double, rate: Double)]
+    private var pieces: [Piece] = []
 
-    init?(_ exercise: Exercise, logs: [ConditioningLog]) {
+    init?(_ exercise: Exercise, window: ClosedRange<Int>, logs: [ConditioningLog], distance: DistanceUnit) {
         guard let conditioning = exercise.conditioning, let spec = conditioning.progression else { return nil }
         self.spec = spec
+        self.window = window
         roundMinutes = Double(max(1, (conditioning.workSeconds ?? 60) + (conditioning.restSeconds ?? 60))) / 60
-        // Only levels and skips are looked up here, which read the same in kilometres and miles.
-        intensity = CardioScale(spec.intensity, distance: .km)
-        let timed = logs.filter { $0.exerciseID == exercise.id && $0.time > 0 && ($0.numbers?.amount ?? 0) > 0 }
-        // A clock left running teaches a rate nobody climbs at, and the next target would shrink to match. So a piece over
-        // half as long again as the usual one is left out; if it really was that long, the others' rate is about the same.
-        let times = timed.suffix(8).map(\.time).sorted()
-        let usual = times.isEmpty ? 0 : times[(times.count - 1) / 2]
-        pieces = timed.filter { $0.time <= usual * 1.5 }.compactMap { log in log.numbers.map { ($0.intensity, $0.amount / log.time) } }
+        let intensity = CardioScale(spec.intensity, distance: distance)
+        self.intensity = intensity
+        // Months of pieces. What someone did before that says little about now, and each one is weighed against the rest.
+        self.logs = logs.filter { $0.exerciseID == exercise.id }.suffix(60).map { log in
+            var log = log
+            log.numbers = log.numbers.flatMap { Self.read($0, spec, intensity) }
+            log.asked = log.asked.flatMap { Self.read($0, spec, intensity) }
+            return log
+        }
+        for index in self.logs.indices where isSlip(index) { self.logs[index].numbers = nil }
+        pieces = timed(except: nil)
+        // A first piece has no other to show that its clock was left running, so it took no longer than it was asked to.
+        if pieces.count == 1 { pieces[0].minutes = min(pieces[0].minutes, Double(window.upperBound)) }
+    }
+
+    /// The numbers with an intensity the machine or the person can be asked for; nil for a damaged store's, which no control lets in.
+    private static func read(_ numbers: CardioNumbers, _ spec: CardioSpec, _ scale: CardioScale) -> CardioNumbers? {
+        guard spec.intensity.range.contains(numbers.intensity), spec.amount.range.contains(numbers.amount) else { return nil }
+        var numbers = numbers
+        switch spec.intensity.unit {
+        // A pace is measured, not set: someone asked for 5:50 who ran 5:53 did it.
+        case .pace, .splitPace: numbers.intensity = scale.rounded(numbers.intensity)
+        // A treadmill is set in tenths, and 5.5 km/h is 3.42 mph: left so, the 3.4 they'd walk at would count as easier than asked.
+        case .speed: numbers.intensity = scale.stored((scale.shown(numbers.intensity) * 10).rounded() / 10)
+        default: break
+        }
+        return numbers
+    }
+
+    private func timed(except left: Int?) -> [Piece] {
+        logs.indices.compactMap { index in
+            let log = logs[index]
+            guard index != left, let numbers = log.numbers, log.time > 0 else { return nil }
+            return Piece(level: numbers.intensity, amount: numbers.amount, minutes: log.time, counts: log.counts != false)
+        }
+    }
+
+    /// 500 typed for 50: by the other pieces' rate it took far longer than the clock says, and far longer than the window
+    /// has room for. With no other piece, or only one whose own clock is wrong, there's nothing to judge it by.
+    private func isSlip(_ index: Int) -> Bool {
+        guard let numbers = logs[index].numbers else { return false }
+        let others = learned(at: numbers.intensity, from: timed(except: index)).flatMap { fits($0) ? $0.rate : nil }
+        guard let known = fixedRate(at: numbers.intensity) ?? others else { return false }
+        let minutes = numbers.amount / known
+        return minutes > logs[index].time * Self.disagreement && minutes > Double(window.upperBound) * Self.leeway
+    }
+
+    /// Rates further apart than this aren't the same person at the same level: a clock or an amount is wrong.
+    private static let disagreement = 1.5
+    /// How far past the window's ends a piece can be and still be one it asked for.
+    private static let leeway = 1.25
+
+    /// Whether the clock's minutes are a piece's.
+    private func fits(_ piece: Piece) -> Bool {
+        piece.minutes * Self.leeway >= Double(window.lowerBound) && piece.minutes <= Double(window.upperBound) * Self.leeway
     }
 
     func minutes(_ numbers: CardioNumbers) -> Double { numbers.amount / rate(at: numbers.intensity) }
 
-    /// Amount a minute, in stored units. Speed and pace say it themselves; a level is worth what the person does at it.
+    /// Amount a minute, in stored units. With nothing timed at all, the numbers a blank control starts from stand for ten minutes.
     func rate(at value: Double) -> Double {
+        let start = Piece(level: spec.intensity.start, amount: spec.amount.start, minutes: 10, counts: true)
+        return fixedRate(at: value) ?? (learned(at: value, from: pieces) ?? scaled(start, to: value)).rate
+    }
+
+    /// Speed and pace say it themselves, and so does a round; a level is worth what the person does at it.
+    private func fixedRate(at value: Double) -> Double? {
         if spec.amount.unit == .rounds { return 1 / roundMinutes }
-        let value = clamp(value, spec.intensity.range.lowerBound, spec.intensity.range.upperBound)
         switch spec.intensity.unit {
         case .speed: return value * 1000 / 60
         case .splitPace: return 500 * 60 / value
         case .pace: return 1000 * 60 / value
-        default: return ownRate(at: value)
+        default: return nil
         }
     }
 
-    private func ownRate(at level: Double) -> Double {
-        if let rate = learned(at: level) { return rate }
-        // The nearest level they've done, the lower of two as near. With nothing timed at all, the numbers a blank
-        // control starts from stand for ten minutes.
-        let known = pieces.map(\.level).min { (abs($0 - level), $0) < (abs($1 - level), $1) } ?? spec.intensity.start
-        let rate = learned(at: known) ?? spec.amount.start / 10
-        // A stair machine's steps come faster by about the same for each level, from a level 1 that isn't nothing.
-        // A bike's level is how hard it is to turn, and people turn it about as fast.
-        return spec.amount.unit == .floors ? rate * (level + 2) / (known + 2) : rate
+    /// What these pieces say of a level: its own last three, and while there are fewer, the nearest other level too.
+    private func learned(at level: Double, from pieces: [Piece]) -> Piece? {
+        // The lower of two as near.
+        let nearest = pieces.map(\.level).filter { !intensity.isSame($0, level) }.min { (abs($0 - level), $0) < (abs($1 - level), $1) }
+        let other = nearest.flatMap { near in settled(pieces.filter { intensity.isSame($0.level, near) }, other: nil) }
+        return settled(pieces.filter { intensity.isSame($0.level, level) }, other: other.map { scaled($0, to: level) })
     }
 
-    /// The middle of the last three at that level; of two, the newer.
-    private func learned(at level: Double) -> Double? {
-        let rates = pieces.filter { intensity.isSame($0.level, level) }.suffix(3).map(\.rate)
-        return rates.count < 3 ? rates.last : rates.sorted()[1]
+    /// The newest, when nothing disagrees with it. Of three the middle one, and of two the one as long as a piece is, then
+    /// the faster, as a clock left running is the common mistake.
+    private func settled(_ pieces: [Piece], other: Piece?) -> Piece? {
+        var last = pieces
+        // An easy or a held piece is often done slower than one that counts, so it only speaks for a level that has none.
+        if last.contains(where: \.counts) { last.removeAll { !$0.counts } }
+        // Nor does a clock that can't be a piece's, beside one that can.
+        if last.contains(where: fits) { last.removeAll { !fits($0) } }
+        last = last.suffix(3)
+        guard let newest = last.last else { return other }
+        if last.count < 3 {
+            if let other { last.insert(other, at: 0) }
+            let agree = last.allSatisfy { max($0.rate, newest.rate) <= min($0.rate, newest.rate) * Self.disagreement }
+            if agree { return newest }
+        }
+        if last.count == 3 { return last.sorted { $0.rate < $1.rate }[1] }
+        return last.max { (fits($0) ? 1 : 0, $0.rate) < (fits($1) ? 1 : 0, $1.rate) }
+    }
+
+    private func scaled(_ piece: Piece, to level: Double) -> Piece {
+        var piece = piece
+        // A stair machine's steps come faster by about the same for each level, from a level 1 that isn't nothing.
+        // A bike's level is how hard it is to turn, and people turn it about as fast.
+        if spec.amount.unit == .floors { piece.amount *= (level + 2) / (piece.level + 2) }
+        piece.level = level
+        return piece
     }
 }
 
@@ -112,22 +197,15 @@ private struct CardioRules {
     let setting: Double?
 
     init?(_ exercise: Exercise, window: ClosedRange<Int>, logs: [ConditioningLog], distance: DistanceUnit) {
-        guard let conditioning = exercise.conditioning, let spec = conditioning.progression else { return nil }
-        var own = logs.filter { $0.exerciseID == exercise.id }
-        // A first piece has no others to show that its clock was left running (`CardioRates`), so the window has to.
-        let numbered = own.indices.filter { own[$0].numbers != nil }
-        if numbered.count == 1, own[numbered[0]].time > Double(window.upperBound * 2) {
-            own[numbered[0]].seconds = window.upperBound * 60
-        }
-        guard let rates = CardioRates(exercise, logs: own) else { return nil }
+        guard let rates = CardioRates(exercise, window: window, logs: logs, distance: distance) else { return nil }
         self.window = window
         self.distance = distance
         self.rates = rates
-        intensity = CardioScale(spec.intensity, distance: distance)
-        amount = CardioScale(spec.amount, distance: distance)
-        intervals = conditioning.style == .intervals
-        scored = own.filter { $0.numbers != nil && $0.counts != false }
-        setting = own.last { $0.setting != nil }?.setting
+        intensity = CardioScale(rates.spec.intensity, distance: distance)
+        amount = CardioScale(rates.spec.amount, distance: distance)
+        intervals = exercise.conditioning?.style == .intervals
+        scored = rates.logs.filter { $0.numbers != nil && $0.counts != false }
+        setting = rates.logs.last { $0.setting?.isFinite == true }?.setting
     }
 
     // MARK: Today
@@ -136,7 +214,8 @@ private struct CardioRules {
         var target = CardioTarget(kind: .baseline, spec: rates.spec, distance: distance, setting: setting, slice: slice, window: window)
         let bottom = min(window.lowerBound, slice)
         guard let last = scored.last, let done = last.numbers else {
-            if intervals { target.amount = worth(bottom, at: rates.spec.intensity.start) }
+            let level = rates.spec.intensity.start
+            if intervals { target.amount = min(worth(bottom, at: level), holds(Double(slice), at: level)) }
             return target
         }
         let next = fitted(next(after: last, done: done))
@@ -144,10 +223,9 @@ private struct CardioRules {
         target.amount = next.amount
         if easy {
             target.kind = .easy
-            let level = settable(done.intensity)
             // Not a level they were about to try for the first time.
-            if intensity.isHarder(next.intensity, than: level) { target.intensity = level }
-            let short = worth(bottom, at: target.intensity ?? level)
+            if intensity.isHarder(next.intensity, than: done.intensity) { target.intensity = done.intensity }
+            let short = worth(bottom, at: target.intensity ?? done.intensity)
             target.amount = target.intensity == next.intensity ? min(short, next.amount) : short
         } else if !fits(next, in: slice) {
             target.kind = .held
@@ -159,8 +237,10 @@ private struct CardioRules {
     }
 
     func minutes(_ target: CardioTarget, easy: Bool) -> Int {
-        if let numbers = target.numbers { return max(1, Int(rates.minutes(numbers).rounded())) }
-        if let rounds = target.amount { return max(1, Int((rounds * rates.roundMinutes).rounded())) }
+        // No day is longer, and a damaged clock's rate can say anything.
+        func whole(_ minutes: Double) -> Int { Int(clamp(minutes.rounded(), 1, 24 * 60)) }
+        if let numbers = target.numbers { return whole(rates.minutes(numbers)) }
+        if let rounds = target.amount { return whole(rounds * rates.roundMinutes) }
         return target.kind == .baseline && easy ? min(window.lowerBound, target.slice) : target.slice
     }
 
@@ -169,7 +249,7 @@ private struct CardioRules {
     private func next(after last: ConditioningLog, done: CardioNumbers) -> CardioNumbers {
         let asked = last.asked.map(inTodaysUnits)
         // A baseline has only what was done to go by, and no more than that.
-        let same = asked ?? CardioNumbers(intensity: settable(done.intensity), amount: amount.roundedDown(done.amount))
+        let same = asked ?? CardioNumbers(intensity: done.intensity, amount: amount.roundedDown(done.amount))
         guard let rating = last.rating else { return same }
         let steps = rating == .green ? 2 : 1
         guard fellShort(last) else { return up(from: done, steps: steps) }
@@ -189,8 +269,9 @@ private struct CardioRules {
     private func reached(_ asked: CardioNumbers, _ done: CardioNumbers) -> Bool {
         if intensity.isHarder(asked.intensity, than: done.intensity) { return false }
         if !amount.isHarder(asked.amount, than: done.amount) { return true }
-        // Less of it counts when it was harder and still a whole piece.
-        return intensity.isHarder(done.intensity, than: asked.intensity) && rates.minutes(done) >= Double(window.lowerBound) - Self.slack
+        // Less of it counts when it was harder and still what the window's bottom asks for there.
+        return intensity.isHarder(done.intensity, than: asked.intensity)
+            && !amount.isHarder(worth(window.lowerBound, at: done.intensity), than: done.amount)
     }
 
     private func wasEasier(_ log: ConditioningLog) -> Bool {
@@ -199,8 +280,9 @@ private struct CardioRules {
     }
 
     private func up(from done: CardioNumbers, steps: Int) -> CardioNumbers {
-        let level = settable(done.intensity)
-        // Nobody reaches the end of an amount's range inside a window, so that's a slip in the numbers and not a reason to go up a level.
+        let level = done.intensity
+        // Only a slip gets to the end of an amount's range inside a window, on a first piece with no other to judge it by
+        // (`CardioRates.isSlip`). It's no reason to go up a level.
         let more = amount.harder(done.amount, by: steps) ?? amount.measure.range.upperBound
         if more / rates.rate(at: level) <= Double(window.upperBound) + Self.slack {
             return CardioNumbers(intensity: level, amount: more)
@@ -212,19 +294,26 @@ private struct CardioRules {
     }
 
     /// One step less, or a third more than the most they managed of the two when that's less still: someone who gets to
-    /// half of what's asked would otherwise miss for weeks on the way down. `managed` is in minutes.
+    /// half of what's asked would otherwise miss for weeks on the way down. Two pieces cut short don't take it under the
+    /// window's bottom, though. `managed` is in minutes.
     private func down(from asked: CardioNumbers, managed: Double) -> CardioNumbers {
-        // Already under the window's bottom, it's the intensity that's too hard, so that comes down instead: back to the
-        // piece they went up from, or with none finished there, to the minutes they're managing now.
-        let short = amount.isHarder(worth(window.lowerBound, at: asked.intensity), than: asked.amount)
-        if short, let easier = intensity.easier(asked.intensity) {
-            let finished = scored.filter { !fellShort($0) }.compactMap(\.numbers).filter { intensity.isSame($0.intensity, easier) }
-            let most = finished.map(\.amount).max().map { amount.harder($0, by: 1) ?? $0 }
-            return CardioNumbers(
-                intensity: easier, amount: min(worth(window.upperBound, at: easier), most ?? holds(managed, at: easier)))
+        let bottom = worth(window.lowerBound, at: asked.intensity)
+        let less = amount.easier(asked.amount)
+        // Already under the window's bottom, or with nothing less to ask, it's the intensity that's too hard.
+        if less == nil || amount.isHarder(bottom, than: asked.amount), let easier = intensity.easier(asked.intensity) {
+            return CardioNumbers(intensity: easier, amount: after(managed, at: easier))
         }
-        let less = amount.easier(asked.amount) ?? asked.amount
-        return CardioNumbers(intensity: asked.intensity, amount: min(less, holds(managed * 4 / 3, at: asked.intensity)))
+        return CardioNumbers(intensity: asked.intensity, amount: min(less ?? asked.amount, max(bottom, holds(managed * 4 / 3, at: asked.intensity))))
+    }
+
+    /// The amount to come down a level to: the piece they went up from, if they're still near it. The last pieces say more
+    /// than an old best, so it's no more than twice the minutes they're managing at the harder level; and with none
+    /// finished here, those minutes.
+    private func after(_ managed: Double, at level: Double) -> Double {
+        let finished = scored.filter { !fellShort($0) }.compactMap(\.numbers).filter { intensity.isSame($0.intensity, level) }
+        guard let most = finished.map(\.amount).max() else { return holds(managed, at: level) }
+        let wentUpFrom = min(amount.harder(most, by: 1) ?? most, worth(window.upperBound, at: level))
+        return min(wentUpFrom, max(worth(window.lowerBound, at: level), holds(managed * 2, at: level)))
     }
 
     // MARK: Minutes and round numbers
@@ -259,13 +348,7 @@ private struct CardioRules {
 
     /// What was asked in kilometres lands on a round number of miles, and the other way; a no-op when the units haven't changed.
     private func inTodaysUnits(_ asked: CardioNumbers) -> CardioNumbers {
-        CardioNumbers(intensity: settable(asked.intensity), amount: amount.rounded(asked.amount))
-    }
-
-    /// A treadmill is set in tenths, and 5.5 km/h is 3.42 mph: left so, the 3.4 they'd walk at would count as easier than asked.
-    private func settable(_ value: Double) -> Double {
-        guard intensity.measure.unit == .speed else { return value }
-        return intensity.stored((intensity.shown(value) * 10).rounded() / 10)
+        CardioNumbers(intensity: asked.intensity, amount: amount.rounded(asked.amount))
     }
 }
 

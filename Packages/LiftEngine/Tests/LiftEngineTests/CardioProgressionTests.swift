@@ -119,6 +119,9 @@ struct CardioProgressionTests {
         #expect(next(after: [log(9, 100, .orange, asked: numbers(8, 120))]) == numbers(9, 110))
         // Five minutes of it isn't the piece that was asked for.
         #expect(next(after: [log(9, 40, .orange, asked: numbers(8, 120))]) == numbers(8, 120))
+        // Three of the treadmill's rounds are the window's bottom, at seven and a half minutes.
+        let rounds = log("treadmill-intervals", 11.5, 3, .orange, asked: numbers(11, 4), minutes: 7.5)
+        #expect(next("treadmill-intervals", after: [rounds], window: 8...12) == numbers(11.5, 4))
     }
 
     @Test func anEasierLevelTwiceIsTheirLevel() {
@@ -140,6 +143,11 @@ struct CardioProgressionTests {
         let first = plan(id, after: [], window: 8...12)
         #expect(first.target?.kind == .baseline && first.target?.amount == 4 && first.target?.intensity == nil)
         #expect(first.minutes == 8 && first.style == .intervals && first.workSeconds == 60 && first.restSeconds == 60)
+
+        // Three of the rower's four-minute rounds are nearest to ten minutes, and a ten-minute day has room for two.
+        #expect(plan("rower-500m-repeats", after: []).target?.amount == 3)
+        #expect(plan("rower-500m-repeats", after: [], slice: 10).target?.amount == 2)
+        #expect(plan("rower-500m-repeats", after: [], slice: 3).target?.amount == 1)
 
         var logs = [log(id, 10, 4, .orange, minutes: 8, setting: 5)]
         for expected in [numbers(10, 5), numbers(10, 6), numbers(11, 4)] {
@@ -200,7 +208,21 @@ struct CardioProgressionTests {
         logs += Array(repeating: log(9, 60, .red, asked: numbers(9, 90)), count: 2)
         #expect(next(after: logs) == numbers(9, 80))
         logs += Array(repeating: log(9, 60, .red, asked: numbers(9, 80)), count: 2)
-        #expect(next(after: logs) == numbers(8, 160))
+        // Under seven minutes at level 9, so twice that at level 8 and not the twenty they once did there.
+        #expect(next(after: logs) == numbers(8, 100))
+        // Nearly there, and it's the piece they went up from.
+        let nearly = [log(8, 110, .orange)] + Array(repeating: log(9, 79, .red, asked: numbers(9, 80)), count: 2)
+        #expect(next(after: nearly) == numbers(8, 120))
+        // Never under the window's bottom.
+        let barely = [log(8, 160, .orange)] + Array(repeating: log(9, 20, .red, asked: numbers(9, 80)), count: 2)
+        #expect(next(after: barely) == numbers(8, 80))
+    }
+
+    @Test func oneRoundTwiceMissedComesDownALevel() {
+        // The window's bottom is one round of this, and there's nothing less to ask.
+        let id = "rower-500m-repeats"
+        let miss = log(id, 120, 1, .red, asked: numbers(120, 1), minutes: 4)
+        #expect(next(id, after: [miss, miss], window: 5...9) == numbers(122, 1))
     }
 
     @Test func aLevelNeverFinishedStartsFromWhatTheyManage() {
@@ -216,6 +238,11 @@ struct CardioProgressionTests {
         let miss = log(8, 80, .red, asked: numbers(8, 160))
         #expect(next(after: [log(8, 150, .orange), miss]) == numbers(8, 160))
         #expect(next(after: [log(8, 150, .orange), miss, miss]) == numbers(8, 100))
+    }
+
+    @Test func piecesCutShortDontGoUnderTheWindow() {
+        let cut = log(8, 20, .red, asked: numbers(8, 150))
+        #expect(next(after: [cut, cut]) == numbers(8, 80))
     }
 
     @Test func theTopLevelStays() {
@@ -266,6 +293,120 @@ struct CardioProgressionTests {
         let logs = [log(8, 150, .orange), log(8, 155, .red, asked: numbers(8, 160), minutes: 19.6)]
         let target = plan(after: logs).target
         #expect(target?.numbers == numbers(8, 160) && target?.kind == .progress)
+    }
+
+    // MARK: Numbers that can't be right
+
+    /// 8/100, 8/110 and 8/120 in their real time, then one more at level 8.
+    func climbs(then floors: Double, minutes: Double) -> [ConditioningLog] {
+        [100, 110, 120].map { log(8, $0, .orange) } + [log(8, floors, .orange, asked: numbers(8, 130), minutes: minutes)]
+    }
+
+    @Test(arguments: [500, 230]) func aSlipInTheAmountIsAPieceWithoutNumbers(typed: Double) {
+        // For a real 130, with the clock to show it.
+        let logs = climbs(then: typed, minutes: 16)
+        #expect(next(after: logs) == numbers(8, 130))
+        #expect(plan(after: logs).minutes == 16)
+        // Nor is it a piece they've finished, when the level above turns out too hard.
+        let miss = log(9, 79, .red, asked: numbers(9, 80))
+        #expect(next(after: logs + [miss, miss]) == numbers(8, 130))
+    }
+
+    @Test func aLongClimbIsBelievedWhenTheClockAgrees() {
+        // 230 floors in 28 minutes is more than was asked, and past the window: up a level.
+        #expect(next(after: climbs(then: 230, minutes: 28)) == numbers(9, 90))
+    }
+
+    @Test func aSlipInADistanceIsJudgedByItsPace() {
+        // 20 km typed for 2.
+        let runs = [log("outdoor-run", 360, 2000, .orange, minutes: 12), log("outdoor-run", 360, 20000, .orange, minutes: 13)]
+        #expect(next("outdoor-run", after: runs) == numbers(360, 2200))
+    }
+
+    @Test func aDamagedLogIsAPieceWithoutNumbers() {
+        let real = log(8, 120, .orange)
+        for damaged in [numbers(25, 100), numbers(8, 0), numbers(8, -100), numbers(1e21, 100), numbers(.nan, 100), numbers(8, .infinity)] {
+            var log = real
+            log.numbers = damaged
+            #expect(next(after: [real, log]) == numbers(8, 130))
+            #expect(next(after: [real, log], easy: true) == numbers(8, 80))
+            #expect(plan(after: [log], easy: true).target?.kind == .baseline)
+        }
+        var asked = real
+        asked.asked = numbers(8, .infinity)
+        #expect(next(after: [asked]) == numbers(8, 130))
+        // A clock no session has doesn't stop the minutes being worked out.
+        var forever = real
+        forever.seconds = .max
+        #expect(plan(after: [forever, forever, forever]).minutes >= 1)
+    }
+
+    @Test func aLogThatDoesntSayWhetherItCountsDoes() {
+        var log = log(8, 120, .orange)
+        log.counts = nil
+        #expect(next(after: [log]) == numbers(8, 130))
+    }
+
+    // MARK: Wrong clocks
+
+    @Test func aFirstPieceIsNoLongerThanTheWindow() throws {
+        // 80 floors in ten minutes, and the clock left running to thirty: taken as twenty, four floors a minute.
+        let target = try #require(plan(after: [log(8, 80, .orange, minutes: 30)]).target)
+        #expect(target.numbers == numbers(9, 40))
+        #expect(try #require(target.amount) / 4 >= 10)
+    }
+
+    @Test func aClockStartedLateTeachesNothing() {
+        let logs = [log(8, 140, .orange), log(8, 150, .orange, asked: numbers(8, 150), minutes: 1.0 / 3)]
+        #expect(next(after: logs) == numbers(8, 160))
+        #expect(plan(after: logs).minutes == 20)
+        // Twice running, which makes two of the last three.
+        #expect(plan(after: logs + [log(8, 150, .red, asked: numbers(8, 160), minutes: 1)]).minutes == 20)
+    }
+
+    @Test func ofTwoClocksTheOneThatFitsTheWindowThenTheFaster() {
+        // Both lengths could be a piece's: one clock ran on for ten minutes.
+        #expect(plan(after: [log(8, 100, .orange, minutes: 22), log(8, 110, .orange)]).minutes == 15)
+        #expect(plan(after: [log(8, 100, .orange), log(8, 110, .orange, minutes: 24)]).minutes == 15)
+        // With another level done, that tells them apart: this clock was started six minutes late.
+        let late = [log(8, 160, .orange), log(9, 150, .orange), log(9, 160, .orange, minutes: 11)]
+        #expect(next(after: late) == numbers(9, 170))
+        #expect(plan(after: late).minutes == 19)
+    }
+
+    @Test func aLongPieceAfterShortOnesStillTeaches() {
+        // Ten floors a minute at level 9, quicker than level 8 would have it.
+        let short = [80, 90, 100, 104].map { log(8, $0, .orange) }
+        let long = log(9, 190, .orange, asked: numbers(9, 90), minutes: 19)
+        #expect(next(after: short + [long]) == numbers(9, 200))
+        #expect(plan(after: short + [long]).minutes == 20)
+    }
+
+    @Test(arguments: [0.95, 0.9]) func anEasyWeeksPaceDoesntMoveTheTarget(share: Double) {
+        let id = "bike-zone-2"
+        let met = [8500, 9000, 9500].map { log(id, 10, $0, .orange, minutes: $0 / 500) }
+        let missed = met + [log(id, 10, 9000, .red, asked: numbers(10, 10000), minutes: 18)]
+        let easy = Array(repeating: log(id, 10, 5000, .green, asked: numbers(10, 5000), minutes: 10 / share, counts: false), count: 4)
+        for before in [met, missed] {
+            #expect(next(id, after: before) == numbers(10, 10000))
+            #expect(next(id, after: before + easy) == numbers(10, 10000))
+        }
+    }
+
+    // MARK: Paces
+
+    @Test func aPaceIsReadToTheNearestStep() {
+        let id = "outdoor-run"
+        func run(_ pace: Double, _ metres: Double, asked: CardioNumbers?) -> ConditioningLog {
+            log(id, pace, metres, .orange, asked: asked, minutes: metres / 1000 * pace / 60)
+        }
+        // 5:53 is 5:50: faster than the 6:00 asked, and the 5:50 asked.
+        #expect(next(id, after: [run(353, 2000, asked: numbers(360, 2000))]) == numbers(350, 2200))
+        #expect(next(id, after: [run(353, 2000, asked: numbers(350, 2000))]) == numbers(350, 2200))
+        #expect(next("rower-zone-2", after: [log("rower-zone-2", 148, 3000, .orange, minutes: 15)]) == numbers(150, 3250))
+        // In miles too: 9:38 is on the way to 9:45.
+        let target = plan(id, after: [run(359, 2000, asked: nil)], distance: .mile).target
+        #expect(target.map { CardioScale($0.spec.intensity, distance: .mile).number($0.intensity ?? 0) } == "9:45")
     }
 
     // MARK: Miles
@@ -329,8 +470,10 @@ struct CardioProgressionTests {
         #expect(minutes(Self.stairs, 8, 80, after: [slower, faster, usual]) == 10)
         #expect(minutes(Self.stairs, 8, 80, after: [usual, faster, slower, faster]) == 8)
         #expect(minutes(Self.stairs, 8, 70, after: [faster, slower]) == 10)
-        // A held or an easy piece teaches it as well as any.
-        #expect(minutes(Self.stairs, 8, 80, after: [log(8, 80, .green, counts: false)]) == 10)
+        // A held or an easy piece teaches it where nothing else does.
+        let easy = log(8, 80, .green, minutes: 10, counts: false)
+        #expect(minutes(Self.stairs, 8, 80, after: [easy]) == 10)
+        #expect(minutes(Self.stairs, 8, 100, after: [faster, easy, easy, easy]) == 10)
 
         // A level not done yet goes by the nearest that was, the lower of two as near.
         #expect(minutes(Self.stairs, 9, 88, after: [usual]) == 10)
