@@ -111,20 +111,27 @@ func kneesDown() -> CGPath {
 }
 
 func kneesUp() -> CGPath {
-    let left = Leg(hip: (221, 312), knee: (174, 268), ankle: (146, 392), calfLeft: false)
-    let right = Leg(hip: (279, 312), knee: (326, 268), ankle: (354, 392), calfLeft: true)
-    let leftFoot = foot((146, 392), turn: 24, flip: false)
-    let rightFoot = foot((354, 392), turn: -24, flip: true)
+    let left = Leg(hip: (222, 322), knee: (140, 270), ankle: (130, 380), calfLeft: false)
+    let right = Leg(hip: (278, 322), knee: (360, 270), ankle: (370, 380), calfLeft: true)
+    let leftFoot = foot((130, 380), turn: 20, flip: false)
+    let rightFoot = foot((370, 380), turn: -20, flip: true)
+    // Sitting: the seat is on the floor, behind the feet.
     let seat = area(
-        [(206, 282), (256, 290), (306, 282), (312, 310), (296, 338), (250, 347), (206, 338), (190, 310)], smooth: true)
-    let shorts = seat.plus(left.shorts(hem: 0.42)).plus(right.shorts(hem: 0.42)).cut(waistband)
-    let figure = torso.front(shorts).front(right.skin.plus(rightFoot.skin).cut(right.shorts(hem: 0.42)))
-        .front(left.skin.plus(leftFoot.skin).cut(left.shorts(hem: 0.42))).plus(rightFoot.lines).plus(leftFoot.lines)
+        [
+            (206, 280), (230, 287), (256, 289), (284, 286), (308, 279), (312, 310), (304, 342), (284, 353), (250, 350), (216, 353), (196, 342),
+            (188, 310),
+        ],
+        smooth: true)
+    let shorts = seat.plus(left.shorts(hem: 0.58)).plus(right.shorts(hem: 0.58)).cut(waistband)
+    let figure = torso.front(left.skin.plus(leftFoot.skin).cut(waistband)).plus(leftFoot.lines)
+        .front(right.skin.plus(rightFoot.skin).cut(waistband)).plus(rightFoot.lines).front(shorts)
     return [
-        flick((250, 342), (251, 326), (250, 306), 3.2), flick((262, 316), (272, 308), (280, 296), 3), flick((238, 316), (228, 308), (220, 296), 3),
-        flick((318, 274), (326, 280), (336, 278), 2.8), flick((182, 274), (174, 280), (164, 278), 2.8),
-        flick((334, 300), (340, 324), (342, 348), 2.8),
-        flick((166, 300), (160, 324), (158, 348), 2.8),
+        // The floor either side of the seat, the shorts' folds, then the knees and shins.
+        line([(168, 357), (332, 357)], 4), line([(250, 348), (251, 332), (249, 316)], 3.6), flick((249, 316), (246, 305), (238, 297), 3.2),
+        flick((268, 334), (282, 322), (300, 316), 3.2), flick((232, 334), (218, 322), (200, 316), 3.2),
+        flick((290, 300), (302, 294), (312, 286), 2.8), flick((210, 300), (198, 294), (188, 286), 2.8),
+        flick((346, 268), (356, 274), (368, 270), 2.8), flick((154, 268), (144, 274), (132, 270), 2.8),
+        flick((366, 302), (370, 324), (370, 346), 2.8), flick((134, 302), (130, 324), (130, 346), 2.8),
     ].reduce(figure) { $0.plus($1) }
 }
 

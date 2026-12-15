@@ -21,7 +21,7 @@ struct GuideDrawing: View {
 }
 
 /// How to do a drill: its steps, each a drawing and a sentence. Rows on a phone, the drawing beside
-/// its words; side by side where the window is wide; one column, the words under the drawing, at an
+/// its words; side by side where the window is wide and each has room; one column, the words under the drawing, at an
 /// accessibility text size, where the words need the width.
 struct ExerciseSteps: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -33,6 +33,9 @@ struct ExerciseSteps: View {
     private static let rowDrawingHeight: CGFloat = 150
     /// Where the words go under the drawing, the drawing has the room to be bigger.
     private static let stackedDrawingHeight: CGFloat = 200
+    /// The least width a step takes side by side. Narrower (the Library's pane in a small Mac window,
+    /// or an iPad mini upright), its drawing would be smaller than a phone's, so the steps are rows.
+    private static let columnWidth: CGFloat = 140
 
     private var steps: [(number: Int, step: ExerciseGuide.Step)] {
         guide.steps.enumerated().map { ($0.offset + 1, $0.element) }
@@ -55,18 +58,30 @@ struct ExerciseSteps: View {
                 }
             }
         } else if sizeClass.isWide {
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(steps, id: \.number) { entry in
-                    if entry.number > 1 { Hairline(vertical: true).padding(.horizontal, 12) }
-                    stacked(entry.number, entry.step)
-                }
+            ViewThatFits(in: .horizontal) {
+                columns
+                rows
             }
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(steps, id: \.number) { entry in
-                    if entry.number > 1 { Hairline().padding(.vertical, 12) }
-                    row(entry.number, entry.step)
-                }
+            rows
+        }
+    }
+
+    private var columns: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(steps, id: \.number) { entry in
+                if entry.number > 1 { Hairline(vertical: true).padding(.horizontal, 12) }
+                stacked(entry.number, entry.step)
+                    .frame(minWidth: Self.columnWidth, idealWidth: Self.columnWidth, maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(steps, id: \.number) { entry in
+                if entry.number > 1 { Hairline().padding(.vertical, 12) }
+                row(entry.number, entry.step)
             }
         }
     }

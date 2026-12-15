@@ -44,7 +44,7 @@ public struct ExerciseGuide: Hashable, Sendable {
         ExerciseGuide(
             "worlds-greatest-stretch",
             [
-                "Step into a long lunge and bring your elbow down to the inside of your front foot.",
+                "Step into a long lunge and lower your elbow towards the inside of your front foot.",
                 "Turn your chest open and reach that arm to the ceiling.",
                 "Put both hands down, then push your hips back until your front leg is straight.",
             ]),

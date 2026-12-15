@@ -54,7 +54,8 @@ struct ExerciseDrawingTests {
     }
 
     @Test func everyCatalogDrawingIsUsed() throws {
-        // The simulator reads the Mac's files, so the catalog's source folder is found from this file.
+        // The simulator, and the app on the Mac, read this Mac's files, so the catalog's source folder is
+        // found from this file.
         let guides = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "iOS/Resources/Assets.xcassets/Guides")
         let named = try FileManager.default.contentsOfDirectory(atPath: guides.path)

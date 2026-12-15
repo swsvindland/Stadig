@@ -340,7 +340,7 @@ struct DataSections: View {
             )
             .font(.footnote).foregroundStyle(.secondary)
             Text(
-                "Exercise drawings by Everkinetic and Bryl Lim, some changed or added by Stadig, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)."
+                "Exercise drawings by Everkinetic and Bryl Lim, [changed and added to by Stadig](https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)."
             )
             .font(.footnote).foregroundStyle(.secondary)
         }

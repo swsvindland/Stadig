@@ -108,7 +108,7 @@ public struct ExerciseGuide: Hashable, Sendable {
   - hip-90-90-switches: "Sit tall with your feet wide and both knees down to one side." / "Lift both knees over the top. Keep your hands off the floor." / "Lower them to the other side, then go back."
   - couch-stretch: "Back knee in the corner, shin up the wall, front foot flat. Lean forward to start." / "Squeeze your back glute and come up tall, ribs down. Feel it down the front of your back thigh."
   - cat-cow: "Hands under your shoulders, knees under your hips. Push the floor away and round your whole back." / "Let your belly sink, lift your chest and look up."
-  - worlds-greatest-stretch: "Step into a long lunge and bring your elbow down to the inside of your front foot." / "Turn your chest open and reach that arm to the ceiling." / "Put both hands down, then push your hips back until your front leg is straight."
+  - worlds-greatest-stretch: "Step into a long lunge and lower your elbow towards the inside of your front foot." / "Turn your chest open and reach that arm to the ceiling." / "Put both hands down, then push your hips back until your front leg is straight."
 - [ ] Run the same command, then `Scripts/build.sh test ExerciseLibrary`. Expected: pass.
 - [ ] Commit.
 
