@@ -74,9 +74,8 @@ struct ExerciseSteps: View {
     /// The drawing beside its number and sentence.
     private func row(_ number: Int, _ step: ExerciseGuide.Step) -> some View {
         HStack(alignment: .center, spacing: 14) {
-            GuideDrawing(name: step.drawing)
+            HuggingHeight(most: Self.rowDrawingHeight) { GuideDrawing(name: step.drawing) }
                 .frame(width: Self.rowDrawingWidth)
-                .frame(maxHeight: Self.rowDrawingHeight)
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(number)").eyebrow(.accentColor)
                 sentence(step)
@@ -89,9 +88,8 @@ struct ExerciseSteps: View {
     /// The drawing with the number and sentence under it.
     private func stacked(_ number: Int, _ step: ExerciseGuide.Step) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            GuideDrawing(name: step.drawing)
+            HuggingHeight(most: Self.stackedDrawingHeight) { GuideDrawing(name: step.drawing) }
                 .frame(maxWidth: .infinity)
-                .frame(maxHeight: Self.stackedDrawingHeight)
             Text("\(number)").eyebrow(.accentColor)
             sentence(step)
         }
@@ -103,6 +101,21 @@ struct ExerciseSteps: View {
         Text(step.text)
             .font(.subheadline).foregroundStyle(Ink.text)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// As tall as the drawing in it comes out at the width it's given, up to `most`. A `frame(maxHeight:)`
+/// takes any height going spare instead: side by side, a step with a shorter sentence had more of it
+/// round its drawing, and its number sat lower than the others'.
+private struct HuggingHeight: Layout {
+    let most: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: most)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
