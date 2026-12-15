@@ -486,6 +486,8 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     public var averageHeartRate: Double?
     /// The sauna or steam room afterwards (nil in sessions saved before it was kept).
     public var heat: [HeatLog]?
+    /// The mobility test taken (nil with none, and in sessions saved before they had one); `tests` reads it.
+    public var mobilityTests: MobilityTestResults?
     /// The time zone the session was done in, so its day stays put when the phone travels (nil in
     /// sessions saved before it was kept, which read in the phone's zone).
     public var timeZoneID: String?
@@ -524,9 +526,11 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     /// Work sets as they count toward volume: a rest-pause or drop set done with its parts is two.
     public var workSetCount: Int { sets.reduce(0) { $0 + $1.volumeSets } }
 
-    /// Whether there's anything to keep: lifting, conditioning, mobility or heat. A session ended
-    /// with none of them is thrown away rather than saved.
-    public var hasContent: Bool { !exercises.isEmpty || !conditioning.isEmpty || !mobility.isEmpty || !(heat ?? []).isEmpty }
+    /// Whether there's anything to keep: lifting, conditioning, mobility, a mobility test or heat. A
+    /// session ended with none of them is thrown away rather than saved.
+    public var hasContent: Bool {
+        !exercises.isEmpty || !conditioning.isEmpty || !mobility.isEmpty || !tests.isEmpty || !(heat ?? []).isEmpty
+    }
 }
 
 /// An outside activity, as Stadig Lift stores it.

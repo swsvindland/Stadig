@@ -291,7 +291,7 @@ public enum Analyst {
             state.measurements, sex: state.profile.sex, heightCm: state.profile.heightCm,
             weightKg: state.measuredBodyweight, measuredBodyFat: state.bodyFatPercent,
             targets: state.settings.proportionTargets)
-        let agility = Agility.analyse(state.mobility, today: today)
+        let agility = Agility.analyse(state.mobilityResults, today: today)
         let conditioningMinutes =
             Double(sessions.filter { $0.day > today.adding(days: -28) }.flatMap(\.conditioning).map(\.minutes).reduce(0, +))
             + Double(
