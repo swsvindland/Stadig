@@ -2,6 +2,7 @@ import ExerciseLibrary
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemStore
 import Testing
 
 @testable import LiftTrack

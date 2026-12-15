@@ -77,13 +77,13 @@ extension LiftCoreSuites {
             let prompts = try Self.run(session, rating: "green").compactMap(\.prompt)
             // A novice's first day finds its weights. Each of the three lifts has two warm-ups with a load, a first
             // work set with a weight to pick, and two work sets after it with the weight that set found: 12 with a
-            // number, 3 to pick. The twelve cardio, mobility and band sets after the lifts are exercises that take no
+            // number, 3 to pick. The ten cardio, mobility and light-work sets after the lifts are exercises that take no
             // load, so they cross as none whatever weight they carry. Nothing here is loaded by the body, per hand or
-            // assisted (ContractTests covers those kinds). Phase 0's 15 without a number and 12 with one still hold.
+            // assisted (ContractTests covers those kinds). That's 13 without a number and 12 with one.
             // BridgeContractDeviceTest expects the same counts on Android.
             let kinds = Dictionary(grouping: prompts, by: \.load.kind).mapValues(\.count)
-            #expect(kinds == [.external: 12, .pick: 3, .none: 12])
-            #expect(prompts.filter { $0.load.amount == nil }.count == 15)
+            #expect(kinds == [.external: 12, .pick: 3, .none: 10])
+            #expect(prompts.filter { $0.load.amount == nil }.count == 13)
             #expect(prompts.filter { $0.load.amount != nil }.count == 12)
             #expect(prompts.allSatisfy { $0.load.unit == "kg" })
             #expect(prompts.first?.position.warmup == true)

@@ -48,10 +48,10 @@ struct MobilityTestControls: View {
         }
     }
 
-    /// "Mobility test · your best lately 35 s": the result that counts in Agility today.
+    /// "Mobility test · best lately: 35 s": the result that counts in Agility today.
     private var heading: String {
         guard let counted = model.analysis?.agility.counted[test] else { return "Mobility test" }
-        return "Mobility test · your best lately \(Format.mobility(counted.value, test))"
+        return "Mobility test · best lately: \(Format.mobility(counted.value, test))"
     }
 
     @ViewBuilder
