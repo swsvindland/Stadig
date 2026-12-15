@@ -34,7 +34,7 @@
 ### Task 1: The drawings
 
 **Files:**
-- Create: `Art/ExerciseDrawings/Art.swift` (outline tools), `Art/ExerciseDrawings/Drawings.swift` (a recipe per drawing), `Art/ExerciseDrawings/make.sh`, `Art/ExerciseDrawings/source/*.svg` (the set's files used, unedited), `Art/ExerciseDrawings/ATTRIBUTION.md`
+- Create: `Scripts/exercise-drawings/Outline.swift` (outline tools), `Scripts/exercise-drawings/main.swift` (a recipe per drawing), `Scripts/exercise-drawings.sh`, `Scripts/exercise-drawings/source/*.svg` (the set's files used, unedited), `Scripts/exercise-drawings/ATTRIBUTION.md`
 - Create: `Apps/LiftTrack/iOS/Resources/Assets.xcassets/Guides/<drawing>.imageset/`, twelve of them
 
 **Interfaces:**
@@ -42,7 +42,7 @@
 
 - [ ] Draw World's Greatest Stretch's third position: front leg straight, hips back, hands down either side of the front foot.
 - [ ] Clean the leftovers: wrist ticks in wall-slides-2, the shoulder in wall-slides-1, the calf and waistband in couch-stretch-1.
-- [ ] `make.sh` writes every image set, each drill's drawings cropped to one shared frame. Running it twice leaves `git status` unchanged.
+- [ ] `Scripts/exercise-drawings.sh` writes every image set, each drill's drawings cropped to one shared frame. Running it twice leaves `git status` unchanged.
 - [ ] Look at all twelve together, light and dark, at 132 and 72 points.
 - [ ] `ATTRIBUTION.md` names the artists, the source, the licence with its link, and for each drawing whether it's cleaned, adapted or new.
 - [ ] Commit.
@@ -151,7 +151,7 @@ public struct ExerciseGuide: Hashable, Sendable {
 ### Task 5: Look at it everywhere, and write it down
 
 **Files:**
-- Modify: `docs/lift.md` (the exercise page, the session, the two arguments, ExerciseLibrary's section), `CHANGELOG.md` (Unreleased, Stadig Lift, Added), `README.md` and `CONTRIBUTING.md` (licence sections), `docs/package-tests.md`, `agent-docs/decisions.md`, `agent-docs/verification.md`, `docs/architecture.md` (the `Art/` folder)
+- Modify: `docs/lift.md` (the exercise page, the session, the two arguments, ExerciseLibrary's section), `CHANGELOG.md` (Unreleased, Stadig Lift, Added), `README.md` and `CONTRIBUTING.md` (licence sections), `docs/package-tests.md`, `agent-docs/decisions.md`, `agent-docs/verification.md`
 
 - [ ] `Scripts/build.sh ios`, `mac lift`, `vision lift`: zero warnings. `Scripts/build.sh unit lift`, then `unit lift ipad`.
 - [ ] Look at each drill's page (`-exercise <id>`) and its session button (`-startSession -sessionAt mobility -drill <id>`): iPhone light, dark and an accessibility text size; iPad; the Mac; Vision Pro. Tap the button and see the page open. Look at barbell-bench-press unchanged.
