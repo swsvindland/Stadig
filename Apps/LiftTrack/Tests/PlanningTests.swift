@@ -171,7 +171,8 @@ struct PlanningTests {
     func nextBlockFollowsMacrosPlan() throws {
         let app = TestApp()
         let model = app.onboarded()
-        let start = model.nextBlockStart
+        // A Monday, whatever day the test runs: Stadig Macro's phases run Monday to Sunday.
+        let start = model.nextBlockStart.mondayOnOrAfter
         // Maintaining, by the person's answer: the usual five weeks.
         #expect(model.generate(kind: .standard, start: start).block.loadingWeeks == 5)
 
@@ -225,8 +226,10 @@ struct PlanningTests {
         #expect(model.replanTarget?.mesocycle.id == current.id)
         #expect(model.replanTarget?.drift == [], "nothing has moved yet")
 
-        // Stadig Macro's lean bulk has four weeks left, and the schedule goes to five days.
-        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: Day.today.adding(days: -28), source: .macroTrack)
+        // Stadig Macro's lean bulk has four weeks left, to the Sunday its phases end on, and the
+        // schedule goes to five days.
+        let bulkEnd = Day.today.adding(days: BlockScheduler.shortestRemainder - 1).endOfWeek
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: bulkEnd.adding(days: 1).adding(weeks: -8), source: .macroTrack)
         try TestApp.container(in: app.folder).write(NutritionSummary(phase: bulk, maintenanceKcal: 2_600, days: []), to: .nutrition, by: .macroTrack)
         model.readShared()
         let profile = try #require(model.profile)
@@ -237,7 +240,9 @@ struct PlanningTests {
         let target = try #require(model.replanTarget)
         #expect(target.start == model.today && !target.waiting && !target.inPlace)
         #expect(target.drift.contains(.days(planned: 4, now: 5)))
-        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: 5, weeks: 8)))
+        let endsInWeek = current.block.start.days(until: bulkEnd) / 7 + 1
+        let weeks = try #require(model.analysis?.block?.weeksTotal)
+        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: endsInWeek, weeks: weeks)))
 
         let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
         let rebuilt = model.generate(kind: decision.kind, start: target.start, phase: decision.phase, replanning: target)
