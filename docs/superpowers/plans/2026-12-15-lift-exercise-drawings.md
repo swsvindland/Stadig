@@ -115,7 +115,7 @@ public struct ExerciseGuide: Hashable, Sendable {
 ### Task 3: The exercise's page, and the credit
 
 **Files:**
-- Create: `Apps/LiftTrack/iOS/Library/ExerciseSteps.swift` (`ExerciseSteps`, `GuideDrawing`)
+- Create: `Apps/LiftTrack/iOS/Library/ExerciseGuideSteps.swift` (`ExerciseSteps`, `GuideDrawing`)
 - Modify: `Apps/LiftTrack/iOS/Library/LibraryView.swift` (`ExerciseDetailView.header` and `body`), `Apps/LiftTrack/iOS/Settings/SettingsView.swift` (the section with "Stadig Lift is one of the Stadig apps")
 - Test: `Apps/LiftTrack/Tests/ExerciseDrawingTests.swift`
 
@@ -134,7 +134,7 @@ public struct ExerciseGuide: Hashable, Sendable {
 ### Task 4: One tap from a session
 
 **Files:**
-- Modify: `Apps/LiftTrack/iOS/Library/ExerciseSteps.swift` (`HowToButton`), `Apps/LiftTrack/iOS/Session/SessionFocus.swift` (`FocusedExercise`), `Apps/LiftTrack/iOS/Session/SessionScreen.swift` (`ItemCard`), `Apps/LiftTrack/iOS/App/` (the argument)
+- Modify: `Apps/LiftTrack/iOS/Library/ExerciseGuideSteps.swift` (`HowToButton`), `Apps/LiftTrack/iOS/Session/SessionFocus.swift` (`FocusedExercise`), `Apps/LiftTrack/iOS/Session/SessionScreen.swift` (`ItemCard`), `Apps/LiftTrack/iOS/App/` (the argument)
 - Test: `Apps/LiftTrack/Tests/ExerciseDrawingTests.swift`
 
 **Interfaces:**
