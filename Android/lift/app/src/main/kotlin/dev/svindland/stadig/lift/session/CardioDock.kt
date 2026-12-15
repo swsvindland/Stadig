@@ -1,0 +1,474 @@
+package dev.svindland.stadig.lift.session
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Eyebrow
+import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.InkStepper
+import dev.svindland.stadig.design.InkStepperRow
+import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.NumeralText
+import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
+import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.CardioField
+import dev.svindland.stadig.lift.shared.CardioFieldView
+import dev.svindland.stadig.lift.shared.CardioStage
+import dev.svindland.stadig.lift.shared.ConditioningView
+import dev.svindland.stadig.lift.shared.LiveText
+import dev.svindland.stadig.lift.shared.LoggerView
+import dev.svindland.stadig.lift.shared.Rating
+import dev.svindland.stadig.lift.shared.SessionActions
+import dev.svindland.stadig.lift.shared.SessionRequest
+
+private const val CARDIO_CLOCK_SP = 40
+private const val CARDIO_RATING_HEIGHT = 56
+
+/** What a cardio dock does with what's tapped: the requests it makes, each naming the set it was drawn from. */
+private class CardioTaps(
+    private val logger: LoggerView,
+    private val send: (SessionRequest) -> Unit,
+    private val onLogging: () -> Unit,
+    val refused: (String) -> Boolean,
+    private val onTyped: (String) -> Unit,
+) {
+    fun tap(action: String) = send(SessionRequest.of(action, itemID = logger.itemID, setID = logger.setID))
+
+    fun step(
+        field: CardioField,
+        by: Int,
+    ) = send(
+        SessionRequest.of(
+            SessionActions.CARDIO_STEP,
+            itemID = logger.itemID,
+            setID = logger.setID,
+            step = by,
+            field = field,
+        ),
+    )
+
+    fun type(
+        field: CardioField,
+        text: String,
+    ) {
+        onTyped(field.tag())
+        send(
+            SessionRequest.of(
+                SessionActions.CARDIO_TYPE,
+                itemID = logger.itemID,
+                setID = logger.setID,
+                text = text,
+                field = field,
+            ),
+        )
+    }
+
+    fun rate(rating: Rating) {
+        onLogging()
+        send(
+            SessionRequest.of(
+                SessionActions.CARDIO_RATE,
+                itemID = logger.itemID,
+                setID = logger.setID,
+                rating = rating.raw,
+            ),
+        )
+    }
+
+    fun logHowFar() {
+        onLogging()
+        tap(SessionActions.CARDIO_LOG)
+    }
+}
+
+/** A number's test tag, iOS's identifier for it. */
+private fun CardioField.tag() =
+    when (this) {
+        CardioField.Intensity -> "cardio.intensity"
+        CardioField.Amount -> "cardio.amount"
+        CardioField.Setting -> "cardio.setting"
+        CardioField.Minutes -> "cardio.time"
+    }
+
+/**
+ * A cardio piece, at the stage Swift says it's at: what it asks for and its clock, then the numbers it came to and how it went,
+ * and how far they got where they didn't finish. Every number, range and sentence is Swift's, and so is what a tap leads to;
+ * this lays them out as iOS's `CardioControls` does. There is no heart rate line (P57). [refused] says whether what was last
+ * typed into a field (by its tag) was refused, and [onTyped] is told which one is being typed into.
+ */
+@Composable
+internal fun CardioDock(
+    cardio: ConditioningView,
+    logger: LoggerView,
+    send: (SessionRequest) -> Unit,
+    onLogging: () -> Unit,
+    refused: (String) -> Boolean,
+    onTyped: (String) -> Unit,
+) {
+    val taps = CardioTaps(logger, send, onLogging, refused, onTyped)
+    when (cardio.stage) {
+        CardioStage.Ready -> Ready(cardio, taps)
+        CardioStage.Running -> Running(cardio, logger.timerStartedMillis, taps)
+        CardioStage.Confirming -> Confirming(cardio, taps)
+        CardioStage.HowFar -> HowFar(cardio, taps)
+    }
+}
+
+/** "Level 8 until 120 floors · about 15 min", and the first time on a machine what to read off it at the end. */
+@Composable
+private fun Asked(cardio: ConditioningView) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BasicText(
+            cardio.summary,
+            modifier = Modifier.testTag("cardio.target"),
+            style =
+                TextStyle(
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    color = Ink.text.resolve(),
+                ),
+        )
+        cardio.noteForTheEnd?.let {
+            BasicText(
+                it,
+                modifier = Modifier.testTag("cardio.note"),
+                style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Ready(
+    cardio: ConditioningView,
+    taps: CardioTaps,
+) {
+    val start: @Composable (Modifier) -> Unit = {
+        InkButton(
+            stringResource(R.string.logger_start),
+            enabled = true,
+            testTag = "logger.startTimer",
+            onClick = { taps.tap(SessionActions.CONDITIONING_START) },
+            modifier = it,
+        )
+    }
+    val done: @Composable (Modifier) -> Unit = {
+        InkSecondaryButton(
+            stringResource(R.string.logger_done),
+            testTag = "logger.done",
+            onClick = { taps.tap(SessionActions.CONDITIONING_DONE) },
+            modifier = it,
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Asked(cardio)
+        if (largeText()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                start(Modifier)
+                done(Modifier)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                start(Modifier.weight(1f))
+                done(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Running(
+    cardio: ConditioningView,
+    startedMillis: Long?,
+    taps: CardioTaps,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Asked(cardio)
+        if (startedMillis != null) {
+            val now by tickingNow(alignedTo = startedMillis)
+            val clock = LiveText.elapsed(secondsSince(startedMillis, now))
+            val spoken = stringResource(R.string.logger_timer_elapsed)
+            NumeralText(
+                clock,
+                base = CARDIO_CLOCK_SP.sp,
+                weight = FontWeight.ExtraBold,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("logger.timer")
+                        .semantics { contentDescription = "$spoken $clock" },
+            )
+        }
+        InkButton(
+            stringResource(R.string.logger_done),
+            enabled = true,
+            testTag = "logger.done",
+            onClick = { taps.tap(SessionActions.CONDITIONING_DONE) },
+        )
+    }
+}
+
+/** The numbers to put right, then how it went. At large text they come first, and the way back to the clock after them. */
+@Composable
+private fun Confirming(
+    cardio: ConditioningView,
+    taps: CardioTaps,
+) {
+    val keepGoing: @Composable () -> Unit = {
+        if (cardio.offersKeepGoing) KeepGoing { taps.tap(SessionActions.CARDIO_KEEP_GOING) }
+    }
+    val missing: @Composable () -> Unit = {
+        cardio.missingNumbers?.let {
+            BasicText(
+                it,
+                modifier = Modifier.testTag("cardio.needsNumbers"),
+                style =
+                    TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (largeText()) {
+            Eyebrow(stringResource(R.string.cardio_how_did_it_go))
+            CardioFields(cardio.fields, taps)
+            missing()
+            keepGoing()
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow(stringResource(R.string.cardio_how_did_it_go), modifier = Modifier.weight(1f))
+                keepGoing()
+            }
+            missing()
+            CardioFields(cardio.fields, taps)
+        }
+        // Just right is the accent as a set's is, but not while there's a number to read first.
+        CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate)
+    }
+}
+
+/** The way back from a Done pressed by mistake, quiet beside the question it's no answer to. */
+@Composable
+private fun KeepGoing(onClick: () -> Unit) {
+    val label = stringResource(R.string.cardio_keep_going)
+    val hint = stringResource(R.string.cardio_keep_going_hint)
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .testTag("cardio.keepGoing")
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                stateDescription = hint
+            }.padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink.text2.resolve()),
+        )
+    }
+}
+
+/** "How far did you get?": the amount alone, and the way back for a rating tapped by mistake. */
+@Composable
+private fun HowFar(
+    cardio: ConditioningView,
+    taps: CardioTaps,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Eyebrow(stringResource(R.string.cardio_how_far))
+        CardioFields(cardio.fields, taps)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InkSecondaryButton(
+                stringResource(R.string.cardio_back),
+                testTag = "cardio.back",
+                onClick = { taps.tap(SessionActions.CARDIO_BACK) },
+                modifier = Modifier.weight(1f),
+                description = stringResource(R.string.cardio_back_spoken),
+            )
+            InkButton(
+                stringResource(R.string.cardio_log),
+                enabled = true,
+                testTag = "cardio.logHowFar",
+                onClick = taps::logHowFar,
+                modifier = Modifier.weight(2f),
+            )
+        }
+    }
+}
+
+/**
+ * How hard and how much, large and side by side where there's the room for both; then the incline or the easy part and the time,
+ * which mostly stay as they are, a quieter row each.
+ */
+@Composable
+private fun CardioFields(
+    fields: List<CardioFieldView>,
+    taps: CardioTaps,
+) {
+    val (main, quiet) = fields.partition { it.field == CardioField.Intensity || it.field == CardioField.Amount }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (main.size > 1 && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (field in main) MainField(field, taps, narrow = true, Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (field in main) MainField(field, taps, narrow = false, Modifier)
+                }
+            }
+        }
+        for (field in quiet) {
+            InkStepperRow(
+                value = field.number,
+                label = field.label,
+                onMinus = { taps.step(field.field, by = -1) },
+                onPlus = { taps.step(field.field, by = 1) },
+                onEntry = { taps.type(field.field, it) },
+                tag = field.field.tag(),
+                entry = field.typedText,
+                error = field.accepts.takeIf { taps.refused(field.field.tag()) },
+                unit = field.symbol.takeUnless { field.blank || field.labelSaysUnit },
+                spoken = LiveText.cardioSpoken(field, strings()),
+                stacked = largeText(),
+            )
+        }
+    }
+}
+
+/** One of the two that say how it went, outlined in the accent until it's filled in. [narrow] is half the dock: its unit goes after its name. */
+@Composable
+private fun MainField(
+    field: CardioFieldView,
+    taps: CardioTaps,
+    narrow: Boolean,
+    modifier: Modifier,
+) {
+    InkStepper(
+        value = field.number,
+        label = field.label,
+        onMinus = { taps.step(field.field, by = -1) },
+        onPlus = { taps.step(field.field, by = 1) },
+        onEntry = { taps.type(field.field, it) },
+        tag = field.field.tag(),
+        modifier = modifier,
+        entry = field.typedText,
+        error = field.accepts.takeIf { taps.refused(field.field.tag()) },
+        buttonWidth = if (narrow) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
+        unit = field.symbol.takeUnless { field.labelSaysUnit || (field.blank && !narrow) },
+        unitWithLabel = narrow,
+        spoken = LiveText.cardioSpoken(field, strings()),
+        outlined = field.blank,
+    )
+}
+
+/** Easy, Just right and Didn't finish: three across, or one under another at large text, where three would cut the words short. */
+@Composable
+private fun CardioRatings(
+    filled: Rating?,
+    onRate: (Rating) -> Unit,
+) {
+    val ratings = listOf(Rating.Easy, Rating.JustRight, Rating.Missed)
+    if (largeText()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (rating in ratings) CardioRating(rating, rating == filled, onRate, Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (rating in ratings) CardioRating(rating, rating == filled, onRate, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun CardioRating(
+    rating: Rating,
+    filled: Boolean,
+    onRate: (Rating) -> Unit,
+    modifier: Modifier,
+) {
+    val label =
+        stringResource(
+            when (rating) {
+                Rating.Easy -> R.string.cardio_easy
+                Rating.JustRight -> R.string.cardio_just_right
+                Rating.Missed -> R.string.cardio_didnt_finish
+            },
+        )
+    val dot =
+        when (rating) {
+            Rating.Easy -> Ink.good
+            Rating.JustRight -> Ink.ok
+            Rating.Missed -> Ink.bad
+        }.resolve()
+    val tag =
+        when (rating) {
+            Rating.Easy -> "cardio.ratingEasy"
+            Rating.JustRight -> "cardio.ratingJustRight"
+            Rating.Missed -> "cardio.ratingMissed"
+        }
+    Row(
+        modifier
+            .heightIn(min = CARDIO_RATING_HEIGHT.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
+            .testTag(tag)
+            .clickable(role = Role.Button) { onRate(rating) }
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        if (!filled) Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        // Whole words: three across leave no room to break "Didn't finish" in two.
+        BasicText(
+            label,
+            maxLines = 1,
+            style =
+                TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = (if (filled) Ink.onAccent else Ink.text).resolve(),
+                ),
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp),
+        )
+    }
+}

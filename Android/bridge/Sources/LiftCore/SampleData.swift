@@ -33,6 +33,14 @@ enum SampleData {
             sessionIndexInWeek: 0)
     }
 
+    /// A first time on a cardio machine, done where its controls start and just right; nil for one with no numbers to give.
+    static func firstTime(on exercise: Exercise, minutes: Int) -> ConditioningLog? {
+        guard let cardio = exercise.conditioning, let spec = cardio.progression else { return nil }
+        return ConditioningLog(
+            exerciseID: exercise.id, minutes: minutes, zone: cardio.zones.lowerBound,
+            numbers: CardioNumbers(intensity: spec.intensity.start, amount: spec.amount.start), rating: .orange, seconds: minutes * 60, counts: true)
+    }
+
     static func environment(_ context: PlanningContext) -> SessionEnvironment {
         SessionEnvironment(
             catalog: context.catalog, gym: context.gym, trust: context.trust, phase: context.phase.effects, bodyweightKg: bodyweightKg,

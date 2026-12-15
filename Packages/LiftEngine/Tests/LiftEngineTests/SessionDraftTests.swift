@@ -38,20 +38,6 @@ struct SessionDraftTests {
         #expect(draft.cardio == nil)
     }
 
-    @Test func conditioningTakesTheClockOrThePlan() {
-        let plan = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
-        var draft = SessionDraft()
-        // No clock: the plan's minutes.
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(600)) == 20)
-        draft.timerStart = DockSupport.at(0)
-        // Whole minutes the clock ran, at least one: 59 s is one, 60 s is one, 119 s is one and 120 s is two.
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(5)) == 1)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(59)) == 1)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(119)) == 1)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(120)) == 2)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(25 * 60)) == 25)
-    }
-
     @Test func prepareTakesThePrescription() {
         var draft = SessionDraft()
         let set = live.items[0].sets[2]

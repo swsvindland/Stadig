@@ -24,6 +24,8 @@ struct LiveSessionBuilder {
     var catalog: ExerciseCatalog { snapshot.catalog }
     /// The unit the screens show, the gym's (iOS's `model.gym.unit`).
     var unit: WeightUnit { snapshot.gym.unit }
+    /// The person's, for a cardio piece's numbers (iOS's `model.units.distance`).
+    var distance: DistanceUnit { snapshot.profile.units.distance }
 
     init(
         live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, snapshot: LiftSnapshot,
@@ -93,10 +95,13 @@ struct LiveSessionBuilder {
             block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf,
             advice: advice.isEmpty ? nil : advice.joined(separator: " "),
             conditioning: item.plan.conditioning?.summary,
-            conditioningDone: item.conditioning.map {
-                ConditioningDoneView(minutes: $0.minutes, averageHeartRate: $0.averageHeartRate.map { Int($0) })
-            },
+            conditioningDone: conditioningDone(item),
             warmups: warmups, sets: rows)
+    }
+
+    private func conditioningDone(_ item: LiveItem) -> ConditioningDoneView? {
+        guard let log = item.conditioning, let summary = item.cardioLine(distance) else { return nil }
+        return ConditioningDoneView(summary: summary, minutes: log.minutes, averageHeartRate: log.averageHeartRate.map { Int($0) })
     }
 
     private func setRow(_ row: SetListFacts.Row, of item: LiveItem) throws(LiftCoreError) -> SetRowView {
@@ -158,7 +163,7 @@ struct LiveSessionBuilder {
             itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, done: item.isDone && !item.skipped,
             skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
             options: ItemOptionsView(ItemOptions.of(index, in: live, current: current, catalog: catalog)))
-        switch ItemProgress.of(item, distance: snapshot.profile.units.distance) {
+        switch ItemProgress.of(item, distance: distance) {
         case .skipped: row.skipped = true
         case .conditioning(let summary): row.conditioning = summary
         case .block(let block): row.block = block.label
@@ -221,8 +226,9 @@ struct LiveSessionBuilder {
                 LastTime.set(analysis.history[exercise.id] ?? [], setNumber: number, today: moment.today, timeZone: moment.zone)
             })
         let hasLoad = strength && exercise.loadBasis != .none
-        // The parts filled in for this set only: another set's belong to it.
+        // The parts filled in for this set only: another set's belong to it. So do a cardio piece's clock and numbers.
         let parts = draft.setID == set.id ? draft.parts : nil
+        let cardio = controls == .conditioning && draft.cardio?.setID == set.id ? draft.cardio : nil
         let target = set.prescription.targetReps
         var partsShown: PartsView?
         if strength, let parts { partsShown = try partsView(parts, firstLoad: draft.loadKg, basis: exercise.loadBasis, increments: increments) }
@@ -238,9 +244,29 @@ struct LiveSessionBuilder {
             parts: partsShown,
             missed: strength ? SessionDraft.missedChoices(target: target) : [],
             missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == .timed ? set.prescription.seconds : nil,
-            timerStartedMillis: draft.timerStart.map(Self.millis), unilateral: exercise.unilateral,
-            conditioning: controls == .conditioning ? item.plan.conditioning.map { ConditioningView(summary: $0.summary, minutes: $0.minutes) } : nil,
+            timerStartedMillis: (controls == .conditioning ? cardio?.started : draft.timerStart).map(Self.millis), unilateral: exercise.unilateral,
+            conditioning: cardio.flatMap { cardioView($0, item: index) },
             heat: controls == .heat ? try heatView(item) : nil)
+    }
+
+    // MARK: Cardio
+
+    /// The piece as far as it's got. What it says is said where it's of use, as on iOS: what to note until Done, what's blank after.
+    private func cardioView(_ cardio: CardioDraft, item index: Int) -> ConditioningView? {
+        guard let plan = live.items[index].plan.conditioning else { return nil }
+        let stage = cardio.stage
+        // How far they got is the amount alone.
+        let fields = stage == .howFar ? [.amount] : cardio.fields
+        return ConditioningView(
+            summary: plan.summary, minutes: plan.minutes, stage: stage.rawValue,
+            fields: fields.map { field in
+                CardioFieldView(
+                    field: field.rawValue, label: cardio.label(field), number: cardio.number(field), blank: cardio.value(field) == nil,
+                    symbol: cardio.symbol(field), labelSaysUnit: cardio.caption(field) == cardio.label(field),
+                    typedText: cardio.typedText(field), accepts: cardio.accepts(field))
+            },
+            needsNumbers: cardio.needsNumbers, noteForTheEnd: stage == .ready || stage == .running ? cardio.noteForTheEnd : nil,
+            missingNumbers: stage == .confirming ? cardio.missingNumbers : nil, offersKeepGoing: live.offersKeepGoing(cardio, item: index))
     }
 
     static func loadTitle(_ basis: LoadBasis) -> String {

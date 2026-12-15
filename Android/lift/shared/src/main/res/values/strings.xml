@@ -252,6 +252,11 @@
     <string name="live_hold_each_side">reps each side</string>
     <string name="live_heat_start">Start %1$d min</string>
     <string name="live_heat_unit">min</string>
+    <!-- A finished cardio piece (CardioControls.swift's CardioDoneLine), and a number of its still blank. -->
+    <string name="live_cardio_done">Done: %1$s</string>
+    <string name="live_cardio_done_avg">Done: %1$s · avg %2$d bpm</string>
+    <string name="live_cardio_number">%1$s %2$s</string>
+    <string name="live_cardio_blank">not filled in</string>
     <!-- A rest-pause or drop set's parts (SetPartsRow): their names, and what a screen reader says for one. -->
     <string name="live_part_name_burst">Burst %1$d</string>
     <string name="live_part_name_drop">Drop %1$d</string>

@@ -86,6 +86,9 @@ class DockTest {
         rule.onNodeWithTag(tag).performClick()
     }
 
+    /** Swift takes a tap in a cardio stage's first half second as the second tap of the one before, and ignores it. */
+    private fun passTheDoubleTap() = Thread.sleep(700)
+
     /** A clock's face, "1:23", in seconds. */
     private fun seconds(clock: String): Int {
         assertTrue("The clock reads $clock", Regex("""^\d+:\d\d$""").matches(clock))
@@ -440,6 +443,27 @@ class DockTest {
         waitFor("heat.ratingOrange")
         click("heat.ratingOrange")
         waitGone("heat.ratingOrange")
+        assertTrue("The dock moved on", exists("session.dock"))
+    }
+
+    @Test
+    fun cardioThatWasntFinishedAsksHowFarAndLogs() {
+        at("cardio")
+        click("logger.startTimer")
+        waitFor("logger.timer")
+        passTheDoubleTap()
+        click("logger.done")
+        waitFor("cardio.ratingMissed")
+        val amount = words("cardio.amount.entry")
+        passTheDoubleTap()
+        click("cardio.ratingMissed")
+        waitFor("cardio.logHowFar")
+        assertFalse("Only the amount is asked for", exists("cardio.intensity.entry"))
+        click("cardio.amount.minus")
+        rule.waitUntil(timeoutMillis = 10_000) { words("cardio.amount.entry") != amount }
+        passTheDoubleTap()
+        click("cardio.logHowFar")
+        waitGone("cardio.logHowFar")
         assertTrue("The dock moved on", exists("session.dock"))
     }
 

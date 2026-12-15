@@ -10,7 +10,8 @@ import SystemRecords
 //
 // A request works on copies: the session, the draft and the mobility question are values, so a request that fails (the screen
 // can't be built, the file can't be written) leaves what this handle holds as it was. The file is written before the call
-// returns (P59), and holds the session alone: the draft starts again from the prescription when a handle opens it (P60).
+// returns (P59), and holds the session alone: the draft starts again from the prescription when a handle opens it (P60). A cardio
+// piece's clock is the session's, so it goes on with the app closed, and the draft begins again from it.
 
 extension LiftApp {
     /// The session after a request (a `SessionRequest`), as `BridgeJSON` of a `LiveSessionScreen`. Every change is in the live
@@ -67,7 +68,7 @@ extension LiftApp {
         case partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst
         case editOpen, editRating, editSave, editCancel
         case skipItem, doNow, addSet, split, straighten, swap
-        case conditioningStart, conditioningDone
+        case conditioningStart, conditioningDone, cardioKeepGoing, cardioStep, cardioType, cardioRate, cardioBack, cardioLog
         case heatCooler, heatHotter, heatType, heatStart, heatDone, heatRate
     }
 
@@ -163,8 +164,10 @@ extension LiftApp {
             case .dock: try edit(action, request, &work, context, moment)
             case .edit: try correctDraft(action, request, &work, context)
             }
-        case .startTimer, .log, .logTimed, .conditioningStart, .conditioningDone:
+        case .startTimer, .log, .logTimed:
             try edit(action, request, &work, context, moment)
+        case .conditioningStart, .conditioningDone, .cardioKeepGoing, .cardioStep, .cardioType, .cardioRate, .cardioBack, .cardioLog:
+            try cardioChange(action, request, &work, context, moment)
         case .editOpen, .editRating, .editSave, .editCancel:
             try correct(action, request, &work, context, moment)
         case .skipItem, .doNow, .addSet, .split, .straighten, .swap:
@@ -279,19 +282,10 @@ extension LiftApp {
                 action, request, &work.draft, firstSetReps: set.prescription.targetReps, increments: increments, unit: unit,
                 typedInvalid: &typedInvalid)
             work.typedInvalid = typedInvalid
-        case .startTimer, .conditioningStart:
-            // A timed set's clock, or a conditioning exercise's: started once, and a second start doesn't set it back.
-            guard controls == (action == .startTimer ? .timed : .conditioning), work.draft.timerStart == nil else { return }
+        case .startTimer:
+            // Started once: a second start doesn't set it back.
+            guard controls == .timed, work.draft.timerStart == nil else { return }
             work.draft.timerStart = moment.now
-        case .conditioningDone:
-            // The minutes its clock ran, else the plan's; nothing measures heart rate on Android (P57).
-            guard controls == .conditioning, let plan = item.plan.conditioning else { return }
-            live.logConditioning(
-                item: position.item, minutes: work.draft.conditioningMinutes(plan, now: moment.now), averageHeartRate: nil, zoneMinutes: [:],
-                now: moment.now)
-            work.draft.timerStart = nil
-            work.live = live
-            work.changed = true
         case .log:
             guard controls == .strength else { return }
             var rating: SetRating?
@@ -330,6 +324,61 @@ extension LiftApp {
     private static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
         guard let step, step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1, not \(step.map(String.init) ?? "missing")") }
         return step
+    }
+
+    // MARK: Cardio
+
+    /// The cardio piece in front: its clock, the numbers put right after it, how it went, and logging it. Every rule is
+    /// `CardioDraft`'s and the session's. The clock is the session's alone, so the draft only goes by it (`prepareDraft`), and
+    /// until it's rated only the clock is in the file.
+    private func cardioChange(
+        _ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ context: Context?, _ moment: Moment
+    ) throws(LiftCoreError) {
+        guard let position = setInFront(request, work, moment), let before = work.live, var cardio = work.draft.cardio,
+            cardio.setID == before.items[position.item].sets[position.set].id
+        else { return }
+        var live = before
+        var logged: CardioDraft.Logged?
+        switch action {
+        case .conditioningStart:
+            live.startConditioning(item: position.item, now: moment.now)
+        case .conditioningDone:
+            live.endConditioning(item: position.item, now: moment.now)
+        case .cardioKeepGoing:
+            guard live.offersKeepGoing(cardio, item: position.item), cardio.keepGoing(now: moment.now) else { return }
+            live.keepConditioningGoing(item: position.item, now: moment.now)
+        case .cardioStep:
+            cardio.step(try Self.cardioField(request), by: try Self.direction(request.step))
+        case .cardioType:
+            let typed = TypedNumber.plain(request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            work.typedInvalid = !cardio.type(typed, try Self.cardioField(request))
+        case .cardioRate:
+            guard let raw = request.rating else { throw .invalidRequest("How it went names a rating") }
+            guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
+            logged = cardio.rate(rating, now: moment.now)
+        case .cardioBack:
+            cardio.back(now: moment.now)
+        case .cardioLog:
+            logged = cardio.logHowFar(now: moment.now)
+        default:
+            return
+        }
+        if let logged {
+            // As of when Done was tapped, however long the numbers took; nothing measures heart rate on Android (P57).
+            live.logConditioning(
+                item: position.item, minutes: logged.minutes, averageHeartRate: nil, zoneMinutes: [:], result: logged.result, doneAt: logged.to,
+                now: moment.now)
+        }
+        work.draft.cardio = cardio
+        work.live = live
+        work.changed = live != before
+    }
+
+    private static func cardioField(_ request: SessionRequest) throws(LiftCoreError) -> CardioDraft.Field {
+        guard let field = request.field.flatMap(CardioDraft.Field.init) else {
+            throw .invalidRequest("Unknown cardio number '\(request.field ?? "missing")'")
+        }
+        return field
     }
 
     // MARK: Styled sets' parts
@@ -487,7 +536,8 @@ extension LiftApp {
     private func changeItem(
         _ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ context: Context?, _ moment: Moment
     ) throws(LiftCoreError) {
-        guard let context, var live = work.live else { return }
+        guard let context, let before = work.live else { return }
+        var live = before
         guard let itemID = request.itemID else { throw .invalidRequest("An action on an exercise names it") }
         guard let index = live.items.firstIndex(where: { $0.id.uuidString == itemID }) else { return }
         let options = ItemOptions.of(index, in: live, current: live.current?.item == index, catalog: context.snapshot.catalog)
@@ -517,7 +567,8 @@ extension LiftApp {
             return
         }
         work.live = live
-        work.changed = true
+        // The session refuses some swaps its menu can't rule out: a lift in a cardio machine's place.
+        work.changed = live != before
     }
 
     // MARK: The sauna
@@ -584,7 +635,8 @@ extension LiftApp {
     }
 
     /// Fills the draft for the set the logger shows, from its prescription and where its load starts: iOS does it as the logger
-    /// appears, after a rest and not during it, since ending a rest early works the next set's reps out again.
+    /// appears, after a rest and not during it, since ending a rest early works the next set's reps out again. A cardio piece's
+    /// begins as far as the session's clock has got, and goes by that clock from then on.
     func prepareDraft(_ work: inout Working, _ context: Context, _ moment: Moment) {
         guard let live = work.live, let position = live.current, live.activeRest(now: moment.now) == nil, !work.mobility.asks(live) else {
             return
@@ -597,7 +649,10 @@ extension LiftApp {
             set, at: position.set, of: item, exercise: exercise, increments: increments,
             lastLoadKg: context.analysis.history[exercise.id]?.last?.loadKg, bodyweightKg: context.snapshot.bodyweightKg,
             profile: context.snapshot.profile, gymUnit: context.snapshot.gym.unit)
-        work.draft.prepare(set, startingLoad: startingLoad, increments: increments)
+        work.draft.prepare(
+            set, startingLoad: startingLoad, increments: increments,
+            cardio: CardioDraft(resuming: item, exercise: exercise, distance: context.snapshot.profile.units.distance))
+        work.draft.cardio?.follow(item)
     }
 
     // MARK: The file

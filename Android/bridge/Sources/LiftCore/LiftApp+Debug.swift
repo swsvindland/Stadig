@@ -68,7 +68,21 @@ extension LiftApp {
                     lastLoadKg: analysis.history[exercise.id]?.last?.loadKg, bodyweightKg: snapshot.bodyweightKg, profile: snapshot.profile,
                     gymUnit: snapshot.gym.unit)
             }, now: moment.now)
+        if point == .cardio { aimCardio(&moved) }
         try replaceLive(moved, moment)
+    }
+
+    /// `cardio` shows a piece with its target, and a store with no cardio in it has none to show: there it's the piece after a
+    /// first time on that machine (`cardioBaseline` is the first time itself). iOS's debug launch has weeks of sample data behind it.
+    private func aimCardio(_ live: inout LiveSession) {
+        guard let index = live.items.firstIndex(where: { $0.plan.conditioning != nil }),
+            let asked = live.items[index].plan.conditioning?.target, asked.kind == .baseline
+        else { return }
+        let exercise = catalog.resolve(live.items[index].exerciseID)
+        // As short as the day takes, so there's room above it and the target asks for more at the same setting.
+        guard let last = SampleData.firstTime(on: exercise, minutes: asked.window.lowerBound) else { return }
+        live.items[index].plan.conditioning = CardioProgression.plan(
+            for: exercise, slice: asked.slice, window: asked.window, easy: false, logs: [last], distance: asked.distance)
     }
 
     /// `-sessionAt summary`: done the whole way through as the sample lifter would, then finished, for its summary.

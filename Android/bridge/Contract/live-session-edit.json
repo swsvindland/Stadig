@@ -222,7 +222,7 @@
     ],
     "next" : {
       "block" : "Main lift",
-      "conditioning" : "20 min at zone 2",
+      "conditioning" : "Level 8 until 120 floors · about 15 min",
       "load" : {
         "amount" : 82.5,
         "kind" : "external",
@@ -275,11 +275,11 @@
       },
       {
         "block" : "Conditioning",
-        "conditioning" : "20 min at zone 2",
+        "conditioning" : "Level 8 until 120 floors · about 15 min",
         "current" : false,
         "done" : false,
         "itemID" : "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5",
-        "name" : "Stationary Bike",
+        "name" : "Stair Climber",
         "options" : {
           "addSet" : true,
           "doNow" : true,

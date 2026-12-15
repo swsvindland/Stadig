@@ -20,11 +20,11 @@ extension LiftCoreSuites {
 
         static func request(
             _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
-            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil
+            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil
         ) -> SessionRequest {
             SessionRequest(
                 action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
-                part: part, exerciseID: exercise)
+                part: part, exerciseID: exercise, field: field)
         }
 
         @discardableResult
@@ -1169,7 +1169,8 @@ extension LiftCoreSuites {
                 now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
             let others = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
             #expect(others.map(\.options.weightSteps) == [false, false, true, false])
-            #expect(others.map(\.options.swap) == [true, true, true, false])
+            // Cardio swaps for another machine.
+            #expect(others.map(\.options.swap) == [true, true, true, true])
             #expect(others.map(\.options.addSet) == [true, true, true, false])
             #expect(others.map(\.options.doNow) == [false, true, true, true])
             #expect(others.map(\.options.skip) == [true, true, true, true])

@@ -65,7 +65,7 @@ extension LiftCoreSuites {
             // Every optional is present in the file, so Kotlin's mirror has to name each of them.
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("session-request.json"))
             let request = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text", "draft", "part", "exerciseID"] {
+            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text", "draft", "part", "exerciseID", "field"] {
                 #expect(request[key] != nil, "\(key)")
             }
         }
@@ -109,7 +109,7 @@ extension LiftCoreSuites {
                     array.forEach(collect)
                 }
             }
-            for name in ["logger", "rest", "mobility", "done", "none", "styled", "heat", "conditioning", "edit"] {
+            for name in ["logger", "rest", "mobility", "done", "none", "styled", "heat", "conditioning", "cardio", "edit"] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 collect(try JSONSerialization.jsonObject(with: bytes))
             }
@@ -119,6 +119,7 @@ extension LiftCoreSuites {
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
+                "noteForTheEnd", "missingNumbers", "symbol",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -133,6 +134,10 @@ extension LiftCoreSuites {
 
         @Test func theConditioningScreenMatchesTheContract() throws {
             try check(LiveSessionScreen.contractConditioning, against: "live-session-conditioning.json")
+        }
+
+        @Test func theCardioNumbersMatchTheContract() throws {
+            try check(LiveSessionScreen.contractCardio, against: "live-session-cardio.json")
         }
 
         @Test func theCorrectionMatchesTheContract() throws {
@@ -179,6 +184,13 @@ extension LiftCoreSuites {
             let focus = try inner(conditioning, "live", "focus")
             #expect(focus["conditioning"] != nil)
             #expect(try inner(focus, "conditioningDone")["averageHeartRate"] != nil)
+            // Its clock running, and its numbers once it's done: what's said at one isn't at the other.
+            let running = try inner(conditioning, "live", "dock", "logger", "conditioning")
+            #expect(running["noteForTheEnd"] != nil && running["missingNumbers"] == nil)
+            let confirming = try inner(try object("live-session-cardio.json"), "live", "dock", "logger", "conditioning")
+            #expect(confirming["noteForTheEnd"] == nil && confirming["missingNumbers"] != nil)
+            let symbols = try #require(confirming["fields"] as? [[String: Any]]).map { $0["symbol"] as? String }
+            #expect(symbols == [nil, "floors", "min"])
             let edit = try inner(try object("live-session-edit.json"), "edit")
             for key in ["load", "loadTitle", "rating", "parts"] { #expect(edit[key] != nil, "edit.\(key)") }
             #expect(try object("live-session-none.json")["edit"] == nil)
@@ -215,7 +227,9 @@ extension LiftCoreSuites {
             func just(_ view: JustLoggedView?) { check("JustLoggedView.rating", view?.rating, in: ratings) }
             let changes = Set([HeatDose.Plan.Change.more, .same, .less].map { LiveSessionBuilder.token($0) })
             let comparisons = Set([HeatEntry.Explanation.Comparison.hotter, .cooler].map { LiveSessionBuilder.token($0) })
-            for name in ["logger", "rest", "mobility", "done", "styled", "heat", "conditioning", "edit"] {
+            let stages = Set([CardioDraft.Stage.ready, .running, .confirming, .howFar].map(\.rawValue))
+            let fields = Set(CardioDraft.Field.allCases.map(\.rawValue))
+            for name in ["logger", "rest", "mobility", "done", "styled", "heat", "conditioning", "cardio", "edit"] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 let screen = try JSONDecoder().decode(LiveSessionScreen.self, from: bytes)
                 if let edit = screen.edit {
@@ -225,6 +239,10 @@ extension LiftCoreSuites {
                     check("PartsView.style (edit)", edit.parts?.style, in: styles)
                     check("PartsView.empty (edit)", edit.parts?.empty, in: empties)
                     check("LoadView.kind (edit)", edit.load?.kind.rawValue, in: loadKinds)
+                }
+                if let cardio = screen.live?.dock.logger?.conditioning {
+                    check("ConditioningView.stage", cardio.stage, in: stages)
+                    for field in cardio.fields { check("CardioFieldView.field", field.field, in: fields) }
                 }
                 if let explanation = screen.live?.dock.logger?.heat?.explanation {
                     check("HeatExplanationView.change", explanation.change, in: changes)
@@ -267,6 +285,8 @@ extension LiftCoreSuites {
             #expect(seen["PartsView.empty"] == ["nothingLighter"])
             #expect(seen["HeatExplanationView.change"] == ["more"] && seen["HeatExplanationView.today"] == ["hotter"])
             #expect(seen["LoggerView.controls"] == ["strength", "heat", "conditioning"])
+            #expect(seen["ConditioningView.stage"] == ["running", "confirming"])
+            #expect(seen["CardioFieldView.field"] == ["intensity", "amount", "setting", "minutes"])
             #expect(seen["EditView.kind"] == ["rated"] && seen["EditView.loadTitle"] == ["weight"])
             let summary = try JSONDecoder().decode(
                 SummaryScreen.self, from: Data(contentsOf: Self.contract.appendingPathComponent("summary-screen.json")))
@@ -465,7 +485,8 @@ extension SessionRequest {
     /// Typing a load with a decimal comma, with every optional present: `session-request.json`.
     static let contractTyped = SessionRequest(
         action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
-        rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row")
+        rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row",
+        field: "amount")
 }
 
 extension FinishRequest {
@@ -515,7 +536,7 @@ extension LiveSessionScreen {
                         ratingLabel: nil, doneOn: nil, style: nil, note: nil, editable: false, chip: "asManyAsYouCan"),
                 ]),
             next: NextExerciseView(
-                name: "Barbell Row", conditioning: "20 min at zone 2", block: "Main lift", sets: 3, reps: 8,
+                name: "Barbell Row", conditioning: "Level 8 until 120 floors · about 15 min", block: "Main lift", sets: 3, reps: 8,
                 styled: "2 × 12, then a drop set", load: contractLoad,
                 timed: SetLineView(kind: "duration", seconds: 600, reps: 0, load: nil, parts: [], plus: false)),
             others: [
@@ -523,8 +544,9 @@ extension LiveSessionScreen {
                     itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, done: false, skipped: false,
                     conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
                 OtherRow(
-                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Stationary Bike", current: false, done: false, skipped: true,
-                    conditioning: "20 min at zone 2", block: "Conditioning", setsDone: nil, setsCount: nil, options: contractOptions),
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Stair Climber", current: false, done: false, skipped: true,
+                    conditioning: "Level 8 until 120 floors · about 15 min", block: "Conditioning", setsDone: nil, setsCount: nil,
+                    options: contractOptions),
             ], notes: ["Warm up the shoulders."],
             dock: DockView(
                 kind: "logger",
@@ -626,6 +648,15 @@ private func contractLoggerView(
         timerStartedMillis: controls == "conditioning" ? 1_792_404_030_000 : nil, unilateral: false, conditioning: conditioning, heat: heat)
 }
 
+/// One of a cardio piece's numbers; nil is one still blank.
+private func contractField(
+    _ field: String, _ label: String, _ number: String?, _ symbol: String?, labelSaysUnit: Bool = false, accepts: String
+) -> CardioFieldView {
+    CardioFieldView(
+        field: field, label: label, number: number ?? "–", blank: number == nil, symbol: symbol, labelSaysUnit: labelSaysUnit,
+        typedText: number ?? "", accepts: accepts)
+}
+
 extension LiveSessionScreen {
     /// A rest-pause set in front, its bursts as planned: `live-session-styled.json`.
     static let contractStyled = LiveSessionScreen(
@@ -653,17 +684,43 @@ extension LiveSessionScreen {
                     startedMillis: 1_792_404_030_000, endsAtMillis: 1_792_404_750_000, finished: false))),
         ended: nil, typedInvalid: false, edit: nil)
 
-    /// Conditioning, its clock running. (What it logged and the logger never go together in a real screen; the file holds both so
-    /// each key is named.) `live-session-conditioning.json`.
+    /// A first time on the treadmill, its clock running. (What it logged and the logger never go together in a real screen; the
+    /// file holds both so each key is named.) `live-session-conditioning.json`.
     static let contractConditioning = LiveSessionScreen(
         status: contractStatus,
         live: contractLive(
             focus: contractFocus(
-                name: "Stationary Bike", style: nil, conditioning: "20 min at zone 2",
-                conditioningDone: ConditioningDoneView(minutes: 18, averageHeartRate: 128)),
+                name: "Treadmill Incline Walk", style: nil, conditioning: "20 minutes at a speed you can hold",
+                conditioningDone: ConditioningDoneView(
+                    summary: "5.5 km/h · 1.8 km · 20 min", minutes: 20, averageHeartRate: 128)),
             logger: contractLoggerView(
                 controls: "conditioning", kind: "rated", styled: false, parts: nil,
-                conditioning: ConditioningView(summary: "20 min at zone 2", minutes: 20), heat: nil)),
+                conditioning: ConditioningView(
+                    summary: "20 minutes at a speed you can hold", minutes: 20, stage: "running",
+                    fields: [
+                        contractField("intensity", "Speed", nil, "km/h", accepts: "Between 2 and 25 km/h."),
+                        contractField("amount", "Distance", nil, "km", accepts: "Between 0.1 and 42 km."),
+                        contractField("setting", "Incline", "5", "%", accepts: "Between 0 and 30%."),
+                        contractField("minutes", "Time", "20", "min", accepts: "Between 1 and 1440 min."),
+                    ], needsNumbers: true, noteForTheEnd: "Note your speed and distance at the end: next time builds on them.", missingNumbers: nil,
+                    offersKeepGoing: false), heat: nil)),
+        ended: nil, typedInvalid: false, edit: nil)
+
+    /// A first time on the stair climber after Done, its floors still to fill in: `live-session-cardio.json`.
+    static let contractCardio = LiveSessionScreen(
+        status: contractStatus,
+        live: contractLive(
+            focus: contractFocus(name: "Stair Climber", style: nil, conditioning: "15 minutes at a level you can hold", conditioningDone: nil),
+            logger: contractLoggerView(
+                controls: "conditioning", kind: "rated", styled: false, parts: nil,
+                conditioning: ConditioningView(
+                    summary: "15 minutes at a level you can hold", minutes: 15, stage: "confirming",
+                    fields: [
+                        contractField("intensity", "Level", "8", nil, labelSaysUnit: true, accepts: "Between 1 and 20."),
+                        contractField("amount", "Floors", nil, "floors", labelSaysUnit: true, accepts: "Between 10 and 500 floors."),
+                        contractField("minutes", "Time", "14", "min", accepts: "Between 1 and 1440 min."),
+                    ], needsNumbers: true, noteForTheEnd: nil, missingNumbers: "Fill in the floors: next time builds on them.",
+                    offersKeepGoing: true), heat: nil)),
         ended: nil, typedInvalid: false, edit: nil)
 
     /// A drop set being corrected, over the session: `live-session-edit.json`.

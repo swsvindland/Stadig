@@ -584,6 +584,26 @@ object LiveText {
         strings: Strings,
     ): List<Run> = listOf(Run(minutes.toString(), true), Run(" " + strings.get(R.string.live_heat_unit), false))
 
+    /** A finished cardio piece: "Done: level 8 · 120 floors · 15 min · avg 142 bpm". The engine's line, in the middle of a sentence. */
+    fun cardioDone(
+        view: ConditioningDoneView,
+        strings: Strings,
+    ): String {
+        val done = view.summary.replaceFirstChar { it.lowercase(Locale.ROOT) }
+        return view.averageHeartRate?.let { strings.get(R.string.live_cardio_done_avg, done, it) }
+            ?: strings.get(R.string.live_cardio_done, done)
+    }
+
+    /** One of a cardio piece's numbers for a screen reader, which has its name already: "120 floors", "8", "not filled in". */
+    fun cardioSpoken(
+        field: CardioFieldView,
+        strings: Strings,
+    ): String =
+        when {
+            field.blank -> strings.get(R.string.live_cardio_blank)
+            else -> field.symbol?.let { strings.get(R.string.live_cardio_number, field.number, it) } ?: field.number
+        }
+
     /** A burst's or drop's name: "Burst 2", "Drop 1" (SetPartsRow). */
     fun partName(
         style: SetStyle,

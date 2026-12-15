@@ -345,9 +345,45 @@ class LiveTextTest {
             ),
         )
         assertEquals(
-            "20 min zone 2",
-            LiveText.itemLine(view(sets = null, reps = null, conditioning = "20 min zone 2"), strings, uk),
+            "Level 8 until 120 floors · about 15 min",
+            LiveText.itemLine(
+                view(sets = null, reps = null, conditioning = "Level 8 until 120 floors · about 15 min"),
+                strings,
+                uk,
+            ),
         )
+    }
+
+    // CardioControls.swift's Format.cardioDone, and its CardioDoneLine's heart rate.
+    @Test
+    fun aFinishedCardioPieceSaysWhatWasDone() {
+        assertEquals(
+            "Done: level 8 · 120 floors · 15 min",
+            LiveText.cardioDone(ConditioningDoneView("Level 8 · 120 floors · 15 min", 15, null), strings),
+        )
+        assertEquals(
+            "Done: level 8 · 120 floors · 15 min · avg 142 bpm",
+            LiveText.cardioDone(ConditioningDoneView("Level 8 · 120 floors · 15 min", 15, 142), strings),
+        )
+        // Without numbers, and one that begins with one: nothing to make small.
+        assertEquals("Done: 15 min", LiveText.cardioDone(ConditioningDoneView("15 min", 15, null), strings))
+        assertEquals(
+            "Done: 5.5 km/h · 1.8 km · 20 min",
+            LiveText.cardioDone(ConditioningDoneView("5.5 km/h · 1.8 km · 20 min", 20, null), strings),
+        )
+    }
+
+    // CardioControls.swift's CardioField: what a screen reader hears for a number.
+    @Test
+    fun aCardioNumberIsSpokenWithItsUnit() {
+        fun field(
+            number: String,
+            symbol: String?,
+            blank: Boolean = false,
+        ) = CardioFieldView(CardioField.Amount, "Floors", number, blank, symbol, true, number, "")
+        assertEquals("120 floors", LiveText.cardioSpoken(field("120", "floors"), strings))
+        assertEquals("8", LiveText.cardioSpoken(field("8", null), strings))
+        assertEquals("not filled in", LiveText.cardioSpoken(field("–", "floors", blank = true), strings))
     }
 
     // SetLogger.swift:760-772.

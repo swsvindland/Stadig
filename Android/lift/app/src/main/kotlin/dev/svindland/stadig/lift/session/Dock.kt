@@ -56,6 +56,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.CardioStage
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.JustLoggedView
 import dev.svindland.stadig.lift.shared.LiveText
@@ -95,9 +96,15 @@ fun Dock(
     var pending by remember { mutableStateOf<String?>(null) }
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     val inFront = dock.logger?.setID
-    LaunchedEffect(inFront, dock.kind) {
+    val howFar = stringResource(R.string.cardio_how_far)
+    val asksHowFar = dock.logger?.conditioning?.stage == CardioStage.HowFar
+    LaunchedEffect(inFront, dock.kind, asksHowFar) {
         if (pending != null && pending != inFront) {
             announcement = announcement.say(dock.rest?.message ?: logged)
+            pending = null
+        } else if (pending != null && asksHowFar) {
+            // "Didn't finish" on a cardio piece: not logged yet, it's another question.
+            announcement = announcement.say(howFar)
             pending = null
         }
     }

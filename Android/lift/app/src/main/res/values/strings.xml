@@ -167,8 +167,6 @@
     </plurals>
     <string name="session_problem">Couldn\'t reach your session.</string>
     <string name="session_instead_of">Instead of %1$s</string>
-    <string name="session_conditioning_done">Done: %1$d min</string>
-    <string name="session_conditioning_done_avg">Done: %1$d min · avg %2$d bpm</string>
     <string name="session_next">Next</string>
     <string name="session_whole">The whole session</string>
     <string name="session_now">Now</string>
@@ -243,6 +241,18 @@
     <string name="heat_just_right_detail">Ready to leave</string>
     <string name="heat_too_much">Too much</string>
     <string name="heat_too_much_detail">Left early or felt rough</string>
+
+    <!-- A cardio piece (CardioControls.swift). What it asks for, what's missing and what a number can be are the engine's sentences. -->
+    <string name="cardio_how_did_it_go">How did it go?</string>
+    <string name="cardio_keep_going">Keep going</string>
+    <string name="cardio_keep_going_hint">Goes back to the clock, which hasn\'t stopped</string>
+    <string name="cardio_easy">Easy</string>
+    <string name="cardio_just_right">Just right</string>
+    <string name="cardio_didnt_finish">Didn\'t finish</string>
+    <string name="cardio_how_far">How far did you get?</string>
+    <string name="cardio_back">Back</string>
+    <string name="cardio_back_spoken">Back to how it went</string>
+    <string name="cardio_log">Log</string>
 
     <!-- How was it? (SetLogger.swift's FeedbackSheet). -->
     <string name="feedback_title">How was it?</string>

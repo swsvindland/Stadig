@@ -143,6 +143,39 @@ class ContractTest {
     }
 
     @Test
+    fun theCardioGoldensCarryTheirStages() {
+        fun cardio(file: String) =
+            live(file)
+                .live
+                ?.dock
+                ?.logger
+                ?.conditioning
+        val running = cardio("live-session-conditioning.json")
+        assertEquals(CardioStage.Running, running?.stage)
+        assertEquals(CardioField.entries.toList(), running?.fields?.map { it.field })
+        assertEquals("Note your speed and distance at the end: next time builds on them.", running?.noteForTheEnd)
+        val confirming = cardio("live-session-cardio.json")
+        assertEquals(CardioStage.Confirming, confirming?.stage)
+        assertEquals(listOf("8", "–", "14"), confirming?.fields?.map { it.number })
+        assertEquals("Between 10 and 500 floors.", confirming?.fields?.first { it.blank }?.accepts)
+        assertEquals(true, confirming?.needsNumbers)
+        assertEquals("Fill in the floors: next time builds on them.", confirming?.missingNumbers)
+        assertEquals(
+            "5.5 km/h · 1.8 km · 20 min",
+            live("live-session-conditioning.json")
+                .live
+                ?.focus
+                ?.conditioningDone
+                ?.summary,
+        )
+        // The number a step or a typed text is for goes over by Swift's name.
+        assertEquals(
+            CardioField.Amount,
+            BridgeJson.decodeFromString<SessionRequest>(resource("session-request.json")).field,
+        )
+    }
+
+    @Test
     fun appStatusDecodes() {
         assertEquals(APP_STATUS, BridgeJson.decodeFromString<AppStatus>(resource("app-status.json")))
     }
@@ -436,6 +469,7 @@ class ContractTest {
                 "live-session-styled.json",
                 "live-session-heat.json",
                 "live-session-conditioning.json",
+                "live-session-cardio.json",
                 "live-session-edit.json",
             )
 

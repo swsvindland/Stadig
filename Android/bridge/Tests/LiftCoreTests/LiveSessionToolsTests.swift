@@ -419,13 +419,13 @@ extension LiftCoreSuites {
             #expect(throws: LiftCoreError.invalidRequest("An action on an exercise names it")) {
                 try Session.send(app, Session.request("swap", exercise: "barbell-row"))
             }
-            // The exercise it already is, and an exercise whose menu doesn't offer a swap (conditioning), change nothing.
+            // The exercise it already is, and a lift in a cardio machine's place, change nothing.
             let before = try Self.session(app)
             _ = try Session.send(app, Session.request("swap", item: item, exercise: before.items[0].exerciseID))
             let conditioning = before.items[3]
             #expect(conditioning.plan.isStrength == false)
-            _ = try Session.send(app, Session.request("swap", item: conditioning.id.uuidString, exercise: "barbell-row"))
-            #expect(try Self.session(app) == before)
+            let after = try Session.send(app, Session.request("swap", item: conditioning.id.uuidString, exercise: "barbell-row"))
+            #expect(try Self.session(app) == before && after.status.revision == start.status.revision)
         }
 
         @Test func theSwapListOffersTheGymsExercises() throws {
@@ -584,59 +584,318 @@ extension LiftCoreSuites {
             #expect(second.seconds == wanted)
         }
 
-        @Test func conditioningDoneLogsTheMinutes() throws {
-            let folder = try TodayScreenTests.makeFolder()
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let app = try TodayScreenTests.seeded(in: folder)
-            var screen = try Session.send(app, Session.request("start"), at: Session.at(0))
-            let ids = try Self.session(app).items.map(\.id.uuidString)
-            for id in ids.prefix(3) { screen = try Session.send(app, Session.request("skipItem", item: id), at: Session.at(1)) }
-            let plan = try #require(try Self.session(app).items[3].plan.conditioning)
-            var logger = try Session.logger(screen)
-            #expect(logger.controls == "conditioning" && logger.itemID == ids[3])
-            #expect(logger.conditioning == ConditioningView(summary: plan.summary, minutes: plan.minutes))
-            #expect(logger.reps >= 0 && screen.live?.focus?.conditioning == plan.summary && screen.live?.focus?.sets.isEmpty == true)
-            #expect(screen.live?.focus?.conditioningDone == nil)
-            // Its clock runs from the first start, and the minutes are the whole minutes it ran.
-            let started = Session.at(100)
-            screen = try Session.send(app, Session.request("conditioningStart", set: logger.setID), at: started)
-            screen = try Session.send(app, Session.request("conditioningStart", set: logger.setID), at: started + 30_000)
-            logger = try Session.logger(screen)
-            #expect(logger.timerStartedMillis == started)
-            // Done on a strength logger's set is no such thing: this one is conditioning, and another set's Done is nobody's.
-            let other = try Session.send(app, Session.request("conditioningDone", set: UUID().uuidString), at: started + 450_000)
-            #expect(other.live?.dock.kind == "logger")
-            screen = try Session.send(app, Session.request("conditioningDone", set: logger.setID), at: started + 450_000)
-            let log = try #require(try Self.session(app).items[3].conditioning)
-            #expect(log.minutes == 7 && log.averageHeartRate == nil && log.zoneMinutes.isEmpty)
-            #expect(try Self.session(app).items[3].sets.allSatisfy { $0.logged?.seconds == 7 * 60 })
-            #expect(screen.live?.focus?.conditioningDone == ConditioningDoneView(minutes: 7, averageHeartRate: nil))
-            #expect(screen.live?.dock.kind == "done")
+        // MARK: Cardio
 
-            // Without the clock, the plan's minutes.
-            let plain = try TodayScreenTests.seeded(in: try TodayScreenTests.makeFolder())
-            screen = try Session.send(plain, Session.request("start"), at: Session.at(0))
-            for id in try Self.session(plain).items.prefix(3).map(\.id.uuidString) {
-                screen = try Session.send(plain, Session.request("skipItem", item: id), at: Session.at(1))
-            }
-            logger = try Session.logger(screen)
-            screen = try Session.send(plain, Session.request("conditioningDone", set: logger.setID), at: Session.at(2))
-            #expect(try Self.session(plain).items[3].conditioning?.minutes == plan.minutes)
-            #expect(screen.live?.focus?.conditioningDone?.minutes == plan.minutes)
+        /// A cardio machine of the catalog's by what it is: the stair climber at an even pace, the treadmill's incline walk.
+        static func machine(_ app: LiftApp, _ equipment: Equipment) throws -> Exercise {
+            try #require(app.catalog.all.first { $0.equipment == equipment && $0.conditioning?.style == .steady })
         }
 
-        @Test func aMinuteOfConditioningIsAtLeastOne() throws {
+        /// The session with its lifts skipped and its cardio moved to `equipment`, at its stage before Start. `last` is what was done
+        /// on that machine in twelve minutes three days before, if anything was: short enough that the day has room for more.
+        static func atCardio(
+            in folder: URL, on equipment: Equipment = .stairClimber, last: CardioNumbers? = nil, answers: OnboardingAnswers = TodayScreenTests.answers
+        ) throws -> (app: LiftApp, screen: LiveSessionScreen) {
+            let app = try TodayScreenTests.seeded(in: folder, answers: answers) { first in
+                guard let last else { return }
+                let end = Date(timeIntervalSince1970: Double(Session.monday) / 1000 - 3 * 86_400)
+                let log = ConditioningLog(
+                    exerciseID: try machine(first, equipment).id, minutes: 12, zone: 2, numbers: last, rating: .orange, seconds: 720, counts: true)
+                try first.database.save([
+                    SessionRecord(
+                        id: UUID(), start: end.addingTimeInterval(-3600), end: end, title: "Earlier", mesocycleID: nil, dayID: nil, planned: true,
+                        deload: false, exercises: [], conditioning: [log], mobility: [], feedback: nil, device: "Android", averageHeartRate: nil,
+                        timeZoneID: "Europe/Oslo", updatedAt: end)
+                ])
+            }
+            try debug(app, at: last == nil ? "cardioBaseline" : "cardio")
+            let wanted = try machine(app, equipment)
+            var screen = try Session.send(app, Session.request("show"), at: Session.at(0))
+            let item = try Session.logger(screen).itemID
+            if try #require(try session(app).items.first { $0.id.uuidString == item }).exerciseID != wanted.id {
+                screen = try Session.send(app, Session.request("swap", item: item, exercise: wanted.id), at: Session.at(1))
+            }
+            #expect(screen.live?.focus?.name == wanted.name)
+            return (app, screen)
+        }
+
+        /// The cardio piece as the dock has it.
+        static func cardio(_ screen: LiveSessionScreen) throws -> ConditioningView { try #require(try Session.logger(screen).conditioning) }
+
+        static func field(_ screen: LiveSessionScreen, _ name: String) throws -> CardioFieldView {
+            try #require(try cardio(screen).fields.first { $0.field == name })
+        }
+
+        /// The cardio piece's item in the session.
+        static func cardioItem(_ app: LiftApp) throws -> LiveItem { try #require(try session(app).items.first { $0.plan.conditioning != nil }) }
+
+        @Test func conditioningDoneAsksHowItWentBeforeItLogs() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
-            let app = try TodayScreenTests.seeded(in: folder)
-            var screen = try Session.send(app, Session.request("start"), at: Session.at(0))
-            for id in try Self.session(app).items.prefix(3).map(\.id.uuidString) {
-                screen = try Session.send(app, Session.request("skipItem", item: id), at: Session.at(1))
+            let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            var screen = start
+            let plan = try #require(try Self.cardioItem(app).plan.conditioning)
+            let asked = try #require(plan.target?.numbers)
+            var logger = try Session.logger(screen)
+            #expect(logger.controls == "conditioning" && logger.timerStartedMillis == nil && logger.parts == nil)
+            #expect(screen.live?.focus?.conditioning == plan.summary && screen.live?.focus?.sets.isEmpty == true)
+            #expect(screen.live?.focus?.conditioningDone == nil)
+            // Before Start: what it asks for, its numbers the target's.
+            var cardio = try Self.cardio(screen)
+            #expect(cardio.summary == plan.summary && cardio.minutes == plan.minutes && cardio.stage == "ready")
+            #expect(cardio.fields.map(\.field) == ["intensity", "amount", "minutes"] && cardio.fields.map(\.label) == ["Level", "Floors", "Time"])
+            #expect(cardio.fields.prefix(2).map(\.number) == ["\(Int(asked.intensity))", "\(Int(asked.amount))"])
+            #expect(cardio.fields.allSatisfy { !$0.blank } && !cardio.needsNumbers && !cardio.offersKeepGoing)
+            #expect(cardio.noteForTheEnd == nil && cardio.missingNumbers == nil)
+
+            // Its clock runs from the first Start, and the session keeps it.
+            let started = Session.at(100)
+            screen = try Session.send(app, Session.request("conditioningStart", set: logger.setID), at: started)
+            let revision = screen.status.revision
+            #expect(try Self.cardio(screen).stage == "running" && Session.logger(screen).timerStartedMillis == started)
+            screen = try Session.send(app, Session.request("conditioningStart", set: logger.setID), at: started + 30_000)
+            #expect(try Session.logger(screen).timerStartedMillis == started && screen.status.revision == revision)
+            // Done is 14 minutes 20 seconds later: it asks how it went, and nothing is logged yet.
+            let done = started + 860_000
+            screen = try Session.send(app, Session.request("conditioningDone", set: logger.setID), at: done)
+            logger = try Session.logger(screen)
+            cardio = try Self.cardio(screen)
+            #expect(cardio.stage == "confirming" && cardio.offersKeepGoing && screen.status.revision == revision + 1)
+            #expect(try Self.field(screen, "minutes").number == "14" && Self.field(screen, "minutes").symbol == "min")
+            #expect(try Self.cardioItem(app).conditioning == nil && Self.cardioItem(app).cardioEnded != nil)
+            // Just right logs it: the time the clock measured, the numbers as asked, as of when Done was tapped.
+            screen = try Session.send(app, Session.request("cardioRate", set: logger.setID, rating: "orange"), at: done + 60_000)
+            let item = try Self.cardioItem(app)
+            let log = try #require(item.conditioning)
+            #expect(log.minutes == 14 && log.seconds == 860 && log.rating == .orange && log.numbers == asked && log.asked == asked)
+            #expect(log.averageHeartRate == nil && log.zoneMinutes.isEmpty)
+            #expect(item.sets.allSatisfy { $0.logged.map { LiveSessionBuilder.millis($0.date) } == done })
+            let line = "Level \(Int(asked.intensity)) · \(Int(asked.amount)) floors · 14 min"
+            #expect(screen.live?.focus?.conditioningDone == ConditioningDoneView(summary: line, minutes: 14, averageHeartRate: nil))
+            #expect(screen.live?.others.last?.conditioning == line && screen.live?.dock.kind == "done")
+            #expect(screen.status.revision == revision + 2)
+        }
+
+        @Test func cardioWithoutAClockIsThePlansMinutes() throws {
+            for clocked in [false, true] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+                var screen = start
+                let plan = try #require(try Self.cardioItem(app).plan.conditioning)
+                let set = try Session.logger(screen).setID
+                // No Start, or one tapped with the Done of a piece that is over: under a minute is no measure of it.
+                if clocked { screen = try Session.send(app, Session.request("conditioningStart", set: set), at: Session.at(10)) }
+                screen = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(69))
+                #expect(try Self.field(screen, "minutes").number == "\(plan.minutes)" && Self.cardio(screen).offersKeepGoing == clocked)
+                screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "green"), at: Session.at(80))
+                let log = try #require(try Self.cardioItem(app).conditioning)
+                #expect(log.minutes == plan.minutes && log.seconds == nil && log.rating == .green)
+                #expect(screen.live?.focus?.conditioningDone?.minutes == plan.minutes)
             }
+        }
+
+        @Test func cardiosNumbersArePutRightBeforeTheyAreLogged() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            var screen = start
+            let set = try Session.logger(screen).setID
+            screen = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(10))
+            let revision = screen.status.revision
+            let file = try Data(contentsOf: Session.liveFile(folder))
+            let floors = try #require(Int(try Self.field(screen, "amount").number))
+
+            func send(_ action: String, _ field: String?, step: Int? = nil, text: String? = nil) throws -> LiveSessionScreen {
+                try Session.send(app, Session.request(action, set: set, step: step, text: text, field: field), at: Session.at(20))
+            }
+            screen = try send("cardioStep", "amount", step: 1)
+            #expect(try #require(Int(try Self.field(screen, "amount").number)) > floors && Self.field(screen, "intensity").number == "8")
+            screen = try send("cardioStep", "amount", step: -1)
+            #expect(try Self.field(screen, "amount").number == "\(floors)")
+            screen = try send("cardioStep", "intensity", step: 1)
+            #expect(try Self.field(screen, "intensity").number == "9" && Self.field(screen, "intensity").symbol == nil)
+            // Typed, with any script's digits; a slip, a blank and what the machine can't have done are refused, and change nothing.
+            screen = try send("cardioType", "amount", text: " 104 ")
+            #expect(try Self.field(screen, "amount").number == "104" && Self.field(screen, "amount").typedText == "104" && !screen.typedInvalid)
+            for refused in ["10x", "", "9999", "1e2"] {
+                screen = try send("cardioType", "amount", text: refused)
+                #expect(try screen.typedInvalid && Self.field(screen, "amount").number == "104", "'\(refused)'")
+            }
+            #expect(try Self.field(screen, "amount").accepts.hasPrefix("Between ") && Self.field(screen, "amount").accepts.hasSuffix(" floors."))
+            screen = try send("cardioType", "amount", text: "١٠٥")
+            #expect(try Self.field(screen, "amount").number == "105" && !screen.typedInvalid)
+            screen = try send("cardioType", "minutes", text: "12")
+            #expect(try Self.field(screen, "minutes").number == "12")
+            // Until it's rated only the numbers on the screen have changed: the file and the revision haven't.
+            #expect(try screen.status.revision == revision && Data(contentsOf: Session.liveFile(folder)) == file)
+            #expect(throws: LiftCoreError.invalidRequest("Unknown cardio number 'speed'")) { try send("cardioStep", "speed", step: 1) }
+            #expect(throws: LiftCoreError.invalidRequest("Unknown cardio number 'missing'")) { try send("cardioType", nil, text: "5") }
+            #expect(throws: LiftCoreError.invalidRequest("How it went names a rating")) {
+                try Session.send(app, Session.request("cardioRate", set: set), at: Session.at(20))
+            }
+            #expect(throws: LiftCoreError.unknownRating("blue")) {
+                try Session.send(app, Session.request("cardioRate", set: set, rating: "blue"), at: Session.at(20))
+            }
+            screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "green"), at: Session.at(30))
+            let log = try #require(try Self.cardioItem(app).conditioning)
+            #expect(log.numbers == CardioNumbers(intensity: 9, amount: 105) && log.minutes == 12 && log.seconds == 720 && log.rating == .green)
+        }
+
+        @Test func aMissOnCardioAsksHowFar() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            var screen = start
+            let set = try Session.logger(screen).setID
+            screen = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(10))
+            let floors = try Self.field(screen, "amount").number
+            let revision = screen.status.revision
+            screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "red"), at: Session.at(20))
+            // The amount alone, short of what was asked, and nothing logged.
+            #expect(try Self.cardio(screen).stage == "howFar" && Self.cardio(screen).fields.map(\.field) == ["amount"])
+            #expect(try #require(Int(try Self.field(screen, "amount").number)) < #require(Int(floors)))
+            #expect(try Self.cardioItem(app).conditioning == nil && screen.status.revision == revision && !Self.cardio(screen).offersKeepGoing)
+            // The second tap of a double tap isn't an answer to what came up under it.
+            screen = try Session.send(app, Session.request("cardioLog", set: set), at: Session.at(20) + 200)
+            #expect(try Self.cardio(screen).stage == "howFar" && Self.cardioItem(app).conditioning == nil)
+            // Back is how it went again, with the amount as it was.
+            screen = try Session.send(app, Session.request("cardioBack", set: set), at: Session.at(22))
+            #expect(try Self.cardio(screen).stage == "confirming" && Self.field(screen, "amount").number == floors)
+            screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "red"), at: Session.at(24))
+            screen = try Session.send(app, Session.request("cardioType", set: set, text: "70", field: "amount"), at: Session.at(26))
+            screen = try Session.send(app, Session.request("cardioLog", set: set), at: Session.at(28))
+            let log = try #require(try Self.cardioItem(app).conditioning)
+            #expect(log.rating == .red && log.numbers == CardioNumbers(intensity: 8, amount: 70) && screen.live?.dock.kind == "done")
+            #expect(screen.status.revision == revision + 1)
+        }
+
+        @Test func aFirstTimeOnAMachineFillsItsNumbersIn() throws {
+            for filled in [true, false] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, start) = try Self.atCardio(in: folder)
+                var screen = start
+                let set = try Session.logger(screen).setID
+                let exercise = try Self.machine(app, .stairClimber)
+                let spec = try #require(exercise.conditioning?.progression)
+                // Before and while it runs, what to read off the machine at the end.
+                let note = try #require(try Self.cardio(screen).noteForTheEnd)
+                #expect(try note.contains("level and floors") && Self.cardio(screen).missingNumbers == nil)
+                screen = try Session.send(app, Session.request("conditioningStart", set: set), at: Session.at(10))
+                #expect(try Self.cardio(screen).noteForTheEnd == note)
+                screen = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(910))
+                // After it, what's still blank.
+                let cardio = try Self.cardio(screen)
+                #expect(cardio.noteForTheEnd == nil && cardio.needsNumbers)
+                #expect(cardio.missingNumbers?.contains("the level and the floors") == true)
+                #expect(cardio.fields.map(\.number) == ["–", "–", "15"] && cardio.fields.map(\.blank) == [true, true, false])
+                #expect(cardio.fields.map(\.typedText) == ["", "", "15"] && cardio.fields.map(\.labelSaysUnit) == [true, true, false])
+                if filled {
+                    // A blank one begins where its measure does, whichever way it's stepped.
+                    screen = try Session.send(app, Session.request("cardioStep", set: set, step: -1, field: "intensity"), at: Session.at(920))
+                    #expect(try Self.field(screen, "intensity").number == "\(Int(spec.intensity.start))")
+                    #expect(try Self.cardio(screen).needsNumbers && Self.cardio(screen).missingNumbers?.contains("the floors") == true)
+                    screen = try Session.send(app, Session.request("cardioType", set: set, text: "90", field: "amount"), at: Session.at(921))
+                    #expect(try !Self.cardio(screen).needsNumbers && Self.cardio(screen).missingNumbers == nil)
+                }
+                screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "orange"), at: Session.at(930))
+                // Left blank it's logged all the same, without numbers.
+                let log = try #require(try Self.cardioItem(app).conditioning)
+                #expect(log.numbers == (filled ? CardioNumbers(intensity: spec.intensity.start, amount: 90) : nil) && log.minutes == 15)
+                let line = filled ? "Level \(Int(spec.intensity.start)) · 90 floors · 15 min" : "15 min"
+                #expect(screen.live?.focus?.conditioningDone?.summary == line)
+            }
+        }
+
+        @Test func aDoneByMistakeGoesBackToTheClock() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            var screen = start
+            let set = try Session.logger(screen).setID
+            let keepGoing = Session.request("cardioKeepGoing", set: set)
+            // Nothing to go back to before Start.
+            let before = screen.status.revision
+            screen = try Session.send(app, keepGoing, at: Session.at(5))
+            #expect(try Self.cardio(screen).stage == "ready" && screen.status.revision == before)
+            let started = Session.at(10)
+            screen = try Session.send(app, Session.request("conditioningStart", set: set), at: started)
+            // Done comes up under the Start that was tapped: its second tap isn't one.
+            screen = try Session.send(app, Session.request("conditioningDone", set: set), at: started + 200)
+            #expect(try Self.cardio(screen).stage == "running")
+            screen = try Session.send(app, Session.request("conditioningDone", set: set), at: started + 120_000)
+            screen = try Session.send(app, Session.request("cardioType", set: set, text: "95", field: "amount"), at: started + 130_000)
+            screen = try Session.send(app, keepGoing, at: started + 180_000)
+            #expect(try Self.cardio(screen).stage == "running" && Session.logger(screen).timerStartedMillis == started)
+            #expect(try Self.cardioItem(app).cardioEnded == nil)
+            // The time since counts with the rest, and what was put right has stayed.
+            screen = try Session.send(app, Session.request("conditioningDone", set: set), at: started + 600_000)
+            #expect(try Self.field(screen, "minutes").number == "10" && Self.field(screen, "amount").number == "95")
+        }
+
+        @Test func aCardioClockOutlivesTheApp() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            var (app, screen) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            let set = try Session.logger(screen).setID
+            let started = Session.at(60)
+            screen = try Session.send(app, Session.request("conditioningStart", set: set), at: started)
+            // The process is killed while they're on the machine: the clock has gone on.
+            app = try Session.openApp(folder)
+            screen = try Session.send(app, Session.request("show"), at: started + 300_000)
+            #expect(try Self.cardio(screen).stage == "running" && Session.logger(screen).timerStartedMillis == started)
+            screen = try Session.send(app, Session.request("conditioningDone", set: set), at: started + 900_000)
+            screen = try Session.send(app, Session.request("cardioStep", set: set, step: 1, field: "amount"), at: started + 905_000)
+            // And killed at "How did it go?": the time stands, with only what had been put right gone.
+            app = try Session.openApp(folder)
+            screen = try Session.send(app, Session.request("show"), at: started + 1_200_000)
+            let asked = try #require(try Self.cardioItem(app).plan.conditioning?.target?.amount)
+            #expect(try Self.cardio(screen).stage == "confirming" && Self.field(screen, "minutes").number == "15")
+            #expect(try Self.field(screen, "amount").number == "\(Int(asked))")
+        }
+
+        @Test func cardioIsInThePersonsUnits() throws {
+            for (length, speed, distance) in [("cm", "km/h", "km"), ("inch", "mph", "mi")] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                var answers = TodayScreenTests.answers
+                answers.lengthUnit = length
+                let (app, start) = try Self.atCardio(in: folder, on: .treadmill, answers: answers)
+                var screen = start
+                let set = try Session.logger(screen).setID
+                #expect(try Self.cardio(screen).fields.map(\.symbol) == [speed, distance, "%", "min"])
+                #expect(try Self.cardio(screen).fields.map(\.labelSaysUnit) == [false, false, false, false])
+                screen = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(10))
+                // A decimal comma, which an Android keypad often has in place of the point, and the Arabic mark.
+                screen = try Session.send(app, Session.request("cardioType", set: set, text: "3,5", field: "intensity"), at: Session.at(20))
+                screen = try Session.send(app, Session.request("cardioType", set: set, text: "1٫2", field: "amount"), at: Session.at(20))
+                #expect(try !screen.typedInvalid && Self.field(screen, "intensity").typedText == "3.5")
+                screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "orange"), at: Session.at(30))
+                #expect(screen.live?.focus?.conditioningDone?.summary.contains(distance) == true)
+            }
+        }
+
+        @Test func anotherMachineAsksWhatItsOwnLastTimeSays() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.atCardio(in: folder, on: .treadmill)
+            var screen = start
+            let first = try Session.logger(screen)
+            screen = try Session.send(app, Session.request("conditioningStart", set: first.setID), at: Session.at(10))
+            #expect(screen.live?.options?.swap == true)
+            let stairs = try Self.machine(app, .stairClimber)
+            let options = try Self.swapOptions(app, item: first.itemID)
+            #expect(options.options.contains { $0.exerciseID == stairs.id })
+            #expect(options.options.allSatisfy { app.catalog[$0.exerciseID]?.kind == .conditioning })
+            screen = try Session.send(app, Session.request("swap", item: first.itemID, exercise: stairs.id), at: Session.at(20))
             let logger = try Session.logger(screen)
-            screen = try Session.send(app, Session.request("conditioningStart", set: logger.setID), at: Session.at(10))
-            screen = try Session.send(app, Session.request("conditioningDone", set: logger.setID), at: Session.at(10) + 59_000)
-            #expect(try Self.session(app).items[3].conditioning?.minutes == 1)
+            // Its own numbers, and not the other machine's clock.
+            #expect(logger.setID != first.setID && logger.timerStartedMillis == nil && screen.live?.focus?.name == stairs.name)
+            #expect(try Self.cardio(screen).stage == "ready" && Self.cardio(screen).fields.map(\.label) == ["Level", "Floors", "Time"])
+            let revision = screen.status.revision
+            screen = try Session.send(app, Session.request("swap", item: logger.itemID, exercise: "barbell-row"), at: Session.at(30))
+            #expect(screen.live?.focus?.name == stairs.name && screen.status.revision == revision)
         }
 
         // MARK: The sauna
@@ -798,6 +1057,9 @@ extension LiftCoreSuites {
                 Session.request("partReps", set: behind, step: 1, part: 0), Session.request("addBurst", set: behind),
                 Session.request("removeBurst", set: stranger), Session.request("conditioningStart", set: logger.setID),
                 Session.request("conditioningDone", set: logger.setID), Session.request("conditioningDone", set: stranger),
+                Session.request("cardioStep", set: logger.setID, step: 1, field: "amount"), Session.request("cardioBack", set: logger.setID),
+                Session.request("cardioType", set: logger.setID, text: "x", field: "amount"), Session.request("cardioLog", set: logger.setID),
+                Session.request("cardioRate", set: logger.setID, rating: "red"), Session.request("cardioKeepGoing", set: logger.setID),
                 Session.request("heatStart", set: logger.setID), Session.request("heatRate", set: logger.setID, rating: "green"),
                 Session.request("heatCooler", set: stranger), Session.request("startTimer", set: stranger),
                 Session.request("logTimed", set: logger.setID),
@@ -807,6 +1069,34 @@ extension LiftCoreSuites {
                 #expect(screen.live == before.live && screen.edit == nil && screen.typedInvalid == false, "\(request.action)")
                 #expect(screen.status.revision == before.status.revision, "\(request.action)")
                 #expect(try Self.session(app) == session && Data(contentsOf: Session.liveFile(folder)) == file, "\(request.action)")
+            }
+        }
+
+        @Test func aCardioRequestForAnotherSetChangesNothing() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            var screen = start
+            let logger = try Session.logger(screen)
+            screen = try Session.send(app, Session.request("conditioningStart", set: logger.setID), at: Session.at(10))
+            screen = try Session.send(app, Session.request("conditioningDone", set: logger.setID), at: Session.at(910))
+            let file = try Data(contentsOf: Session.liveFile(folder))
+            // One drawn from a set that has gone, and one that names another exercise with this one's set.
+            for (set, item) in [(UUID().uuidString, logger.itemID), (logger.setID, UUID().uuidString)] {
+                let requests: [SessionRequest] = [
+                    Session.request("conditioningStart", set: set, item: item), Session.request("conditioningDone", set: set, item: item),
+                    Session.request("cardioKeepGoing", set: set, item: item),
+                    Session.request("cardioStep", set: set, item: item, step: 1, field: "amount"),
+                    Session.request("cardioType", set: set, item: item, text: "50", field: "amount"),
+                    Session.request("cardioType", set: set, item: item, text: "x", field: "amount"),
+                    Session.request("cardioRate", set: set, item: item, rating: "orange"),
+                    Session.request("cardioRate", set: set, item: item, rating: "red"),
+                    Session.request("cardioBack", set: set, item: item), Session.request("cardioLog", set: set, item: item),
+                ]
+                for request in requests {
+                    #expect(try Session.send(app, request, at: Session.at(920)) == screen, "\(request.action)")
+                    #expect(try Data(contentsOf: Session.liveFile(folder)) == file, "\(request.action)")
+                }
             }
         }
 
@@ -883,8 +1173,12 @@ extension LiftCoreSuites {
                     #expect(logger.controls == "strength")
                     #expect(logger.itemID == (try Tools.session(app)).items[0].id.uuidString)
                 case .cardio, .cardioBaseline:
+                    // Before Start: what it asks for with the numbers of it, or a first time with none to begin with.
                     let logger = try Session.logger(screen)
-                    #expect(logger.controls == "conditioning")
+                    let cardio = try #require(logger.conditioning)
+                    #expect(logger.controls == "conditioning" && cardio.stage == "ready" && !cardio.fields.isEmpty)
+                    #expect(cardio.needsNumbers == (point == .cardioBaseline) && (cardio.noteForTheEnd != nil) == cardio.needsNumbers)
+                    #expect(cardio.fields.contains { $0.number == "–" } == cardio.needsNumbers)
                 case .heat:
                     let logger = try Session.logger(screen)
                     #expect(logger.controls == "heat" && logger.heat?.shown == 80)

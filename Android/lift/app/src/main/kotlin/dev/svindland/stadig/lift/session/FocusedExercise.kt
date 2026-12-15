@@ -140,7 +140,7 @@ private fun FocusedExercise(
     }
 }
 
-/** A conditioning exercise's plan, and what it logged: it has no set list. */
+/** A cardio piece's plan, and once it's logged what was done: it has no set list. */
 @Composable
 private fun Conditioning(
     plan: String,
@@ -165,10 +165,17 @@ private fun Conditioning(
                 ),
         )
         focus.conditioningDone?.let { done ->
-            val words =
-                done.averageHeartRate?.let { stringResource(R.string.session_conditioning_done_avg, done.minutes, it) }
-                    ?: stringResource(R.string.session_conditioning_done, done.minutes)
-            BasicText(words, style = TextStyle(fontSize = 15.sp, color = Ink.text2.resolve()))
+            BasicText(
+                LiveText.cardioDone(done, strings()),
+                modifier = Modifier.testTag("session.cardioDone"),
+                style =
+                    TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontFeatureSettings = "tnum",
+                        color = Ink.text2.resolve(),
+                    ),
+            )
         }
     }
 }

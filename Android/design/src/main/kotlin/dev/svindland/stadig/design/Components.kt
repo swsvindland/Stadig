@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -484,7 +485,10 @@ val STEPPER_BUTTON_WIDTH = 72.dp
  * two buttons when "Decrease <label>" and "Increase <label>" don't say it. [buttonWidth] is each button's width, a fingertip
  * at least, where two steppers share a row. [unit], when given, is set smaller beside the [value], on its baseline, as iOS's
  * stepper sets it ("95" and "lb"); a screen reader hears them together. [showsLabel] false leaves the label off the screen, as
- * the phone's dock does where the unit says enough; a screen reader still hears it.
+ * the phone's dock does where the unit says enough; a screen reader still hears it. [unitWithLabel] sets the unit after the label
+ * instead, as it's written, where two steppers share a row and "/500 m" would take the number's room. [spoken] is the value for a
+ * screen reader where it isn't the number and its unit: one still blank, or whose label says the unit. [outlined] draws the accent
+ * round it, for a number still to be filled in.
  */
 @Composable
 fun InkStepper(
@@ -502,13 +506,14 @@ fun InkStepper(
     buttonWidth: Dp = STEPPER_BUTTON_WIDTH,
     unit: String? = null,
     showsLabel: Boolean = true,
+    unitWithLabel: Boolean = false,
+    spoken: String? = null,
+    outlined: Boolean = false,
 ) {
-    var typing by remember { mutableStateOf(false) }
     val decrease = minusLabel ?: stringResource(R.string.stepper_decrease, label)
     val increase = plusLabel ?: stringResource(R.string.stepper_increase, label)
-    val type = stringResource(R.string.stepper_type, label)
-    val reading = if (unit == null) value else "$value $unit"
-    val spoken = stringResource(R.string.stepper_value, label, reading)
+    val shape = RoundedCornerShape(16.dp)
+    val outline = if (outlined) Modifier.border(2.dp, LocalAccent.current.resolve(), shape) else Modifier
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier
@@ -516,8 +521,9 @@ fun InkStepper(
                 .heightIn(min = STEPPER_MIN_HEIGHT)
                 // The row is as tall as its tallest part, and the buttons fill that.
                 .height(IntrinsicSize.Min)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Ink.raised.resolve()),
+                .clip(shape)
+                .background(Ink.raised.resolve())
+                .then(outline),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StepperButton(
@@ -532,65 +538,198 @@ fun InkStepper(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                if (showsLabel) Eyebrow(label, color = Ink.text3.resolve())
-                if (typing) {
-                    StepperEntry(entry, tag = "$tag.entry", description = type) { text ->
-                        typing = false
-                        if (text != null) onEntry(text)
-                    }
-                } else {
-                    Box(
-                        Modifier
-                            .heightIn(min = TOUCH_TARGET)
-                            .testTag("$tag.entry")
-                            .clickable(role = Role.Button, onClickLabel = type) { typing = true }
-                            .semantics {
-                                contentDescription = spoken
-                                if (error != null) error(error)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            Modifier
-                                .padding(horizontal = 4.dp)
-                                // The number and its unit are one reading, as they were one text.
-                                .clearAndSetSemantics { text = AnnotatedString(reading) },
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            NumeralText(value, base = 30.sp, modifier = Modifier.alignByBaseline())
-                            if (unit != null) {
-                                BasicText(
-                                    unit,
-                                    modifier = Modifier.alignByBaseline(),
-                                    maxLines = 1,
-                                    style =
-                                        TextStyle(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Ink.text2.resolve(),
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                }
+                if (showsLabel) StepperLabel(label, unit = if (unitWithLabel) unit else null)
+                StepperValue(
+                    value = value,
+                    unit = if (unitWithLabel) null else unit,
+                    label = label,
+                    reading = spoken ?: if (unit == null) value else "$value $unit",
+                    entry = entry,
+                    error = error,
+                    tag = tag,
+                    base = 30.sp,
+                    onEntry = onEntry,
+                )
             }
             StepperButton(plus = true, description = increase, tag = "$tag.plus", width = buttonWidth, onClick = onPlus)
         }
-        if (error != null) {
-            BasicText(
-                error,
-                // The value says it as its error; a reader doesn't walk here too.
-                modifier =
-                    Modifier
-                        .padding(
-                            horizontal = 4.dp,
-                        ).testTag("$tag.error")
-                        .semantics { hideFromAccessibility() },
-                style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.bad.resolve()),
+        if (error != null) StepperError(error, tag)
+    }
+}
+
+/**
+ * An [InkStepper] in a quieter row, for a number that mostly stays as it is: its [label] at the start, no grey under it, and a
+ * smaller [value] between narrower buttons. [stacked] puts the label over them, at large text, where beside them neither has the
+ * room. The tags, the typing and what a screen reader hears are the stepper's.
+ */
+@Composable
+fun InkStepperRow(
+    value: String,
+    label: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    onEntry: (String) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+    entry: String = value,
+    error: String? = null,
+    unit: String? = null,
+    spoken: String? = null,
+    stacked: Boolean = false,
+) {
+    val words: @Composable (Modifier) -> Unit = {
+        BasicText(
+            label,
+            // The number is called by it; a reader doesn't walk here too.
+            modifier = it.semantics { hideFromAccessibility() },
+            style = TextStyle(fontSize = 15.sp, color = Ink.text2.resolve()),
+        )
+    }
+    val stepper: @Composable (Modifier) -> Unit = {
+        Row(it.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            StepperButton(
+                plus = false,
+                description = stringResource(R.string.stepper_decrease, label),
+                tag = "$tag.minus",
+                width = TOUCH_TARGET,
+                onClick = onMinus,
+            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                StepperValue(
+                    value = value,
+                    unit = unit,
+                    label = label,
+                    reading = spoken ?: if (unit == null) value else "$value $unit",
+                    entry = entry,
+                    error = error,
+                    tag = tag,
+                    base = 22.sp,
+                    onEntry = onEntry,
+                )
+            }
+            StepperButton(
+                plus = true,
+                description = stringResource(R.string.stepper_increase, label),
+                tag = "$tag.plus",
+                width = TOUCH_TARGET,
+                onClick = onPlus,
             )
         }
     }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (stacked) {
+            words(Modifier.padding(horizontal = 4.dp))
+            stepper(Modifier.fillMaxWidth())
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                words(Modifier.weight(1f).padding(horizontal = 4.dp))
+                stepper(Modifier.width(STEPPER_ROW_WIDTH))
+            }
+        }
+        if (error != null) StepperError(error, tag)
+    }
+}
+
+/** A quiet stepper's width beside its label: the two buttons and about 90 dp for the number and its unit. */
+private val STEPPER_ROW_WIDTH = 188.dp
+
+/** The label over a stepper's number, with its [unit] after it as it's written: "PACE /500 m". */
+@Composable
+private fun StepperLabel(
+    label: String,
+    unit: String?,
+) {
+    if (unit == null) {
+        Eyebrow(label, color = Ink.text3.resolve())
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Eyebrow(label, modifier = Modifier.alignByBaseline(), color = Ink.text3.resolve())
+        BasicText(
+            unit,
+            modifier = Modifier.alignByBaseline(),
+            maxLines = 1,
+            style = eyebrowStyle().copy(letterSpacing = 0.sp, color = Ink.text3.resolve()),
+        )
+    }
+}
+
+/** A stepper's number, which a tap turns into the field another is typed in. [reading] is what a screen reader hears for it. */
+@Composable
+private fun StepperValue(
+    value: String,
+    unit: String?,
+    label: String,
+    reading: String,
+    entry: String,
+    error: String?,
+    tag: String,
+    base: TextUnit,
+    onEntry: (String) -> Unit,
+) {
+    var typing by remember { mutableStateOf(false) }
+    val type = stringResource(R.string.stepper_type, label)
+    if (typing) {
+        StepperEntry(entry, tag = "$tag.entry", description = type) { text ->
+            typing = false
+            if (text != null) onEntry(text)
+        }
+        return
+    }
+    val spoken = stringResource(R.string.stepper_value, label, reading)
+    Box(
+        Modifier
+            .heightIn(min = TOUCH_TARGET)
+            .testTag("$tag.entry")
+            .clickable(role = Role.Button, onClickLabel = type) { typing = true }
+            .semantics {
+                contentDescription = spoken
+                if (error != null) error(error)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .padding(horizontal = 4.dp)
+                // The number and its unit are one reading, as they were one text.
+                .clearAndSetSemantics { text = AnnotatedString(reading) },
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            NumeralText(value, base = base, modifier = Modifier.alignByBaseline())
+            if (unit != null) {
+                BasicText(
+                    unit,
+                    modifier = Modifier.alignByBaseline(),
+                    maxLines = 1,
+                    style =
+                        TextStyle(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink.text2.resolve(),
+                        ),
+                )
+            }
+        }
+    }
+}
+
+/** What a refused number is answered with, under its stepper. */
+@Composable
+private fun StepperError(
+    error: String,
+    tag: String,
+) {
+    BasicText(
+        error,
+        // The value says it as its error; a reader doesn't walk here too.
+        modifier =
+            Modifier
+                .padding(
+                    horizontal = 4.dp,
+                ).testTag("$tag.error")
+                .semantics { hideFromAccessibility() },
+        style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.bad.resolve()),
+    )
 }
 
 /** The field the stepper's value turns into: focused at once, finished by Done or by leaving it (null when nothing was changed). */

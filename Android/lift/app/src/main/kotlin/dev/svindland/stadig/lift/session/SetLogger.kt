@@ -77,14 +77,14 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 private val REPS_STEPPER_WIDTH = 132.dp
 
 /** The buttons' width when two steppers share a row: a fingertip, as iOS's 44 points but for the 48 dp a target needs. */
-private val SIDE_BY_SIDE_BUTTON_WIDTH = 48.dp
+internal val SIDE_BY_SIDE_BUTTON_WIDTH = 48.dp
 
 /**
  * The dock's content width from which the load and the reps sit side by side: the reps' 132, the gap of 8 and the load's two
  * 48 dp buttons around about 100 dp for its number and its title ("Assistance", "95 lb"). Narrower, and the number would
  * shrink to half its size to fit, so they stack: a 320 dp phone (272 dp of content) stacks, a 392 dp one (344 dp) doesn't.
  */
-private val SIDE_BY_SIDE_MIN_WIDTH = 344.dp
+internal val SIDE_BY_SIDE_MIN_WIDTH = 344.dp
 
 private const val RATING_HEIGHT = 84
 private const val CLOCK_SP = 40
@@ -113,7 +113,8 @@ internal fun SetLogger(
     key(logger.setID) {
         var typed by rememberSaveable { mutableStateOf<String?>(null) }
         Column(Modifier.testTag("logger.panel"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LoggerHeader(logger)
+            // A cardio piece isn't a set: "Set 1 of 1" says nothing about twenty minutes on a bike.
+            if (logger.controls != Controls.Conditioning) LoggerHeader(logger)
             when (logger.controls) {
                 Controls.Strength -> {
                     StrengthControls(
@@ -130,7 +131,16 @@ internal fun SetLogger(
                 }
 
                 Controls.Conditioning -> {
-                    ConditioningControls(logger, sendCommitted, onLogging)
+                    logger.conditioning?.let { cardio ->
+                        CardioDock(
+                            cardio,
+                            logger,
+                            sendCommitted,
+                            onLogging,
+                            refused = { field -> typedInvalid && typed == field },
+                            onTyped = { typed = it },
+                        )
+                    }
                 }
 
                 Controls.Heat -> {
@@ -158,6 +168,7 @@ internal val TYPED_ACTIONS =
         SessionActions.TYPE_PART_LOAD,
         SessionActions.TYPE_PART_REPS,
         SessionActions.HEAT_TYPE,
+        SessionActions.CARDIO_TYPE,
     )
 
 /** Which set it is, and what it was last time; the plates under the set at large text, beside it otherwise. */
@@ -605,62 +616,3 @@ private fun TimedControls(
 }
 
 private const val MILLIS = 1_000L
-
-/** A conditioning exercise: its plan, Start, a count-up from Swift's start, and Done. There is no heart rate line (P57). */
-@Composable
-private fun ConditioningControls(
-    logger: LoggerView,
-    send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
-) {
-    val conditioning = logger.conditioning ?: return
-    val started = logger.timerStartedMillis
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BasicText(
-            conditioning.summary,
-            modifier = Modifier.testTag("logger.conditioning"),
-            style =
-                TextStyle(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
-                    color = Ink.text.resolve(),
-                ),
-        )
-        if (started != null) {
-            val now by tickingNow(alignedTo = started)
-            val clock = LiveText.clock(secondsSince(started, now))
-            val spoken = stringResource(R.string.logger_timer_elapsed)
-            NumeralText(
-                clock,
-                base = CLOCK_SP.sp,
-                weight = FontWeight.ExtraBold,
-                modifier =
-                    Modifier.fillMaxWidth().testTag("logger.timer").semantics {
-                        contentDescription =
-                            "$spoken $clock"
-                    },
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            if (started == null) {
-                InkSecondaryButton(
-                    stringResource(R.string.logger_start),
-                    testTag = "logger.startTimer",
-                    onClick = { send(about(logger, SessionActions.CONDITIONING_START)) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            InkButton(
-                stringResource(R.string.logger_done),
-                enabled = true,
-                testTag = "logger.done",
-                onClick = {
-                    onLogging()
-                    send(about(logger, SessionActions.CONDITIONING_DONE))
-                },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
