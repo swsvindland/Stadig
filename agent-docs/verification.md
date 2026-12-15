@@ -95,6 +95,8 @@ The Swift grew by 0.2 MB zipped and 0.4 to 0.5 MB installed per ABI; the phone's
 
 Timings, on the API 37 emulator (arm64 on Apple silicon, debug build; the notes' risk was a tap above 16 ms). A temporary device test (not kept) timed the real `RealLiftAppBridge` over a file store, each call from Kotlin through `SwiftThread` and the JSON decode: onboarding's round trip per tap 1.5 to 2.1 ms median, 3.1 ms at the 95th percentile and 5.3 ms at worst (the first call of a step, 40 calls each, goals, schedule and body steps); a typed keystroke 1.5 ms median, 2.9 ms worst; the finish (saves five records and makes the block) 25 ms, once; the status 0.3 ms median; Today's pull 0.9 ms median, 9.4 ms for the first after the finish (analysis already done by the finish). Every tap is under the 16 ms frame. There are no bridge timings in `logcat` (the app logs none), so these came from the test. Cold start (`am start -W`, `TotalTime`, process killed each time): 716, 744 and 763 ms, debug, to onboarding's welcome.
 
+And 2026-12-15 (Stadig Lift's exercises opened mid-session, `claude/lift-session-navigation` at `7fd72ad9`), in its worktree: lint, `STRICT=1 Scripts/build.sh test LiftEngine` (559), and the iPhone, Watch, Mac and Vision Pro builds with no warnings. Stadig Lift's unit tests on the iPhone: 149 of 151 passed. The two that failed, in `PlanningTests` ("A next block follows Stadig Macro's plan…", "Replan rebuilds the block running now…"), fail at the same five lines on `main` at `4a7c8fe2`, run the same day. They count from the real `Day.today`, a Tuesday, and blocks end on Sundays now, which is the likely cause; nobody has confirmed it. Not run: the UI tests and the iPad's, Mac's and Vision Pro's unit tests.
+
 ## Verified by hand, still current
 
 - 2026-12-15, another exercise opened mid-session in Stadig Lift (`claude/lift-session-navigation`; this checkout's own simulators by UDID and a debug Mac build, `-inMemoryStore -uiTesting -seedSampleData -startSession` with `-sessionAt rest|set`, and `-sessionLook` where said). Reproduced first on the code before it: a tap on a row of the whole session did nothing.
@@ -203,8 +205,6 @@ Timings, on the API 37 emulator (arm64 on Apple silicon, debug build; the notes'
 - 2026-10-24, this Mac: the on-device model reads meal plan requests (`PlanAssistant().read`): "just do a high protein Japanese curry" as one dish all week, "lactose intolerant" as no dairy.
 - 2026-10-23, Sam's iPhone, Stadig Macro from TestFlight: Settings showed "Not syncing" with CloudKit's error, so `SyncState` gets CloudKit's events on hardware.
 - 2026-10-18, this Mac: Stadig Lift's session window closed, resumed, finished and discarded with the main window closed.
-
-And 2026-12-15 (Stadig Lift's exercises opened mid-session, `claude/lift-session-navigation` at `7fd72ad9`), in its worktree: lint, `STRICT=1 Scripts/build.sh test LiftEngine` (559), and the iPhone, Watch, Mac and Vision Pro builds with no warnings. Stadig Lift's unit tests on the iPhone: 149 of 151 passed. The two that failed, in `PlanningTests` ("A next block follows Stadig Macro's plan…", "Replan rebuilds the block running now…"), fail at the same five lines on `main` at `4a7c8fe2`, run the same day. They count from the real `Day.today`, a Tuesday, and blocks end on Sundays now, which is the likely cause; nobody has confirmed it. Not run: the UI tests and the iPad's, Mac's and Vision Pro's unit tests.
 
 ## Not verified yet
 
