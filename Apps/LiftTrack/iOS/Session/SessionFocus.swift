@@ -128,11 +128,15 @@ struct ExerciseStrip: View {
     }
 }
 
-/// The exercise in front of you: what it is and how to do it today, its sets, and what's next.
+/// The exercise in front of you: what it is and how to do it today, its sets, and what's next. Or
+/// another one opened from the whole session, with Do this now in place of what's next.
 struct FocusedExercise: View {
     @Environment(AppModel.self) private var model
     let live: LiveSession
     let index: Int
+    /// Whether this is another exercise than the one in front of you.
+    let looking: Bool
+    let open: (Int) -> Void
     let swap: (Int) -> Void
     let edit: (Int) -> Void
 
@@ -144,10 +148,15 @@ struct FocusedExercise: View {
         let facts = FocusFacts.of(item, exercise: exercise, catalog: model.catalog, resting: resting)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: resting ? 3 : 4) {
-                Text(eyebrow(facts)).eyebrow(.accentColor)
+                // The accent is for the exercise in front of you.
+                Text(eyebrow(facts)).eyebrow(looking ? Ink.text3 : .accentColor)
                 PageTitle(exercise.name, size: resting ? 28 : 32)
                 if let replaced = facts.insteadOf {
                     Text("Instead of \(replaced)").font(.caption).foregroundStyle(Ink.text2)
+                }
+                if let line = live.supersetWarmupLine(item: index) {
+                    Text(line).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("session.supersetWarmup")
                 }
                 // What to do today, or how to do it when the plan has nothing to say; the cue is on
                 // the exercise's own page (the menu's About this exercise) either way.
@@ -155,8 +164,10 @@ struct FocusedExercise: View {
                     Text(line).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .howToBeside(exercise, resting: resting)
             .padding(.horizontal, 4)
             .padding(.top, resting ? 2 : 8)
+            if looking { DoNowRow(live: live, index: index).padding(.horizontal, 4) }
             if let conditioning = item.plan.conditioning {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(conditioning.summary).font(.body.weight(.semibold).monospacedDigit())
@@ -166,10 +177,18 @@ struct FocusedExercise: View {
                     }
                 }
                 .card(padding: 14, radius: 18)
+            } else if let test = item.mobilityTest {
+                // In place of the sets: how it's done, which the dock has no room for.
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("How").eyebrow()
+                    Text(test.instructions).font(.body).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(padding: 14, radius: 18)
             } else if !item.sets.isEmpty {
                 SetListCard(item: item, exercise: exercise, current: live.current?.item == index ? live.current?.set : nil, edit: edit)
             }
-            if let next = live.nextItem(after: index) {
+            if !looking, let next = live.nextItem(after: index) {
                 nextLine(next)
             }
             rest
@@ -200,11 +219,11 @@ struct FocusedExercise: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Every other exercise, with what can be done to it: do it now, swap it, add a set, skip it. The
-    /// plan's notes for the day (the assessment's week, a deload, an injury) head it.
+    /// Every exercise: a tap opens it here, its menu says what can be done to it (do it now, swap it, add
+    /// a set, skip it). The plan's notes for the day (the assessment's week, a deload, an injury) head it.
     private var rest: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("The whole session").eyebrow().padding(.horizontal, 4).padding(.top, 14)
+            SectionEyebrow("The whole session", detail: "Tap one to see its sets").padding(.horizontal, 4).padding(.top, 14)
             if !live.plan.notes.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(live.plan.notes.enumerated()), id: \.offset) { _, note in
@@ -219,7 +238,8 @@ struct FocusedExercise: View {
                 ForEach(Array(live.items.enumerated()), id: \.element.id) { position, item in
                     if position > 0 { Rectangle().fill(Ink.hairline).frame(height: 1) }
                     OtherExerciseRow(
-                        live: live, index: position, isCurrent: live.current?.item == position, swap: { swap(position) })
+                        live: live, index: position, isCurrent: live.current?.item == position, isShown: position == index,
+                        open: { open(position) }, swap: { swap(position) })
                 }
             }
             .padding(.horizontal, 14)
@@ -243,7 +263,7 @@ struct FocusedExercise: View {
     }
 }
 
-/// A row of the whole session: its name, how far along, and its menu.
+/// A row of the whole session: its name and how far along, which open it, and its menu.
 private struct OtherExerciseRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.showExercise) private var showExercise
@@ -252,24 +272,44 @@ private struct OtherExerciseRow: View {
     let live: LiveSession
     let index: Int
     let isCurrent: Bool
+    /// The one the page shows: the current one, unless another is opened.
+    let isShown: Bool
+    let open: () -> Void
     let swap: () -> Void
 
     var body: some View {
         let item = live.items[index]
         let exercise = model.catalog.resolve(item.exerciseID)
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.name).font(.subheadline.weight(isCurrent ? .semibold : .regular)).foregroundStyle(Ink.text)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                Text(progress(item))
-                    .font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
+        HStack(spacing: 4) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(exercise.name).font(.subheadline.weight(isCurrent ? .semibold : .regular)).foregroundStyle(Ink.text)
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                            .multilineTextAlignment(.leading)
+                        Text(progress(item))
+                            .font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
+                    }
+                    Spacer()
+                    if isCurrent {
+                        Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Ink.words(.accentColor))
+                    } else if item.isDone, !item.skipped {
+                        Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Ink.good).accessibilityLabel("Done")
+                    }
+                    // Nothing further to open on the one that shows; its room stays, so the column lines up.
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
+                        .opacity(isShown ? 0 : 1)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .contentShape(.rect)
             }
-            Spacer()
-            if isCurrent {
-                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Ink.words(.accentColor))
-            } else if item.isDone, !item.skipped {
-                Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Ink.good).accessibilityLabel("Done")
-            }
+            .buttonStyle(.plain)
+            .hoverHighlight()
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isShown ? .isSelected : [])
+            .accessibilityHint(isShown ? "" : isCurrent ? "Goes back to it" : "Shows its sets")
+            .accessibilityIdentifier("session.exercise")
             let options = ItemOptions.of(index, in: live, current: isCurrent, catalog: model.catalog)
             Menu {
                 if options.doNow {
@@ -301,8 +341,11 @@ private struct OtherExerciseRow: View {
             .accessibilityLabel("\(exercise.name) options")
             .accessibilityIdentifier("session.itemOptions")
         }
-        .frame(minHeight: 52)
-        .setBack(item.isDone && !isCurrent)
+        .setBack(item.isDone && !isShown)
+        .background {
+            // A wash, as the scoreboard's tape has, on the one the page shows in place of the current one.
+            if isShown, !isCurrent { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Ink.text.opacity(0.06)).padding(.horizontal, -8) }
+        }
     }
 
     private func progress(_ item: LiveItem) -> String {
@@ -329,7 +372,7 @@ struct SetListCard: View {
     var body: some View {
         let facts = SetListFacts.of(
             item, exercise: exercise, catalog: model.catalog, unit: model.gym.unit, current: current,
-            message: model.live?.message, resting: model.activeRest != nil)
+            message: model.live?.nextSetMessage, resting: model.activeRest != nil)
         VStack(spacing: 0) {
             if facts.foldedWarmups != nil {
                 warmupLine(facts)

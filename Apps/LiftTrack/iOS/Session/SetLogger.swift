@@ -21,12 +21,19 @@ struct SetLogger: View {
             let set = item.sets[setIndex]
             let exercise = model.catalog.resolve(item.exerciseID)
             VStack(alignment: .leading, spacing: 12) {
-                header(item: item, set: set, exercise: exercise)
+                // A test isn't a set: its controls say what it is.
+                if let test = item.mobilityTest {
+                    if scale.isLarge { Text(test.label).font(scale.titleFont).lineLimit(1) }
+                } else {
+                    header(item: item, set: set, exercise: exercise)
+                }
                 switch LoggerControls.of(item, exercise: exercise) {
                 case .conditioning:
                     if let conditioning = item.plan.conditioning { conditioningControls(conditioning) }
                 case .heat:
                     HeatControls(itemIndex: itemIndex, room: item.exerciseID)
+                case .test:
+                    if let test = item.mobilityTest { MobilityTestControls(itemIndex: itemIndex, test: test) }
                 case .timed:
                     timedControls(set: set, exercise: exercise)
                 case .strength:

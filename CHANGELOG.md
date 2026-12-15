@@ -10,24 +10,50 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Stadig Lift
 
+#### Added
+
+- **Steps that say how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have two or three short steps on their own page, in place of the one-line cue. In a session, tap the numbered list beside the drill's name to open them. More are coming.
+- **Mobility you measure.** An hour's session now has one short mobility test for your weakest area, then drills for that area that change from session to session, stretches for what you trained, and light work for the shoulders and wrists on upper-body days. All of it stays optional, and skipping it costs nothing. On the iPhone, iPad, Mac, Apple Vision Pro and Apple Watch.
+- **Mobility tests without a tape measure.** The knee to wall and the toe touch are now rated by how they go, the app times the deep squat hold, and the upper back has a test of its own. Your old results count until you've taken the new test.
+- Fifteen new mobility drills, stretches and wrist moves in the library.
+
 #### Changed
 
+- **Agility shows progress sooner.** Each test counts its best from the last two weeks, so one stiff day no longer pulls the score down. With the new tests your score can move a little when you first take them.
+- Logging yoga no longer says it counts toward Agility. Only the mobility tests do.
 - Blocks start on Mondays and deloads run Monday to Sunday; a block running now may end a few days early or late so the next starts on a Monday.
 - **Start the next block from a deload.** In a deload, Plan's menu can start the next block: it begins the coming Monday and the deload ends the Sunday before.
 - **The time you pick is your longest session.** Setup and Settings ask for the longest session you could do. Past an hour, sessions aim for about an hour, and only the later weeks of a block run longer, with more sets on the same lifts, never past your time.
 - **What each length holds.** 30 minutes is lifting only: no cardio, no mobility and no sauna. 45 minutes adds cardio. Mobility and the sauna are offered from an hour.
+- **Go back, or look ahead, during a session.** Tap any exercise in the whole session to open it: see its sets, correct one you've logged, or tap Do this now to jump to it. A bar over the timer takes you back to the exercise you're on, and your rest keeps running meanwhile. It works the same on the iPad, the Mac and Vision Pro.
+- **Rests that fit you, both ways.** Heavy lifts now start at two minutes' rest and deadlifts at three. From your first session each lift's rest adapts: shorter when you're ready early and the reps are still there, longer when a full rest leaves you well short. Sets of five or fewer learn their own.
+- **How far along you are goes by time.** The percent done counts the minutes each set takes, not the number of sets, so it keeps with the clock.
 
 #### Fixed
 
 - A deload that was under way when blocks moved to Mondays now ends on the Sunday, so the next block starts on Monday with Stadig Macro's week, whatever sessions you missed in it. A next block you'd already planned moves up to that Monday.
-- A 30-minute session no longer runs past 30 minutes: a superset's time counts the quick switch between its two lifts, so Today's length matches how it goes.
+- A 30-minute session no longer runs past 30 minutes, or a 45-minute one past 45, however many warm-ups your weights need. When today's would take it over, it drops a set or an accessory and says so.
+- A superset gives you the full rest after its second lift. The timer used to give 20 seconds both ways.
+- The mobility drill on a short day shows in the full rests, not in a warm-up's short break.
+- During a superset, Next names the lift you're really going to, and the session says "Warm up both, then alternate" while you warm up. The advice in a rest is for the lift that's next, not the one you just did, and the iPad scoreboard's "Rest after" is the rest you'll really get.
 
 ### Stadig Macro
+
+#### Added
+
+- **Connect Apple Health from Today.** A phone or iPad that got your log from iCloud was never asked about Apple Health, so nothing was saved there. Today now offers to connect it. Not now puts the offer away on that device for good, and Settings still has it.
 
 #### Changed
 
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
+- **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on.
+
+#### Fixed
+
+- If you said no to Apple Health and allow it later, the food, drinks, supplements and weigh-ins you logged in the last 30 days are saved to it, not only what you log from then on.
+- Deleting a food no longer leaves an empty entry behind in the Health app.
+- A scale's weigh-ins arrive as soon as you connect Apple Health, without closing the app and opening it again.
 
 ## Stadig Lift 1.1 and Stadig Macro 1.1 (2026-12-10)
 

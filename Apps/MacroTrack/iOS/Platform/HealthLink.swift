@@ -1,0 +1,91 @@
+import Foundation
+import HealthBridge
+import Observation
+
+/// Health on this device as the app model needs it, so tests can stand in for it.
+protocol DeviceHealth {
+    /// What may be saved now. Asks nothing.
+    func connection() async -> HealthConnection
+    /// Shows the system's sheet, once ever on a device; after that it returns at once.
+    func ask() async
+    /// Calls `handler` as weigh-ins arrive, until the token is released.
+    func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject?
+}
+
+struct LiveDeviceHealth: DeviceHealth {
+    func connection() async -> HealthConnection { await HealthBridge.shared.nutritionConnection() }
+
+    func ask() async { _ = await HealthBridge.shared.requestAuthorization(.nutrition) }
+
+    func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject? { HealthBridge.shared.observeChanges(handler) }
+}
+
+/// This device's side of Apple Health: what it lets the app save, whether the person has been asked,
+/// and the observer that brings a scale's weigh-ins in. None of it syncs: a phone whose setup came
+/// from iCloud has never been asked, whatever the person's other devices were told.
+@MainActor @Observable
+final class HealthLink {
+    static let declinedKey = "health.declinedConnecting"
+
+    /// As last looked at; nil until Health answers the first `look()`, which comes as the app opens.
+    private(set) var connection: HealthConnection?
+    /// "Not now", on Today's card or in setup: the card doesn't come back on this device. Settings
+    /// still offers to connect.
+    private(set) var declined: Bool
+    /// The system's sheet is up.
+    private(set) var isAsking = false
+
+    @ObservationIgnored private let device: any DeviceHealth
+    /// Where Not now is kept; nil keeps it for this run.
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var observer: AnyObject?
+    /// Looks begun, so an answer that comes after a later look's isn't taken for news.
+    @ObservationIgnored private var looks = 0
+
+    init(device: any DeviceHealth, defaults: UserDefaults?) {
+        self.device = device
+        self.defaults = defaults
+        declined = defaults?.bool(forKey: Self.declinedKey) ?? false
+    }
+
+    /// Reads what Health allows again: the person may have been in the Health app since.
+    func look() async {
+        looks += 1
+        let look = looks
+        let now = await device.connection()
+        guard look == looks, now != connection else { return }
+        connection = now
+    }
+
+    /// The system's sheet, and what came of it. Does nothing while it's already up.
+    func ask() async {
+        guard !isAsking else { return }
+        isAsking = true
+        await device.ask()
+        await look()
+        isAsking = false
+    }
+
+    func decline() {
+        declined = true
+        defaults?.set(true, forKey: Self.declinedKey)
+    }
+
+    /// Whether Today offers to connect: setup is done here (`setUp`), the person saves to Health
+    /// (`saves`), nothing is still on its way from iCloud that could say otherwise (`arriving`), and
+    /// this device has neither been asked nor told "Not now".
+    func offersToConnect(setUp: Bool, saves: Bool, arriving: Bool) -> Bool {
+        setUp && saves && !arriving && !declined && connection == .notAsked
+    }
+
+    /// Starts watching for weigh-ins, unless that's under way. False when there's nothing to start:
+    /// before the person has been asked, Health turns the query down and it never reports.
+    func observe(_ handler: @escaping @Sendable () -> Void) -> Bool {
+        guard observer == nil, let connection, connection != .unavailable, connection != .notAsked else { return false }
+        observer = device.observeChanges(handler)
+        return observer != nil
+    }
+
+    /// Stops watching, so the next `observe` starts a query under what's allowed now.
+    func stopObserving() { observer = nil }
+}

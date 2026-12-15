@@ -29,6 +29,7 @@ struct BoardSet: View {
                 .foregroundStyle(Ink.text)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
+                .howToBeside(exercise)
             position(liveItem, exercise)
                 .padding(.top, 8)
             Spacer(minLength: 12)
@@ -88,7 +89,7 @@ struct BoardSet: View {
         let last =
             warmup || !item.plan.isStrength
             ? nil : model.lastTime(exercise, setNumber: number).map { Format.logged($0, exercise: exercise, unit: model.gym.unit) }
-        return HStack(spacing: 16) {
+        let strip = HStack(spacing: 16) {
             Text(label).font(.system(size: 32, weight: .bold)).tracking(-0.8).foregroundStyle(Ink.text).fixedSize()
             if indices.count > 1 {
                 HStack(spacing: 5) {
@@ -97,13 +98,35 @@ struct BoardSet: View {
                     }
                 }
             }
-            if let last {
-                Text("Last time \(last)").font(.system(size: 32, weight: .medium)).tracking(-0.8).foregroundStyle(Ink.text3)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .padding(.leading, 10)
+        }
+        return Group {
+            if let line = live.supersetWarmupLine(item: self.item) {
+                // A superset's warm-ups have no last time to show: how the pair goes is said there, or
+                // under a heavy lift's five warm-ups on an upright iPad, which leave it no room.
+                let words = aside(line)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        strip
+                        words.padding(.leading, 10)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        strip
+                        words
+                    }
+                }
+            } else {
+                HStack(spacing: 16) {
+                    strip
+                    if let last { aside("Last time \(last)").padding(.leading, 10) }
+                }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func aside(_ words: String) -> some View {
+        Text(words).font(.system(size: 32, weight: .medium)).tracking(-0.8).foregroundStyle(Ink.text3)
+            .lineLimit(1).minimumScaleFactor(0.6)
     }
 
     /// The weight and reps as large as the room allows, and a rest-pause or drop set's parts under

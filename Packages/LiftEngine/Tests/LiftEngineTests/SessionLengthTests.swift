@@ -131,7 +131,7 @@ struct SessionLengthTests {
     @Test("the weakest mobility test's reason says what this length does with it", arguments: [30, 45, 60])
     func limiterReason(minutes: Int) throws {
         var input = Fixture.input(Fixture.profile(minutes: minutes))
-        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)])
+        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)], today: Fixture.start)
         let m = ProgramGenerator.generate(input)
         let reason = try #require(m.priorities.first { $0.source == .agility }?.reason)
         let expected = [

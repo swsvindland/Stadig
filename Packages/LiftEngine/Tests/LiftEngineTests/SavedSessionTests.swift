@@ -301,7 +301,7 @@ struct SavedSessionTests {
         plan["items"] = (plan["items"] as? [Any] ?? []).map { without(plannedKeys, in: $0) }
         session["plan"] = plan
         session["items"] = (session["items"] as? [Any] ?? []).map { entry -> [String: Any] in
-            var item = without(["exerciseID", "skipped", "verified", "heat"], in: entry)
+            var item = without(["exerciseID", "skipped", "verified", "heat", "mobility"], in: entry)
             item["plan"] = without(plannedKeys, in: item["plan"])
             item["sets"] = (item["sets"] as? [Any] ?? []).map { without(["skipped", "note", "planned"], in: $0) }
             if item["conditioning"] != nil { item["conditioning"] = without(["zoneMinutes"], in: item["conditioning"]) }

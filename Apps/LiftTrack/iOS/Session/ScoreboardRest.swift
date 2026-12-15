@@ -147,7 +147,7 @@ struct BoardRest: View {
                     Spacer(minLength: 0)
                     if let plates = model.boardPlates(next: next) { BoardPlates(plates: plates, scale: 0.6) }
                 }
-                if let note = next.repOut ? (next.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can") : live.message {
+                if let note = next.repOut ? (next.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can") : live.nextSetMessage {
                     Text(note).font(.title3.weight(.semibold)).foregroundStyle(Ink.text2).lineLimit(2)
                 }
             }

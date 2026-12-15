@@ -611,21 +611,26 @@ struct AgilityCard: View {
                 Spacer()
                 if let limiter = analysis.limiter { Pill(text: "Limiter: \(limiter.label)", color: Ink.ok) }
             }
-            if analysis.latest.isEmpty {
-                Text("Five quick mobility tests set your limiter: the area every session works on for a few minutes.")
+            if analysis.counted.isEmpty {
+                Text("Six quick mobility tests find your weakest area: the one a session's mobility works on.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(MobilityTest.allCases) { test in
-                if let result = analysis.latest[test] {
+            ForEach(MobilityTest.current) { test in
+                // A retired test's result stands in until the test that replaced it is taken, under its own name.
+                if let result = analysis.counted[test] {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(test.label).font(.subheadline)
+                            Text(result.test.label).font(.subheadline)
                             Spacer()
-                            Text(Format.mobility(result.value, test)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(Format.mobility(result.value, result.test)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         ScoreBar(score: result.score, highlight: analysis.limiterTest == test)
                     }
                 }
+            }
+            if !analysis.counted.isEmpty {
+                Text("Each is your best in the last \(Agility.bestWithinDays) days, or your latest if there's none that recent.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if !analysis.seePhysio.isEmpty {
                 Label(
@@ -866,6 +871,13 @@ struct SessionSetsList: View {
                     ValueRow(title: "Done", value: "\(c.minutes) min\(c.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")")
                 } header: {
                     Text(model.catalog.resolve(c.exerciseID).name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
+                }
+            }
+            ForEach(record.tests) { result in
+                Section {
+                    ValueRow(title: "Mobility test", value: Format.mobility(result))
+                } header: {
+                    Text(result.test.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
                 }
             }
             ForEach(Array((record.heat ?? []).enumerated()), id: \.offset) { _, heat in

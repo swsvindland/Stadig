@@ -142,13 +142,13 @@ public struct NextSetFacts: Equatable, Sendable {
     /// The empty bar the plates go on, in `plateUnit`.
     public var barWeight: Double?
 
-    /// The set that comes after a rest, or nil when there's none or it's a conditioning piece.
+    /// The set that comes after a rest, or nil when there's none or it's a conditioning piece or a mobility test.
     public static func after(
         _ rest: RestState, in live: LiveSession, catalog: ExerciseCatalog, increments: (Exercise) -> GymIncrements
     ) -> NextSetFacts? {
         guard let position = live.current else { return nil }
         let item = live.items[position.item]
-        guard item.sets.indices.contains(position.set), item.plan.conditioning == nil else { return nil }
+        guard item.sets.indices.contains(position.set), item.plan.conditioning == nil, item.mobilityTest == nil else { return nil }
         let set = item.sets[position.set]
         let exercise = catalog.resolve(item.exerciseID)
         let increments = increments(exercise)

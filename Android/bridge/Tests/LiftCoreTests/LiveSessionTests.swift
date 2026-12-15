@@ -598,7 +598,7 @@ extension LiftCoreSuites {
             let screen = try Self.logEverything(app, from: start, clock: &clock)
             #expect(screen.live?.dock.kind == "done")
             let undo = try #require(screen.live?.dock.undo)
-            #expect(undo.undoable && undo.warmup == false && undo.number == 2 && undo.rating == "orange")
+            #expect(undo.undoable && undo.warmup == false && undo.number == 3 && undo.rating == "orange")
             #expect(screen.live?.exercise == nil && screen.live?.options == nil)
             // The last exercise stays in front, with every set done.
             let focus = try #require(screen.live?.focus)
@@ -607,7 +607,7 @@ extension LiftCoreSuites {
             // Undo takes the last set back, and the logger is the set again.
             let undone = try Self.send(app, Self.request("undo"), at: Self.at(clock + 1))
             #expect(undone.live?.dock.kind == "logger")
-            #expect(try Self.logger(undone).header.number == 2)
+            #expect(try Self.logger(undone).header.number == 3)
         }
 
         // MARK: The file
@@ -667,7 +667,7 @@ extension LiftCoreSuites {
             // The summary is read once, and then it isn't pending.
             let summary = try JSONDecoder().decode(
                 SummaryScreen.self, from: Data(reopened.summaryJSON(sessionID: id, nowMillis: Self.at(10 + 7 * 3600), zoneID: Self.oslo).utf8))
-            #expect(summary.id == id && summary.sets == 0 && summary.plannedSets == 8 && summary.minutes == 1)
+            #expect(summary.id == id && summary.sets == 0 && summary.plannedSets == 9 && summary.minutes == 1)
             #expect(try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600)).status.summary == nil)
         }
 

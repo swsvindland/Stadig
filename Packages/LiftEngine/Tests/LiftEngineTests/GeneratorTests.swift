@@ -438,24 +438,25 @@ struct GeneratorTests {
         }
         func quest(_ day: PlannedDay) -> Bool { day.overflow.contains { $0.kind == .conditioning } }
 
-        // Fitter, an hour: cardio's minutes above the bottom of its window make room for all three sets.
-        let fitter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 60, goals: [.fitter])))
-        let fitterPress = try #require(press(try upperA(fitter)))
-        #expect(fitterPress.sets(week: 0) == 3)
-        #expect(fitterPress.reason == "Kept so every scored lift is trained each week.")
-        #expect((10..<25).contains(Fixture.conditioning(try upperA(fitter))))
+        // More mobile, an hour with mobility inside it: cardio's minutes above the bottom of its window
+        // make room for all three sets.
+        let mobile = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 60, goals: [.moreMobile])))
+        let mobilePress = try #require(press(try upperA(mobile)))
+        #expect(mobilePress.sets(week: 0) == 3)
+        #expect(mobilePress.reason == "Kept so every scored lift is trained each week.")
+        #expect((10..<20).contains(Fixture.conditioning(try upperA(mobile))))
 
-        // 45 minutes of a strength block: the press at two sets, cardio kept.
-        let short = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 45, goals: [.stronger])))
+        // 38 minutes of a strength block: the press at two sets, cardio kept.
+        let short = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 38, goals: [.stronger])))
         let shortPress = try #require(press(try upperA(short)))
         #expect(shortPress.sets(week: 0) == 2)
         #expect(shortPress.reason == "Two sets, so every scored lift is trained each week.")
         #expect(try upperA(short).blocks.contains { $0.kind == .conditioning } && !quest(try upperA(short)))
         #expect(short.rationale.reasons.contains("Overhead Press has two sets on Upper A, so every scored lift is trained each week."))
 
-        // 40 minutes: cardio leaves the day for a quest, and the main lifts keep their three sets (the
+        // 36 minutes: cardio leaves the day for a quest, and the main lifts keep their three sets (the
         // time it frees can buy a fourth).
-        let shorter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 40, goals: [.stronger])))
+        let shorter = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: 4, minutes: 36, goals: [.stronger])))
         let shorterDay = try upperA(shorter)
         #expect(press(shorterDay)?.sets(week: 0) == 2)
         #expect(quest(shorterDay) && !shorterDay.blocks.contains { $0.kind == .conditioning })
@@ -466,7 +467,7 @@ struct GeneratorTests {
         // Only that day: the others keep their cardio.
         #expect(shorter.days.filter(quest).count == 1)
         if ProcessInfo.processInfo.environment["PRINT_PROGRAMS"] != nil {
-            for m in [fitter, short, shorter] { print(Fixture.describe(m)) }
+            for m in [mobile, short, shorter] { print(Fixture.describe(m)) }
         }
 
         // A plan that already trains every scored lift doesn't change, an hour of a strength block among them.

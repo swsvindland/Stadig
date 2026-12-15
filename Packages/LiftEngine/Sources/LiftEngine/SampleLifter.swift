@@ -13,6 +13,11 @@ public enum SampleLifter {
         "barbell-incline-bench-press": 78, "barbell-overhead-press": 55, "pull-up": 108, "barbell-row": 80,
     ]
 
+    /// What the lifter manages in each mobility test, every time: the hips are the weak area.
+    public static let mobility: [MobilityTest: Double] = [
+        .hip9090: 1, .deepSquatHold: 35, .kneeToWallFist: 3, .toeTouch: 2, .overheadReach: 2, .openBook: 2,
+    ]
+
     /// How much stronger than on the first day the lifter is after so many sessions.
     public static func growth(after sessions: Int) -> Double { 1 + 0.004 * Double(sessions) }
 
@@ -69,17 +74,22 @@ public enum SampleLifter {
         case lift, set, rest, mobility, heat, summary
         case restPause = "rest-pause"
         case dropSet = "drop-set"
+        case mobilityTest = "mobility-test"
+        case mobilityHold = "mobility-hold"
     }
 
     /// `-sessionAt <point>` for every point but summary (`doneToday`, which needs the whole state):
     /// moves a session begun by `-startSession` on to that point. A point that has nothing to move
-    /// to (summary here, or a session with no lift to put a style on) leaves it as it was.
+    /// to (summary here, a session with no lift to put a style on, or one with no mobility test)
+    /// leaves it as it was.
     ///
     /// - lift: the first main lift (main comes first, so there's nothing to skip);
     /// - set: past its warm-ups to the first work set;
     /// - rest: into the rest after that set;
     /// - heat: everything before the sauna skipped, for its thermometer;
     /// - mobility: everything before the mobility block skipped, the clock 55 minutes back so the prompt shows;
+    /// - mobility-test, mobility-hold: the session's mobility test, made the 90/90 switches (rated) or the deep squat
+    ///   (a hold) whatever the day's is, and everything before it skipped;
     /// - rest-pause, drop-set: the last accessory ending in that style whatever the week (swapped first for a lift
     ///   that takes it when it doesn't), and everything before that set skipped, so the logger opens on it.
     public static func advance(
@@ -121,6 +131,11 @@ public enum SampleLifter {
                 live.skip(item: earlier, now: now)
             }
             for set in 0..<target { live.skipSet(item: index, set: set, now: now) }
+            live.endRest(now: now)
+        case .mobilityTest, .mobilityHold:
+            guard let index = live.items.firstIndex(where: { $0.mobilityTest != nil }) else { return }
+            live.items[index].take(point == .mobilityHold ? .deepSquatHold : .hip9090)
+            for earlier in live.items.indices where earlier < index && !live.items[earlier].isDone { live.skip(item: earlier, now: now) }
             live.endRest(now: now)
         case .heat:
             while let current = live.current, live.items[current.item].plan.block != .recovery { live.skip(item: current.item, now: now) }
@@ -193,6 +208,10 @@ public enum SampleLifter {
             begun.insert(i)
             if item.plan.role == .conditioning {
                 live.logConditioning(item: i, minutes: item.plan.conditioning?.minutes ?? 10, averageHeartRate: 128, zoneMinutes: [2: 10], now: clock)
+                continue
+            }
+            if let test = item.mobilityTest {
+                live.logMobility(item: i, value: mobility[test] ?? 0, painful: false, now: clock)
                 continue
             }
             guard let set else {

@@ -725,7 +725,7 @@ struct DayDetail: View {
     /// change, then the rest and how hard it can be pushed.
     private func strengthLine(_ slot: SlotPlan, exercise: Exercise) -> String {
         let weeks = Set(slot.sets).count > 1 ? "Sets \(slot.sets.map(String.init).joined(separator: "/")) · " : ""
-        let rest = "rest \(Format.duration(slot.restSeconds)) · \(exercise.safetyTier.label.lowercased())"
+        let rest = "rest \(Format.duration(slot.startingRest(exercise))) · \(exercise.safetyTier.label.lowercased())"
         return weeks.isEmpty ? rest.prefix(1).uppercased() + rest.dropFirst() : weeks + rest
     }
 

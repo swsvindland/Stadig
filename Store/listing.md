@@ -65,7 +65,7 @@ A FATIGUE BUDGET
 Every set has a cost, and so do runs, classes and workouts from Apple Health. Sleep, HRV, resting heart rate, soreness and stress feed the budget. When the signals stack, the deload comes early. Vacation, crunch, injury and illness modes change the plan instead of breaking it.
 
 SCORES THAT MOVE ON REAL TESTS
-Strength against bodyweight standards, Endurance from VO₂ max and resting heart rate, Agility from five mobility tests, Physique from the tape, and Discipline from four weeks of the plan kept. Opening the app moves nothing, and each score names what's holding it back.
+Strength against bodyweight standards, Endurance from VO₂ max and resting heart rate, Agility from six short mobility tests, Physique from the tape, and Discipline from four weeks of the plan kept. Opening the app moves nothing, and each score names what's holding it back.
 
 ON YOUR WRIST
 The Apple Watch app logs and rates sets, times rest by heart rate, ending it early once you've recovered, and runs conditioning by zone. A Live Activity holds the rest timer on your iPhone.

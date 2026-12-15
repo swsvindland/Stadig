@@ -32,8 +32,10 @@ import UIKit
 /// alone in Health.
 ///
 /// A pass runs at launch, when another device's changes arrive, each time the app comes to the
-/// front, when the phone is unlocked and when Health is connected: a pass that found the phone
-/// locked or Health not connected yet (`.later`) is tried again then, not left for the next import.
+/// front, when the phone is unlocked and when Health is connected. What Health wouldn't take at one
+/// pass (`HealthTakes`: the phone locked, Health not connected yet, or food or weigh-ins turned off
+/// in the Health app) isn't counted as handled: it waits for a pass that finds Health taking it, so
+/// the window fills in once it's allowed, however late that is.
 @MainActor
 final class HealthBackfill {
     /// How far back things are checked: Health matters for the recent past, and the ledger stays small.
@@ -120,16 +122,16 @@ final class HealthBackfill {
             for item in pending { ledger[item.id] = HealthLedgerEntry(item, written: false) }
             return
         }
-        switch await health.access() {
-        case .later:
-            return
-        case .never:
-            for item in pending { ledger[item.id] = HealthLedgerEntry(item, written: false) }
-            return
-        case .writable:
-            break
-        }
+        let takes = await health.takes()
+        guard !takes.isEmpty else { return }
+        await write(
+            pending.filter { takes.contains($0.source.takes) }, gone: gone.filter { takes.contains($0.source.takes) },
+            unknown: takes.contains(.food) ? unknown : [])
+    }
 
+    /// Brings Health up to date with what it takes now: what's `gone` and the `unknown` later food it
+    /// holds come out, and what's `pending` goes in.
+    private func write(_ pending: [HealthCopy], gone: [HealthGone], unknown: [FoodEntry]) async {
         if !gone.isEmpty {
             await health.delete(foods: gone.filter { $0.source != .weighIn }.map(\.id))
             for item in gone where item.source == .weighIn { await health.delete(weight: item.id) }
@@ -294,7 +296,12 @@ extension Date {
 
 /// One thing that belongs in Health, from the record it came from.
 struct HealthCopy: Hashable, Sendable {
-    enum Source: String, Codable, Hashable, Sendable { case entry, water, dose, weighIn }
+    enum Source: String, Codable, Hashable, Sendable {
+        case entry, water, dose, weighIn
+
+        /// Which of Health's two permissions it goes by.
+        var takes: HealthTakes { self == .weighIn ? .weighIns : .food }
+    }
     enum Kind: Hashable, Sendable {
         case food(HealthFood)
         case weight(kg: Double, date: Date)
@@ -336,15 +343,29 @@ struct HealthLedgerEntry: Codable, Hashable, Sendable {
     }
 }
 
-/// Whether Health can be written now, later (the device is locked, or Health not yet connected) or
-/// not at all (no Health, or no permission).
-enum HealthAccessNow: Sendable {
-    case writable, later, never
+/// What Health takes from this app right now. There's no "never": what it doesn't take waits, since
+/// the person can connect Health, or turn food and weigh-ins on in the Health app, at any time.
+struct HealthTakes: OptionSet, Sendable {
+    let rawValue: Int
+    /// Food, drinks and doses.
+    static let food = HealthTakes(rawValue: 1)
+    static let weighIns = HealthTakes(rawValue: 2)
+    static let everything: HealthTakes = [.food, .weighIns]
+
+    init(rawValue: Int) { self.rawValue = rawValue }
+
+    /// Health's files are locked with the device, and a write then fails.
+    init(_ connection: HealthConnection, locked: Bool) {
+        self = []
+        guard !locked else { return }
+        if connection.savesFood { insert(.food) }
+        if connection.savesWeighIns { insert(.weighIns) }
+    }
 }
 
 /// Health as the backfill needs it, so tests can stand in for it.
 protocol HealthCopies {
-    func access() async -> HealthAccessNow
+    func takes() async -> HealthTakes
     /// The highest version Health holds of each of these foods (and drinks and doses), from this
     /// app on any device; nil when the read failed.
     func versions(foods ids: [UUID]) async -> [UUID: Int]?
@@ -371,18 +392,13 @@ struct LiveHealthCopies: HealthCopies {
     #if canImport(HealthKit) && !os(macOS)
     private static let store = HKHealthStore()
 
-    func access() async -> HealthAccessNow {
-        guard HealthBridge.shared.isAvailable else { return .never }
-        // Health's files are locked with the device, and a write then fails.
+    func takes() async -> HealthTakes {
         #if canImport(UIKit)
-        guard UIApplication.shared.isProtectedDataAvailable else { return .later }
+        let locked = !UIApplication.shared.isProtectedDataAvailable
+        #else
+        let locked = false
         #endif
-        switch Self.store.authorizationStatus(for: HKQuantityType(.dietaryEnergyConsumed)) {
-        case .sharingAuthorized: return .writable
-        // Not asked yet: things wait until the person connects Health.
-        case .notDetermined: return .later
-        default: return .never
-        }
+        return HealthTakes(await HealthBridge.shared.nutritionConnection(), locked: locked)
     }
 
     func versions(foods ids: [UUID]) async -> [UUID: Int]? {
@@ -414,7 +430,7 @@ struct LiveHealthCopies: HealthCopies {
         return found
     }
     #else
-    func access() async -> HealthAccessNow { .never }
+    func takes() async -> HealthTakes { [] }
     func versions(foods ids: [UUID]) async -> [UUID: Int]? { nil }
     func versions(weights ids: [UUID]) async -> [UUID: Int]? { nil }
     #endif

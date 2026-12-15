@@ -72,13 +72,15 @@ struct LiveSessionBuilder {
         let exercise = catalog.resolve(item.exerciseID)
         let resting = live.activeRest(now: moment.now) != nil
         let facts = FocusFacts.of(item, exercise: exercise, catalog: catalog, resting: resting)
+        // How a superset goes heads the advice, while it's warming up.
+        let advice = [live.supersetWarmupLine(item: index).map { "\($0)." }, facts.advice].compactMap(\.self)
         var warmups: WarmupsView?
         var rows: [SetRowView] = []
         // A conditioning exercise has no set list: its plan's sentence stands in for it.
         if item.plan.conditioning == nil, !item.sets.isEmpty {
             let list = SetListFacts.of(
                 item, exercise: exercise, catalog: catalog, unit: unit, current: live.current?.item == index ? live.current?.set : nil,
-                message: live.message, resting: resting)
+                message: live.nextSetMessage, resting: resting)
             if list.foldedWarmups != nil {
                 var shorts: [ShortView] = []
                 for short in list.warmupShorts { shorts.append(ShortView(amount: try Self.finite(short.amount), reps: short.reps)) }
@@ -88,7 +90,8 @@ struct LiveSessionBuilder {
         }
         return FocusView(
             itemID: item.id.uuidString, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
-            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf, advice: facts.advice,
+            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf,
+            advice: advice.isEmpty ? nil : advice.joined(separator: " "),
             conditioning: item.plan.conditioning?.summary,
             conditioningDone: item.conditioning.map {
                 ConditioningDoneView(minutes: $0.minutes, averageHeartRate: $0.averageHeartRate.map { Int($0) })
@@ -188,7 +191,7 @@ struct LiveSessionBuilder {
         return RestView(
             startedMillis: Self.millis(rest.started), endsAtMillis: Self.millis(rest.endsAt),
             filler: rest.filler.map { catalog.resolve($0).name }, logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
-            message: live.message, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
+            message: live.nextSetMessage, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
             upNext: live.current.map { catalog.resolve(live.items[$0.item].exerciseID).name })
     }
 

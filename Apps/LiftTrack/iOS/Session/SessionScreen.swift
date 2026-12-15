@@ -11,6 +11,7 @@ struct SessionScreen: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The set's load, reps and clock, shared by the dock and Floor mode.
     @State private var draft = SetDraft()
     @State private var floor = FloorMode()
@@ -23,6 +24,11 @@ struct SessionScreen: View {
     @State private var showFeedback = false
     @State private var swapping: SwapTarget?
     @State private var editing: SetTarget?
+    /// Another exercise opened in place of the one in front of you. The screen's own: the session, the
+    /// Watch and the Live Activity carry on as they were.
+    @State private var look = SessionLook()
+    /// Whether the phone's page is too short for the dock and another exercise's sets.
+    @State private var short = false
     @State private var confirmDiscard = false
     @State private var about: ExerciseAbout?
     /// The exercise whose steps at the gym are being set.
@@ -36,10 +42,12 @@ struct SessionScreen: View {
             if let live = model.live {
                 Group {
                     if showsScoreboard {
-                        Scoreboard(live: live, finish: { showFeedback = true })
+                        Scoreboard(
+                            live: live, look: $look, swap: { swapping = SwapTarget(index: $0) },
+                            edit: { editing = SetTarget(item: $0, set: $1) }, finish: { showFeedback = true })
                     } else if sizeClass.isWide {
                         SessionWorkspace(
-                            live: live, swap: { swapping = SwapTarget(index: $0) }, edit: { editing = SetTarget(item: $0, set: $1) },
+                            live: live, look: $look, swap: { swapping = SwapTarget(index: $0) }, edit: { editing = SetTarget(item: $0, set: $1) },
                             finish: { showFeedback = true })
                     } else {
                         phone(live)
@@ -67,7 +75,15 @@ struct SessionScreen: View {
                 } message: {
                     Text("Nothing from it will be saved.")
                 }
+                // Once the session has moved on the look is over for good: an undo doesn't bring it back.
+                .onChange(of: look.away(in: live) == nil) { _, follows in
+                    if follows { look.close() }
+                }
                 #if DEBUG
+                // `-sessionLook 3` opens the session's third exercise, as a tap on it does.
+                .onAppear {
+                    if let place = LaunchOptions.current.value(after: "-sessionLook").flatMap(Int.init) { look.open(place - 1, in: live) }
+                }
                 // `-sessionSheet feedback|swap|about|edit` opens that sheet over the session: How was it?,
                 // the current exercise's swap or its page, or the correction of the last set logged.
                 .onAppear {
@@ -173,6 +189,7 @@ struct SessionScreen: View {
         .onChange(of: live.updatedAt) { floor.touched() }
         .onChange(of: draft.load) { floor.touched() }
         .onChange(of: draft.reps) { floor.touched() }
+        .onChange(of: look) { floor.touched() }
         .onChange(of: presenting) { floor.touched() }
     }
 
@@ -194,10 +211,12 @@ struct SessionScreen: View {
         showFeedback || swapping != nil || editing != nil || about != nil || steps != nil || confirmDiscard
     }
 
-    /// The phone's layout: the exercise in front of you under the session's bar, and the dock at the
-    /// bottom that logs its set or runs the rest.
+    /// The phone's layout: the exercise in front of you (or the one opened in its place) under the
+    /// session's bar, and the dock at the bottom that logs its set or runs the rest.
     private func column(_ live: LiveSession) -> some View {
-        let index = live.current?.item ?? live.items.indices.last
+        let index = look.shown(in: live)
+        let looking = look.away(in: live) != nil
+        let folds = looking && (short || typeSize.isAccessibilitySize)
         return VStack(spacing: 0) {
             SessionTopBar(live: live, menu: AnyView(options(live)))
                 .padding(.horizontal, 16)
@@ -209,7 +228,13 @@ struct SessionScreen: View {
                         // The plan's notes for the day are with the whole session, under the exercise.
                         if let index, live.items.indices.contains(index) {
                             FocusedExercise(
-                                live: live, index: index, swap: { swapping = SwapTarget(index: $0) },
+                                live: live, index: index, looking: looking,
+                                open: { opened in
+                                    show(live) { $0.open(opened, in: live) }
+                                    // From the foot of the page, where the list is, to its top.
+                                    withAnimation { proxy.scrollTo("focus", anchor: .top) }
+                                },
+                                swap: { swapping = SwapTarget(index: $0) },
                                 edit: { set in editing = SetTarget(item: index, set: set) }
                             )
                             .id("focus")
@@ -223,7 +248,7 @@ struct SessionScreen: View {
                 .onScrollPhaseChange { _, phase in
                     if phase != .idle { floor.touched() }
                 }
-                .onChange(of: live.current?.item) { _, _ in
+                .onChange(of: index.map { live.items[$0].id }) { _, _ in
                     withAnimation { proxy.scrollTo("focus", anchor: .top) }
                 }
             }
@@ -233,22 +258,43 @@ struct SessionScreen: View {
         .accessibilityIdentifier("session.screen")
         .background(.pageBackground)
         .safeAreaInset(edge: .bottom) {
-            BottomPanel(finish: { showFeedback = true })
-                // What scrolls under the dock fades into the ground rather than showing round its corners.
-                .background(alignment: .bottom) {
-                    LinearGradient(colors: [Ink.ground.opacity(0), Ink.ground], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25))
-                        .padding(.top, -24)
-                        .ignoresSafeArea(edges: .bottom)
+            VStack(spacing: 8) {
+                if looking {
+                    BackToCurrent(live: live, folded: folds) { show(live) { $0.close() } }
+                        .padding(.horizontal, 8)
+                        .transition(.rise(reduceMotion: reduceMotion))
                 }
+                BottomPanel(finish: { showFeedback = true })
+                    .folded(folds)
+            }
+            // What scrolls under the dock fades into the ground rather than showing round its corners,
+            // or, gone sooner, between the way back and the dock.
+            .background(alignment: .bottom) {
+                LinearGradient(
+                    colors: [Ink.ground.opacity(0), Ink.ground], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: looking ? 0.08 : 0.25)
+                )
+                .padding(.top, -24)
+                .ignoresSafeArea(edges: .bottom)
+                // A row half under the fade is still tapped.
+                .allowsHitTesting(false)
+            }
         }
+        .tooShort($short)
     }
 
-    /// The session's menu: the current exercise's own choices, then Finish and Discard.
+    /// Opens an exercise, or goes back, and says which shows now.
+    private func show(_ live: LiveSession, _ change: (inout SessionLook) -> Void) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { change(&look) }
+        guard let index = look.shown(in: live) else { return }
+        AccessibilityNotification.Announcement("Showing \(model.catalog.resolve(live.items[index].exerciseID).name)").post()
+    }
+
+    /// The session's menu: the choices of the exercise that shows, then Finish and Discard.
     @ViewBuilder
     private func options(_ live: LiveSession) -> some View {
-        if let index = live.current?.item {
+        if let index = look.away(in: live) ?? live.current?.item {
             let item = live.items[index]
-            let options = ItemOptions.of(index, in: live, current: true, catalog: model.catalog)
+            let options = ItemOptions.of(index, in: live, current: live.current?.item == index, catalog: model.catalog)
             Button("About this exercise", systemImage: "info.circle") { about = ExerciseAbout(id: item.exerciseID) }
                 .accessibilityIdentifier("session.aboutExercise")
             if options.swap {
@@ -269,7 +315,7 @@ struct SessionScreen: View {
                 Button("Straight sets instead", systemImage: "rectangle.split.1x2") { model.update { $0.straightSets(item: index) } }
                     .accessibilityIdentifier("session.straightSets")
             }
-            // The one in front of you is never done, so Skip is always on offer here.
+            // The one in front of you is never done, so Skip is always on offer for it.
             if options.skip {
                 Button("Skip exercise", systemImage: "forward") { model.update { $0.skip(item: index) } }
             }
@@ -349,65 +395,84 @@ struct SessionScreen: View {
 struct SessionWorkspace: View {
     @Environment(AppModel.self) private var model
     let live: LiveSession
+    /// An exercise picked in the list to look at, or none to follow the current one.
+    @Binding var look: SessionLook
     let swap: (Int) -> Void
     let edit: (Int, Int) -> Void
     let finish: () -> Void
-    /// An exercise picked in the list to look at; nil follows the current one.
-    @State private var picked: LiveItem.ID?
 
     var body: some View {
         HStack(spacing: 0) {
-            SessionOutline(live: live, picked: $picked, swap: swap)
+            SessionOutline(live: live, look: $look, swap: swap)
                 .frame(minWidth: 280, idealWidth: 340, maxWidth: 380)
             Divider()
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(Array(live.plan.notes.enumerated()), id: \.offset) { _, note in
-                            Text(note).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        if let index = shownIndex {
-                            let item = live.items[index]
-                            Label(item.plan.block.label, systemImage: item.plan.block.symbol)
-                                .font(.headline).foregroundStyle(Ink.words(item.plan.block.color))
-                            ItemCard(
-                                index: index, item: item, current: live.current?.item == index, swap: { swap(index) },
-                                edit: { set in edit(index, set) })
-                            if picked != nil, live.current?.item != index {
-                                Button("Back to the current exercise", systemImage: "arrow.uturn.backward") { picked = nil }
-                                    .buttonStyle(.borderless)
-                            }
-                        }
-                    }
-                    .padding()
-                    .frame(maxWidth: 820)
-                    .frame(maxWidth: .infinity)
-                }
-                .background(.pageBackground)
-                // The logger takes the height it needs and the card above scrolls: offered an even share
-                // of a short window (Vision Pro's at its first size), a rest-pause or drop set's parts row
-                // ran into the ratings, and they past the logger's foot.
-                BottomPanel(finish: finish)
-                    .frame(maxWidth: 820)
-                    .padding(.top, 8)
-                    .layoutPriority(1)
-                KeyboardHints()
-                    .padding(.bottom, 8)
-            }
-            .background(.pageBackground)
+            ExercisePane(live: live, look: $look, swap: swap, edit: edit, finish: finish)
         }
         // A container of its own: an identifier on a bare stack is given to every element in it,
         // over the logger's and the rest timer's own.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("session.screen")
-        // Logging moves on to the next exercise: show it.
-        .onChange(of: live.current?.item) { picked = nil }
+    }
+}
+
+/// The exercise that shows, over the way back when it isn't the current one and the large logger or
+/// rest: the two panes' wider one, and the scoreboard's left side while another exercise is open.
+struct ExercisePane: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let live: LiveSession
+    @Binding var look: SessionLook
+    let swap: (Int) -> Void
+    let edit: (Int, Int) -> Void
+    let finish: () -> Void
+    @State private var short = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(live.plan.notes.enumerated()), id: \.offset) { _, note in
+                        Text(note).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if let index = look.shown(in: live) {
+                        let item = live.items[index]
+                        Label(item.plan.block.label, systemImage: item.plan.block.symbol)
+                            .font(.headline).foregroundStyle(Ink.words(item.plan.block.color))
+                        if looking { DoNowRow(live: live, index: index) }
+                        ItemCard(
+                            index: index, item: item, current: live.current?.item == index, swap: { swap(index) },
+                            edit: { set in edit(index, set) })
+                    }
+                }
+                .padding()
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
+            }
+            .background(.pageBackground)
+            if looking {
+                BackToCurrent(live: live, folded: folds) { look.close() }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .frame(maxWidth: 820)
+            }
+            // The logger takes the height it needs and the card above scrolls: offered an even share
+            // of a short window (Vision Pro's at its first size), a rest-pause or drop set's parts row
+            // ran into the ratings, and they past the logger's foot.
+            BottomPanel(finish: finish)
+                .folded(folds)
+                .frame(maxWidth: 820)
+                .padding(.top, 8)
+                .layoutPriority(1)
+            KeyboardHints()
+                .folded(folds)
+                .padding(.bottom, 8)
+        }
+        .background(.pageBackground)
+        .tooShort($short)
     }
 
-    private var shownIndex: Int? {
-        if let picked, let index = live.items.firstIndex(where: { $0.id == picked }) { return index }
-        return live.current?.item ?? live.items.indices.last
-    }
+    private var looking: Bool { look.away(in: live) != nil }
+    private var folds: Bool { looking && (short || typeSize.isAccessibilitySize) }
 }
 
 /// The session's exercises, in order: each one's block, sets done and state. Drag to reorder what
@@ -417,11 +482,21 @@ private struct SessionOutline: View {
     @Environment(\.showExercise) private var showExercise
     @Environment(\.editSteps) private var editSteps
     let live: LiveSession
-    @Binding var picked: LiveItem.ID?
+    @Binding var look: SessionLook
     let swap: (Int) -> Void
 
+    /// The row of the exercise that shows; picking the current one's goes back to following it.
+    private var picked: Binding<LiveItem.ID?> {
+        Binding {
+            look.shown(in: live).map { live.items[$0].id }
+        } set: { id in
+            guard let index = live.items.firstIndex(where: { $0.id == id }) else { return }
+            look.open(index, in: live)
+        }
+    }
+
     var body: some View {
-        List(selection: $picked) {
+        List(selection: picked) {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(live.percentDone)% done").font(.caption).foregroundStyle(Ink.text2)
@@ -440,7 +515,10 @@ private struct SessionOutline: View {
             } header: {
                 Text("Exercises").eyebrow()
             } footer: {
-                Text(Platform.isMac ? "Drag an exercise to change the order." : "Touch and hold an exercise, then drag, to change the order.")
+                Text(
+                    Platform.isMac
+                        ? "Click an exercise to see its sets. Drag it to change the order."
+                        : "Tap an exercise to see its sets. Touch and hold, then drag, to change the order.")
             }
         }
         .scrollContentBackground(.hidden)
@@ -479,15 +557,20 @@ private struct SessionOutline: View {
 
 private struct OutlineRow: View {
     @Environment(AppModel.self) private var model
+    /// Increased on the selected row while the list has the keyboard, when the accent fills it.
+    @Environment(\.backgroundProminence) private var prominence
     let item: LiveItem
     let current: Bool
+
+    /// A symbol's colour, or white where the accent under it would swallow it.
+    private func ink(_ color: Color) -> Color { prominence == .increased ? .white : color }
 
     var body: some View {
         let exercise = model.catalog.resolve(item.exerciseID)
         let work = item.sets.filter { $0.prescription.kind != .warmup }
         let done = work.filter { !$0.isOpen }.count
         HStack(spacing: 10) {
-            Image(systemName: item.plan.block.symbol).foregroundStyle(item.plan.block.color).frame(width: 22)
+            Image(systemName: item.plan.block.symbol).foregroundStyle(ink(item.plan.block.color)).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(exercise.name).fontWeight(current ? .semibold : .regular).lineLimit(1)
@@ -496,17 +579,18 @@ private struct OutlineRow: View {
                 }
                 Text(
                     item.plan.conditioning?.summary
-                        ?? (work.isEmpty ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
+                        ?? (work.isEmpty || item.mobilityTest != nil
+                            ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
                 )
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             Spacer()
             if item.isDone {
                 Image(systemName: item.skipped ? "forward.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(item.skipped ? Color.secondary : Ink.good)
+                    .foregroundStyle(ink(item.skipped ? .secondary : Ink.good))
                     .accessibilityLabel(item.skipped ? "Skipped" : "Done")
             } else if current {
-                Image(systemName: "arrowtriangle.right.fill").foregroundStyle(.tint).accessibilityLabel("Now")
+                Image(systemName: "arrowtriangle.right.fill").foregroundStyle(ink(.accentColor)).accessibilityLabel("Now")
             }
         }
         .setBack(item.isDone)
@@ -561,6 +645,7 @@ struct ItemCard: View {
                     if exercise.kind == .strength { MuscleLine(exercise: exercise) }
                 }
                 Spacer()
+                HowToButton(exercise: exercise, raised: true)
                 if item.isDone {
                     Image(systemName: item.skipped ? "forward.fill" : "checkmark.circle.fill")
                         .foregroundStyle(item.skipped ? Color.secondary : Ink.good)
@@ -612,6 +697,10 @@ struct ItemCard: View {
                 if let log = item.conditioning {
                     Text("Done: \(log.minutes) min\(log.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")").font(.subheadline).foregroundStyle(
                         .secondary)
+                }
+            } else if item.mobilityTest != nil {
+                if let result = item.mobility {
+                    Text("Done: \(Format.mobility(result))").font(.subheadline).foregroundStyle(.secondary)
                 }
             } else {
                 VStack(spacing: 6) {
@@ -714,7 +803,7 @@ struct BottomPanel: View {
                 // The rest gives way to the set when its time is up, though the session keeps it until
                 // the set is logged: the logger then stays put, so a load already changed isn't reset.
                 if let rest = model.activeRest {
-                    RestPanel(rest: rest, message: live.message)
+                    RestPanel(rest: rest, message: live.nextSetMessage)
                 } else {
                     current(live)
                 }

@@ -205,9 +205,10 @@ extension HealthBridge {
         }
     }
 
-    /// Deletes foods saved under these ids, with their samples, after any save of them still on its way.
+    /// Deletes foods saved under these ids, with their samples, after any save of them still on its
+    /// way. Nothing to do before Health has been asked: nothing was saved.
     public func deleteFoods(ids: [UUID]) async {
-        guard let store, !ids.isEmpty else { return }
+        guard let store, !ids.isEmpty, await nutritionConnection() != .notAsked else { return }
         await foodWrites.run(ids) { await Self.removeFoods(ids: ids, from: store) }
     }
 
@@ -236,12 +237,46 @@ extension HealthBridge {
                 ])
         }
         guard !correlations.isEmpty else { return }
-        try? await store.save(correlations)
+        do {
+            try await store.save(correlations)
+        } catch {
+            healthLog.error("Couldn't save \(correlations.count) foods: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// The food entries, then the samples in them. Deleting only the samples leaves the entry behind,
+    /// a food with nothing in it.
+    private static func removeFoods(ids: [UUID], from store: HKHealthStore) async {
+        await removeFoodEntries(ids: ids, from: store)
+        await removeFoodSamples(ids: ids, from: store)
+    }
+
+    /// The correlations that make a food one entry, found by its sync id and deleted as the objects
+    /// found. Not by type and predicate, as the samples are: an app can't ask to share a correlation
+    /// type, and Health can answer a call it isn't allowed with an exception, which would stop the app.
+    private static func removeFoodEntries(ids: [UUID], from store: HKHealthStore) async {
+        // This app's own, which is all it may delete: one of another's fails the whole delete.
+        let own = HKSource.default().bundleIdentifier
+        for start in stride(from: 0, to: ids.count, by: 400) {
+            let identifiers = ids[start..<min(ids.count, start + 400)].map(\.uuidString)
+            let descriptor = HKSampleQueryDescriptor(
+                predicates: [
+                    .sample(
+                        type: HKCorrelationType(.food),
+                        predicate: HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: identifiers))
+                ], sortDescriptors: [])
+            do {
+                let entries = try await descriptor.result(for: store).filter { $0.sourceRevision.source.bundleIdentifier == own }
+                if !entries.isEmpty { try await store.delete(entries) }
+            } catch {
+                healthLog.error("Couldn't delete food entries: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// Each dietary type's samples by its own sync ids ("<id>.<key>"), every type at once: they don't
     /// depend on each other, and one after another they're dozens of round trips to Health.
-    private static func removeFoods(ids: [UUID], from store: HKHealthStore) async {
+    private static func removeFoodSamples(ids: [UUID], from store: HKHealthStore) async {
         await withTaskGroup(of: Void.self) { group in
             for type in HealthTypes.dietary {
                 group.addTask {

@@ -5,10 +5,11 @@ import LiftEngine
 import SystemCore
 
 /// Debug launch arguments for trying the app without a phone:
-/// `-sampleContext` seeds a small context; `-sampleScreen set|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|finish`
+/// `-sampleContext` seeds a small context; `-sampleScreen set|superset|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|
+/// mobility-test|mobility-hold|finish`
 /// also starts a fresh sample session (without HealthKit) and moves it to that screen (`go` is the set
 /// face in the accent as a rest running out leaves it, `last` the bench's last set, `controls` the
-/// session's controls left of the set), and
+/// session's controls left of the set, `superset` the first warm-up of its first two lifts paired), and
 /// `-sampleScreen home` drops any session to show the home screen. `-sampleScreen phone` shows the
 /// sample session as if the iPhone ran it and this Watch were logging into it, and `phone-set`,
 /// `phone-rating`, `phone-finish` and so on move it to that screen; `phone-saving` is the wait for the
@@ -27,6 +28,17 @@ extension WatchModel {
         var plan = samplePlan
         if screen == "rest-pause" || screen == "drop-set" {
             plan.items[0] = styledSampleItem(plan.items[0], style: screen == "rest-pause" ? .restPause : .dropSet, gym: context?.gym)
+        }
+        if screen == "superset" {
+            for index in plan.items.indices.prefix(2) { plan.items[index].supersetGroup = 1 }
+            // As much as the face has to hold: a heavy lift's five warm-ups, and one for its partner.
+            if let warmup = plan.items[0].sets.first {
+                plan.items[0].sets.insert(contentsOf: Array(repeating: warmup, count: 3), at: 0)
+                plan.items[1].sets.insert(warmup, at: 0)
+            }
+        }
+        if screen.hasSuffix("mobility-test") || screen.hasSuffix("mobility-hold") {
+            plan.items.insert(sampleTest(screen.hasSuffix("hold") ? .deepSquatHold : .hip9090), at: 4)
         }
         if screen.hasPrefix("phone") {
             followSample(plan, context: SampleContext.make())
@@ -62,8 +74,8 @@ extension WatchModel {
         case "conditioning":
             for item in 0..<3 { skip(item: item) }
             startTimer(item: 3, set: 0)
-        case "timed":
-            // The mobility drill, under budget so it isn't asked about first.
+        case "timed", "mobility-test", "mobility-hold":
+            // The mobility drill, or the test put before it, under budget so it isn't asked about first.
             for item in 0..<4 { skip(item: item) }
         case "mobility":
             // Lifts and conditioning done or skipped; the clock is past the plan's budget when the drills come up.
@@ -88,6 +100,15 @@ extension WatchModel {
 }
 
 extension WatchModel {
+    /// A session's mobility test, rated or a hold.
+    fileprivate func sampleTest(_ test: MobilityTest) -> PlannedItem {
+        let hold = test.measure == .seconds ? MobilityTest.longestHold : nil
+        return PlannedItem(
+            slotID: nil, block: .cooldown, exerciseID: test.exerciseID, role: .mobility,
+            sets: [SetPrescription(kind: .working, loadKg: nil, targetReps: 10, targetRIR: 5, seconds: hold)],
+            repRange: RepRange(10, 10), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false), seconds: hold)
+    }
+
     /// The sample's first exercise as a lat pulldown (rest-pause) or a seated leg curl (a drop set),
     /// three work sets with the last two made one styled set, as the rule does.
     fileprivate func styledSampleItem(_ item: PlannedItem, style: SetStyle, gym: Gym?) -> PlannedItem {
@@ -108,9 +129,9 @@ extension WatchModel {
 enum SampleContext {
     static func make() -> PhoneContext {
         let gym = Gym.preset(.fullGym, unit: .kg)
-        let heavy = Rest.plan(role: .heavyCompound, reps: 8, defaultSeconds: 180, enduranceScore: nil, hrGuidance: true)
-        let accessory = Rest.plan(role: .accessory, reps: 12, defaultSeconds: 75, enduranceScore: nil, hrGuidance: true)
-        let compound = Rest.plan(role: .compound, reps: 8, defaultSeconds: 120, enduranceScore: nil, hrGuidance: true)
+        let heavy = Rest.plan(role: .heavyCompound, reps: 8, seconds: 120, hrGuidance: true)
+        let accessory = Rest.plan(role: .accessory, reps: 12, seconds: 75, hrGuidance: true)
+        let compound = Rest.plan(role: .compound, reps: 8, seconds: 120, hrGuidance: true)
         let work = { (load: Double?, reps: Int) in SetPrescription(kind: .working, loadKg: load, targetReps: reps, targetRIR: 2) }
         let intervals = ConditioningPlan(minutes: 10, zones: 4...5, style: .intervals, workSeconds: 30, restSeconds: 30)
         let items = [

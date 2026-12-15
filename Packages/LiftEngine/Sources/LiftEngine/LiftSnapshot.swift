@@ -16,6 +16,8 @@ public struct LiftSnapshot: Sendable {
     /// `LiftState.effectiveBodyweight`: as last measured, else a guess.
     public var bodyweightKg: Double?
     public var today: Day
+    /// Whether a session's mobility has its test: off where the session screens can't take one yet (Android).
+    public var offersMobilityTests = true
 
     public init(
         profile: SharedProfile, settings: LiftSettings, gym: Gym, catalog: ExerciseCatalog, mesocycles: [Mesocycle],
@@ -108,6 +110,24 @@ public struct LiftSnapshot: Sendable {
         return plan(next.followingDay, of: next, minutes: nil, sessionIndexInWeek: next.doneThisWeek + 1)
     }
 
+    /// A stored day as a session of `minutes` planned now would run it, for every screen that shows one
+    /// (`PlannedDay.inSessionOrder(minutes:context:)`).
+    public func inSessionOrder(_ day: PlannedDay, minutes: Int) -> PlannedDay {
+        guard let analysis else { return day.inSessionOrder(minutes: minutes, settings: settings, goals: profile.goals) }
+        return day.inSessionOrder(minutes: minutes, context: context(analysis, sessionIndexInWeek: 0))
+    }
+
+    private func context(_ analysis: LiftAnalysis, sessionIndexInWeek: Int) -> PlanningContext {
+        var context = PlanningContext(
+            catalog: catalog, gym: gym, profile: profile, settings: settings, trust: analysis.trust,
+            phase: analysis.phase, life: analysis.life, history: analysis.history,
+            bodyweightKg: bodyweightKg, enduranceScore: analysis.endurance.score,
+            sessionIndexInWeek: sessionIndexInWeek)
+        context.adopt(analysis)
+        context.mobility?.offersTest = offersMobilityTests
+        return context
+    }
+
     private func plan(_ planned: PlannedDay, of next: NextSession, minutes: Int?, sessionIndexInWeek: Int) -> SessionPlan? {
         guard let analysis else { return nil }
         var day = planned
@@ -120,12 +140,7 @@ public struct LiftSnapshot: Sendable {
             input.profile.schedule.minutesPerSession = minutesAvailable
             day = ProgramGenerator.refit(planned, minutes: minutesAvailable, input: input)
         }
-        var context = PlanningContext(
-            catalog: catalog, gym: gym, profile: profile, settings: settings, trust: analysis.trust,
-            phase: analysis.phase, life: analysis.life, history: analysis.history,
-            bodyweightKg: bodyweightKg, enduranceScore: analysis.endurance.score,
-            sessionIndexInWeek: sessionIndexInWeek)
-        context.adopt(analysis)
+        let context = context(analysis, sessionIndexInWeek: sessionIndexInWeek)
         // The day's minutes, as asked or as the program sets them, so mobility is offered against the time set aside.
         return SessionPlanner.plan(
             day, of: next.mesocycle, on: today, context: context, budgetMinutes: minutesAvailable ?? next.mesocycle.minutesPerSession)

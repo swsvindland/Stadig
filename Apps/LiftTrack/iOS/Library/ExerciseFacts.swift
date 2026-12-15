@@ -61,7 +61,9 @@ struct ExerciseFacts: View {
                     row("Local cost", level(exercise.fatigue.local))
                     row("Stimulus", level(exercise.fatigue.stimulus))
                     row("Reps", "\(exercise.reps.hypertrophy.label) for size · \(exercise.reps.strength.label) for strength")
-                    row("Rest", "\(Format.duration(exercise.rest.hypertrophy)) · \(Format.duration(exercise.rest.strength)) heavy")
+                    // Heavy sets start at the same rest as any for a compound; each learns its own from there.
+                    let (usual, heavy) = (exercise.rest.hypertrophy, exercise.rest.strength)
+                    row("Rest", usual == heavy ? Format.duration(usual) : "\(Format.duration(usual)) · \(Format.duration(heavy)) heavy")
                 } else if let seconds = exercise.seconds {
                     row("Each set", Format.duration(seconds))
                 }

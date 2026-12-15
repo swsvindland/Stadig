@@ -177,7 +177,10 @@ struct SampleLifterTests {
     }
 
     @Test func everyPointHasItsLaunchName() {
-        #expect(SampleLifter.Point.allCases.map(\.rawValue) == ["lift", "set", "rest", "mobility", "heat", "summary", "rest-pause", "drop-set"])
+        #expect(
+            SampleLifter.Point.allCases.map(\.rawValue) == [
+                "lift", "set", "rest", "mobility", "heat", "summary", "rest-pause", "drop-set", "mobility-test", "mobility-hold",
+            ])
         #expect(SampleLifter.todaysFeedback == SessionFeedback(soreness: 1, jointPain: [], energy: 4))
     }
 

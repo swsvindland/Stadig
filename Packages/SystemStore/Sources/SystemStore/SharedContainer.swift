@@ -342,7 +342,7 @@ extension SharedKey where T == NutritionSummary {
 extension SharedKey where T == AppSummary {
     /// Each app's published summary, for the other app.
     public static func summary(_ app: AppID) -> SharedKey<AppSummary> {
-        SharedKey(path: "apps/\(app.rawValue)/summary.json", schemaVersion: AppSummary.schemaVersion)
+        SharedKey(path: "apps/\(app.rawValue)/summary.json", schemaVersion: AppSummary.schemaVersion(of: app))
     }
 }
 

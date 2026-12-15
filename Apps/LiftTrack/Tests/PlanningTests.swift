@@ -136,7 +136,11 @@ struct PlanningTests {
         #expect(shown.blocks.allSatisfy { $0.kind != .warmup && $0.kind != .limiter })
         #expect(shown.mobilityMinutes > 0)
         #expect(Format.mobilityNote(shown) == " · +\(shown.mobilityMinutes) min mobility")
-        #expect(Set(shown.slots.map(\.id)).isSubset(of: Set(day.slots.map(\.id))), "the ledger and selection match slots by id")
+        let planned = shown.blocks.filter { $0.kind != .cooldown }.flatMap(\.slots).map(\.id)
+        #expect(Set(planned).isSubset(of: Set(day.slots.map(\.id))), "the ledger and selection match slots by id")
+        // The mobility is the day's own, with a test the stored day hasn't got: its ids only have to hold still.
+        #expect(Set(shown.slots.map(\.id)).count == shown.slots.count)
+        #expect(model.inSessionOrder(day, minutes: minutes) == shown)
 
         var settings = model.settings
         settings.offersMobility = false
@@ -171,7 +175,8 @@ struct PlanningTests {
     func nextBlockFollowsMacrosPlan() throws {
         let app = TestApp()
         let model = app.onboarded()
-        let start = model.nextBlockStart
+        // A Monday, whatever day the test runs: Stadig Macro's phases run Monday to Sunday.
+        let start = model.nextBlockStart.mondayOnOrAfter
         // Maintaining, by the person's answer: the usual five weeks.
         #expect(model.generate(kind: .standard, start: start).block.loadingWeeks == 5)
 
@@ -220,13 +225,17 @@ struct PlanningTests {
         let model = app.onboarded()
         var current = blockRunningAWeek(app, model)
         // Seven weeks of loading, as a lean bulk's block was planned before it was fitted to Stadig Macro's plan.
-        current.block.loadingWeeks = 7
+        // Made afresh, since the block it replaces may carry its own end, on the Sunday nearest a shorter one's.
+        current.block = BlockScheduler.aligned(
+            TrainingBlock(id: current.block.id, kind: .standard, start: current.block.start, loadingWeeks: 7))
         model.save(current)
         #expect(model.replanTarget?.mesocycle.id == current.id)
         #expect(model.replanTarget?.drift == [], "nothing has moved yet")
 
-        // Stadig Macro's lean bulk has four weeks left, and the schedule goes to five days.
-        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: Day.today.adding(days: -28), source: .macroTrack)
+        // Stadig Macro's lean bulk has four weeks left, to the Sunday its phases end on, and the
+        // schedule goes to five days.
+        let bulkEnd = Day.today.adding(days: BlockScheduler.shortestRemainder - 1).endOfWeek
+        let bulk = NutritionPhase(kind: .leanBulk, plannedWeeks: 8, start: bulkEnd.adding(days: 1).adding(weeks: -8), source: .macroTrack)
         try TestApp.container(in: app.folder).write(NutritionSummary(phase: bulk, maintenanceKcal: 2_600, days: []), to: .nutrition, by: .macroTrack)
         model.readShared()
         let profile = try #require(model.profile)
@@ -237,7 +246,9 @@ struct PlanningTests {
         let target = try #require(model.replanTarget)
         #expect(target.start == model.today && !target.waiting && !target.inPlace)
         #expect(target.drift.contains(.days(planned: 4, now: 5)))
-        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: 5, weeks: 8)))
+        let endsInWeek = current.block.start.days(until: bulkEnd) / 7 + 1
+        let weeks = try #require(model.analysis?.block?.weeksTotal)
+        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: endsInWeek, weeks: weeks)))
 
         let decision = Assessment.nextBlock(nutrition: model.nutrition, selfReported: model.settings.selfReportedPhase)
         let rebuilt = model.generate(kind: decision.kind, start: target.start, phase: decision.phase, replanning: target)

@@ -70,8 +70,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -144,8 +144,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -210,8 +210,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -284,7 +284,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -349,7 +349,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -422,7 +422,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -483,7 +483,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -617,7 +617,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -685,7 +685,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -753,7 +753,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -816,7 +816,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -883,7 +883,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -951,7 +951,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1018,7 +1018,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1093,8 +1093,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -1167,7 +1167,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1236,7 +1236,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1305,7 +1305,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1372,7 +1372,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1440,7 +1440,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -1970,7 +1970,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2037,7 +2037,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2114,8 +2114,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2187,8 +2187,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2255,8 +2255,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2328,8 +2328,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -2400,7 +2400,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2473,7 +2473,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2544,7 +2544,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2618,7 +2618,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2692,7 +2692,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2763,7 +2763,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2834,7 +2834,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2903,7 +2903,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -2974,7 +2974,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3041,7 +3041,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3113,7 +3113,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3185,7 +3185,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3253,7 +3253,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3324,7 +3324,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3398,7 +3398,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3526,7 +3526,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3591,7 +3591,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3655,7 +3655,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3719,7 +3719,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3779,7 +3779,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3843,7 +3843,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3907,7 +3907,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -3971,7 +3971,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4041,7 +4041,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4111,7 +4111,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4181,7 +4181,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4245,7 +4245,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -4909,8 +4909,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -4987,8 +4987,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -5062,8 +5062,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -5137,7 +5137,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5212,7 +5212,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5283,7 +5283,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5350,7 +5350,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5420,7 +5420,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5487,7 +5487,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5555,7 +5555,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5628,7 +5628,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -5689,7 +5689,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9139,8 +9139,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -9206,7 +9206,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9273,7 +9273,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9343,7 +9343,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -9470,7 +9470,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10037,8 +10037,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10115,8 +10115,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10196,8 +10196,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10273,8 +10273,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10358,8 +10358,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [
@@ -10443,8 +10443,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -10514,7 +10514,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10577,7 +10577,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10642,7 +10642,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10703,7 +10703,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10764,7 +10764,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10827,7 +10827,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10899,7 +10899,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -10970,7 +10970,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11033,7 +11033,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11100,7 +11100,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11164,7 +11164,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11223,7 +11223,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11290,7 +11290,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11361,7 +11361,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11432,7 +11432,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11502,7 +11502,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11567,7 +11567,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11634,7 +11634,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11697,7 +11697,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11760,7 +11760,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11829,7 +11829,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11890,7 +11890,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -11954,7 +11954,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12019,7 +12019,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12088,7 +12088,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12154,7 +12154,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12438,9 +12438,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Bar over midfoot; pull the slack out, then push the floor away.",
@@ -12511,9 +12511,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Wide stance, hands inside the knees; spread the floor and keep the chest up.",
@@ -12586,9 +12586,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Stand centered, grip the handles, and drive up with hips and knees together.",
@@ -12651,9 +12651,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Set the bar just below the knees; lock the hips through without leaning back.",
@@ -12715,8 +12715,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [
@@ -12781,7 +12781,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12851,7 +12851,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12916,7 +12916,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -12980,8 +12980,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [
@@ -13051,7 +13051,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13112,7 +13112,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13176,7 +13176,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13418,7 +13418,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13474,7 +13474,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13531,7 +13531,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13586,7 +13586,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13641,7 +13641,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -13694,7 +13694,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -15943,8 +15943,8 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 180,
-   "hypertrophy": 150
+   "strength": 120,
+   "hypertrophy": 120
   },
   "restRole": "heavyCompound",
   "mobilityTargets": [],
@@ -16019,9 +16019,9 @@ let libraryJSON = #"""
   },
   "rest": {
    "strength": 180,
-   "hypertrophy": 150
+   "hypertrophy": 180
   },
-  "restRole": "heavyCompound",
+  "restRole": "deadlift",
   "mobilityTargets": [],
   "timed": false,
   "cue": "Stand on a 3–5 cm plate; hips lower than usual, chest up, push the floor away.",
@@ -16329,7 +16329,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -16402,7 +16402,7 @@ let libraryJSON = #"""
    }
   },
   "rest": {
-   "strength": 150,
+   "strength": 120,
    "hypertrophy": 120
   },
   "restRole": "compound",
@@ -16852,6 +16852,161 @@ let libraryJSON = #"""
   "custom": false
  },
  {
+  "id": "hip-cars",
+  "name": "Hip Circles",
+  "aliases": [
+   "Hip CARs",
+   "Hip Controlled Articular Rotations"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "hip",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 5,
+    "upper": 8
+   },
+   "hypertrophy": {
+    "lower": 5,
+    "upper": 8
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "hips"
+  ],
+  "timed": false,
+  "cue": "On hands and knees, draw the biggest slow circle you can with one knee, the rest of you still.",
+  "custom": false
+ },
+ {
+  "id": "adductor-rock-backs",
+  "name": "Adductor Rock-Backs",
+  "aliases": [
+   "Adductor Rock Backs",
+   "Quadruped Adductor Rocks"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "hip",
+    "stress": 1
+   },
+   {
+    "joint": "knee",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 8,
+    "upper": 10
+   },
+   "hypertrophy": {
+    "lower": 8,
+    "upper": 10
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "hips"
+  ],
+  "timed": false,
+  "cue": "On all fours, one leg straight out to the side; sit the hips back with a flat back until the inner thigh pulls.",
+  "custom": false
+ },
+ {
+  "id": "half-kneeling-adductor-stretch",
+  "name": "Half-Kneeling Adductor Stretch",
+  "aliases": [
+   "Kneeling Adductor Stretch"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "hip",
+    "stress": 1
+   },
+   {
+    "joint": "knee",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 1,
+    "upper": 1
+   },
+   "hypertrophy": {
+    "lower": 1,
+    "upper": 1
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "hips"
+  ],
+  "timed": true,
+  "seconds": 45,
+  "cue": "Kneel with the other foot out to the side, toes forward; shift the hips toward that foot, chest tall.",
+  "custom": false
+ },
+ {
   "id": "knee-to-wall-rocks",
   "name": "Knee-to-Wall Ankle Rocks",
   "aliases": [
@@ -17053,6 +17208,110 @@ let libraryJSON = #"""
   ],
   "timed": false,
   "cue": "Hold the shin still; draw the biggest slow circle you can with the foot.",
+  "custom": false
+ },
+ {
+  "id": "bent-knee-calf-stretch",
+  "name": "Bent-Knee Calf Stretch",
+  "aliases": [
+   "Soleus Stretch",
+   "Soleus Wall Stretch"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "ankle",
+    "stress": 1
+   },
+   {
+    "joint": "knee",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 1,
+    "upper": 1
+   },
+   "hypertrophy": {
+    "lower": 1,
+    "upper": 1
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "ankles"
+  ],
+  "timed": true,
+  "seconds": 30,
+  "cue": "Hands on a wall, one foot back; bend the back knee with the heel down until the low calf pulls.",
+  "custom": false
+ },
+ {
+  "id": "tibialis-raises",
+  "name": "Tibialis Raises",
+  "aliases": [
+   "Tib Raises",
+   "Wall Tibialis Raises",
+   "Toe Raises"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "ankle",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": false,
+  "reps": {
+   "strength": {
+    "lower": 12,
+    "upper": 15
+   },
+   "hypertrophy": {
+    "lower": 12,
+    "upper": 15
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "ankles"
+  ],
+  "timed": false,
+  "cue": "Lean your back on a wall, feet a step out; lift the toes as high as they go, lower slowly.",
   "custom": false
  },
  {
@@ -17312,6 +17571,64 @@ let libraryJSON = #"""
   "custom": false
  },
  {
+  "id": "downward-dog-pedals",
+  "name": "Downward Dog Pedals",
+  "aliases": [
+   "Pedalling Downward Dog",
+   "Walk the Dog"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "shoulder",
+    "stress": 1
+   },
+   {
+    "joint": "wrist",
+    "stress": 1
+   },
+   {
+    "joint": "ankle",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 8,
+    "upper": 10
+   },
+   "hypertrophy": {
+    "lower": 8,
+    "upper": 10
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "hamstrings",
+   "ankles"
+  ],
+  "timed": false,
+  "cue": "Hips high, hands and feet on the floor; bend one knee and press the other heel down, then switch.",
+  "custom": false
+ },
+ {
   "id": "wall-slides",
   "name": "Wall Slides",
   "aliases": [
@@ -17509,6 +17826,105 @@ let libraryJSON = #"""
   ],
   "timed": false,
   "cue": "Face down, thumbs up; lift into a Y, then a T, then a W, squeezing the shoulder blades.",
+  "custom": false
+ },
+ {
+  "id": "shoulder-cars",
+  "name": "Shoulder Circles",
+  "aliases": [
+   "Shoulder CARs",
+   "Shoulder Controlled Articular Rotations"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "shoulder",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 4,
+    "upper": 6
+   },
+   "hypertrophy": {
+    "lower": 4,
+    "upper": 6
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "shoulders"
+  ],
+  "timed": false,
+  "cue": "Arm straight, draw the biggest slow circle you can, up by the ear and round behind; ribs still.",
+  "custom": false
+ },
+ {
+  "id": "overhead-wall-lift-offs",
+  "name": "Overhead Wall Lift-Offs",
+  "aliases": [
+   "Wall Lift-Offs",
+   "Overhead Lift-Offs"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "shoulder",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": false,
+  "reps": {
+   "strength": {
+    "lower": 8,
+    "upper": 10
+   },
+   "hypertrophy": {
+    "lower": 8,
+    "upper": 10
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "shoulders",
+   "thoracicSpine"
+  ],
+  "timed": false,
+  "cue": "Face a wall, arms up against it; lift both hands off without arching the back, pause, and put them back.",
   "custom": false
  },
  {
@@ -17772,6 +18188,178 @@ let libraryJSON = #"""
   ],
   "timed": false,
   "cue": "On all fours, hand behind head; rotate the elbow down then up to the ceiling.",
+  "custom": false
+ },
+ {
+  "id": "puppy-pose",
+  "name": "Puppy Pose",
+  "aliases": [
+   "Extended Puppy Pose",
+   "Melting Heart"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "shoulder",
+    "stress": 1
+   },
+   {
+    "joint": "upperBack",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": false,
+  "reps": {
+   "strength": {
+    "lower": 1,
+    "upper": 1
+   },
+   "hypertrophy": {
+    "lower": 1,
+    "upper": 1
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "thoracicSpine",
+   "shoulders"
+  ],
+  "timed": true,
+  "seconds": 30,
+  "cue": "On hands and knees, walk the hands forward and sink the chest to the floor, hips above the knees.",
+  "custom": false
+ },
+ {
+  "id": "side-lying-windmill",
+  "name": "Side-Lying Windmill",
+  "aliases": [
+   "Side-Lying Arm Circles",
+   "Side-Lying Windmills"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "upperBack",
+    "stress": 1
+   },
+   {
+    "joint": "shoulder",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 6,
+    "upper": 8
+   },
+   "hypertrophy": {
+    "lower": 6,
+    "upper": 8
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "thoracicSpine",
+   "shoulders"
+  ],
+  "timed": false,
+  "cue": "On your side, knees stacked; sweep the top hand along the floor in a big circle over your head, eyes on it.",
+  "custom": false
+ },
+ {
+  "id": "thoracic-bridge",
+  "name": "Thoracic Bridge",
+  "aliases": [
+   "T-Spine Bridge",
+   "Thoracic Bridges"
+  ],
+  "kind": "mobility",
+  "pattern": "mobility",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [],
+  "joints": [
+   {
+    "joint": "shoulder",
+    "stress": 2
+   },
+   {
+    "joint": "wrist",
+    "stress": 2
+   },
+   {
+    "joint": "upperBack",
+    "stress": 1
+   },
+   {
+    "joint": "hip",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.02,
+   "local": 0.05,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 4,
+    "upper": 6
+   },
+   "hypertrophy": {
+    "lower": 4,
+    "upper": 6
+   }
+  },
+  "rest": {
+   "strength": 30,
+   "hypertrophy": 30
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "thoracicSpine",
+   "shoulders",
+   "hips"
+  ],
+  "timed": false,
+  "cue": "From hands and knees, turn one foot through and the chest up; push the hips high and reach the free arm over.",
   "custom": false
  },
  {
@@ -18229,6 +18817,110 @@ let libraryJSON = #"""
   ],
   "timed": false,
   "cue": "One easy push-up, then push the hips up and back into downward dog.",
+  "custom": false
+ },
+ {
+  "id": "wrist-circles",
+  "name": "Wrist Circles",
+  "aliases": [
+   "Wrist CARs",
+   "Wrist Rolls"
+  ],
+  "kind": "warmup",
+  "pattern": "warmup",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [
+   {
+    "muscle": "forearms",
+    "weight": 0.5
+   }
+  ],
+  "joints": [
+   {
+    "joint": "wrist",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.03,
+   "local": 0.08,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": false,
+  "reps": {
+   "strength": {
+    "lower": 8,
+    "upper": 10
+   },
+   "hypertrophy": {
+    "lower": 8,
+    "upper": 10
+   }
+  },
+  "rest": {
+   "strength": 15,
+   "hypertrophy": 15
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [],
+  "timed": false,
+  "cue": "Fingers laced, draw slow circles with both wrists, one way and then the other.",
+  "custom": false
+ },
+ {
+  "id": "quadruped-wrist-rocks",
+  "name": "Wrist Rocks on All Fours",
+  "aliases": [
+   "Quadruped Wrist Rocks",
+   "Wrist Rocks"
+  ],
+  "kind": "warmup",
+  "pattern": "warmup",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [
+   {
+    "muscle": "forearms",
+    "weight": 0.5
+   }
+  ],
+  "joints": [
+   {
+    "joint": "wrist",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.03,
+   "local": 0.08,
+   "stimulus": 0.3,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": false,
+  "reps": {
+   "strength": {
+    "lower": 10,
+    "upper": 12
+   },
+   "hypertrophy": {
+    "lower": 10,
+    "upper": 12
+   }
+  },
+  "rest": {
+   "strength": 15,
+   "hypertrophy": 15
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [],
+  "timed": false,
+  "cue": "Palms flat under the shoulders, fingers forward; rock the weight over the hands and back, then turn the fingers in and repeat.",
   "custom": false
  },
  {
@@ -19091,6 +19783,59 @@ let libraryJSON = #"""
   "custom": false
  },
  {
+  "id": "wrist-extensor-stretch",
+  "name": "Wrist Extensor Stretch",
+  "aliases": [
+   "Reverse Wrist Stretch",
+   "Forearm Extensor Stretch"
+  ],
+  "kind": "stretch",
+  "pattern": "stretch",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [
+   {
+    "muscle": "forearms",
+    "weight": 1.0
+   }
+  ],
+  "joints": [
+   {
+    "joint": "wrist",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.0,
+   "local": 0.02,
+   "stimulus": 0.2,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 1,
+    "upper": 1
+   },
+   "hypertrophy": {
+    "lower": 1,
+    "upper": 1
+   }
+  },
+  "rest": {
+   "strength": 10,
+   "hypertrophy": 10
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [],
+  "timed": true,
+  "seconds": 30,
+  "cue": "Arm straight, palm down; ease the back of the hand toward you with the other hand.",
+  "custom": false
+ },
+ {
   "id": "cobra-stretch",
   "name": "Cobra Stretch",
   "aliases": [
@@ -19480,6 +20225,70 @@ let libraryJSON = #"""
   "timed": true,
   "seconds": 30,
   "cue": "Hands on the wall, back leg straight, heel down; lean in.",
+  "custom": false
+ },
+ {
+  "id": "supine-spinal-twist",
+  "name": "Supine Spinal Twist",
+  "aliases": [
+   "Lying Spinal Twist",
+   "Supine Twist"
+  ],
+  "kind": "stretch",
+  "pattern": "stretch",
+  "equipment": "bodyweight",
+  "apparatus": [],
+  "muscles": [
+   {
+    "muscle": "lowerBack",
+    "weight": 1.0
+   },
+   {
+    "muscle": "glutes",
+    "weight": 0.5
+   }
+  ],
+  "joints": [
+   {
+    "joint": "lowerBack",
+    "stress": 1
+   },
+   {
+    "joint": "hip",
+    "stress": 1
+   }
+  ],
+  "fatigue": {
+   "systemic": 0.0,
+   "local": 0.02,
+   "stimulus": 0.2,
+   "failureMultiplier": 1.0
+  },
+  "safetyTier": "safeToFail",
+  "loadBasis": "none",
+  "unilateral": true,
+  "reps": {
+   "strength": {
+    "lower": 1,
+    "upper": 1
+   },
+   "hypertrophy": {
+    "lower": 1,
+    "upper": 1
+   }
+  },
+  "rest": {
+   "strength": 10,
+   "hypertrophy": 10
+  },
+  "restRole": "accessory",
+  "mobilityTargets": [
+   "thoracicSpine",
+   "hips"
+  ],
+  "timed": true,
+  "seconds": 30,
+  "cue": "On your back, arms wide; let both knees fall to one side and look the other way, shoulders down.",
   "custom": false
  },
  {

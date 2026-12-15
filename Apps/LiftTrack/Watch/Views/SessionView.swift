@@ -85,6 +85,9 @@ struct SessionView: View {
                 .id(stepID(item, set))
         case .mobilityAsk:
             MobilityAskView()
+        case .mobilityTest(let item, let test):
+            MobilityTestView(item: item, test: test)
+                .id(stepID(item, 0))
         case .conditioning(let item):
             ConditioningView(item: item)
                 .id(stepID(item, 0))

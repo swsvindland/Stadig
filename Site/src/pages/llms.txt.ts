@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { brand, apps, premium, premiumPrivacy, premiumTerms, llmsSummary, pageCopy } from "../content/site";
+import { brand, apps, premium, premiumPrivacy, premiumTerms, premiumDelete, llmsSummary, pageCopy } from "../content/site";
 
 export const GET: APIRoute = () => {
   const lines = [
@@ -22,6 +22,7 @@ export const GET: APIRoute = () => {
     `- [Privacy](${brand.domain}/privacy): ${pageCopy.privacy.description}`,
     `- [${premiumPrivacy.title}](${brand.domain}/premium/privacy): ${premiumPrivacy.description}`,
     `- [${premiumTerms.title}](${brand.domain}/premium/terms): ${premiumTerms.description}`,
+    `- [${premiumDelete.title}](${brand.domain}/premium/delete-account): ${premiumDelete.description}`,
     ``,
     `## Optional`,
     ``,

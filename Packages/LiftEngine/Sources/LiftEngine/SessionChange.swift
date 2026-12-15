@@ -21,6 +21,8 @@ public struct SessionChange: Codable, Hashable, Sendable {
         case endRest
         case extendRest(seconds: Int)
         case logConditioning(item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double])
+        /// The session's mobility test: its seconds or its place in the ratings, and whether it hurt.
+        case logMobility(item: UUID, value: Double, painful: Bool)
     }
 
     public var kind: Kind
@@ -74,7 +76,9 @@ extension LiveSession {
             doNext(item: index, now: now)
             endRest(now: now)
         case .swap(let id, let exerciseID):
-            guard let index = item(id), let exercise = environment.catalog[exerciseID], items[index].exerciseID != exerciseID else { return false }
+            guard let index = item(id), let exercise = environment.catalog[exerciseID], items[index].exerciseID != exerciseID,
+                items[index].mobilityTest == nil
+            else { return false }
             swap(item: index, to: exercise, environment: environment, now: now)
         case .endRest:
             guard rest != nil else { return false }
@@ -85,6 +89,10 @@ extension LiveSession {
         case .logConditioning(let id, let minutes, let average, let zoneMinutes):
             guard let index = item(id) else { return false }
             logConditioning(item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, now: now)
+        case .logMobility(let id, let value, let painful):
+            guard let index = item(id), items[index].mobilityTest != nil else { return false }
+            logMobility(item: index, value: value, painful: painful, now: now)
+            undo = nil  // As with a set: Undo is the device's it was logged on.
         }
         return true
     }

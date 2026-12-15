@@ -9,10 +9,14 @@ import SystemCore
 // over with the countdown at the same scale. Everything it does goes through the calls the dock
 // makes (`SetDraft`, `AppModel.update`), so logging here is logging there.
 
-/// The iPad's scoreboard: the set or the rest on the left, the session's tape on the right.
+/// The iPad's scoreboard: the set or the rest on the left, the session's tape on the right. A tap on the
+/// tape opens an exercise on the left, over the set's logger or the rest, until it's closed.
 struct Scoreboard: View {
     @Environment(AppModel.self) private var model
     let live: LiveSession
+    @Binding var look: SessionLook
+    let swap: (Int) -> Void
+    let edit: (Int, Int) -> Void
     let finish: () -> Void
 
     var body: some View {
@@ -21,7 +25,7 @@ struct Scoreboard: View {
                 left
                     .frame(width: geometry.size.width * 2 / 3)
                     .frame(maxHeight: .infinity)
-                SessionTape(live: live)
+                SessionTape(live: live, shown: look.shown(in: live)) { look.open($0, in: live) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.cardBackground)
             }
@@ -37,7 +41,10 @@ struct Scoreboard: View {
 
     @ViewBuilder
     private var left: some View {
-        if let rest = model.activeRest {
+        if look.away(in: live) != nil {
+            ExercisePane(live: live, look: $look, swap: swap, edit: edit, finish: finish)
+                .padding(.vertical, 16)
+        } else if let rest = model.activeRest {
             BoardRest(live: live, rest: rest)
         } else if model.asksMobility {
             // In place of the first drill's board, as on the floor.
@@ -48,13 +55,16 @@ struct Scoreboard: View {
             BoardSet(live: live, item: item, set: set, kind: kind)
                 .id(live.items[item].sets[set].id)
         } else {
-            // A conditioning piece, the sauna, or every set done: the logger as the two panes have it.
+            // A conditioning piece, the sauna, a mobility test, or every set done: the logger as the two panes have it.
             VStack(alignment: .leading, spacing: 16) {
                 if let index = live.current?.item {
                     Text(model.catalog.resolve(live.items[index].exerciseID).name)
                         .font(.system(size: 56, weight: .heavy)).tracking(-2)
                         .foregroundStyle(Ink.text)
                         .lineLimit(2).minimumScaleFactor(0.5)
+                    if let test = live.items[index].mobilityTest {
+                        Text(test.instructions).font(.title2).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 BottomPanel(finish: finish)

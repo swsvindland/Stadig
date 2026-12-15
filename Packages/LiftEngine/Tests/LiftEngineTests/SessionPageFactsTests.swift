@@ -276,7 +276,7 @@ struct SessionPageFactsTests {
                 == .timed(count: 2, line: SetLineFacts(amount: .load(.perHand(60), reps: 8), parts: [])))
     }
 
-    @Test func nextIsTheFirstNotDoneAfterThenAnyOther() {
+    @Test func nextIsTheExerciseTheSessionGoesTo() {
         var live = DockSupport.session([
             DockSupport.item("a-1", []), DockSupport.item("a-2", []), DockSupport.item("a-3", []), DockSupport.item("a-4", []),
         ])
@@ -284,7 +284,8 @@ struct SessionPageFactsTests {
         for index in live.items.indices { live.items[index] = item([.working]) }
         live.items[1].sets[0].logged = logged(live.items[1].exerciseID, 60, 8)
         #expect(live.nextItem(after: 0) == 2)
-        #expect(live.nextItem(after: 1) == 2)
+        // One already done, with an earlier one open: the session goes back to that.
+        #expect(live.nextItem(after: 1) == 0)
         // Past the end, back to the first one not done, which isn't this.
         live.items[3].sets[0].logged = logged(live.items[3].exerciseID, 60, 8)
         #expect(live.nextItem(after: 2) == 0)

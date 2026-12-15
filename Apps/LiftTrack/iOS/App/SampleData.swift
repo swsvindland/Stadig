@@ -47,10 +47,12 @@ enum SampleData {
             if profile.schedule.trainingDays.contains(day.weekday), let analysis = model.analysis, let next = analysis.next,
                 let mesocycle = analysis.mesocycle
             {
-                let context = PlanningContext(
+                var context = PlanningContext(
                     catalog: model.catalog, gym: gym, profile: profile, settings: model.settings, trust: analysis.trust,
                     phase: analysis.phase, life: analysis.life, history: analysis.history, bodyweightKg: 82,
                     enduranceScore: analysis.endurance.score, sessionIndexInWeek: next.doneThisWeek)
+                // The mobility a session that day would have had, its test included.
+                context.mobility = analysis.mobilityHistory
                 let plan = SessionPlanner.plan(next.day, of: mesocycle, on: day, context: context)
                 let begin = day.date().addingTimeInterval(17.5 * 3600)
                 var live = LiveSession(plan: plan, device: "iPhone", now: begin)
@@ -72,13 +74,11 @@ enum SampleData {
             }
             day = day.adding(days: 1)
         }
-        model.save(mobility: [
-            MobilityResult(test: .hip9090, day: start.adding(days: 3), value: 1),
-            MobilityResult(test: .deepSquatHold, day: start.adding(days: 3), value: 35),
-            MobilityResult(test: .kneeToWall, day: start.adding(days: 3), value: 9),
-            MobilityResult(test: .sitAndReach, day: start.adding(days: 3), value: -4),
-            MobilityResult(test: .overheadReach, day: start.adding(days: 3), value: 2),
-        ])
+        // Every test on the first Thursday, at the check-in; the sessions took the weak area's again since.
+        model.save(
+            mobility: MobilityTest.current.compactMap { test in
+                SampleLifter.mobility[test].map { MobilityResult(test: test, day: start.adding(days: 3), value: $0) }
+            })
         model.save(benchmark: BenchmarkResult(benchmark: .stairs10min, day: start.adding(days: 4), value: 52))
         model.steps = steps()
         model.recompute()
@@ -135,13 +135,28 @@ enum SampleData {
         advance(model, to: style == .restPause ? .restPause : .dropSet)
     }
 
+    /// `-drill <id>` (with `-startSession`): today's session skipped on to its mobility block, without
+    /// moving the clock (so no prompt covers the screen), and the block's first drill swapped for that
+    /// one, to see each drill with its steps in a session. An unknown id, or a session with no
+    /// mobility block, does nothing.
+    static func showDrill(_ model: AppModel, id: String, now: Date = Date()) {
+        guard let environment = model.environment, ExerciseLibrary.byID[id] != nil,
+            let first = model.live?.items.firstIndex(where: { $0.plan.block == .cooldown })
+        else { return }
+        let drill = model.catalog.resolve(id)
+        model.update { live in
+            while let current = live.current, live.items[current.item].plan.block != .cooldown { live.skip(item: current.item, now: now) }
+            live.swap(item: first, to: drill, environment: environment, now: now)
+        }
+    }
+
     /// `-sessionAt <point>` for every point but summary.
-    static func advance(_ model: AppModel, to point: SampleLifter.Point) {
+    static func advance(_ model: AppModel, to point: SampleLifter.Point, now: Date = Date()) {
         guard let environment = model.environment else { return }
         model.update { live in
             SampleLifter.advance(
                 &live, to: point, environment: environment, catalog: model.catalog,
-                startingLoad: { set, index, item, exercise in model.startingLoad(for: set, at: index, of: item, exercise: exercise) }, now: Date())
+                startingLoad: { set, index, item, exercise in model.startingLoad(for: set, at: index, of: item, exercise: exercise) }, now: now)
         }
     }
 }
