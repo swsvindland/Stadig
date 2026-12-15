@@ -557,15 +557,20 @@ private struct SessionOutline: View {
 
 private struct OutlineRow: View {
     @Environment(AppModel.self) private var model
+    /// Increased on the selected row while the list has the keyboard, when the accent fills it.
+    @Environment(\.backgroundProminence) private var prominence
     let item: LiveItem
     let current: Bool
+
+    /// A symbol's colour, or white where the accent under it would swallow it.
+    private func ink(_ color: Color) -> Color { prominence == .increased ? .white : color }
 
     var body: some View {
         let exercise = model.catalog.resolve(item.exerciseID)
         let work = item.sets.filter { $0.prescription.kind != .warmup }
         let done = work.filter { !$0.isOpen }.count
         HStack(spacing: 10) {
-            Image(systemName: item.plan.block.symbol).foregroundStyle(item.plan.block.color).frame(width: 22)
+            Image(systemName: item.plan.block.symbol).foregroundStyle(ink(item.plan.block.color)).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(exercise.name).fontWeight(current ? .semibold : .regular).lineLimit(1)
@@ -581,10 +586,10 @@ private struct OutlineRow: View {
             Spacer()
             if item.isDone {
                 Image(systemName: item.skipped ? "forward.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(item.skipped ? Color.secondary : Ink.good)
+                    .foregroundStyle(ink(item.skipped ? .secondary : Ink.good))
                     .accessibilityLabel(item.skipped ? "Skipped" : "Done")
             } else if current {
-                Image(systemName: "arrowtriangle.right.fill").foregroundStyle(.tint).accessibilityLabel("Now")
+                Image(systemName: "arrowtriangle.right.fill").foregroundStyle(ink(.accentColor)).accessibilityLabel("Now")
             }
         }
         .setBack(item.isDone)
