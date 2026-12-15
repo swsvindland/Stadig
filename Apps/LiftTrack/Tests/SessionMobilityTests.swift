@@ -79,6 +79,7 @@ struct SessionMobilityTests {
         #expect(draft.testDraft == taken && model.live?.items[item].mobility == nil && model.live?.current?.item == item)
     }
 
+    #if os(iOS)
     @Test("the Lock Screen names it, with no sets and reps")
     func lockScreen() throws {
         let model = TestApp().onboarded()
@@ -87,6 +88,7 @@ struct SessionMobilityTests {
         let content = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg)
         #expect(content.exercise == test.label && content.detail == "Mobility test")
     }
+    #endif
 
     @Test("Plan's day has the mobility the session will")
     func planAgrees() throws {
