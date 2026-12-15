@@ -35,10 +35,12 @@ extension LiveSession {
         item.plan.conditioning = piece
         item.plan.seconds = piece.minutes * 60
         // A new set, so a clock started for the old machine isn't this one's. The phone and the Watch each make the swap on
-        // their own copy, and it's the same set on both.
+        // their own copy, and it's the same set on both. It's made from the set it replaces, so back on a machine it isn't
+        // the one from before.
+        let replaced = item.sets.first?.id ?? item.id
         item.sets = [
             LiveSet(
-                id: UUID(item.id, salt: Self.salt(of: exercise.id)),
+                id: UUID(replaced, salt: Self.salt(of: replaced.uuidString + exercise.id)),
                 prescription: SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 3, seconds: piece.minutes * 60))
         ]
         items[index] = item
@@ -46,10 +48,10 @@ extension LiveSession {
         updatedAt = now
     }
 
-    /// The same number for an exercise's id everywhere (FNV-1a), where `hashValue` is another in each launch. In 31 bits, as
+    /// The same number for the same text everywhere (FNV-1a), where `hashValue` is another in each launch. In 31 bits, as
     /// some Watches' `Int` holds no more.
-    private static func salt(of exerciseID: String) -> Int {
-        let hash = exerciseID.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+    private static func salt(of text: String) -> Int {
+        let hash = text.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
         return Int(hash >> 1)
     }
 

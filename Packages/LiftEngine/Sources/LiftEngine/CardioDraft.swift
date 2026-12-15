@@ -118,6 +118,15 @@ public struct CardioDraft: Hashable, Sendable {
         return isIncline(field) ? "%" : scale(field)?.symbol
     }
 
+    /// How the number is typed, for the keypad and a word on it.
+    public func typing(_ field: Field) -> CardioTyping { isIncline(field) ? .decimal : scale(field)?.typing ?? .whole }
+
+    /// What typing a new number starts from; empty when it's blank.
+    public func typedText(_ field: Field) -> String {
+        guard let value = value(field) else { return "" }
+        return isIncline(field) ? number(field) : scale(field)?.number(value, grouping: .never) ?? ""
+    }
+
     /// The number shown goes up or down. A blank one begins where its measure does, whichever way it's stepped. The minutes
     /// stay as they are until the piece is done: they'd stand in for the clock's.
     public mutating func step(_ field: Field, by steps: Int) {
@@ -129,7 +138,7 @@ public struct CardioDraft: Hashable, Sendable {
     /// Takes what was typed. One that isn't a number, or that the piece can't be done at, is refused and changes nothing, and
     /// so are minutes before the piece is done.
     public mutating func type(_ text: String, _ field: Field) -> Bool {
-        guard takes(field), let value = scale(field)?.typed(text) else { return false }
+        guard takes(field), let value = scale(field)?.typed(text, decimals: isIncline(field)) else { return false }
         set(field, to: value)
         return true
     }

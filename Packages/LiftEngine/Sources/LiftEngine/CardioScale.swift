@@ -2,6 +2,9 @@ import ExerciseLibrary
 import Foundation
 import SystemCore
 
+/// What a number is typed with: whole numbers, a decimal, or a pace's minutes and seconds.
+public enum CardioTyping: String, Codable, Sendable { case whole, decimal, minutesAndSeconds }
+
 /// A measure in the person's units: its steps, how it reads, how it's typed. Values are kept metric (see
 /// `CardioMeasure`); only speed, pace and distance read differently in miles, so switching units never
 /// moves what was stored.
@@ -105,21 +108,31 @@ public struct CardioScale: Hashable, Sendable {
         return measure.lowerIsHarder ? shown(a) < shown(b) : shown(a) > shown(b)
     }
 
-    private var isPace: Bool { measure.unit == .splitPace || measure.unit == .pace }
+    /// Levels, floors, metres, skips and rounds are counted; a speed and a distance have decimals.
+    var typing: CardioTyping {
+        switch measure.unit {
+        case .level, .floors, .metres, .skips, .rounds: .whole
+        case .speed, .distance: .decimal
+        case .splitPace, .pace: .minutesAndSeconds
+        }
+    }
 
-    /// "8", "2:30", "5.5", "1,200".
-    public func number(_ stored: Double) -> String {
+    private var isPace: Bool { typing == .minutesAndSeconds }
+
+    /// "8", "2:30", "5.5", "1,200"; "1200" when it's to be typed over, where the comma would be read as a point.
+    public func number(_ stored: Double, grouping: NumberFormatStyleConfiguration.Grouping = .automatic) -> String {
         let value = shown(stored)
         guard value.isFinite else { return "–" }
         if isPace {
             let seconds = Int(value.rounded())
             return String(format: "%d:%02d", seconds / 60, seconds % 60)
         }
+        let style = FloatingPointFormatStyle<Double>.number.grouping(grouping)
         switch measure.unit {
-        case .floors, .metres, .level, .skips, .rounds: return value.formatted(.number.precision(.fractionLength(0)))
+        case .floors, .metres, .level, .skips, .rounds: return value.formatted(style.precision(.fractionLength(0)))
         // As the machine says it: 9 km/h is 5.59 mph, and no treadmill is set to that.
-        case .speed: return value.formatted(.number.precision(.fractionLength(0...1)))
-        default: return value.formatted(.number.precision(.fractionLength(0...2)))
+        case .speed: return value.formatted(style.precision(.fractionLength(0...1)))
+        default: return value.formatted(style.precision(.fractionLength(0...2)))
         }
     }
 
@@ -151,8 +164,9 @@ public struct CardioScale: Hashable, Sendable {
 
     /// What a person typed, in stored units; nil when it isn't a number or sits outside the range. What reads the same as
     /// an end is that end: 9 km/h is 5.59 mph, and the treadmill says 5.6. A comma is a point, and a pace takes "5:30",
-    /// "5.30" or "530" (a decimal pad has no colon) but not a bare "5".
-    public func typed(_ text: String) -> Double? {
+    /// "5.30" or "530" (a decimal pad has no colon) but not a bare "5". What's counted is taken whole, as it's shown: no
+    /// machine has a level 8.4. `decimals` keeps them for an incline, which is set in halves.
+    public func typed(_ text: String, decimals: Bool = false) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
         let value: Double
@@ -164,7 +178,7 @@ public struct CardioScale: Hashable, Sendable {
             guard point.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }), point.filter({ $0 == "." }).count <= 1,
                 point.contains(where: \.isNumber), let number = Double(point)
             else { return nil }
-            value = number
+            value = typing == .whole && !decimals ? number.rounded() : number
         }
         let result = clamped(stored(value))
         return inRange(stored(value)) || number(stored(value)) == number(result) ? result : nil

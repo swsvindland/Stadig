@@ -178,7 +178,7 @@ struct DeskContent {
         /// "~57 min" for the next session.
         let nextMinutes: Int?
         let lifts: [Lift]
-        /// Conditioning, with its minutes and zone the same every week.
+        /// Conditioning, its minutes the same every week.
         let conditioning: [ProgramRow]
         /// Warm-ups, drills and stretches, by their block: a quiet line each (the sauna has its own).
         let extras: [(kind: SessionBlockKind, rows: [ProgramRow])]
@@ -691,7 +691,7 @@ private struct LedgerCellView: View {
     }
 }
 
-/// Conditioning across the block: the same minutes and zone each week.
+/// Conditioning across the block: the same minutes each week, and what it asks for is worked out on the day.
 private struct QuietRow: View {
     let row: ProgramRow
     let layout: DeskLayout
@@ -707,7 +707,7 @@ private struct QuietRow: View {
             .padding(.horizontal, 10)
             .frame(width: layout.names, alignment: .leading)
             ForEach(0..<cells, id: \.self) { _ in
-                // "11 min · Zone 2", or in a narrow week just "11 min": the row's name says the zone.
+                // "11 min · steady", or in a narrow week just "11 min": the row's name says which kind it is.
                 ViewThatFits(in: .horizontal) {
                     Text(row.sets).fixedSize()
                     Text(row.sets.components(separatedBy: " · ").first ?? row.sets).lineLimit(1)

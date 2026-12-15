@@ -882,6 +882,9 @@ extension LiftCoreSuites {
                     let logger = try Session.logger(screen)
                     #expect(logger.controls == "strength")
                     #expect(logger.itemID == (try Tools.session(app)).items[0].id.uuidString)
+                case .cardio, .cardioBaseline:
+                    let logger = try Session.logger(screen)
+                    #expect(logger.controls == "conditioning")
                 case .heat:
                     let logger = try Session.logger(screen)
                     #expect(logger.controls == "heat" && logger.heat?.shown == 80)

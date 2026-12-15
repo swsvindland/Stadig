@@ -20,7 +20,7 @@ public enum FloorSet: Sendable, Hashable {
     case done
 
     /// What the gestures do for this set, or nil where they don't fit and the session keeps its
-    /// normal screen: a conditioning piece (its clock, its zones and minutes), the sauna (a
+    /// normal screen: a conditioning piece (its clock, its numbers), the sauna (a
     /// thermometer first and a rating after) and a mobility test (what was managed, and whether it hurt).
     public init?(item: LiveItem, set: LiveSet, exercise: Exercise) {
         if item.plan.conditioning != nil || item.plan.role == .recovery || item.mobilityTest != nil { return nil }

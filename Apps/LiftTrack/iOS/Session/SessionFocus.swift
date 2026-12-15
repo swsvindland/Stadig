@@ -172,8 +172,7 @@ struct FocusedExercise: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(conditioning.summary).font(.body.weight(.semibold).monospacedDigit())
                     if let log = item.conditioning {
-                        Text("Done: \(log.minutes) min\(log.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")").font(.subheadline)
-                            .foregroundStyle(Ink.text2)
+                        CardioDoneLine(log: log, correct: live.canCorrectConditioning(item: index) ? { edit(0) } : nil)
                     }
                 }
                 .card(padding: 14, radius: 18)

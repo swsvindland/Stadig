@@ -12,7 +12,7 @@ struct ProgramRow: Identifiable, Hashable {
     let exercise: String
     let role: String
     let blockKind: SessionBlockKind
-    /// "3·3·4·4 · 2"; conditioning's minutes and zone; empty for drills and the sauna.
+    /// "3·3·4·4 · 2"; conditioning's minutes and kind; empty for drills and the sauna.
     let sets: String
     let reps: String
     let rest: String
@@ -57,7 +57,7 @@ enum ProgramRows {
     ) -> ProgramRow {
         let exercise = catalog.resolve(slot.exerciseID)
         let strength = slot.role == .main || slot.role == .accessory
-        // Conditioning's minutes and zone where the sets go: its reps column has nothing to say.
+        // Conditioning's minutes and kind where the sets go: its reps column has nothing to say.
         let reps: String =
             if slot.conditioning != nil {
                 ""

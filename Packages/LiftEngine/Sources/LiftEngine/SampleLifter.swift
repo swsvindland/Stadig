@@ -76,11 +76,12 @@ public enum SampleLifter {
         case dropSet = "drop-set"
         case mobilityTest = "mobility-test"
         case mobilityHold = "mobility-hold"
+        case cardio, cardioBaseline
     }
 
     /// `-sessionAt <point>` for every point but summary (`doneToday`, which needs the whole state):
     /// moves a session begun by `-startSession` on to that point. A point that has nothing to move
-    /// to (summary here, a session with no lift to put a style on, or one with no mobility test)
+    /// to (summary here, a session with no lift to put a style on, or one with no mobility test or cardio)
     /// leaves it as it was.
     ///
     /// - lift: the first main lift (main comes first, so there's nothing to skip);
@@ -91,6 +92,7 @@ public enum SampleLifter {
     /// - mobility: everything before the mobility block skipped, the clock 55 minutes back so the prompt shows;
     /// - mobility-test, mobility-hold: the session's mobility test, made the 90/90 switches (rated) or the deep squat
     ///   (a hold) whatever the day's is, and everything before it skipped;
+    /// - cardio, cardioBaseline: everything before the session's cardio skipped, with its target or as the first time on that machine;
     /// - rest-pause, drop-set: the last accessory ending in that style whatever the week (swapped first for a lift
     ///   that takes it when it doesn't), and everything before that set skipped, so the logger opens on it.
     public static func advance(
@@ -100,6 +102,15 @@ public enum SampleLifter {
         switch point {
         case .summary:
             return
+        case .cardio, .cardioBaseline:
+            guard let index = live.items.firstIndex(where: { $0.plan.conditioning != nil }) else { return }
+            if point == .cardioBaseline, let asked = live.items[index].plan.conditioning?.target {
+                live.items[index].plan.conditioning = CardioProgression.plan(
+                    for: catalog.resolve(live.items[index].exerciseID), slice: asked.slice, window: asked.window, easy: false, logs: [],
+                    distance: asked.distance)
+            }
+            for earlier in live.items.indices where earlier < index && !live.items[earlier].isDone { live.skip(item: earlier, now: now) }
+            live.endRest(now: now)
         case .restPause, .dropSet:
             let style: SetStyle = point == .restPause ? .restPause : .dropSet
             guard

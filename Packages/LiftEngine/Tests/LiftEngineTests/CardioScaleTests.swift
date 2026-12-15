@@ -63,6 +63,16 @@ struct CardioScaleTests {
         #expect(levels.typed("0") == nil)
     }
 
+    /// No machine has a level 8.4, and it would read as 8 while the next target was built on 8.4.
+    @Test func whatsCountedIsTypedWhole() {
+        #expect(levels.typed("8.4") == 8 && levels.typed("8,5") == 9 && levels.typed("0.4") == nil && levels.typed("20.4") == 20)
+        #expect(floors.typed("94.6") == 95 && floors.typed("500.4") == 500 && metres.typed("2500.4") == 2500)
+        #expect(Self.scale("stairmaster-intervals", \.amount).typed("4.2") == 4)
+        #expect(Self.scale("jump-rope-intervals", \.intensity).typed("112.4") == 112)
+        // A speed and a distance have their decimals.
+        #expect(Self.scale("treadmill-incline-walk", \.intensity).typed("5.4") == 5.4 && km.typed("1.25") == 1250)
+    }
+
     @Test func milesLandOnRoundNumbers() throws {
         let next = try #require(bikeMiles.harder(bikeMiles.stored(3.1), by: 1))
         #expect(bikeMiles.number(next) == (3.25).formatted(.number.precision(.fractionLength(0...2))))

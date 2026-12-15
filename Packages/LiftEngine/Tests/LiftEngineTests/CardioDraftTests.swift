@@ -160,6 +160,36 @@ struct CardioDraftTests {
         #expect(draft.value(.intensity) == 9 && draft.value(.amount) == 94 && draft.value(.minutes) == 16 && draft.value(.setting) == nil)
     }
 
+    /// What the keypad needs: a level has no decimals, and a pace is minutes and seconds.
+    @Test func eachNumberSaysHowItsTyped() {
+        func typing(_ id: String) -> [CardioTyping] {
+            let draft = draft(Self.plan(id, .baseline, nil, nil), id)
+            return draft.fields.map(draft.typing)
+        }
+        #expect(typing(Self.stairs) == [.whole, .whole, .whole])
+        #expect(typing("rower-zone-2") == [.minutesAndSeconds, .whole, .whole])
+        #expect(typing("outdoor-run") == [.minutesAndSeconds, .decimal, .whole])
+        // An incline is noted to a decimal, though it's counted in ones.
+        #expect(typing("treadmill-incline-walk") == [.decimal, .decimal, .decimal, .whole])
+        #expect(typing("stairmaster-intervals") == [.whole, .whole, .whole, .whole])
+    }
+
+    /// Opened to type over and left as it was, every number is the same one: "2,500" would be read as two and a half.
+    @Test func typingStartsFromTheNumberItself() {
+        for (id, intensity, amount, setting) in [
+            (Self.stairs, 8, 120, nil), ("rower-zone-2", 150, 2500, nil), ("bike-zone-2", 9, 5500, nil), ("outdoor-run", 360, 2400, nil),
+            ("treadmill-incline-walk", 5.5, 1600, 7.5),
+        ] as [(String, Double, Double, Double?)] {
+            let draft = done(Self.plan(id, .progress, intensity, amount, setting: setting), id, after: 15)
+            for field in draft.fields {
+                var typed = draft
+                let took = typed.type(draft.typedText(field), field)
+                #expect(took && typed.value(field) == draft.value(field), "\(id), \(field): \(draft.typedText(field))")
+            }
+        }
+        #expect(draft(Self.plan(Self.stairs, .baseline)).typedText(.intensity).isEmpty)
+    }
+
     // MARK: The setting
 
     @Test func anInclineIsNotedAndCarriedOver() throws {

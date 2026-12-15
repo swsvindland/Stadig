@@ -2,7 +2,7 @@ import Foundation
 import SystemCore
 
 // How far along a session is, by the time its sets take rather than how many there are: a warm-up, a
-// heavy set with two minutes' rest and twenty minutes of Zone 2 aren't each "one set". Each costs what
+// heavy set with two minutes' rest and twenty minutes on a bike aren't each "one set". Each costs what
 // `SessionPlan.estimatedMinutes` gives it, so halfway is half of Today's "~48 min".
 
 extension LiveSession {

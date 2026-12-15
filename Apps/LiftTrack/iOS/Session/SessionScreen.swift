@@ -64,7 +64,14 @@ struct SessionScreen: View {
                 .toolbar { if sizeClass.isWide { toolbar(live) } }
                 .sheet(isPresented: $showFeedback) { FeedbackSheet() }
                 .sheet(item: $swapping) { target in SwapSheet(index: target.index) }
-                .sheet(item: $editing) { target in EditSetSheet(itemIndex: target.item, setIndex: target.set) }
+                .sheet(item: $editing) { target in
+                    // A cardio piece is put right whole: it has no weight or reps.
+                    if live.canCorrectConditioning(item: target.item) {
+                        CorrectCardioSheet(itemIndex: target.item)
+                    } else {
+                        EditSetSheet(itemIndex: target.item, setIndex: target.set)
+                    }
+                }
                 .sheet(item: $about) { target in ExerciseAboutSheet(exerciseID: target.id) }
                 .modifier(ExerciseStepsAlert(exerciseID: $steps))
                 .environment(\.showExercise, ShowExerciseAction { about = ExerciseAbout(id: $0) })
@@ -629,7 +636,7 @@ struct ItemCard: View {
     let item: LiveItem
     let current: Bool
     let swap: () -> Void
-    /// Corrects a logged set.
+    /// Corrects a logged set, or the cardio piece.
     let edit: (Int) -> Void
 
     var body: some View {
@@ -697,8 +704,7 @@ struct ItemCard: View {
             if let conditioning = item.plan.conditioning {
                 Text(conditioning.summary).font(.subheadline.monospacedDigit())
                 if let log = item.conditioning {
-                    Text("Done: \(log.minutes) min\(log.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")").font(.subheadline).foregroundStyle(
-                        .secondary)
+                    CardioDoneLine(log: log, correct: model.live?.canCorrectConditioning(item: index) == true ? { edit(0) } : nil)
                 }
             } else if item.mobilityTest != nil {
                 if let result = item.mobility {

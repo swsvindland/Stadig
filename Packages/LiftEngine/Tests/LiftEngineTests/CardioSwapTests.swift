@@ -90,12 +90,15 @@ struct CardioSwapTests {
         phone.swap(item: index, to: exercise(Self.bike), environment: environment, now: DockSupport.at(60))
         let change = watch.apply(.swap(item: live.items[index].id, to: Self.bike), environment: environment, now: DockSupport.at(60))
         #expect(change && phone.items[index].sets == watch.items[index].sets && phone == watch)
-        let onTheBike = phone.items[index].sets[0].id
-        phone.swap(item: index, to: exercise(Self.rower), environment: environment, now: DockSupport.at(70))
-        let onTheRower = phone.items[index].sets[0].id
-        phone.swap(item: index, to: exercise(Self.stairs), environment: environment, now: DockSupport.at(80))
-        // Back on the first machine it's a new piece: its clock was put away with the swap.
-        #expect(Set([live.items[index].sets[0].id, onTheBike, onTheRower, phone.items[index].sets[0].id, live.items[index].id]).count == 5)
+        // Back on a machine it's a new piece, however often they go back and forth: its clock was put away with the swap.
+        var ids = [live.items[index].id, live.items[index].sets[0].id, phone.items[index].sets[0].id]
+        for id in [Self.rower, Self.bike, Self.rower, Self.bike, Self.stairs, Self.bike] {
+            phone.swap(item: index, to: exercise(id), environment: environment, now: DockSupport.at(70))
+            watch.swap(item: index, to: exercise(id), environment: environment, now: DockSupport.at(70))
+            #expect(phone.items[index].sets == watch.items[index].sets)
+            ids.append(phone.items[index].sets[0].id)
+        }
+        #expect(Set(ids).count == ids.count)
     }
 
     @Test func theSliceStaysTheDays() throws {

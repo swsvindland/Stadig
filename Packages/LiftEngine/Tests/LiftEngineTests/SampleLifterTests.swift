@@ -214,6 +214,27 @@ struct SampleLifterTests {
         #expect(live.items[0].isDone)
     }
 
+    /// The session in front of its cardio: with the target it came with, or as the first time on the machine.
+    @Test func cardioSkipsToTheMachine() throws {
+        let before = ConditioningLog(
+            exerciseID: CardioPlanningTests.stairs, minutes: 15, zone: 2, numbers: CardioNumbers(intensity: 8, amount: 110), rating: .orange,
+            seconds: 900, counts: true)
+        let planning = CardioPlanningTests()
+        let started = LiveSession(plan: planning.plan(planning.block(), planning.context(cardio: [before])), device: "test", now: now)
+        let asked = try #require(started.items.compactMap(\.plan.conditioning?.target).first)
+        #expect(asked.kind == .progress)
+        for point in [SampleLifter.Point.cardio, .cardioBaseline] {
+            let live = advanced(point, from: started)
+            let current = try #require(live.current)
+            let target = try #require(live.items[current.item].plan.conditioning?.target)
+            #expect(target.kind == (point == .cardio ? .progress : .baseline) && target.numbers == (point == .cardio ? asked.numbers : nil))
+            #expect(live.items[..<current.item].allSatisfy(\.skipped) && live.rest == nil)
+        }
+        // A session with none stays as it was.
+        let without = plan()
+        #expect(advanced(.cardio, from: without) == without && advanced(.cardioBaseline, from: without) == without)
+    }
+
     @Test func summaryIsLeftToDoneToday() {
         let live = plan()
         #expect(advanced(.summary, from: live) == live)
@@ -223,6 +244,7 @@ struct SampleLifterTests {
         #expect(
             SampleLifter.Point.allCases.map(\.rawValue) == [
                 "lift", "set", "rest", "fast", "mobility", "heat", "summary", "rest-pause", "drop-set", "mobility-test", "mobility-hold",
+                "cardio", "cardioBaseline",
             ])
         #expect(SampleLifter.todaysFeedback == SessionFeedback(soreness: 1, jointPain: [], energy: 4))
     }

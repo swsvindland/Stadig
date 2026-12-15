@@ -37,8 +37,12 @@ final class SetDraft {
         set { draft.parts = newValue }
     }
 
-    /// A conditioning exercise's minutes when Done is tapped: its clock's, else the plan's.
-    func conditioningMinutes(_ plan: ConditioningPlan, now: Date) -> Int { draft.conditioningMinutes(plan, now: now) }
+    /// A cardio piece's clock, its numbers and how far through entering them it is; nil for anything else. Kept here, so
+    /// the clock goes on while another exercise is looked at.
+    var cardio: CardioDraft? {
+        get { draft.cardio }
+        set { draft.cardio = newValue }
+    }
 
     /// The session's mobility test while it's taken: kept here so a hold goes on counting when the board
     /// or the dock takes the other's place, and Undo finds what was saved.
@@ -60,7 +64,8 @@ final class SetDraft {
         let exercise = model.catalog.resolve(item.exerciseID)
         draft.prepare(
             set, startingLoad: model.startingLoad(for: set, at: setIndex, of: item, exercise: exercise),
-            increments: model.gymForToday.increments(for: exercise))
+            increments: model.gymForToday.increments(for: exercise),
+            cardio: item.plan.conditioning.map { CardioDraft(setID: set.id, plan: $0, exercise: exercise, distance: model.units.distance) })
     }
 
     /// Whether Missed asks how many first: only when the reps are still at or over the target.
@@ -96,6 +101,29 @@ final class SetDraft {
                 seconds: seconds, environment: environment, now: Date())
         }
         timerStart = nil
+    }
+
+    /// Rates the cardio piece, which logs it; "Didn't finish" with the amount still at the target asks how far first.
+    func rateCardio(_ rating: SetRating, item index: Int, model: AppModel) {
+        let logged = cardio?.rate(rating)
+        logCardio(logged, item: index, model: model)
+        if logged == nil, cardio?.stage == .howFar { AccessibilityNotification.Announcement("How far did you get?").post() }
+    }
+
+    /// Logs the cardio piece that wasn't finished, with how far it got.
+    func logHowFar(item index: Int, model: AppModel) { logCardio(cardio?.logHowFar(), item: index, model: model) }
+
+    /// The heart rate is what was measured while the clock ran, however long the numbers took to put right after it.
+    private func logCardio(_ logged: CardioDraft.Logged?, item index: Int, model: AppModel) {
+        guard let logged, let live = model.live, live.items.indices.contains(index), live.items[index].sets.contains(where: { $0.id == setID })
+        else { return }
+        let average = live.averageHeartRate(from: logged.from, to: logged.to)
+        let zones = live.zoneMinutes(from: logged.from, to: logged.to, zones: model.heartRateZones)
+        model.update {
+            $0.logConditioning(
+                item: index, minutes: logged.minutes, averageHeartRate: average, zoneMinutes: zones, result: logged.result, now: logged.to)
+        }
+        AccessibilityNotification.Announcement("Logged").post()
     }
 
     /// Takes back the set just logged (Undo in the rest, on the floor and on the scoreboard): the

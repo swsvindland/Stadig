@@ -89,6 +89,7 @@ struct LiftTrackApp: App {
         // -sessionAt mobility skips everything before the mobility block and starts the clock 55 minutes
         // back, so the prompt shows.
         // -sessionAt mobility-test|mobility-hold opens on the mobility test: a rated one, or a hold.
+        // -sessionAt cardio skips everything before the cardio, with its target; cardioBaseline as the first time on the machine.
         // -sessionAt rest-pause|drop-set makes the last accessory end in one and skips to it.
         // -sessionAt pair, with -superset, is the full rest after both lifts' first sets.
         // An unknown point is taken as `set`, as it always was.

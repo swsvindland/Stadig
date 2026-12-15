@@ -868,7 +868,9 @@ struct SessionSetsList: View {
             }
             ForEach(record.conditioning, id: \.exerciseID) { c in
                 Section {
-                    ValueRow(title: "Done", value: "\(c.minutes) min\(c.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")")
+                    ValueRow(
+                        title: "Done", value: Format.cardio(c, exercise: model.catalog.resolve(c.exerciseID), distance: model.units.distance))
+                    if let rating = c.rating { ValueRow(title: "How it went", value: CardioText.rating(rating)) }
                 } header: {
                     Text(model.catalog.resolve(c.exerciseID).name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
                 }

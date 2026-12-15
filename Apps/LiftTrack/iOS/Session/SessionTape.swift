@@ -177,6 +177,7 @@ struct SessionTape: View {
     private func detail(_ index: Int, _ item: LiveItem, _ exercise: Exercise, current: Bool, resting: Bool) -> String? {
         let work = item.sets.filter(\.prescription.kind.countsAsWork)
         if current, item.mobilityTest != nil { return resting ? "Rest, then mobility" : "Mobility test" }
+        if current, let conditioning = item.plan.conditioning { return resting ? "Rest, then cardio" : conditioning.summary }
         if current, let set = live.current?.set {
             let prescription = item.sets[set].prescription
             // A rest-pause or drop set says so, as the list's pill does.

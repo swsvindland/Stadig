@@ -24,12 +24,15 @@ struct SetLogger: View {
                 // A test isn't a set: its controls say what it is.
                 if let test = item.mobilityTest {
                     if scale.isLarge { Text(test.label).font(scale.titleFont).lineLimit(1) }
+                } else if item.plan.conditioning != nil {
+                    // Nor is a cardio piece: "Set 1 of 1" says nothing about twenty minutes on a bike.
+                    if scale.isLarge { Text(exercise.name).font(scale.titleFont).lineLimit(1) }
                 } else {
                     header(item: item, set: set, exercise: exercise)
                 }
                 switch LoggerControls.of(item, exercise: exercise) {
                 case .conditioning:
-                    if let conditioning = item.plan.conditioning { conditioningControls(conditioning) }
+                    if let conditioning = item.plan.conditioning { CardioControls(itemIndex: itemIndex, setID: set.id, plan: conditioning) }
                 case .heat:
                     HeatControls(itemIndex: itemIndex, room: item.exerciseID)
                 case .test:
@@ -169,9 +172,9 @@ struct SetLogger: View {
 
     private func timedControls(set: LiveSet, exercise: Exercise) -> some View {
         VStack(spacing: 10) {
-            // Easy means easy: a warm-up in zones 1–2, and the sauna's climb, shown as they happen.
+            // A warm-up's and the sauna's climb, shown as they happen.
             if let item = model.live?.items[itemIndex], item.plan.block == .warmup || item.plan.block == .recovery {
-                HeartRateLine(aim: item.plan.block == .warmup ? 1...2 : nil)
+                HeartRateLine()
             }
             if let seconds = set.prescription.seconds {
                 if let timerStart = draft.timerStart {
@@ -202,49 +205,6 @@ struct SetLogger: View {
             .controlSize(.large)
             .keyboardShortcut(scale.shortcut(.return))
             .accessibilityIdentifier("logger.done")
-        }
-    }
-
-    private func conditioningControls(_ plan: ConditioningPlan) -> some View {
-        VStack(spacing: 10) {
-            Text(plan.summary).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.text)
-            HeartRateLine(aim: plan.zones)
-            if let timerStart = draft.timerStart {
-                Text(timerStart, style: .timer).numeral(scale.clockSize, weight: .heavy).foregroundStyle(Ink.text)
-            }
-            HStack {
-                if draft.timerStart == nil {
-                    Button {
-                        draft.timerStart = Date()
-                    } label: {
-                        Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity)
-                    }
-                    .secondaryAction()
-                    .controlSize(.large)
-                    .accessibilityIdentifier("logger.startTimer")
-                }
-                Button {
-                    let now = Date()
-                    let minutes = draft.conditioningMinutes(plan, now: now)
-                    let start = draft.timerStart ?? now.addingTimeInterval(-Double(minutes * 60))
-                    // With the Watch measuring: the average and the minutes in each zone.
-                    let average = model.live?.averageHeartRate(from: start, to: now)
-                    let zones = model.live?.zoneMinutes(from: start, to: now, zones: model.heartRateZones) ?? [:]
-                    model.update { $0.logConditioning(item: itemIndex, minutes: minutes, averageHeartRate: average, zoneMinutes: zones) }
-                    draft.timerStart = nil
-                } label: {
-                    Text("Done").font(.headline).frame(maxWidth: .infinity)
-                }
-                .primaryAction()
-                .controlSize(.large)
-                .keyboardShortcut(scale.shortcut(.return))
-                .accessibilityIdentifier("logger.done")
-            }
-            // Only an iPhone streams a Watch's heart rate into the session.
-            if model.currentHeartRate == nil && Platform.canPairWatch {
-                Text("Wear your Apple Watch with Stadig Lift on it and heart rate and zones are logged automatically.")
-                    .font(.caption).foregroundStyle(Ink.text3)
-            }
         }
     }
 
@@ -299,6 +259,8 @@ struct Stepperish: View {
         var unit: String
         var text: String
         var decimal = false
+        /// Said in place of "In <unit>" where that isn't how it's typed, a pace's minutes and seconds.
+        var note: String?
         var apply: (String) -> Void
     }
 
@@ -316,7 +278,14 @@ struct Stepperish: View {
     var keys: (minus: KeyEquivalent, plus: KeyEquivalent)?
     /// The title over the value; the phone's dock leaves it off, where the unit says enough.
     var showsTitle = true
+    /// A row with its title at the start and a smaller number, for what's put right now and then.
+    var quiet = false
+    /// The unit after the title, where two of these share the phone's dock: beside "2:30", "/500 m" takes most of the room.
+    var unitInTitle = false
+    /// The value for VoiceOver where it isn't the number and its unit: one left blank, or whose title says the unit.
+    var spoken: String?
     @Environment(\.sessionScale) private var scale
+    @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var typing = false
     @State private var typed = ""
 
@@ -326,20 +295,36 @@ struct Stepperish: View {
         return SessionEntry.reps(n)
     }
 
-    private var height: CGFloat { scale.isLarge ? 96 : 72 }
+    private var height: CGFloat { quiet ? 44 : scale.isLarge ? 96 : 72 }
+    private var stepWidth: CGFloat { quiet ? max(44, scale.stepButton) : scale.stepButton }
+    private var numeral: CGFloat { quiet ? (scale.isLarge ? 30 : 24) : scale.isLarge ? 64 : 44 }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if showsTitle { Text(title).eyebrow().padding(.top, 6) }
+        // A quiet one's title goes over it at the accessibility sizes, where beside it neither has the room.
+        let layout = quiet && !dynamicType.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            if quiet {
+                Text(title).font(.subheadline).foregroundStyle(Ink.text2).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityHidden(true)
+            } else if showsTitle {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(title).eyebrow()
+                    // As it's written, not in capitals: "km" and "m".
+                    if unitInTitle, let unit { Text(unit).font(.caption2.weight(.semibold)).foregroundStyle(Ink.text3) }
+                }
+                .lineLimit(1)
+                .padding(.top, 6)
+            }
             HStack(spacing: 0) {
                 Button(action: minus) {
                     // The control's full height to hit, though the glyph is small.
-                    Image(systemName: "minus").font(.title3.weight(.medium)).frame(width: scale.stepButton, height: height).contentShape(.rect)
+                    Image(systemName: "minus").font(.title3.weight(.medium)).frame(width: stepWidth, height: height).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 // Its width held outside the button too: Vision Pro's plain button gives way to the
                 // number beside it, leaving − and + half over the field's edges.
-                .frame(width: scale.stepButton)
+                .frame(width: stepWidth)
                 .foregroundStyle(Ink.text2)
                 .buttonRepeatBehavior(.enabled)
                 .hoverHighlight()
@@ -352,8 +337,10 @@ struct Stepperish: View {
                     typing = true
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(value).numeral(scale.isLarge ? 64 : 44, weight: .heavy).foregroundStyle(Ink.text)
-                        if let unit { Text(unit).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text2).lineLimit(1) }
+                        Text(value).numeral(numeral, weight: .heavy).foregroundStyle(Ink.text)
+                        if let unit, !unitInTitle {
+                            Text(unit).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text2).lineLimit(1)
+                        }
                     }
                     .frame(minWidth: 28, maxWidth: .infinity)
                     .contentShape(.rect)
@@ -366,10 +353,10 @@ struct Stepperish: View {
                 .accessibilityHint(entry == nil ? "" : "Type a value")
                 .accessibilityIdentifier(identifier ?? "")
                 Button(action: plus) {
-                    Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: scale.stepButton, height: height).contentShape(.rect)
+                    Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: stepWidth, height: height).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .frame(width: scale.stepButton)
+                .frame(width: stepWidth)
                 .foregroundStyle(Ink.text2)
                 .buttonRepeatBehavior(.enabled)
                 .hoverHighlight()
@@ -378,6 +365,7 @@ struct Stepperish: View {
                 .accessibilityIdentifier(identifier.map { "\($0)More" } ?? "")
             }
             .frame(minHeight: height)
+            .frame(maxWidth: quiet && !dynamicType.isAccessibilitySize ? (scale.isLarge ? 260 : 190) : nil)
         }
         .alert(title, isPresented: $typing) {
             TextField(entry?.unit ?? "", text: $typed)
@@ -387,13 +375,17 @@ struct Stepperish: View {
                 .accessibilityIdentifier(identifier.map { "\($0)Set" } ?? "")
             Button("Cancel", role: .cancel) {}
         } message: {
-            if let unit = entry?.unit { Text("In \(unit)") }
+            if let note = entry?.note {
+                Text(note)
+            } else if let unit = entry?.unit, !unit.isEmpty {
+                Text("In \(unit)")
+            }
         }
         .padding(.horizontal, 2)
-        .background(.insetBackground, in: .rect(cornerRadius: 18, style: .continuous))
+        .background(quiet ? Color.clear : .insetBackground, in: .rect(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
-        .accessibilityValue(unit.map { "\(value) \($0)" } ?? value)
+        .accessibilityValue(spoken ?? unit.map { "\(value) \($0)" } ?? value)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: plus()
@@ -634,32 +626,24 @@ struct EditSetSheet: View {
     }
 }
 
-/// The Watch's latest reading, its zone, and the zones to aim for.
+/// The Watch's latest reading and its zone.
 struct HeartRateLine: View {
     @Environment(AppModel.self) private var model
-    let aim: ClosedRange<Int>?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { _ in
             if let bpm = model.currentHeartRate {
                 let zone = model.heartRateZones.zone(for: bpm)
-                let inside = aim.map { $0.contains(zone) } ?? true
                 HStack(spacing: 8) {
                     Image(systemName: "heart.fill").foregroundStyle(Ink.bad).symbolEffect(.pulse)
                     Text("\(Int(bpm))").numeral(22).foregroundStyle(Ink.text)
                     Text("Zone \(zone)").font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background((inside ? Ink.good : Ink.ok).opacity(0.18), in: .capsule)
+                        .background(Ink.raised, in: .capsule)
                     Spacer()
-                    if let aim {
-                        let low = Int(model.heartRateZones.range(zone: aim.lowerBound).lowerBound)
-                        let high = Int(model.heartRateZones.range(zone: aim.upperBound).upperBound)
-                        Text("Aim \(low)–\(high)").font(.caption.monospacedDigit()).foregroundStyle(Ink.text3)
-                    }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(
-                    "Heart rate \(Int(bpm)), zone \(zone)\(inside ? "" : aim.map { ", aim zone \($0.lowerBound) to \($0.upperBound)" } ?? "")")
+                .accessibilityLabel("Heart rate \(Int(bpm)), zone \(zone)")
             }
         }
     }
@@ -685,7 +669,7 @@ struct HeatControls: View {
         let minutes = plan.minutes(at: celsius, room: room)
         let fahrenheit = model.fahrenheit
         VStack(spacing: 10) {
-            HeartRateLine(aim: nil)
+            HeartRateLine()
             if finished == nil {
                 VStack(spacing: 10) {
                     Thermometer(celsius: celsius, fahrenheit: fahrenheit) { temperatureC = $0 }
