@@ -70,6 +70,83 @@ struct WatchCardioTests {
         #expect(!ItemTimer(item: live.items[drill].id, set: 0, started: start).goesOn(from: live, to: drilled))
     }
 
+    /// Another exercise's set says they left the machine, as it does for the phone's clock: one still running would count the
+    /// lifting. One that's done has its time, and one started after the set was done hasn't been left.
+    @Test func aSetOfAnotherExerciseStopsARunningClock() throws {
+        let (live, index) = try session()
+        let lift = try #require(live.items.firstIndex { $0.plan.isStrength })
+        func lifting(_ before: LiveSession, at date: Date, set: Int = 0) -> LiveSession {
+            var after = before
+            after.log(item: lift, set: set, reps: 5, loadKg: 60, rating: .orange, environment: DockSupport.environment, now: date)
+            return after
+        }
+        let (running, done) = (clock(live, index), clock(live, index, ended: end))
+        let left = lifting(live, at: end.addingTimeInterval(60))
+        #expect(!running.goesOn(from: live, to: left) && done.goesOn(from: live, to: left))
+        let late = lifting(live, at: start.addingTimeInterval(-20))
+        #expect(running.goesOn(from: live, to: late))
+        // One this Watch already had when the clock was started, by a phone whose time is a little ahead, isn't news.
+        let ahead = lifting(live, at: start.addingTimeInterval(2))
+        var moved = ahead
+        moved.skipSet(item: lift, set: 1)
+        #expect(running.goesOn(from: ahead, to: moved))
+        // A drill is something else too.
+        let drill = try #require(live.items.firstIndex { $0.plan.role == .mobility && $0.mobilityTest == nil })
+        var stretched = live
+        stretched.log(item: drill, set: 0, reps: 1, loadKg: nil, rating: nil, seconds: 30, environment: DockSupport.environment, now: end)
+        #expect(!running.goesOn(from: live, to: stretched))
+    }
+
+    /// "Do this now" alone stops no cardio, as on the phone. A drill's countdown would go off behind the other exercise.
+    @Test func somethingElsePutInFrontStopsOnlyADrill() throws {
+        var (live, index) = try session()
+        let drill = try #require(live.items.firstIndex { $0.plan.role == .mobility && $0.mobilityTest == nil })
+        let (cardio, stretch) = (live.items[index].id, live.items[drill].id)
+        live.doNext(item: drill)
+        let countdown = ItemTimer(item: stretch, set: 0, started: start)
+        #expect(live.current.map { live.items[$0.item].id } == stretch && countdown.goesOn(from: live, to: live))
+        var front = live
+        front.doNext(item: try #require(front.items.firstIndex { $0.id == cardio }))
+        #expect(!countdown.goesOn(from: live, to: front))
+
+        for ended in [nil, end] {
+            let timer = ItemTimer(item: cardio, set: 0, started: start, ended: ended)
+            var lifting = front
+            lifting.doNext(item: try #require(lifting.items.firstIndex { $0.plan.isStrength }))
+            #expect(timer.goesOn(from: front, to: lifting))
+        }
+    }
+
+    /// The face and the wrist's taps go by the same clock: this Watch's for the piece, else the phone's, never another item's.
+    @Test func theTapsGoByTheClockOnTheFace() throws {
+        var (live, index) = try session()
+        let intervals = ConditioningPlan(minutes: 3, zones: 4...5, style: .intervals, workSeconds: 30, restSeconds: 60)
+        live.items[index].plan.conditioning = intervals
+        let drill = try #require(live.items.firstIndex { $0.plan.role == .mobility && $0.mobilityTest == nil })
+        let hold = ItemTimer(item: live.items[drill].id, set: 0, started: start.addingTimeInterval(-10))
+        let cardio = live.items[index].id
+        live.startConditioning(item: index, now: start)
+        // A lift in front: no taps for a clock left running behind it.
+        #expect(live.nextCardioCue(nil, after: start) == nil)
+        #expect(live.nextCardioCue(ItemTimer(item: cardio, set: 0, started: start), after: start) == nil)
+
+        live.doNext(item: index)
+        index = try #require(live.items.firstIndex { $0.id == cardio })
+        // Started on the phone, with a drill's countdown still going here.
+        for timer in [nil, hold] {
+            #expect(entry(live, index, timer)?.draft.started == start)
+            let next = live.nextCardioCue(timer, after: start.addingTimeInterval(31))
+            #expect(next?.date == start.addingTimeInterval(90) && next?.cue == .work)
+        }
+        // This Watch's own is the one, when it has one; stopped, it taps for nothing, whatever the phone's does.
+        let own = ItemTimer(item: cardio, set: 0, started: start.addingTimeInterval(5))
+        #expect(entry(live, index, own)?.draft.started == own.started)
+        #expect(live.nextCardioCue(own, after: start)?.date == start.addingTimeInterval(35))
+        #expect(live.nextCardioCue(ItemTimer(item: cardio, set: 0, started: start, ended: end), after: start) == nil)
+        live.endConditioning(item: index, now: start.addingTimeInterval(20))
+        #expect(live.nextCardioCue(nil, after: start.addingTimeInterval(21)) == nil)
+    }
+
     // MARK: The entry
 
     @Test func theEntryGoesByTheClock() throws {
@@ -124,7 +201,7 @@ struct WatchCardioTests {
         // Even with the old clock still there, the numbers are the bike's own.
         #expect(entry(swapped, index, timer, held: held)?.draft.number(.amount) == "5.5")
 
-        // Put aside for another exercise, its clock goes, and so do the numbers it led to; started again, it's a new piece.
+        // Its clock put away, the numbers it led to go too; started again, it's a new piece.
         #expect(entry(live, index, nil, held: held)?.draft == entry(live, index, nil)?.draft)
         let again = ItemTimer(item: live.items[index].id, set: 0, started: end.addingTimeInterval(60))
         let restarted = try #require(entry(live, index, again, held: held)).draft
@@ -139,7 +216,6 @@ struct WatchCardioTests {
         live.startConditioning(item: index, now: start)
         let running = try #require(entry(live, index, nil))
         #expect(running.draft.stage == .running && running.draft.started == start)
-        #expect(live.phonesCardioClock == clock(live, index))
 
         // Done here is this Watch's, from the phone's start.
         let timer = try #require(running.done(now: end))
@@ -150,7 +226,7 @@ struct WatchCardioTests {
 
         // Done on the phone too, with the numbers still to confirm on either; started here again, this one's clock is the one.
         live.endConditioning(item: index, now: end)
-        #expect(entry(live, index, nil)?.draft.stage == .confirming && live.phonesCardioClock?.ended == end)
+        #expect(entry(live, index, nil)?.draft.stage == .confirming)
         let later = start.addingTimeInterval(120)
         #expect(entry(live, index, ItemTimer(item: live.items[index].id, set: 0, started: later))?.draft.started == later)
 
@@ -158,10 +234,8 @@ struct WatchCardioTests {
         var unstarted = before
         unstarted.endConditioning(item: index, now: end)
         let planned = try #require(entry(unstarted, index, nil))
-        #expect(planned.draft.stage == .confirming && planned.draft.number(.minutes) == "15" && !planned.canKeepGoing)
-        #expect(planned.keptGoing(now: end.addingTimeInterval(5)) == nil && planned.done(now: end) == nil)
-        // Nothing to tap for, and nothing when a lift is in front.
-        #expect(unstarted.phonesCardioClock == nil && before.phonesCardioClock == nil)
+        #expect(planned.draft.stage == .confirming && planned.draft.number(.minutes) == "15" && !planned.offersKeepGoing(in: unstarted))
+        #expect(planned.keptGoing(in: unstarted, now: end.addingTimeInterval(5)) == nil && planned.done(now: end) == nil)
     }
 
     /// Done comes up under the finger that tapped Start, and Double Tap presses both.
@@ -180,13 +254,13 @@ struct WatchCardioTests {
     @Test func aDonePressedByMistakeCanBeTakenBack() throws {
         let (live, index) = try session()
         let running = clock(live, index)
-        #expect(entry(live, index, running)?.canKeepGoing == false && entry(live, index, nil)?.canKeepGoing == false)
+        for other in [running, nil] { #expect(try #require(entry(live, index, other)).offersKeepGoing(in: live) == false) }
         var held = try #require(entry(live, index, clock(live, index, ended: end)))
-        #expect(held.canKeepGoing)
+        #expect(held.offersKeepGoing(in: live))
         // Not by the tap that pressed Done.
-        #expect(held.keptGoing(now: end.addingTimeInterval(0.4)) == nil)
+        #expect(held.keptGoing(in: live, now: end.addingTimeInterval(0.4)) == nil)
         held.draft.step(.amount, by: -3)
-        let timer = try #require(held.keptGoing(now: end.addingTimeInterval(20)))
+        let timer = try #require(held.keptGoing(in: live, now: end.addingTimeInterval(20)))
         #expect(timer == running)
 
         // The same start, the time since the mistake counted, and the numbers the target's again.
@@ -198,14 +272,38 @@ struct WatchCardioTests {
         // Asked how far, it's Back first.
         var full = try #require(entry(live, index, clock(live, index, ended: end)))
         let far = full.draft.rate(.red, now: end.addingTimeInterval(5))
-        #expect(far == nil && full.draft.stage == .howFar && !full.canKeepGoing && full.keptGoing(now: end.addingTimeInterval(20)) == nil)
+        #expect(far == nil && full.draft.stage == .howFar && !full.offersKeepGoing(in: live))
+        #expect(full.keptGoing(in: live, now: end.addingTimeInterval(20)) == nil)
 
         // Stopped on the phone, gone on with here.
         var phones = live
         phones.startConditioning(item: index, now: start)
         phones.endConditioning(item: index, now: end)
-        #expect(entry(phones, index, nil)?.keptGoing(now: end.addingTimeInterval(20)) == running)
+        #expect(entry(phones, index, nil)?.keptGoing(in: phones, now: end.addingTimeInterval(20)) == running)
         #expect(entry(phones, index, running)?.draft.stage == .running)
+    }
+
+    /// Going on after some lifting would count it as cardio. Undone, it was never done.
+    @Test func keepGoingIsNotOfferedOnceSomethingElseIsLogged() throws {
+        let (live, index) = try session()
+        let lift = try #require(live.items.firstIndex { $0.plan.isStrength })
+        let stopped = try #require(entry(live, index, clock(live, index, ended: end)))
+        let later = end.addingTimeInterval(120)
+        func lifting(at date: Date) -> LiveSession {
+            var after = live
+            after.log(item: lift, set: 0, reps: 5, loadKg: 60, rating: .orange, environment: DockSupport.environment, now: date)
+            return after
+        }
+        // The phone's button goes by the session's rule with its own entry, the Watch's by its own.
+        let before = lifting(at: end.addingTimeInterval(-20))
+        #expect(stopped.offersKeepGoing(in: before) && before.offersKeepGoing(stopped.draft, item: index))
+        #expect(stopped.keptGoing(in: before, now: later) == clock(live, index))
+        var since = lifting(at: end.addingTimeInterval(60))
+        #expect(!stopped.offersKeepGoing(in: since) && !since.offersKeepGoing(stopped.draft, item: index))
+        #expect(stopped.keptGoing(in: since, now: later) == nil)
+        let undone = since.undoLastSet(now: later)
+        #expect(undone && stopped.offersKeepGoing(in: since))
+        #expect(!live.offersKeepGoing(stopped.draft, item: 99))
     }
 
     /// From an iPhone with the version before: no target, so the first time on the machine, and a plan done another way than
@@ -250,6 +348,17 @@ struct WatchCardioTests {
         for plan in timed { #expect(plan.isTimed && !plan.summary.contains(" until "), "\(plan.summary)") }
     }
 
+    /// With the clock, the phase and "of 8 min" on the face there's no room for an interval's whole sentence, nor need.
+    @Test func whileItRunsIntervalsSayOnlyWhatTheClockDoesnt() {
+        #expect(CardioDraftTests.plan(Self.intervals, .progress, 10, 8).runningSummary == "Level 10 for 8 rounds")
+        #expect(CardioDraftTests.plan(Self.intervals, .baseline, nil, 7).runningSummary == "7 rounds at a level you can hold")
+        for plan in [
+            CardioDraftTests.climb, CardioDraftTests.plan(Self.stairs, .held, 8), ConditioningPlan(minutes: 20, zones: 2...2, style: .steady),
+        ] {
+            #expect(plan.runningSummary == plan.summary)
+        }
+    }
+
     @Test func aTimedPieceTapsAtItsMinutesAndOneUntilAnAmountNever() {
         let held = CardioDraftTests.plan(Self.stairs, .held, 8)
         #expect(held.nextCue(started: start, after: start)?.date == start.addingTimeInterval(900))
@@ -287,6 +396,58 @@ struct WatchCardioTests {
         #expect(captions("rower-zone-2") == ["Pace · /500 m", "Distance · m", "Time · min"])
         #expect(captions("treadmill-incline-walk", .mile) == ["Speed · mph", "Distance · mi", "Incline · %", "Time · min"])
         #expect(captions(Self.intervals) == ["Level", "Rounds", "Easy level", "Time · min"])
+    }
+
+    // MARK: The crown
+
+    @Test func theCrownTurnsOnlyANumberOnScreen() {
+        var numbers = CrownNumbers(CardioDraftTests().done(after: 15))
+        // The amount to begin with, which the screen has room for.
+        #expect(numbers.first == .amount && numbers.takes(.amount) && !numbers.takes(.intensity))
+        numbers.show(.intensity, true)
+        numbers.show(.amount, true)
+        let (up, down, hardly) = (
+            numbers.turn(.amount, from: 0, to: 2.4), numbers.turn(.amount, from: 2.4, to: 1), numbers.turn(.amount, from: 1, to: 1.3)
+        )
+        #expect(up == 2 && down == -1 && hardly == 0)
+        #expect(numbers.takes(.intensity) && !numbers.takes(.minutes))
+
+        // Scrolled up to the ratings: wherever the focus is, or goes by itself, nothing is changed out of sight.
+        numbers.show(.intensity, false)
+        numbers.show(.amount, false)
+        #expect(!numbers.takes(.amount) && !numbers.takes(.intensity))
+        let unseen = numbers.turn(.amount, from: 1, to: 4)
+        #expect(unseen == nil)
+        // And back.
+        numbers.show(.amount, true)
+        let seen = numbers.turn(.amount, from: 4, to: 5)
+        #expect(numbers.takes(.amount) && seen == 1)
+    }
+
+    /// At the largest text sizes the one it would begin with can be under the screen's edge: the first turn lets go of it, and
+    /// the crown scrolls.
+    @Test func aFirstNumberUnderTheEdgeIsLetGoOf() {
+        var numbers = CrownNumbers(CardioDraftTests().done(after: 15))
+        numbers.show(.intensity, true)
+        let first = numbers.turn(.amount, from: 0, to: 1)
+        #expect(first == nil && !numbers.takes(.amount) && numbers.first == nil)
+    }
+
+    @Test func theCrownBeginsWithWhatsLikeliestToNeedIt() {
+        let drafts = CardioDraftTests()
+        func first(_ plan: ConditioningPlan, _ id: String = Self.stairs) -> CardioDraft.Field? {
+            CrownNumbers(drafts.done(plan, id, after: 15)).first
+        }
+        #expect(first(CardioDraftTests.climb) == .amount)
+        // Blank, or blank but for the rounds the plan gave.
+        #expect(first(CardioDraftTests.plan(Self.stairs, .baseline)) == .intensity)
+        #expect(first(CardioDraftTests.plan(Self.stairs, .held, 8)) == .amount)
+        #expect(first(CardioDraftTests.plan(Self.intervals, .baseline, nil, 7), Self.intervals) == .intensity)
+        // With only the time, which the clock has right, the crown scrolls.
+        #expect(first(ConditioningPlan(minutes: 10, zones: 4...5, style: .intervals, workSeconds: 30, restSeconds: 30)) == nil)
+        var far = drafts.done(after: 15)
+        _ = far.rate(.red, now: CardioDraftTests.start.addingTimeInterval(1000))
+        #expect(far.stage == .howFar && CrownNumbers(far).first == .amount)
     }
 
     // MARK: What the phone gets

@@ -366,9 +366,7 @@ final class WatchModel {
     func log(item: Int, set: Int, reps: Int, loadKg: Double?, rating: SetRating?, seconds: Int? = nil, parts: [SetPart]? = nil) {
         guard let id = itemID(item) else { return }
         let peak = workout.heartRate
-        perform(.log(item: id, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak, parts: parts)) {
-            $0.timer = nil
-        }
+        perform(.log(item: id, set: set, reps: reps, loadKg: loadKg, rating: rating, seconds: seconds, heartRatePeak: peak, parts: parts))
     }
 
     /// Logs a drill or hold: the time it ran (no more than planned), or the planned time.
@@ -410,7 +408,7 @@ final class WatchModel {
 
     /// Done was pressed by mistake: the clock goes on from the same start.
     func keepCardioGoing(item: Int) {
-        guard let timer = cardio(item)?.keptGoing(now: Date()) else { return }
+        guard let live, let timer = cardio(item)?.keptGoing(in: live, now: Date()) else { return }
         update { $0.timer = timer }
     }
 
@@ -444,29 +442,24 @@ final class WatchModel {
     /// Logs the piece with the numbers confirmed, and the heart rate while its clock ran, however long they took to put right.
     private func logCardio(_ logged: CardioDraft.Logged?, item: Int) {
         guard let logged, let stored = session, let kind = stored.live.logging(logged, item: item, zones: stored.context.zones) else { return }
-        perform(kind) { $0.timer = nil }
+        perform(kind)
         heldCardio = nil
     }
 
     /// Logs the session's mobility test: its seconds or the place in its ratings, and whether it hurt.
     func logMobility(item: Int, value: Double, painful: Bool) {
         guard let id = itemID(item) else { return }
-        perform(.logMobility(item: id, value: value, painful: painful)) { $0.timer = nil }
+        perform(.logMobility(item: id, value: value, painful: painful))
     }
 
     func skipSet(item: Int, set: Int) {
         guard let id = itemID(item) else { return }
-        perform(.skipSet(item: id, set: set)) { stored in
-            // Its countdown would otherwise carry over to the next set.
-            if let timer = stored.timer, timer.item == id, timer.set == set { stored.timer = nil }
-        }
+        perform(.skipSet(item: id, set: set))
     }
 
     func skip(item: Int) {
         guard let id = itemID(item) else { return }
-        perform(.skip(item: id)) { stored in
-            if stored.timer?.item == id { stored.timer = nil }
-        }
+        perform(.skip(item: id))
     }
 
     /// "Do it": mobility goes ahead, and the question isn't asked again in this session.
@@ -503,11 +496,7 @@ final class WatchModel {
         guard let held = session else { return }
         var scratch = held.live
         let ids = scratch.skipMobility(now: Date())
-        for id in ids {
-            perform(.skip(item: id)) { stored in
-                if stored.timer?.item == id { stored.timer = nil }
-            }
-        }
+        for id in ids { perform(.skip(item: id)) }
     }
 
     func addSet(item: Int) {
@@ -518,19 +507,14 @@ final class WatchModel {
     /// Swaps an exercise for the rest of the session: its open sets are prescribed afresh.
     func swap(item: Int, to exercise: Exercise) {
         guard let id = itemID(item) else { return }
-        perform(.swap(item: id, to: exercise.id)) { stored in
-            if stored.timer?.item == id { stored.timer = nil }
-        }
+        perform(.swap(item: id, to: exercise.id))
     }
 
     /// Does an item next, ahead of the plan's order: it moves up with its superset partner, as on
     /// the phone, so the pair still alternates with their own rests.
     func focus(item: Int) {
         guard let id = itemID(item) else { return }
-        perform(.doNext(item: id)) { stored in
-            // A countdown left running on the item put aside would still go off, and show again on return.
-            if let timer = stored.timer, timer.item != id { stored.timer = nil }
-        }
+        perform(.doNext(item: id))
     }
 
     func endRest() { perform(.endRest) }
@@ -601,22 +585,23 @@ final class WatchModel {
     }
 
     /// Makes a change to the session on screen: this Watch's own, or its copy of the phone's, which
-    /// the change goes to as well. `local` changes what only this Watch keeps (its timers).
-    private func perform(_ kind: SessionChange.Kind, local: (inout StoredSession) -> Void = { _ in }) {
+    /// the change goes to as well. What it means for a clock running here is `ItemTimer.goesOn`.
+    private func perform(_ kind: SessionChange.Kind) {
         guard var stored = session else { return }
         var environment = stored.context.environment(catalog: catalog)
         if var copy = mirrored {
             // Every change not yet taken, in order: one sent earlier may not have got there.
             if copy.make(kind, environment: environment) != nil { send(.changes(copy.pending)) }
             mirrored = copy
-            stored.live = copy.session
+            stored.move(to: copy.session)
         } else {
             // A session of the Watch's own keeps no history (it's saved after every change); a swap
             // prescribes from the history the phone sent for the plan's likely swaps.
             if environment.history.isEmpty, let history = context?.history { environment.history = history }
-            stored.live.apply(kind, environment: environment)
+            var live = stored.live
+            live.apply(kind, environment: environment)
+            stored.move(to: live)
         }
-        local(&stored)
         session = stored
         changed()
     }
@@ -741,9 +726,7 @@ final class WatchModel {
             guard here.receive(copy, sentAt: sentAt, environment: environment) else { return }
             mirrored = here
             if var stored = session {
-                // Logged, skipped or swapped on the phone, what a clock here was running for is over.
-                if let timer = stored.timer, !timer.goesOn(from: stored.live, to: here.session) { stored.timer = nil }
-                stored.live = here.session
+                stored.move(to: here.session)
                 stored.context = context
                 session = stored
             }
@@ -948,12 +931,9 @@ final class WatchModel {
     private func nextAlarm(after now: Date) -> (date: Date, alarm: Alarm)? {
         guard let stored = session else { return nil }
         if let rest = stored.live.rest, mirrored == nil || rest.endsAt > now { return (rest.endsAt, .restOver) }
-        // A cardio piece started on the phone taps here too: it's the clock on this face.
-        guard let timer = stored.timer ?? stored.live.phonesCardioClock, timer.ended == nil,
-            let item = stored.live.items.first(where: { $0.id == timer.item })
-        else { return nil }
-        if let plan = item.cardioPlan { return plan.nextCue(started: timer.started, after: now).map { ($0.date, .cardio($0.cue)) } }
-        guard item.sets.indices.contains(timer.set),
+        if let next = stored.live.nextCardioCue(stored.timer, after: now) { return (next.date, .cardio(next.cue)) }
+        guard let timer = stored.timer, let item = stored.live.items.first(where: { $0.id == timer.item }), item.cardioPlan == nil,
+            item.sets.indices.contains(timer.set),
             let seconds = item.sets[timer.set].prescription.seconds ?? item.plan.seconds
         else { return nil }
         let done = timer.started.addingTimeInterval(TimeInterval(seconds))

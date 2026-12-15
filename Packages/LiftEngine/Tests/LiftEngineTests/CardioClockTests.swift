@@ -215,6 +215,11 @@ struct CardioClockTests {
         let lift = try #require(live.items.firstIndex { $0.plan.isStrength })
         live.log(item: lift, set: 0, reps: 5, loadKg: 60, rating: .orange, environment: DockSupport.environment, now: end.addingTimeInterval(300))
         #expect(live.items[index].cardioStarted == start && live.items[index].cardioEnded == end)
+        // But there's no going on with it: the lifting would count as cardio. The session refuses, as its button isn't there.
+        let before = live
+        #expect(try !live.offersKeepGoing(entry(live, index), item: index))
+        live.keepConditioningGoing(item: index, now: end.addingTimeInterval(400))
+        #expect(live == before)
     }
 
     // MARK: The entry on the screen

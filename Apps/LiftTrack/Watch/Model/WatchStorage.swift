@@ -34,6 +34,12 @@ nonisolated struct StoredSession: Codable, Sendable {
     var timer: ItemTimer?
     /// The person chose to end before every item was done.
     var wrappingUp = false
+
+    /// The session after a change, made here or on the phone, and the clock with it if it goes on.
+    mutating func move(to after: LiveSession) {
+        if let timer, !timer.goesOn(from: live, to: after) { self.timer = nil }
+        live = after
+    }
 }
 
 /// Small JSON files in Application Support.

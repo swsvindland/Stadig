@@ -14,8 +14,10 @@ struct ConditioningView: View {
     var body: some View {
         if let live = model.live, live.items.indices.contains(item), let plan = live.items[item].cardioPlan, let entry = model.cardio(item) {
             switch entry.draft.stage {
-            case .ready, .running:
-                face(plan, entry.draft)
+            case .ready:
+                ready(plan, entry.draft)
+            case .running:
+                if let started = entry.draft.started { running(plan, started: started) }
             case .confirming, .howFar:
                 // Each asks something else, so it begins at its top with a crown of its own.
                 CardioConfirmView(item: item, entry: entry)
@@ -24,7 +26,7 @@ struct ConditioningView: View {
         }
     }
 
-    private func face(_ plan: ConditioningPlan, _ draft: CardioDraft) -> some View {
+    private func ready(_ plan: ConditioningPlan, _ draft: CardioDraft) -> some View {
         ScrollView {
             VStack(spacing: 6) {
                 NoticeRow()
@@ -37,20 +39,9 @@ struct ConditioningView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cardio.target")
-                if let started = draft.started {
-                    if plan.isTimed {
-                        timedClock(plan, started: started)
-                    } else {
-                        clock(started)
-                    }
-                    heartRate
-                    button("Done", "checkmark") { model.endCardio(item: item) }
-                        .accessibilityIdentifier("cardio.done")
-                } else {
-                    button("Start", "play.fill") { model.startTimer(item: item, set: 0) }
-                        .accessibilityIdentifier("cardio.start")
-                }
-                // Under the button: worth knowing before and during, but never in the way of Start or Done.
+                button("Start", "play.fill") { model.startTimer(item: item, set: 0) }
+                    .accessibilityIdentifier("cardio.start")
+                // Only before it runs: then the face is the clock's, and the numbers are asked for after Done.
                 if let note = draft.noteForTheEnd {
                     Text(note)
                         .font(.footnote)
@@ -63,6 +54,40 @@ struct ConditioningView: View {
         }
     }
 
+    /// Everything on one screen of the smallest Watch, the 40 mm's 169 points under the time, at the default text size. Done is
+    /// at the foot whatever is over it, as the set's band is: a long name, larger text or a notice scrolls under it.
+    private func running(_ plan: ConditioningPlan, started: Date) -> some View {
+        ScrollView {
+            VStack(spacing: 3) {
+                NoticeRow()
+                Text(model.exercise(item).name)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(plan.runningSummary)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(WatchInk.text2)
+                    .multilineTextAlignment(.center)
+                    // One that's for a time has its bar and its minutes to show as well.
+                    .lineLimit(plan.isTimed ? 1 : 2)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("cardio.target")
+                if plan.isTimed {
+                    timedClock(plan, started: started)
+                } else {
+                    clock(started, points: 40)
+                }
+                heartRate
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 3) {
+            button("Done", "checkmark") { model.endCardio(item: item) }
+                .accessibilityIdentifier("cardio.done")
+        }
+    }
+
     private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol).frame(maxWidth: .infinity)
@@ -72,9 +97,9 @@ struct ConditioningView: View {
     }
 
     /// The time so far, which is all there is to say of a piece that runs until an amount: the machine counts that.
-    private func clock(_ started: Date) -> some View {
+    private func clock(_ started: Date, points: CGFloat) -> some View {
         Text(timerInterval: started...started.addingTimeInterval(24 * 3600), countsDown: false)
-            .font(.system(size: 40 * WatchFace.scale, weight: .bold).monospacedDigit())
+            .font(.system(size: points * WatchFace.scale, weight: .bold).monospacedDigit())
             .tracking(-1)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -82,28 +107,39 @@ struct ConditioningView: View {
             .accessibilityLabel("Time")
     }
 
-    /// The time against the planned minutes, and which part of an interval it's in.
+    /// The time against the planned minutes, as a fill on a track, and which part of an interval it's in beside them.
     private func timedClock(_ plan: ConditioningPlan, started: Date) -> some View {
         TimelineView(.periodic(from: started, by: 1)) { context in
             let elapsed = max(0, context.date.timeIntervalSince(started))
             let planned = Double(max(1, plan.minutes) * 60)
-            VStack(spacing: 4) {
-                clock(started)
-                    .foregroundStyle(elapsed >= planned ? WatchInk.good : WatchInk.text)
-                ProgressView(value: min(1, elapsed / planned))
-                    .tint(elapsed >= planned ? WatchInk.good : Color.accentColor)
-                    .accessibilityHidden(true)
-                Text("of \(plan.minutes) min")
-                    .font(.caption2)
-                    .foregroundStyle(WatchInk.text2)
-                if let phase = plan.phase(elapsed: elapsed) {
-                    Label(
-                        phase.work ? "Work · \(phase.left) s" : "Easy · \(phase.left) s",
-                        systemImage: phase.work ? "flame.fill" : "wind"
-                    )
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(phase.work ? WatchInk.ok : Color.accentColor)
+            let over = elapsed >= planned
+            VStack(spacing: 3) {
+                clock(started, points: 30)
+                    .foregroundStyle(over ? WatchInk.good : WatchInk.text)
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(over ? WatchInk.good : Color.accentColor)
+                        .frame(width: geometry.size.width * min(1, elapsed / planned))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(WatchInk.track, in: .capsule)
                 }
+                .frame(height: 5)
+                .accessibilityHidden(true)
+                HStack(spacing: 6) {
+                    if let phase = plan.phase(elapsed: elapsed) {
+                        Label(
+                            phase.work ? "Work · \(phase.left) s" : "Easy · \(phase.left) s",
+                            systemImage: phase.work ? "flame.fill" : "wind"
+                        )
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(phase.work ? WatchInk.ok : Color.accentColor)
+                    }
+                    Text("of \(plan.minutes) min")
+                        .font(.caption2)
+                        .foregroundStyle(WatchInk.text2)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
         }
@@ -118,7 +154,8 @@ struct ConditioningView: View {
             } icon: {
                 Image(systemName: "heart.fill").foregroundStyle(HeartRateZones.tint(for: zone))
             }
-            .font(.headline)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
             .accessibilityElement(children: .combine)
         }
     }

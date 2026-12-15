@@ -13,6 +13,14 @@ struct CardioConfirmView: View {
     @FocusState private var turning: CardioDraft.Field?
     /// The crown's position; each step from where it was is a step of the number.
     @State private var crown = 0.0
+    /// Which of them it may turn: never one that's scrolled out of sight.
+    @State private var numbers: CrownNumbers
+
+    init(item: Int, entry: CardioEntry) {
+        self.item = item
+        self.entry = entry
+        _numbers = State(initialValue: CrownNumbers(entry.draft))
+    }
 
     private var draft: CardioDraft { entry.draft }
     private var asksHowFar: Bool { draft.stage == .howFar }
@@ -29,21 +37,17 @@ struct CardioConfirmView: View {
             }
         }
         .onChange(of: crown) { old, new in
-            let steps = Int(new.rounded()) - Int(old.rounded())
-            if steps != 0, let turning { model.stepCardio(item: item, turning, by: steps) }
+            guard let field = turning else { return }
+            guard let steps = numbers.turn(field, from: old, to: new) else {
+                turning = nil
+                return
+            }
+            if steps != 0 { model.stepCardio(item: item, field, by: steps) }
         }
         .onAppear {
-            turning = firstToTurn
+            turning = numbers.first
             if asksHowFar { AccessibilityNotification.Announcement("How far did you get?").post() }
         }
-    }
-
-    /// What's still to fill in, or else the amount, the likeliest to have come out differently. The time alone is the clock's
-    /// and seldom wrong, so there the crown scrolls.
-    private var firstToTurn: CardioDraft.Field? {
-        let main = draft.fields.filter { !Self.isQuiet($0) }
-        if asksHowFar { return .amount }
-        return main.first { draft.value($0) == nil } ?? main.last
     }
 
     @ViewBuilder private var confirming: some View {
@@ -58,7 +62,7 @@ struct CardioConfirmView: View {
         ratings
             .padding(.top, 4)
         // Last, where it's found by someone looking for a way back and not hit by someone rating.
-        if entry.canKeepGoing {
+        if let live = model.live, entry.offersKeepGoing(in: live) {
             Button("Keep going") { model.keepCardioGoing(item: item) }
                 .buttonStyle(.plain)
                 .font(.footnote.weight(.semibold))
@@ -116,14 +120,16 @@ struct CardioConfirmView: View {
             .minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity, minHeight: 40)
             .contentShape(.rect)
-            .focusable()
+            // Only one on the screen: let go of, the focus can move to another by itself.
+            .focusable(numbers.takes(field))
             .focused($turning, equals: field)
             .digitalCrownRotation(
                 $crown, from: -1_000, through: 1_000, by: 1, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true
             )
             .onTapGesture { turning = field }
-            // Scrolled away, it lets go of the crown: one turned to reach the ratings doesn't change a number out of sight.
+            // Scrolled away, it lets go of the crown, which then scrolls.
             .onScrollVisibilityChange(threshold: 0.4) { visible in
+                numbers.show(field, visible)
                 if !visible, turning == field { turning = nil }
             }
             step(field, by: 1, "plus")
@@ -159,7 +165,9 @@ struct CardioConfirmView: View {
 
     // MARK: How it went
 
-    /// Just right is the accent and Double Tap's, as a set's is, but not while there's a number to fill in first.
+    /// Just right is the accent and Double Tap's, as a set's is, but not while there's a number to fill in first. It can be
+    /// under the screen's edge: Double Tap only presses a button that's on the screen, and scrolls toward this one until it is
+    /// (Apple's "Enabling double tap").
     private var ratings: some View {
         VStack(spacing: 6) {
             ForEach(SetRating.allCases) { rating in

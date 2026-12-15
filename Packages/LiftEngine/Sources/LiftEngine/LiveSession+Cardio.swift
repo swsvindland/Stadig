@@ -49,10 +49,28 @@ extension LiveSession {
         updatedAt = now
     }
 
-    /// A Done pressed by mistake taken back (`CardioDraft.keepGoing`): the clock goes on from its Start. Nothing without one.
+    /// Whether a piece's Done can be taken back, for its button on the phone and the Watch: there was a clock
+    /// (`CardioDraft.canKeepGoing`), and nothing else has been logged since it stopped. Going on after some lifting would count
+    /// the lifting as cardio.
+    public func offersKeepGoing(_ draft: CardioDraft, item index: Int) -> Bool {
+        guard items.indices.contains(index), draft.canKeepGoing, let finished = draft.finished else { return false }
+        return !hasLogged(besides: items[index].id, since: finished)
+    }
+
+    /// Whether a set of any other item was done at `date` or after it, by the sets' own times: one done before can get here
+    /// late from the Watch. `before` is the session as it was, to ask only of what's been logged since.
+    func hasLogged(besides item: UUID, since date: Date, beyond before: LiveSession? = nil) -> Bool {
+        let known = Set(before?.items.flatMap(\.sets).filter { $0.logged != nil }.map(\.id) ?? [])
+        return items.contains { other in
+            other.id != item && other.sets.contains { set in set.logged.map { $0.date >= date } == true && !known.contains(set.id) }
+        }
+    }
+
+    /// A Done pressed by mistake taken back (`CardioDraft.keepGoing`): the clock goes on from its Start. Nothing without one,
+    /// or once something else is logged (`offersKeepGoing`).
     public mutating func keepConditioningGoing(item index: Int, now: Date = Date()) {
         guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioStarted != nil, let ended = items[index].cardioEnded,
-            CardioDraft.isMeant(now, since: ended)
+            CardioDraft.isMeant(now, since: ended), !hasLogged(besides: items[index].id, since: ended)
         else { return }
         items[index].cardioEnded = nil
         updatedAt = now

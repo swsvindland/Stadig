@@ -5,8 +5,9 @@ import SystemCore
 // A cardio piece on the Watch: its clock, what the wrist is tapped for while it runs, the entry after it and what's logged of
 // it. The Watch draws it and keeps the two in `WatchModel`; what they mean is here, with tests.
 
-/// A countdown or stopwatch the Watch is running for one item: a timed drill or a cardio piece. Stored with the Watch's
-/// session, so it goes on with the app closed.
+/// A countdown or stopwatch the Watch is running for one item: a timed drill or a cardio piece. Stored with a session of the
+/// Watch's own, so it goes on with the app closed. A session the phone runs isn't stored here, so there a relaunch of the
+/// Watch app loses it, and what's left is the phone's clock, if it was started there.
 public struct ItemTimer: Codable, Hashable, Sendable {
     public var item: UUID
     public var set: Int
@@ -22,11 +23,15 @@ public struct ItemTimer: Codable, Hashable, Sendable {
         self.ended = ended
     }
 
-    /// Whether it goes on when the phone sends its session again, which doesn't know of this clock: not once its set is
-    /// logged, skipped or gone, nor on another exercise.
+    /// Whether it goes on after a change to the session, made here or on the phone: not once its set is logged, skipped or
+    /// gone, nor on another exercise. A running cardio clock is stopped by a set of anything else, as the phone's is
+    /// (`LiveSession.stopRunningCardio`), and one that's done stays for its numbers. A drill's countdown goes on only in front:
+    /// it would go off behind the next exercise, and show again on the way back.
     public func goesOn(from before: LiveSession, to after: LiveSession) -> Bool {
         guard let was = before.items.first(where: { $0.id == item }), let now = after.items.first(where: { $0.id == item }) else { return false }
-        return now.exerciseID == was.exerciseID && !now.skipped && now.sets.indices.contains(set) && now.sets[set].isOpen
+        guard now.exerciseID == was.exerciseID, !now.skipped, now.sets.indices.contains(set), now.sets[set].isOpen else { return false }
+        if now.cardioPlan == nil { return after.current.map { after.items[$0.item].id } == item }
+        return ended != nil || !after.hasLogged(besides: item, since: started, beyond: before)
     }
 }
 
@@ -44,10 +49,7 @@ public struct CardioEntry: Hashable, Sendable {
     /// cardio there to do.
     public init?(for item: LiveItem, clock: ItemTimer?, held: CardioEntry?, exercise: Exercise, distance: DistanceUnit) {
         guard let plan = item.cardioPlan, let next = item.nextSet else { return nil }
-        let own = clock?.item == item.id ? clock : nil
-        // Started on the phone, it's timed from there; a Done here, or going on after one there, makes a clock of its own.
-        let started = own?.started ?? item.cardioStarted
-        let ended = own == nil ? item.cardioEnded : own?.ended
+        let (started, ended) = item.cardioClock(clock)
         if let held, held.item == item.id, held.exerciseID == item.exerciseID, held.draft.started == started, held.draft.finished == ended {
             self = held
             return
@@ -68,13 +70,15 @@ public struct CardioEntry: Hashable, Sendable {
         return draft.finished.map { ItemTimer(item: item, set: 0, started: started, ended: $0) }
     }
 
-    /// `CardioDraft.canKeepGoing`.
-    public var canKeepGoing: Bool { draft.canKeepGoing }
+    /// Whether Done can be taken back (`LiveSession.offersKeepGoing`).
+    public func offersKeepGoing(in live: LiveSession) -> Bool {
+        live.items.firstIndex { $0.id == item }.map { live.offersKeepGoing(draft, item: $0) } ?? false
+    }
 
     /// A Done pressed by mistake taken back (`CardioDraft.keepGoing`): the timer as it was. Nil when it can't be.
-    public func keptGoing(now: Date) -> ItemTimer? {
+    public func keptGoing(in live: LiveSession, now: Date) -> ItemTimer? {
         var draft = draft
-        guard draft.keepGoing(now: now) else { return nil }
+        guard offersKeepGoing(in: live), draft.keepGoing(now: now) else { return nil }
         return draft.started.map { ItemTimer(item: item, set: 0, started: $0) }
     }
 }
@@ -97,6 +101,13 @@ extension LiveItem {
         return ConditioningPlan(minutes: max(1, (plan.seconds ?? 600) / 60), zones: 2...3, style: .steady)
     }
 
+    /// A cardio piece's clock as the Watch goes by it, for its face and its taps alike: the Watch's own when it's for this
+    /// piece, else the phone's, for one started there. A Done here, or going on after one there, makes it the Watch's own.
+    public func cardioClock(_ timer: ItemTimer?) -> (started: Date?, ended: Date?) {
+        if let timer, timer.item == id { return (timer.started, timer.ended) }
+        return (cardioStarted, cardioEnded)
+    }
+
     /// Whether the Watch offers another exercise for it: a lift or a cardio piece with something left to do.
     public var offersSwap: Bool { !isDone && (plan.isStrength || plan.conditioning != nil) }
 }
@@ -117,10 +128,19 @@ extension ConditioningPlan {
         return target.kind == .baseline || target.kind == .held || target.amount == nil
     }
 
+    /// What it asks for while it runs. An interval's pattern and its minutes are on the face by then with the clock, where
+    /// there's no room for both: "Level 10 for 8 rounds".
+    public var runningSummary: String {
+        guard style == .intervals, target != nil, let end = summary.range(of: " · ") else { return summary }
+        return String(summary[..<end.lowerBound])
+    }
+
     /// The next tap after `now`, for a piece started at `started`; nil once its minutes are up, and always for one that runs
     /// until an amount. No round begins as the minutes end.
     public func nextCue(started: Date, after now: Date) -> (date: Date, cue: CardioCue)? {
         let end = started.addingTimeInterval(TimeInterval(minutes * 60))
+        // Started on a phone whose time is a little ahead, it hasn't begun here yet.
+        let now = max(now, started)
         guard isTimed, end > now else { return nil }
         if let (work, easy) = interval {
             let cycle = Double(work + easy)
@@ -146,10 +166,13 @@ extension ConditioningPlan {
 }
 
 extension LiveSession {
-    /// The clock the phone started on the cardio piece in front, for the Watch to tap by while it has none of its own.
-    public var phonesCardioClock: ItemTimer? {
-        guard let current, let started = items[current.item].cardioStarted else { return nil }
-        return ItemTimer(item: items[current.item].id, set: current.set, started: started, ended: items[current.item].cardioEnded)
+    /// The next tap on the wrist for the cardio piece in front, by the clock its face shows (`LiveItem.cardioClock`). Nil when
+    /// that isn't running, or it's something else in front: a clock left running behind another exercise taps for nothing.
+    public func nextCardioCue(_ timer: ItemTimer?, after now: Date) -> (date: Date, cue: CardioCue)? {
+        guard let current, let plan = items[current.item].cardioPlan else { return nil }
+        let clock = items[current.item].cardioClock(timer)
+        guard let started = clock.started, clock.ended == nil else { return nil }
+        return plan.nextCue(started: started, after: now)
     }
 
     /// What the Watch logs a cardio piece with: the time and the numbers confirmed, the exercise they're for, in case the phone
@@ -160,5 +183,43 @@ extension LiveSession {
             item: items[index].id, minutes: logged.minutes, averageHeartRate: averageHeartRate(from: logged.from, to: logged.to),
             zoneMinutes: zoneMinutes(from: logged.from, to: logged.to, zones: zones), result: logged.result,
             exerciseID: items[index].exerciseID, doneAt: logged.to)
+    }
+}
+
+/// Which of a cardio piece's numbers the Watch's crown may turn while they're confirmed: only one that's on the screen. The
+/// ratings are under them, and a crown turned to get there mustn't change a number nobody can see, so a number scrolled away
+/// can't be given the crown either, by a tap or by the system.
+public struct CrownNumbers: Hashable, Sendable {
+    /// The one it begins with: what's still to fill in, or else the amount, the likeliest to have come out differently. None
+    /// with only the time, which the clock has right, so there the crown scrolls.
+    public private(set) var first: CardioDraft.Field?
+    private var onScreen: Set<CardioDraft.Field> = []
+
+    public init(_ draft: CardioDraft) {
+        let numbers = draft.fields.filter { $0 == .intensity || $0 == .amount }
+        first = draft.stage == .howFar ? .amount : numbers.first { draft.value($0) == nil } ?? numbers.last
+    }
+
+    /// Whether the crown can be given to it. The first one can before it's known to be on the screen, as the screen opens.
+    public func takes(_ field: CardioDraft.Field) -> Bool { onScreen.contains(field) || first == field }
+
+    /// A number came on the screen, or left it. One that never was on it is never heard of.
+    public mutating func show(_ field: CardioDraft.Field, _ visible: Bool) {
+        if visible {
+            onScreen.insert(field)
+        } else {
+            onScreen.remove(field)
+            if first == field { first = nil }
+        }
+    }
+
+    /// The steps a turn of the crown makes of a number. Nil, changing nothing, when it isn't on the screen: the crown is to be
+    /// let go of, and then scrolls.
+    public mutating func turn(_ field: CardioDraft.Field, from old: Double, to new: Double) -> Int? {
+        guard onScreen.contains(field) else {
+            if first == field { first = nil }
+            return nil
+        }
+        return Int(new.rounded()) - Int(old.rounded())
     }
 }

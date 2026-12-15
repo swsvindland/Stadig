@@ -112,17 +112,18 @@ struct CardioControls: View {
     private func confirming(_ draft: CardioDraft) -> some View {
         @Bindable var shared = shared
         let scrolls = dynamicType.isAccessibilitySize && !scale.isLarge
+        let offersKeepGoing = model.live?.offersKeepGoing(draft, item: itemIndex) == true
         let numbers = VStack(alignment: .leading, spacing: 12) {
             // Under the numbers where they scroll: over them, the rest fills all there is to see.
             if scrolls {
                 SectionEyebrow("How did it go?")
                 CardioFields(draft: $shared.cardio, screen: Self.screen)
                 missing(draft)
-                if draft.canKeepGoing { keepGoing }
+                if offersKeepGoing { keepGoing }
             } else {
                 HStack(spacing: 8) {
                     SectionEyebrow("How did it go?")
-                    if draft.canKeepGoing { keepGoing }
+                    if offersKeepGoing { keepGoing }
                 }
                 missing(draft)
                 CardioFields(draft: $shared.cardio, screen: Self.screen)
