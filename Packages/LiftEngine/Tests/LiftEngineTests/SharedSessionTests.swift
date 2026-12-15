@@ -120,6 +120,39 @@ struct SharedSessionTests {
         #expect(taken && watch.pending.isEmpty && watch.session == phone)
     }
 
+    @Test("cardio logged by a Watch from before it asked for numbers lands without them")
+    func aWatchFromBeforeStillLogs() throws {
+        var (phone, environment) = session()
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        let id = phone.items[index].id
+        let old = """
+            {"kind":{"logConditioning":{"item":"\(id)","minutes":12,"averageHeartRate":131.5,"zoneMinutes":{"2":11.5}}},
+            "session":"\(phone.id)","sequence":1,"date":\(start.timeIntervalSinceReferenceDate)}
+            """
+        let change = try JSONDecoder().decode(SessionChange.self, from: Data(old.utf8))
+        #expect(change.kind == .logConditioning(item: id, minutes: 12, averageHeartRate: 131.5, zoneMinutes: [2: 11.5]))
+        let taken = phone.take(change, environment: environment)
+        #expect(taken)
+        let log = try #require(phone.items[index].conditioning)
+        #expect(log.minutes == 12 && log.averageHeartRate == 131.5 && log.zoneMinutes == [2: 11.5])
+        #expect(log.numbers == nil && log.rating == nil && log.seconds == nil)
+    }
+
+    @Test("cardio's numbers confirmed on the Watch reach the phone's log")
+    func cardiosNumbersCross() throws {
+        var (phone, environment) = session()
+        var watch = MirroredSession(phone, sentAt: start)
+        let item = try #require(phone.items.first { $0.plan.role == .conditioning })
+        let result = CardioResult(numbers: CardioNumbers(intensity: 8, amount: 94), rating: .orange, seconds: 1195)
+        let made = watch.make(
+            .logConditioning(item: item.id, minutes: 20, averageHeartRate: nil, zoneMinutes: [:], result: result), environment: environment,
+            now: start)
+        let sent = try JSONDecoder().decode(SessionChange.self, from: JSONEncoder().encode(try #require(made)))
+        deliver([sent], to: &phone, environment)
+        let log = try #require(phone.items.first { $0.id == item.id }?.conditioning)
+        #expect(log.numbers == result.numbers && log.rating == .orange && log.seconds == 1195 && log.counts == true)
+    }
+
     @Test("a change made to another session isn't taken")
     func anotherSessionsChange() throws {
         var (phone, environment) = session()

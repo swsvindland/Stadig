@@ -14,6 +14,8 @@ public struct SessionEnvironment: Sendable {
     public var heartRateGuidedRest: Bool
     /// Past sauna and steam sessions, for today's time.
     public var heat: [HeatLog] = []
+    /// Each cardio piece's logs, oldest first, for what one swapped to asks.
+    public var cardio: [String: [ConditioningLog]] = [:]
 
     public init(
         catalog: ExerciseCatalog, gym: Gym, trust: TrustState, phase: PhaseEffects, bodyweightKg: Double?,
@@ -721,12 +723,17 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         updatedAt = now
     }
 
-    public mutating func logConditioning(item index: Int, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], now: Date = Date()) {
+    /// Logs a cardio piece: its minutes, the numbers confirmed after it, and what it had asked for.
+    public mutating func logConditioning(
+        item index: Int, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, now: Date = Date()
+    ) {
         guard items.indices.contains(index) else { return }
         let zone = items[index].plan.conditioning?.zones.lowerBound ?? 2
+        let target = items[index].plan.conditioning?.target
         items[index].conditioning = ConditioningLog(
             exerciseID: items[index].exerciseID, minutes: minutes,
-            averageHeartRate: averageHeartRate, zoneMinutes: zoneMinutes, zone: zone)
+            averageHeartRate: averageHeartRate, zoneMinutes: zoneMinutes, zone: zone, numbers: result?.numbers, setting: result?.setting,
+            rating: result?.rating, seconds: result?.seconds, asked: target?.numbers, counts: target?.counts)
         for s in items[index].sets.indices where items[index].sets[s].isOpen {
             items[index].sets[s].logged = LoggedSet(
                 exerciseID: items[index].exerciseID, date: now, kind: .working, loadKg: 0, reps: 1,

@@ -1141,6 +1141,7 @@ final class AppModel {
             heartRateGuidedRest: settings.heartRateGuidedRest, zones: zones, units: profile.units, startingLoads: startingLoads)
         context.injuries = analysis.life.injuries
         context.avoid = settings.avoid
+        context.cardio = PhoneContext.recentCardio(analysis.cardio)
         return context
     }
 

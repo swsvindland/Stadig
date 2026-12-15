@@ -490,7 +490,7 @@ export const scores: Score[] = [
     source: "VO₂ max, resting heart rate, benchmarks and weekly cardio.",
     value: 48,
     trend: "on pace",
-    next: "Add 20 minutes of Zone 2 this week",
+    next: "Add 20 minutes of easy cardio this week",
   },
   {
     name: "Agility",

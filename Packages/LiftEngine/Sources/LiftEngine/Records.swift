@@ -255,6 +255,17 @@ public struct OverflowItem: Codable, Hashable, Sendable {
     }
 }
 
+extension OverflowItem {
+    // A block built before cardio was asked for in numbers keeps "20 min Zone 2" in its days until it ends.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(SessionBlockKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title).replacingOccurrences(of: "Zone 2", with: "easy cardio")
+        minutes = try c.decode(Int.self, forKey: .minutes)
+        stat = try c.decode(StatKind.self, forKey: .stat)
+    }
+}
+
 public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var name: String

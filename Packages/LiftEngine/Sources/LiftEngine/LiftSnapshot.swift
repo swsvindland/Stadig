@@ -82,6 +82,7 @@ public struct LiftSnapshot: Sendable {
             bodyweightKg: bodyweightKg, history: analysis.history,
             enduranceScore: analysis.endurance.score, heartRateGuidedRest: settings.heartRateGuidedRest)
         environment.heat = analysis.heat
+        environment.cardio = analysis.cardio
         return environment
     }
 

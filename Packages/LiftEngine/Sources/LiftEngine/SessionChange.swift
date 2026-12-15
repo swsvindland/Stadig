@@ -20,7 +20,9 @@ public struct SessionChange: Codable, Hashable, Sendable {
         case swap(item: UUID, to: String)
         case endRest
         case extendRest(seconds: Int)
-        case logConditioning(item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double])
+        /// A cardio piece, with the numbers confirmed after it. A change from a Watch a version behind has no result, and
+        /// logs the minutes alone.
+        case logConditioning(item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil)
         /// The session's mobility test: its seconds or its place in the ratings, and whether it hurt.
         case logMobility(item: UUID, value: Double, painful: Bool)
     }
@@ -86,9 +88,9 @@ extension LiveSession {
         case .extendRest(let seconds):
             guard rest != nil else { return false }
             extendRest(by: seconds, now: now)
-        case .logConditioning(let id, let minutes, let average, let zoneMinutes):
+        case .logConditioning(let id, let minutes, let average, let zoneMinutes, let result):
             guard let index = item(id) else { return false }
-            logConditioning(item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, now: now)
+            logConditioning(item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, result: result, now: now)
         case .logMobility(let id, let value, let painful):
             guard let index = item(id), items[index].mobilityTest != nil else { return false }
             logMobility(item: index, value: value, painful: painful, now: now)

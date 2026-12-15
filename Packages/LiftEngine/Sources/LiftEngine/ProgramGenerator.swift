@@ -956,7 +956,8 @@ struct Builder {
                 blocks.append(SessionBlockPlan(kind: .conditioning, minutes: m, slots: Self.stableIDs([slot], in: day, block: .conditioning)))
             } else {
                 overflow.append(
-                    OverflowItem(kind: .conditioning, title: style == .steady ? "20 min Zone 2" : "15 min intervals", minutes: 20, stat: .endurance))
+                    OverflowItem(
+                        kind: .conditioning, title: style == .steady ? "20 min easy cardio" : "15 min intervals", minutes: 20, stat: .endurance))
             }
         }
         // Stretches for what the fit kept, within any time kept for the block.

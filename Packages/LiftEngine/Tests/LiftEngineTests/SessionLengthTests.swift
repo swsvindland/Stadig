@@ -232,7 +232,8 @@ struct SessionLengthTests {
     }
 
     @Test(
-        "a deload says what stays only where the session has it", arguments: [(30, ""), (45, " Zone 2 stays."), (60, " Mobility and Zone 2 stay.")])
+        "a deload says what stays only where the session has it",
+        arguments: [(30, ""), (45, " Easy cardio stays."), (60, " Mobility and easy cardio stay.")])
     func deloadNote(minutes: Int, stays: String) throws {
         let profile = Fixture.profile(days: 3, minutes: minutes)
         let m = ProgramGenerator.generate(Fixture.input(profile))

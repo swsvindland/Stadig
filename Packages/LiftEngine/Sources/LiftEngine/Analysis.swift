@@ -174,6 +174,8 @@ public struct LiftAnalysis: Sendable {
     public var adherence: [AdherenceItem]
     /// Every sauna and steam session, oldest first.
     public var heat: [HeatLog] = []
+    /// Each cardio piece's logs, oldest first.
+    public var cardio: [String: [ConditioningLog]] = [:]
     /// The daily step aim, when Health has enough steps to know the usual count.
     public var steps: StepAim?
     /// The week's questions, while there's a week to ask about (`WeekReview.due`).
@@ -338,6 +340,7 @@ public enum Analyst {
             block: block, upcoming: upcoming, suggestedDeload: suggestedDeload, next: next, assessment: assessment,
             actions: [], quests: [], calendar: calendar, adherence: adherence)
         analysis.heat = sessions.flatMap { $0.heat ?? [] }.sorted { $0.date < $1.date }
+        analysis.cardio = Dictionary(grouping: sessions.flatMap(\.conditioning), by: \.exerciseID)
         analysis.steps = stepAim
         analysis.week = WeekReview.due(
             today: today, sessions: sessions, activities: state.activities, recurring: state.profile.recurring, answers: state.weeks,
@@ -533,7 +536,7 @@ public enum Analyst {
                 NextAction(
                     id: "zone2", kind: .conditioning, stat: .endurance, title: "Build the engine",
                     detail: "Under an hour of easy cardio a week.",
-                    action: "Add 20 minutes of Zone 2 on a free evening this week.", priority: 2))
+                    action: "Add 20 minutes of easy cardio on a free evening this week.", priority: 2))
         }
         return list.sorted { $0.priority > $1.priority }
     }

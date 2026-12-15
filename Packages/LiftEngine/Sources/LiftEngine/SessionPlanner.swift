@@ -192,6 +192,8 @@ public struct PlanningContext: Sendable {
     public var sessionIndexInWeek: Int
     /// Past sauna and steam sessions, for today's time.
     public var heat: [HeatLog] = []
+    /// Each cardio piece's logs, oldest first, for what it asks next.
+    public var cardio: [String: [ConditioningLog]] = [:]
     /// Steps of sets the week's questions have earned (`VolumeSteps`): a work set more on that many of
     /// the session's lifts, as far as its minutes allow.
     public var volumeSteps = 0
@@ -223,11 +225,12 @@ public struct PlanningContext: Sendable {
     /// Thermometers read in Fahrenheit where weights are in pounds, as the apps show them.
     public var fahrenheit: Bool { profile.units.weight == .lb }
 
-    /// What the analysis knows that shapes a session beyond the block: past heat, the steps of sets
+    /// What the analysis knows that shapes a session beyond the block: past heat and cardio, the steps of sets
     /// the week's questions earned, the lifts that stalled, the rests the person takes, and where their
     /// mobility stands.
     public mutating func adopt(_ analysis: LiftAnalysis) {
         heat = analysis.heat
+        cardio = analysis.cardio
         volumeSteps = analysis.volumeSteps
         // As the next block reads them: a stall that's a programming problem, not a cut's or a beat-up one's.
         stalled = Set(analysis.stalls.filter { $0.reading == .programming }.map(\.exerciseID))
@@ -310,10 +313,10 @@ public enum SessionPlanner {
         }
         if blockWeek == .deload && !light {
             // What stays is what this session has: a 30-minute day has neither.
-            let stays = [(SessionBlockKind.cooldown, "Mobility"), (.conditioning, "Zone 2")].filter { kind, _ in
+            let stays = [(SessionBlockKind.cooldown, "mobility"), (.conditioning, "easy cardio")].filter { kind, _ in
                 day.blocks.contains { $0.kind == kind } && (kind != .conditioning || !med)
             }.map(\.1)
-            let staying = stays.isEmpty ? "" : " \(stays.joined(separator: " and ")) stay\(stays.count == 1 ? "s" : "")."
+            let staying = stays.isEmpty ? "" : " \(stays.joined(separator: " and ").capitalizedFirst) stay\(stays.count == 1 ? "s" : "")."
             notes.append("Deload: fewer sets, lighter, nowhere near failure.\(staying)")
         }
         if checkIn { notes.append("Check-in: you're fresh, so rep-outs and tests land today.") }
@@ -439,14 +442,8 @@ public enum SessionPlanner {
                         repRange: slot.repRange, rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false),
                         seconds: slot.seconds, reason: slot.reason))
             case .conditioning:
-                var plan = slot.conditioning ?? ConditioningPlan(minutes: 15, zones: 2...3, style: .steady)
-                if deload {
-                    // Zone 2 stays in a deload; intervals don't.
-                    plan.style = .steady
-                    plan.zones = 2...2
-                    plan.workSeconds = nil
-                    plan.restSeconds = nil
-                }
+                let (exercise, plan) = conditioning(
+                    slot, exercise: exercise, easy: deload || life.reentry, of: mesocycle, context: context)
                 items.append(
                     PlannedItem(
                         id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: .conditioning, exerciseID: exercise.id, role: .conditioning,
@@ -516,7 +513,8 @@ public enum SessionPlanner {
         // Against what the session aims for: past an hour the length set is the most it can run, not a
         // time to fill.
         let aim = SessionLength.aim(ceiling: minutesBudget)
-        if !med, !light, !deload, planned + plannedSoFar.mobilityMinutes <= aim - 10 {
+        // Cardio counts at its slice: a target still climbing to it isn't the lifting's doing.
+        if !med, !light, !deload, planned + cardioToCome(items) + plannedSoFar.mobilityMinutes <= aim - 10 {
             let outside = context.profile.recurring.isEmpty ? "" : " Your training outside the gym spends the same recovery."
             let under = aim < minutesBudget ? "under the hour sessions aim for" : "under your \(minutesBudget)"
             notes.append(

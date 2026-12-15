@@ -26,6 +26,9 @@ public struct PhoneContext: Codable, Hashable, Sendable {
     /// Injuries in force and exercises set aside, so a swap on the Watch offers what the phone's would.
     public var injuries: [Injury]?
     public var avoid: Set<String>?
+    /// Each cardio piece's last logs (`recentCardio`), oldest first, so one swapped to on the Watch asks what it would on
+    /// the phone. Nil from a phone that doesn't send them.
+    public var cardio: [String: [ConditioningLog]]?
     /// The scores as the phone shows them, for the Watch's summary. Nil from a phone that doesn't
     /// send them.
     public var scores: WatchScores?
@@ -53,9 +56,11 @@ public struct PhoneContext: Codable, Hashable, Sendable {
     }
 
     public func environment(catalog: ExerciseCatalog) -> SessionEnvironment {
-        SessionEnvironment(
+        var environment = SessionEnvironment(
             catalog: catalog, gym: gym, trust: trust, phase: phase, bodyweightKg: bodyweightKg, history: history,
             enduranceScore: enduranceScore, heartRateGuidedRest: heartRateGuidedRest)
+        environment.cardio = cardio ?? [:]
+        return environment
     }
 
     /// What an exercise could be swapped for in this gym, as the phone's session offers it: none that
