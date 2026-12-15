@@ -7,10 +7,14 @@ import SystemCore
 
 /// The session as a vertical tape down the right third: each exercise with its sets as ticks (done
 /// ones filled with their rating's dot, the one in front of you outlined), a marker at now, when each
-/// one still to come should start, and at the foot the rest and when it should all be done.
+/// one still to come should start, and at the foot the rest and when it should all be done. A tap on
+/// an exercise opens it on the board beside the tape.
 struct SessionTape: View {
     @Environment(AppModel.self) private var model
     let live: LiveSession
+    /// The exercise the board beside it shows.
+    let shown: Int?
+    let open: (Int) -> Void
 
     /// "6:48", without the AM or PM a glance across the room doesn't need.
     private static let time = Date.FormatStyle().hour(.defaultDigits(amPM: .omitted)).minute()
@@ -26,8 +30,17 @@ struct SessionTape: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
                             ForEach(Array(live.items.enumerated()), id: \.element.id) { index, item in
-                                row(index, item, start: timeline.starts[item.id])
-                                    .id(item.id)
+                                Button {
+                                    open(index)
+                                } label: {
+                                    row(index, item, start: timeline.starts[item.id])
+                                }
+                                .buttonStyle(.plain)
+                                .hoverHighlight()
+                                .accessibilityHint(shown == index ? "" : live.current?.item == index ? "Goes back to it" : "Shows its sets")
+                                .accessibilityAddTraits(shown == index ? .isSelected : [])
+                                .accessibilityIdentifier("scoreboard.exercise")
+                                .id(item.id)
                             }
                         }
                         // The tape itself: one track down the session, the sets ticked off it.
@@ -137,11 +150,17 @@ struct SessionTape: View {
             }
             .padding(.top, CGFloat(warmups.count) * 8 - 4)
             Spacer(minLength: 0)
+            // Nothing further to open on the one the board shows; its room stays, so the names line up.
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
+                .opacity(shown == index ? 0 : 1)
+                .padding(.top, CGFloat(warmups.count) * 8)
+                .padding(.leading, -6)
         }
         .padding(.vertical, current ? 8 : 0)
+        .contentShape(.rect)
         .background {
-            // A wash rather than a fill, so the track still runs through the exercise in front of you.
-            if current { Rectangle().fill(Ink.text.opacity(0.06)).padding(.horizontal, -24) }
+            // A wash rather than a fill, so the track still runs through the exercise the board shows.
+            if shown == index { Rectangle().fill(Ink.text.opacity(0.06)).padding(.horizontal, -24).padding(.vertical, current ? 0 : -8) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([exercise.name, detail, current ? "now" : nil].compactMap { $0 }.joined(separator: ", "))

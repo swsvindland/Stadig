@@ -579,7 +579,9 @@ private struct FloorRestContent: View {
                         .font(.system(size: 88, weight: .heavy)).tracking(-4)
                         .monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.3)
-                    if let note = next.repOut ? (next.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can") : live.message {
+                    if let note = next.repOut
+                        ? (next.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can") : live.messageForNextSet
+                    {
                         Text(note).font(.title2.weight(.bold)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
                     if let bpm = model.currentHeartRate {
