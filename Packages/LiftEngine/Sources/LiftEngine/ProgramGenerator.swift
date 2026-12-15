@@ -198,6 +198,9 @@ public enum ProgramGenerator {
     /// The same day fitted to a different amount of time ("I've only got 30 minutes today").
     /// Lifting keeps its exercises in order of importance; cardio's slice follows the time.
     public static func refit(_ day: PlannedDay, minutes: Int, input: GeneratorInput) -> PlannedDay {
+        // The day keeps the ranges its block trains, whatever comes into it: `previous` is that block.
+        var input = input
+        input.keepFocus = input.keepFocus ?? input.previous?.focus
         var builder = Builder(input: input)
         builder.gatherPriorities()
         var lifting = day
@@ -226,7 +229,7 @@ public enum ProgramGenerator {
 struct Builder {
     let input: GeneratorInput
     let emphasis: GoalEmphasis
-    /// The new block's. A refit's `previous` is the block it refits, so a refit never chooses ranges.
+    /// The new block's, or the one a refitted day belongs to (`ProgramGenerator.refit`).
     let focus: BlockFocus
     let availability: Availability
     var reasons: [String] = []
@@ -746,7 +749,9 @@ struct Builder {
     /// someone more mobile, whose time keeps room for it. `keeping` names accessory slots the week
     /// would otherwise go without (`keepEveryScoredLift`). `minutes` is what the day aims for; a
     /// `ceiling` past it is time the weeks a standard block builds to may grow their sets into.
-    func fitTime(_ day: PlannedDay, minutes: Int, ceiling: Int? = nil, allowance: Double = .infinity, keeping: Set<UUID> = []) -> PlannedDay {
+    func fitTime(
+        _ day: PlannedDay, minutes: Int, ceiling: Int? = nil, allowance: Double = .infinity, keeping: Set<UUID> = [], partner: PartnerSource = .day
+    ) -> PlannedDay {
         var day = day
         let short = minutes <= 35
         // Supersets and a drill in the rests are a short session's, decided again for this length: a
@@ -757,8 +762,13 @@ struct Builder {
             slot.restFiller = nil
             return slot
         }
+        let pair = short ? plannedPair(day) : nil
         var main = (day.blocks.first { $0.kind == .main }?.slots ?? []).map(unpaired)
         var accessory = (day.blocks.first { $0.kind == .accessory }?.slots ?? []).map(unpaired)
+        if pair == nil {
+            accessory = unpairedAccessories(main) + accessory
+            main.removeAll { $0.role != .main }
+        }
         let resolve = { (slot: SlotPlan) in input.catalog.resolve(slot.exerciseID) }
         let mainSeconds = main.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
         let accessorySeconds = accessory.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
@@ -815,18 +825,14 @@ struct Builder {
             remaining -= extra
         }
 
-        // Fit the lifting into its share: two compounds (supersetted when they don't compete, unless supersets are off) in a
-        // short session; otherwise the main lifts, then accessories in order while they fit.
-        if short {
-            main = Array(main.prefix(2))
-            if main.count == 2, input.settings.pairsSupersets,
-                resolve(main[0]).pattern.isLowerBody != resolve(main[1]).pattern.isLowerBody
-                    || region(of: resolve(main[0])) != region(of: resolve(main[1]))
-            {
-                main[0].supersetGroup = 1
-                main[1].supersetGroup = 1
-            }
+        // Fit the lifting into its share: two lifts (a superset when they don't compete, unless supersets are off: `shortDay`) in
+        // a short session; otherwise the main lifts, then accessories in order while they fit.
+        if let pair {
+            main = pair
+        } else if short {
+            (main, accessory) = shortDay(main: main, accessory: accessory, from: partner)
         }
+        if short { accessory = withinThreeLifts(accessory, after: main, keeping: keeping) }
         var liftingBudget = ((allocation[.main] ?? 0) + (allocation[.accessory] ?? 0)) * 60
         let seconds = { (slots: [SlotPlan]) in liftingSeconds(slots) }
         let unthinned = main
@@ -837,6 +843,7 @@ struct Builder {
                 main[i].sets = main[i].sets.map { max(2, $0 - 1) }
             } else if main.count > 1 {
                 main.removeLast()
+                if main.count == 1 { main[0].supersetGroup = nil }
             } else {
                 break
             }
@@ -974,9 +981,10 @@ struct Builder {
     }
 
     /// A scored lift the time budget leaves out of the whole week (the third on a day, behind two
-    /// main lifts at strength rests) is fitted again on the first day that had it, ahead of the
-    /// cheaper accessories that took its place. Plans that train every scored lift don't change, and
-    /// a refit for a short day doesn't do this: one day without it isn't a week.
+    /// main lifts at strength rests, or a second main lift whose place in a short day's pair went to
+    /// one that needs no bar) is fitted again on the first day that had it, ahead of the cheaper
+    /// accessories that took its place. Plans that train every scored lift don't change, and a refit
+    /// for a short day doesn't do this: one day without it isn't a week.
     mutating func keepEveryScoredLift(_ days: inout [PlannedDay], unfitted: [PlannedDay], minutes: Int, ceiling: Int, allowance: Double) {
         let catalog = input.catalog
         let category = { (slot: SlotPlan) in catalog.resolve(slot.exerciseID).strength?.category }
@@ -984,20 +992,27 @@ struct Builder {
         var trained = Set(days.flatMap(\.strengthSlots).compactMap(category))
         var missing: [Int: Set<UUID>] = [:]
         for lift in StrengthCategory.allCases where !trained.contains(lift) {
-            guard let d = unfitted.indices.first(where: { accessories(unfitted[$0]).contains { category($0) == lift } }),
+            guard
+                let d = unfitted.indices.first(where: { accessories(unfitted[$0]).contains { category($0) == lift } })
+                    ?? unfitted.indices.first(where: { unfitted[$0].strengthSlots.contains { category($0) == lift } }),
                 let slot = accessories(unfitted[d]).first(where: { category($0) == lift })
+                    ?? unfitted[d].strengthSlots.first(where: { category($0) == lift })
             else { continue }
             missing[d, default: []].insert(slot.id)
         }
+        // Nothing missing, but the week's only lifts don't fit beside the pair the day has: it's fitted again too.
+        for d in days.indices where missing[d] == nil && overruns(days[d], of: days, minutes: ceiling) { missing[d] = [] }
         for (d, ids) in missing.sorted(by: { $0.key < $1.key }) {
             // The day's scored lifts that are the week's only one of their kind keep their place too,
             // so making room for one doesn't push out another.
             let elsewhere = Set(days.indices.filter { $0 != d }.flatMap { days[$0].strengthSlots }.compactMap(category))
-            let sole = accessories(days[d]).filter { category($0).map { !elsewhere.contains($0) } ?? false }.map(\.id)
+            let sole = days[d].strengthSlots.filter { $0.role != .main && category($0).map { !elsewhere.contains($0) } ?? false }.map(\.id)
             let keeping = ids.union(sole)
-            var day = fitTime(unfitted[d], minutes: minutes, ceiling: ceiling, allowance: allowance, keeping: keeping)
+            var day = fitTime(
+                unfitted[d], minutes: minutes, ceiling: ceiling, allowance: allowance, keeping: keeping,
+                partner: partner(for: unfitted[d], minutes: minutes, ceiling: ceiling, allowance: allowance, keeping: keeping))
             let now = elsewhere.union(day.strengthSlots.compactMap(category))
-            guard now.isStrictSuperset(of: trained) else { continue }
+            guard ids.isEmpty ? now.isSuperset(of: trained) : now.isStrictSuperset(of: trained) else { continue }
             trained = now
             var names: [String] = []
             var cut: [String] = []

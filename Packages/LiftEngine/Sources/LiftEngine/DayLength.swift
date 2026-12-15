@@ -47,14 +47,14 @@ enum DayTrim {
 
     /// The next thing to go in a week of the block, the latest in the session first: an accessory's
     /// sets past two, a main lift's past three, then an accessory whole (never one in `kept`, the
-    /// week's only work for a scored lift), and only then a main lift's third set. Nil when there's
-    /// nothing left to give.
+    /// week's only work for a scored lift, nor one paired with the day's first lift, whose rests it
+    /// fills), and only then a main lift's third set. Nil when there's nothing left to give.
     static func next(_ day: PlannedDay, week: Int, kept: Set<UUID>) -> Cut? {
         let main = day.strengthSlots.filter { $0.role == .main }
         let accessories = day.strengthSlots.filter { $0.role != .main }
         let over = { (sets: Int) in { (slot: SlotPlan) in slot.sets(week: week) > sets } }
         if let slot = accessories.last(where: over(fewestSets)) ?? main.last(where: over(mainSets)) { return .set(slot.id) }
-        if let slot = accessories.last(where: { !kept.contains($0.id) }) { return .lift(slot.id) }
+        if let slot = accessories.last(where: { !kept.contains($0.id) && $0.supersetGroup == nil }) { return .lift(slot.id) }
         return main.last(where: over(fewestSets)).map { .set($0.id) }
     }
 

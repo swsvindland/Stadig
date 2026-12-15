@@ -327,6 +327,7 @@ public enum SessionPlanner {
         var quests: [Quest] = []
         let droppedConditioning = med && day.blocks.contains { $0.kind == .conditioning }
         let slots = resolveSlots(day, med: med, light: light, availability: availability, context: context, notes: &notes)
+        let twoBars = supersetsNeedingTwoBars(slots, catalog: catalog)
 
         // Rep-outs: where and how many.
         let wantsRepOuts =
@@ -409,7 +410,7 @@ public enum SessionPlanner {
                     id: UUID(slot.id, salt: date.ordinal), slotID: slot.id, block: resolved.block, exerciseID: exercise.id, role: slot.role,
                     sets: all,
                     repRange: slot.repRange, rest: rest, seconds: slot.seconds,
-                    supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup,
+                    supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup.flatMap { twoBars.contains($0) ? nil : $0 },
                     restFiller: slot.restFiller, reason: slot.reason, note: prescription.reason, mode: prescription.mode,
                     substitutedFor: substitutedFor)
                 // Only when the sets took it: a style the prescription couldn't hold says nothing.
@@ -586,7 +587,7 @@ public enum SessionPlanner {
         for planBlock in day.blocks {
             if med, planBlock.kind != .main { continue }
             if light, planBlock.kind == .conditioning || planBlock.kind == .accessory { continue }
-            for slot in planBlock.slots {
+            for slot in med ? day.bigLifts(catalog: catalog) : planBlock.slots {
                 var exercise = catalog.resolve(slot.exerciseID)
                 var substitutedFor: String?
                 if !availability.allows(exercise) || life.excludes(exercise) || context.settings.avoid.contains(exercise.id) {
