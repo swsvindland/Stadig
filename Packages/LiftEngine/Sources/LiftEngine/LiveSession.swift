@@ -127,18 +127,18 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     /// fatigue says; a rep-out keeps its kind, and a rest-pause or drop set its style, with its parts
     /// worked out again for the new weight and reps. Nil when no open work set is left after it.
     mutating func adjustOpenSets(after logged: LoggedSet, at index: Int, environment: SessionEnvironment) -> SetAdjustment? {
-        guard let next = sets.indices.first(where: { $0 > index && sets[$0].isOpen && sets[$0].prescription.kind != .warmup }) else { return nil }
+        guard let next = sets.indices.first(where: { $0 > index && sets[$0].isOpen && sets[$0].prescription.kind.countsAsWork }) else { return nil }
         let exercise = environment.catalog.resolve(exerciseID)
         let increments = environment.increments(for: exercise)
         let context = Autoregulation.Context(
             exercise: exercise, increments: increments, trust: environment.trust,
             repRange: plan.repRange, verifiedAlready: verified, hasSafeties: environment.gym.hasSafeties,
-            restSeconds: plan.rest.target > 0 ? plan.rest.target : SetFatigue.typicalRest)
+            restSeconds: plan.rest.target > 0 ? plan.rest.target : SetFatigue.typicalRest, strength: plan.strength == true)
         let result = Autoregulation.next(after: logged, planned: sets[next].prescription, context: context)
         if result.kind == .verify { verified = true }
         var updated = result.next
         var basis = result.fatigue
-        for later in sets.indices where later >= next && sets[later].isOpen {
+        for later in sets.indices where later >= next && sets[later].isOpen && sets[later].prescription.kind.countsAsWork {
             // Each later set as if the one before it comes out as aimed; they're worked out again
             // as each is logged, lighter by then if the reps would fall below the range.
             if later > next, let following = basis?.following {
@@ -173,7 +173,7 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
         sets[index].note = "A shorter rest, so aim for \(reps)."
         var following = FatigueBasis(
             capacity: Double(reps) + basis.aim, reserve: basis.aim, aim: basis.aim, scale: basis.scale, restSeconds: basis.restSeconds)
-        for later in sets.indices where later > index && sets[later].isOpen && sets[later].prescription.kind != .warmup {
+        for later in sets.indices where later > index && sets[later].isOpen && sets[later].prescription.kind.countsAsWork {
             aim(set: later, at: min(sets[later].prescription.targetReps, max(plan.repRange.lower, following.reps())))
             following = following.following
         }
@@ -338,7 +338,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// An exercise's work sets out of the way, which is how a superset's members take turns.
-    private func workDone(_ index: Int) -> Int { items[index].sets.count { !$0.isOpen && $0.prescription.kind != .warmup } }
+    private func workDone(_ index: Int) -> Int { items[index].sets.count { !$0.isOpen && $0.prescription.kind.countsAsWork } }
 
     public var isComplete: Bool { items.allSatisfy(\.isDone) }
 
@@ -364,7 +364,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         let restBefore = (previous ?? rest?.started).map { Int(now.timeIntervalSince($0)) }
         var logged = LoggedSet(
             exerciseID: item.exerciseID, date: now, kind: prescription.kind, loadKg: loadKg ?? prescription.loadKg ?? 0,
-            reps: reps, targetReps: prescription.targetReps, rating: prescription.kind == .warmup ? nil : rating,
+            reps: reps, targetReps: prescription.targetReps, rating: prescription.kind.countsAsWork ? rating : nil,
             bodyweightKg: environment.bodyweightKg, stoppedAtFormBreakdown: prescription.stopAtFormBreakdown,
             restBeforeSeconds: restBefore, heartRatePeak: heartRatePeak, seconds: seconds, style: prescription.style)
         logged.parts = logged.styledParts(parts)
@@ -372,7 +372,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         logged.restBeforeSeconds = restBefore.map { max(0, $0 - logged.partsSeconds) }
         item.sets[setIndex].logged = logged
         var adjustment: SetAdjustment?
-        if item.plan.isStrength, prescription.kind != .warmup, rating != nil,
+        if item.plan.isStrength, logged.rating != nil,
             let result = item.adjustOpenSets(after: logged, at: setIndex, environment: environment)
         {
             adjustment = result
@@ -382,6 +382,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             message = nil
         }
         if prescription.kind == .findingWeight { item.carryFindingWeight(of: logged, after: setIndex) }
+        item.keepFastSetsLight(environment)
         items[index] = item
         if !item.plan.isStrength, item.isDone, !mobilityDone.contains(item.exerciseID) { mobilityDone.append(item.exerciseID) }
         startRest(after: index, warmup: prescription.kind == .warmup, environment: environment, now: now)
@@ -396,6 +397,12 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 state.endsAt = now.addingTimeInterval(TimeInterval(breather))
                 rest = state
             }
+        }
+        // Nor does a fast set need the work's: it took little out of anyone.
+        if prescription.kind == .fast, var state = rest, state.plan.target > FastSets.restSeconds {
+            state.plan = RestPlan(target: FastSets.restSeconds, minimum: 0, heartRateGuided: false)
+            state.endsAt = now.addingTimeInterval(TimeInterval(FastSets.restSeconds))
+            rest = state
         }
         updatedAt = now
         return adjustment
@@ -447,7 +454,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         else { return }
         logged.reps = reps
         if let loadKg { logged.loadKg = loadKg }
-        if logged.kind != .warmup { logged.rating = rating }
+        if logged.kind.countsAsWork { logged.rating = rating }
         if parts != nil {
             // The rest before was the time since the last set less what the parts took: as they were, then as they are.
             let took = logged.partsSeconds
@@ -474,10 +481,11 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         var last: SetAdjustment?
         for k in item.sets.indices {
             // Sets logged before a swap belong to the exercise swapped out: they say nothing about this one's load.
-            guard let logged = item.sets[k].logged, logged.kind != .warmup, logged.exerciseID == item.exerciseID else { continue }
+            guard let logged = item.sets[k].logged, logged.kind.countsAsWork, logged.exerciseID == item.exerciseID else { continue }
             if logged.rating != nil, let result = item.adjustOpenSets(after: logged, at: k, environment: environment) { last = result }
             if logged.kind == .findingWeight { item.carryFindingWeight(of: logged, after: k) }
         }
+        item.keepFastSetsLight(environment)
         items[index] = item
         message = last?.message
         lastAdjustment = last?.kind
@@ -517,7 +525,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         let members = items.indices.filter { items[$0].plan.supersetGroup == group }
         for member in members { items[member].plan.supersetGroup = nil }
         if var state = rest, let resting = item(state.itemID), members.contains(resting),
-            items[resting].sets.last(where: { $0.logged != nil })?.logged?.kind != .warmup,
+            items[resting].sets.last(where: { $0.logged != nil })?.logged?.kind.countsAsWork == true,
             state.plan.target < items[resting].plan.rest.target
         {
             state.plan = items[resting].plan.rest
@@ -670,7 +678,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     public mutating func addSet(item index: Int, now: Date = Date()) {
         guard items.indices.contains(index), items[index].takesMoreSets else { return }
-        let last = items[index].sets.last { $0.prescription.kind != .warmup }
+        let last = items[index].sets.last { $0.prescription.kind.countsAsWork }
         var prescription =
             last?.prescription ?? SetPrescription(kind: .working, loadKg: nil, targetReps: items[index].plan.repRange.middle, targetRIR: 2)
         if prescription.kind == .repOut {
@@ -681,7 +689,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         prescription.style = nil
         prescription.parts = nil
         if let logged = last?.logged { prescription.loadKg = logged.loadKg }
-        items[index].sets.append(LiveSet(prescription: prescription))
+        items[index].sets.insert(LiveSet(prescription: prescription), at: items[index].placeForAnotherSet)
         items[index].skipped = false
         undo = nil
         updatedAt = now
@@ -693,11 +701,13 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func swap(item index: Int, to exercise: Exercise, environment: SessionEnvironment, now: Date = Date()) {
         guard items.indices.contains(index) else { return }
         var item = items[index]
-        let open = item.sets.filter { $0.isOpen && $0.prescription.kind != .warmup }
+        let open = item.sets.filter { $0.isOpen && $0.prescription.kind.countsAsWork }
+        let fast = item.sets.count { $0.isOpen && $0.prescription.kind == .fast }
         // A styled set stood in for two: the new exercise has as many sets to do as the old one had.
         let target = SlotTarget(
             sets: max(1, open.map(\.prescription.volumeSets).reduce(0, +)), repRange: item.plan.repRange,
-            targetRIR: open.first?.prescription.targetRIR ?? 2, deload: open.first?.prescription.kind == .deload)
+            targetRIR: open.first?.prescription.targetRIR ?? 2, deload: open.first?.prescription.kind == .deload,
+            strength: item.plan.strength == true)
         let history = environment.history[exercise.id] ?? []
         let increments = environment.increments(for: exercise)
         let context = ProgressionContext(
@@ -717,7 +727,13 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 to: load, reps: first.targetReps, targetRIR: first.targetRIR, exercise: exercise, role: item.plan.role,
                 increments: increments)
         }
-        item.sets += (warmups + prescription.sets).map { LiveSet(prescription: $0) }
+        // Its own fast sets, if it takes them and the work it replaces had any.
+        let fastSets =
+            fast > 0
+            ? FastSets.sets(fast, after: prescription, exercise: exercise, increments: increments, bodyweightKg: environment.bodyweightKg) : []
+        // Swapped with only the fast sets left, the work is done: one more set of it would be a new exercise for nothing.
+        let work = open.isEmpty && !fastSets.isEmpty ? [] : prescription.sets
+        item.sets += (warmups + work + fastSets).map { LiveSet(prescription: $0) }
         item.plan.note = prescription.reason
         item.verified = false
         items[index] = item

@@ -867,8 +867,8 @@ extension LiftCoreSuites {
                     let logger = try Session.logger(screen)
                     #expect(logger.controls == "strength" && logger.header.label == "warmup")
                     #expect(logger.itemID == (try Tools.session(app)).items[0].id.uuidString)
-                case .set:
-                    // Past its warm-ups, to the first set, which finds its weight.
+                case .set, .fast:
+                    // Past its warm-ups, to the first set, which finds its weight. An assessment has no fast sets to go on to.
                     let logger = try Session.logger(screen)
                     #expect(logger.header.label == "pickWeight")
                     #expect(logger.itemID == (try Tools.session(app)).items[0].id.uuidString)

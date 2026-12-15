@@ -880,7 +880,8 @@ struct SessionContents: View {
 
 extension SessionContents {
     /// "3 × 7 · 70 kg", "3 × 45 s", "3 × 10" for a body's own weight, from the item's first work set;
-    /// "2 × 12, then a drop set · 45 kg" when it ends in one, counted as the two sets it stands in for.
+    /// "2 × 12, then a drop set · 45 kg" when it ends in one, counted as the two sets it stands in for, and
+    /// "3 × 5, then 2 fast · 80 kg" with a strength block's fast sets.
     /// Nil for an item with no work sets.
     static func line(_ item: PlannedItem, exercise: Exercise, unit: WeightUnit) -> String? {
         let work = item.workSets
@@ -891,7 +892,7 @@ extension SessionContents {
             let sets = work.reduce(0) { $0 + $1.volumeSets }
             return SetStyles.summary(sets: sets, reps: "\(first.targetReps)", style: style) + load
         }
-        return "\(work.count) × \(first.targetReps)\(load)"
+        return FastSets.summary("\(work.count) × \(first.targetReps)", fast: item.fastSets.count) + load
     }
 }
 

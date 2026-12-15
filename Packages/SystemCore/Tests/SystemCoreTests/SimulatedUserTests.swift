@@ -193,6 +193,60 @@ struct SimulatedUserTests {
         #expect(Double(sets.filter { $0.rating == .red }.count) < Double(sets.count) * 0.2)
     }
 
+    /// A bench through the assessment, a size block, a strength block and a size block again, the
+    /// strength block at the effort it has (`strength`) or a size block's, with or without fast sets.
+    static func throughAStrengthBlock(_ lifter: SimulatedLifter, perWeek: Int, strength: Bool, fastSets: Int = 0) -> TrainingSimulation {
+        let bench = TrainingSimulation.Slot(
+            exercise: .bench, increments: FixedIncrements(stepKg: 2.5), sets: 3, repRange: RepRange(5, 8),
+            blockRanges: [RepRange(5, 8), RepRange(6, 10), RepRange(3, 6), RepRange(6, 10)], strengthBlocks: strength ? [2] : [], fastSets: fastSets)
+        var sim = TrainingSimulation(lifter: lifter, slots: [slots[0], bench, slots[2]])
+        sim.sessionsPerWeek = perWeek
+        sim.run(weeks: 24)
+        return sim
+    }
+
+    static let everyone: [SimulatedLifter] = [.honestNovice, .realFatigue, .sandbagger, .overconfident, .plateaued]
+
+    @Test("Stopping further from failure in a strength block costs no progress, and fewer reps are missed", arguments: [1, 3])
+    func strengthBlockEffort(perWeek: Int) {
+        var misses = (before: 0, now: 0)
+        for lifter in Self.everyone {
+            let label = "\(lifter.name), \(perWeek) a week"
+            let before = Self.throughAStrengthBlock(lifter, perWeek: perWeek, strength: false)
+            let now = Self.throughAStrengthBlock(lifter, perWeek: perWeek, strength: true)
+            /// The block's loading weeks, each its work sets in order.
+            func weeks(_ sim: TrainingSimulation) -> [[LoggedSet]] {
+                let work = (sim.history[TestExercise.bench.id] ?? []).filter(\.kind.countsAsWork)
+                return (12..<17).map { week in work.filter { sim.startDate.days(until: Day($0.date)) / 7 == week } }
+            }
+            let tops = weeks(now).map { $0.map(\.loadKg).max() ?? 0 }
+            let old = weeks(before).map { $0.map(\.loadKg).max() ?? 0 }
+            // Lighter at first, up every week or level, and at the end within a step of what going to failure reached.
+            #expect(tops[0] < old[0], "\(label): \(tops) against \(old)")
+            #expect(zip(tops, tops.dropFirst()).allSatisfy { $0 <= $1 }, "\(label): \(tops)")
+            #expect(tops[4] >= old[4] - 2.5, "\(label): \(tops) against \(old)")
+            // The first weeks really do stop short: no set of the first session near failure.
+            #expect(weeks(now)[0].allSatisfy { $0.rating == .green }, "\(label)")
+            // A block later the estimate is where it was or better.
+            #expect((now.estimate(.bench) ?? 0) >= (before.estimate(.bench) ?? 0) * 0.995, "\(label)")
+            misses.before += weeks(before).joined().count { $0.rating == .red }
+            misses.now += weeks(now).joined().count { $0.rating == .red }
+        }
+        #expect(misses.now < misses.before, "\(misses)")
+    }
+
+    @Test("Fast sets change nothing: the same sets, weights, estimates and trust with them as without", arguments: [1, 3])
+    func fastSetsChangeNothing(perWeek: Int) {
+        for lifter in Self.everyone {
+            let plain = Self.throughAStrengthBlock(lifter, perWeek: perWeek, strength: true)
+            let fast = Self.throughAStrengthBlock(lifter, perWeek: perWeek, strength: true, fastSets: 2)
+            let sets = fast.history[TestExercise.bench.id] ?? []
+            #expect(sets.count { $0.kind == .fast } == 2 * perWeek * 5)
+            #expect(fast.prescriptions == plain.prescriptions, "\(lifter.name)")
+            #expect(fast.trust == plain.trust && fast.estimate(.bench) == plain.estimate(.bench), "\(lifter.name)")
+        }
+    }
+
     @Test("Free-weight rep-outs are only offered to lifters who've earned them")
     func failureTiers() {
         let novice = TrustState(experience: .novice)

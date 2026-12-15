@@ -38,6 +38,11 @@ struct SlotInspector: View {
                 if strength {
                     let styles = model.slotStyles(for: day, of: mesocycle)[slot.id] ?? [:]
                     WeekSetsRow(weeks: ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: styles), reps: slot.repRange.label)
+                    if let line = FastSets.line(slot) {
+                        Text("\(line), as fast as good form allows. They don't count as hard sets.").font(.footnote).foregroundStyle(Ink.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("program.fastLine")
+                    }
                     restLines
                 }
                 RefitCard(mesocycle: mesocycle, day: day)

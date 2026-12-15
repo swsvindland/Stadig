@@ -47,7 +47,7 @@ struct SetView: View {
                 seconds: timedSeconds(exercise, liveSet: liveSet, planned: liveItem.plan.seconds),
                 // A part left at no reps wasn't done.
                 parts: liveSet.prescription.style == nil ? nil : parts.filter { $0.reps > 0 })
-            let rated = Self.isRated(liveSet.prescription.kind) && draft.seconds == nil
+            let rated = liveSet.prescription.kind.isRated && draft.seconds == nil
             // The face is the whole screen, its band on the foot, its top line beside the time.
             GeometryReader { screen in
                 VStack(spacing: 0) {
@@ -117,11 +117,8 @@ struct SetView: View {
     private static let numberSize: CGFloat = 70
     private static let styledNumberSize: CGFloat = 50
 
-    /// Sets that are rated: everything but warm-ups and rep-outs, which log as done.
-    private static func isRated(_ kind: SetKind) -> Bool { kind != .warmup && kind != .repOut }
-
     private func bandTitle(_ kind: SetKind, timed: Bool) -> String {
-        if timed || kind == .warmup { return "Done" }
+        if timed || !kind.countsAsWork { return "Done" }
         return kind == .repOut ? "Log reps" : SetRating.orange.label
     }
 
@@ -132,6 +129,7 @@ struct SetView: View {
         case .repOut: "Rep-out"
         case .findingWeight: "Finding weight"
         case .deload: "Deload"
+        case .fast: "Fast"
         case .working: nil
         }
     }

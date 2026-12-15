@@ -38,6 +38,14 @@ struct LiftTrackApp: App {
             edited.schedule.daysPerWeek = min(7, profile.schedule.daysPerWeek + 1)
             model.save(profileEdits: edited, from: profile)
         }
+        // -strengthBlock puts a block for strength alone in the assessment's place from today, for its
+        // effort and its fast sets (with -seedSampleData).
+        if launch.has("-strengthBlock"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {
+            var edited = profile
+            edited.goals = [.stronger]
+            model.save(profileEdits: edited, from: profile)
+            model.accept(nextBlock: model.generate(kind: .standard, start: model.today))
+        }
         // -forgotClass (with -seedSampleData) leaves the Thursday BJJ of the week Today asks about
         // unlogged, and dates setup three weeks back, so the week's questions ask about the class.
         if launch.has("-forgotClass") {

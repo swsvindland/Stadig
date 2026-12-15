@@ -102,6 +102,19 @@ struct SampleLifterTests {
         #expect(Set(dates).count == dates.count)
     }
 
+    @Test func fastIsPastTheWorkAtTheFirstFastSet() throws {
+        var session = plan()
+        let index = try #require(session.items.firstIndex { $0.exerciseID == "barbell-bench-press" })
+        let count = session.items[index].sets.count
+        session.items[index].sets.append(LiveSet(prescription: SetPrescription(kind: .fast, loadKg: 60, targetReps: 3, targetRIR: 5)))
+        let live = advanced(.fast, from: session)
+        let current = try #require(live.current)
+        #expect(current.item == index && current.set == count && live.rest == nil)
+        #expect(live.items[index].loggedSets.count == count && live.items[index].loggedSets.last?.rating == .green)
+        // A lift without any stops where `set` does.
+        #expect(advanced(.fast).current?.set == advanced(.set).current?.set)
+    }
+
     @Test func restLogsTheStartingLoadOfASetWithNoWeightYet() throws {
         // A fresh assessment's work sets have no load until the person finds one; the set the sample logs takes the starting load
         // (20 here), as the styled path does, rather than a nil that every screen reads as 0.
@@ -177,7 +190,8 @@ struct SampleLifterTests {
     }
 
     @Test func everyPointHasItsLaunchName() {
-        #expect(SampleLifter.Point.allCases.map(\.rawValue) == ["lift", "set", "rest", "mobility", "heat", "summary", "rest-pause", "drop-set"])
+        #expect(
+            SampleLifter.Point.allCases.map(\.rawValue) == ["lift", "set", "rest", "fast", "mobility", "heat", "summary", "rest-pause", "drop-set"])
         #expect(SampleLifter.todaysFeedback == SessionFeedback(soreness: 1, jointPain: [], energy: 4))
     }
 

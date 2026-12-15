@@ -35,18 +35,20 @@ enum DayTrim {
     enum Cut: Hashable {
         /// One set fewer, this week.
         case set(UUID)
+        /// A strength block's fast sets.
+        case fast(UUID)
         /// The lift left out.
         case lift(UUID)
 
         var id: UUID {
             switch self {
-            case .set(let id), .lift(let id): id
+            case .set(let id), .fast(let id), .lift(let id): id
             }
         }
     }
 
     /// The next thing to go in a week of the block, the latest in the session first: an accessory's
-    /// sets past two, a main lift's past three, then an accessory whole (never one in `kept`, the
+    /// sets past two, a main lift's past three, the fast sets, then an accessory whole (never one in `kept`, the
     /// week's only work for a scored lift, nor one paired with the day's first lift, whose rests it
     /// fills), and only then a main lift's third set. Nil when there's nothing left to give.
     static func next(_ day: PlannedDay, week: Int, kept: Set<UUID>) -> Cut? {
@@ -54,6 +56,7 @@ enum DayTrim {
         let accessories = day.strengthSlots.filter { $0.role != .main }
         let over = { (sets: Int) in { (slot: SlotPlan) in slot.sets(week: week) > sets } }
         if let slot = accessories.last(where: over(fewestSets)) ?? main.last(where: over(mainSets)) { return .set(slot.id) }
+        if let slot = main.first(where: { $0.fastSets != nil }) { return .fast(slot.id) }
         if let slot = accessories.last(where: { !kept.contains($0.id) && $0.supersetGroup == nil }) { return .lift(slot.id) }
         return main.last(where: over(fewestSets)).map { .set($0.id) }
     }
@@ -64,6 +67,7 @@ enum DayTrim {
             guard let s = day.blocks[b].slots.firstIndex(where: { $0.id == cut.id }) else { continue }
             switch cut {
             case .lift: day.blocks[b].slots.remove(at: s)
+            case .fast: day.blocks[b].slots[s].fastSets = nil
             case .set:
                 let sets = day.blocks[b].slots[s].sets
                 // A slot with one count for the whole block, or none, spelled out so one week can differ.
@@ -86,10 +90,12 @@ enum DayTrim {
         }
         let parts = [
             fewer.isEmpty ? nil : "fewer sets on \(SessionPlanner.spoken(fewer.compactMap(name)))",
+            cuts.contains { if case .fast = $0 { true } else { false } } ? "no fast sets" : nil,
             left.isEmpty ? nil : "no \(SessionPlanner.spoken(left.compactMap(name)))",
         ].compactMap(\.self)
-        guard !parts.isEmpty else { return nil }
-        return "To fit your \(minutes) minutes with today's warm-ups and rests: \(parts.joined(separator: ", and "))."
+        guard let last = parts.last else { return nil }
+        let said = parts.count > 1 ? "\(parts.dropLast().joined(separator: ", ")), and \(last)" : last
+        return "To fit your \(minutes) minutes with today's warm-ups and rests: \(said)."
     }
 
     /// The accessories that are the week's only work for a scored lift, so they lose sets and not
@@ -109,7 +115,7 @@ extension Builder {
         slots.map { slot in
             let seconds = Self.seconds(for: slot, exercise: input.catalog.resolve(slot.exerciseID), week: week)
             return slot.supersetGroup != nil ? seconds - slot.sets(week: week) * slot.restSeconds / 2 : seconds
-        }.reduce(0, +)
+        }.reduce(Self.fastSeconds(slots), +)
     }
 
     /// Every day of the block brought under `minutes`.
@@ -132,7 +138,9 @@ extension Builder {
             var fewest = day
             while sessionMinutes(fewest, week: week) > length, let cut = DayTrim.next(fewest, week: week, kept: kept) {
                 fewest = DayTrim.applying(cut, to: fewest, week: week)
-                if case .lift = cut { day = DayTrim.applying(cut, to: day, week: week) }
+                // A set goes from the week that's too long; the rest goes from the block.
+                if case .set = cut { continue }
+                day = DayTrim.applying(cut, to: day, week: week)
             }
         }
         for week in weeks {
@@ -163,6 +171,8 @@ extension Builder {
                 to: increments.round(load, down: true), reps: reps, targetRIR: 2, exercise: exercise, role: slot.role, increments: increments)
             sets.insert(contentsOf: warmups, at: 0)
         }
+        let fast = SetPrescription(kind: .fast, loadKg: nil, targetReps: FastSets.reps, targetRIR: FastSets.reserve)
+        sets += Array(repeating: fast, count: slot.fastSets ?? 0)
         return PlannedItem(
             slotID: slot.id, block: block, exerciseID: slot.exerciseID, role: slot.role, sets: sets, repRange: slot.repRange,
             rest: Rest.plan(role: exercise.restRole, reps: reps, seconds: slot.startingRest(exercise), hrGuidance: false),

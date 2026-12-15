@@ -203,6 +203,7 @@ public enum ProgramGenerator {
         input.keepFocus = input.keepFocus ?? input.previous?.focus
         var builder = Builder(input: input)
         builder.gatherPriorities()
+        builder.givesFastSets = input.previous?.strengthEffort == true
         var lifting = day
         lifting.blocks = day.blocks.filter { $0.kind == .main || $0.kind == .accessory }
         lifting.overflow = []
@@ -237,6 +238,8 @@ struct Builder {
     var used: [String: Int] = [:]
     /// Weekly recovery budget left after the plan, for sets added to fill spare time.
     var fatigueHeadroom: Double = .infinity
+    /// The block's days end their first main lift in fast sets (`FastSets`).
+    var givesFastSets = false
 
     init(input: GeneratorInput) {
         self.input = input
@@ -451,6 +454,7 @@ struct Builder {
 
     mutating func build() -> Mesocycle {
         gatherPriorities()
+        givesFastSets = trainsStrength
         let schedule = input.profile.schedule
         let split = Templates.split(days: schedule.daysPerWeek)
         let templates = Templates.days(split, count: schedule.daysPerWeek)
@@ -502,7 +506,7 @@ struct Builder {
                 deloadWeeks: input.kind == .assessment ? 0 : 1))
         return Mesocycle(
             block: block, split: split, days: days, priorities: priorities, rationale: rationale(split: split, days: days),
-            minutesPerSession: ceiling, phase: input.phase, focus: focus)
+            minutesPerSession: ceiling, phase: input.phase, focus: focus, strengthEffort: trainsStrength ? true : nil)
     }
 
     func slotReason(_ exercise: Exercise, emphasis e: Double, request: SlotRequest) -> String? {
@@ -769,8 +773,9 @@ struct Builder {
             accessory = unpairedAccessories(main) + accessory
             main.removeAll { $0.role != .main }
         }
+        main = withFastSets(main, short: short)
         let resolve = { (slot: SlotPlan) in input.catalog.resolve(slot.exerciseID) }
-        let mainSeconds = main.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
+        let mainSeconds = main.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(Self.fastSeconds(main), +)
         let accessorySeconds = accessory.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
 
         // The mobility block after the session: the weakest area's drills, stretches for the lifts
@@ -839,7 +844,9 @@ struct Builder {
         var thinning = 0
         while seconds(main) > liftingBudget, thinning < 20 {
             thinning += 1
-            if let i = main.indices.last(where: { main[$0].sets(week: 0) > 2 }) {
+            if main.first?.fastSets != nil {
+                main[0].fastSets = nil
+            } else if let i = main.indices.last(where: { main[$0].sets(week: 0) > 2 }) {
                 main[i].sets = main[i].sets.map { max(2, $0 - 1) }
             } else if main.count > 1 {
                 main.removeLast()
@@ -1008,7 +1015,7 @@ struct Builder {
             let elsewhere = Set(days.indices.filter { $0 != d }.flatMap { days[$0].strengthSlots }.compactMap(category))
             let sole = days[d].strengthSlots.filter { $0.role != .main && category($0).map { !elsewhere.contains($0) } ?? false }.map(\.id)
             let keeping = ids.union(sole)
-            var day = fitTime(
+            var day = fitTimeKeeping(
                 unfitted[d], minutes: minutes, ceiling: ceiling, allowance: allowance, keeping: keeping,
                 partner: partner(for: unfitted[d], minutes: minutes, ceiling: ceiling, allowance: allowance, keeping: keeping))
             let now = elsewhere.union(day.strengthSlots.compactMap(category))
@@ -1103,6 +1110,7 @@ struct Builder {
         list.append("\(split.label), \(days.count) day\(days.count == 1 ? "" : "s") a week, \(lengthLine).")
         if input.kind != .assessment, let fit = input.fit { list.append(fit.reason) }
         if let reason = focusReason { list.append(reason) }
+        list += strengthReasons(days)
         for priority in priorities where priority.emphasis != 0 { list.append(priority.reason) }
         // Gaps the waist drives get no extra volume; say why.
         if input.settings.autoPrioritise, input.kind == .standard {

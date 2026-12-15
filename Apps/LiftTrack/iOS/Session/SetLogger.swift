@@ -47,6 +47,7 @@ struct SetLogger: View {
         let label: String =
             switch facts.label {
             case .warmup(let number, let count): "Warm-up \(number) of \(count)"
+            case .fast(let number, let count): "Fast \(number) of \(count)"
             case .repOut(let stop): stop ? "Rep-out: stop when your form starts to slip" : "Rep-out: as many good reps as you can"
             case .pickWeight(let reps): "Pick a weight you think you can do for \(reps)"
             case .findingWeight(let number, let count): "Finding your weight · set \(number) of \(count)"
@@ -103,7 +104,7 @@ struct SetLogger: View {
                     identifier: "logger")
             }
             switch set.prescription.kind {
-            case .warmup:
+            case .warmup, .fast:
                 Button {
                     log(rating: nil)
                 } label: {

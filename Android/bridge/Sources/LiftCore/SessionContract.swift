@@ -65,7 +65,7 @@ struct EditView: Codable, Equatable {
     var reps: Int
     /// A `SetRating` raw value, as it stands.
     var rating: String?
-    /// warmup, repOut or rated (`SetKind.isRated`): only a rated set has its rating corrected.
+    /// warmup, fast, repOut or rated (`SetKind.isRated`): only a rated set has its rating corrected.
     var kind: String
     var parts: PartsView?
 }
@@ -140,7 +140,9 @@ struct ShortView: Codable, Equatable {
 struct SetRowView: Codable, Equatable {
     var setID: String
     var warmup: Bool
-    /// Counted apart for warm-ups and work.
+    /// One of a strength block's fast sets: light, unrated, after the work.
+    var fast: Bool
+    /// Counted apart for warm-ups, work and fast sets.
     var number: Int
     /// logged, skipped, now, upNext or open.
     var state: String
@@ -155,7 +157,7 @@ struct SetRowView: Codable, Equatable {
     var note: String?
     /// A logged set of strength opens for a correction.
     var editable: Bool
-    /// What an open set that isn't now wears: a `SetStyle` raw value, or toFormBreakdown, asManyAsYouCan, findWeight or easy.
+    /// What an open set that isn't now wears: a `SetStyle` raw value, or toFormBreakdown, asManyAsYouCan, findWeight, easy or fast.
     var chip: String?
 }
 
@@ -247,7 +249,7 @@ struct LoggerView: Codable, Equatable {
     /// added, assistance, eachHand or weight; nil with no load.
     var loadTitle: String?
     var reps: Int
-    /// warmup, repOut or rated (`SetKind.isRated`).
+    /// warmup, fast, repOut or rated (`SetKind.isRated`).
     var kind: String
     /// Whether the compact logger titles the load stepper (`LoggerControls.compactShowsLoadTitle`); false with no load.
     var compactLoadTitle: Bool
@@ -305,7 +307,7 @@ struct HeatExplanationView: Codable, Equatable {
 }
 
 struct HeaderView: Codable, Equatable {
-    /// warmup, repOut, pickWeight, findingWeight or work.
+    /// warmup, fast, repOut, pickWeight, findingWeight or work.
     var label: String
     var number: Int?
     var count: Int?
@@ -340,6 +342,7 @@ struct RestView: Codable, Equatable {
 
 struct JustLoggedView: Codable, Equatable {
     var warmup: Bool
+    var fast: Bool
     var number: Int
     var rating: String?
     var ratingLabel: String?
@@ -349,6 +352,7 @@ struct JustLoggedView: Codable, Equatable {
 
 struct NextSetView: Codable, Equatable {
     var warmup: Bool
+    var fast: Bool
     var number: Int
     var count: Int
     var style: String?

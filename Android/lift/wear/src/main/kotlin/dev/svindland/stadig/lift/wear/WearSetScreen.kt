@@ -116,7 +116,11 @@ private fun SetHero(prompt: SetView) {
         }
     val position =
         stringResource(
-            if (prompt.position.warmup) SharedR.string.warmup_position else SharedR.string.set_position,
+            when {
+                prompt.position.warmup -> SharedR.string.warmup_position
+                prompt.position.fast -> SharedR.string.fast_position
+                else -> SharedR.string.set_position
+            },
             prompt.position.number,
             prompt.position.count,
         )

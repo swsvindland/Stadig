@@ -156,17 +156,11 @@ struct SessionTape: View {
     /// What the tape says under an exercise: the set in front of you, "Rest, then set 2 of 3",
     /// "Done", or what it'll be.
     private func detail(_ index: Int, _ item: LiveItem, _ exercise: Exercise, current: Bool, resting: Bool) -> String? {
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
+        let work = item.sets.filter(\.prescription.kind.countsAsWork)
         if current, let set = live.current?.set {
             let prescription = item.sets[set].prescription
-            let warmup = prescription.kind == .warmup
-            let number =
-                warmup
-                ? item.sets[...set].filter { $0.prescription.kind == .warmup }.count
-                : item.sets[...set].filter { $0.prescription.kind != .warmup }.count
-            let of = warmup ? item.sets.filter { $0.prescription.kind == .warmup }.count : work.count
             // A rest-pause or drop set says so, as the list's pill does.
-            let which = "\(warmup ? "warm-up" : "set") \(number) of \(of)" + (prescription.style.map { " · \($0.label)" } ?? "")
+            let which = SetPosition(set, in: item.sets).title.lowercased() + (prescription.style.map { " · \($0.label)" } ?? "")
             if resting { return "Rest, then \(which)" }
             // A styled set's first set alone: the board beside the tape has its parts in full, and the
             // whole line runs past the tape's two lines in portrait.
@@ -180,7 +174,7 @@ struct SessionTape: View {
         var target =
             work.compactMap(\.prescription.style).first.map {
                 SetStyles.summary(sets: work.reduce(0) { $0 + $1.prescription.volumeSets }, reps: "\(first.targetReps)", style: $0)
-            } ?? "\(work.count) × \(first.seconds.map(Format.duration) ?? "\(first.targetReps)")"
+            } ?? FastSets.summary("\(work.count) × \(first.seconds.map(Format.duration) ?? "\(first.targetReps)")", fast: item.plan.fastSets.count)
         if exercise.loadBasis != .none, let kg = first.loadKg, kg > 0 {
             target += " · \(Format.load(kg, unit: model.gym.unit, basis: exercise.loadBasis))"
         }
@@ -245,5 +239,8 @@ private struct Tick: View {
             }
         }
         .frame(height: 18)
+        // A fast set is shorter than a work set, as it's less of one.
+        .frame(maxWidth: set.prescription.kind == .fast ? 34 : .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

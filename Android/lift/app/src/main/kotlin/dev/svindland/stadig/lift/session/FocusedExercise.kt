@@ -289,7 +289,12 @@ private fun SetRow(
 ) {
     val strings = strings()
     val locale = LocalConfiguration.current.locales[0]
-    val number = if (row.warmup) "W${row.number}" else row.number.toString()
+    val number =
+        when {
+            row.warmup -> "W${row.number}"
+            row.fast -> "F${row.number}"
+            else -> row.number.toString()
+        }
     val state =
         when (row.state) {
             RowState.Logged, RowState.Skipped -> NumberState.Done

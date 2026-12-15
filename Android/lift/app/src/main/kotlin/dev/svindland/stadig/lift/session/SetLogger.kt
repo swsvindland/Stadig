@@ -345,7 +345,8 @@ private fun StrengthControls(
             )
         }
         when (logger.kind) {
-            SetKind.Warmup -> {
+            // Nothing to rate: a warm-up, and a fast set, which should feel easy.
+            SetKind.Warmup, SetKind.Fast -> {
                 InkButton(
                     stringResource(R.string.logger_done),
                     enabled = true,

@@ -23,11 +23,14 @@ public struct PlannedItem: Codable, Hashable, Sendable, Identifiable {
     public var note: String?
     public var mode: ProgressionMode?
     public var substitutedFor: String?
+    /// A strength block's main lift, whose early sets are meant to feel easy (`SlotTarget.strength`); nil for the rest.
+    public var strength: Bool?
 
     public init(
         id: UUID = UUID(), slotID: UUID?, block: SessionBlockKind, exerciseID: String, role: SlotRole, sets: [SetPrescription],
         repRange: RepRange, rest: RestPlan, seconds: Int? = nil, conditioning: ConditioningPlan? = nil, supersetGroup: Int? = nil,
-        restFiller: String? = nil, reason: String? = nil, note: String? = nil, mode: ProgressionMode? = nil, substitutedFor: String? = nil
+        restFiller: String? = nil, reason: String? = nil, note: String? = nil, mode: ProgressionMode? = nil, substitutedFor: String? = nil,
+        strength: Bool? = nil
     ) {
         self.id = id
         self.slotID = slotID
@@ -45,10 +48,11 @@ public struct PlannedItem: Codable, Hashable, Sendable, Identifiable {
         self.note = note
         self.mode = mode
         self.substitutedFor = substitutedFor
+        self.strength = strength
     }
 
     public var isStrength: Bool { role == .main || role == .accessory }
-    public var workSets: [SetPrescription] { sets.filter { $0.kind != .warmup } }
+    public var workSets: [SetPrescription] { sets.filter(\.kind.countsAsWork) }
 }
 
 // Saved inside a session in progress and the Watch's copy of today, and read back after an app
@@ -73,6 +77,7 @@ extension PlannedItem {
         note = try c.decodeIfPresent(String.self, forKey: .note)
         mode = try c.decodeIfPresent(ProgressionMode.self, forKey: .mode)
         substitutedFor = try c.decodeIfPresent(String.self, forKey: .substitutedFor)
+        strength = try c.decodeIfPresent(Bool.self, forKey: .strength)
     }
 }
 
@@ -142,7 +147,7 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
             }
             for set in item.sets {
                 var (work, rest) = item.estimatedSeconds(of: set)
-                if set.kind != .warmup, let left = partnered[item.id], left > 0 {
+                if set.kind.countsAsWork, let left = partnered[item.id], left > 0 {
                     rest = min(rest, PlannedItem.partnerRestSeconds)
                     partnered[item.id] = left - 1
                 }
@@ -260,7 +265,8 @@ public enum SessionPlanner {
         }
         guard SessionLength.isHardStop(minutes: budget), plan.estimatedMinutes > budget else { return plan }
         let whole = day
-        var day = day
+        // Fast sets today doesn't have aren't something it can give up.
+        var day = plan.items.contains { !$0.fastSets.isEmpty } ? day : day.withoutFastSets()
         var cuts: [DayTrim.Cut] = []
         let week = mesocycle.block.loadingWeek(of: date)
         // A day fitted to less time just today can go without a lift: that isn't a week without it.
@@ -356,6 +362,11 @@ public enum SessionPlanner {
         // Styles go on after the extra sets: a slot's sets as the rule sees them include the one it
         // earned, so a styled set stands for the last two of those.
         let rir: Double = assessment ? (week < 2 ? 3 : 2) : (med ? 2 : Progression.targetRIR(week: week, of: block.loadingWeeks))
+        // A strength block's main lifts stop further short, once its weeks are under way and nothing has eased the day.
+        let strength = mesocycle.strengthEffort == true && !assessment && !med && !deload && !life.reentry
+        let mainRIR = strength ? Progression.strengthRIR(week: week, of: block.loadingWeeks) : rir
+        // Fast sets follow the first main lift's, for someone past new to lifting.
+        let fastSlot = strength && experience != .novice ? slots.first { $0.slot.role == .main }?.slot.id : nil
         let styles = SetStyles.plan(
             styleCandidates(slots, week: week, med: med, life: life, history: context.history, repOuts: repOutSlots, extra: extra),
             SetStyles.Circumstances(
@@ -370,9 +381,10 @@ public enum SessionPlanner {
             case .main, .accessory:
                 let sets = workSets(of: slot, week: week, med: med, reentry: life.reentry, extra: extra.contains(slot.id))
                 if extra.contains(slot.id) { moreSets.append(exercise.name) }
+                let main = slot.role == .main
                 let target = SlotTarget(
-                    sets: sets, repRange: slot.repRange, targetRIR: rir, deload: deload,
-                    repOut: repOutSlots.contains(slot.id), firstWeek: firstWeek)
+                    sets: sets, repRange: slot.repRange, targetRIR: main ? mainRIR : rir, deload: deload,
+                    repOut: repOutSlots.contains(slot.id), firstWeek: firstWeek, strength: main && strength)
                 let progression = ProgressionContext(
                     exercise: exercise, increments: gym.increments(for: exercise), trust: context.trust,
                     phase: context.phase.effects, loadFactor: life.loadFactor(for: exercise) * (life.reentry ? 0.92 : 1),
@@ -397,7 +409,14 @@ public enum SessionPlanner {
                         to: increments.round(guess * 0.9, down: true), reps: first.targetReps, targetRIR: first.targetRIR,
                         exercise: exercise, role: slot.role, increments: increments, findingWeight: true)
                 }
-                let all = warmups + prescription.sets
+                // Not on a lift an injury touches, however lightly, nor in a superset.
+                let sound = life.loadFactor(for: exercise) >= 1 && !life.injuries.contains { $0.affects(exercise) }
+                let fast =
+                    slot.id == fastSlot && slot.supersetGroup == nil && sound
+                    ? FastSets.sets(
+                        slot.fastSets ?? 0, after: prescription, exercise: exercise, increments: increments, bodyweightKg: context.bodyweightKg)
+                    : []
+                let all = warmups + prescription.sets + fast
                 // The rest the person has taught for sets like these, from the first session on, else the lift's own.
                 let reps = prescription.sets.first?.targetReps ?? slot.repRange.middle
                 let start = slot.startingRest(exercise)
@@ -412,7 +431,7 @@ public enum SessionPlanner {
                     repRange: slot.repRange, rest: rest, seconds: slot.seconds,
                     supersetGroup: med || !context.settings.pairsSupersets ? nil : slot.supersetGroup.flatMap { twoBars.contains($0) ? nil : $0 },
                     restFiller: slot.restFiller, reason: slot.reason, note: prescription.reason, mode: prescription.mode,
-                    substitutedFor: substitutedFor)
+                    substitutedFor: substitutedFor, strength: target.strength ? true : nil)
                 // Only when the sets took it: a style the prescription couldn't hold says nothing.
                 if let style, item.sets.contains(where: { $0.style != nil }) {
                     let seconds = { (sets: [SetPrescription]) in

@@ -14,6 +14,8 @@ public enum FloorSet: Sendable, Hashable {
     case repOut
     /// Held for time: a tap starts the clock and the next one logs it.
     case timed(seconds: Int)
+    /// A strength block's fast set: a tap logs it, unrated. It should feel easy, so there's nothing to say.
+    case fast
     /// Reps with nothing to rate, a drill's: a tap logs them.
     case done
 
@@ -28,6 +30,7 @@ public enum FloorSet: Sendable, Hashable {
         }
         switch set.prescription.kind {
         case .warmup: self = .warmup
+        case .fast: self = .fast
         case .repOut: self = .repOut
         default: self = .rated
         }
@@ -46,7 +49,7 @@ public enum FloorSet: Sendable, Hashable {
     public var swipes: Bool {
         switch self {
         case .rated, .repOut: true
-        case .warmup, .timed, .done: false
+        case .warmup, .fast, .timed, .done: false
         }
     }
 }

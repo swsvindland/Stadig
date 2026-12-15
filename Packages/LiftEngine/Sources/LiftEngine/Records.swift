@@ -193,11 +193,14 @@ public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
     public var conditioning: ConditioningPlan?
     /// Why this slot is here, when it isn't obvious.
     public var reason: String?
+    /// Fast sets after the work (`FastSets`): a strength block's day's first main lift. Not counted in
+    /// `sets`, which are the hard ones.
+    public var fastSets: Int?
 
     public init(
         id: UUID = UUID(), exerciseID: String, role: SlotRole, sets: [Int], repRange: RepRange, restSeconds: Int,
         seconds: Int? = nil, supersetGroup: Int? = nil, restFiller: String? = nil, conditioning: ConditioningPlan? = nil,
-        reason: String? = nil
+        reason: String? = nil, fastSets: Int? = nil
     ) {
         self.id = id
         self.exerciseID = exerciseID
@@ -210,6 +213,7 @@ public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
         self.restFiller = restFiller
         self.conditioning = conditioning
         self.reason = reason
+        self.fastSets = fastSets
     }
 
     public func sets(week: Int) -> Int { sets.isEmpty ? 3 : sets[min(max(0, week), sets.count - 1)] }
@@ -359,13 +363,16 @@ public struct Mesocycle: Codable, Hashable, Sendable, Identifiable {
     public var phase: NutritionPhase
     /// Nil for blocks planned before blocks had one; those used the in-between ranges.
     public var focus: BlockFocus?
+    /// The main lifts stop further from failure (`Progression.strengthRIR`): a strength block's. Nil for
+    /// every other, and for a strength block planned before they did, which finishes the way it started.
+    public var strengthEffort: Bool?
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(
         id: UUID = UUID(), block: TrainingBlock, split: SplitKind, days: [PlannedDay], priorities: [TrainingPriority],
-        rationale: Rationale, minutesPerSession: Int, phase: NutritionPhase, focus: BlockFocus? = nil, createdAt: Date = Date(),
-        updatedAt: Date = Date()
+        rationale: Rationale, minutesPerSession: Int, phase: NutritionPhase, focus: BlockFocus? = nil, strengthEffort: Bool? = nil,
+        createdAt: Date = Date(), updatedAt: Date = Date()
     ) {
         self.id = id
         self.block = block
@@ -376,6 +383,7 @@ public struct Mesocycle: Codable, Hashable, Sendable, Identifiable {
         self.minutesPerSession = minutesPerSession
         self.phase = phase
         self.focus = focus
+        self.strengthEffort = strengthEffort
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

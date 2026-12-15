@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The words both Stadig Lift screens (the phone's and the watch's) say; Android merges a library's strings into each app. -->
 <resources>
-    <!-- The eyebrow over the exercise: which set of how many, counted apart for warm-ups. -->
+    <!-- The eyebrow over the exercise: which set of how many, counted apart for warm-ups and a strength block's fast sets. -->
     <string name="set_position">Set %1$d of %2$d</string>
     <string name="warmup_position">Warm-up %1$d of %2$d</string>
+    <string name="fast_position">Fast %1$d of %2$d</string>
 
     <!-- After a number, wherever a load shows: "82.5 kg". -->
     <string name="unit_kg">kg</string>
@@ -172,13 +173,16 @@
     <string name="live_chip_as_many_as_you_can">As many as you can</string>
     <string name="live_chip_find_weight">Find weight</string>
     <string name="live_chip_easy">Easy</string>
+    <string name="live_chip_fast">Fast</string>
     <!-- The set after a rest (AppModel.nextSet): "Next · set 3 of 3", "Next · drop set · set 2 of 2", "Next · warm-up". -->
     <string name="live_next_warmup">Next · warm-up</string>
+    <string name="live_next_fast">Next · fast %1$d of %2$d</string>
     <string name="live_next_set">Next · set %1$d of %2$d</string>
     <string name="live_next_styled_set">Next · %1$s · set %2$d of %3$d</string>
     <string name="live_next_as_many">as many as you can</string>
     <!-- The set just logged (JustLogged): "Set 2 logged · Just right", "Warm-up logged", "Set 3 logged · 9 reps". -->
     <string name="live_just_warmup">Warm-up</string>
+    <string name="live_just_fast">Fast %1$d</string>
     <string name="live_just_set">Set %1$d</string>
     <plurals name="live_just_rep_out">
         <item quantity="one">%1$d rep</item>

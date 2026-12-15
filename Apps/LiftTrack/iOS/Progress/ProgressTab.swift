@@ -844,7 +844,7 @@ struct SessionSetsList: View {
                             // As the session's own list sets them: the number large, its unit small.
                             SetValue(
                                 load: set.loadKg, reps: set.reps, seconds: set.seconds, plus: false, exercise: exercise, unit: model.gym.unit,
-                                quiet: set.kind == .warmup, parts: set.parts, style: set.style)
+                                quiet: set.kind == .warmup || set.kind == .fast, parts: set.parts, style: set.style)
                             Spacer(minLength: 8)
                             if let rating = set.rating {
                                 HStack(spacing: 6) {
@@ -896,10 +896,13 @@ struct SessionSetsList: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "W" for a warm-up, then 1, 2, 3 for the rest, as the session numbers them.
+    /// "W" for a warm-up and "F" for a fast set, then 1, 2, 3 for the rest, as the session numbers them.
     private func badge(_ index: Int, in sets: [LoggedSet]) -> String {
-        if sets[index].kind == .warmup { return "W" }
-        return "\(sets[...index].filter { $0.kind != .warmup }.count)"
+        switch sets[index].kind {
+        case .warmup: "W"
+        case .fast: "F"
+        default: "\(sets[...index].count(where: \.kind.countsAsWork))"
+        }
     }
 }
 

@@ -132,6 +132,10 @@ struct TrainingSimulation {
         var repRange: RepRange
         /// Block by block, for blocks that take turns between strength and size; empty keeps `repRange`.
         var blockRanges: [RepRange] = []
+        /// The blocks it's a strength block's main lift in, which stops further from failure (`Progression.strengthRIR`).
+        var strengthBlocks: Set<Int> = []
+        /// Fast sets after the work in those blocks, as `LiftEngine.FastSets` plans them.
+        var fastSets = 0
 
         func range(inBlock block: Int) -> RepRange { blockRanges.isEmpty ? repRange : blockRanges[block % blockRanges.count] }
     }
@@ -177,10 +181,14 @@ struct TrainingSimulation {
                         && repOutsLeft > 0 && (!deload || checkIn)
                     if wantsRepOut { repOutsLeft -= 1 }
                     let repRange = slot.range(inBlock: block)
+                    let strength = slot.strengthBlocks.contains(block)
+                    let loadingWeek = min(blockWeek, loadingWeeks - 1)
                     let target = SlotTarget(
                         sets: slot.sets, repRange: repRange,
-                        targetRIR: Progression.targetRIR(week: min(blockWeek, loadingWeeks - 1), of: loadingWeeks),
-                        deload: deload, repOut: wantsRepOut, firstWeek: blockWeek == 0)
+                        targetRIR: strength
+                            ? Progression.strengthRIR(week: loadingWeek, of: loadingWeeks)
+                            : Progression.targetRIR(week: loadingWeek, of: loadingWeeks),
+                        deload: deload, repOut: wantsRepOut, firstWeek: blockWeek == 0, strength: strength)
                     let context = ProgressionContext(
                         exercise: slot.exercise, increments: slot.increments, trust: trust, phase: phase,
                         bodyweightKg: 80, history: history[slot.exercise.id] ?? [])
@@ -200,7 +208,7 @@ struct TrainingSimulation {
                             after: set, planned: plan[index + 1],
                             context: Autoregulation.Context(
                                 exercise: slot.exercise, increments: slot.increments, trust: trust, repRange: repRange,
-                                verifiedAlready: verified, hasSafeties: true, restSeconds: Int(Self.rest)))
+                                verifiedAlready: verified, hasSafeties: true, restSeconds: Int(Self.rest), strength: strength))
                         adjustments.append(adjustment.kind)
                         if adjustment.kind == .verify { verified = true }
                         // As the live session does: later sets carry on from the next one, as if it comes out as aimed.
@@ -214,6 +222,13 @@ struct TrainingSimulation {
                             let kind = plan[later].kind
                             plan[later] = next
                             if kind == .repOut { plan[later].kind = .repOut }
+                        }
+                    }
+                    if strength, !deload, let load = done.map(\.loadKg).min() {
+                        done += (0..<slot.fastSets).map { index in
+                            LoggedSet(
+                                exerciseID: slot.exercise.id, date: date.addingTimeInterval(Double(plan.count + index) * Self.rest), kind: .fast,
+                                loadKg: slot.increments.round(load * 0.8, down: true), reps: 3, targetReps: 3, restBeforeSeconds: Int(Self.rest))
                         }
                     }
                     history[slot.exercise.id, default: []].append(contentsOf: done)
