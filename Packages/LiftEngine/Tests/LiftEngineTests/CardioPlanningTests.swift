@@ -235,11 +235,12 @@ struct CardioPlanningTests {
             for (date, life) in [(Fixture.start, LifeModeEffects()), (Fixture.start, back), (deload(m), .init())] {
                 // Nothing to go on, so the piece takes its slice.
                 let without = plan(m, day: day, on: date, context(profile: short, life: life))
-                for floors in stride(from: 30.0, through: 120, by: 10) {
+                // Slow climbers too: a step of ten floors is five minutes of theirs.
+                for floors in stride(from: 20.0, through: 120, by: 10) {
                     let with = plan(m, day: day, on: date, context(cardio: [log(8, floors, minutes: 10)], profile: short, life: life))
                     #expect(sets(with) >= sets(without), "\(m.days[day].name), \(floors) floors in 10 minutes")
                     let piece = try cardio(with).conditioning
-                    if piece?.target?.kind != .easy { #expect(piece.map { $0.minutes <= slice } == true, "\(piece?.summary ?? "")") }
+                    #expect(piece.map { $0.minutes <= slice } == true, "\(piece?.summary ?? "")")
                 }
             }
         }

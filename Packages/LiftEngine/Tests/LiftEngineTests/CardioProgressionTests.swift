@@ -180,6 +180,17 @@ struct CardioProgressionTests {
         #expect(next(after: [log(8, 160, .orange)], easy: true) == numbers(8, 80))
     }
 
+    @Test func anEasyPieceFitsTheDay() {
+        // Ten minutes at 3.6 floors a minute is nearest to 40, which takes eleven.
+        let slow = plan(after: [log(4, 72, .orange, minutes: 20)], slice: 10, easy: true)
+        #expect(slow.target?.numbers == numbers(4, 30) && slow.minutes == 8)
+        // Three of the rower's rounds are twelve minutes.
+        let rounds = log("rower-500m-repeats", 126, 4, .orange, minutes: 16)
+        #expect(plan("rower-500m-repeats", after: [rounds], slice: 10, easy: true).target?.amount == 2)
+        #expect(plan("rower-500m-repeats", after: [rounds], slice: 10, easy: true).minutes == 8)
+        #expect(plan("rower-500m-repeats", after: [rounds], slice: 12, easy: true).target?.amount == 3)
+    }
+
     @Test func aShortDayHoldsTheLevelForItsMinutes() {
         let logs = [log(8, 120, .orange)]
         let held = plan(after: logs, slice: 14)
@@ -270,6 +281,8 @@ struct CardioProgressionTests {
         #expect(plan(after: logs).minutes == 16)
         // Nor with only one other piece at that level to go by, or none, or no other piece at all.
         #expect(next(after: [log(8, 110, .orange), log(8, 120, .orange, minutes: 45)]) == numbers(8, 130))
+        // Nor does it make the next piece, properly timed, look like a slip.
+        #expect(next(after: [log(8, 120, .orange, minutes: 60), log(8, 160, .orange)]) == numbers(9, 90))
         let newLevel = [log(8, 150, .orange), log(8, 160, .orange), log(9, 90, .orange, asked: numbers(9, 90), minutes: 31)]
         #expect(next(after: newLevel) == numbers(9, 100))
         #expect(plan(after: newLevel).minutes == 11)
@@ -323,6 +336,28 @@ struct CardioProgressionTests {
         #expect(next("outdoor-run", after: runs) == numbers(360, 2200))
     }
 
+    @Test func onlyACountingPieceAtItsLevelCallsASlip() {
+        // An easy ride or climb, and a held one with its clock left running, are no measure of a piece that counts.
+        let climbed = log(8, 160, .orange)
+        #expect(next(after: [climbed, log(8, 80, .green, minutes: 16, counts: false)]) == numbers(9, 90))
+        let rode = log("bike-zone-2", 10, 9500, .orange, minutes: 19)
+        let easy = log("bike-zone-2", 10, 3000, .green, minutes: 10, counts: false)
+        #expect(next("bike-zone-2", after: [rode, easy]) == numbers(10, 10000))
+        #expect(next(after: [log(8, 140, .orange), log(8, 112, .orange, minutes: 22, counts: false)]) == numbers(8, 150))
+        // Nor is the first piece at another level: ten minutes of this one's clock were in the changing room.
+        #expect(next(after: [climbed, log(9, 90, .orange, asked: numbers(9, 90), minutes: 20)]) == numbers(9, 100))
+    }
+
+    @Test func aClockTooShortToBeAPiecesCallsOnlyTheWildestASlip() {
+        // Five kilometres in half an hour, with the clock started at the end of it.
+        let run = log("outdoor-run", 360, 5000, .orange, minutes: 1.0 / 3)
+        #expect(next("outdoor-run", after: [log("outdoor-run", 360, 2000, .orange, minutes: 12), run]) == numbers(350, 1800))
+        #expect(next("outdoor-run", after: [run]) == numbers(350, 1800))
+        // 500 floors would be an hour.
+        #expect(next(after: climbs(then: 500, minutes: 1.0 / 3)) == numbers(8, 130))
+        #expect(next(after: climbs(then: 230, minutes: 1.0 / 3)) == numbers(9, 90))
+    }
+
     @Test func aDamagedLogIsAPieceWithoutNumbers() {
         let real = log(8, 120, .orange)
         for damaged in [numbers(25, 100), numbers(8, 0), numbers(8, -100), numbers(1e21, 100), numbers(.nan, 100), numbers(8, .infinity)] {
@@ -354,6 +389,16 @@ struct CardioProgressionTests {
         let target = try #require(plan(after: [log(8, 80, .orange, minutes: 30)]).target)
         #expect(target.numbers == numbers(9, 40))
         #expect(try #require(target.amount) / 4 >= 10)
+    }
+
+    @Test(arguments: [(80.0, 30.0), (80, 60), (176, 22)]) func anEasyWeekAfterAFirstPieceChangesNothing(floors: Double, minutes: Double) throws {
+        var logs = [log(8, floors, .orange, minutes: minutes)]
+        let before = try #require(next(after: logs))
+        for _ in 0..<4 {
+            let easy = try #require(next(after: logs, easy: true))
+            logs.append(log(easy.intensity, easy.amount, .green, asked: easy, counts: false))
+        }
+        #expect(next(after: logs) == before)
     }
 
     @Test func aClockStartedLateTeachesNothing() {
@@ -448,6 +493,23 @@ struct CardioProgressionTests {
         let speed = CardioScale(target.spec.intensity, distance: .mile)
         #expect(speed.number(try #require(target.intensity)) == (3.4).formatted())
         #expect(target.setting == 10)
+    }
+
+    /// 9 km/h is 5.6 mph to the tenth, and 5.6 mph is 9.01 km/h; 2 km/h is 1.2, and 1.2 mph is 1.93.
+    @Test(arguments: [(9.0, 5.6), (2.0, 1.2)]) func theEndsOfATreadmillsSpeedsHoldInMiles(end: Double, shown: Double) throws {
+        let id = "treadmill-incline-walk"
+        let set = shown * DistanceUnit.metresPerMile / 1000
+        let metres = end * 1000 / 60 * 12
+        for speed in [end, set] {
+            let asked = try #require(next(id, after: [log(id, speed, metres, .orange, minutes: 12)], distance: .mile))
+            #expect(asked.intensity == end && asked.amount > metres)
+            // And done at that, either way it's read, it was met.
+            for done in [asked.intensity, set] {
+                let more = try #require(next(id, after: [log(id, done, asked.amount, .orange, asked: asked, minutes: 13)], distance: .mile))
+                #expect(more.intensity == end && more.amount > asked.amount)
+            }
+        }
+        #expect(plan(id, after: [log(id, end == 9 ? 9.5 : 1.5, metres, .orange, minutes: 12)], distance: .mile).target?.kind == .baseline)
     }
 
     // MARK: Minutes

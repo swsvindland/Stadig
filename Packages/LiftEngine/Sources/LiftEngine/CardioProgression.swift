@@ -49,6 +49,8 @@ public enum CardioProgression {
 private struct CardioRates {
     /// A piece as a rate: what was done, and the minutes the clock gave it.
     struct Piece {
+        /// Where it is in `logs`.
+        var log: Int
         var level: Double
         var amount: Double
         var minutes: Double
@@ -80,42 +82,51 @@ private struct CardioRates {
             log.asked = log.asked.flatMap { Self.read($0, spec, intensity) }
             return log
         }
-        for index in self.logs.indices where isSlip(index) { self.logs[index].numbers = nil }
-        pieces = timed(except: nil)
+        pieces = self.logs.enumerated().compactMap { index, log in
+            guard let numbers = log.numbers, log.time > 0 else { return nil }
+            return Piece(log: index, level: numbers.intensity, amount: numbers.amount, minutes: log.time, counts: log.counts != false)
+        }
+        for piece in pieces where isSlip(piece) {
+            self.logs[piece.log].numbers = nil
+            pieces.removeAll { $0.log == piece.log }
+        }
         // A first piece has no other to show that its clock was left running, so it took no longer than it was asked to.
-        if pieces.count == 1 { pieces[0].minutes = min(pieces[0].minutes, Double(window.upperBound)) }
+        // The easy and held ones after it go by its target, and don't show it either.
+        let counting = pieces.indices.filter { pieces[$0].counts }
+        if counting.count == 1 { pieces[counting[0]].minutes = min(pieces[counting[0]].minutes, Double(window.upperBound)) }
     }
 
     /// The numbers with an intensity the machine or the person can be asked for; nil for a damaged store's, which no control lets in.
     private static func read(_ numbers: CardioNumbers, _ spec: CardioSpec, _ scale: CardioScale) -> CardioNumbers? {
-        guard spec.intensity.range.contains(numbers.intensity), spec.amount.range.contains(numbers.amount) else { return nil }
+        let range = spec.intensity.range
+        // An end of the range in miles is up to a tenth off it: 9 km/h is set as 5.6 mph, which is 9.01.
+        let tenth = spec.intensity.unit == .speed ? scale.stored(0.1) : 0
+        guard (range.lowerBound - tenth...range.upperBound + tenth).contains(numbers.intensity), spec.amount.range.contains(numbers.amount)
+        else { return nil }
         var numbers = numbers
         switch spec.intensity.unit {
         // A pace is measured, not set: someone asked for 5:50 who ran 5:53 did it.
         case .pace, .splitPace: numbers.intensity = scale.rounded(numbers.intensity)
         // A treadmill is set in tenths, and 5.5 km/h is 3.42 mph: left so, the 3.4 they'd walk at would count as easier than asked.
-        case .speed: numbers.intensity = scale.stored((scale.shown(numbers.intensity) * 10).rounded() / 10)
+        case .speed:
+            let set = scale.stored((scale.shown(numbers.intensity) * 10).rounded() / 10)
+            numbers.intensity = clamp(set, range.lowerBound, range.upperBound)
         default: break
         }
         return numbers
     }
 
-    private func timed(except left: Int?) -> [Piece] {
-        logs.indices.compactMap { index in
-            let log = logs[index]
-            guard index != left, let numbers = log.numbers, log.time > 0 else { return nil }
-            return Piece(level: numbers.intensity, amount: numbers.amount, minutes: log.time, counts: log.counts != false)
-        }
-    }
-
-    /// 500 typed for 50: by the other pieces' rate it took far longer than the clock says, and far longer than the window
-    /// has room for. With no other piece, or only one whose own clock is wrong, there's nothing to judge it by.
-    private func isSlip(_ index: Int) -> Bool {
-        guard let numbers = logs[index].numbers else { return false }
-        let others = learned(at: numbers.intensity, from: timed(except: index)).flatMap { fits($0) ? $0.rate : nil }
-        guard let known = fixedRate(at: numbers.intensity) ?? others else { return false }
-        let minutes = numbers.amount / known
-        return minutes > logs[index].time * Self.disagreement && minutes > Double(window.upperBound) * Self.leeway
+    /// 500 typed for 50: by the pace it was done at, or by the other counting pieces at its level, it took far longer than
+    /// the clock says and than the window has room for. Nothing else is a measure of it: an easy piece is slower, and
+    /// another level's rate is only a guess at this one's. When the clock is too short to be a piece's it's the likelier
+    /// mistake, so the amount has to be past twice the window.
+    private func isSlip(_ piece: Piece) -> Bool {
+        let others = settled(pieces.filter { $0.log != piece.log && $0.counts && intensity.isSame($0.level, piece.level) }, other: nil)
+        // One whose own clock can't be a piece's is no measure either.
+        guard let rate = fixedRate(at: piece.level) ?? others.flatMap({ fits($0) ? $0.rate : nil }) else { return false }
+        let minutes = piece.amount / rate
+        let room = piece.minutes * Self.leeway < Double(window.lowerBound) ? 2 : Self.leeway
+        return minutes > piece.minutes * Self.disagreement && minutes > Double(window.upperBound) * room
     }
 
     /// Rates further apart than this aren't the same person at the same level: a clock or an amount is wrong.
@@ -132,8 +143,8 @@ private struct CardioRates {
 
     /// Amount a minute, in stored units. With nothing timed at all, the numbers a blank control starts from stand for ten minutes.
     func rate(at value: Double) -> Double {
-        let start = Piece(level: spec.intensity.start, amount: spec.amount.start, minutes: 10, counts: true)
-        return fixedRate(at: value) ?? (learned(at: value, from: pieces) ?? scaled(start, to: value)).rate
+        let start = Piece(log: 0, level: spec.intensity.start, amount: spec.amount.start, minutes: 10, counts: true)
+        return fixedRate(at: value) ?? (learned(at: value) ?? scaled(start, to: value)).rate
     }
 
     /// Speed and pace say it themselves, and so does a round; a level is worth what the person does at it.
@@ -147,8 +158,8 @@ private struct CardioRates {
         }
     }
 
-    /// What these pieces say of a level: its own last three, and while there are fewer, the nearest other level too.
-    private func learned(at level: Double, from pieces: [Piece]) -> Piece? {
+    /// What the pieces say of a level: its own last three, and while there are fewer, the nearest other level too.
+    private func learned(at level: Double) -> Piece? {
         // The lower of two as near.
         let nearest = pieces.map(\.level).filter { !intensity.isSame($0, level) }.min { (abs($0 - level), $0) < (abs($1 - level), $1) }
         let other = nearest.flatMap { near in settled(pieces.filter { intensity.isSame($0.level, near) }, other: nil) }
@@ -212,10 +223,10 @@ private struct CardioRules {
 
     func target(slice: Int, easy: Bool) -> CardioTarget {
         var target = CardioTarget(kind: .baseline, spec: rates.spec, distance: distance, setting: setting, slice: slice, window: window)
-        let bottom = min(window.lowerBound, slice)
+        // The window's bottom, or what the day has room for.
+        func short(at level: Double) -> Double { min(worth(window.lowerBound, at: level), holds(Double(slice), at: level)) }
         guard let last = scored.last, let done = last.numbers else {
-            let level = rates.spec.intensity.start
-            if intervals { target.amount = min(worth(bottom, at: level), holds(Double(slice), at: level)) }
+            if intervals { target.amount = short(at: rates.spec.intensity.start) }
             return target
         }
         let next = fitted(next(after: last, done: done))
@@ -224,9 +235,9 @@ private struct CardioRules {
         if easy {
             target.kind = .easy
             // Not a level they were about to try for the first time.
-            if intensity.isHarder(next.intensity, than: done.intensity) { target.intensity = done.intensity }
-            let short = worth(bottom, at: target.intensity ?? done.intensity)
-            target.amount = target.intensity == next.intensity ? min(short, next.amount) : short
+            let harder = intensity.isHarder(next.intensity, than: done.intensity)
+            target.intensity = harder ? done.intensity : next.intensity
+            target.amount = harder ? short(at: done.intensity) : min(short(at: next.intensity), next.amount)
         } else if !fits(next, in: slice) {
             target.kind = .held
             target.amount = intervals ? holds(Double(slice), at: next.intensity) : nil
@@ -354,5 +365,7 @@ private struct CardioRules {
 
 extension ConditioningLog {
     /// Minutes it took: to the second when the clock ran.
-    fileprivate var time: Double { seconds.map { Double($0) / 60 } ?? Double(minutes) }
+    fileprivate var time: Double {
+        if let seconds, seconds > 0 { Double(seconds) / 60 } else { Double(minutes) }
+    }
 }
