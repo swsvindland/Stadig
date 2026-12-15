@@ -1,0 +1,366 @@
+import ExerciseLibrary
+import Foundation
+import SystemCore
+import Testing
+
+@testable import LiftEngine
+
+/// What a cardio piece asks for next. The lifter here climbs 8 floors a minute at level 8 and a tenth of
+/// that more for each level above it, so 120 floors at level 8 is 15 minutes.
+@Suite("Cardio progression")
+struct CardioProgressionTests {
+    static let stairs = "stairmaster-zone-2"
+
+    func numbers(_ intensity: Double, _ amount: Double) -> CardioNumbers { CardioNumbers(intensity: intensity, amount: amount) }
+
+    /// "Level 8, 120 floors, just right", in the time that takes unless another is said.
+    func log(
+        _ level: Double, _ floors: Double, _ rating: SetRating?, asked: CardioNumbers? = nil, minutes: Double? = nil, counts: Bool = true
+    ) -> ConditioningLog {
+        log(Self.stairs, level, floors, rating, asked: asked, minutes: minutes ?? floors / (0.8 * (level + 2)), counts: counts)
+    }
+
+    func log(
+        _ id: String, _ intensity: Double, _ amount: Double, _ rating: SetRating?, asked: CardioNumbers? = nil, minutes: Double,
+        setting: Double? = nil, counts: Bool = true
+    ) -> ConditioningLog {
+        ConditioningLog(
+            exerciseID: id, minutes: Int(minutes.rounded()), zone: 2, numbers: numbers(intensity, amount), setting: setting, rating: rating,
+            seconds: Int((minutes * 60).rounded()), asked: asked, counts: counts)
+    }
+
+    /// A piece marked done, and nothing more said about it.
+    func noNumbers(minutes: Int = 20) -> ConditioningLog { ConditioningLog(exerciseID: Self.stairs, minutes: minutes, zone: 2) }
+
+    func plan(
+        _ id: String = stairs, after logs: [ConditioningLog], window: ClosedRange<Int> = 10...20, slice: Int? = nil, easy: Bool = false,
+        distance: DistanceUnit = .km
+    ) -> ConditioningPlan {
+        CardioProgression.plan(
+            for: ExerciseLibrary.byID[id]!, slice: slice ?? window.upperBound, window: window, easy: easy, logs: logs, distance: distance)
+    }
+
+    func next(
+        _ id: String = stairs, after logs: [ConditioningLog], window: ClosedRange<Int> = 10...20, slice: Int? = nil, easy: Bool = false,
+        distance: DistanceUnit = .km
+    ) -> CardioNumbers? {
+        plan(id, after: logs, window: window, slice: slice, easy: easy, distance: distance).target?.numbers
+    }
+
+    @Test func theFirstTimeAsksForABaseline() {
+        for logs in [[], [noNumbers()]] {
+            let first = plan(after: logs)
+            #expect(first.target?.kind == .baseline && first.target?.numbers == nil)
+            #expect(first.target?.intensity == nil && first.target?.amount == nil)
+            #expect(first.minutes == 20)
+            #expect(first.style == .steady && first.zones == 2...2)
+        }
+        // There's nothing yet for an easy week to disturb, so it counts there too, and is short.
+        let easy = plan(after: [], easy: true)
+        #expect(easy.target?.kind == .baseline && easy.target?.counts == true)
+        #expect(easy.minutes == 10)
+    }
+
+    @Test func aPieceWithNothingToMeasureIsForTheTime() {
+        var plain = ExerciseLibrary.byID[Self.stairs]!
+        plain.conditioning?.progression = nil
+        let plan = CardioProgression.plan(for: plain, slice: 14, window: 10...20, easy: false, logs: [log(8, 120, .orange)], distance: .km)
+        #expect(plan.target == nil && plan.minutes == 14)
+    }
+
+    @Test func justRightAddsAStep() {
+        #expect(next(after: [log(8, 120, .orange, asked: numbers(8, 120))]) == numbers(8, 130))
+        #expect(next(after: [log(8, 120, .orange)]) == numbers(8, 130))
+        #expect(plan(after: [log(8, 120, .orange)]).minutes == 16)
+        #expect(plan(after: [log(8, 120, .orange)]).target?.kind == .progress)
+    }
+
+    @Test func easyAddsTwo() {
+        #expect(next(after: [log(8, 120, .green, asked: numbers(8, 120))]) == numbers(8, 140))
+    }
+
+    @Test func didntFinishHolds() {
+        #expect(next(after: [log(8, 90, .red, asked: numbers(8, 120))]) == numbers(8, 120))
+        // Stopping short holds however it felt.
+        #expect(next(after: [log(8, 90, .green, asked: numbers(8, 120))]) == numbers(8, 120))
+    }
+
+    @Test func twiceAtTheSameTargetDropsAStep() {
+        let miss = log(8, 90, .red, asked: numbers(8, 120))
+        #expect(next(after: [miss, miss]) == numbers(8, 110))
+        #expect(next(after: [miss, miss, log(8, 90, .red, asked: numbers(8, 110))]) == numbers(8, 110))
+    }
+
+    @Test func noRatingHoldsWhatWasAsked() {
+        #expect(next(after: [log(8, 120, nil, asked: numbers(8, 120))]) == numbers(8, 120))
+        #expect(next(after: [log(8, 120, nil)]) == numbers(8, 120))
+    }
+
+    @Test func aBaselineThatWasTooMuchAsksForWhatWasDone() {
+        #expect(next(after: [log(8, 120, .red)]) == numbers(8, 120))
+        // In round numbers, and never more than they managed.
+        #expect(next(after: [log(8, 127, .red)]) == numbers(8, 120))
+    }
+
+    @Test func doingMoreCounts() {
+        #expect(next(after: [log(8, 150, .orange, asked: numbers(8, 120))]) == numbers(8, 160))
+    }
+
+    @Test func doingMoreButNotFinishingHolds() {
+        #expect(next(after: [log(8, 150, .red, asked: numbers(8, 120))]) == numbers(8, 120))
+    }
+
+    @Test func pastTheWindowTheLevelGoesUp() {
+        // 170 floors is over 21 minutes, so level 9 from ten minutes' worth: 88 floors, to the nearest ten.
+        #expect(next(after: [log(8, 160, .orange, asked: numbers(8, 160))]) == numbers(9, 90))
+    }
+
+    @Test func aHarderLevelYourselfCounts() {
+        #expect(next(after: [log(9, 100, .orange, asked: numbers(8, 120))]) == numbers(9, 110))
+        // Five minutes of it isn't the piece that was asked for.
+        #expect(next(after: [log(9, 40, .orange, asked: numbers(8, 120))]) == numbers(8, 120))
+    }
+
+    @Test func anEasierLevelTwiceIsTheirLevel() {
+        let easier = log(7, 110, .orange, asked: numbers(8, 120))
+        #expect(next(after: [easier]) == numbers(8, 120))
+        #expect(next(after: [easier, easier]) == numbers(7, 120))
+        // Not when even that was too much: then it's the target that comes down.
+        #expect(next(after: [easier, log(7, 60, .red, asked: numbers(8, 120))]) == numbers(8, 110))
+    }
+
+    @Test func aPieceWithoutNumbersChangesNothing() {
+        let miss = log(8, 90, .red, asked: numbers(8, 120))
+        #expect(next(after: [log(8, 120, .orange), noNumbers()]) == numbers(8, 130))
+        #expect(next(after: [miss, noNumbers(), miss]) == numbers(8, 110))
+    }
+
+    @Test func aRoundAddsUntilTheWindowIsFull() {
+        let id = "stairmaster-intervals"
+        let first = plan(id, after: [], window: 8...12)
+        #expect(first.target?.kind == .baseline && first.target?.amount == 4 && first.target?.intensity == nil)
+        #expect(first.minutes == 8 && first.style == .intervals && first.workSeconds == 60 && first.restSeconds == 60)
+
+        var logs = [log(id, 10, 4, .orange, minutes: 8, setting: 5)]
+        for expected in [numbers(10, 5), numbers(10, 6), numbers(11, 4)] {
+            let target = plan(id, after: logs, window: 8...12).target
+            #expect(target?.numbers == expected)
+            #expect(target?.setting == 5)
+            logs.append(log(id, expected.intensity, expected.amount, .orange, asked: expected, minutes: expected.amount * 2))
+        }
+    }
+
+    @Test func aWindowWithNoRoomForARoundGoesUpALevel() {
+        // A block whose days all leave cardio nine minutes: a fifth round would take ten.
+        let four = log("stairmaster-intervals", 10, 4, .orange, minutes: 8)
+        #expect(next("stairmaster-intervals", after: [four], window: 8...9) == numbers(11, 4))
+    }
+
+    @Test func paceGetsFaster() {
+        let row = log("rower-zone-2", 150, 4000, .orange, minutes: 20)
+        #expect(next("rower-zone-2", after: [row]) == numbers(145, 2000))
+    }
+
+    @Test func anEasyWeekTakesTheBottomAndChangesNothing() {
+        let logs = [log(8, 120, .orange)]
+        let easy = plan(after: logs, easy: true)
+        #expect(easy.target?.kind == .easy && easy.target?.counts == false)
+        #expect(easy.target?.numbers == numbers(8, 80))
+        #expect(easy.minutes == 10)
+        #expect(next(after: logs + [log(8, 80, .green, asked: numbers(8, 80), counts: false)]) == numbers(8, 130))
+        // The level they last did, not the new one they were about to try.
+        #expect(next(after: [log(8, 160, .orange)], easy: true) == numbers(8, 80))
+    }
+
+    @Test func aShortDayHoldsTheLevelForItsMinutes() {
+        let logs = [log(8, 120, .orange)]
+        let held = plan(after: logs, slice: 14)
+        #expect(held.target?.kind == .held && held.target?.counts == false)
+        #expect(held.target?.intensity == 8 && held.target?.amount == nil)
+        #expect(held.minutes == 14)
+        #expect(next(after: logs + [log(8, 112, .orange, counts: false)]) == numbers(8, 130))
+    }
+
+    @Test func aShortDaysRoundsAreTheOnesThatFit() {
+        let logs = [log("stairmaster-intervals", 10, 5, .orange, minutes: 10)]
+        let held = plan("stairmaster-intervals", after: logs, window: 8...12, slice: 9)
+        #expect(held.target?.kind == .held && held.target?.numbers == numbers(10, 4))
+        #expect(held.minutes == 8)
+    }
+
+    @Test func swappingMachinesUsesThatMachinesOwn() {
+        let logs = [log("bike-zone-2", 10, 6000, .orange, minutes: 15), log(8, 120, .orange)]
+        #expect(next("bike-zone-2", after: logs) == numbers(10, 6500))
+        #expect(next(after: logs) == numbers(8, 130))
+        #expect(plan("rower-zone-2", after: logs).target?.kind == .baseline)
+    }
+
+    @Test func tooHardALevelComesDown() {
+        var logs = [log(8, 160, .orange)]
+        logs += Array(repeating: log(9, 60, .red, asked: numbers(9, 90)), count: 2)
+        #expect(next(after: logs) == numbers(9, 80))
+        logs += Array(repeating: log(9, 60, .red, asked: numbers(9, 80)), count: 2)
+        #expect(next(after: logs) == numbers(8, 160))
+    }
+
+    @Test func aLevelNeverFinishedStartsFromWhatTheyManage() {
+        // A baseline picked far too high: they last under seven minutes at level 13. Twenty minutes at level 12 would be
+        // weeks of misses, so it's the minutes they get to.
+        var logs = [log(13, 90, .red)]
+        logs += Array(repeating: log(13, 80, .red, asked: numbers(13, 90)), count: 2)
+        #expect(next(after: logs) == numbers(12, 70))
+    }
+
+    @Test func missingByFarComesDownFaster() {
+        // Back from a month off, they get to half of it. A step at a time would be five more misses.
+        let miss = log(8, 80, .red, asked: numbers(8, 160))
+        #expect(next(after: [log(8, 150, .orange), miss]) == numbers(8, 160))
+        #expect(next(after: [log(8, 150, .orange), miss, miss]) == numbers(8, 100))
+    }
+
+    @Test func theTopLevelStays() {
+        // 17.6 floors a minute: 352 in twenty.
+        #expect(next(after: [log(20, 350, .orange, asked: numbers(20, 350))]) == numbers(20, 350))
+    }
+
+    @Test func theEasiestThereIsStays() {
+        let miss = log(1, 10, .red, asked: numbers(1, 10))
+        #expect(next(after: [miss, miss]) == numbers(1, 10))
+    }
+
+    @Test func aShorterSessionBringsTheTargetIntoItsWindow() {
+        let logs = [log(8, 140, .orange), log(8, 100, .red, asked: numbers(8, 150))]
+        let target = plan(after: logs, window: 8...12).target
+        #expect(target?.kind == .progress && target?.counts == true)
+        #expect(target?.numbers == numbers(8, 90))
+        // And it goes on from there.
+        #expect(next(after: logs + [log(8, 90, .orange, asked: numbers(8, 90))], window: 8...12) == numbers(9, 70))
+    }
+
+    @Test func aClockLeftRunningDoesntShrinkTheTarget() {
+        let logs = [log(8, 100, .orange), log(8, 110, .orange), log(8, 120, .orange, minutes: 60)]
+        #expect(next(after: logs) == numbers(8, 130))
+        #expect(plan(after: logs).minutes == 16)
+        // Nor with only one other piece at that level to go by, or none, or no other piece at all.
+        #expect(next(after: [log(8, 110, .orange), log(8, 120, .orange, minutes: 45)]) == numbers(8, 130))
+        let newLevel = [log(8, 150, .orange), log(8, 160, .orange), log(9, 90, .orange, asked: numbers(9, 90), minutes: 31)]
+        #expect(next(after: newLevel) == numbers(9, 100))
+        #expect(plan(after: newLevel).minutes == 11)
+        #expect(next(after: [noNumbers(), log(8, 150, .orange, minutes: 60)]) == numbers(9, 80))
+    }
+
+    @Test func aSlipInTheNumbersHeals() throws {
+        // 500 floors typed for 50, and the next time they do what they can.
+        var logs = [log(8, 500, .orange, asked: numbers(8, 50), minutes: 10)]
+        let wrong = try #require(next(after: logs))
+        logs.append(log(8, 55, .red, asked: wrong, minutes: 10))
+        let target = try #require(next(after: logs))
+        #expect(target.intensity == 8 && target.amount >= 50 && target.amount / 5.5 <= 20)
+        // Two more short of that and it's back to about what they do.
+        logs += Array(repeating: log(8, 55, .red, asked: target, minutes: 10), count: 2)
+        #expect(next(after: logs) == numbers(8, 70))
+    }
+
+    @Test func aRateThatWandersASecondDoesntMoveTheTarget() {
+        // 160 floors took twenty minutes and a few seconds this time; it's still the twenty-minute piece it was.
+        let logs = [log(8, 150, .orange), log(8, 155, .red, asked: numbers(8, 160), minutes: 19.6)]
+        let target = plan(after: logs).target
+        #expect(target?.numbers == numbers(8, 160) && target?.kind == .progress)
+    }
+
+    // MARK: Miles
+
+    /// A quarter of a mile at a time.
+    func quarters(_ target: CardioNumbers?) -> Double? { target.map { $0.amount / DistanceUnit.metresPerMile * 4 } }
+
+    @Test func milesMoveInRoundNumbers() throws {
+        let id = "bike-zone-2"
+        let spec = try #require(ExerciseLibrary.byID[id]?.conditioning?.progression)
+        var logs = [log(id, 8, 4830, .orange, minutes: 12)]
+        for rating in [SetRating.orange, .red, .green, .orange, .red, .red, .orange, .green, .green, .orange] {
+            let miles = try #require(next(id, after: logs, distance: .mile))
+            let quarters = try #require(quarters(miles))
+            #expect(abs(quarters - quarters.rounded()) < 1e-6, "\(quarters) quarters")
+            let km = try #require(next(id, after: logs, distance: .km))
+            #expect(km.intensity == miles.intensity)
+            #expect(abs(km.amount - miles.amount) <= spec.amount.step * 1000)
+            let done = rating == .red ? miles.amount * 0.8 : miles.amount
+            logs.append(log(id, miles.intensity, done, rating, asked: miles, minutes: done / 402.5))
+        }
+        #expect(logs.contains { $0.numbers?.intensity == 9 })
+    }
+
+    @Test func changingUnitsKeepsTheStreak() throws {
+        // Asked in kilometres and missed, then asked the same in miles and missed again.
+        let id = "bike-zone-2"
+        var logs = [log(id, 8, 4000, .red, asked: numbers(8, 5500), minutes: 10)]
+        let held = try #require(next(id, after: logs, distance: .mile))
+        #expect(abs(try #require(quarters(held)) - 14) < 1e-6)
+        logs.append(log(id, 8, 4000, .red, asked: held, minutes: 10))
+        #expect(abs(try #require(quarters(next(id, after: logs, distance: .mile))) - 13) < 1e-6)
+    }
+
+    @Test func aSpeedKeptInNewUnitsIsOneTheTreadmillHas() throws {
+        // 5.5 km/h is 3.42 mph; the treadmill goes by tenths.
+        let walk = log("treadmill-incline-walk", 5.5, 1000, .orange, minutes: 11, setting: 10)
+        let target = try #require(plan("treadmill-incline-walk", after: [walk], distance: .mile).target)
+        let speed = CardioScale(target.spec.intensity, distance: .mile)
+        #expect(speed.number(try #require(target.intensity)) == (3.4).formatted())
+        #expect(target.setting == 10)
+    }
+
+    // MARK: Minutes
+
+    @Test func howLongAnAmountTakes() {
+        func minutes(_ id: String, _ intensity: Double, _ amount: Double, after logs: [ConditioningLog] = []) -> Double {
+            let exact = CardioProgression.minutes(numbers(intensity, amount), of: ExerciseLibrary.byID[id]!, logs: logs)
+            return (exact * 100).rounded() / 100
+        }
+        // A speed and a pace say it, and a round is its work and the easy part.
+        #expect(minutes("treadmill-incline-walk", 6, 1500) == 15)
+        #expect(minutes("rower-zone-2", 150, 4000) == 20)
+        #expect(minutes("outdoor-run", 360, 2000) == 12)
+        #expect(minutes("treadmill-intervals", 12, 4) == 10)
+
+        // A level is worth what they did at it: the middle of the last three, the newer of two.
+        let slower = log(8, 70, .orange, minutes: 10)
+        let usual = log(8, 80, .orange, minutes: 10)
+        let faster = log(8, 100, .orange, minutes: 10)
+        #expect(minutes(Self.stairs, 8, 80, after: [slower, faster, usual]) == 10)
+        #expect(minutes(Self.stairs, 8, 80, after: [usual, faster, slower, faster]) == 8)
+        #expect(minutes(Self.stairs, 8, 70, after: [faster, slower]) == 10)
+        // A held or an easy piece teaches it as well as any.
+        #expect(minutes(Self.stairs, 8, 80, after: [log(8, 80, .green, counts: false)]) == 10)
+
+        // A level not done yet goes by the nearest that was, the lower of two as near.
+        #expect(minutes(Self.stairs, 9, 88, after: [usual]) == 10)
+        #expect(minutes(Self.stairs, 9, 88, after: [usual, log(10, 200, .orange, minutes: 10)]) == 10)
+        let ride = log("bike-zone-2", 8, 5000, .orange, minutes: 10)
+        #expect(minutes("bike-zone-2", 12, 5000, after: [ride]) == 10)
+        // And with nothing timed at all there's still an answer.
+        #expect(minutes(Self.stairs, 6, 50) == 10)
+    }
+
+    // MARK: The window
+
+    @Test func theWindowIsTheBlocks() {
+        func block(_ minutes: [Int], session: Int) -> Mesocycle {
+            var block = ProgramGenerator.generate(Fixture.input(Fixture.profile(days: minutes.count, minutes: session)))
+            block.days = minutes.map {
+                PlannedDay(name: "Day", focus: .full, blocks: [SessionBlockPlan(kind: .conditioning, minutes: $0, slots: [])])
+            }
+            return block
+        }
+        #expect(CardioProgression.window(of: block([9, 8, 9], session: 45), goals: []) == 8...9)
+        #expect(CardioProgression.window(of: block([20, 14, 20], session: 60), goals: []) == 10...20)
+        // Fitter, or a lagging engine, which shows in the days.
+        #expect(CardioProgression.window(of: block([25, 14, 25], session: 60), goals: []) == 10...25)
+        // No cardio in the block, and a session too short to have any.
+        var none = block([20, 20], session: 60)
+        none.days = none.days.map { PlannedDay(name: $0.name, focus: $0.focus, blocks: []) }
+        #expect(CardioProgression.window(of: none, goals: []) == 10...20)
+        #expect(CardioProgression.window(of: none, goals: [.fitter]) == 10...25)
+        none.minutesPerSession = 30
+        #expect(CardioProgression.window(of: none, goals: []) == 8...12)
+    }
+}
