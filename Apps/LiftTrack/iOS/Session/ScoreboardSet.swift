@@ -29,6 +29,7 @@ struct BoardSet: View {
                 .foregroundStyle(Ink.text)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
+                .howToBeside(exercise)
             position(liveItem, exercise)
                 .padding(.top, 8)
             Spacer(minLength: 12)

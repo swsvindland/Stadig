@@ -97,4 +97,4 @@ You're welcome to use one. [CLAUDE.md](CLAUDE.md) is its instructions ([AGENTS.m
 
 ## Licence
 
-Stadig is under the [GNU General Public License, version 3](LICENSE). By opening a pull request you agree that your contribution is licensed under the same terms. Don't add code, text, images or data you can't license that way; the food data's sources and their terms are in [ATTRIBUTION.md](Packages/FoodDatabase/Sources/FoodDatabase/Resources/ATTRIBUTION.md).
+Stadig is under the [GNU General Public License, version 3](LICENSE). By opening a pull request you agree that your contribution is licensed under the same terms. Don't add code, text, images or data you can't license that way; the food data's sources and their terms are in [ATTRIBUTION.md](Packages/FoodDatabase/Sources/FoodDatabase/Resources/ATTRIBUTION.md). Stadig Lift's exercise drawings are under CC BY-SA 4.0 instead, and so is any you change or add: [theirs](Scripts/exercise-drawings/ATTRIBUTION.md) lists each one.

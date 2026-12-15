@@ -78,6 +78,8 @@ struct LiftTrackApp: App {
                 SampleData.advance(model, to: SampleLifter.Point(rawValue: at) ?? .set)
             }
         }
+        // -drill <id> skips on to the mobility block and swaps its first drill for that one.
+        if let id = launch.value(after: "-drill") { SampleData.showDrill(model, id: id) }
         #endif
         #if os(iOS)
         // No Watch under tests: nothing to activate, and nothing to wait on.

@@ -155,6 +155,7 @@ struct FocusedExercise: View {
                     Text(line).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .howToBeside(exercise, resting: resting)
             .padding(.horizontal, 4)
             .padding(.top, resting ? 2 : 8)
             if let conditioning = item.plan.conditioning {
