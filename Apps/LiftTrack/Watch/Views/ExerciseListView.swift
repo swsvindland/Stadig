@@ -30,7 +30,7 @@ struct ExerciseListView: View {
 
     private func row(_ index: Int, _ item: LiveItem) -> some View {
         let current = model.position?.item == index
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
+        let work = item.sets.filter(\.prescription.kind.countsAsWork)
         let done = work.filter { !$0.isOpen }.count
         return HStack(spacing: 8) {
             Image(

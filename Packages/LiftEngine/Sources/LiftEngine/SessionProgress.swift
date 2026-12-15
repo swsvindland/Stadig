@@ -30,7 +30,7 @@ extension LiveSession {
                     seconds += conditioning.minutes * 60 / item.sets.count
                 } else {
                     var (work, rest) = item.plan.estimatedSeconds(of: set.asPlanned)
-                    if set.asPlanned.kind != .warmup, let left = partnered[item.plan.id], left > 0 {
+                    if set.asPlanned.kind.countsAsWork, let left = partnered[item.plan.id], left > 0 {
                         rest = min(rest, PlannedItem.partnerRestSeconds)
                         partnered[item.plan.id] = left - 1
                     }

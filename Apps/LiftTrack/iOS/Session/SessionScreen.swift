@@ -567,7 +567,7 @@ private struct OutlineRow: View {
 
     var body: some View {
         let exercise = model.catalog.resolve(item.exerciseID)
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
+        let work = item.sets.filter(\.prescription.kind.countsAsWork)
         let done = work.filter { !$0.isOpen }.count
         HStack(spacing: 10) {
             Image(systemName: item.plan.block.symbol).foregroundStyle(ink(item.plan.block.color)).frame(width: 22)
@@ -689,7 +689,9 @@ struct ItemCard: View {
             }
             if current || !item.isDone {
                 if let reason = item.plan.reason { Text(reason).font(.caption).foregroundStyle(.secondary) }
-                if let note = item.plan.note, item.plan.isStrength { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if let note = item.onFastSet ? FastSets.advice(exercise) : item.plan.note, item.plan.isStrength {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
                 if !exercise.cue.isEmpty, current { Label(exercise.cue, systemImage: "lightbulb").font(.caption) }
             }
             if let conditioning = item.plan.conditioning {
@@ -734,14 +736,9 @@ struct ItemCard: View {
         .setBack(item.isDone && !current, opacity: 0.7)
     }
 
-    /// "W1", "W2" for warm-ups, then 1, 2, 3 for work.
+    /// "W1", "W2" for warm-ups, 1, 2, 3 for work, then "F1", "F2" for fast sets.
     private func number(of index: Int) -> String {
-        let set = item.sets[index]
-        if set.prescription.kind == .warmup {
-            let warmups = item.sets[...index].filter { $0.prescription.kind == .warmup }.count
-            return "W\(warmups)"
-        }
-        return "\(item.sets[...index].filter { $0.prescription.kind != .warmup }.count)"
+        SetPosition(index, in: item.sets).badge
     }
 }
 
@@ -1061,7 +1058,8 @@ extension AppModel {
         // A rest-pause or drop set says so, over its first set: the target is set large, with no room for the parts.
         let style = facts.style.map { "\($0.label.lowercased()) · " } ?? ""
         return NextSet(
-            label: facts.warmup ? "Next · warm-up" : "Next · \(style)set \(facts.number) of \(facts.count)",
+            label: facts.warmup
+                ? "Next · warm-up" : "Next · \(style)\(facts.fast ? "fast" : "set") \(facts.number) of \(facts.count)",
             exercise: facts.otherExercise ? exercise.name : nil, repOut: facts.repOut, stopAtFormBreakdown: facts.stopAtFormBreakdown,
             target: Format.firstSet(facts.target, exercise: exercise, unit: gym.unit) + (facts.repOut ? "+" : ""),
             plates: facts.platesPerSide, plateUnit: facts.plateUnit, plateBar: facts.barWeight)

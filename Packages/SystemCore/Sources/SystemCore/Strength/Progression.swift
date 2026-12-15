@@ -16,7 +16,12 @@ public struct RepRange: Hashable, Codable, Sendable {
 
 /// One set to do.
 public struct SetPrescription: Hashable, Codable, Sendable {
-    public var kind: SetKind
+    public var kind: SetKind {
+        get { SetKind(stored: storedKind, fast: fast) }
+        set { (storedKind, fast) = newValue.stored }
+    }
+    private var storedKind: SetKind
+    private var fast: Bool?
     /// Nil when the person picks: "a weight you think you can do for 7".
     public var loadKg: Double?
     public var targetReps: Int
@@ -33,7 +38,7 @@ public struct SetPrescription: Hashable, Codable, Sendable {
         kind: SetKind, loadKg: Double?, targetReps: Int, targetRIR: Double, stopAtFormBreakdown: Bool = false, seconds: Int? = nil,
         style: SetStyle? = nil, parts: [SetPart]? = nil
     ) {
-        self.kind = kind
+        (storedKind, fast) = kind.stored
         self.loadKg = loadKg
         self.targetReps = targetReps
         self.targetRIR = targetRIR
@@ -51,10 +56,16 @@ public struct SetPrescription: Hashable, Codable, Sendable {
 }
 
 extension SetPrescription {
+    private enum CodingKeys: String, CodingKey {
+        case fast, loadKg, targetReps, targetRIR, stopAtFormBreakdown, seconds, style, parts
+        case storedKind = "kind"
+    }
+
     // Older and newer builds read each other's synced plans; see ``LoggedSet``.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        kind = try c.decode(SetKind.self, forKey: .kind)
+        storedKind = try c.decode(SetKind.self, forKey: .storedKind)
+        fast = try c.decodeIfPresent(Bool.self, forKey: .fast)
         loadKg = try c.decodeIfPresent(Double.self, forKey: .loadKg)
         targetReps = try c.decode(Int.self, forKey: .targetReps)
         targetRIR = try c.decode(Double.self, forKey: .targetRIR)
@@ -104,14 +115,19 @@ public struct SlotTarget: Hashable, Codable, Sendable {
     /// and more reps when a size block follows a strength one), so the weight comes down to the
     /// target instead of holding within a step of the last block's heaviest.
     public var firstWeek: Bool
+    /// A strength block's main lift, which stops further from failure (``Progression/strengthRIR(week:of:)``).
+    public var strength: Bool
 
-    public init(sets: Int, repRange: RepRange, targetRIR: Double, deload: Bool = false, repOut: Bool = false, firstWeek: Bool = false) {
+    public init(
+        sets: Int, repRange: RepRange, targetRIR: Double, deload: Bool = false, repOut: Bool = false, firstWeek: Bool = false, strength: Bool = false
+    ) {
         self.sets = max(1, sets)
         self.repRange = repRange
         self.targetRIR = targetRIR
         self.deload = deload
         self.repOut = repOut
         self.firstWeek = firstWeek
+        self.strength = strength
     }
 }
 
@@ -220,10 +236,12 @@ public enum Autoregulation {
         public var hasSafeties: Bool
         /// The rest planned before the next set.
         public var restSeconds: Int
+        /// A strength block's main lift (``SlotTarget/strength``).
+        public var strength: Bool
 
         public init(
             exercise: any ExerciseTraits, increments: any LoadIncrements, trust: TrustState, repRange: RepRange,
-            verifiedAlready: Bool = false, hasSafeties: Bool = false, restSeconds: Int = SetFatigue.typicalRest
+            verifiedAlready: Bool = false, hasSafeties: Bool = false, restSeconds: Int = SetFatigue.typicalRest, strength: Bool = false
         ) {
             self.exercise = exercise
             self.increments = increments
@@ -232,6 +250,7 @@ public enum Autoregulation {
             self.verifiedAlready = verifiedAlready
             self.hasSafeties = hasSafeties
             self.restSeconds = restSeconds
+            self.strength = strength
         }
 
         /// Verification pushes use controlled increments on safe setups only: machines, or a rack
@@ -350,6 +369,11 @@ public enum Autoregulation {
                 kind: .drop, next: next, message: "Just right. A little lighter now, to keep the reps in the \(context.repRange.label) range.")
 
         case .green:
+            // A strength block's first weeks plan as much in hand as Easy means: what was asked, and no
+            // reason to push toward failure set by set. A session that was all easy earns a step next time.
+            if context.strength, planned.kind == .working, Progression.asksForEasy(planned.targetRIR) {
+                return SetAdjustment(kind: .hold, next: next, message: "Easy, as planned. Same again.")
+            }
             if coarse {
                 next.targetReps = min(done.reps + 2, context.repRange.upper + 3)
                 if planned.kind == .findingWeight { next.kind = .findingWeight }
@@ -463,6 +487,15 @@ public enum Progression {
                     forEffective: OneRepMax.load(e1rm: e1rm, reps: reps, rir: rir) * context.loadFactor,
                     basis: basis, bodyweight: bw, increments: context.increments)
             }
+            // Easy can't say how far past three reps was left, so an estimate from it stays low. A strength
+            // block's first weeks ask for easy sets and don't push them: a session of nothing else earns a
+            // step next time, or in the block's first week, which starts lighter on purpose, the same weight.
+            var earned = false
+            if target.strength, allGreen, !missed, context.loadFactor >= 1 {
+                let floor = target.firstWeek ? lastLoad : LoadMath.step(lastLoad, 1, basis: basis, increments: context.increments)
+                earned = LoadMath.harder(floor, load, basis: basis)
+                if earned { load = floor }
+            }
             var cap = lastLoad
             let steps = missed ? 0 : context.phase.maxLoadStepsPerSession
             for _ in 0..<steps { cap = LoadMath.step(cap, 1, basis: basis, increments: context.increments) }
@@ -480,7 +513,10 @@ public enum Progression {
                 if LoadMath.harder(floor, load, basis: basis) { load = floor }
             }
             if LoadMath.harder(load, lastLoad, basis: basis) {
-                reason = "Your estimate says \(reps) reps with \(rir.formatted()) in reserve is a step up from last time."
+                reason =
+                    earned
+                    ? "Easy last time, so a step up."
+                    : "Your estimate says \(reps) reps with \(rir.formatted()) in reserve is a step up from last time."
             } else if load == lastLoad {
                 reason =
                     missed ? "Last time was a miss, so the same weight again." : "Same weight, aiming for \(reps) reps with \(rir.formatted()) left."
@@ -515,6 +551,17 @@ public enum Progression {
         let t = Double(week) / Double(loadingWeeks - 1)
         return (3 - 2.5 * t).roundedToNearestHalf()
     }
+
+    /// The same for a strength block's main lifts, which stop further short: four reps left in the first
+    /// week, two in the last. Strength comes from heavy reps that move well more than from failure, and
+    /// the accessories, which do go close to it, are the block's work for size.
+    public static func strengthRIR(week: Int, of loadingWeeks: Int) -> Double {
+        guard loadingWeeks > 1 else { return 3 }
+        return (4 - 2 * Double(week) / Double(loadingWeeks - 1)).roundedToNearestHalf()
+    }
+
+    /// Whether a planned reserve is what Easy means, three or more left.
+    static func asksForEasy(_ targetRIR: Double) -> Bool { targetRIR >= SetRating.green.nominalRIR }
 
     /// A deload's share of the last working load, in effective terms.
     static let deloadShare = 0.88

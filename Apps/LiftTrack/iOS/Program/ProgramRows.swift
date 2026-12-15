@@ -70,6 +70,7 @@ enum ProgramRows {
             }
         let letter = slot.supersetGroup.flatMap { groups.firstIndex(of: $0) }.map { String(UnicodeScalar(UInt8(65 + $0 % 26))) } ?? ""
         var why = slot.reason ?? defaultReason(slot.role)
+        if let line = FastSets.line(slot) { why += " \(line)." }
         if let filler = slot.restFiller { why += " In the rests: \(catalog.resolve(filler).name)." }
         return ProgramRow(
             id: slot.id, dayID: day.id, exerciseID: exercise.id, exercise: exercise.name, role: kind.label, blockKind: kind,

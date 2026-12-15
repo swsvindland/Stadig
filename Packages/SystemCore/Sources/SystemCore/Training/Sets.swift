@@ -67,8 +67,21 @@ public enum SetKind: String, Codable, Sendable, CaseIterable {
     case repOut
     /// The reduced sets of a deload week.
     case deload
+    /// A few light reps after a strength block's heavy sets, each as fast as it goes: practice at using
+    /// every muscle at once. Easy on purpose, so it's never rated, never counts as work and never says
+    /// anything about the weight to lift next.
+    case fast
 
-    public var countsAsWork: Bool { self != .warmup }
+    /// A hard set: one that counts toward the week's volume, the estimates, records and the next
+    /// session's weight. Warm-ups and fast sets are neither.
+    public var countsAsWork: Bool { self != .warmup && self != .fast }
+
+    /// How a stored set says its kind. A build from before fast sets fails a whole session on a kind it
+    /// doesn't know, so a fast set is written as a warm-up, which every build leaves out of everything
+    /// it works out, with `fast` beside it for the builds that know better.
+    var stored: (kind: SetKind, fast: Bool?) { self == .fast ? (.warmup, true) : (self, nil) }
+
+    init(stored: SetKind, fast: Bool?) { self = fast == true ? .fast : stored }
 
     public var label: String {
         switch self {
@@ -77,6 +90,7 @@ public enum SetKind: String, Codable, Sendable, CaseIterable {
         case .findingWeight: "Finding weight"
         case .repOut: "Rep-out"
         case .deload: "Deload"
+        case .fast: "Fast"
         }
     }
 }
@@ -86,7 +100,12 @@ public struct LoggedSet: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var exerciseID: String
     public var date: Date
-    public var kind: SetKind
+    public var kind: SetKind {
+        get { SetKind(stored: storedKind, fast: fast) }
+        set { (storedKind, fast) = newValue.stored }
+    }
+    private var storedKind: SetKind
+    private var fast: Bool?
     public var loadKg: Double
     public var reps: Int
     public var targetReps: Int?
@@ -116,7 +135,7 @@ public struct LoggedSet: Codable, Hashable, Sendable, Identifiable {
         self.id = id
         self.exerciseID = exerciseID
         self.date = date
-        self.kind = kind
+        (storedKind, fast) = kind.stored
         self.loadKg = loadKg
         self.reps = reps
         self.targetReps = targetReps
@@ -135,7 +154,7 @@ public struct LoggedSet: Codable, Hashable, Sendable, Identifiable {
     public var reachedFailure: Bool { kind == .repOut || rating == .red }
 
     /// How many sets this counts as toward weekly volume: a styled set with parts is two, so the same
-    /// muscle isn't credited for half the work. Warm-ups count none.
+    /// muscle isn't credited for half the work. Warm-ups and fast sets count none.
     public var volumeSets: Int {
         guard kind.countsAsWork else { return 0 }
         return (parts?.isEmpty ?? true) ? 1 : 2
@@ -148,6 +167,12 @@ public struct LoggedSet: Codable, Hashable, Sendable, Identifiable {
 }
 
 extension LoggedSet {
+    private enum CodingKeys: String, CodingKey {
+        case id, exerciseID, date, fast, loadKg, reps, targetReps, rating, bodyweightKg, stoppedAtFormBreakdown, restBeforeSeconds, heartRatePeak,
+            heartRateDrop60, seconds, style, parts
+        case storedKind = "kind"
+    }
+
     // Older and newer builds read each other's synced sessions, so a style this build doesn't know
     // reads as none (the set still reads as its first set and parts) instead of failing the session.
     public init(from decoder: any Decoder) throws {
@@ -155,7 +180,8 @@ extension LoggedSet {
         id = try c.decode(UUID.self, forKey: .id)
         exerciseID = try c.decode(String.self, forKey: .exerciseID)
         date = try c.decode(Date.self, forKey: .date)
-        kind = try c.decode(SetKind.self, forKey: .kind)
+        storedKind = try c.decode(SetKind.self, forKey: .storedKind)
+        fast = try c.decodeIfPresent(Bool.self, forKey: .fast)
         loadKg = try c.decode(Double.self, forKey: .loadKg)
         reps = try c.decode(Int.self, forKey: .reps)
         targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)

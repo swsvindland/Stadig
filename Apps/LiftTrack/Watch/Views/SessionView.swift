@@ -103,12 +103,12 @@ struct SessionView: View {
         "\(model.live?.items[item].id.uuidString ?? "")-\(set)"
     }
 
-    /// The set face's band. Warm-ups and timed sets log straight away; rep-outs ask for the reps; the
+    /// The set face's band. Warm-ups, fast sets and timed sets log straight away; rep-outs ask for the reps; the
     /// rest log Just right, the rating the phone's dock fills too (Easy and Missed are a tap away).
     private func setDone(_ draft: SetDraft) {
         guard let live = model.live else { return }
         let prescription = live.items[draft.item].sets[draft.set].prescription
-        if prescription.kind == .warmup || draft.seconds != nil {
+        if !prescription.kind.countsAsWork || draft.seconds != nil {
             model.log(item: draft.item, set: draft.set, reps: draft.reps, loadKg: draft.loadKg, rating: nil, seconds: draft.seconds)
         } else if prescription.kind == .repOut {
             path.append(.reps(draft, nil))

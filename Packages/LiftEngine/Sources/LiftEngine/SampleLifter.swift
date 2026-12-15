@@ -71,7 +71,7 @@ public enum SampleLifter {
 
     /// The points `-sessionAt` moves a session to.
     public enum Point: String, CaseIterable, Sendable {
-        case lift, set, rest, mobility, heat, summary
+        case lift, set, rest, fast, mobility, heat, summary
         case restPause = "rest-pause"
         case dropSet = "drop-set"
         case mobilityTest = "mobility-test"
@@ -86,6 +86,7 @@ public enum SampleLifter {
     /// - lift: the first main lift (main comes first, so there's nothing to skip);
     /// - set: past its warm-ups to the first work set;
     /// - rest: into the rest after that set;
+    /// - fast: past its work sets, each rated Easy, to a strength block's first fast set (the first work set on a lift without any);
     /// - heat: everything before the sauna skipped, for its thermometer;
     /// - mobility: everything before the mobility block skipped, the clock 55 minutes back so the prompt shows;
     /// - mobility-test, mobility-hold: the session's mobility test, made the 90/90 switches (rated) or the deep squat
@@ -112,7 +113,7 @@ public enum SampleLifter {
             var item = live.items[index]
             let exercise = catalog.resolve(item.exerciseID)
             // Two straight work sets at a weight, a stand-in never done before included, to make one of.
-            var work = SetStyles.straight(item.sets.filter { $0.prescription.kind != .warmup }.map(\.prescription))
+            var work = SetStyles.straight(item.sets.filter(\.prescription.kind.countsAsWork).map(\.prescription))
             while work.count < 2, let last = work.last { work.append(last) }
             for i in work.indices {
                 work[i].kind = .working
@@ -142,7 +143,7 @@ public enum SampleLifter {
         case .mobility:
             while let current = live.current, live.items[current.item].plan.block != .cooldown { live.skip(item: current.item, now: now) }
             live.startedAt = now.addingTimeInterval(-55 * 60)
-        case .lift, .set, .rest:
+        case .lift, .set, .rest, .fast:
             // Each set logged a moment after the one before, as `Date()` was: the last one logged is found by its date.
             var clock = now
             while let current = live.current, live.items[current.item].plan.block != .main { live.skip(item: current.item, now: now) }
@@ -160,6 +161,14 @@ public enum SampleLifter {
                     item: current.item, set: current.set, reps: set.targetReps, loadKg: load(current), rating: nil, environment: environment,
                     now: clock)
                 clock.addTimeInterval(0.001)
+            }
+            if point == .fast, let first = live.current, let fast = live.items[first.item].sets.firstIndex(where: { $0.prescription.kind == .fast }) {
+                for set in first.set..<fast {
+                    _ = live.log(
+                        item: first.item, set: set, reps: live.items[first.item].sets[set].prescription.targetReps,
+                        loadKg: load((first.item, set)), rating: .green, environment: environment, now: clock)
+                    clock.addTimeInterval(0.001)
+                }
             }
             if point == .rest, let current = live.current {
                 let set = live.items[current.item].sets[current.set].prescription
@@ -260,7 +269,7 @@ public enum SampleLifter {
         let effective = OneRepMax.effectiveLoad(load, basis: exercise.loadBasis, bodyweightKg: 82)
         let capacity = effective > 0 ? Int(OneRepMax.repsToFailure(e1rm: e1rm, at: effective)) : 15
         switch prescription.kind {
-        case .warmup: return (prescription.targetReps, load, nil)
+        case .warmup, .fast: return (prescription.targetReps, load, nil)
         case .repOut: return (capacity, load, nil)
         default:
             if capacity < prescription.targetReps { return (capacity, load, .red) }
@@ -325,7 +334,7 @@ public enum SampleLifter {
                     128
                 } else if !item.plan.isStrength {
                     105
-                } else if prescription.kind == .warmup {
+                } else if !prescription.kind.countsAsWork {
                     115
                 } else {
                     item.plan.block == .main ? 150 : 140
