@@ -304,7 +304,9 @@ struct AppModelTests {
         while session.items.allSatisfy({ $0.loggedSets.isEmpty }), let (i, s) = session.current {
             session.log(item: i, set: s, reps: 5, loadKg: 20, rating: .orange, environment: environment)
         }
-        let record = session.record(feedback: nil)
+        let record = SessionEnding.finish(
+            session, feedback: nil, now: Date(), timeZone: .current, zones: model.heartRateZones, strength: nil
+        ).record
         model.keep(record)
         model.keep(record)
         #expect(model.sessions.count == 1)

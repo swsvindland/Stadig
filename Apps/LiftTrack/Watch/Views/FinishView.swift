@@ -18,11 +18,12 @@ struct FinishView: View {
         if let ending = model.endingOnPhone {
             WaitingForPhone(ending: ending)
         } else if let live = model.live {
-            let logged = live.items.contains { !$0.loggedSets.isEmpty }
+            let timer = model.session?.timer
+            let logged = live.keepsAnything(timer)
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(live.isComplete ? "All done" : "Ending early")
+                        Text(live.isAllDone(timer) ? "All done" : "Ending early")
                             .font(.headline)
                         Text("\(live.plan.title) · \(Int(Date().timeIntervalSince(live.startedAt) / 60)) min")
                             .font(.footnote)

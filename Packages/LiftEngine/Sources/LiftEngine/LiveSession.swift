@@ -912,8 +912,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     // MARK: Finish
 
-    /// The finished session, its day kept in the time zone it was done in.
-    public func record(feedback: SessionFeedback?, now: Date = Date(), timeZone: TimeZone = .current) -> SessionRecord {
+    /// The finished session, its day kept in the time zone it was done in. Not for an app to call: what ends a session is
+    /// `SessionEnding`, which first logs a cardio piece nobody rated.
+    func record(feedback: SessionFeedback?, now: Date = Date(), timeZone: TimeZone = .current) -> SessionRecord {
         var exercises: [ExerciseLog] = []
         var conditioning: [ConditioningLog] = []
         let samples = heartRateSamples.map { (date: $0.date, bpm: $0.bpm) }

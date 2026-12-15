@@ -99,6 +99,31 @@ extension LiveSession {
         }
     }
 
+    // MARK: Ended with nobody having rated it
+
+    /// Logs each piece that's done and not rated as the session ends at `now`: "How did it go?" left unanswered is no reason to
+    /// lose the minutes (`CardioDraft.unrated`). `SessionEnding` does it for every way a session ends. A clock still running is
+    /// left out, as nobody said that piece was done.
+    mutating func logUnrated(_ timer: ItemTimer?, zones: HeartRateZones, now: Date) {
+        for index in items.indices {
+            guard let logged = CardioDraft.unrated(items[index], timer: timer) else { continue }
+            logConditioning(
+                item: index, minutes: logged.minutes, averageHeartRate: averageHeartRate(from: logged.from, to: logged.to),
+                zoneMinutes: zoneMinutes(from: logged.from, to: logged.to, zones: zones), result: logged.result, doneAt: logged.to, now: now)
+        }
+    }
+
+    /// Whether ending it would keep anything, for a Finish that offers to close without saving when it wouldn't: a set logged,
+    /// or a cardio piece done and not rated. `timer` is the Watch's clock.
+    public func keepsAnything(_ timer: ItemTimer? = nil) -> Bool {
+        items.contains { !$0.loggedSets.isEmpty || CardioDraft.unrated($0, timer: timer) != nil }
+    }
+
+    /// Whether everything's done but for saying how a cardio piece went, so ending now isn't ending early.
+    public func isAllDone(_ timer: ItemTimer? = nil) -> Bool {
+        items.allSatisfy { $0.isDone || CardioDraft.unrated($0, timer: timer) != nil }
+    }
+
     // MARK: Another machine
 
     /// Does the session's cardio on another machine: it asks what that machine's own logs say, in the same minutes and

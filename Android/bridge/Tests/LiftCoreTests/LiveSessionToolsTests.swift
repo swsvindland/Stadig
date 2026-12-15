@@ -695,6 +695,32 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Left at "How did it go?", with nothing else done: finished there, or closed at the next launch six hours on, the piece
+        /// is kept with its minutes, and so is the session.
+        @Test func cardioNobodyRatedIsKeptAsTheSessionEnds() throws {
+            for closed in [false, true] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+                let (id, set) = (try #require(start.live?.id), try Session.logger(start).setID)
+                let asked = try #require(try Self.cardioItem(app).plan.conditioning?.target?.numbers)
+                _ = try Session.send(app, Session.request("conditioningStart", set: set), at: Session.at(100))
+                _ = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(960))
+                let ended = closed ? try Session.openApp(folder) : app
+                if closed {
+                    let screen = try Session.send(ended, Session.request("show"), at: Session.at(960 + 6 * 3600))
+                    #expect(screen.live == nil && screen.ended == id)
+                } else {
+                    #expect(try Session.finish(ended, id, at: Session.at(1200)).summaryID == id)
+                }
+                let record = try #require(try Session.records(ended).first { $0.id.uuidString == id })
+                #expect(LiveSessionBuilder.millis(record.end) == Session.at(closed ? 960 : 1200))
+                let log = try #require(record.conditioning.first)
+                #expect(record.conditioning.count == 1 && log.minutes == 14 && log.seconds == 860 && log.asked == asked)
+                #expect(log.numbers == nil && log.rating == nil)
+            }
+        }
+
         @Test func cardiosNumbersArePutRightBeforeTheyAreLogged() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }

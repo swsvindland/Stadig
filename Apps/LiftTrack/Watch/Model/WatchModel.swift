@@ -531,14 +531,18 @@ final class WatchModel {
     func finish(feedback: SessionFeedback?) {
         guard let stored = session else { return }
         if mirrored != nil {
+            // A cardio piece left at "How did it go?" here goes first: the phone finishes once it has that (`endOnPhone`).
+            for kind in stored.live.loggingUnrated(stored.timer, zones: stored.context.zones) { perform(kind) }
             endOnPhone(.finishFromWatch(id: stored.live.id, feedback: feedback))
             return
         }
-        let record = stored.live.record(feedback: feedback)
-        guard record.hasContent else {
+        let ending = SessionEnding.finish(
+            stored.live, timer: stored.timer, feedback: feedback, now: Date(), timeZone: .current, zones: stored.context.zones, strength: nil)
+        guard ending.keeps else {
             discard()
             return
         }
+        let record = ending.record
         PhoneLink.shared.send(record)
         Self.markFinished(stored.live.plan)
         // The stored session's context drops its history; the phone's latest still has it.
@@ -560,10 +564,11 @@ final class WatchModel {
     /// back to save it): what was logged goes to the phone as it stood at the last change, rather
     /// than being lost with the file.
     private static func finishLeftOver(_ stored: StoredSession) {
-        let record = stored.live.record(feedback: nil, now: stored.live.updatedAt)
-        if record.hasContent {
-            WatchStorage.log.notice("Saving a session left unfinished since \(stored.live.updatedAt, privacy: .public)")
-            PhoneLink.shared.send(record)
+        let ending = SessionEnding.closing(
+            stored.live, timer: stored.timer, timeZone: .current, zones: stored.context.zones, strength: nil)
+        if ending.keeps {
+            WatchStorage.log.notice("Saving a session left unfinished since \(ending.record.end, privacy: .public)")
+            PhoneLink.shared.send(ending.record)
             markFinished(stored.live.plan)
         }
         WatchStorage.remove(WatchStorage.session)
@@ -766,10 +771,12 @@ final class WatchModel {
         guard let copy = mirrored else { return }
         remember(left: copy.session.id)
         if saved {
-            let record = copy.session.record(feedback: nil)
-            if record.hasContent {
+            // As the phone ended it: by its own clock for a cardio piece nobody rated, since it never heard of this Watch's.
+            let ending = SessionEnding.finish(
+                copy.session, feedback: nil, now: Date(), timeZone: .current, zones: zones, strength: nil)
+            if ending.keeps {
                 summary = SessionSummary(
-                    record, plan: copy.session.plan, savedOnPhone: true, known: mirroredContext ?? context, catalog: catalog)
+                    ending.record, plan: copy.session.plan, savedOnPhone: true, known: mirroredContext ?? context, catalog: catalog)
             }
         }
         mirrored = nil

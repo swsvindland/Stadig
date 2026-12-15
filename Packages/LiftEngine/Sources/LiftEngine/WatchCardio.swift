@@ -184,6 +184,14 @@ extension LiveSession {
             zoneMinutes: zoneMinutes(from: logged.from, to: logged.to, zones: zones), result: logged.result,
             exerciseID: items[index].exerciseID, doneAt: logged.to)
     }
+
+    /// The same for each piece done and not rated (`logUnrated`), to send before the iPhone is asked to finish its session: the
+    /// phone doesn't know of a Done tapped on the Watch until the piece is logged.
+    public func loggingUnrated(_ timer: ItemTimer?, zones: HeartRateZones) -> [SessionChange.Kind] {
+        items.indices.compactMap { index in
+            CardioDraft.unrated(items[index], timer: timer).flatMap { logging($0, item: index, zones: zones) }
+        }
+    }
 }
 
 /// Which of a cardio piece's numbers the Watch's crown may turn while they're confirmed: only one that's on the screen. The

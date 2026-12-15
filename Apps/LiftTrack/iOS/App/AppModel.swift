@@ -1323,7 +1323,8 @@ final class AppModel {
 
     func finish(feedback: SessionFeedback?) {
         guard let live else { return }
-        let ending = SessionEnding.finish(live, feedback: feedback, now: Date(), timeZone: .current, strength: analysis?.strength.overall)
+        let ending = SessionEnding.finish(
+            live, feedback: feedback, now: Date(), timeZone: .current, zones: heartRateZones, strength: analysis?.strength.overall)
         let record = ending.record
         // The Watch measured it: its workout, with heart rate and energy, is the one Health keeps, when
         // there's a session to keep and Health is to have it. Otherwise the Watch throws its workout away.
@@ -1423,7 +1424,7 @@ final class AppModel {
         case .open(let session):
             live = session
         case .left(let session):
-            let ending = SessionEnding.closing(session, timeZone: .current, strength: analysis?.strength.overall)
+            let ending = SessionEnding.closing(session, timeZone: .current, zones: heartRateZones, strength: analysis?.strength.overall)
             do {
                 try LiveSessionFile.write(nil, to: liveURL)
             } catch {

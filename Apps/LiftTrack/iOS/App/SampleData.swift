@@ -63,9 +63,10 @@ enum SampleData {
                     bodyweightKg: 82, history: analysis.history, enduranceScore: nil, heartRateGuidedRest: false)
                 SampleLifter.perform(&live, growth: SampleLifter.growth(after: sessionsDone), environment: environment, begin: begin)
                 model.keep(
-                    live.record(
-                        feedback: SessionFeedback(soreness: sessionsDone % 3 == 0 ? 2 : 1, energy: 3 + sessionsDone % 2),
-                        now: begin.addingTimeInterval(62 * 60)))
+                    SessionEnding.finish(
+                        live, feedback: SessionFeedback(soreness: sessionsDone % 3 == 0 ? 2 : 1, energy: 3 + sessionsDone % 2),
+                        now: begin.addingTimeInterval(62 * 60), timeZone: .current, zones: model.heartRateZones, strength: nil
+                    ).record)
                 sessionsDone += 1
             }
             if [.tuesday, .thursday].contains(day.weekday), day < .today {

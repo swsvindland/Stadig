@@ -334,12 +334,27 @@ public struct CardioDraft: Hashable, Sendable {
     public func logHowFar(now: Date) -> Logged? { stage == .howFar && isMeant(now) ? logged(.red) : nil }
 
     private func logged(_ rating: SetRating) -> Logged {
+        logged(CardioResult(numbers: numbers, setting: values[.setting], rating: rating, seconds: seconds))
+    }
+
+    private func logged(_ result: CardioResult) -> Logged {
         // Only a finished piece is ever logged; the stages see to it.
         let to = finished ?? .distantPast
         let from = to.addingTimeInterval(-Double(clock ?? plannedMinutes * 60))
-        return Logged(
-            minutes: minutes, result: CardioResult(numbers: numbers, setting: values[.setting], rating: rating, seconds: seconds),
-            from: clock == nil ? from : started ?? from, to: to)
+        return Logged(minutes: minutes, result: result, from: clock == nil ? from : started ?? from, to: to)
+    }
+
+    /// What's logged of a piece that's done when the session ends with nobody having said how it went: the time it took. Not the
+    /// numbers, which are still the target's, so it leaves the next one alone. `timer` is the Watch's clock, where it has one.
+    /// Nil for a piece that's running, skipped or logged.
+    static func unrated(_ item: LiveItem, timer: ItemTimer?) -> Logged? {
+        guard item.conditioning == nil, let plan = item.cardioPlan, let next = item.nextSet else { return nil }
+        let (started, ended) = item.cardioClock(timer)
+        guard let ended else { return nil }
+        // The exercise only says what its numbers are in.
+        var draft = CardioDraft(setID: item.sets[next].id, plan: plan, exercise: .placeholder(id: item.exerciseID), distance: .km)
+        draft.setClock(from: started, to: ended)
+        return draft.logged(CardioResult(seconds: draft.seconds))
     }
 
     // MARK: Putting one right

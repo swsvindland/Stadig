@@ -707,8 +707,9 @@ extension LiftApp {
             live = session
             mobility.note(live)
         case .left(let session):
+            let state = try current(moment)
             let ending = SessionEnding.closing(
-                session, timeZone: moment.zone, strength: try current(moment).analysis?.strength.overall)
+                session, timeZone: moment.zone, zones: Self.zones(state, moment), strength: state.analysis?.strength.overall)
             // The record first, then the file, the other way round from iOS (which removes the file first). Here the record is the
             // one thing that can't be lost: it upserts by id and `SessionEnding.closing` gives the same record again, so a crash
             // between the two steps saves the same row on the next launch, where file-first would lose the session if the save
@@ -736,9 +737,10 @@ extension LiftApp {
             if let done = finished[id] { return done.summary }
             return try current(moment).sessions.contains { $0.id == id } ? id : nil
         }
+        let state = try current(moment)
         let ending = SessionEnding.finish(
-            session, feedback: feedback, now: moment.now, timeZone: moment.zone,
-            strength: try current(moment).analysis?.strength.overall)
+            session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),
+            strength: state.analysis?.strength.overall)
         if ending.keeps { try save([ending.record]) }
         try writeLive(nil)
         live = nil
@@ -752,12 +754,17 @@ extension LiftApp {
         return ending.keeps ? id : nil
     }
 
+    /// The person's heart-rate zones, by their age: nothing here knows a resting rate.
+    private static func zones(_ state: ReadState, _ moment: Moment) -> HeartRateZones {
+        .estimated(age: state.profile?.age(on: moment.today), resting: nil)
+    }
+
     /// What the ending is set against, and with the record saved, what it taught.
     private func keep(_ ending: SessionEnding, _ moment: Moment) throws(LiftCoreError) {
         endings[ending.session.id] = ending.baseline
         try reload(moment)
         let state = try current(moment)
-        let zones = HeartRateZones.estimated(age: state.profile?.age(on: moment.today), resting: nil)
+        let zones = Self.zones(state, moment)
         endings[ending.session.id]?.lessons = ending.lessons(
             state: state.profile.map { liftState(state, profile: $0, moment) }, analysis: state.analysis, zones: zones, catalog: catalog,
             unit: state.gym.unit)

@@ -333,6 +333,89 @@ struct WatchCardioTests {
         #expect(live.items.first { $0.plan.isStrength }?.cardioPlan == nil)
     }
 
+    // MARK: Ended at "How did it go?"
+
+    /// The Watch's own session: its clock isn't in the session, and Done on it was no change to the session, so one nobody came
+    /// back to is over at Done.
+    @Test func endingItsOwnSessionKeepsAPieceNobodyRated() throws {
+        let zones = SessionEndingTests.zones
+        var (live, index) = try session()
+        live.record(heartRate: 140, zones: zones, now: start.addingTimeInterval(60))
+        live.record(heartRate: 100, zones: zones, now: end.addingTimeInterval(60))
+        let done = clock(live, index, ended: end)
+        func finish(_ timer: ItemTimer?) -> SessionEnding {
+            SessionEnding.finish(
+                live, timer: timer, feedback: nil, now: end.addingTimeInterval(600), timeZone: .gmt, zones: zones, strength: nil)
+        }
+        func close(_ timer: ItemTimer?) -> SessionEnding {
+            SessionEnding.closing(live, timer: timer, timeZone: .gmt, zones: zones, strength: nil)
+        }
+        for ending in [finish(done), close(done)] {
+            #expect(ending.keeps && ending.record.conditioning.count == 1)
+            let log = try #require(ending.record.conditioning.first)
+            #expect(log.minutes == 15 && log.seconds == 900 && log.averageHeartRate == 140 && log.numbers == nil && log.rating == nil)
+            #expect(ending.session.items[index].sets[0].logged?.date == end)
+        }
+        #expect(live.updatedAt < end && close(done).record.end == end)
+        // Something done after it: over then.
+        live.updatedAt = end.addingTimeInterval(120)
+        #expect(close(done).record.end == live.updatedAt)
+
+        // Still running, a drill's, or none: nobody said a piece was done.
+        let drill = try #require(live.items.firstIndex { $0.plan.role == .mobility && $0.mobilityTest == nil })
+        for timer in [clock(live, index), ItemTimer(item: live.items[drill].id, set: 0, started: start, ended: end), nil] {
+            #expect(!finish(timer).keeps && !close(timer).keeps)
+        }
+    }
+
+    /// The iPhone's session: the phone doesn't know this Watch's clock, so it's sent the piece before it's asked to finish, and
+    /// logs it once, whatever clock it has of its own.
+    @Test func thePhoneIsSentAPieceNobodyRated() throws {
+        let zones = SessionEndingTests.zones
+        let (before, index) = try session()
+        for phonesToo in [false, true] {
+            var phone = before
+            if phonesToo {
+                phone.startConditioning(item: index, now: start)
+                phone.endConditioning(item: index, now: end.addingTimeInterval(60))
+            }
+            var here = MirroredSession(phone, sentAt: end)
+            here.record(heartRate: 140, zones: zones, now: start.addingTimeInterval(60))
+            let kinds = here.session.loggingUnrated(clock(phone, index, ended: end), zones: zones)
+            #expect(kinds.count == 1)
+            for kind in kinds { _ = here.make(kind, environment: environment, now: end.addingTimeInterval(600)) }
+            for change in here.pending { phone.take(change, environment: environment) }
+            let ending = SessionEnding.finish(
+                phone, feedback: nil, now: end.addingTimeInterval(610), timeZone: .gmt, zones: zones, strength: nil)
+            #expect(ending.record.conditioning.count == 1)
+            let log = try #require(ending.record.conditioning.first)
+            #expect(log.minutes == 15 && log.averageHeartRate == 140 && log.numbers == nil && log.rating == nil)
+            #expect(ending.session.items[index].sets[0].logged?.date == end)
+            // It's landed, so there's nothing more to send.
+            #expect(phone.loggingUnrated(nil, zones: zones).isEmpty)
+        }
+        // Not one that's running, skipped or logged.
+        var (skipped, logged) = (before, before)
+        skipped.skip(item: index)
+        logged.logConditioning(item: index, minutes: 15, averageHeartRate: nil, zoneMinutes: [:])
+        let (running, done) = (clock(before, index), clock(before, index, ended: end))
+        for (live, timer) in [(before, running), (before, nil), (skipped, done), (logged, done)] {
+            #expect(live.loggingUnrated(timer, zones: zones).isEmpty)
+        }
+    }
+
+    /// The Watch's Finish face offers only to close without saving when nothing's logged.
+    @Test func aPieceNobodyRatedIsSomethingToSave() throws {
+        var (live, index) = try session()
+        let done = clock(live, index, ended: end)
+        #expect(!live.keepsAnything(nil) && !live.keepsAnything(clock(live, index)) && live.keepsAnything(done))
+        #expect(!live.isAllDone(done))
+        for other in live.items.indices where other != index { live.skip(item: other) }
+        #expect(live.isAllDone(done) && !live.isAllDone(clock(live, index)) && !live.isComplete)
+        live.logConditioning(item: index, minutes: 15, averageHeartRate: nil, zoneMinutes: [:])
+        #expect(live.keepsAnything() && live.isAllDone())
+    }
+
     // MARK: What it's for
 
     /// "of 15 min" and the tap at the end are for a piece that's for a time. The sentence says which it is.

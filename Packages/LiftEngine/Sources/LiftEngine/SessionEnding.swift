@@ -24,7 +24,8 @@ public struct SummaryBaseline: Equatable, Sendable {
     }
 }
 
-/// A session ended: its record, whether it's kept, and what its summary is measured against.
+/// A session ended: its record, whether it's kept, and what its summary is measured against. `session` is as it ended, with a
+/// cardio piece that was done and not rated logged.
 public struct SessionEnding: Sendable {
     public var record: SessionRecord
     public var session: LiveSession
@@ -34,20 +35,33 @@ public struct SessionEnding: Sendable {
     /// thrown away, not saved.
     public var keeps: Bool { record.hasContent }
 
-    init(record: SessionRecord, session: LiveSession, strength: Double?) {
-        self.record = record
+    /// Every way a session ends comes through here, so a cardio piece that's done and not rated is kept by them all.
+    private init(
+        _ session: LiveSession, timer: ItemTimer?, feedback: SessionFeedback?, end: Date, timeZone: TimeZone, zones: HeartRateZones, strength: Double?
+    ) {
+        var session = session
+        session.logUnrated(timer, zones: zones, now: end)
+        record = session.record(feedback: feedback, now: end, timeZone: timeZone)
         self.session = session
         baseline = SummaryBaseline(record: record, session: session, strength: strength)
     }
 
-    /// Finished at `now`, with how it felt. Its day is its start's in `timeZone`.
-    public static func finish(_ session: LiveSession, feedback: SessionFeedback?, now: Date, timeZone: TimeZone, strength: Double?) -> SessionEnding {
-        SessionEnding(record: session.record(feedback: feedback, now: now, timeZone: timeZone), session: session, strength: strength)
+    /// Finished at `now`, with how it felt. Its day is its start's in `timeZone`. `timer` is the Watch's own clock, when it ends
+    /// there, and `zones` are for the heart rate of a cardio piece nobody rated.
+    public static func finish(
+        _ session: LiveSession, timer: ItemTimer? = nil, feedback: SessionFeedback?, now: Date, timeZone: TimeZone, zones: HeartRateZones,
+        strength: Double?
+    ) -> SessionEnding {
+        SessionEnding(session, timer: timer, feedback: feedback, end: now, timeZone: timeZone, zones: zones, strength: strength)
     }
 
-    /// Left past the window: what was logged, ending at its last change (`updatedAt`), with no feedback.
-    public static func closing(_ session: LiveSession, timeZone: TimeZone, strength: Double?) -> SessionEnding {
-        SessionEnding(record: session.record(feedback: nil, now: session.updatedAt, timeZone: timeZone), session: session, strength: strength)
+    /// Left past the window: what was logged, ending at its last change (`updatedAt`), with no feedback. Done on a cardio piece
+    /// changes only the Watch's clock there, so it can be later than that.
+    public static func closing(
+        _ session: LiveSession, timer: ItemTimer? = nil, timeZone: TimeZone, zones: HeartRateZones, strength: Double?
+    ) -> SessionEnding {
+        let end = session.items.compactMap { CardioDraft.unrated($0, timer: timer)?.to }.reduce(session.updatedAt, max)
+        return SessionEnding(session, timer: timer, feedback: nil, end: end, timeZone: timeZone, zones: zones, strength: strength)
     }
 
     /// What a finished session taught, with it saved (`SessionLessons`): what the next session with

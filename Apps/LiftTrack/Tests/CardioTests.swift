@@ -176,6 +176,31 @@ struct CardioTests {
         #expect(model.live?.items[item].cardioStarted == nil && model.live?.items[item].conditioning?.seconds == 480)
     }
 
+    /// All there was of the session, left at "How did it go?": finished from there, or closed at the next launch after six
+    /// hours. Nobody said how it went, so the next session asks what this one did.
+    @Test("A piece that's done and not rated is kept when the session ends", arguments: [false, true])
+    func endedWithoutARating(_ leftOpen: Bool) throws {
+        let app = TestApp()
+        let model = try model(app)
+        let (item, draft) = try atTheCardio(model)
+        let asked = try #require(model.live?.items[item].plan.conditioning?.target)
+        let start = Date().addingTimeInterval(leftOpen ? -8 * 3600 : -1800)
+        let done = start.addingTimeInterval(900)
+        model.update { $0.startedAt = start.addingTimeInterval(-60) }
+        draft.startCardio(item: item, model: model, now: start)
+        draft.finishCardio(item: item, model: model, now: done)
+        let after = leftOpen ? app.model() : model
+        if !leftOpen { model.finish(feedback: nil) }
+
+        #expect(after.live == nil)
+        let record = try #require(after.finished)
+        #expect(after.sessions.contains { $0.id == record.id })
+        if leftOpen { #expect(abs(record.end.timeIntervalSince(done)) < 0.01) }
+        let log = try #require(record.conditioning.first)
+        #expect(record.conditioning.count == 1 && log.minutes == 15 && log.numbers == nil && log.rating == nil)
+        #expect(try nextTarget(after).numbers == asked.numbers && nextTarget(after).kind == asked.kind)
+    }
+
     @Test("Start tapped twice is still running, and Keep going takes back a Done")
     func startTwiceAndKeepGoing() throws {
         let model = try model()
