@@ -5,10 +5,10 @@ import LiftEngine
 import SystemCore
 
 /// Debug launch arguments for trying the app without a phone:
-/// `-sampleContext` seeds a small context; `-sampleScreen set|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|finish`
+/// `-sampleContext` seeds a small context; `-sampleScreen set|superset|rest-pause|drop-set|rating|rest|go|last|timed|conditioning|mobility|finish`
 /// also starts a fresh sample session (without HealthKit) and moves it to that screen (`go` is the set
 /// face in the accent as a rest running out leaves it, `last` the bench's last set, `controls` the
-/// session's controls left of the set), and
+/// session's controls left of the set, `superset` the first warm-up of its first two lifts paired), and
 /// `-sampleScreen home` drops any session to show the home screen. `-sampleScreen phone` shows the
 /// sample session as if the iPhone ran it and this Watch were logging into it, and `phone-set`,
 /// `phone-rating`, `phone-finish` and so on move it to that screen; `phone-saving` is the wait for the
@@ -27,6 +27,9 @@ extension WatchModel {
         var plan = samplePlan
         if screen == "rest-pause" || screen == "drop-set" {
             plan.items[0] = styledSampleItem(plan.items[0], style: screen == "rest-pause" ? .restPause : .dropSet, gym: context?.gym)
+        }
+        if screen == "superset" {
+            for index in plan.items.indices.prefix(2) { plan.items[index].supersetGroup = 1 }
         }
         if screen.hasPrefix("phone") {
             followSample(plan, context: SampleContext.make())

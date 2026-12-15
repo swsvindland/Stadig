@@ -714,7 +714,7 @@ struct BottomPanel: View {
                 // The rest gives way to the set when its time is up, though the session keeps it until
                 // the set is logged: the logger then stays put, so a load already changed isn't reset.
                 if let rest = model.activeRest {
-                    RestPanel(rest: rest, message: live.message)
+                    RestPanel(rest: rest, message: live.nextSetMessage)
                 } else {
                     current(live)
                 }

@@ -17,6 +17,14 @@ extension LiveSession {
         return members.allSatisfy { $0.sets.contains(where: warmup) } ? "Warm up both, then alternate" : "Warm up, then alternate"
     }
 
+    /// The advice to show with the set that's next. `message` is about the lift just done, so over to a
+    /// superset's partner it's the wrong lift's ("aim for 5" under a set of 10): the next set's own
+    /// note stands in, and the lift's advice is there, as its note, when the pair comes back to it.
+    public var nextSetMessage: String? {
+        guard let rest, let current, items[current.item].id != rest.itemID else { return message }
+        return items[current.item].sets[current.set].note
+    }
+
     /// The exercise the session goes to after the one at `index` (the page's "Next"): where `current`
     /// will be once this one's next sets are done, so a superset's partner while the pair alternates.
     public func nextItem(after index: Int) -> Int? {

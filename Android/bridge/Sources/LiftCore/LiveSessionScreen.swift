@@ -80,7 +80,7 @@ struct LiveSessionBuilder {
         if item.plan.conditioning == nil, !item.sets.isEmpty {
             let list = SetListFacts.of(
                 item, exercise: exercise, catalog: catalog, unit: unit, current: live.current?.item == index ? live.current?.set : nil,
-                message: live.message, resting: resting)
+                message: live.nextSetMessage, resting: resting)
             if list.foldedWarmups != nil {
                 var shorts: [ShortView] = []
                 for short in list.warmupShorts { shorts.append(ShortView(amount: try Self.finite(short.amount), reps: short.reps)) }
@@ -191,7 +191,7 @@ struct LiveSessionBuilder {
         return RestView(
             startedMillis: Self.millis(rest.started), endsAtMillis: Self.millis(rest.endsAt),
             filler: rest.filler.map { catalog.resolve($0).name }, logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
-            message: live.message, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
+            message: live.nextSetMessage, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
             upNext: live.current.map { catalog.resolve(live.items[$0.item].exerciseID).name })
     }
 

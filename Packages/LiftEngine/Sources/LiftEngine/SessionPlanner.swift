@@ -263,8 +263,8 @@ public enum SessionPlanner {
         var day = day
         var cuts: [DayTrim.Cut] = []
         let week = mesocycle.block.loadingWeek(of: date)
-        // A day fitted for today alone can go without a lift: that isn't a week without it.
-        let kept = budgetMinutes == nil ? DayTrim.kept(in: day, of: mesocycle.days, catalog: context.catalog) : []
+        // A day fitted to less time just today can go without a lift: that isn't a week without it.
+        let kept = budget >= mesocycle.minutesPerSession ? DayTrim.kept(in: day, of: mesocycle.days, catalog: context.catalog) : []
         while plan.estimatedMinutes > budget, let cut = DayTrim.next(day, week: week, kept: kept) {
             day = DayTrim.applying(cut, to: day, week: week)
             cuts.append(cut)

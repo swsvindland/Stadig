@@ -62,7 +62,15 @@ struct LiftTrackApp: App {
             gym.recoveryAnswered = false
             model.save(gym: gym)
         }
-        if launch.has("-startSession"), model.live == nil, let plan = model.plan() { model.start(plan) }
+        // -sessionMinutes 30 starts it fitted to that, as Short on time? does. -superset pairs its first two
+        // lifts, as a 30-minute upper or full-body day does, whichever day the sample lands on.
+        let minutes = launch.value(after: "-sessionMinutes").flatMap(Int.init)
+        if launch.has("-startSession"), model.live == nil, var plan = model.plan(minutes: minutes) {
+            if launch.has("-superset") {
+                for index in plan.items.indices.filter({ plan.items[$0].isStrength }).prefix(2) { plan.items[index].supersetGroup = 1 }
+            }
+            model.start(plan)
+        }
         // -sessionAt lift|set|rest moves that session on to its first main lift (main comes first, so
         // there's nothing to skip); then past its warm-ups to the first work set; or into the rest after that set.
         // -sessionAt summary does the whole session, as the sample lifter would, to its summary.

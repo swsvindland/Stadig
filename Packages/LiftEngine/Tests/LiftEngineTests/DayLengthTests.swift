@@ -101,4 +101,24 @@ struct DayLengthTests {
                 == "To fit your 30 minutes with today's warm-ups and rests: fewer sets on Overhead Press, Barbell Back Squat and "
                 + "Barbell Bench Press, and no Cable Curl.")
     }
+
+    @Test("at a strong lifter's warm-ups a day loses sets before the week's only work for a lift, however the app asks for it")
+    func keepsTheWeeksOnlyLift() throws {
+        let profile = Fixture.profile(days: 4, minutes: 45, goals: [.stronger])
+        let m = ProgramGenerator.generate(Fixture.input(profile))
+        let context = context(profile, history: strong(m))
+        let category = { (id: String) in Fixture.catalog.resolve(id).strength?.category }
+        for budget in [nil, 45] {
+            var trained = Set<StrengthCategory>()
+            var trimmed = 0
+            for day in m.days {
+                let plan = SessionPlanner.plan(day, of: m, on: Fixture.start, context: context, budgetMinutes: budget)
+                #expect(plan.estimatedMinutes <= 45)
+                if plan.notes.contains(where: { $0.hasPrefix("To fit your 45 minutes") }) { trimmed += 1 }
+                trained.formUnion(plan.items.filter(\.isStrength).compactMap { category($0.exerciseID) })
+            }
+            #expect(trained == Set(StrengthCategory.allCases), "\(budget ?? 0): \(trained)")
+            #expect(trimmed > 0, "nothing had to come off, so this tests nothing")
+        }
+    }
 }

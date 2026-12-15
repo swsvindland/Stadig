@@ -16,11 +16,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - **Start the next block from a deload.** In a deload, Plan's menu can start the next block: it begins the coming Monday and the deload ends the Sunday before.
 - **The time you pick is your longest session.** Setup and Settings ask for the longest session you could do. Past an hour, sessions aim for about an hour, and only the later weeks of a block run longer, with more sets on the same lifts, never past your time.
 - **What each length holds.** 30 minutes is lifting only: no cardio, no mobility and no sauna. 45 minutes adds cardio. Mobility and the sauna are offered from an hour.
+- **Rests that fit you, both ways.** Heavy lifts now start at two minutes' rest and deadlifts at three. From your first session each lift's rest adapts: shorter when you're ready early and the reps are still there, longer when a full rest leaves you well short. Sets of five or fewer learn their own.
+- **How far along you are goes by time.** The percent done counts the minutes each set takes, not the number of sets, so it keeps with the clock.
 
 #### Fixed
 
 - A deload that was under way when blocks moved to Mondays now ends on the Sunday, so the next block starts on Monday with Stadig Macro's week, whatever sessions you missed in it. A next block you'd already planned moves up to that Monday.
-- A 30-minute session no longer runs past 30 minutes: a superset's time counts the quick switch between its two lifts, so Today's length matches how it goes.
+- A 30-minute session no longer runs past 30 minutes, or a 45-minute one past 45, however many warm-ups your weights need. When today's would take it over, it drops a set or an accessory and says so.
+- A superset gives you the full rest after its second lift. The timer used to give 20 seconds both ways.
+- The mobility drill on a short day shows in the full rests, not in a warm-up's short break.
+- During a superset, Next names the lift you're really going to, and the session says "Warm up both, then alternate" while you warm up. The advice in a rest is for the lift that's next, not the one you just did.
 
 ### Stadig Macro
 

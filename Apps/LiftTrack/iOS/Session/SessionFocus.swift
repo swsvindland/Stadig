@@ -333,7 +333,7 @@ struct SetListCard: View {
     var body: some View {
         let facts = SetListFacts.of(
             item, exercise: exercise, catalog: model.catalog, unit: model.gym.unit, current: current,
-            message: model.live?.message, resting: model.activeRest != nil)
+            message: model.live?.nextSetMessage, resting: model.activeRest != nil)
         VStack(spacing: 0) {
             if facts.foldedWarmups != nil {
                 warmupLine(facts)

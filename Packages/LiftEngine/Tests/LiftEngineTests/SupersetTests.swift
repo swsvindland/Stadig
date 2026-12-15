@@ -199,6 +199,26 @@ struct SupersetTests {
         #expect(pullUps.supersetWarmupLine(item: 0) == nil)
     }
 
+    @Test("a rest's advice is for the lift that's next: a partner's set shows its own, never the other lift's")
+    func adviceIsForTheNextSet() throws {
+        var live = session()
+        _ = walk(&live, limit: 4)
+        // The bench's first set is in; the pull-up that's next has nothing to say yet.
+        let bench = try #require(live.message)
+        #expect(live.current?.item == 1)
+        #expect(live.nextSetMessage == nil)
+        // Back to the bench after the pull-up: the bench's advice, not the pull-up's.
+        _ = walk(&live, limit: 1)
+        #expect(live.message != nil)
+        #expect(live.nextSetMessage == bench)
+        // On its own, a lift's advice shows in its own rest.
+        var alone = session()
+        alone.splitSuperset(item: 0)
+        _ = walk(&alone, limit: 4)
+        #expect(alone.nextSetMessage != nil)
+        #expect(alone.nextSetMessage == alone.message)
+    }
+
     @Test("a busy gym can split a superset: one exercise after the other, each with its own rest")
     func split() {
         var live = session()
