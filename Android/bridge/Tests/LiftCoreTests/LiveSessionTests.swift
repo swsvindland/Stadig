@@ -521,7 +521,7 @@ extension LiftCoreSuites {
             #expect(
                 rest.logged == JustLoggedView(warmup: true, fast: false, number: 0, rating: nil, ratingLabel: nil, repOutReps: nil, undoable: true))
             let next = try #require(rest.next)
-            #expect(next.warmup && next.count == 3 && next.exercise == nil && next.repOut == false)
+            #expect(next.warmup && next.number == 2 && next.count == 2 && next.exercise == nil && next.repOut == false)
             #expect(
                 next.target
                     == SetLineView(
