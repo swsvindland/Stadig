@@ -1,0 +1,148 @@
+import ExerciseLibrary
+import Foundation
+import SystemCore
+
+/// The two numbers a cardio piece is asked for and takes back, in stored units.
+public struct CardioNumbers: Codable, Hashable, Sendable {
+    public var intensity: Double
+    public var amount: Double
+
+    public init(intensity: Double, amount: Double) {
+        self.intensity = intensity
+        self.amount = amount
+    }
+}
+
+/// What today's cardio piece asks for, worked out from the piece's own logs and never stored beyond the session.
+public struct CardioTarget: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// Nothing to go on yet: do it at a level you can hold, and say what that was.
+        case baseline
+        /// A step past last time.
+        case progress
+        /// The same again.
+        case held
+        /// A lighter piece after a hard one.
+        case easy
+    }
+
+    public var kind: Kind
+    public var spec: CardioSpec
+    public var distance: DistanceUnit
+    /// Nil for a baseline.
+    public var intensity: Double?
+    /// Nil for a steady baseline and a steady held piece, which are for a time.
+    public var amount: Double?
+    /// The incline or the easy interval's level, from last time.
+    public var setting: Double?
+    /// The minutes the day gives it.
+    public var slice: Int
+    public var window: ClosedRange<Int>
+
+    public init(
+        kind: Kind, spec: CardioSpec, distance: DistanceUnit, intensity: Double? = nil, amount: Double? = nil, setting: Double? = nil,
+        slice: Int, window: ClosedRange<Int>
+    ) {
+        self.kind = kind
+        self.spec = spec
+        self.distance = distance
+        self.intensity = intensity
+        self.amount = amount
+        self.setting = setting
+        self.slice = slice
+        self.window = window
+    }
+
+    /// Both numbers, or nil.
+    public var numbers: CardioNumbers? {
+        guard let intensity, let amount else { return nil }
+        return CardioNumbers(intensity: intensity, amount: amount)
+    }
+
+    /// Whether finishing it counts toward the next target: a baseline sets one and a progress step moves it.
+    public var counts: Bool { kind == .baseline || kind == .progress }
+}
+
+/// What the person confirmed after a piece.
+public struct CardioResult: Codable, Hashable, Sendable {
+    public var numbers: CardioNumbers?
+    public var setting: Double?
+    public var rating: SetRating?
+    public var seconds: Int?
+
+    public init(numbers: CardioNumbers? = nil, setting: Double? = nil, rating: SetRating? = nil, seconds: Int? = nil) {
+        self.numbers = numbers
+        self.setting = setting
+        self.rating = rating
+        self.seconds = seconds
+    }
+}
+
+public enum CardioText {
+    public static func rating(_ rating: SetRating) -> String {
+        switch rating {
+        case .green: "Easy"
+        case .orange: "Just right"
+        case .red: "Didn't finish"
+        }
+    }
+}
+
+extension CardioTarget {
+    /// The incline as a person says it; nil for a piece without one.
+    var settingText: String? {
+        guard spec.setting == .incline, let setting else { return nil }
+        return "\(setting.formatted(.number.precision(.fractionLength(0...1))))% incline"
+    }
+}
+
+extension ConditioningPlan {
+    /// What the piece asks for in a line, with the interval pattern as before ("60s on / 60s off").
+    public var summary: String {
+        let pattern = style == .intervals ? workSeconds.flatMap { work in restSeconds.map { "\(work)s on / \($0)s off" } } : nil
+        guard let target else {
+            return "\(minutes) min · \(pattern ?? (style == .intervals ? "intervals" : "steady"))"
+        }
+        let intensity = CardioScale(target.spec.intensity, distance: target.distance)
+        let amount = CardioScale(target.spec.amount, distance: target.distance)
+        let about = "about \(minutes) min"
+        func parts(_ items: String?...) -> String { items.compactMap { $0 }.joined(separator: " · ") }
+
+        if target.kind == .baseline || target.intensity == nil {
+            let word =
+                switch target.spec.intensity.unit {
+                case .level: "a level"
+                case .speed: "a speed"
+                default: "a pace"
+                }
+            if let work = workSeconds, let rest = restSeconds, style == .intervals, work + rest > 0 {
+                let rounds = max(1, Int((Double(minutes * 60) / Double(work + rest)).rounded()))
+                return parts("\(rounds) \(rounds == 1 ? "round" : "rounds") at \(word) you can hold", pattern, about)
+            }
+            return "\(minutes) minutes at \(word) you can hold"
+        }
+        guard let value = target.intensity else { return "\(minutes) min" }
+        let level = intensity.text(value).capitalizedFirst
+        if style == .intervals {
+            let rounds = target.amount.map { amount.text($0) } ?? "\(minutes) min"
+            return parts("\(level) for \(rounds)", pattern, about)
+        }
+        if target.kind == .held || target.amount == nil {
+            return parts("\(level) for \(minutes) min", target.settingText)
+        }
+        return parts("\(level) until \(amount.text(target.amount ?? 0))", target.settingText, about)
+    }
+}
+
+extension ConditioningLog {
+    /// "Level 8 · 120 floors · 15 min", or just the minutes without numbers or a spec.
+    public func summary(_ spec: CardioSpec?, distance: DistanceUnit) -> String {
+        guard let spec, let numbers else { return "\(minutes) min" }
+        let intensity = CardioScale(spec.intensity, distance: distance).text(numbers.intensity).capitalizedFirst
+        return "\(intensity) · \(CardioScale(spec.amount, distance: distance).text(numbers.amount)) · \(minutes) min"
+    }
+}
+
+extension String {
+    fileprivate var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}

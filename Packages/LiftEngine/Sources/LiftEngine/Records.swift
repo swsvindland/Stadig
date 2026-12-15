@@ -157,21 +157,19 @@ public struct ConditioningPlan: Codable, Hashable, Sendable {
     public var style: ConditioningSpec.Style
     public var workSeconds: Int?
     public var restSeconds: Int?
+    /// What the piece asks for today, in numbers; nil when there's nothing to go on or the plan is from before.
+    public var target: CardioTarget?
 
-    public init(minutes: Int, zones: ClosedRange<Int>, style: ConditioningSpec.Style, workSeconds: Int? = nil, restSeconds: Int? = nil) {
+    public init(
+        minutes: Int, zones: ClosedRange<Int>, style: ConditioningSpec.Style, workSeconds: Int? = nil, restSeconds: Int? = nil,
+        target: CardioTarget? = nil
+    ) {
         self.minutes = minutes
         self.zones = zones
         self.style = style
         self.workSeconds = workSeconds
         self.restSeconds = restSeconds
-    }
-
-    public var summary: String {
-        let zone = zones.lowerBound == zones.upperBound ? "Zone \(zones.lowerBound)" : "Zone \(zones.lowerBound)–\(zones.upperBound)"
-        if style == .intervals, let work = workSeconds, let rest = restSeconds {
-            return "\(minutes) min · \(work)s on / \(rest)s off · \(zone)"
-        }
-        return "\(minutes) min · \(zone)"
+        self.target = target
     }
 }
 
@@ -415,8 +413,29 @@ public struct ConditioningLog: Codable, Hashable, Sendable {
     /// Minutes in each zone 1–5, when a watch recorded heart rate.
     public var zoneMinutes: [Int: Double]
     public var zone: Int
+    /// What was done, as confirmed after the piece; nil for a log from before, or one without numbers.
+    public var numbers: CardioNumbers?
+    /// The incline or easy interval's level it was done at.
+    public var setting: Double?
+    public var rating: SetRating?
+    /// The time it took, when the clock ran or it was corrected.
+    public var seconds: Int?
+    /// What it asked for, kept so a miss can be told from a held piece.
+    public var asked: CardioNumbers?
+    /// Whether it counts toward the next target (a baseline or a progress step); nil from before.
+    public var counts: Bool?
 
-    public init(exerciseID: String, minutes: Int, averageHeartRate: Double? = nil, zoneMinutes: [Int: Double] = [:], zone: Int) {
+    public init(
+        exerciseID: String, minutes: Int, averageHeartRate: Double? = nil, zoneMinutes: [Int: Double] = [:], zone: Int,
+        numbers: CardioNumbers? = nil, setting: Double? = nil, rating: SetRating? = nil, seconds: Int? = nil, asked: CardioNumbers? = nil,
+        counts: Bool? = nil
+    ) {
+        self.numbers = numbers
+        self.setting = setting
+        self.rating = rating
+        self.seconds = seconds
+        self.asked = asked
+        self.counts = counts
         self.exerciseID = exerciseID
         self.minutes = minutes
         self.averageHeartRate = averageHeartRate
@@ -435,6 +454,12 @@ extension ConditioningLog {
         averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
         zoneMinutes = try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]
         zone = try c.decode(Int.self, forKey: .zone)
+        numbers = try c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)
+        setting = try c.decodeIfPresent(Double.self, forKey: .setting)
+        rating = try c.decodeIfPresent(SetRating.self, forKey: .rating)
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        asked = try c.decodeIfPresent(CardioNumbers.self, forKey: .asked)
+        counts = try c.decodeIfPresent(Bool.self, forKey: .counts)
     }
 }
 

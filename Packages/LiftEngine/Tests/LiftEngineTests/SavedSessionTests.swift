@@ -234,6 +234,7 @@ struct SavedSessionTests {
         #expect(live.items[1].plan.supersetGroup == 1 && live.items[1].plan.substitutedFor == "barbell-row")
         #expect(live.items[2].sets[2].skipped)
         #expect(live.items[4].conditioning?.zoneMinutes == [2: 6.5, 3: 5, 4: 3.5])
+        #expect(live.items[4].conditioning?.numbers == nil && live.items[4].plan.conditioning?.target == nil)
         #expect(live.items[5].heat?.temperatureC == 85)
         #expect(live.rest?.itemID == SavedFixture.id(103) && live.rest?.endsAt == SavedFixture.at(minutes: 16).addingTimeInterval(20))
         #expect(live.mobilityDone == ["couch-stretch"] && live.heartRateSamples.count == 2 && live.lastAdjustment == .bump)
@@ -263,6 +264,7 @@ struct SavedSessionTests {
         #expect(full.exercises.map(\.substitutedFor) == [nil, "barbell-row"])
         #expect(full.workSets.count == 4 && full.sets.last { $0.kind == .repOut }?.stoppedAtFormBreakdown == true)
         #expect(full.conditioning.first?.zoneMinutes == [2: 6.5, 3: 5, 4: 3.5])
+        #expect(full.conditioning.first?.numbers == nil && full.conditioning.first?.counts == nil)
         #expect(full.heat?.first?.temperatureC == 85 && full.timeZoneID == "Europe/Oslo" && full.day == SavedFixture.day)
         #expect(full.feedback?.jointPain == [.shoulder] && full.mobility == ["couch-stretch"] && full.device == "Watch")
         let quick = records[1]

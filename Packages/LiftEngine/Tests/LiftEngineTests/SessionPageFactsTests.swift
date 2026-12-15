@@ -254,7 +254,7 @@ struct SessionPageFactsTests {
         let bench = catalog.resolve("barbell-bench-press")
         var conditioning = item("db-curl", [], role: .conditioning)
         conditioning.plan.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
-        #expect(ItemLine.of(conditioning, exercise: bench, unit: unit) == .conditioning("20 min · Zone 2"))
+        #expect(ItemLine.of(conditioning, exercise: bench, unit: unit) == .conditioning("20 min · steady"))
         // No work sets: the block's own name.
         #expect(ItemLine.of(item([.warmup]), exercise: bench, unit: unit) == .block(.main))
         // No load to show, or none set: the sets alone.
@@ -436,7 +436,7 @@ struct SessionPageFactsTests {
         #expect(ItemProgress.of(skipped) == .skipped)
         var conditioning = item("db-curl", [], role: .conditioning)
         conditioning.plan.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
-        #expect(ItemProgress.of(conditioning) == .conditioning("20 min · Zone 2"))
+        #expect(ItemProgress.of(conditioning) == .conditioning("20 min · steady"))
         // Skipped comes before everything.
         conditioning.skipped = true
         #expect(ItemProgress.of(conditioning) == .skipped)
