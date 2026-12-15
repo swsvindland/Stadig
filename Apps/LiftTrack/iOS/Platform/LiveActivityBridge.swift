@@ -52,14 +52,15 @@ enum LiveActivityBridge {
     }
 
     /// What the Lock Screen shows for the session: the exercise, the set ("Warm-up", "Set 2 of 3", "Fast 1 of 2",
-    /// "Drop set · set 2 of 2") with its target, and the rest while it runs. A rest-pause or drop set's
-    /// target is its first set: the widget sets it large, where the parts don't fit, and the style is
-    /// in the label, first, so a narrow line cuts the count rather than the style.
+    /// "Drop set · set 2 of 2") with its target, or what a cardio piece asks for, and the rest while it runs. A
+    /// rest-pause or drop set's target is its first set: the widget sets it large, where the parts don't fit, and the
+    /// style is in the label, first, so a narrow line cuts the count rather than the style.
     static func content(_ session: LiveSession, catalog: ExerciseCatalog, unit: WeightUnit, now: Date = Date())
         -> SessionActivityAttributes.ContentState
     {
         var exercise = "Finish session"
         var detail = ""
+        var short: String?
         if let current = session.current {
             let item = session.items[current.item]
             let e = catalog.resolve(item.exerciseID)
@@ -69,11 +70,12 @@ enum LiveActivityBridge {
             let label =
                 place.isWarmup
                 ? "Warm-up" : set.prescription.style.map { "\($0.label) · set \(place.number) of \(place.count)" } ?? place.title
-            detail = item.mobilityTest != nil ? "Mobility test" : "\(label) · \(Format.firstSet(set.prescription, exercise: e, unit: unit))"
+            detail = item.upNow ?? "\(label) · \(Format.firstSet(set.prescription, exercise: e, unit: unit))"
+            short = item.cardioPlan?.shortest
         }
         let rest = session.rest.flatMap { $0.endsAt > now ? $0 : nil }
         return SessionActivityAttributes.ContentState(
-            exercise: exercise, detail: detail, restEndsAt: rest?.endsAt, restStartedAt: rest?.started,
+            exercise: exercise, detail: detail, short: short, restEndsAt: rest?.endsAt, restStartedAt: rest?.started,
             message: rest == nil ? nil : session.nextSetMessage, progress: session.progress)
     }
 }

@@ -144,6 +144,24 @@ extension ConditioningPlan {
     }
 }
 
+extension ConditioningPlan {
+    /// What to do, without the rest of the summary: "Level 8 until 120 floors", "12 minutes at a level you can hold", "15 min".
+    /// It has no " · " in it.
+    public var shortSummary: String { summary.components(separatedBy: " · ").first ?? summary }
+
+    /// Where there's room for a word or two, beside the Dynamic Island's camera: what the machine is set to, or the minutes.
+    public var shortest: String {
+        guard let target, target.kind != .baseline, let intensity = target.intensity else { return "\(minutes) min" }
+        return CardioScale(target.spec.intensity, distance: target.distance).text(intensity).capitalizedFirst
+    }
+}
+
+extension LiveItem {
+    /// What the Lock Screen says is up for an item with no sets to count: that it's a mobility test, or what a cardio piece asks
+    /// for, which is read there on the machine. Nil for sets, which say which one it is.
+    public var upNow: String? { mobilityTest != nil ? "Mobility test" : cardioPlan?.shortSummary }
+}
+
 extension ConditioningLog {
     /// "Level 8 · 120 floors · 15 min", or just the minutes without numbers or a spec.
     public func summary(_ spec: CardioSpec?, distance: DistanceUnit) -> String {

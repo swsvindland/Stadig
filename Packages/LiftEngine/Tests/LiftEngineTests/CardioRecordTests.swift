@@ -55,6 +55,54 @@ struct CardioRecordTests {
         #expect(asked.summary == "6 rounds at a level you can hold · 60s on / 60s off · about 8 min")
     }
 
+    /// On the Lock Screen, which splits a line at its last " · " and sets what's after it large: the words alone, and beside the
+    /// camera a word or two of them.
+    @Test func theLockScreensWordsAreTheTargetsInShort() {
+        let none = ConditioningPlan(minutes: 15, zones: 2...2, style: .steady)
+        let metres = (2500.0).formatted(.number.precision(.fractionLength(0)))
+        for (plan, short, shortest) in [
+            (plan("stairmaster-zone-2", .progress, intensity: 8, amount: 120, minutes: 15), "Level 8 until 120 floors", "Level 8"),
+            (plan("stairmaster-zone-2", .held, intensity: 8, minutes: 14), "Level 8 for 14 min", "Level 8"),
+            (plan("stairmaster-zone-2", .baseline, minutes: 12), "12 minutes at a level you can hold", "12 min"),
+            (plan("rower-zone-2", .progress, intensity: 150, amount: 2500, minutes: 13), "2:30 /500 m until \(metres) m", "2:30 /500 m"),
+            (
+                plan("treadmill-incline-walk", .easy, intensity: 5, amount: 1200, setting: 10, minutes: 14),
+                "\((5.0).formatted()) km/h until \((1.2).formatted()) km", "\((5.0).formatted()) km/h"
+            ),
+            (
+                plan("stairmaster-intervals", .progress, intensity: 10, amount: 5, minutes: 10, intervals: true), "Level 10 for 5 rounds",
+                "Level 10"
+            ),
+            (plan("stairmaster-intervals", .baseline, minutes: 8, intervals: true), "4 rounds at a level you can hold", "8 min"),
+            (none, "15 min", "15 min"),
+        ] {
+            #expect(plan.shortSummary == short && plan.shortest == shortest)
+        }
+    }
+
+    /// A set says which one it is and a mobility test that it's one; a cardio piece is one set, and it's the target that's read
+    /// on the machine.
+    @Test func theLockScreenSaysWhatHasNoSetsToCount() throws {
+        let (live, index) = try CardioSwapTests().session()
+        #expect(live.items[index].upNow == "Level 8 until 120 floors")
+        for role in [SlotRole.main, .mobility] {
+            #expect(try #require(live.items.first { $0.plan.role == role && $0.mobilityTest == nil }).upNow == nil)
+        }
+        var test = try #require(live.items.first { $0.plan.role == .mobility })
+        test.exerciseID = MobilityTest.kneeToWall.exerciseID
+        #expect(test.mobilityTest == .kneeToWall && test.upNow == "Mobility test")
+        // Kept from before a piece had a plan, it's for its minutes.
+        var old = live.items[index]
+        old.plan.conditioning = nil
+        #expect(old.upNow == "\(max(1, (old.plan.seconds ?? 600) / 60)) min")
+        // A sauna is minutes at a temperature, with a dock of its own.
+        let heat = PlannedItem(
+            slotID: nil, block: .recovery, exerciseID: "sauna", role: .recovery,
+            sets: [SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 3)], repRange: RepRange(1, 1),
+            rest: live.items[index].plan.rest, seconds: 600)
+        #expect(LiveItem(plan: heat).upNow == nil)
+    }
+
     @Test func whatWasDone() {
         let stairs = spec("stairmaster-zone-2")
         var log = ConditioningLog(exerciseID: "stairmaster-zone-2", minutes: 15, zone: 2)

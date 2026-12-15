@@ -148,6 +148,21 @@ struct CardioTests {
         #expect(asked.amount > 95 || asked.intensity > 7)
     }
 
+    #if os(iOS)
+    /// It's one set of its minutes, which says nothing on the machine: the words are the engine's (`LiveItem.upNow`), and have
+    /// no target after them to be set large.
+    @Test("The Lock Screen says what a cardio piece asks for")
+    func lockScreen() throws {
+        let model = try model()
+        let (item, _) = try atTheCardio(model)
+        let live = try #require(model.live)
+        let plan = try #require(live.items[item].plan.conditioning)
+        let content = LiveActivityBridge.content(live, catalog: model.catalog, unit: .kg)
+        #expect(content.detail == "\(plan.minutes) minutes at a level you can hold" && content.short == "\(plan.minutes) min")
+        #expect(SetLine(content.detail).label == content.detail && SetLine(content.detail).target == nil)
+    }
+    #endif
+
     // MARK: The clock
 
     @Test("The clock goes on with the session minimised, and after the app was killed")
