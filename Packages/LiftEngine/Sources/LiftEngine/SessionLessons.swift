@@ -195,7 +195,7 @@ public struct SessionLesson: Hashable, Sendable, Identifiable {
         case up
         /// The same weight next time, or the same cardio.
         case held
-        /// Lighter next time, without a miss behind it; less cardio, after being short of it twice.
+        /// Lighter next time, without a miss behind it; less cardio, most often after being short of it twice.
         case down
         /// A set fell short: what next time does about it, or that it will.
         case missed
@@ -249,9 +249,11 @@ public enum SessionLessons {
     /// without one (the block ends first, or next time is the deload) says nothing about next time.
     /// `plan` is today's, for what each lift was asked. Bodyweight and timed work have no load to
     /// move, and a deload's sets never set the next session's weights, so neither gets a load line.
+    /// `cardio` is each cardio piece's logs, oldest first with today's among them: without them a piece
+    /// that asks less next time doesn't say it was short twice.
     public static func lessons(
         record: SessionRecord, plan: SessionPlan?, next: [String: PlannedItem], rest: RestReview?, catalog: ExerciseCatalog,
-        unit: WeightUnit
+        unit: WeightUnit, cardio: [String: [ConditioningLog]] = [:]
     ) -> [SessionLesson] {
         var ranked: [(rank: Int, lesson: SessionLesson)] = []
         let names = names(record, catalog: catalog)
@@ -299,7 +301,9 @@ public enum SessionLessons {
         let cardioRank = 4
         for (index, log) in record.conditioning.enumerated()
         where !record.conditioning[(index + 1)...].contains(where: { $0.exerciseID == log.exerciseID }) {
-            if let lesson = cardioLesson(log, name: catalog.resolve(log.exerciseID).name, next: next[log.exerciseID]?.conditioning) {
+            if let lesson = cardioLesson(
+                log, name: catalog.resolve(log.exerciseID).name, next: next[log.exerciseID]?.conditioning, logs: cardio[log.exerciseID] ?? [])
+            {
                 ranked.append((cardioRank, lesson))
             }
         }
@@ -315,8 +319,9 @@ public enum SessionLessons {
     }
 
     /// What a cardio piece asks for next time, set against what it asked today, and why. Nil for one without numbers or that
-    /// doesn't count (a deload's, or one held for a short day), and when next time doesn't either.
-    static func cardioLesson(_ log: ConditioningLog, name: String, next: ConditioningPlan?) -> SessionLesson? {
+    /// doesn't count (a deload's, or one held for a short day), and when next time doesn't either. `logs` are the piece's own,
+    /// with this one among them.
+    static func cardioLesson(_ log: ConditioningLog, name: String, next: ConditioningPlan?, logs: [ConditioningLog]) -> SessionLesson? {
         guard let done = log.numbers, log.counts != false, let next, let target = next.target, target.kind == .progress,
             let asks = target.numbers
         else { return nil }
@@ -346,9 +351,18 @@ public enum SessionLessons {
         if intensity.isHarder(asks.intensity, than: asked.intensity) || (sameLevel && amount.isHarder(asks.amount, than: asked.amount)) {
             return lesson(.up, "\(today) today\(felt)")
         }
+        func short(_ log: ConditioningLog) -> Bool {
+            guard let asked = log.asked, let done = log.numbers else { return false }
+            return log.rating == .red || (intensity.isSame(done.intensity, asked.intensity) && amount.isHarder(asked.amount, than: done.amount))
+        }
         // Less after a piece that was done is a shorter session's, or a level they chose twice themselves.
-        let short = log.rating == .red || (asAsked && amount.isHarder(asked.amount, than: done.amount))
-        return lesson(.down, short ? "Short of it twice, so a little less" : "\(today) today\(felt)")
+        guard short(log) else { return lesson(.down, "\(today) today\(felt)") }
+        // Twice short of the same is why, when the one before was too. Short once, it's a session with less room for it.
+        guard let index = logs.lastIndex(of: log), let before = logs[..<index].last(where: { $0.numbers != nil && $0.counts != false }),
+            let askedBefore = before.asked, intensity.isSame(askedBefore.intensity, asked.intensity),
+            amount.isSame(askedBefore.amount, asked.amount), short(before)
+        else { return lesson(.down, "\(today) today, and a little less next time") }
+        return lesson(.down, "Short of it twice, so a little less")
     }
 
     /// What next time does with a lift's load, and why: up, held or down against the heaviest sets

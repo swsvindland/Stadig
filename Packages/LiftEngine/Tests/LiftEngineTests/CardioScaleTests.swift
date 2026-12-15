@@ -50,6 +50,9 @@ struct CardioScaleTests {
         #expect(Self.scale("stairmaster-intervals", \.amount).text(1) == "1 round")
         #expect(Self.scale("jump-rope-intervals", \.intensity).text(110) == "110 skips/min")
         #expect(Self.scale("treadmill-incline-walk", \.intensity).text(5) == "\((5.0).formatted()) km/h")
+        // A treadmill is set in tenths, so 9 km/h is never 5.59 mph. Distances keep their hundredths.
+        #expect(walkMiles.number(9) == (5.6).formatted() && walkMiles.text(9) == "\((5.6).formatted()) mph")
+        #expect(bikeMiles.number(bikeMiles.stored(3.25)) == (3.25).formatted())
     }
 
     @Test func typedTextTakesACommaOrAPoint() {
@@ -106,11 +109,24 @@ struct CardioScaleTests {
         #expect(runMiles.typed("900") == pace && runMiles.typed("9") == nil)
     }
 
-    /// 9 and 2 km/h are 5.59 and 1.24 mph, and a treadmill is set in tenths: 5.6 and 1.2 are its ends, a hair past them.
-    @Test func whatsTypedAboutAnEndIsThatEnd() {
+    /// 9 and 2 km/h are 5.59 and 1.24 mph, and read 5.6 and 1.2. Typed as they read, a hair past the ends, they're the ends.
+    @Test func anEndTypedAsItReadsIsThatEnd() {
         #expect(walkMiles.typed("5.6") == 9 && walkMiles.typed("1.2") == 2)
         #expect(walkMiles.typed("5.5") == walkMiles.stored(5.5) && walkMiles.typed("1.3") == walkMiles.stored(1.3))
-        #expect(walkMiles.typed("5.9") == nil && walkMiles.typed("0.9") == nil)
+        // A number that reads as another is another: no treadmill said 9 km/h to someone typing 5.7.
+        #expect(walkMiles.typed("5.7") == nil && walkMiles.typed("1.1") == nil)
+        #expect(floors.typed("10") == 10 && floors.typed("500") == 500 && metres.typed("250") == 250)
+        for text in ["5", "9", "501", "505"] { #expect(floors.typed(text) == nil, "\(text) floors") }
+        #expect(metres.typed("100") == nil && metres.typed("249") == nil)
+        for exercise in ExerciseLibrary.bundled {
+            guard let measure = exercise.conditioning?.progression?.intensity else { continue }
+            for unit in [DistanceUnit.km, .mile] {
+                let scale = CardioScale(measure, distance: unit)
+                for end in [measure.range.lowerBound, measure.range.upperBound] {
+                    #expect(scale.typed(scale.number(end)) != nil, "\(exercise.id), \(scale.number(end)) in \(unit)")
+                }
+            }
+        }
         // Nothing done is never a little.
         for exercise in ExerciseLibrary.bundled {
             guard let spec = exercise.conditioning?.progression else { continue }

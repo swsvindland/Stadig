@@ -153,6 +153,48 @@ struct SharedSessionTests {
         #expect(log.numbers == result.numbers && log.rating == .orange && log.seconds == 1195 && log.counts == true)
     }
 
+    /// The phone swaps the piece while the Watch's log of the old one is on its way, or the Watch logs before the phone's
+    /// copy comes.
+    @Test("cardio logged on the Watch after the phone swapped it keeps the time, and not another machine's numbers")
+    func cardioLoggedForTheMachineBefore() throws {
+        var (phone, environment) = session()
+        var watch = MirroredSession(phone, sentAt: start)
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        let before = phone.items[index]
+        let bike = try #require(["bike-zone-2", "rower-zone-2"].first { $0 != before.exerciseID })
+        phone.swap(item: index, to: Fixture.catalog.resolve(bike), environment: environment, now: start.addingTimeInterval(10))
+        try #require(phone.items[index].exerciseID == bike)
+
+        let result = CardioResult(numbers: CardioNumbers(intensity: 8, amount: 94), setting: 5, rating: .orange, seconds: 1195)
+        func log(_ exerciseID: String?) -> SessionChange.Kind {
+            .logConditioning(
+                item: before.id, minutes: 20, averageHeartRate: 131, zoneMinutes: [2: 20], result: result, exerciseID: exerciseID)
+        }
+        let made = watch.make(log(before.exerciseID), environment: environment, now: start.addingTimeInterval(20))
+        #expect(watch.session.items[index].conditioning?.numbers == result.numbers)
+        let sent = try JSONDecoder().decode(SessionChange.self, from: JSONEncoder().encode(try #require(made)))
+        #expect(sent.kind == made?.kind)
+        // The Watch gets the phone's swap first, with its own log still to be taken, and says the same.
+        watch.receive(phone, sentAt: start.addingTimeInterval(30), environment: environment)
+        var swapped = phone
+        deliver([sent], to: &swapped, environment)
+        let kept = try #require(swapped.items[index].conditioning)
+        #expect(watch.session.items[index].conditioning == kept && watch.session.items[index].exerciseID == bike)
+        #expect(swapped.items[index].isDone && kept.exerciseID == bike && kept.minutes == 20)
+        #expect(kept.averageHeartRate == 131 && kept.zoneMinutes == [2: 20] && kept.seconds == 1195)
+        #expect(kept.numbers == nil && kept.setting == nil && kept.rating == nil)
+
+        // For the machine it has, and from a Watch that doesn't say which: as it was sent.
+        let silent = try JSONEncoder().encode(SessionChange(log(nil), session: phone.id, sequence: 1, date: start))
+        #expect(!String(decoding: silent, as: UTF8.self).contains("exerciseID"))
+        for kind in [log(bike), try JSONDecoder().decode(SessionChange.self, from: silent).kind] {
+            var live = phone
+            live.apply(kind, environment: environment, now: start)
+            let log = try #require(live.items[index].conditioning)
+            #expect(log.numbers == result.numbers && log.setting == 5 && log.rating == .orange && log.seconds == 1195 && log.minutes == 20)
+        }
+    }
+
     @Test("a change made to another session isn't taken")
     func anotherSessionsChange() throws {
         var (phone, environment) = session()

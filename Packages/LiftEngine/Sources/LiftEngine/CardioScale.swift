@@ -117,6 +117,8 @@ public struct CardioScale: Hashable, Sendable {
         }
         switch measure.unit {
         case .floors, .metres, .level, .skips, .rounds: return value.formatted(.number.precision(.fractionLength(0)))
+        // As the machine says it: 9 km/h is 5.59 mph, and no treadmill is set to that.
+        case .speed: return value.formatted(.number.precision(.fractionLength(0...1)))
         default: return value.formatted(.number.precision(.fractionLength(0...2)))
         }
     }
@@ -147,9 +149,9 @@ public struct CardioScale: Hashable, Sendable {
         }
     }
 
-    /// What a person typed, in stored units; nil when it isn't a number or sits outside the range. Less than a step
-    /// past an end is that end: 9 km/h is 5.59 mph, and the treadmill says 5.6. A comma is a point, and a pace takes
-    /// "5:30", "5.30" or "530" (a decimal pad has no colon) but not a bare "5".
+    /// What a person typed, in stored units; nil when it isn't a number or sits outside the range. What reads the same as
+    /// an end is that end: 9 km/h is 5.59 mph, and the treadmill says 5.6. A comma is a point, and a pace takes "5:30",
+    /// "5.30" or "530" (a decimal pad has no colon) but not a bare "5".
     public func typed(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
@@ -165,7 +167,7 @@ public struct CardioScale: Hashable, Sendable {
             value = number
         }
         let result = clamped(stored(value))
-        return abs(shown(result) - value) < step - Self.slack ? result : nil
+        return inRange(stored(value)) || number(stored(value)) == number(result) ? result : nil
     }
 
     private static func seconds(_ text: String) -> Double? {

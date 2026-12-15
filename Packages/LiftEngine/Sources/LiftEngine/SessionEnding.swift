@@ -59,6 +59,7 @@ public struct SessionEnding: Sendable {
         guard record.hasContent else { return [] }
         let next = state.flatMap { state in analysis.map { NextTime.items(after: record, state: state, analysis: $0) } } ?? [:]
         return SessionLessons.lessons(
-            record: record, plan: session.plan, next: next, rest: RestReview(session: session, zones: zones), catalog: catalog, unit: unit)
+            record: record, plan: session.plan, next: next, rest: RestReview(session: session, zones: zones), catalog: catalog, unit: unit,
+            cardio: analysis?.cardio ?? [:])
     }
 }

@@ -104,6 +104,9 @@ struct CardioDraftTests {
         let plan = Self.plan("stairmaster-intervals", .baseline, nil, 5, minutes: 10)
         var draft = done(plan, "stairmaster-intervals", after: 10)
         #expect(draft.number(.intensity) == "–" && draft.number(.amount) == "5" && draft.needsNumbers)
+        // How far it got has nowhere to be kept without a level, so it's logged without numbers, like any rating with a blank.
+        let blank = rated(draft, .red)
+        #expect(blank.logged?.result == CardioResult(rating: .red, seconds: 600) && blank.draft.stage == .confirming)
         draft.step(.intensity, by: 1)
         #expect(rated(draft, .orange).logged?.result.numbers == numbers(10, 5))
         let missed = rated(draft, .red)
@@ -133,7 +136,7 @@ struct CardioDraftTests {
         #expect(draft.number(.amount) == (0.6).formatted() && draft.symbol(.amount) == "mi")
         // Both ends can be reached, and left again.
         draft.step(.intensity, by: 50)
-        #expect(draft.value(.intensity) == 9)
+        #expect(draft.value(.intensity) == 9 && draft.number(.intensity) == (5.6).formatted())
         draft.step(.intensity, by: -1)
         #expect(draft.number(.intensity) == (5.4).formatted())
         draft.step(.intensity, by: -50)
@@ -148,7 +151,8 @@ struct CardioDraftTests {
         #expect(took == [true, true, true])
         #expect(draft.value(.intensity) == 9 && draft.value(.amount) == 94 && draft.value(.minutes) == 16)
         for (text, field) in [
-            ("0", .intensity), ("abc", .intensity), ("", .amount), ("5000", .amount), ("0", .minutes), ("2000", .minutes), ("5", .setting),
+            ("0", .intensity), ("abc", .intensity), ("", .amount), ("5000", .amount), ("505", .amount), ("0", .minutes), ("2000", .minutes),
+            ("5", .setting),
         ] as [(String, CardioDraft.Field)] {
             let took = draft.type(text, field)
             #expect(!took, "\(text) as \(field)")
@@ -198,17 +202,42 @@ struct CardioDraftTests {
 
     // MARK: How it went
 
-    @Test func aMissAsksHowFar() {
+    @Test func aMissAsksHowFar() throws {
         // Review Focus 2: tapped with the numbers still at the target.
         var draft = done(after: 9)
         let rating = draft.rate(.red)
         #expect(rating == nil)
         #expect(draft.stage == .howFar && draft.value(.amount) == 70 && draft.value(.intensity) == 8)
-        let logged = draft.logHowFar()
+        let logged = try #require(draft.logHowFar())
         #expect(logged.result == CardioResult(numbers: numbers(8, 70), rating: .red, seconds: 540))
         #expect(logged.minutes == 9 && logged.from == Self.start && logged.to == Self.start.addingTimeInterval(540))
         draft.step(.amount, by: 1)
-        #expect(draft.logHowFar().result.numbers?.amount == 80)
+        #expect(draft.logHowFar()?.result.numbers?.amount == 80)
+    }
+
+    /// "Didn't finish" tapped for "Just right", or a number seen to be wrong.
+    @Test func backFromHowFarIsAsItWas() {
+        var draft = done(after: 9)
+        let took = draft.type("130", .amount)
+        let before = draft
+        let rating = draft.rate(.red)
+        #expect(took && rating == nil && draft.stage == .howFar && draft.value(.amount) == 70)
+        draft.step(.amount, by: 1)
+        draft.back()
+        #expect(draft == before && draft.stage == .confirming && draft.value(.amount) == 130)
+        #expect(rated(draft, .orange).logged?.result.numbers == numbers(8, 130))
+        #expect(rated(draft, .red).draft.value(.amount) == 70)
+    }
+
+    @Test func onlyHowFarHasABackAndAnAmountToLog() throws {
+        var running = draft()
+        running.start(now: Self.start)
+        let correcting = try #require(CardioDraft.correcting(afterTheClimb().items[0], exercise: Self.exercise(Self.stairs), distance: .km))
+        for before in [draft(), running, done(after: 9), correcting] {
+            var draft = before
+            draft.back()
+            #expect(draft == before && draft.logHowFar() == nil, "\(before.stage)")
+        }
     }
 
     /// However long the clock says, a miss is under the target, and something.
@@ -262,6 +291,21 @@ struct CardioDraftTests {
         #expect(rated(exact, .orange).logged?.result.seconds == 900)
         exact.step(.minutes, by: -1)
         #expect(rated(exact, .orange).logged?.result.seconds == 870)
+    }
+
+    /// Until it's done there's no time to put right, and one set early would stand in for the clock's.
+    @Test func theTimeIsOnlySetOnceItsDone() {
+        var running = draft()
+        running.start(now: Self.start)
+        for before in [draft(), running] {
+            var draft = before
+            draft.step(.minutes, by: 3)
+            let took = draft.type("12", .minutes)
+            #expect(!took && draft == before)
+            // The machine's numbers can be, while it's still on.
+            draft.step(.intensity, by: 1)
+            #expect(draft.value(.intensity) == 9)
+        }
     }
 
     @Test func doneWithoutTheClock() throws {
@@ -432,5 +476,30 @@ struct CardioDraftTests {
         open.logConditioning(item: 0, minutes: 15, averageHeartRate: nil, zoneMinutes: [:], now: Self.start)
         let draft = try #require(CardioDraft.correcting(open.items[0], exercise: Self.exercise(Self.stairs), distance: .km))
         #expect(draft.needsNumbers && draft.rated == nil && draft.value(.minutes) == 15)
+    }
+
+    /// From a Watch that only sends the minutes: read off the machine's screen and put in on the phone after.
+    @Test func numbersAddedToAWatchsLogMoveTheTarget() throws {
+        let piece = try afterTheClimb().items[0].plan
+        var live = DockSupport.session([piece])
+        live.apply(
+            .logConditioning(item: live.items[0].id, minutes: 15, averageHeartRate: 131, zoneMinutes: [2: 15]), environment: DockSupport.environment,
+            now: Self.start.addingTimeInterval(900))
+        func next() throws -> CardioTarget? {
+            CardioProgression.plan(
+                for: Self.exercise(Self.stairs), slice: 20, window: 10...20, easy: false, logs: [try #require(live.items[0].conditioning)],
+                distance: .km
+            ).target
+        }
+        #expect(try next()?.kind == .baseline)
+
+        var draft = try #require(CardioDraft.correcting(live.items[0], exercise: Self.exercise(Self.stairs), distance: .km))
+        let took = [draft.type("8", .intensity), draft.type("120", .amount)]
+        let logged = try #require(rated(draft, .orange).logged)
+        live.correctConditioning(item: 0, minutes: logged.minutes, result: logged.result, now: Self.start.addingTimeInterval(1000))
+        let log = try #require(live.items[0].conditioning)
+        #expect(took == [true, true] && log.numbers == numbers(8, 120) && log.rating == .orange && log.minutes == 15)
+        #expect(log.asked == numbers(8, 120) && log.counts == true && log.averageHeartRate == 131)
+        #expect(try next()?.kind == .progress && next()?.numbers == numbers(8, 130))
     }
 }

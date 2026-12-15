@@ -91,6 +91,9 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
     /// Zero-based loading week, nil in a deload.
     public var week: Int?
     public var deload: Bool
+    /// The first week back after time off, when a cardio piece is easy as it is in a deload, whichever machine it's swapped
+    /// to. Nil for plans saved before it was kept.
+    public var reentry: Bool?
     public var checkIn: Bool
     public var assessment: Bool
     public var minimumEffectiveDose: Bool
@@ -102,7 +105,8 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
 
     public init(
         id: UUID = UUID(), day: Day, title: String, mesocycleID: UUID?, dayID: UUID?, week: Int?, deload: Bool, checkIn: Bool,
-        assessment: Bool, minimumEffectiveDose: Bool, items: [PlannedItem], notes: [String], quests: [Quest], minutesBudget: Int? = nil
+        assessment: Bool, minimumEffectiveDose: Bool, items: [PlannedItem], notes: [String], quests: [Quest], minutesBudget: Int? = nil,
+        reentry: Bool? = nil
     ) {
         self.id = id
         self.day = day
@@ -118,6 +122,7 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
         self.notes = notes
         self.quests = quests
         self.minutesBudget = minutesBudget
+        self.reentry = reentry
     }
 
     /// A rough length in minutes, without the optional mobility block or sauna or steam room.
@@ -170,6 +175,7 @@ extension SessionPlan {
         dayID = try c.decodeIfPresent(UUID.self, forKey: .dayID)
         week = try c.decodeIfPresent(Int.self, forKey: .week)
         deload = try c.decodeIfPresent(Bool.self, forKey: .deload) ?? false
+        reentry = try c.decodeIfPresent(Bool.self, forKey: .reentry)
         checkIn = try c.decodeIfPresent(Bool.self, forKey: .checkIn) ?? false
         assessment = try c.decodeIfPresent(Bool.self, forKey: .assessment) ?? false
         minimumEffectiveDose = try c.decodeIfPresent(Bool.self, forKey: .minimumEffectiveDose) ?? false
@@ -548,7 +554,7 @@ public enum SessionPlanner {
             id: UUID(day.id, salt: date.ordinal), day: date, title: title, mesocycleID: mesocycle.id, dayID: day.id,
             week: blockWeek == .deload ? nil : week,
             deload: deload, checkIn: checkIn, assessment: assessment, minimumEffectiveDose: med, items: items, notes: notes, quests: quests,
-            minutesBudget: minutesBudget)
+            minutesBudget: minutesBudget, reentry: life.reentry)
     }
 
     /// The day's strength slots as the set-style rule sees them, in session order. One place for the

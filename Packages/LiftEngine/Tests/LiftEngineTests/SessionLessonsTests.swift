@@ -269,8 +269,10 @@ struct SessionLessonsTests {
         let state = LiftState(
             profile: profile, settings: LiftSettings(selfReportedPhase: .maintaining), gym: Gym.preset(.fullGym, unit: .kg),
             catalog: Fixture.catalog, sessions: earlier + [record], mesocycles: [m], bodyweightKg: 80, today: record.day)
-        let next = NextTime.items(after: record, state: state, analysis: Analyst.analyse(state))
-        let lessons = SessionLessons.lessons(record: record, plan: nil, next: next, rest: rest, catalog: Fixture.catalog, unit: .kg)
+        let analysis = Analyst.analyse(state)
+        let next = NextTime.items(after: record, state: state, analysis: analysis)
+        let lessons = SessionLessons.lessons(
+            record: record, plan: nil, next: next, rest: rest, catalog: Fixture.catalog, unit: .kg, cardio: analysis.cardio)
         return (lessons, lesson(lessons, exerciseID), next[exerciseID]?.conditioning)
     }
 
@@ -292,6 +294,15 @@ struct SessionLessonsTests {
             // The floors it asked for, a level down: why it's the same again.
             ([climb(7, 120, .orange)], .held, .ok, "StairMaster: level 8 until 120 floors again next time", "Level 7 and 120 floors today"),
             ([short, short], .down, .ok, "StairMaster: level 8 until 110 floors next time", "Short of it twice, so a little less"),
+            // Short of it once, and less because a session has no room for that much: nothing happened twice.
+            (
+                [climb(8, 90, .red, asked: (8, 170))], .down, .ok, "StairMaster: level 8 until 160 floors next time",
+                "90 floors today, and a little less next time"
+            ),
+            (
+                [climb(8, 90, .red, asked: (8, 100)), climb(8, 90, .red, asked: (8, 170))], .down, .ok,
+                "StairMaster: level 8 until 160 floors next time", "90 floors today, and a little less next time"
+            ),
             // Twice at a level they chose themselves isn't twice short of it.
             (
                 [climb(7, 120, .orange), climb(7, 120, .orange)], .down, .ok, "StairMaster: level 7 until 130 floors next time",

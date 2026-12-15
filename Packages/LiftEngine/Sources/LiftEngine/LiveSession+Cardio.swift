@@ -14,16 +14,18 @@ extension LiveSession {
     // MARK: Another machine
 
     /// Does the session's cardio on another machine: it asks what that machine's own logs say, in the same minutes and
-    /// window, and easy where the week is. One already logged or skipped stays as it is.
+    /// window, and easy where the week is. One already logged or skipped stays as it is, and so does one on that machine.
     mutating func swapConditioning(item index: Int, to exercise: Exercise, environment: SessionEnvironment, now: Date) {
-        guard items[index].takesSwap, let before = items[index].plan.conditioning, exercise.conditioning != nil else { return }
+        guard items[index].takesSwap, items[index].exerciseID != exercise.id, let before = items[index].plan.conditioning,
+            exercise.conditioning != nil
+        else { return }
         var item = items[index]
         let slice = before.target?.slice ?? max(1, before.minutes)
         let piece = CardioProgression.plan(
             for: exercise, slice: slice,
             // A plan with no target doesn't say: its own minutes, from an hour's shortest piece.
             window: before.target?.window ?? min(10, slice)...slice,
-            easy: plan.deload || Self.isEasy(before, of: environment.catalog.resolve(item.exerciseID)),
+            easy: plan.deload || plan.reentry == true,
             logs: environment.cardio[exercise.id] ?? [],
             // Nor does it say the person's distance, and a gym in pounds is the nearest thing to it here.
             distance: before.target?.distance ?? (environment.gym.unit == .lb ? .mile : .km))
@@ -32,20 +34,23 @@ extension LiveSession {
         item.exerciseID = exercise.id
         item.plan.conditioning = piece
         item.plan.seconds = piece.minutes * 60
-        // A new set, so a clock started for the old machine isn't this one's.
+        // A new set, so a clock started for the old machine isn't this one's. The phone and the Watch each make the swap on
+        // their own copy, and it's the same set on both.
         item.sets = [
-            LiveSet(prescription: SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 3, seconds: piece.minutes * 60))
+            LiveSet(
+                id: UUID(item.id, salt: Self.salt(of: exercise.id)),
+                prescription: SetPrescription(kind: .working, loadKg: nil, targetReps: 1, targetRIR: 3, seconds: piece.minutes * 60))
         ]
         items[index] = item
         undo = nil
         updatedAt = now
     }
 
-    /// Whether a piece was planned for an easy week. The first week back isn't kept with the session as a deload is, so it's
-    /// read from the piece: an easy target, intervals done steady, or a first time shorter than the day has room for.
-    private static func isEasy(_ piece: ConditioningPlan, of exercise: Exercise) -> Bool {
-        guard let target = piece.target else { return exercise.conditioning.map { $0.style != piece.style } ?? false }
-        return target.kind == .easy || (target.kind == .baseline && piece.style == .steady && piece.minutes < target.slice)
+    /// The same number for an exercise's id everywhere (FNV-1a), where `hashValue` is another in each launch. In 31 bits, as
+    /// some Watches' `Int` holds no more.
+    private static func salt(of exerciseID: String) -> Int {
+        let hash = exerciseID.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        return Int(hash >> 1)
     }
 
     // MARK: Putting one right

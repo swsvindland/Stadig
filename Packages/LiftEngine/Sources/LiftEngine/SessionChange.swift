@@ -20,9 +20,10 @@ public struct SessionChange: Codable, Hashable, Sendable {
         case swap(item: UUID, to: String)
         case endRest
         case extendRest(seconds: Int)
-        /// A cardio piece, with the numbers confirmed after it. A change from a Watch a version behind has no result, and
-        /// logs the minutes alone.
-        case logConditioning(item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil)
+        /// A cardio piece, with the numbers confirmed after it and the exercise they're for. A change from a Watch a version
+        /// behind has no result, and logs the minutes alone; one that doesn't say the exercise is for the one the item has.
+        case logConditioning(
+            item: UUID, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, exerciseID: String? = nil)
         /// The session's mobility test: its seconds or its place in the ratings, and whether it hurt.
         case logMobility(item: UUID, value: Double, painful: Bool)
     }
@@ -88,8 +89,11 @@ extension LiveSession {
         case .extendRest(let seconds):
             guard rest != nil else { return false }
             extendRest(by: seconds, now: now)
-        case .logConditioning(let id, let minutes, let average, let zoneMinutes, let result):
+        case .logConditioning(let id, let minutes, let average, let zoneMinutes, var result, let exerciseID):
             guard let index = item(id) else { return false }
+            // The phone swapped it while this was on its way. The time and the heart rate were theirs whatever they did it on,
+            // but the numbers are another machine's.
+            if let exerciseID, exerciseID != items[index].exerciseID { result = result.map { CardioResult(seconds: $0.seconds) } }
             logConditioning(item: index, minutes: minutes, averageHeartRate: average, zoneMinutes: zoneMinutes, result: result, now: now)
         case .logMobility(let id, let value, let painful):
             guard let index = item(id), items[index].mobilityTest != nil else { return false }

@@ -35,7 +35,8 @@ public struct CardioDraft: Hashable, Sendable {
     private var corrected: Int?
     /// The intensity, the amount and the setting, in stored units; a blank one has none.
     private var values: [Field: Double] = [:]
-    private var asksHowFar = false
+    /// The amount as it was when "Didn't finish" was tapped, while it asks how far.
+    private var beforeHowFar: Double?
     private var correcting = false
 
     /// A plan with no target (a session from before this version, or an older iPhone's) is asked as a baseline.
@@ -56,7 +57,7 @@ public struct CardioDraft: Hashable, Sendable {
     }
 
     public var stage: Stage {
-        if asksHowFar { return .howFar }
+        if beforeHowFar != nil { return .howFar }
         if finished != nil { return .confirming }
         return started == nil ? .ready : .running
     }
@@ -117,19 +118,23 @@ public struct CardioDraft: Hashable, Sendable {
         return isIncline(field) ? "%" : scale(field)?.symbol
     }
 
-    /// The number shown goes up or down. A blank one begins where its measure does, whichever way it's stepped.
+    /// The number shown goes up or down. A blank one begins where its measure does, whichever way it's stepped. The minutes
+    /// stay as they are until the piece is done: they'd stand in for the clock's.
     public mutating func step(_ field: Field, by steps: Int) {
-        guard let scale = scale(field) else { return }
+        guard let scale = scale(field), takes(field) else { return }
         // In miles the measure's start is the nearest round number to it.
         set(field, to: value(field).map { scale.stepped($0, by: steps) } ?? scale.rounded(scale.measure.start))
     }
 
-    /// Takes what was typed. One that isn't a number, or that the piece can't be done at, is refused and changes nothing.
+    /// Takes what was typed. One that isn't a number, or that the piece can't be done at, is refused and changes nothing, and
+    /// so are minutes before the piece is done.
     public mutating func type(_ text: String, _ field: Field) -> Bool {
-        guard let value = scale(field)?.typed(text) else { return false }
+        guard takes(field), let value = scale(field)?.typed(text) else { return false }
         set(field, to: value)
         return true
     }
+
+    private func takes(_ field: Field) -> Bool { field != .minutes || finished != nil }
 
     private mutating func set(_ field: Field, to value: Double) {
         guard field == .minutes else {
@@ -171,23 +176,31 @@ public struct CardioDraft: Hashable, Sendable {
     }
 
     /// What a rating does: logs the piece, or, for "Didn't finish" with the amount still at the target or over it, asks how
-    /// far (`howFar`) and returns nil, so a miss never reads as the target done. Nothing before `confirming`.
+    /// far (`howFar`) and returns nil, so a miss never reads as the target done. With the intensity blank there's nowhere to
+    /// keep the answer, so it logs like any other rating with a blank. Nothing before `confirming`.
     public mutating func rate(_ rating: SetRating) -> Logged? {
         guard stage == .confirming else { return nil }
-        if rating == .red, !correcting, let amount = scale(.amount), let asked = target?.amount, let done = values[.amount],
+        if rating == .red, !correcting, let amount = scale(.amount), let asked = target?.amount, let done = numbers?.amount,
             !amount.isHarder(asked, than: done)
         {
             // The clock's share of it, short of the whole and more than nothing.
             let share = Double(seconds ?? plannedMinutes * 60) / Double(plannedMinutes * 60)
             values[.amount] = min(amount.stepped(asked, by: -1), amount.rounded(asked * share))
-            asksHowFar = true
+            beforeHowFar = done
             return nil
         }
         return logged(rating)
     }
 
-    /// After `howFar`: logs as "Didn't finish" with the amount as it stands.
-    public func logHowFar() -> Logged { logged(.red) }
+    /// Leaves `howFar` for `confirming`, with the amount as it was before the tap. Nothing at any other stage.
+    public mutating func back() {
+        guard let before = beforeHowFar else { return }
+        values[.amount] = before
+        beforeHowFar = nil
+    }
+
+    /// After `howFar`: logs as "Didn't finish" with the amount as it stands. Nil at any other stage.
+    public func logHowFar() -> Logged? { stage == .howFar ? logged(.red) : nil }
 
     private func logged(_ rating: SetRating) -> Logged {
         // Only a finished piece is ever logged; the stages see to it.

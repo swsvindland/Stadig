@@ -73,6 +73,31 @@ struct CardioSwapTests {
         #expect(log?.exerciseID == Self.bike && log?.asked == CardioNumbers(intensity: 9, amount: 5500) && log?.counts == true)
     }
 
+    @Test func theMachineItHasIsNoSwap() throws {
+        var (live, index) = try session()
+        for id in [Self.stairs, Self.bike] {
+            live.swap(item: index, to: exercise(id), environment: environment, now: DockSupport.at(60))
+            let before = live
+            live.swap(item: index, to: exercise(id), environment: environment, now: DockSupport.at(90))
+            #expect(live == before, "\(id)")
+        }
+    }
+
+    /// The phone and the Watch each make the swap on their own copy, and the clock goes by the set's id.
+    @Test func theSameSwapMakesTheSameSet() throws {
+        let (live, index) = try session()
+        var (phone, watch) = (live, live)
+        phone.swap(item: index, to: exercise(Self.bike), environment: environment, now: DockSupport.at(60))
+        let change = watch.apply(.swap(item: live.items[index].id, to: Self.bike), environment: environment, now: DockSupport.at(60))
+        #expect(change && phone.items[index].sets == watch.items[index].sets && phone == watch)
+        let onTheBike = phone.items[index].sets[0].id
+        phone.swap(item: index, to: exercise(Self.rower), environment: environment, now: DockSupport.at(70))
+        let onTheRower = phone.items[index].sets[0].id
+        phone.swap(item: index, to: exercise(Self.stairs), environment: environment, now: DockSupport.at(80))
+        // Back on the first machine it's a new piece: its clock was put away with the swap.
+        #expect(Set([live.items[index].sets[0].id, onTheBike, onTheRower, phone.items[index].sets[0].id, live.items[index].id]).count == 5)
+    }
+
     @Test func theSliceStaysTheDays() throws {
         // Eleven minutes, where the other days' twenty keep the window's top.
         var (live, index) = try session(slices: [11, 20])
@@ -86,24 +111,36 @@ struct CardioSwapTests {
         back.reentry = true
         let deload = planning.deload(planning.block())
         for (day, life) in [(deload, LifeModeEffects()), (Fixture.start, back)] {
-            // From a target, and from a first time, which only says so by being short.
-            for before in [logs, []] {
-                var (live, index) = try session(on: day, logs: before, life: life)
-                live.swap(item: index, to: exercise(Self.bike), environment: environment)
-                #expect(live.items[index].plan.conditioning == plan(Self.bike, easy: true))
-                #expect(live.items[index].plan.conditioning?.target?.kind == .easy)
-                live.swap(item: index, to: exercise(Self.rower), environment: environment)
-                #expect(live.items[index].plan.conditioning?.minutes == 10)
-                live.swap(item: index, to: exercise(Self.bike), environment: environment)
-                #expect(live.items[index].plan.conditioning?.target?.kind == .easy)
+            // A day with room, and one with no more than the window's bottom, whose pieces are no shorter for being easy.
+            for slice in [20, 10] {
+                // From a target, and from a first time, which asks for none.
+                for before in [logs, []] {
+                    var (live, index) = try session(on: day, logs: before, life: life, slices: [slice, 20])
+                    // Saved and read back, as it is when the app is opened again.
+                    live = try JSONDecoder().decode(LiveSession.self, from: JSONEncoder().encode(live))
+                    live.swap(item: index, to: exercise(Self.bike), environment: environment)
+                    #expect(live.items[index].plan.conditioning == plan(Self.bike, easy: true, slice: slice))
+                    #expect(live.items[index].plan.conditioning?.target?.kind == .easy)
+                    // By way of a machine never used, and of intervals, which ask for rounds the first time.
+                    for id in [Self.rower, "stairmaster-intervals"] {
+                        live.swap(item: index, to: exercise(id), environment: environment)
+                        #expect(live.items[index].plan.conditioning?.target?.kind == .baseline && live.items[index].plan.conditioning?.minutes == 10)
+                        live.swap(item: index, to: exercise(Self.bike), environment: environment)
+                        #expect(live.items[index].plan.conditioning?.target?.kind == .easy, "\(slice) min, by way of \(id)")
+                    }
+                }
             }
         }
+        // Any other week, short pieces or not, asks what it would.
+        var (usual, at) = try session(slices: [10, 20])
+        usual.swap(item: at, to: exercise(Self.bike), environment: environment)
+        #expect(usual.items[at].plan.conditioning == plan(Self.bike, slice: 10))
     }
 
     /// Planned by the version before, or in an easy week with nothing steady on the machine: no target to take the window from.
     @Test func aPieceWithNoTargetCanBeSwapped() throws {
-        func swapped(_ id: String, _ piece: ConditioningPlan) throws -> ConditioningPlan {
-            var (live, index) = try session()
+        func swapped(_ id: String, _ piece: ConditioningPlan, on day: Day = Fixture.start) throws -> ConditioningPlan {
+            var (live, index) = try session(on: day)
             live.items[index].exerciseID = id
             live.items[index].plan.conditioning = piece
             live.swap(item: index, to: exercise(Self.bike), environment: environment)
@@ -111,7 +148,8 @@ struct CardioSwapTests {
         }
         let before = try swapped(Self.stairs, ConditioningPlan(minutes: 20, zones: 2...2, style: .steady))
         #expect(before == plan(Self.bike))
-        let easy = try swapped("stairmaster-intervals", ConditioningPlan(minutes: 10, zones: 2...2, style: .steady))
+        let easy = try swapped(
+            "stairmaster-intervals", ConditioningPlan(minutes: 10, zones: 2...2, style: .steady), on: planning.deload(planning.block()))
         #expect(easy.target?.kind == .easy && easy.minutes <= 10)
     }
 
