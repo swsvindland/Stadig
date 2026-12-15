@@ -102,7 +102,8 @@ And 2026-12-15 (Stadig Lift's measured mobility, `claude/lift-measured-mobility`
 
 ## Verified by hand, still current
 
-- 2026-12-15, how to do a drill (`claude/beautiful-margulis-36c524`; `-inMemoryStore -seedSampleData -uiTesting` with `-exercise <id>` or `-startSession -drill <id>`, and `-scoreboard` on the iPad), Stadig Lift on this checkout's simulators and on the Mac:
+- 2026-12-15, a drill's steps in words (`claude/lift-steps-words-only`, the drawings taken out): only lint and ExerciseLibrary's tests were run on that branch. The app wasn't built or looked at there.
+- 2026-12-15, how to do a drill, with its drawings (`claude/beautiful-margulis-36c524`; `-inMemoryStore -seedSampleData -uiTesting` with `-exercise <id>` or `-startSession -drill <id>`, and `-scoreboard` on the iPad), Stadig Lift on this checkout's simulators and on the Mac:
   - The exercise's page: iPhone (World's Greatest Stretch light, Cat-Cow dark), iPad (World's Greatest Stretch light, Wall Slides dark, Couch Stretch at accessibility large), the Mac (World's Greatest Stretch, dark) and Vision Pro (Wall Slides). The steps are rows on the iPhone and in the sheet over a session, side by side with their numbers level in the wide ones, and one column at the accessibility size. Barbell Bench Press, with no steps, has its cue and no card (iPad).
   - A session: the small drawing on the iPhone (World's Greatest Stretch, whose name wraps beside it, Wall Slides, and Couch Stretch at accessibility extra large, where it's under the text, a short scroll down), on the exercise's card (iPad, Mac, Vision Pro) and on the iPad's scoreboard. On the iPad a tap opened the steps over the session from the card and from the scoreboard.
   - The Mac's window at its smallest (820 points): the steps are rows, the drawings as big as a phone's. The credit in Settings, with its two links, on the iPad.

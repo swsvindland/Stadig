@@ -1,166 +1,63 @@
 import ExerciseLibrary
 import SwiftUI
 
-/// One of a drill's line drawings, in the text's colour (they're templates, so ink, paper and
-/// Vision Pro's glass each get a legible one). It fits the frame it's given and keeps its shape:
-/// the drawings run from tall (a wall slide) to wide (cat-cow). The words beside it say the same.
-struct GuideDrawing: View {
-    let name: String
-
-    /// The asset catalog's name for a guide step's drawing (`ExerciseGuide.Step.drawing`).
-    static func asset(_ name: String) -> String { "Guides/\(name)" }
-
-    var body: some View {
-        Image(Self.asset(name))
-            .resizable()
-            .renderingMode(.template)
-            .scaledToFit()
-            .foregroundStyle(Ink.text)
-            .accessibilityHidden(true)
-    }
-}
-
-/// How to do a drill: its steps, each a drawing and a sentence. Rows on a phone, the drawing beside
-/// its words; side by side where the window is wide and each has room; one column, the words under the drawing, at an
-/// accessibility text size, where the words need the width.
+/// How to do a drill: its steps, numbered, in words. One list at every width, as each is a sentence
+/// or two: the number beside its words, and over them at an accessibility text size, where the words
+/// need the width.
 struct ExerciseSteps: View {
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let guide: ExerciseGuide
-
-    /// The width a drawing gets beside its words, and the most height: a tall drawing shrinks to fit.
-    private static let rowDrawingWidth: CGFloat = 132
-    private static let rowDrawingHeight: CGFloat = 150
-    /// Where the words go under the drawing, the drawing has the room to be bigger.
-    private static let stackedDrawingHeight: CGFloat = 200
-    /// The least width a step takes side by side. Narrower (the Library's pane in a small Mac window,
-    /// or an iPad mini upright), its drawing would be smaller than a phone's, so the steps are rows.
-    private static let columnWidth: CGFloat = 140
 
     private var steps: [(number: Int, step: ExerciseGuide.Step)] {
         guide.steps.enumerated().map { ($0.offset + 1, $0.element) }
     }
 
     var body: some View {
-        content
-            .card()
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("library.steps")
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(steps, id: \.number) { entry in
+                row(entry.number, entry.step)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Step \(entry.number) of \(guide.steps.count)")
+                    .accessibilityValue(entry.step.text)
+            }
+        }
+        .card()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library.steps")
     }
 
     @ViewBuilder
-    private var content: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(steps, id: \.number) { entry in
-                    if entry.number > 1 { Hairline().padding(.vertical, 14) }
-                    stacked(entry.number, entry.step)
-                }
-            }
-        } else if sizeClass.isWide {
-            ViewThatFits(in: .horizontal) {
-                columns
-                rows
-            }
-        } else {
-            rows
-        }
-    }
-
-    private var columns: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(steps, id: \.number) { entry in
-                if entry.number > 1 { Hairline(vertical: true).padding(.horizontal, 12) }
-                stacked(entry.number, entry.step)
-                    .frame(minWidth: Self.columnWidth, idealWidth: Self.columnWidth, maxWidth: .infinity)
-            }
-        }
-    }
-
-    private var rows: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(steps, id: \.number) { entry in
-                if entry.number > 1 { Hairline().padding(.vertical, 12) }
-                row(entry.number, entry.step)
-            }
-        }
-    }
-
-    /// The drawing beside its number and sentence.
     private func row(_ number: Int, _ step: ExerciseGuide.Step) -> some View {
-        HStack(alignment: .center, spacing: 14) {
-            HuggingHeight(most: Self.rowDrawingHeight) { GuideDrawing(name: step.drawing) }
-                .frame(width: Self.rowDrawingWidth)
+        if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(number)").eyebrow(.accentColor)
                 sentence(step)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            // The number in its ring is onboarding's, for the first weeks.
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("\(number)")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Ink.text2)
+                    .frame(width: 26, height: 26)
+                    .overlay { Circle().strokeBorder(Ink.track, lineWidth: 1.5) }
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                sentence(step)
+            }
         }
-        .modifier(StepElement(number: number, count: guide.steps.count, text: step.text))
-    }
-
-    /// The drawing with the number and sentence under it.
-    private func stacked(_ number: Int, _ step: ExerciseGuide.Step) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HuggingHeight(most: Self.stackedDrawingHeight) { GuideDrawing(name: step.drawing) }
-                .frame(maxWidth: .infinity)
-            Text("\(number)").eyebrow(.accentColor)
-            sentence(step)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(StepElement(number: number, count: guide.steps.count, text: step.text))
     }
 
     private func sentence(_ step: ExerciseGuide.Step) -> some View {
         Text(step.text)
             .font(.subheadline).foregroundStyle(Ink.text)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// As tall as the drawing in it comes out at the width it's given, up to `most`. A `frame(maxHeight:)`
-/// takes any height going spare instead: side by side, a step with a shorter sentence had more of it
-/// round its drawing, and its number sat lower than the others'.
-private struct HuggingHeight: Layout {
-    let most: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: most)) ?? .zero
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
-/// A step read as one thing: "Step 2 of 3", then its sentence (the drawing says nothing more).
-private struct StepElement: ViewModifier {
-    let number: Int
-    let count: Int
-    let text: String
-
-    func body(content: Content) -> some View {
-        content
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Step \(number) of \(count)")
-            .accessibilityValue(text)
-    }
-}
-
-private struct Hairline: View {
-    var vertical = false
-
-    var body: some View {
-        Rectangle().fill(Ink.hairline)
-            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The still a session shows for a drill that has steps, one tap from its page: the drawing of its
-/// last step, the drill finished, on the card's fill. It's nothing for any other exercise. It keeps
-/// its 72 points whatever the text size, so the name beside it is what gives way.
+/// The button a session shows for a drill that has steps, one tap from its page: a numbered list on
+/// the card's fill. It's nothing for any other exercise. It keeps its 72 points whatever the text
+/// size, so the name beside it is what gives way.
 struct HowToButton: View {
     @Environment(\.showExercise) private var showExercise
     let exercise: Exercise
@@ -169,18 +66,17 @@ struct HowToButton: View {
 
     private static let side: CGFloat = 72
 
-    /// The drawing the button shows: the guide's last step, or nil when the exercise has no guide.
-    static func drawing(for exercise: Exercise) -> String? {
-        ExerciseGuide.of(exercise.id)?.steps.last?.drawing
-    }
+    /// Whether the exercise has steps to open.
+    static func isOffered(for exercise: Exercise) -> Bool { ExerciseGuide.of(exercise.id) != nil }
 
     var body: some View {
-        if let drawing = Self.drawing(for: exercise) {
+        if Self.isOffered(for: exercise) {
             Button {
                 showExercise?(exercise.id)
             } label: {
-                GuideDrawing(name: drawing)
-                    .padding(6)
+                Image(systemName: "list.number")
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(Ink.text)
                     .frame(width: Self.side, height: Self.side)
                     #if os(visionOS)
                 .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
@@ -212,7 +108,7 @@ private struct HowToBeside: ViewModifier {
     let resting: Bool
 
     func body(content: Content) -> some View {
-        if resting || HowToButton.drawing(for: exercise) == nil {
+        if resting || !HowToButton.isOffered(for: exercise) {
             content
         } else if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) {

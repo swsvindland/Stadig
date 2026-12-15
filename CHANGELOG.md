@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Added
 
-- **Drawings that show how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have a drawing and a sentence for each step on their own page. In a session, tap the small drawing beside the drill's name to open it. More are coming.
+- **Steps that say how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have two or three short steps on their own page, in place of the one-line cue. In a session, tap the numbered list beside the drill's name to open them. More are coming.
 - **Mobility you measure.** An hour's session now has one short mobility test for your weakest area, then drills for that area that change from session to session, stretches for what you trained, and light work for the shoulders and wrists on upper-body days. All of it stays optional, and skipping it costs nothing. On the iPhone, iPad, Mac, Apple Vision Pro and Apple Watch.
 - **Mobility tests without a tape measure.** The knee to wall and the toe touch are now rated by how they go, the app times the deep squat hold, and the upper back has a test of its own. Your old results count until you've taken the new test.
 - Fifteen new mobility drills, stretches and wrist moves in the library.
