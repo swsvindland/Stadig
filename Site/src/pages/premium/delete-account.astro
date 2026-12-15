@@ -1,0 +1,40 @@
+---
+import Base from "../../layouts/Base.astro";
+import Legal from "../../components/Legal.astro";
+import Rule from "../../components/Rule.astro";
+import { linkParts } from "../../lib/links";
+import { premiumDelete as page } from "../../content/site";
+import { limits, trap } from "../../../api/feedback";
+// Google Play's listing links here. The form is the support form with everything but the email filled in already.
+const { request } = page;
+---
+<Base title={page.title} description={page.description} ogImage="/og-premium.png" accent="premium">
+  <Legal page={page}>
+    <section class="wrap sec legal" aria-labelledby="request-title">
+      <Rule label={request.label} />
+      <h2 class="sr" id="request-title">{request.label}</h2>
+      <form class="form" method="post" action="/api/feedback">
+        {Object.entries(request.fields).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+        <div class="frow">
+          <div class="flab">
+            <label class="h4" for="email">{request.email}</label>
+            <p class="small" id="email-hint">{request.hint}</p>
+          </div>
+          <input class="input" id="email" name="email" type="email" required maxlength={limits.email} autocomplete="email" aria-describedby="email-hint" />
+        </div>
+        <div class="trap" aria-hidden="true">
+          <label>Leave this empty <input name={trap} tabindex="-1" autocomplete="off" /></label>
+        </div>
+        <div class="frow">
+          <span></span>
+          <div class="stack">
+            <div class="cta"><button class="btn" type="submit">{request.button}</button></div>
+            <p class="fine">
+              {linkParts(request.note).map((part) => part.href ? <a class="inline-link" href={part.href}>{part.text}</a> : part.text)}
+            </p>
+          </div>
+        </div>
+      </form>
+    </section>
+  </Legal>
+</Base>

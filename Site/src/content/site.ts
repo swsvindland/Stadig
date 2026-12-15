@@ -760,7 +760,7 @@ export const premiumPrivacy: LegalPage = {
   title: "Stadig Premium privacy",
   h1: "What Stadig Premium keeps, and who sees it.",
   description: "What Stadig Premium, the paid app, keeps under your account, which services receive what, and how to delete all of it.",
-  updated: "Last updated 12 December 2026",
+  updated: "Last updated 15 December 2026",
   lede: "Stadig Premium, the paid app, has an account and a server, so it keeps more than Stadig Lift and Stadig Macro, which have their own [privacy page](/privacy). That page also covers this website and the support form.",
   sections: [
     {
@@ -800,6 +800,10 @@ export const premiumPrivacy: LegalPage = {
           body: "Product analytics, on iPhone and Android only; the web app sends none. It receives your IP address, your account's ID, the screens you open, the buttons you tap (never their text or anything you type), events such as a food logged or a workout finished, crashes, the app version, and your device's model, OS, language and time zone. An event may carry a choice like the goal you picked, never a food, a weight or a measurement. PostHog also picks which version of a screen you see when one is being tried out. PostHog may also use your IP address to work out a rough location, such as your country or city.",
         },
         {
+          term: "Expo",
+          body: "App updates, on iPhone and Android only. When the app opens, it asks Expo whether there's a newer version of its code. Expo receives your IP address, a random ID for that copy of the app, whether it's on iPhone or Android, and which version you have. If an update crashes, Expo gets the error too. It's never sent your name, your email, your account's ID or anything you log.",
+        },
+        {
           term: "OpenRouter",
           body: "Passes requests to an AI model provider. A meal photo or description goes with the names, brands and usual portions of foods you've logged recently. A meal-prep request carries each meal's calorie and macro targets, your diet choices and notes, anything you ask for in a remix, and the names of foods you've logged recently. It never receives your name or email. A photo's location data is removed first, and Premium doesn't keep the photo. Depending on which provider handles a request, it may be kept, or used to improve that provider's models, under the provider's own terms.",
         },
@@ -834,7 +838,7 @@ export const premiumPrivacy: LegalPage = {
         },
         {
           term: "Deleting your account",
-          body: "Go to Settings, then Delete account: it deletes your account, everything you've logged and every progress photo at once, and removes your sign-in. If your sign-in is deleted any other way, your account and data go with it. Your records at PostHog and RevenueCat aren't deleted with it; ask through the support page and they will be.",
+          body: "Go to Settings, then Delete account: it deletes your account, everything you've logged and every progress photo at once, and removes your sign-in. Your records at PostHog and RevenueCat aren't deleted with it. To have those deleted too, or if you don't have the app, ask on the [account deletion page](/premium/delete-account), which also says what is kept and for how long.",
         },
         {
           term: "A copy of your data",
@@ -853,7 +857,7 @@ export const premiumPrivacy: LegalPage = {
           body: "Mostly in the United States. Cloudflare and the AI providers may handle your data in other countries.",
         },
         { term: "Changes", body: "The “Last updated” date at the top says when this page last changed." },
-        { term: "Contact", body: "Questions about your data, or a request to delete it: [the support page](/support)." },
+        { term: "Contact", body: "Questions about your data: [the support page](/support). To delete it: [the account deletion page](/premium/delete-account)." },
       ],
     },
   ],
@@ -935,8 +939,85 @@ export const premiumTerms: LegalPage = {
   ],
 };
 
-/** The footer's links to the two pages, after Privacy. */
+/** The deletion page: a legal page with a form on it, for someone who no longer has the app. */
+export type DeletePage = LegalPage & {
+  request: { label: string; email: string; hint: string; button: string; note: string; fields: Record<string, string> };
+};
+
+// Google Play links here from the store listing and checks it: the app and developer named as the store names them,
+// the steps, a way to ask without the app, and what's deleted and kept. The form posts to api/feedback.ts, as /support does.
+export const premiumDelete: DeletePage = {
+  title: "Delete your Stadig Premium account",
+  h1: "Delete your account, and everything in it.",
+  description: "How to delete your Stadig Premium account and its data, in the app or without it, and what is deleted, what is kept and for how long.",
+  updated: "Last updated 15 December 2026",
+  lede: "This page is for Stadig Premium, the paid app, which was called OmegaFyt before version 2.0. Svindland Software LLC publishes it on Google Play. Delete your account in the app, or ask below if you don't have the app any more. Stadig Lift and Stadig Macro have no account to delete.",
+  sections: [
+    {
+      label: "In the app",
+      items: [
+        { term: "Open Settings", body: "Tap the gear at the top of the screen." },
+        {
+          term: "Tap Delete account",
+          body: "It's at the bottom of Settings. If your trial has ended and the app is asking you to subscribe, the same button is at the bottom of that screen.",
+        },
+        { term: "Confirm with Delete", body: "Your account and everything in it are deleted at once. It can't be undone." },
+      ],
+    },
+    {
+      label: "What's deleted",
+      items: [
+        { term: "Your account", body: "Your email address, your sign-in and your setup: sex, height, goal and units." },
+        {
+          term: "Everything you've logged",
+          body: "Training, food, weights, measurements, blood pressure, supplements, soreness and meal plans, and the programs you wrote.",
+        },
+        { term: "Your progress photos", body: "Every progress photo you've saved." },
+      ],
+    },
+    {
+      label: "What's kept, and for how long",
+      items: [
+        { term: "Backups", body: "The database's backups and restore history may hold your data for up to 30 days after it's deleted." },
+        { term: "Server logs", body: "Requests the app made, with your IP address, for a limited time set by Laravel Cloud, which runs Premium's server." },
+        {
+          term: "PostHog and RevenueCat",
+          body: "Analytics and subscription records, kept under your account's ID. Deleting your account in the app leaves them. To have them deleted too, use the form on this page instead: once your account is gone, nothing links them to your email.",
+        },
+        {
+          term: "Everyone else",
+          body: "Apple and Google keep their own record of what you bought. The other services on the [privacy page](/premium/privacy) keep theirs under their own terms.",
+        },
+      ],
+    },
+    {
+      label: "Your subscription",
+      items: [
+        {
+          term: "Cancel it separately",
+          body: "Deleting your account doesn't cancel a subscription, because Apple or Google bill you for it. Cancel it first, in your [App Store subscriptions](https://apps.apple.com/account/subscriptions) or your [Google Play subscriptions](https://play.google.com/store/account/subscriptions).",
+        },
+      ],
+    },
+  ],
+  request: {
+    label: "Without the app",
+    email: "Your account's email",
+    hint: "The address you sign in to Stadig Premium with.",
+    button: "Ask to delete my account",
+    note: `${brand.publisher} reads your request and emails that address to check it's yours. Then your account, everything in it and your records at PostHog and RevenueCat are deleted, within 30 days of you asking. The request is filed in a private tracker on GitHub ([privacy](/privacy)).`,
+    fields: {
+      app: "premium",
+      kind: "question",
+      summary: "Delete my Stadig Premium account",
+      details: "Please delete the Stadig Premium account under this email address, with everything in it and its records at PostHog and RevenueCat. Sent from the account deletion page.",
+    },
+  },
+};
+
+/** The footer's links to Stadig Premium's legal pages, after Privacy. */
 export const premiumLinks = [
   { href: "/premium/privacy", label: "Premium privacy" },
   { href: "/premium/terms", label: "Premium terms" },
+  { href: "/premium/delete-account", label: "Delete a Premium account" },
 ];

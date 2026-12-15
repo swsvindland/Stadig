@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as site from "../src/content/site.ts";
 import { linkParts } from "../src/lib/links.ts";
+import { readReport } from "../api/feedback.ts";
 
 test("Stadig Premium's page says what it is and what it adds", () => {
   const { premium } = site;
@@ -90,15 +91,36 @@ test("the llms summary says what's free, what's paid and what's open source", ()
   for (const s of ["Stadig Lift", "Stadig Macro", "Stadig Premium", "closed source", "shares the first three"]) assert.ok(site.llmsSummary.includes(s), s);
 });
 
-const legal = () => [site.premiumPrivacy, site.premiumTerms];
+const legal = () => [site.premiumPrivacy, site.premiumTerms, site.premiumDelete];
 const bodies = () => legal().flatMap((p) => [p.lede, ...p.sections.flatMap((s) => s.items.map((i) => i.body))]);
 
 test("Premium's privacy page says what each service receives, and how to delete it all", () => {
   const terms = site.premiumPrivacy.sections.flatMap((s) => s.items.map((i) => i.term));
-  for (const name of ["Clerk", "RevenueCat", "PostHog", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "A food database provider"]) {
+  for (const name of ["Clerk", "RevenueCat", "PostHog", "Expo", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "A food database provider"]) {
     assert.ok(terms.includes(name), name);
   }
   assert.match(JSON.stringify(site.premiumPrivacy), /Settings, then Delete account/);
+  assert.match(JSON.stringify(site.premiumPrivacy), /\(\/premium\/delete-account\)/);
+});
+
+// Google Play checks this page: it has to name the app and developer as the store does, and work without the app.
+test("the account deletion page says how, what goes, what stays, and that a subscription needs cancelling", () => {
+  const t = JSON.stringify(site.premiumDelete);
+  for (const part of ["Stadig Premium", "OmegaFyt", "Svindland Software LLC", "Delete account", "progress photo", "up to 30 days", "PostHog", "RevenueCat", "doesn't cancel"]) {
+    assert.ok(t.includes(part), part);
+  }
+  assert.ok(site.premiumLinks.some((l) => l.href === "/premium/delete-account"));
+});
+
+test("the support form's function accepts a deletion request", () => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(site.premiumDelete.request.fields)) form.set(name, value);
+  form.set("email", "person@example.com");
+  const report = readReport(form);
+  assert.ok(typeof report !== "string", String(report));
+  assert.equal(report.app.value, "premium");
+  assert.match(report.summary, /^Delete my Stadig Premium account$/);
+  assert.equal(report.email, "person@example.com");
 });
 
 test("the terms say how the subscription renews and how to cancel it", () => {
