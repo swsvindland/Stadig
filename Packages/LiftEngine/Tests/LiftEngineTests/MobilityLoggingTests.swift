@@ -87,6 +87,40 @@ struct MobilityLoggingTests {
         #expect(live.items == before && live.record(feedback: nil, now: Self.after(7)).tests.isEmpty)
     }
 
+    @Test("a saved test is taken again after the session has moved on: it comes back in front with nothing kept")
+    func retaken() throws {
+        var live = Self.session(.deepSquatHold)
+        live.skip(item: 0, now: Self.start)
+        #expect(!live.canRetakeMobility(item: 1), "nothing to take again yet")
+        live.logMobility(item: 1, value: 4, painful: true, now: Self.after(5))
+        // The drill after it is done, so Undo is the drill's: the test's own page is the only way back.
+        live.log(item: 2, set: 0, reps: 1, loadKg: nil, rating: nil, seconds: 45, environment: Self.environment, now: Self.after(6))
+        try #require(live.isComplete)
+        let test = live.items[1].id
+        #expect(live.canRetakeMobility(item: 1) && !live.canRetakeMobility(item: 2))
+
+        live.retakeMobility(item: 1, now: Self.after(7))
+        let current = try #require(live.current?.item)
+        #expect(live.items[current].id == test && live.items[current].mobility == nil && live.items[current].sets.allSatisfy(\.isOpen))
+        #expect(live.undoableSet == nil && live.updatedAt == Self.after(7))
+        #expect(live.record(feedback: nil, now: Self.after(8), timeZone: Self.zone).tests.isEmpty)
+
+        live.logMobility(item: current, value: 40, painful: false, now: Self.after(9))
+        let results = live.record(feedback: nil, now: Self.after(9), timeZone: Self.zone).tests
+        #expect(results.map(\.value) == [40] && results.first?.painful == false, "one result, the second")
+    }
+
+    @Test("only a saved test can be taken again: a skipped one, a drill and a lift are left as they are")
+    func nothingToRetake() {
+        var live = Self.session(.hip9090)
+        live.skip(item: 1, now: Self.start)
+        for index in -1...live.items.count {
+            let before = live
+            live.retakeMobility(item: index, now: Self.after(1))
+            #expect(live == before && !live.canRetakeMobility(item: index))
+        }
+    }
+
     @Test("skipping it records nothing, and costs the session nothing")
     func skipped() {
         var live = Self.session(.hip9090)

@@ -75,6 +75,21 @@ extension LiveSession {
         updatedAt = now
     }
 
+    /// Whether a saved test can be taken again (`retakeMobility`).
+    public func canRetakeMobility(item index: Int) -> Bool {
+        items.indices.contains(index) && !items[index].skipped && items[index].mobility != nil
+    }
+
+    /// Opens a saved test again (the wrong rating tapped, a hold stopped by accident) and brings it in
+    /// front, its result gone. A test has no rest after it to hold Undo, and the next drill is up at
+    /// once, so this is how one is put right from its own page.
+    public mutating func retakeMobility(item index: Int, now: Date = Date()) {
+        guard canRetakeMobility(item: index) else { return }
+        items[index].mobility = nil
+        for set in items[index].sets.indices { items[index].sets[set].logged = nil }
+        doNext(item: index, now: now)
+    }
+
     /// The tests as the session's record keeps them, on the day it was done: a plan can be from an
     /// earlier one (the Watch, with the phone left behind).
     func tests(on day: Day) -> MobilityTestResults? {

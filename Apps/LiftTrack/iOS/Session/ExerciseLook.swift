@@ -117,6 +117,17 @@ struct DoNowRow: View {
                     .fixedSize()
                     .accessibilityIdentifier("session.doNow")
                 }
+                // A test has no sets to tap: this is how a wrong result is put right.
+                if live.canRetakeMobility(item: index) {
+                    Button {
+                        model.update { $0.retakeMobility(item: index) }
+                    } label: {
+                        Label("Take it again", systemImage: "arrow.counterclockwise")
+                    }
+                    .secondaryAction()
+                    .fixedSize()
+                    .accessibilityIdentifier("session.retakeMobility")
+                }
                 Text(words).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("session.doNowNote")
             }
@@ -140,6 +151,7 @@ extension DoNowOffer {
         case .alternates(let partners):
             return "A superset with \(partners.map(name).formatted(.list(type: .and))). You alternate, so it comes up by itself."
         case .done:
+            if let result = item.mobility { return "Done: \(Format.mobility(result))." }
             return item.sets.contains(where: item.canCorrect) ? "Done. Tap a set to correct it." : "Done."
         case .skipped:
             return item.takesMoreSets ? "Skipped. To do it after all, add a set from its menu." : "Skipped."
