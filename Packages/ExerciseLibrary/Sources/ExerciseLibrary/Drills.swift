@@ -46,6 +46,20 @@ public enum Drills {
         }
     }
 
+    /// The steady entry on the same equipment that `allowed` accepts, the gentlest on the body first: what an
+    /// interval piece falls back to when it isn't the day for intervals. Nil for an entry that's already steady.
+    public static func steadyTwin(of exercise: Exercise, in catalog: [Exercise], where allowed: (Exercise) -> Bool) -> Exercise? {
+        guard exercise.conditioning?.style == .intervals else { return nil }
+        return catalog.enumerated()
+            .filter { _, other in
+                other.kind == .conditioning && other.conditioning?.style == .steady && other.equipment == exercise.equipment && allowed(other)
+            }
+            .min { a, b in
+                a.element.fatigue.systemic != b.element.fatigue.systemic
+                    ? a.element.fatigue.systemic < b.element.fatigue.systemic : a.offset < b.offset
+            }?.element
+    }
+
     /// Heat after training the place has: the sauna first, then the steam room.
     public static func recovery(in catalog: [Exercise], availability: Availability?) -> [Exercise] {
         catalog.filter { $0.kind == .recovery && allows(availability, $0) }

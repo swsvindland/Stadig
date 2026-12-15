@@ -19484,8 +19484,9 @@ let libraryJSON = #"""
  },
  {
   "id": "stairmaster-zone-2",
-  "name": "StairMaster Zone 2",
+  "name": "StairMaster",
   "aliases": [
+   "StairMaster Zone 2",
    "Stair Climber Zone 2",
    "Stairs Steady"
   ],
@@ -19540,7 +19541,31 @@ let libraryJSON = #"""
    "zones": [
     2,
     2
-   ]
+   ],
+   "progression": {
+    "intensity": {
+     "unit": "level",
+     "step": 1,
+     "range": [
+      1,
+      20
+     ],
+     "start": 6,
+     "label": "Level",
+     "lowerIsHarder": false
+    },
+    "amount": {
+     "unit": "floors",
+     "step": 10,
+     "range": [
+      10,
+      500
+     ],
+     "start": 50,
+     "label": "Floors",
+     "lowerIsHarder": false
+    }
+   }
   },
   "cue": "Steady pace you could talk through; stand tall, light hands on the rails.",
   "custom": false
@@ -19604,6 +19629,31 @@ let libraryJSON = #"""
     4,
     5
    ],
+   "progression": {
+    "intensity": {
+     "unit": "level",
+     "step": 1,
+     "range": [
+      1,
+      20
+     ],
+     "start": 10,
+     "label": "Level",
+     "lowerIsHarder": false
+    },
+    "amount": {
+     "unit": "rounds",
+     "step": 1,
+     "range": [
+      1,
+      30
+     ],
+     "start": 4,
+     "label": "Rounds",
+     "lowerIsHarder": false
+    },
+    "setting": "easyInterval"
+   },
    "workSeconds": 60,
    "restSeconds": 60
   },
@@ -19612,8 +19662,9 @@ let libraryJSON = #"""
  },
  {
   "id": "bike-zone-2",
-  "name": "Bike Zone 2",
+  "name": "Bike",
   "aliases": [
+   "Bike Zone 2",
    "Cycling Zone 2",
    "Easy Bike Ride"
   ],
@@ -19660,7 +19711,32 @@ let libraryJSON = #"""
    "zones": [
     2,
     2
-   ]
+   ],
+   "progression": {
+    "intensity": {
+     "unit": "level",
+     "step": 1,
+     "range": [
+      1,
+      40
+     ],
+     "start": 8,
+     "label": "Level",
+     "lowerIsHarder": false
+    },
+    "amount": {
+     "unit": "distance",
+     "step": 0.5,
+     "range": [
+      500,
+      100000
+     ],
+     "start": 5000,
+     "label": "Distance",
+     "lowerIsHarder": false,
+     "mileStep": 0.25
+    }
+   }
   },
   "cue": "Steady spin at a pace you could hold a conversation at.",
   "custom": false
@@ -19717,6 +19793,31 @@ let libraryJSON = #"""
     4,
     5
    ],
+   "progression": {
+    "intensity": {
+     "unit": "level",
+     "step": 1,
+     "range": [
+      1,
+      40
+     ],
+     "start": 14,
+     "label": "Level",
+     "lowerIsHarder": false
+    },
+    "amount": {
+     "unit": "rounds",
+     "step": 1,
+     "range": [
+      1,
+      60
+     ],
+     "start": 8,
+     "label": "Rounds",
+     "lowerIsHarder": false
+    },
+    "setting": "easyInterval"
+   },
    "workSeconds": 30,
    "restSeconds": 30
   },
@@ -19725,8 +19826,9 @@ let libraryJSON = #"""
  },
  {
   "id": "rower-zone-2",
-  "name": "Rower Zone 2",
+  "name": "Rower",
   "aliases": [
+   "Rower Zone 2",
    "Rowing Zone 2",
    "Erg Steady"
   ],
@@ -19777,7 +19879,31 @@ let libraryJSON = #"""
    "zones": [
     2,
     2
-   ]
+   ],
+   "progression": {
+    "intensity": {
+     "unit": "splitPace",
+     "step": 5,
+     "range": [
+      80,
+      240
+     ],
+     "start": 150,
+     "label": "Pace",
+     "lowerIsHarder": true
+    },
+    "amount": {
+     "unit": "metres",
+     "step": 250,
+     "range": [
+      250,
+      30000
+     ],
+     "start": 2000,
+     "label": "Distance",
+     "lowerIsHarder": false
+    }
+   }
   },
   "cue": "Steady strokes, about 20 a minute; legs, back, arms.",
   "custom": false
@@ -19838,6 +19964,31 @@ let libraryJSON = #"""
     4,
     5
    ],
+   "progression": {
+    "intensity": {
+     "unit": "splitPace",
+     "step": 2,
+     "range": [
+      76,
+      220
+     ],
+     "start": 126,
+     "label": "Pace",
+     "lowerIsHarder": true
+    },
+    "amount": {
+     "unit": "rounds",
+     "step": 1,
+     "range": [
+      1,
+      20
+     ],
+     "start": 2,
+     "label": "Rounds",
+     "lowerIsHarder": false
+    },
+    "setting": "easyInterval"
+   },
    "workSeconds": 120,
    "restSeconds": 120
   },
@@ -19898,7 +20049,34 @@ let libraryJSON = #"""
    "zones": [
     2,
     2
-   ]
+   ],
+   "progression": {
+    "intensity": {
+     "unit": "speed",
+     "step": 0.5,
+     "range": [
+      2,
+      9
+     ],
+     "start": 5,
+     "label": "Speed",
+     "lowerIsHarder": false,
+     "mileStep": 0.3
+    },
+    "amount": {
+     "unit": "distance",
+     "step": 0.1,
+     "range": [
+      100,
+      20000
+     ],
+     "start": 1000,
+     "label": "Distance",
+     "lowerIsHarder": false,
+     "mileStep": 0.05
+    },
+    "setting": "incline"
+   }
   },
   "cue": "Brisk walk on a steep incline; don't hold the rails.",
   "custom": false
@@ -19962,6 +20140,32 @@ let libraryJSON = #"""
     4,
     5
    ],
+   "progression": {
+    "intensity": {
+     "unit": "speed",
+     "step": 0.5,
+     "range": [
+      4,
+      25
+     ],
+     "start": 11,
+     "label": "Speed",
+     "lowerIsHarder": false,
+     "mileStep": 0.3
+    },
+    "amount": {
+     "unit": "rounds",
+     "step": 1,
+     "range": [
+      1,
+      30
+     ],
+     "start": 3,
+     "label": "Rounds",
+     "lowerIsHarder": false
+    },
+    "setting": "easyInterval"
+   },
    "workSeconds": 60,
    "restSeconds": 90
   },
@@ -20027,7 +20231,33 @@ let libraryJSON = #"""
    "zones": [
     2,
     3
-   ]
+   ],
+   "progression": {
+    "intensity": {
+     "unit": "pace",
+     "step": 10,
+     "range": [
+      150,
+      720
+     ],
+     "start": 360,
+     "label": "Pace",
+     "lowerIsHarder": true,
+     "mileStep": 15
+    },
+    "amount": {
+     "unit": "distance",
+     "step": 0.2,
+     "range": [
+      200,
+      50000
+     ],
+     "start": 2000,
+     "label": "Distance",
+     "lowerIsHarder": false,
+     "mileStep": 0.1
+    }
+   }
   },
   "cue": "Easy to moderate; you should be able to speak in sentences.",
   "custom": false
@@ -20082,7 +20312,33 @@ let libraryJSON = #"""
    "zones": [
     2,
     2
-   ]
+   ],
+   "progression": {
+    "intensity": {
+     "unit": "pace",
+     "step": 15,
+     "range": [
+      420,
+      1200
+     ],
+     "start": 660,
+     "label": "Pace",
+     "lowerIsHarder": true,
+     "mileStep": 20
+    },
+    "amount": {
+     "unit": "distance",
+     "step": 0.1,
+     "range": [
+      100,
+      30000
+     ],
+     "start": 1000,
+     "label": "Distance",
+     "lowerIsHarder": false,
+     "mileStep": 0.05
+    }
+   }
   },
   "cue": "Purposeful pace, arms swinging; hills welcome.",
   "custom": false
@@ -20142,6 +20398,30 @@ let libraryJSON = #"""
     4,
     5
    ],
+   "progression": {
+    "intensity": {
+     "unit": "skips",
+     "step": 10,
+     "range": [
+      60,
+      220
+     ],
+     "start": 110,
+     "label": "Skips a minute",
+     "lowerIsHarder": false
+    },
+    "amount": {
+     "unit": "rounds",
+     "step": 1,
+     "range": [
+      1,
+      60
+     ],
+     "start": 8,
+     "label": "Rounds",
+     "lowerIsHarder": false
+    }
+   },
    "workSeconds": 30,
    "restSeconds": 30
   },

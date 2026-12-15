@@ -5,7 +5,7 @@ import SystemCore
 /// `Scripts/build_library.py`). It isn't a resource file, so an app with no resource bundle, such as one on Android, can load it.
 public enum ExerciseLibrary {
     /// Bumped whenever entries are added or retagged.
-    public static let version: Int = 2
+    public static let version: Int = 3
 
     /// Every bundled entry in library order: strength work, then mobility drills, warm-ups,
     /// stretches and conditioning.
