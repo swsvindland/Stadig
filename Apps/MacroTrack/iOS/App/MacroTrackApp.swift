@@ -130,11 +130,8 @@ struct MacroTrackApp: App {
             .formStyle(.grouped)
             .environment(model)
             .onOpenURL { url in DeepLink.open(url, model: model) }
-            .task {
-                // Unless becoming active just did.
-                await model.refreshHealthIfStale()
-                model.startHealthObserving()
-            }
+            // Becoming active asks for it too: whichever is first reads Health, once.
+            .task { await model.lookAtHealth() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
@@ -142,9 +139,9 @@ struct MacroTrackApp: App {
                     model.refreshDay()
                     // Apple Intelligence may have been turned on, or finished downloading, meanwhile.
                     model.ai.configure(catalog: model.catalog, allowCloud: model.settings.allowCloudAI)
-                    Task { await model.refreshHealthIfStale() }
-                    // What another device logged while Health couldn't be written (the phone locked,
-                    // Health not connected yet) goes in now, not at the next import.
+                    Task { await model.lookAtHealth() }
+                    // What was logged while Health couldn't be written (the phone locked, Health not
+                    // connected yet, or turned off) goes in now, not at the next import.
                     model.healthBackfill?.run()
                     // The system ends a fast's Live Activity after about 8 hours; opening the app starts it again.
                     if model.usesSystemServices { FastActivityBridge.update(model) }

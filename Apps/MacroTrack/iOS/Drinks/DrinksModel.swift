@@ -115,7 +115,7 @@ extension AppModel {
     func setTracksDrinks(_ on: Bool) {
         updateSettings { $0.tracksDrinks = on }
         // Water is a new kind of sample for Health to allow.
-        if on { Task { _ = await HealthBridge.shared.requestAuthorization(.nutrition) } }
+        if on { Task { await connectHealth() } }
     }
 }
 

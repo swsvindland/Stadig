@@ -1,4 +1,5 @@
 import Foundation
+import HealthBridge
 
 /// When Health is read: when asked (Connect Apple Health, pull to refresh), on each change its
 /// observer reports, and on a return to the app unless it was read in the last few minutes, since
@@ -52,9 +53,55 @@ struct HealthReads {
     }
 }
 
-/// What to say where there's no Apple Health (the Mac), honestly: only what Stadig Macro keeps in its
-/// own synced records reaches it.
+/// What to say about Apple Health on this device, honestly: whether anything reaches it, and where to
+/// change that once iOS won't ask again. Where there's none (the Mac), only what Stadig Macro keeps in
+/// its own synced records gets there.
 enum HealthWords {
     static let notOnThisDevice =
         "Apple Health lives on iPhone, iPad, Apple Watch and Apple Vision Pro. Weigh-ins Stadig Macro reads from Health there reach this Mac with the rest of your log. Food you log here is saved to Health only from a device that has it: it stays in Stadig Macro and syncs to your other devices."
+
+    /// Under Connect Apple Health on Today, for a device that's never been asked.
+    static let offer = "What you log isn't saved to Health from this \(Platform.deviceName) yet, and weigh-ins from a scale don't come in."
+
+    /// The way to this app's switches in Health. Vision Pro has Health's data without the Health app.
+    static let whereToTurnOn =
+        Platform.isVision
+        ? "open Settings, tap Privacy & Security, then Health, then Stadig Macro."
+        : "open the Health app, tap your profile picture, then Apps, then Stadig Macro."
+
+    /// Beside "Apple Health" in Settings.
+    static func status(_ connection: HealthConnection) -> String {
+        switch connection {
+        case .unavailable: "Not on this \(Platform.deviceName)"
+        case .notAsked: "Not connected"
+        case .connected: "Connected"
+        case .foodOnly: "Weigh-ins turned off in Health"
+        case .weighInsOnly: "Food turned off in Health"
+        case .off: "Turned off in Health"
+        }
+    }
+
+    /// Under the rows in Settings: what's saved from this device as things are, with the person's own
+    /// switch (`saves`), which every device shares, on or off.
+    static func note(_ connection: HealthConnection, saves: Bool) -> String? {
+        let device = "this \(Platform.deviceName)"
+        let days = "the last \(HealthBackfill.window) days"
+        let switchedOff = "Nothing you log is saved to Health while the switch is off."
+        func turnOn(_ what: String, now: String) -> String {
+            saves
+                ? "\(now) To turn \(what) on, \(whereToTurnOn) What you logged in \(days) goes in then."
+                : "\(switchedOff) To turn \(what) on in Health too, \(whereToTurnOn)"
+        }
+        switch connection {
+        case .unavailable: return nil
+        case .notAsked:
+            return saves
+                ? "Nothing is saved to Health from \(device) until you connect it. Then what you logged in \(days) goes in, and weigh-ins from a scale come in."
+                : "\(switchedOff) Connect it to bring in weigh-ins from a scale."
+        case .connected: return saves ? "Food and weigh-ins are saved to Health as you log them." : switchedOff
+        case .foodOnly: return turnOn("weigh-ins", now: "Food is saved to Health from \(device), but weigh-ins aren't.")
+        case .weighInsOnly: return turnOn("food", now: "Weigh-ins are saved to Health from \(device), but food isn't.")
+        case .off: return turnOn("saving", now: "Nothing is saved to Health from \(device).")
+        }
+    }
 }
