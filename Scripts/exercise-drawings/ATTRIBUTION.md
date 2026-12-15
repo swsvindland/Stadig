@@ -5,7 +5,7 @@ The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Asse
 ## Whose they are
 
 - The original artwork is [Everkinetic](https://github.com/everkinetic/data)'s.
-- [Bryl Lim](https://bryllim.com) extended it with more exercises and positions: [Workout Guide](https://github.com/bryllim/workout-guide), whose art is copyright © 2026 Bryl Lim except where it names Everkinetic. The files in `source` are its drawings, unedited, as of commit `aac5992` (15 December 2026).
+- [Bryl Lim](https://bryllim.com) extended it with more exercises and positions: [Workout Guide](https://github.com/bryllim/workout-guide), whose art is copyright © 2026 Bryl Lim except where it names Everkinetic. The files in `source` are its drawings, unedited, as of commit `aac5992` (15 December 2026). Its manifest lists Bryl Lim as the creator of all ten, and none of them as traced from an Everkinetic file.
 - Stadig changed them as listed here. Every one is recoloured by the app, cropped, and cleaned of tracing specks.
 
 | Drawing | Made from | What Stadig changed |
@@ -21,4 +21,4 @@ The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Asse
 
 [main.swift](main.swift) has each change exactly. `Scripts/exercise-drawings.sh` makes them again.
 
-A new drawing gets a row here. Only use art this licence, or a freer one, covers.
+A new drawing gets a row here. Only use art this licence, or a freer one, covers. The licence doesn't allow copy protection that restricts what it permits, and the App Store protects the apps it delivers, so shipping these there needs the artist's express permission: check who made each source file (the set's `manifest.json` says) and ask them.

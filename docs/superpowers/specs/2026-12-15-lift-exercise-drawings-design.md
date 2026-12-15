@@ -69,7 +69,9 @@ The set is Everkinetic's artwork, extended by Bryl Lim, under CC BY-SA 4.0. So:
 - An `ATTRIBUTION.md` beside the source files names both artists, links the licence, and lists which drawings are unchanged, cleaned, adapted or new. `README.md` and `CONTRIBUTING.md` point to it, as they do for the food data.
 - The app credits them in Settings, under the paragraph about the Stadig apps.
 
-Two things to know. The set says 76 of its 906 drawings are traced from Everkinetic's and doesn't say how the rest were made. And the licence doesn't allow adding copy protection, which the App Store does to every app; keeping the files open in the repo is the usual answer, but that's a practical view and not legal advice.
+**Before release: permission for the App Store.** An earlier version of this section said that keeping the files open in the repo is the usual answer to the App Store's copy protection. That was too easy. The licence forbids applying copy protection that restricts what it allows, and Creative Commons' [FAQ](https://creativecommons.org/faq/#can-i-use-effective-technological-measures-such-as-drm-when-i-share-cc-licensed-material) says no to a site that copy-protects every upload "without express permission from the licensor". Publishing the same files openly elsewhere doesn't settle it. So ask for that permission. It's one person's to give: the set's manifest lists Bryl Lim as the creator of all ten files the pilot is made from, and none of them as traced from Everkinetic (76 others are). This is a reading of the licence, not legal advice.
+
+The manifest doesn't say how the drawings that aren't traced were made.
 
 ## Tests
 
