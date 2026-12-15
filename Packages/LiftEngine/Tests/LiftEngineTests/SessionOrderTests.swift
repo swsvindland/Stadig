@@ -68,25 +68,24 @@ struct SessionOrderTests {
 
     @Test func anUpperDaysMobilityIsDrillsStretchesAndBandWork() {
         let slots = MobilityBlock.slots(
-            limiter: .shoulders, drills: 2, trainedMuscles: [.chest, .frontDelts, .triceps],
-            upperBody: true, catalog: Self.catalog.all, availability: nil)
-        #expect(slots.filter { $0.role == .mobility }.count == 2 + 2)  // two drills, two band moves
+            area: .shoulders, drills: 2, lifts: ["barbell-bench-press", "barbell-row"].map(Self.catalog.resolve),
+            catalog: Self.catalog.all, availability: nil)
+        #expect(slots.filter { $0.role == .mobility }.count == 2 + 2)  // two drills, a band move and one for the wrists
         #expect(slots.filter { $0.role == .stretch }.count == 3)
-        #expect((8 * 60...12 * 60).contains(MobilityBlock.seconds(of: slots)))
+        #expect((6 * 60...10 * 60).contains(MobilityBlock.seconds(of: slots)))
     }
 
     @Test func aLowerDayHasNoBandWork() {
         let slots = MobilityBlock.slots(
-            limiter: .hips, drills: 2, trainedMuscles: [.quads, .glutes],
-            upperBody: false, catalog: Self.catalog.all, availability: nil)
+            area: .hips, drills: 2, lifts: ["barbell-back-squat", "barbell-hip-thrust"].map(Self.catalog.resolve),
+            catalog: Self.catalog.all, availability: nil)
         let bandIDs = Set(Drills.bandWork(in: Self.catalog.all, availability: nil).map(\.id))
         #expect(!slots.isEmpty && slots.allSatisfy { !bandIDs.contains($0.exerciseID) })
     }
 
     @Test func moreMobileGetsThreeDrills() {
         let slots = MobilityBlock.slots(
-            limiter: .shoulders, drills: 3, trainedMuscles: [.chest],
-            upperBody: false, catalog: Self.catalog.all, availability: nil)
+            area: .shoulders, drills: 3, lifts: [Self.catalog.resolve("machine-chest-fly")], catalog: Self.catalog.all, availability: nil)
         let drills = Drills.mobility(for: .shoulders, in: Self.catalog.all, availability: nil).prefix(3).map(\.id)
         #expect(slots.prefix(3).map(\.exerciseID) == Array(drills))
         #expect(slots.prefix(3).allSatisfy { $0.role == .mobility })
@@ -253,8 +252,9 @@ struct SessionOrderTests {
             #expect(slots.prefix(2).map(\.exerciseID) == drills, "\(day.name)")
             #expect(slots.prefix(2).allSatisfy { $0.reason == "Your weakest mobility test: \(limiter.label.lowercased())." })
             #expect(slots.dropFirst(2).filter { $0.role == .stretch }.allSatisfy { $0.reason == nil }, "stretches don't say it")
-            // Band work says why it's there: it isn't the weak area's.
-            #expect(slots.dropFirst(2).filter { $0.role == .mobility }.allSatisfy { $0.reason == MobilityBlock.bandWorkReason })
+            // Light work says why it's there: it isn't the weak area's.
+            let light = [MobilityBlock.bandWorkReason, MobilityBlock.wristReason]
+            #expect(slots.dropFirst(2).filter { $0.role == .mobility }.allSatisfy { light.contains($0.reason ?? "") })
         }
     }
 

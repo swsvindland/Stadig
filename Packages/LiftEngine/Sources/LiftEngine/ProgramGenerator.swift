@@ -761,21 +761,18 @@ struct Builder {
         let accessorySeconds = accessory.map { Self.seconds(for: $0, exercise: resolve($0)) }.reduce(0, +)
 
         // The mobility block after the session: the weakest area's drills, stretches for the lifts
-        // given, and band work on an upper-body day.
+        // given, and light work after upper-body ones. Each session works its own out as it's planned
+        // (`MobilityBlock.slots(for:context:)`), with a test; this is the room for it, and what runs
+        // without a history to go by.
         let lowerBody = day.focus.lowerBody
         let limiterTarget = input.agility?.limiter ?? (lowerBody ? .hips : .shoulders)
         let moreMobile = input.profile.goals.contains(.moreMobile)
         // Built whatever the setting says: it's the session plan that leaves it out when mobility is off
         // (`PlannedDay.inSessionOrder(offeringMobility:)`), so turning it back on brings it back mid-block.
         let mobilitySlots = { (lifts: [SlotPlan]) -> [SlotPlan] in
-            // The lifts' muscles in order: through a Set the three stretches kept would change from one
-            // launch to the next.
-            var seen = Set<Muscle>()
-            let muscles = lifts.flatMap { resolve($0).primaryMuscles }.filter { seen.insert($0).inserted }
             return MobilityBlock.slots(
-                limiter: limiterTarget, drills: moreMobile ? 3 : 2, trainedMuscles: muscles, upperBody: !lowerBody,
-                catalog: input.catalog.all, availability: availability,
-                drillReason: input.agility?.limiter.map { "Your weakest mobility test: \($0.label.lowercased())." })
+                area: limiterTarget, drills: moreMobile ? 3 : 2, lifts: lifts.map(resolve), catalog: input.catalog.all, availability: availability,
+                drillReason: input.agility?.limiter.map(MobilityBlock.weakestReason))
         }
 
         // The ramp-up sets are the warm-up, so the lifts start the session. Cardio's slice comes
@@ -796,7 +793,8 @@ struct Builder {
         // is kept either; no length on offer (30, 45, 60, 75 or 90) is that tight.
         let planned = moreMobile && window != nil && input.settings.offersMobility ? mobilitySlots(main + accessory) : []
         if !planned.isEmpty {
-            let kept = MobilityBlock.minutes(of: planned)
+            // With the session's test, which the program doesn't store.
+            let kept = MobilityBlock.minutes(MobilityBlock.seconds(of: planned) + MobilityBlock.testSeconds)
             specs.append(BlockSpec(kind: .cooldown, minimum: kept, desired: kept, priority: 8.5))
         }
 
@@ -969,7 +967,8 @@ struct Builder {
         if !mobility.isEmpty {
             blocks.append(
                 SessionBlockPlan(
-                    kind: .cooldown, minutes: MobilityBlock.minutes(of: mobility), slots: Self.stableIDs(mobility, in: day, block: .cooldown)))
+                    kind: .cooldown, minutes: allocation[.cooldown] ?? MobilityBlock.minutes(of: mobility),
+                    slots: Self.stableIDs(mobility, in: day, block: .cooldown)))
         }
         day.blocks = blocks.sorted { $0.kind < $1.kind }
         day.overflow = overflow

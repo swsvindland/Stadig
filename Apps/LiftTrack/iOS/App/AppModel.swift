@@ -1275,10 +1275,13 @@ final class AppModel {
 
     /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,
     /// then mobility while it's offered, for `minutes`, the block's length or the one it's fitted to
-    /// (`PlannedDay.inSessionOrder(minutes:settings:goals:)`). No lift is paired while supersets are
-    /// off, as the session runs them then. Slot ids are kept.
+    /// (`PlannedDay.inSessionOrder(minutes:context:)`): the mobility is what a session now would have.
+    /// No lift is paired while supersets are off, as the session runs them then. Slot ids are kept.
     func inSessionOrder(_ day: PlannedDay, minutes: Int) -> PlannedDay {
-        day.inSessionOrder(minutes: minutes, settings: settings, goals: profile?.goals ?? []).showingSupersets(settings.pairsSupersets)
+        let ordered =
+            snapshot?.inSessionOrder(day, minutes: minutes)
+            ?? day.inSessionOrder(minutes: minutes, settings: settings, goals: profile?.goals ?? [])
+        return ordered.showingSupersets(settings.pairsSupersets)
     }
 
     /// The sauna or steam room after a session of `minutes`: offered from an hour (`SessionLength`).

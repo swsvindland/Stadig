@@ -183,6 +183,8 @@ public struct LiftAnalysis: Sendable {
     public var volumeSteps = 0
     /// The rest each lift has been taking where the sets held up (`RestHabits`).
     public var learnedRests: [String: Int] = [:]
+    /// The day each mobility drill was last done, so a session's are the ones that have waited longest.
+    public var drillsDone: [String: Day] = [:]
 }
 
 public enum Analyst {
@@ -342,6 +344,7 @@ public enum Analyst {
             since: state.settings.onboardedAt.map { Day($0) } ?? Day(state.profile.createdAt))
         analysis.volumeSteps = volumeSteps(state, block: block, phase: phase, life: life, fatigue: fatigue, sessions: sessions)
         analysis.learnedRests = RestHabits.learned(history: history)
+        analysis.drillsDone = LiftAnalysis.drillsDone(in: sessions)
         analysis.actions = actions(state, analysis)
         analysis.quests = quests(state, analysis)
         return analysis
