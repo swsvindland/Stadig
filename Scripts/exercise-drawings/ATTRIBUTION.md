@@ -1,12 +1,12 @@
 # Exercise drawings
 
-The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Assets.xcassets/Guides`) and the files in [source](source) they're made from are **not** under the repo's GNU General Public License. They're under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) (CC BY-SA 4.0): share and adapt them, commercially too, if you credit the artists, link the licence, say what you changed and keep your versions under the same licence.
+The drawings made here for Stadig Lift's exercise pages, and the files in [source](source) they're made from, are **not** under the repo's GNU General Public License. They're under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) (CC BY-SA 4.0): share and adapt them, commercially too, if you credit the artists, link the licence, say what you changed and keep your versions under the same licence.
 
 ## Whose they are
 
 - The original artwork is [Everkinetic](https://github.com/everkinetic/data)'s.
 - [Bryl Lim](https://bryllim.com) extended it with more exercises and positions: [Workout Guide](https://github.com/bryllim/workout-guide), whose art is copyright © 2026 Bryl Lim except where it names Everkinetic. The files in `source` are its drawings, unedited, as of commit `aac5992`, taken on 15 December 2026. Its manifest lists Bryl Lim as the creator of all ten, and none of them as traced from an Everkinetic file.
-- Stadig changed them as listed here. Every one is recoloured by the app, cropped, and cleaned of tracing specks.
+- Stadig changed them as listed here. Every one is cropped and cleaned of tracing specks.
 
 | Drawing | Made from | What Stadig changed |
 |---|---|---|
@@ -20,5 +20,7 @@ The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Asse
 | `worlds-greatest-stretch-3` | `inchworm-2` | One leg swung forward and the other back, the shorts redrawn, mirrored |
 
 [main.swift](main.swift) has each change exactly. `Scripts/exercise-drawings.sh` makes them again.
+
+They aren't in the app yet: [how they go back](../../docs/lift.md), under How to do it, once the artist has agreed as below.
 
 A new drawing gets a row here. Only use art this licence, or a freer one, covers. The licence doesn't allow copy protection that restricts what it permits, and the App Store protects the apps it delivers, so shipping these there needs the artist's express permission: check who made each source file (the set's `manifest.json` says) and ask them.

@@ -1,4 +1,5 @@
-/// How to do an exercise: its positions in order, each a drawing and the sentence that goes with it.
+/// How to do an exercise: its positions in order, each a sentence and the name of the drawing that
+/// goes with it. The app shows the sentences alone for now (docs/lift.md, "How to do it").
 public struct ExerciseGuide: Hashable, Sendable {
     public struct Step: Hashable, Sendable {
         /// The drawing's name, "wall-slides-1": the exercise's id and the step's number.
@@ -53,6 +54,6 @@ public struct ExerciseGuide: Hashable, Sendable {
     /// Looked up from view bodies, so it's a dictionary, not a scan.
     private static let byID: [String: ExerciseGuide] = Dictionary(uniqueKeysWithValues: all.map { ($0.exerciseID, $0) })
 
-    /// Nil for an exercise with no drawings yet.
+    /// Nil for an exercise with no steps yet.
     public static func of(_ exerciseID: String) -> ExerciseGuide? { byID[exerciseID] }
 }

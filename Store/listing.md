@@ -22,9 +22,6 @@ Both apps share these:
 - **Subtitle:** Strength training that adapts
 - **Marketing URL:** https://stadig.dev/lift
 - **Content rights:** no third-party content (the exercise library taken as our own; see `agent-docs/decisions.md`)
-- **For the next version, if it has the exercise drawings:** they're Bryl Lim's and Everkinetic's, under CC BY-SA 4.0, so three answers change. Don't submit with them until Bryl Lim has agreed to the App Store's copy protection ([why](../Scripts/exercise-drawings/ATTRIBUTION.md)); without that, ship the steps as words.
-  - Content rights: yes, it has third-party content, and we have the rights to it.
-  - Point 6 of each platform's review notes, in place of "It contains no protected third-party material; its exercise library is our own": "Its exercise library is our own. The line drawings on some exercise pages are by Everkinetic and Bryl Lim, used under the Creative Commons Attribution-ShareAlike 4.0 licence and with Bryl Lim's permission, and credited in Settings."
 - **Promotional text:** Your program, written for you. Every set filled in and adjusted to how the last one felt. Free, with no account and no ads, and it works offline.
 - **Keywords:** `workout,gym,weightlifting,RPE,progressive overload,deload,program,planner,powerlifting,log,tracker`
 

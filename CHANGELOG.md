@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Added
 
-- **Drawings that show how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have a drawing and a sentence for each step on their own page. In a session, tap the small drawing beside the drill's name to open it. More are coming.
+- **Steps that say how to do a drill.** Wall Slides, 90/90 Hip Switches, Couch Stretch, Cat-Cow and World's Greatest Stretch have two or three short steps on their own page, in place of the one-line cue. In a session, tap the numbered list beside the drill's name to open them. More are coming.
 
 #### Changed
 
