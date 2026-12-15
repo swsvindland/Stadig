@@ -339,6 +339,10 @@ struct DataSections: View {
                 "Stadig Lift is one of the Stadig apps, with \(AppID.macroTrack.displayName) for nutrition. Both are free and open source. Each works on its own; together they share setup, life modes, deloads and your scores."
             )
             .font(.footnote).foregroundStyle(.secondary)
+            Text(
+                "Exercise drawings by Everkinetic and Bryl Lim, some changed or added by Stadig, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
         }
         #if DEBUG
         Section("Debug") {

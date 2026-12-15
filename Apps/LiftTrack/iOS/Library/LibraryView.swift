@@ -352,6 +352,7 @@ struct ExerciseDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header
+                if let guide { ExerciseSteps(guide: guide) }
                 // Set aside or an injury's say matter before anything else; where it is in the block
                 // is a quiet line at the foot.
                 if isAside || !injuries.isEmpty { status }
@@ -387,6 +388,8 @@ struct ExerciseDetailView: View {
         .accessibilityIdentifier("library.detail")
     }
 
+    private var guide: ExerciseGuide? { ExerciseGuide.of(exercise.id) }
+
     private var key: Key {
         Key(
             sessions: model.sessions.count, unit: model.gym.unit, gym: model.gym, injuries: model.analysis?.life.injuries ?? [],
@@ -403,7 +406,8 @@ struct ExerciseDetailView: View {
                 .foregroundStyle(Ink.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            if !exercise.cue.isEmpty {
+            // The steps say how to do it where there are any; the one-line cue is for the rest.
+            if !exercise.cue.isEmpty && guide == nil {
                 Text(exercise.cue).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             if !exercise.muscles.isEmpty {
