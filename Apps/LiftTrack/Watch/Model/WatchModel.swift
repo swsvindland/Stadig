@@ -271,6 +271,7 @@ final class WatchModel {
     /// Loads, zones and the gym come from the context the session started with.
     var sessionContext: PhoneContext? { session?.context ?? context }
     var unit: WeightUnit { sessionContext?.gym.unit ?? .kg }
+    var distance: DistanceUnit { sessionContext?.units.distance ?? .km }
     var zones: HeartRateZones { sessionContext?.zones ?? .estimated(age: nil, resting: nil) }
 
     /// The iPhone runs the session on screen; this Watch logs into it.

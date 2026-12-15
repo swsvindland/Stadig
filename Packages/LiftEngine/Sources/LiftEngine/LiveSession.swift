@@ -267,6 +267,8 @@ public struct LoggedSetUndo: Codable, Hashable, Sendable {
     var message: String?
     var lastAdjustment: AdjustmentKind?
     var mobilityDone: [String]
+    /// The cardio clocks the set stopped, by item (`stopRunningCardio`).
+    var cardioStarts: [UUID: Date]?
 }
 
 /// A session in progress: a pure state machine the phone and the Watch both run.
@@ -401,6 +403,8 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         if !item.plan.isStrength, item.isDone, item.mobilityTest == nil, !mobilityDone.contains(item.exerciseID) {
             mobilityDone.append(item.exerciseID)
         }
+        let stopped = stopRunningCardio(besides: index, at: now)
+        undo?.cardioStarts = stopped
         startRest(after: index, set: setIndex, now: now)
         updatedAt = now
         return adjustment
@@ -433,6 +437,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         items[index] = undo.item
         // It's to do again, not something that's been going on since.
         items[index].putCardioClockAway()
+        restartCardio(undo.cardioStarts)
         rest = undo.rest
         message = undo.message
         lastAdjustment = undo.lastAdjustment
@@ -764,6 +769,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 seconds: minutes * 60)
         }
         items[index].putCardioClockAway()
+        _ = stopRunningCardio(besides: index, at: doneAt ?? now)
         rest = nil
         undo = nil
         updatedAt = now
@@ -783,6 +789,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 exerciseID: items[index].exerciseID, date: now, kind: .working, loadKg: 0, reps: 1,
                 rating: nil, seconds: Int(minutes * 60))
         }
+        _ = stopRunningCardio(besides: index, at: now)
         rest = nil
         undo = nil
         updatedAt = now

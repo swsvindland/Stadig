@@ -54,12 +54,13 @@ final class SetDraft {
     var partsEdited: Bool { styledParts?.edited ?? false }
 
     /// Fills the load, reps and parts for a set from its prescription, or a sensible starting guess
-    /// when the person is picking a weight. The same set again keeps what's been changed.
+    /// when the person is picking a weight. The same set again keeps what's been changed, and its cardio goes by the
+    /// session's clock.
     func prepare(item index: Int, set setIndex: Int, model: AppModel) {
         guard let live = model.live, live.items.indices.contains(index), live.items[index].sets.indices.contains(setIndex) else { return }
         let item = live.items[index]
         let set = item.sets[setIndex]
-        guard setID != set.id else { return }
+        guard setID != set.id else { return followCardio(index, model) }
         if let test = item.mobilityTest { testDraft = MobilityTestDraft(test) }
         let exercise = model.catalog.resolve(item.exerciseID)
         draft.prepare(
@@ -107,14 +108,27 @@ final class SetDraft {
     func startCardio(item index: Int, model: AppModel, now: Date = Date()) {
         guard isOpenCardio(index, model) else { return }
         model.update { $0.startConditioning(item: index, now: now) }
-        cardio?.start(now: now)
+        followCardio(index, model)
     }
 
     /// Done on it: its time stands, and the numbers are asked for.
     func finishCardio(item index: Int, model: AppModel, now: Date = Date()) {
         guard isOpenCardio(index, model) else { return }
         model.update { $0.endConditioning(item: index, now: now) }
-        cardio?.finish(now: now)
+        followCardio(index, model)
+    }
+
+    /// A Done pressed by mistake taken back: the clock goes on as if it hadn't been.
+    func keepCardioGoing(item index: Int, model: AppModel, now: Date = Date()) {
+        guard isOpenCardio(index, model), var kept = cardio, kept.keepGoing(now: now) else { return }
+        model.update { $0.keepConditioningGoing(item: index, now: now) }
+        followCardio(index, model)
+    }
+
+    /// The clock is the session's alone: what's on the screen is started, stopped and put away with it, never by itself.
+    private func followCardio(_ index: Int, _ model: AppModel) {
+        guard let live = model.live, live.items.indices.contains(index) else { return }
+        cardio?.follow(live.items[index])
     }
 
     /// Rates the cardio piece, which logs it; "Didn't finish" with the amount still at the target asks how far first.
@@ -133,7 +147,8 @@ final class SetDraft {
     /// it meanwhile, leaves nothing to write.
     private func isOpenCardio(_ index: Int, _ model: AppModel) -> Bool {
         guard let live = model.live, live.items.indices.contains(index) else { return false }
-        return live.items[index].sets.contains { $0.id == setID && $0.isOpen }
+        // One skipped whole still has its set open.
+        return !live.items[index].isDone && live.items[index].sets.contains { $0.id == setID && $0.isOpen }
     }
 
     /// The heart rate is what was measured while the clock ran, however long the numbers took to put right after it.

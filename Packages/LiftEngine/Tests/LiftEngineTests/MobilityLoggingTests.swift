@@ -158,7 +158,7 @@ struct MobilityLoggingTests {
         var live = Self.session(.hip9090)
         let exercise = Fixture.catalog.resolve(live.items[1].exerciseID)
         #expect(ItemLine.of(live.items[1], exercise: exercise, unit: .kg) == .block(.cooldown))
-        #expect(ItemProgress.of(live.items[1]) == .block(.cooldown))
+        #expect(ItemProgress.of(live.items[1], distance: .km) == .block(.cooldown))
         // After the last lift's rest there's no set to name.
         live.log(item: 0, set: 0, reps: 8, loadKg: 60, rating: .orange, environment: Self.environment, now: Self.start)
         let rest = RestState(
@@ -166,7 +166,7 @@ struct MobilityLoggingTests {
         #expect(live.current?.item == 1)
         #expect(NextSetFacts.after(rest, in: live, catalog: Fixture.catalog, increments: { Self.environment.increments(for: $0) }) == nil)
         live.skip(item: 1, now: Self.start)
-        #expect(ItemProgress.of(live.items[1]) == .skipped)
+        #expect(ItemProgress.of(live.items[1], distance: .km) == .skipped)
     }
 
     // MARK: The sample lifter

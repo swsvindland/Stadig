@@ -399,7 +399,7 @@ struct FastSetsTests {
         #expect(SetChip.of(live.items[0].sets[4].prescription) == .fast)
         #expect(!SetKind.fast.isRated)
         #expect(FloorSet(item: live.items[0], set: live.items[0].sets[4], exercise: bench) == .fast && !FloorSet.fast.swipes)
-        #expect(ItemProgress.of(live.items[0]) == .sets(done: 0, of: 3))
+        #expect(ItemProgress.of(live.items[0], distance: .km) == .sets(done: 0, of: 3))
         #expect(ItemLine.of(live.items[0], exercise: bench, unit: .kg) == .sets(count: 3, reps: 5, styled: nil, load: LoadReading(kg: 80, unit: .kg)))
         #expect(live.items[0].plan.workSets.count == 3 && live.items[0].plan.fastSets.count == 2)
 

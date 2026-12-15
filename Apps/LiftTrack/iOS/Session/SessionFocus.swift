@@ -348,7 +348,7 @@ private struct OtherExerciseRow: View {
     }
 
     private func progress(_ item: LiveItem) -> String {
-        switch ItemProgress.of(item) {
+        switch ItemProgress.of(item, distance: model.units.distance) {
         case .skipped: "Skipped"
         case .conditioning(let summary): summary
         case .block(let block): block.label

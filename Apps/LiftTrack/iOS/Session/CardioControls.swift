@@ -113,11 +113,20 @@ struct CardioControls: View {
         @Bindable var shared = shared
         let scrolls = dynamicType.isAccessibilitySize && !scale.isLarge
         let numbers = VStack(alignment: .leading, spacing: 12) {
-            SectionEyebrow("How did it go?")
-            // Under the numbers where they scroll: over them, its lines fill all there is to see.
-            if !scrolls { missing(draft) }
-            CardioFields(draft: $shared.cardio, screen: Self.screen)
-            if scrolls { missing(draft) }
+            // Under the numbers where they scroll: over them, the rest fills all there is to see.
+            if scrolls {
+                SectionEyebrow("How did it go?")
+                CardioFields(draft: $shared.cardio, screen: Self.screen)
+                missing(draft)
+                if draft.canKeepGoing { keepGoing }
+            } else {
+                HStack(spacing: 8) {
+                    SectionEyebrow("How did it go?")
+                    if draft.canKeepGoing { keepGoing }
+                }
+                missing(draft)
+                CardioFields(draft: $shared.cardio, screen: Self.screen)
+            }
         }
         return VStack(spacing: 12) {
             if scrolls {
@@ -136,6 +145,23 @@ struct CardioControls: View {
                 shared.rateCardio(rating, item: itemIndex, model: model)
             }
         }
+    }
+
+    /// The way back from a Done pressed by mistake, quiet beside the question it's no answer to.
+    private var keepGoing: some View {
+        Button {
+            shared.keepCardioGoing(item: itemIndex, model: model)
+        } label: {
+            Text("Keep going")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text2)
+                .padding(.horizontal, 4)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverHighlight()
+        .accessibilityHint("Goes back to the clock, which hasn't stopped")
+        .accessibilityIdentifier("cardio.keepGoing")
     }
 
     /// Room for "How did it go?" and the first number whole, with the second's top showing there's more.

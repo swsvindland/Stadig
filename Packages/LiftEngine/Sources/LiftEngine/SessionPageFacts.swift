@@ -148,7 +148,7 @@ public struct SetListFacts: Equatable, Sendable {
 
 /// The Next line's choice of what to say about an exercise.
 public enum ItemLine: Equatable, Sendable {
-    /// `LiveItem.cardioLine`.
+    /// `ConditioningPlan.summary`: what's next is never done yet.
     case conditioning(String)
     /// No work sets, or a mobility test, which isn't sets and reps: the block's label.
     case block(SessionBlockKind)
@@ -157,7 +157,7 @@ public enum ItemLine: Equatable, Sendable {
     case timed(count: Int, line: SetLineFacts)
 
     public static func of(_ item: LiveItem, exercise: Exercise, unit: WeightUnit) -> ItemLine {
-        if let line = item.cardioLine { return .conditioning(line) }
+        if let conditioning = item.plan.conditioning { return .conditioning(conditioning.summary) }
         let work = item.sets.filter(\.prescription.kind.countsAsWork)
         guard let first = work.first, item.mobilityTest == nil else { return .block(item.plan.block) }
         if item.plan.isStrength, !exercise.timed {
@@ -184,9 +184,9 @@ public enum ItemProgress: Equatable, Sendable {
     /// Work sets done (logged or skipped) of all of them; warm-ups and fast sets aren't counted.
     case sets(done: Int, of: Int)
 
-    public static func of(_ item: LiveItem) -> ItemProgress {
+    public static func of(_ item: LiveItem, distance: DistanceUnit) -> ItemProgress {
         if item.skipped { return .skipped }
-        if let line = item.cardioLine { return .conditioning(line) }
+        if let line = item.cardioLine(distance) { return .conditioning(line) }
         let work = item.sets.filter(\.prescription.kind.countsAsWork)
         if work.isEmpty || item.mobilityTest != nil { return .block(item.plan.block) }
         return .sets(done: work.filter { !$0.isOpen }.count, of: work.count)

@@ -189,7 +189,7 @@ struct SessionTape: View {
             return "\(which.prefix(1).uppercased())\(which.dropFirst()) · \(target)"
         }
         // A cardio piece says what was done: its sets say nothing.
-        if item.isDone { return item.skipped ? "Skipped" : item.cardioLine ?? "Done" }
+        if item.isDone { return item.skipped ? "Skipped" : item.cardioLine(model.units.distance) ?? "Done" }
         if let conditioning = item.plan.conditioning { return conditioning.summary }
         guard item.plan.isStrength, let first = work.first?.prescription else { return item.plan.block.label }
         // "3 × 8 · 60 kg", as a program lists it; "2 × 12, then a drop set · 45 kg", as Today does.

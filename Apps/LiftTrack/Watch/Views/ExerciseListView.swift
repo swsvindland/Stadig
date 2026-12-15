@@ -54,7 +54,7 @@ struct ExerciseListView: View {
 
     private func status(_ item: LiveItem, done: Int, of total: Int) -> LocalizedStringKey {
         if item.skipped { return "Skipped" }
-        if let cardio = item.cardioLine { return item.isDone ? "Done · \(cardio)" : "\(cardio)" }
+        if let cardio = item.cardioLine(model.distance) { return item.isDone ? "Done · \(cardio)" : "\(cardio)" }
         return "\(done) of ^[\(total) set](inflect: true)"
     }
 }
@@ -79,7 +79,7 @@ struct ItemDetailView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-                if let cardio = liveItem.cardioLine {
+                if let cardio = liveItem.cardioLine(model.distance) {
                     Section { cardioRow(liveItem, cardio) }
                 } else {
                     Section("Sets") {

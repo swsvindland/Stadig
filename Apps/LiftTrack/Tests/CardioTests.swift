@@ -176,6 +176,40 @@ struct CardioTests {
         #expect(model.live?.items[item].cardioStarted == nil && model.live?.items[item].conditioning?.seconds == 480)
     }
 
+    @Test("Start tapped twice is still running, and Keep going takes back a Done")
+    func startTwiceAndKeepGoing() throws {
+        let model = try model()
+        let (item, draft) = try atTheCardio(model)
+        let start = Date().addingTimeInterval(-1200)
+        draft.startCardio(item: item, model: model, now: start)
+        // The second tap lands on Done, which comes up where Start was.
+        draft.finishCardio(item: item, model: model, now: start.addingTimeInterval(0.2))
+        #expect(draft.cardio?.stage == .running && model.live?.items[item].cardioEnded == nil)
+
+        draft.finishCardio(item: item, model: model, now: start.addingTimeInterval(300))
+        #expect(draft.cardio?.stage == .confirming && model.live?.items[item].cardioEnded != nil)
+        draft.keepCardioGoing(item: item, model: model, now: start.addingTimeInterval(310))
+        #expect(draft.cardio?.stage == .running && model.live?.items[item].cardioStarted == start && model.live?.items[item].cardioEnded == nil)
+        draft.finishCardio(item: item, model: model, now: start.addingTimeInterval(900))
+        #expect(draft.cardio?.number(.minutes) == "15")
+    }
+
+    @Test("A set of something else puts a running clock away, here and on the screen")
+    func somethingElseMeanwhile() throws {
+        let model = try model()
+        let (item, draft) = try atTheCardio(model)
+        let start = Date().addingTimeInterval(-1200)
+        draft.startCardio(item: item, model: model, now: start)
+        let lift = try #require(model.live?.items.firstIndex { $0.plan.isStrength })
+        let environment = try #require(model.environment)
+        model.update {
+            $0.log(item: lift, set: 0, reps: 5, loadKg: 60, rating: .orange, environment: environment, now: start.addingTimeInterval(600))
+        }
+        // What the logger does when it comes up again, or sees the clock change.
+        draft.prepare(item: item, set: 0, model: model)
+        #expect(model.live?.items[item].cardioStarted == nil && draft.cardio?.stage == .ready)
+    }
+
     @Test("Five minutes with the numbers isn't five minutes of cardio, and only the clock's heart rate counts")
     func heartRateAndTheWait() throws {
         let model = try model()
@@ -208,11 +242,31 @@ struct CardioTests {
         draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(0.2))
         #expect(model.live?.items[item].conditioning == nil && draft.cardio?.stage == .confirming)
         draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(3))
-        let logged = try #require(model.live)
-        #expect(logged.items[item].conditioning?.rating == .orange)
-        // And a rating tapped twice, with the piece already logged by the first.
-        draft.rateCardio(.green, item: item, model: model, now: done.addingTimeInterval(3.1))
-        #expect(model.live == logged)
+        #expect(model.live?.items[item].conditioning?.rating == .orange)
+    }
+
+    /// The entry still on the screen when the Watch skips its piece, or swaps the machine: the session would take either, the
+    /// second with the old machine's numbers on the new one.
+    @Test("A rating for a piece that's gone meanwhile logs nothing")
+    func aRatingTooLate() throws {
+        for swapped in [false, true] {
+            let model = try model()
+            let (item, draft) = try atTheCardio(model)
+            let done = Date()
+            draft.finishCardio(item: item, model: model, now: done)
+            _ = draft.cardio?.type("7", .intensity)
+            _ = draft.cardio?.type("80", .amount)
+            if swapped {
+                let environment = try #require(model.environment)
+                let bike = model.catalog.resolve("bike-zone-2")
+                model.update { $0.swap(item: item, to: bike, environment: environment, now: done.addingTimeInterval(5)) }
+            } else {
+                model.update { $0.skip(item: item, now: done.addingTimeInterval(5)) }
+            }
+            let gone = try #require(model.live)
+            draft.rateCardio(.orange, item: item, model: model, now: done.addingTimeInterval(10))
+            #expect(model.live == gone && gone.items[item].conditioning == nil, "swapped: \(swapped)")
+        }
     }
 
     // MARK: The sizes

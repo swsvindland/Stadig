@@ -53,9 +53,14 @@ public struct CardioDraft: Hashable, Sendable {
                 CardioTarget(
                     kind: .baseline, spec: spec, distance: distance, amount: plan.rounds, slice: plan.minutes, window: plan.minutes...plan.minutes)
             }
+        fillIn()
+    }
+
+    /// The numbers it begins with: the target's, or blank.
+    private mutating func fillIn() {
         values[.intensity] = target?.intensity
         values[.amount] = target?.amount
-        if spec?.setting != nil { values[.setting] = target?.setting }
+        values[.setting] = spec?.setting == nil ? nil : target?.setting
     }
 
     /// The entry for a session's cardio piece, as far as its clock has got (`LiveItem.cardioStarted` and `cardioEnded`): one
@@ -63,8 +68,7 @@ public struct CardioDraft: Hashable, Sendable {
     public init?(resuming item: LiveItem, exercise: Exercise, distance: DistanceUnit) {
         guard let plan = item.plan.conditioning, let next = item.nextSet else { return nil }
         self.init(setID: item.sets[next].id, plan: plan, exercise: exercise, distance: distance)
-        if let started = item.cardioStarted { start(now: started) }
-        if let ended = item.cardioEnded { finish(now: ended) }
+        setClock(from: item.cardioStarted, to: item.cardioEnded)
     }
 
     public var stage: Stage {
@@ -114,16 +118,46 @@ public struct CardioDraft: Hashable, Sendable {
     /// Starts the clock, once.
     public mutating func start(now: Date) {
         guard started == nil, finished == nil else { return }
-        started = now
+        setClock(from: now, to: nil)
     }
 
-    /// Done. Without Start the plan's minutes stand in for the clock's.
+    /// Done. Without Start the plan's minutes stand in for the clock's. In the first half second it's Start tapped twice, as
+    /// Done comes up in its place; `LiveSession.endConditioning` goes by the same.
     public mutating func finish(now: Date) {
-        guard finished == nil else { return }
-        finished = now
-        askedAt = now
+        guard finished == nil, started.map({ Self.isMeant(now, since: $0) }) ?? true else { return }
+        setClock(from: started, to: now)
+    }
+
+    /// Whether Done can be taken back: there was a clock to go back to, and all of it is still to confirm.
+    public var canKeepGoing: Bool { stage == .confirming && started != nil }
+
+    /// A Done pressed by mistake taken back: the clock hadn't stopped, so the time since counts with the rest. The numbers stay
+    /// as they were put right, but for the time, which is the clock's again. False, changing nothing, when it can't be, or in the
+    /// stage's first half second.
+    public mutating func keepGoing(now: Date) -> Bool {
+        guard canKeepGoing, isMeant(now) else { return false }
+        setClock(from: started, to: nil)
+        return true
+    }
+
+    /// Goes by the session's clock, which can be stopped or put away from elsewhere: a set of another exercise logged, or the
+    /// other device. What was put right stays while it's the same start; with another, or none, it begins again.
+    public mutating func follow(_ item: LiveItem) {
+        guard item.sets.contains(where: { $0.id == setID }), started != item.cardioStarted || finished != item.cardioEnded else { return }
+        let goesOn = started != nil && started == item.cardioStarted
+        setClock(from: item.cardioStarted, to: item.cardioEnded)
+        if !goesOn { fillIn() }
+    }
+
+    /// The clock as it is now. It doesn't judge the tap: one the session has kept was judged when it was made, and the file's
+    /// milliseconds can bring half a second back a hair short.
+    mutating func setClock(from start: Date?, to end: Date?) {
+        if let beforeHowFar { values[.amount] = beforeHowFar }
+        beforeHowFar = nil
+        (started, finished, askedAt) = (start, end, end)
+        (corrected, clock) = (nil, nil)
         // Start and Done together, or the phone's own time set back, is no measure of the piece.
-        if let started, now.timeIntervalSince(started) >= 60 { clock = Int(now.timeIntervalSince(started)) }
+        if let start, let end, end.timeIntervalSince(start) >= 60 { clock = Int(end.timeIntervalSince(start)) }
     }
 
     private var minutes: Int { corrected ?? clock.map { $0 / 60 } ?? plannedMinutes }
@@ -246,12 +280,28 @@ public struct CardioDraft: Hashable, Sendable {
     /// Half a second: longer than between a double tap's two, shorter than anyone reads the question in.
     private static let pause: TimeInterval = 0.5
 
-    /// Whether the buttons have been there long enough for a tap to be meant for them. Each stage's come up under the finger
-    /// that brought it, and there's no Undo for a rating. With the clock set back since, it doesn't wait for it to come round.
-    private func isMeant(_ now: Date) -> Bool {
-        guard let askedAt else { return true }
-        let since = now.timeIntervalSince(askedAt)
-        return since < 0 || since >= Self.pause
+    /// Whether a button has been there since long enough for a tap to be meant for it: each stage's come up under the finger
+    /// that brought it, and there's no Undo for a rating. The phone's, the session's and the Watch's all go by this. With the
+    /// clock set back since, it doesn't wait for it to come round.
+    static func isMeant(_ now: Date, since: Date) -> Bool {
+        let seconds = now.timeIntervalSince(since)
+        return seconds < 0 || seconds >= pause
+    }
+
+    private func isMeant(_ now: Date) -> Bool { askedAt.map { Self.isMeant(now, since: $0) } ?? true }
+
+    /// The keys that do something at this stage, as the Mac lists them under the logger: "1 Easy · 2 Just right · 3 Didn't
+    /// finish". Nil where none do: with a number still blank, a 2 is meant for its box.
+    public var keys: String? {
+        switch stage {
+        case .ready: nil
+        case .running: "Return Done"
+        case .confirming:
+            needsNumbers
+                ? nil
+                : [SetRating.green, .orange, .red].enumerated().map { "\($0.offset + 1) \(CardioText.rating($0.element))" }.joined(separator: " · ")
+        case .howFar: "Return Log"
+        }
     }
 
     /// What a rating does: logs the piece, or, for "Didn't finish" with the amount still at the target or over it, asks how

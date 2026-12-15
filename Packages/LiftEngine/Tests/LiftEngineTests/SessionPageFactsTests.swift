@@ -419,28 +419,28 @@ struct SessionPageFactsTests {
 
     @Test func anOtherRowSaysHowFarAlong() {
         var item = item([.warmup, .working, .working, .working])
-        #expect(ItemProgress.of(item) == .sets(done: 0, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 0, of: 3))
         // A warm-up isn't counted, done or not.
         item.sets[0].logged = logged(item.exerciseID, 20, 8)
-        #expect(ItemProgress.of(item) == .sets(done: 0, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 0, of: 3))
         item.sets[1].logged = logged(item.exerciseID, 60, 8)
-        #expect(ItemProgress.of(item) == .sets(done: 1, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 1, of: 3))
         // A skipped set is done; an open one isn't.
         item.sets[2].skipped = true
-        #expect(ItemProgress.of(item) == .sets(done: 2, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 2, of: 3))
     }
 
     @Test func anOtherRowWithNoWorkSetsIsItsBlockAndASkippedOneIsSkipped() {
-        #expect(ItemProgress.of(item([.warmup, .warmup])) == .block(.main))
+        #expect(ItemProgress.of(item([.warmup, .warmup]), distance: .km) == .block(.main))
         var skipped = item([.working])
         skipped.skipped = true
-        #expect(ItemProgress.of(skipped) == .skipped)
+        #expect(ItemProgress.of(skipped, distance: .km) == .skipped)
         var conditioning = item("db-curl", [], role: .conditioning)
         conditioning.plan.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
-        #expect(ItemProgress.of(conditioning) == .conditioning("20 min · steady"))
+        #expect(ItemProgress.of(conditioning, distance: .km) == .conditioning("20 min · steady"))
         // Skipped comes before everything.
         conditioning.skipped = true
-        #expect(ItemProgress.of(conditioning) == .skipped)
+        #expect(ItemProgress.of(conditioning, distance: .km) == .skipped)
     }
 
     // MARK: Weight steps

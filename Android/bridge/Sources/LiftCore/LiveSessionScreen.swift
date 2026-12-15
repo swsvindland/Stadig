@@ -158,7 +158,7 @@ struct LiveSessionBuilder {
             itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, done: item.isDone && !item.skipped,
             skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
             options: ItemOptionsView(ItemOptions.of(index, in: live, current: current, catalog: catalog)))
-        switch ItemProgress.of(item) {
+        switch ItemProgress.of(item, distance: snapshot.profile.units.distance) {
         case .skipped: row.skipped = true
         case .conditioning(let summary): row.conditioning = summary
         case .block(let block): row.block = block.label

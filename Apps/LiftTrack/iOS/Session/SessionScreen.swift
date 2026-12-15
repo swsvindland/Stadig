@@ -585,7 +585,7 @@ private struct OutlineRow: View {
                     if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                 }
                 Text(
-                    item.cardioLine
+                    item.cardioLine(model.units.distance)
                         ?? (work.isEmpty || item.mobilityTest != nil
                             ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
                 )
@@ -607,12 +607,25 @@ private struct OutlineRow: View {
 
 /// The hardware keyboard's shortcuts, under the logger on the Mac (the iPad lists them while ⌘ is held).
 private struct KeyboardHints: View {
+    @Environment(AppModel.self) private var model
+    @Environment(SetDraft.self) private var draft
+
     var body: some View {
-        if Platform.isMac {
-            Text("1 Easy · 2 Just right · 3 Missed · Return Done · ↑↓ weight · − + reps · Space ends a rest · ⌘. minimizes")
+        if Platform.isMac, let keys {
+            Text(keys)
                 .font(.caption).foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// A cardio piece in the logger has keys of its own, and no line while none of them do anything.
+    private var keys: String? {
+        if let cardio = draft.cardio, model.activeRest == nil, let live = model.live, let current = live.current,
+            live.items[current.item].sets[current.set].id == cardio.setID
+        {
+            return cardio.keys.map { "\($0) · ⌘. minimizes" }
+        }
+        return "1 Easy · 2 Just right · 3 Missed · Return Done · ↑↓ weight · − + reps · Space ends a rest · ⌘. minimizes"
     }
 }
 

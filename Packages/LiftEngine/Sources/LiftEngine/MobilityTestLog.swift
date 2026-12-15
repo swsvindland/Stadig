@@ -70,6 +70,8 @@ extension LiveSession {
         items[index].sets[set].logged = LoggedSet(
             exerciseID: items[index].exerciseID, date: now, kind: .working, loadKg: 0, reps: 1,
             seconds: test.measure == .seconds ? Int(value) : nil)
+        let stopped = stopRunningCardio(besides: index, at: now)
+        undo?.cardioStarts = stopped
         rest = nil
         message = nil
         updatedAt = now

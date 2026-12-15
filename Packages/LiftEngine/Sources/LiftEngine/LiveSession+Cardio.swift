@@ -18,12 +18,12 @@ extension LiveItem {
     }
 
     /// A cardio piece's row in the session's lists: what it asks for, and once it's logged what was done ("Level 8 · 50 floors
-    /// · 25 min"). Nil for anything else.
-    public var cardioLine: String? {
+    /// · 25 min"), in the person's distance. Nil for anything else.
+    public func cardioLine(_ distance: DistanceUnit) -> String? {
         guard let plan = plan.conditioning else { return nil }
         guard let log = conditioning else { return plan.summary }
         let spec = plan.target?.spec ?? ExerciseLibrary.byID[log.exerciseID]?.conditioning?.progression
-        return log.summary(spec, distance: plan.target?.distance ?? .km)
+        return log.summary(spec, distance: distance)
     }
 }
 
@@ -39,11 +39,46 @@ extension LiveSession {
         updatedAt = now
     }
 
-    /// Done, with Start before it or not: a piece left at "How did it go?" hasn't gone on meanwhile. Once.
+    /// Done, with Start before it or not: a piece left at "How did it go?" hasn't gone on meanwhile. Once, and not in the first
+    /// half second after Start (`CardioDraft.finish`).
     public mutating func endConditioning(item index: Int, now: Date = Date()) {
-        guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioEnded == nil else { return }
+        guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioEnded == nil,
+            items[index].cardioStarted.map({ CardioDraft.isMeant(now, since: $0) }) ?? true
+        else { return }
         items[index].cardioEnded = now
         updatedAt = now
+    }
+
+    /// A Done pressed by mistake taken back (`CardioDraft.keepGoing`): the clock goes on from its Start. Nothing without one.
+    public mutating func keepConditioningGoing(item index: Int, now: Date = Date()) {
+        guard items.indices.contains(index), items[index].isOpenCardio, items[index].cardioStarted != nil, let ended = items[index].cardioEnded,
+            CardioDraft.isMeant(now, since: ended)
+        else { return }
+        items[index].cardioEnded = nil
+        updatedAt = now
+    }
+
+    /// A set of another exercise was logged, so whoever was on the machine has left it: its clock would count the lifting as
+    /// cardio. Returns the starts put away, for Undo. One that's done has its time and stays. So does one started since, as a
+    /// set can get here from the Watch after the next thing was begun.
+    mutating func stopRunningCardio(besides index: Int, at date: Date) -> [UUID: Date]? {
+        var starts: [UUID: Date] = [:]
+        for other in items.indices where other != index && items[other].cardioEnded == nil {
+            guard let started = items[other].cardioStarted, started <= date else { continue }
+            starts[items[other].id] = started
+            items[other].putCardioClockAway()
+        }
+        return starts.isEmpty ? nil : starts
+    }
+
+    /// Undo's half of it.
+    mutating func restartCardio(_ starts: [UUID: Date]?) {
+        for (id, started) in starts ?? [:] {
+            guard let index = item(id), items[index].isOpenCardio, items[index].cardioStarted == nil, items[index].cardioEnded == nil else {
+                continue
+            }
+            items[index].cardioStarted = started
+        }
     }
 
     // MARK: Another machine

@@ -53,34 +53,29 @@ public struct CardioEntry: Hashable, Sendable {
             return
         }
         var draft = CardioDraft(setID: item.sets[next].id, plan: plan, exercise: exercise, distance: distance)
-        if let started { draft.start(now: started) }
-        if let ended { draft.finish(now: ended) }
+        draft.setClock(from: started, to: ended)
         self.draft = draft
         self.item = item.id
         exerciseID = item.exerciseID
     }
 
-    /// Half a second, as `CardioDraft` gives its ratings: the button a tap brings up is under the finger that tapped, and
-    /// Double Tap presses it too. With the clock set back since, it doesn't wait for it to come round.
-    private static func isMeant(_ now: Date, since: Date) -> Bool {
-        let seconds = now.timeIntervalSince(since)
-        return seconds < 0 || seconds >= 0.5
-    }
-
-    /// Done: the Watch's timer, stopped. Nil when it isn't running, or hardly is.
+    /// Done: the Watch's timer, stopped. Nil when it isn't running, or hardly is (`CardioDraft.finish`): Double Tap presses the
+    /// button a tap brought up, too.
     public func done(now: Date) -> ItemTimer? {
-        guard draft.stage == .running, let started = draft.started, Self.isMeant(now, since: started) else { return nil }
-        return ItemTimer(item: item, set: 0, started: started, ended: now)
+        var draft = draft
+        guard draft.stage == .running, let started = draft.started else { return nil }
+        draft.finish(now: now)
+        return draft.finished.map { ItemTimer(item: item, set: 0, started: started, ended: $0) }
     }
 
-    /// Whether Done can be taken back: there was a clock, and there's still all of it to confirm.
-    public var canKeepGoing: Bool { draft.stage == .confirming && draft.started != nil }
+    /// `CardioDraft.canKeepGoing`.
+    public var canKeepGoing: Bool { draft.canKeepGoing }
 
-    /// A Done pressed by mistake taken back: the timer as it was, the time since counted with the rest. Nil when it can't be,
-    /// or in the moment the same tap could have pressed both.
+    /// A Done pressed by mistake taken back (`CardioDraft.keepGoing`): the timer as it was. Nil when it can't be.
     public func keptGoing(now: Date) -> ItemTimer? {
-        guard canKeepGoing, let started = draft.started, let finished = draft.finished, Self.isMeant(now, since: finished) else { return nil }
-        return ItemTimer(item: item, set: 0, started: started)
+        var draft = draft
+        guard draft.keepGoing(now: now) else { return nil }
+        return draft.started.map { ItemTimer(item: item, set: 0, started: $0) }
     }
 }
 

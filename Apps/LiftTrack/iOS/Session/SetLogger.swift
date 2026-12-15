@@ -45,6 +45,8 @@ struct SetLogger: View {
             }
             .sessionDock()
             .onAppear { draft.prepare(item: itemIndex, set: setIndex, model: model) }
+            // A cardio piece's clock can stop without a tap here: a set of something else logged on the Watch.
+            .onChange(of: [item.cardioStarted, item.cardioEnded]) { draft.prepare(item: itemIndex, set: setIndex, model: model) }
         }
     }
 

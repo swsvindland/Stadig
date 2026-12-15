@@ -356,7 +356,7 @@ struct CardioDraftTests {
     }
 
     /// Start tapped to see what it does, or the phone's time set back: the piece took what it was planned to.
-    @Test(arguments: [0, 0.5, -30]) func aClockOfSecondsIsNoTime(minutes: Double) throws {
+    @Test(arguments: [0.01, 0.5, -30]) func aClockOfSecondsIsNoTime(minutes: Double) throws {
         var draft = done(after: minutes)
         let end = Self.start.addingTimeInterval(minutes * 60)
         let logged = try #require(rated(draft, .orange).logged)
@@ -462,6 +462,87 @@ struct CardioDraftTests {
         var correcting = try #require(CardioDraft.correcting(afterTheClimb().items[0], exercise: Self.exercise(Self.stairs), distance: .km))
         let saved = correcting.rate(.green, now: Self.start)
         #expect(saved != nil)
+    }
+
+    /// Done comes up where Start was: the same half second, on the draft and in the session, so neither is done without the other.
+    @Test func doneStraightAfterStartIsAStartTappedTwice() throws {
+        for (seconds, counts) in [(0, false), (0.49, false), (0.5, true), (-3600, true)] as [(Double, Bool)] {
+            var (live, index) = try CardioSwapTests().session()
+            var draft = draft()
+            draft.start(now: Self.start)
+            live.startConditioning(item: index, now: Self.start)
+            draft.finish(now: Self.start.addingTimeInterval(seconds))
+            live.endConditioning(item: index, now: Self.start.addingTimeInterval(seconds))
+            #expect((draft.stage == .confirming) == counts && (live.items[index].cardioEnded != nil) == counts, "\(seconds)")
+            if !counts { #expect(draft.stage == .running && draft.started == Self.start && live.items[index].cardioStarted == Self.start) }
+        }
+        // Done without Start has nothing before it to be the second tap of.
+        var straight = draft()
+        straight.finish(now: Self.start)
+        #expect(straight.stage == .confirming)
+    }
+
+    // MARK: Keep going
+
+    /// A Done pressed by mistake: the clock hadn't stopped, so the time since counts too. The numbers put right by then stay,
+    /// but for the time, which is the clock's again.
+    @Test func keepGoingTakesDoneBack() {
+        var draft = done(after: 9)
+        let finish = Self.start.addingTimeInterval(540)
+        draft.step(.intensity, by: 1)
+        draft.step(.minutes, by: 3)
+        let level = draft.value(.intensity)
+        #expect(draft.canKeepGoing)
+        let early = draft.keepGoing(now: finish.addingTimeInterval(0.49))
+        #expect(!early && draft.stage == .confirming)
+        let kept = draft.keepGoing(now: finish.addingTimeInterval(0.5))
+        #expect(kept && draft.stage == .running && draft.started == Self.start && draft.finished == nil && !draft.canKeepGoing)
+
+        draft.finish(now: Self.start.addingTimeInterval(1200))
+        #expect(draft.number(.minutes) == "20" && draft.value(.intensity) == level)
+        let logged = draft.rate(.orange, now: .distantFuture)
+        #expect(logged?.from == Self.start && logged?.result.seconds == 1200)
+    }
+
+    @Test func keepGoingIsOnlyForAClockThatRan() throws {
+        // Done without Start: there's no clock to go back to.
+        var straight = draft()
+        straight.finish(now: Self.start)
+        let took = straight.keepGoing(now: .distantFuture)
+        #expect(!straight.canKeepGoing && !took && straight.stage == .confirming)
+        var running = draft()
+        running.start(now: Self.start)
+        #expect(!draft().canKeepGoing && !running.canKeepGoing)
+        // Asked how far, they've said it's over; Back brings it up again, though not for the same tap.
+        var far = done(after: 9)
+        _ = far.rate(.red, now: Self.start.addingTimeInterval(600))
+        #expect(far.stage == .howFar && !far.canKeepGoing)
+        far.back(now: Self.start.addingTimeInterval(700))
+        let early = far.keepGoing(now: Self.start.addingTimeInterval(700.4))
+        #expect(far.canKeepGoing && !early)
+        // One being put right is over too.
+        let correcting = try #require(CardioDraft.correcting(afterTheClimb().items[0], exercise: Self.exercise(Self.stairs), distance: .km))
+        #expect(!correcting.canKeepGoing)
+    }
+
+    // MARK: The keys
+
+    /// What the Mac lists under the logger: the buttons' own words, and nothing that does nothing.
+    @Test func theKeysAreTheOnesThereAre() {
+        var draft = draft()
+        #expect(draft.keys == nil)
+        draft.start(now: Self.start)
+        #expect(draft.keys == "Return Done")
+        draft.finish(now: Self.start.addingTimeInterval(540))
+        #expect(draft.keys == "1 Easy · 2 Just right · 3 Didn't finish")
+        _ = draft.rate(.red, now: .distantFuture)
+        #expect(draft.stage == .howFar && draft.keys == "Return Log")
+        // With a number blank, a 2 is meant for its box.
+        var first = done(Self.plan(Self.stairs, .baseline), after: 15)
+        #expect(first.needsNumbers && first.keys == nil)
+        first.step(.intensity, by: 1)
+        first.step(.amount, by: 1)
+        #expect(first.keys == "1 Easy · 2 Just right · 3 Didn't finish")
     }
 
     // MARK: What it says
