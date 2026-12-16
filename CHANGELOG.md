@@ -45,6 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - A 30-minute session no longer runs past 30 minutes, or a 45-minute one past 45, however many warm-ups your weights need. When today's would take it over, it drops a set or an accessory and says so.
 - A superset gives you the full rest after its second lift. The timer used to give 20 seconds both ways.
 - The mobility drill on a short day shows in the full rests, not in a warm-up's short break.
+- Endurance judges VO₂ max by your age and sex as the research measured it. The old ranges asked too much of women and of anyone over 40, so your score may go up.
 - Endurance no longer says you did under an hour of cardio when you did more and it's your VO₂ max that's low.
 - During a superset, Next names the lift you're really going to, and the session says "Warm up both, then alternate" while you warm up. The advice in a rest is for the lift that's next, not the one you just did, and the iPad scoreboard's "Rest after" is the rest you'll really get.
 
@@ -67,6 +68,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - If you said no to Apple Health and allow it later, the food, drinks, supplements and weigh-ins you logged in the last 30 days are saved to it, not only what you log from then on.
 - Deleting a food no longer leaves an empty entry behind in the Health app.
+- Lean women with plenty of room to build muscle are no longer told to hold at maintenance instead of gaining slowly.
 - If you'd rather not give your sex, the calcium target from 51 to 70 is now the higher of the two, 1,200 mg, as at other ages.
 - A scale's weigh-ins arrive as soon as you connect Apple Health, without closing the app and opening it again.
 

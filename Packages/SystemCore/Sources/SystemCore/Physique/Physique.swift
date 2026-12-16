@@ -198,12 +198,14 @@ public enum FFMIBand: String, Codable, Sendable {
         }
     }
 
-    /// Normalised FFMI where each band starts.
+    /// Normalised FFMI where each band starts. Near the top is about a point under the most that studies
+    /// of athletes found without steroids: 25 in men (Kouri et al., 1995) and 23.9 in women (Harty et
+    /// al., 2019).
     public static func thresholds(_ sex: BiologicalSex) -> (some: Double, near: Double) {
         switch sex {
         case .male: (22, 24)
-        case .female: (18.5, 20)
-        case .unspecified: (20.25, 22)
+        case .female: (18.5, 23)
+        case .unspecified: (20.25, 23.5)
         }
     }
 

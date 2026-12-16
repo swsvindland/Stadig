@@ -23,7 +23,7 @@ public enum MacroSources {
     public static let lossRate = SourceTopic(
         id: "lossRate", title: "How fast to lose weight",
         summary:
-            "A cut aims at about 0.5–1% of your weight a week, as the research suggests for keeping muscle. A mini-cut aims at 1.5% for a few weeks: faster than these studies recommend, and our own choice for a short one. How low calories may go is our rule too. Guidelines usually set 1,200–1,500 kcal a day for women and 1,500–1,800 for men.",
+            "A cut aims at about 0.5–1% of your weight a week, as the research suggests for keeping muscle. A mini-cut aims at 1.5% for a few weeks: harder than these studies recommend, and not a way to eat for long. How low calories may go is our rule too. Guidelines usually set 1,200–1,500 kcal a day for women and 1,500–1,800 for men.",
         citations: [
             Citation(
                 "Garthe et al.",

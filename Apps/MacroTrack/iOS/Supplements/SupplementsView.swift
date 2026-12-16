@@ -83,14 +83,22 @@ struct SupplementsList: View {
             Section {
                 ForEach(model.activeSupplements) { SupplementRow(supplement: $0) }
             } footer: {
-                Text(
-                    "Doses you tick off on the Supplements tab add their vitamins, minerals and caffeine to your day. Skipped or unmarked doses count for nothing."
-                )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(
+                        "Doses you tick off on the Supplements tab add their vitamins, minerals and caffeine to your day. Skipped or unmarked doses count for nothing."
+                    )
+                    SupplementSources()
+                }
             }
             PausedSupplements()
             RemindersSection()
         }
     }
+}
+
+/// What the stack's targets and upper limits rest on, under it.
+struct SupplementSources: View {
+    var body: some View { SourcesLink([MacroSources.nutrients, MacroSources.caffeine], screen: "supplements") }
 }
 
 /// An empty stack: what supplements are for, and the ways to add one as rows, where the words say a

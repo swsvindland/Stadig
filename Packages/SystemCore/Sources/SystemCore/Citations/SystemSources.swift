@@ -17,15 +17,15 @@ public enum SystemSources {
     public static let endurance = SourceTopic(
         id: "endurance", title: "Endurance and weekly cardio",
         summary:
-            "The score averages your VO₂ max against ranges for your age and sex, your resting heart rate, and your weekly cardio against the 150 minutes health guidance starts at. The ranges, and how the three are combined, are our own.",
+            "The score averages your VO₂ max against ranges for your age and sex, your resting heart rate, and your weekly cardio against the 150 minutes health guidance starts at. VO₂ max counts from about the lowest quarter of people your age to the top fifth, in the study linked here. How the three are combined, and the heart-rate scale, are our own.",
         citations: [
             Citation(
                 "Bull et al.", "World Health Organization 2020 guidelines on physical activity and sedentary behaviour", in: "Br J Sports Med", 2020,
                 url: "https://doi.org/10.1136/bjsports-2020-102955"),
             Citation(
                 "Kaminsky et al.",
-                "Updated reference standards for cardiorespiratory fitness measured with cardiopulmonary exercise testing: data from the Fitness Registry and the Importance of Exercise National Database (FRIEND)",
-                in: "Mayo Clin Proc", 2022, url: "https://doi.org/10.1016/j.mayocp.2021.08.020"),
+                "Reference standards for cardiorespiratory fitness measured with cardiopulmonary exercise testing: data from the Fitness Registry and the Importance of Exercise National Database",
+                in: "Mayo Clin Proc", 2015, url: "https://doi.org/10.1016/j.mayocp.2015.07.026"),
             Citation(
                 "Aune et al.",
                 "Resting heart rate and the risk of cardiovascular disease, total cancer, and all-cause mortality: a systematic review and dose-response meta-analysis of prospective studies",
@@ -41,7 +41,7 @@ public enum SystemSources {
     public static let body = SourceTopic(
         id: "body", title: "Waist, body fat and muscle",
         summary:
-            "Waist to height uses a health guideline's line at half your height. Body fat from a tape uses the US Navy's equations, and can be several points out. Muscle for your height is lean mass over height squared, adjusted to 1.8 m, set against what studies of athletes found. The bands, and the proportion targets, which are about looks rather than health, are ours.",
+            "Waist to height uses a health guideline's line at half your height. Body fat from a tape uses the US Navy's equations, and can be several points out. Muscle for your height is lean mass over height squared, adjusted to 1.8 m, set against what studies of athletes found. Near the top of the usual range starts a point under the most they found. The other bands, and the proportion targets, which are about looks rather than health, are ours.",
         citations: [
             Citation(
                 "NICE", "Overweight and obesity management: identifying and assessing overweight, obesity and central adiposity",

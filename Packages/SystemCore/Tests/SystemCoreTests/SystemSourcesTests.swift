@@ -31,6 +31,35 @@ struct SystemSourcesTests {
             vo2Max: vo2Max, restingHeartRate: nil, benchmarks: [], hrrTrend: nil, weeklyConditioningMinutes: minutes, sex: .male, age: 35)
     }
 
+    @Test("VO₂ max ranges follow the study's percentiles at every age")
+    func vo2Percentiles() {
+        // Kaminsky et al., 2015, treadmill: age, then the 25th, 50th, 75th and 90th percentiles.
+        let men: [(Int, Double, Double, Double, Double)] = [
+            (35, 35.9, 42.4, 49.2, 56.5), (45, 31.9, 37.8, 45.0, 52.1), (55, 27.1, 32.6, 39.7, 45.6), (65, 23.7, 28.2, 34.5, 40.3),
+            (75, 20.4, 24.4, 30.4, 36.6),
+        ]
+        let women: [(Int, Double, Double, Double, Double)] = [
+            (35, 25.3, 30.2, 36.1, 41.4), (45, 22.1, 26.7, 32.4, 38.4), (55, 19.9, 23.4, 27.6, 32.0), (65, 17.2, 20.0, 23.8, 27.0),
+            (75, 15.6, 18.3, 20.8, 23.1),
+        ]
+        for (sex, rows) in [(BiologicalSex.male, men), (.female, women)] {
+            for (age, p25, p50, p75, p90) in rows {
+                let range = Endurance.vo2Range(sex, age: age)
+                #expect(abs(range.lowerBound - p25) < 1.5, "\(sex) \(age)")
+                #expect(range.lowerBound < p50, "the middle of the range is never called low: \(sex) \(age)")
+                #expect(range.upperBound > p75 && range.upperBound < p90, "\(sex) \(age)")
+            }
+        }
+        // A range at every age the app takes.
+        for sex in BiologicalSex.allCases { #expect(Endurance.vo2Range(sex, age: 100).lowerBound > 0) }
+    }
+
+    @Test("near the top of the usual range starts a point under what each study found")
+    func muscleBands() {
+        #expect(FFMIBand.of(24, sex: .male) == .nearCeiling && FFMIBand.of(23.9, sex: .male) == .someRoom)
+        #expect(FFMIBand.of(23, sex: .female) == .nearCeiling && FFMIBand.of(20, sex: .female) == .someRoom)
+    }
+
     @Test("a light aerobic base gives its own reason, so plenty of cardio is never called too little")
     func laggingReason() {
         #expect(endurance(minutes: 30, vo2Max: 50).laggingReason == "Under an hour of cardio a week")

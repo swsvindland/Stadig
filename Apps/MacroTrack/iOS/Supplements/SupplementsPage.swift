@@ -36,6 +36,8 @@ struct SupplementsPage: View {
                                 ForEach(model.activeSupplements) { SupplementRow(supplement: $0) }
                             } header: {
                                 SectionEyebrow("Your stack", detail: "Counts toward vitamins and minerals").tabEyebrow()
+                            } footer: {
+                                SupplementSources()
                             }
                         }
                         PausedSupplements(onTab: true)

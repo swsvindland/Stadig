@@ -218,13 +218,15 @@ public enum Endurance {
     /// Fewer minutes of cardio a week than this leave the aerobic base light.
     static let lightWeek = 60.0
 
-    /// VO2 max standards (ml/kg/min) for "fair" and "excellent", roughly by sex.
+    /// VO2 max (ml/kg/min) for "fair" and "excellent", by sex and age: lines through the treadmill
+    /// percentiles of Kaminsky et al., 2015 (`SystemSources.endurance`). Fair is the 25th percentile of
+    /// each decade from 30 on, and excellent falls between the 75th and the 90th.
     static func vo2Range(_ sex: BiologicalSex, age: Int?) -> ClosedRange<Double> {
-        let ageAdjust = Double(max(0, (age ?? 35) - 30)) * 0.25
+        let past30 = Double(max(0, (age ?? 35) - 30))
         switch sex {
-        case .female: return (31 - ageAdjust)...(45 - ageAdjust)
-        case .male: return (37 - ageAdjust)...(52 - ageAdjust)
-        case .unspecified: return (34 - ageAdjust)...(48 - ageAdjust)
+        case .female: return (26.5 - past30 * 0.25)...(40 - past30 * 0.4)
+        case .male: return (37 - past30 * 0.4)...(52 - past30 * 0.4)
+        case .unspecified: return (31.75 - past30 * 0.325)...(46 - past30 * 0.4)
         }
     }
 
