@@ -180,7 +180,7 @@ Next week's targets on Sunday. The weekly check-in comes a day earlier, so you c
 
 Sources. The studies and guidelines behind the numbers, with links, in Settings and on the screens that use them.
 
-Also: setup asks one less question, and starting a fast says who should ask a doctor first.
+Also: setup asks one less question, starting a fast says who should ask a doctor first, and lean women with room to build muscle are no longer told to hold at maintenance.
 
 Fixed: food, drinks, supplements and weigh-ins from the last 30 days are saved when you allow Health later, deleting a food leaves nothing behind in the Health app, and a scale's weigh-ins arrive as soon as you connect.
 ```
