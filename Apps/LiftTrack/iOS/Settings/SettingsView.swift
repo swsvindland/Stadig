@@ -340,6 +340,16 @@ struct DataSections: View {
             )
             .font(.footnote).foregroundStyle(.secondary)
         }
+        // What the drawings' licence asks for: who made them, the original, the licence and that they're changed.
+        Section {
+            Text(
+                "The exercise drawings are adapted from [Workout Guide](https://github.com/bryllim/workout-guide), © 2026 [Bryl Lim](https://bryllim.com), which extends the original artwork by [Everkinetic](https://github.com/everkinetic/data). They're used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and so are [Stadig's changes to them](https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md)."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
+            .accessibilityIdentifier("settings.drawingCredit")
+        } header: {
+            Text("Credits").eyebrow()
+        }
         #if DEBUG
         Section("Debug") {
             Button("Erase everything", role: .destructive) { model.eraseEverything() }
