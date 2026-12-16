@@ -782,6 +782,7 @@ struct StepsPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Today", title: "Steps") }
                 StepsCard(steps: steps)
+                SourcesLink([LiftSources.steps], screen: "today.steps").padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)

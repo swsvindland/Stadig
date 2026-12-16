@@ -241,6 +241,7 @@ struct StrengthCard: View {
                     Text("Scores appear once the main lifts have working weights: usually in the first two weeks.")
                         .font(.subheadline).foregroundStyle(Ink.text2)
                 }
+                SourcesLink([SystemSources.strength], screen: "progress.strength")
             }
             .padding(.top, 2)
             .card()
@@ -376,6 +377,7 @@ struct YourShape: View {
                 figure(axes, waiting: waiting)
                 rows.padding(.top, 4)
             }
+            SourcesLink(SystemSources.shape, screen: "progress.shape").padding(.horizontal, 4)
         }
     }
 
@@ -509,7 +511,7 @@ struct YourShape: View {
         case .agility:
             if let limiter = analysis.agility.limiter { return "\(limiter.label) is the limiter" }
         case .endurance:
-            if analysis.endurance.engineLagging { return "Under an hour of easy cardio a week" }
+            if let reason = analysis.endurance.laggingReason { return reason }
             return "\(Int(analysis.endurance.weeklyConditioningMinutes)) min of cardio a week"
         case .vitality:
             if line?.score == nil, !macroSetUp { return "Measured by Stadig Macro. Also free." }
@@ -585,13 +587,13 @@ struct EnduranceCard: View {
                 }
             }
             .font(.subheadline)
-            if analysis.engineLagging {
+            if let reason = analysis.laggingReason {
                 // Sessions too short for cardio have no slice to raise (`SessionLength`).
                 let cardio = SessionLength.hasCardio(minutes: model.profile?.schedule.minutesPerSession ?? SessionLength.hour)
                 Label(
                     cardio
-                        ? "Under an hour of easy cardio a week: cardio after lifting can run five minutes longer."
-                        : "Under an hour of easy cardio a week. Sessions of 45 minutes or more give cardio time for it.",
+                        ? "\(reason): cardio after lifting can run five minutes longer."
+                        : "\(reason). Sessions of 45 minutes or more give cardio time for it.",
                     systemImage: "arrow.right.circle"
                 )
                 .font(.footnote)
@@ -653,7 +655,7 @@ struct RatingsCard: View {
             Text(trust.label).font(.subheadline.weight(.semibold))
             if let tendency = trust.tendency { Text(tendency).font(.subheadline) }
             Text(
-                "\(trust.evidenceCount) checks so far. Machines can be taken to failure safely, so they check your Easy and Just right; what they learn applies to free weights too."
+                "\(trust.evidenceCount) checks so far. Machines are safer to take to failure, so they check your Easy and Just right; what they learn applies to free weights too."
             )
             .font(.caption).foregroundStyle(.secondary)
         }
@@ -1079,8 +1081,12 @@ struct ScoreDetailPage: View {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Your shape", title: stat.label) }
                 if let analysis = model.analysis {
                     switch stat {
-                    case .endurance: EnduranceCard(analysis: analysis.endurance)
-                    case .agility: AgilityCard(analysis: analysis.agility)
+                    case .endurance:
+                        EnduranceCard(analysis: analysis.endurance)
+                        SourcesLink([SystemSources.endurance, LiftSources.zones], screen: "progress.endurance").padding(.horizontal, 4)
+                    case .agility:
+                        AgilityCard(analysis: analysis.agility)
+                        SourcesLink([SystemSources.mobility], screen: "progress.agility").padding(.horizontal, 4)
                     case .discipline: DisciplineCard(score: analysis.discipline)
                     default: EmptyView()
                     }
@@ -1105,6 +1111,7 @@ struct RatingsPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Progress", title: "Your ratings") }
                 RatingsCard(trust: trust)
+                SourcesLink([LiftSources.effort], screen: "progress.ratingsPage").padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)

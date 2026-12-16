@@ -19,7 +19,7 @@ public struct DeloadWeek: Hashable, Sendable {
     public var line: String? {
         switch targets.mode {
         case .dietBreak: "Calories up to maintenance for the week"
-        case .bulkDeload: "Just under maintenance: a rest for your gut"
+        case .bulkDeload: "Calories just under maintenance for the week"
         case .own: "Your own targets hold through it"
         case .phase: "Already about maintenance, so targets hold"
         case .assessment, .crunch, .illness, .vacation: nil

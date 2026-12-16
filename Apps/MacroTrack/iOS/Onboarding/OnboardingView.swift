@@ -339,6 +339,8 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
+                SourcesLink([MacroSources.calories, MacroSources.macros], screen: "onboarding")
+                    .padding(.horizontal, 20)
                 Spacer()
                 VStack(spacing: 4) {
                     Button {

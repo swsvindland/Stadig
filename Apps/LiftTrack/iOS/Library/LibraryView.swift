@@ -553,8 +553,10 @@ struct ExerciseDetailView: View {
                             LevelRuler(score: score, height: 14, short: true)
                         }
                     }
+                    SourcesLink([SystemSources.strength], screen: "library")
                 }
                 .card(padding: 16)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("library.estimate")
             } else if shown.record.isEmpty {
                 Text("Not done yet. Once it's in a session, its sets and estimated one-rep max show here.")

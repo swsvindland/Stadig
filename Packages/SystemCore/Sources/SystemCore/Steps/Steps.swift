@@ -156,7 +156,7 @@ public enum Steps {
         let reason: String
         switch energy {
         case .deficit:
-            let cut = "In a cut, everyday movement tends to drop without anyone noticing, and that's often what stalls one."
+            let cut = "In a cut, everyday movement can drop without anyone noticing, and that can stall one."
             if !building {
                 reason = "\(cut) You already walk plenty, so the aim is to hold your usual \(usual)."
             } else if target == round(baseline + cutExtra, to: 500) {
@@ -167,15 +167,15 @@ public enum Steps {
         case .maintenance, .surplus:
             if building {
                 reason =
-                    "About \(target.formatted()) a day is where the health benefit of walking levels off. Your usual is \(usual), so the aim rises about 1,000 a week."
+                    "About \(target.formatted()) a day is where the health benefit of walking starts to level off. Your usual is \(usual), so the aim rises about 1,000 a week."
             } else if slipped {
                 let back = target < baseline - 250 ? "Getting back to \(target.formatted()) is plenty." : "Getting back there is the aim."
                 reason = "Steps have slipped from your usual \(usual) a day. \(back)"
             } else if target < baseline - 250 {
                 reason =
-                    "Your usual is \(usual) a day, past where the health benefit of walking levels off. Anything over \(target.formatted()) is a bonus."
+                    "Your usual is \(usual) a day, past where the health benefit of walking starts to level off. Anything over \(target.formatted()) is a bonus."
             } else {
-                reason = "Your usual \(usual) a day is where the health benefit of walking levels off. Holding it is the aim."
+                reason = "Your usual \(usual) a day is where the health benefit of walking starts to level off. Holding it is the aim."
             }
         }
         return StepAim(

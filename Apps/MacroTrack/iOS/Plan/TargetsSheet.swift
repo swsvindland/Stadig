@@ -123,7 +123,10 @@ struct TargetsSheet: View {
         } header: {
             SectionEyebrow("Grams a day", detail: "Share of calories")
         } footer: {
-            Text("Change the calories and carbs and fat move to fit them; protein stays where you put it.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Change the calories and carbs and fat move to fit them; protein stays where you put it.")
+                SourcesLink([MacroSources.calories, MacroSources.macros, MacroSources.lossRate], screen: "targets")
+            }
         }
         Section {
             VStack(alignment: .leading, spacing: 8) {

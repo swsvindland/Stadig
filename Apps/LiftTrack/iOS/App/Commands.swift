@@ -197,6 +197,7 @@ struct MacSettings: View {
                     Tab("Outside the Gym", systemImage: "figure.martial.arts") { RecurringScreen(profile: profile) }
                     Tab("Gym", systemImage: "building.2") { GymEditor(gym: model.gym).formStyle(.grouped) }
                     Tab("Data", systemImage: "externaldrive") { DataSettings().formStyle(.grouped) }
+                    Tab("Sources", systemImage: "book.closed") { SourcesPage().formStyle(.grouped) }
                 }
             } else {
                 ContentUnavailableView("Set up Stadig Lift first", systemImage: "gearshape", description: Text("Settings open once setup is done."))

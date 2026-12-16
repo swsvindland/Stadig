@@ -31,7 +31,7 @@ struct DeloadTests {
         let deload = targets(bulk, deload: true)
         // 2,600 − 0.001 × 85 kg × 7,700 / 7 ≈ 2,506.5, to the nearest 10.
         #expect(deload.mode == .bulkDeload && deload.kcal == 2510, "\(deload)")
-        #expect(deload.note.contains("gut") && deload.note.contains("the bulk resumes"))
+        #expect(deload.note.contains("just under maintenance") && deload.note.contains("the bulk resumes"))
         // Protein stays up; the calories come off carbs and fat.
         #expect((deload.protein ?? 0) >= (loading.protein ?? 0))
         #expect((deload.carbs ?? 0) < (loading.carbs ?? 0))
@@ -98,7 +98,7 @@ struct DeloadTests {
 
     @Test("a lean bulk's deload says the cut starts next week when the slow gain ends there")
     func slowGainEnds() {
-        let lead = "Deload week, so calories come down to just under maintenance and your gut gets a rest. A dip on the scale is food and water"
+        let lead = "Deload week, so calories come down to just under maintenance. A dip on the scale is food and water"
         #expect(targets(ending(.leanBulk, then: .cut, decision: .cutAgain), deload: true).note == "\(lead); the cut starts next week.")
         #expect(targets(ending(.leanBulk, then: .miniCut, decision: .cutAgain), deload: true).note == "\(lead); the mini-cut starts next week.")
         #expect(
@@ -202,7 +202,7 @@ struct DeloadAnalysisTests {
         let deload = try #require(a.deload)
         #expect(a.targets.mode == .bulkDeload && deload.targets == a.targets)
         #expect((a.targets.kcal ?? .infinity) < a.planNumbers.kcal, "the bulk's own calories are above: \(a.planNumbers)")
-        #expect(deload.line == "Just under maintenance: a rest for your gut")
+        #expect(deload.line == "Calories just under maintenance for the week")
     }
 
     @Test("in maintenance the deload is shown and changes nothing")

@@ -39,7 +39,7 @@ flowchart TB
 
 | Package | What it holds |
 |---|---|
-| `SystemCore` | Shared models and every rule that must give the same answer everywhere, the stats both apps show (`StatsBoard`) among them |
+| `SystemCore` | Shared models and every rule that must give the same answer everywhere, the stats both apps show (`StatsBoard`) and the studies both cite (`SystemSources`) among them |
 | `ExerciseLibrary` | 349 tagged exercises, substitutions, injury filtering, drills |
 | `SystemRecords` | The record contract with no Apple-only framework: `StoredRecord` and its migrations, the newest-wins rules (`RecordRules`), the JSON coding, the backup file, CSV and the store's errors, and the kinds and versions of the two records both apps keep (life mode, profile) |
 | `SystemStore` | Each app's CloudKit-synced database (SwiftData, over `SystemRecords`), the shared App Group container (and `FamilySync`, which carries it to the person's other devices), backups |

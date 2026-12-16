@@ -44,7 +44,14 @@ struct FastPage: View {
                     Button("24 h") { model.startFast(goalHours: 24) }
                         .font(.footnote.weight(.semibold))
                         .accessibilityIdentifier("fast.start.24")
+                    Text(FastSafety.caution)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("fast.caution")
                 }
+                SourcesNote()
             }
         }
         .navigationTitle(today.fast == nil ? "Meal Timing" : "Fasting")

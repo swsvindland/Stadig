@@ -279,7 +279,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             header(
                 "How long have you been lifting?",
-                "Newer lifters tend to underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience."
+                "Most people underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience."
             )
             ForEach(TrainingExperience.allCases) { level in
                 ChoiceCard(
@@ -327,10 +327,11 @@ struct OnboardingView: View {
                     identifier: "onboarding.phase\(answer.rawValue.identifierSuffix)"
                 ) { settings.selfReportedPhase = answer }
             }
-            Text("A stall during a cut is expected, not a plateau. Knowing the phase keeps the advice honest.").font(.caption).foregroundStyle(
-                Ink.text3
-            )
-            .padding(.horizontal, 4)
+            Text("A stall during a cut can be just the cut, not a plateau. Knowing the phase keeps the advice honest.").font(.caption)
+                .foregroundStyle(
+                    Ink.text3
+                )
+                .padding(.horizontal, 4)
         }
     }
 
@@ -381,11 +382,12 @@ struct OnboardingView: View {
                 stage(1, "Find working weights", "Weeks 1–2. For anything new, pick a weight you think you can do for the reps shown, and rate it.")
                 stage(
                     2, "Check your ratings",
-                    "Machines get the occasional all-out set. They're safe to fail, and they show how well your ratings match reality.")
+                    "Machines get the occasional all-out set. They're safer to fail on, and they show how well your ratings match reality.")
                 stage(3, "Spot imbalances", "Weeks 3–4: progressive sets that spot strength imbalances.")
                 stage(4, "Your first block", "Then your first real block, with a plain \"Why?\" behind it.")
             }
             Text("No deficit or surplus is needed during the assessment.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
+            SourcesLink([SystemSources.strength] + LiftSources.block, screen: "onboarding").padding(.horizontal, 4)
         }
     }
 
@@ -649,7 +651,7 @@ extension OutcomeGoal {
         case .leaner: "Lose fat, keep muscle"
         case .biggerAndStronger: "Add muscle and size"
         case .healthier: "Feel good, age well"
-        case .moreMobile: "Move freely, without pain"
+        case .moreMobile: "Move freely, day to day"
         }
     }
 

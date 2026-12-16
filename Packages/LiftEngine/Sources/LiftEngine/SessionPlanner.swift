@@ -504,7 +504,7 @@ public enum SessionPlanner {
                     repRange: RepRange(1, 1), rest: RestPlan(target: 0, minimum: 0, heartRateGuided: false),
                     seconds: minutes * 60,
                     reason: room.id == "sauna"
-                        ? "Optional. Regular sauna use goes with better heart health. Read the thermometer and the time follows."
+                        ? "Optional: a hot, dry wind-down. Read the thermometer and the time follows."
                         : "Optional: a warm, humid wind-down. Read the thermometer and the time follows."))
         }
 

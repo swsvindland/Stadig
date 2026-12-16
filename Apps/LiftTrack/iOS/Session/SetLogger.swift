@@ -724,7 +724,11 @@ struct HeatControls: View {
                     .primaryAction().controlSize(.large)
                     .accessibilityIdentifier("heat.start")
                 }
-                Text("Leave whenever you feel dizzy or unwell, and drink water afterwards.").font(.caption2).foregroundStyle(Ink.text3)
+                Text(
+                    "Leave whenever you feel dizzy or unwell, and drink water afterwards. Skip it after alcohol, and ask a doctor first if you have a heart condition or are pregnant."
+                )
+                .font(.caption2).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
+                SourcesLink([LiftSources.heat], screen: "heat").frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 SectionEyebrow("How was it?")
                 HStack(spacing: 10) {

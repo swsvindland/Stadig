@@ -52,6 +52,16 @@ struct SettingsView: View {
                 } header: {
                     Text("Gym").eyebrow()
                 }
+                Section {
+                    NavigationLink {
+                        SourcesPage()
+                    } label: {
+                        SettingsRowLabel(title: "Sources", caption: "The studies and guidelines behind your program, your scores and the advice here")
+                    }
+                    .accessibilityIdentifier("settings.sources")
+                } header: {
+                    Text("Where the numbers come from").eyebrow()
+                }
                 TrainingSections()
                 DataSections(prompts: $prompts)
             }
@@ -60,12 +70,13 @@ struct SettingsView: View {
         .inkList()
         .dataPrompts($prompts)
         #if DEBUG
-        // `-settingsPage profile|outside|gym|focus` opens that page of Settings.
+        // `-settingsPage profile|outside|gym|sources|focus` opens that page of Settings.
         .navigationDestination(item: $debugPage) { page in
             switch page {
             case "profile": if let profile = model.profile { ProfileEditor(profile: profile) }
             case "outside": if let profile = model.profile { RecurringScreen(profile: profile) }
             case "gym": GymEditor(gym: model.gym)
+            case "sources": SourcesPage()
             default: FocusScreen()
             }
         }

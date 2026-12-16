@@ -119,6 +119,7 @@ struct SlotInspector: View {
                     }
                     .padding(.top, 6)
                 }
+                SourcesLink([SystemSources.strength, LiftSources.program, LiftSources.effort, LiftSources.rest], screen: "program")
             }
         } else {
             Text("Not done yet. Once it's in a session, its estimated one-rep max and its line show here.")
@@ -316,6 +317,7 @@ struct BlockOverview: View {
                     if let confidence = mesocycle.rationale.confidence {
                         Text(confidence).font(.footnote).foregroundStyle(Ink.text3)
                     }
+                    SourcesLink(LiftSources.block, screen: "program.block")
                 }
                 .card(padding: 14, radius: 18)
                 let priorities = mesocycle.priorities.filter { $0.emphasis != 0 }

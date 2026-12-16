@@ -355,7 +355,7 @@ struct BodyView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Waist to height").font(.body.weight(.semibold)).foregroundStyle(Ink.text)
-                        Text("Under 0.50 is healthy").font(.caption).foregroundStyle(Ink.text2)
+                        Text("0.40 to 0.49 is the healthy range").font(.caption).foregroundStyle(Ink.text2)
                     }
                     Spacer()
                     Text(Format.number(wth, digits: 2)).numeral(30).foregroundStyle(healthy ? Ink.good : Ink.ok)
@@ -373,7 +373,8 @@ struct BodyView: View {
             }
             .padding(.top, 6)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Waist to height \(Format.number(wth, digits: 2)). Under 0.50 is healthy.")
+            .accessibilityLabel("Waist to height \(Format.number(wth, digits: 2)). 0.40 to 0.49 is the healthy range.")
+            SourcesLink([SystemSources.body], screen: "body")
         }
     }
 
@@ -503,6 +504,7 @@ struct BodyView: View {
             if model.settings.autoPrioritise == false {
                 Text("Auto-prioritisation is off, so the next block won't act on these.").font(.caption).foregroundStyle(.secondary)
             }
+            SourcesLink([SystemSources.body], screen: "body.proportions")
         }
         .card()
     }

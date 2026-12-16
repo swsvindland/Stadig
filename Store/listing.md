@@ -25,8 +25,28 @@ Both apps share these:
 - **For 1.2, which has the exercise drawings:** they're Bryl Lim's and Everkinetic's, under CC BY-SA 4.0 ([whose each is](../Scripts/exercise-drawings/ATTRIBUTION.md)), so two answers change. The owner answers the first in App Store Connect; nobody has asked the artists, so don't say they've given permission.
   - Content rights: yes, it has third-party content, used under its licence.
   - Point 6 of each platform's review notes, in place of "It contains no protected third-party material; its exercise library is our own": "Its exercise library is our own. The line drawings on some exercise pages are by Everkinetic and Bryl Lim, used under the Creative Commons Attribution-ShareAlike 4.0 licence and credited in Settings, under Credits."
+- **For 1.2, a point 7 in each platform's review notes** (App Review refused visionOS 1.1 of both apps on 2026-12-15 under guideline 1.4.1, for health recommendations and calculations without citations): "7. Sources: every health number and recommendation cites the studies and guidelines behind it, with links. They're in Settings, under Sources, and a Sources link on each screen that gives a number or advice opens the ones for that screen (for example under Strength on Progress, and beside the estimated one-rep max in Program). Each says which rules are the app's own."
 - **Promotional text:** Your program, written for you. Every set filled in and adjusted to how the last one felt. Free, with no account and no ads, and it works offline.
 - **Keywords:** `workout,gym,weightlifting,RPE,progressive overload,deload,program,planner,powerlifting,log,tracker`
+
+**What's New in 1.2** (iOS and macOS, from the changelog's Unreleased; visionOS has none, as it's the first release there):
+
+```text
+Cardio that goes up as you get fitter. Each piece has a target, like "Level 8 until 120 floors". Say how it went, and the next one asks for more, the same or less.
+
+Mobility you measure. An hour's session has one short test for your weakest area, then drills that change from session to session. No tape measure needed.
+
+Drawings that show how to do a drill, step by step. More are coming.
+
+Also new:
+• Look ahead or go back during a session: tap any exercise to see it, correct a set or do it now.
+• Rests that fit you, shorter when you're ready early and longer when you need it.
+• Strength blocks stop further from failure and add fast sets, and supersets never need two barbells.
+• Blocks start on Mondays, and a deload can start the next one.
+• Sources: the studies behind the numbers, with links, in Settings and on the screens that use them.
+
+Fixed: short sessions keep to their time, and a superset gives you the full rest after its second lift.
+```
 
 **What's New in 1.1** (iOS and macOS, from the changelog's Unreleased; visionOS has none, as 1.1 is its first release there):
 
@@ -77,10 +97,12 @@ ON EVERY SCREEN
 iPhone for the gym floor. On iPad, the Mac and Apple Vision Pro, Stadig Lift lays out your whole program and the exercise library. Everything syncs through your own iCloud.
 
 BETTER WITH STADIG MACRO
-Stadig Macro learns your real maintenance and picks your phase. Use both, and a cut shortens the block and reads a stall as expected, a bulk lengthens it, and both apps show all six scores.
+Stadig Macro learns your real maintenance and picks your phase. Use both, and a cut shortens the block and doesn't treat a stall as a problem, a bulk lengthens it, and both apps show all six scores.
 
 FREE, PRIVATE, OFFLINE
 Stadig Lift is free, all of it. No account, no ads, no analytics and no third-party code. The exercise library ships inside the app, so it works in a basement gym. Your data stays on your devices and in your iCloud. Export to CSV and back up whenever you like.
+
+Stadig Lift gives general fitness information, not medical advice. The studies and guidelines behind its numbers are in Settings, under Sources.
 
 Stadig is Norwegian for steady.
 ```
@@ -144,8 +166,23 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 - **Subtitle:** Macros that adapt every week
 - **Marketing URL:** https://stadig.dev/macro
 - **Content rights:** contains third-party content, with the rights (USDA is public domain, Open Food Facts is ODbL, the NIH label database is public); the description ends with the credit
+- **For 1.2, a point 7 in each platform's review notes**, as Stadig Lift's: "7. Sources: every health number and recommendation cites the studies and guidelines behind it, with links. They're in Settings, under Sources, and a Sources link on each screen that gives a number or advice opens the ones for that screen (for example on Plan, on Today under This week's food, and under the weight trend on Progress). Each says which rules are the app's own."
 - **Promotional text:** Learns your real maintenance from your weigh-ins and adjusts your targets every week. Log with one tap, a few letters, a scan or a photo. Free, no account, no ads.
 - **Keywords:** `calorie,counter,tracker,TDEE,maintenance,nutrition,food,diet,barcode,scanner,protein,cut,bulk,log`
+
+**What's New in 1.2** (iOS; the macOS text leaves out the Apple Health lines, as the Mac has no Health; visionOS has none, as it's the first release there):
+
+```text
+Apple Health, connected from Today. A phone or iPad that got your log from iCloud was never asked, so nothing was saved there. Today now offers to connect it, and Settings says whether it's really saving.
+
+Next week's targets on Sunday. The weekly check-in comes a day earlier, so you can shop and prep for the week.
+
+Sources. The studies and guidelines behind the numbers, with links, in Settings and on the screens that use them.
+
+Also: setup asks one less question, and starting a fast says who should ask a doctor first.
+
+Fixed: food, drinks, supplements and weigh-ins from the last 30 days are saved when you allow Health later, deleting a food leaves nothing behind in the Health app, and a scale's weigh-ins arrive as soon as you connect.
+```
 
 **What's New in 1.1** (iOS; the macOS text leaves out the camera line, as the Mac has no camera scanning; visionOS has none, as 1.1 is its first release there):
 
@@ -199,6 +236,8 @@ Stadig Lift writes your training program around the phase Stadig Macro picks. Us
 
 FREE, PRIVATE, OFFLINE
 Stadig Macro is free, all of it. No account, no ads, no analytics and no third-party code. The food, supplement and drink catalogs ship inside the app and work offline. Your data stays on your devices and in your iCloud. Export to CSV and back up whenever you like.
+
+Stadig Macro gives general nutrition information, not medical advice. The studies and guidelines behind its numbers are in Settings, under Sources.
 
 Food data from USDA FoodData Central, Open Food Facts (ODbL) and the NIH Dietary Supplement Label Database.
 ```

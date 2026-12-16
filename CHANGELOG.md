@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - **Mobility you measure.** An hour's session now has one short mobility test for your weakest area, then drills for that area that change from session to session, stretches for what you trained, and light work for the shoulders and wrists on upper-body days. All of it stays optional, and skipping it costs nothing. On the iPhone, iPad, Mac, Apple Vision Pro and Apple Watch.
 - **Mobility tests without a tape measure.** The knee to wall and the toe touch are now rated by how they go, the app times the deep squat hold, and the upper back has a test of its own. Your old results count until you've taken the new test.
 - Fifteen new mobility drills, stretches and wrist moves in the library.
+- **Where the numbers come from.** Sources, under your Strength, your body, your program and the other screens that give numbers or advice, opens the studies and guidelines behind that screen, each a link to the paper. It says which rules are our own, too. The whole list is in Settings, under Sources.
 
 #### Changed
 
@@ -35,6 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - **Fast sets.** In a strength block, the day's first main lift ends with two light sets of 3, lifted as fast as you can with good form. They teach your body to use all its strength at once. They don't count as hard sets, change your next weight or ask how they felt. They start with your next strength block, once you're past the beginner stage.
 - **Supersets that need one bar.** A 30-minute day never pairs two barbell lifts. Your first lift keeps its bar, and its partner uses dumbbells, a machine, a cable or your bodyweight. This starts with your next block, or when you shorten a day.
 - **How far along you are goes by time.** The percent done counts the minutes each set takes, not the number of sets, so it keeps with the clock.
+- The sauna screen says to skip it after alcohol, and to ask a doctor first with a heart condition or in pregnancy.
+- Advice that said more than the research does now says less: what a cut does to your lifts, where more steps stop helping, and how much room there is to build.
 
 #### Fixed
 
@@ -42,6 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - A 30-minute session no longer runs past 30 minutes, or a 45-minute one past 45, however many warm-ups your weights need. When today's would take it over, it drops a set or an accessory and says so.
 - A superset gives you the full rest after its second lift. The timer used to give 20 seconds both ways.
 - The mobility drill on a short day shows in the full rests, not in a warm-up's short break.
+- Endurance no longer says you did under an hour of cardio when you did more and it's your VO₂ max that's low.
 - During a superset, Next names the lift you're really going to, and the session says "Warm up both, then alternate" while you warm up. The advice in a rest is for the lift that's next, not the one you just did, and the iPad scoreboard's "Rest after" is the rest you'll really get.
 
 ### Stadig Macro
@@ -49,9 +53,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Added
 
 - **Connect Apple Health from Today.** A phone or iPad that got your log from iCloud was never asked about Apple Health, so nothing was saved there. Today now offers to connect it. Not now puts the offer away on that device for good, and Settings still has it.
+- **Where the numbers come from.** Sources, under your plan, your weight, food quality, nutrients, fasting and the other screens that give numbers or advice, opens the studies and guidelines behind that screen, each a link to the paper. It says which rules are our own, too. The whole list is in Settings, under Sources.
 
 #### Changed
 
+- Starting a fast says who shouldn't without asking a doctor first, whatever its length.
+- Advice that said more than the research does now says less: what each vitamin and mineral does, meal timing, breaks from dieting and ultra-processed food.
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
 - **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on.
@@ -60,6 +67,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - If you said no to Apple Health and allow it later, the food, drinks, supplements and weigh-ins you logged in the last 30 days are saved to it, not only what you log from then on.
 - Deleting a food no longer leaves an empty entry behind in the Health app.
+- If you'd rather not give your sex, the calcium target from 51 to 70 is now the higher of the two, 1,200 mg, as at other ages.
 - A scale's weigh-ins arrive as soon as you connect Apple Health, without closing the app and opening it again.
 
 ## Stadig Lift 1.1 and Stadig Macro 1.1 (2026-12-10)

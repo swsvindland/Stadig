@@ -535,7 +535,7 @@ public enum Analyst {
             list.append(
                 NextAction(
                     id: "zone2", kind: .conditioning, stat: .endurance, title: "Build the engine",
-                    detail: "Under an hour of easy cardio a week.",
+                    detail: "\(a.endurance.laggingReason ?? "Your aerobic base is light").",
                     action: "Add 20 minutes of easy cardio on a free evening this week.", priority: 2))
         }
         return list.sorted { $0.priority > $1.priority }

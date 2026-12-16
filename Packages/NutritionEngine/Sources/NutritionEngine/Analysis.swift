@@ -602,7 +602,7 @@ public enum MacroAnalyst {
             list.append(
                 MacroAction(
                     id: "whoosh", kind: .whoosh, title: "The scale stalled: expected",
-                    detail: "Water held during a cut often drops during a diet break.",
+                    detail: "At maintenance the scale should hold, and more carbs bring water with them.",
                     action: "Hold the targets; nothing tightens mid-cut because of the scale.", priority: 2))
         }
         if let run = Fasting.recentLongFast(a.fasts, today: today, now: state.now), let end = run.end {

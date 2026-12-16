@@ -32,19 +32,19 @@ public struct NutrientInfo: Hashable, Sendable, Identifiable {
 /// 1,000 kcal, and saturated fat under 10% of calories.
 public enum Micronutrients {
     public static let all: [NutrientInfo] = [
-        info("fiber", "Fiber", .g, watched: true, "Fullness, digestion and steadier blood sugar."),
+        info("fiber", "Fiber", .g, watched: true, "Digestion, and heart health over the years."),
         info("potassium", "Potassium", .mg, watched: true, "Blood pressure and muscle function."),
-        info("magnesium", "Magnesium", .mg, watched: true, "Muscle and nerve function, sleep, energy."),
+        info("magnesium", "Magnesium", .mg, watched: true, "Muscle and nerve function, and energy."),
         info("calcium", "Calcium", .mg, watched: true, "Bones and muscle contraction."),
         info("iron", "Iron", .mg, watched: true, "Carrying oxygen; low iron feels like low energy."),
-        info("vitaminC", "Vitamin C", .mg, watched: true, "Recovery, immunity, and absorbing iron."),
+        info("vitaminC", "Vitamin C", .mg, watched: true, "Immunity, skin and joints, and absorbing iron."),
         info("folate", "Folate", .µg, watched: true, "Making new cells."),
         info("vitaminB12", "Vitamin B12", .µg, watched: true, "Nerves and red blood cells; mostly from animal foods."),
         info("sodium", "Sodium", .mg, .atMost, watched: true, "Blood pressure, and water the scale shows."),
         info("saturatedFat", "Saturated fat", .g, .atMost, watched: true, "Heart health over the years."),
         info("vitaminD", "Vitamin D", .µg, watched: false, "Bones and muscle; mostly from sunlight."),
-        info("omega3", "Omega-3", .g, watched: false, "Heart and brain; fish twice a week covers it."),
-        info("zinc", "Zinc", .mg, watched: false, "Immunity, healing, and testosterone."),
+        info("omega3", "Omega-3", .g, watched: false, "Heart and brain; from oily fish, flax, chia and walnuts."),
+        info("zinc", "Zinc", .mg, watched: false, "Immunity, skin, and normal testosterone."),
         info("vitaminA", "Vitamin A", .µg, watched: false, "Vision, skin and immunity."),
         info("vitaminK", "Vitamin K", .µg, watched: false, "Blood clotting and bones."),
         info("vitaminE", "Vitamin E", .mg, watched: false, "An antioxidant in cell membranes."),
@@ -53,12 +53,12 @@ public enum Micronutrients {
         info("riboflavin", "Riboflavin (B2)", .mg, watched: false, "Turning food into energy."),
         info("niacin", "Niacin (B3)", .mg, watched: false, "Turning food into energy."),
         info("pantothenicAcid", "Pantothenic acid (B5)", .mg, watched: false, "Turning food into energy."),
-        info("choline", "Choline", .mg, watched: false, "Liver, muscle and memory."),
+        info("choline", "Choline", .mg, watched: false, "Liver function."),
         info("phosphorus", "Phosphorus", .mg, watched: false, "Bones and energy."),
         info("selenium", "Selenium", .µg, watched: false, "Thyroid and immunity."),
         info("copper", "Copper", .mg, watched: false, "Iron use and connective tissue."),
         info("manganese", "Manganese", .mg, watched: false, "Bones and metabolism."),
-        info("caffeine", "Caffeine", .mg, .atMost, watched: false, "Up to 400 mg a day is fine for most adults."),
+        info("caffeine", "Caffeine", .mg, .atMost, watched: false, "Up to 400 mg a day is fine for most adults, 200 mg in pregnancy."),
     ]
 
     public static func info(_ key: String) -> NutrientInfo? { all.first { $0.key == key } }
@@ -81,7 +81,7 @@ public enum Micronutrients {
         case "fiber": return (14 * kcal / 1000).rounded()
         case "potassium": return pick(3400, 2600)
         case "magnesium": return age < 31 ? pick(400, 310) : pick(420, 320)
-        case "calcium": return (female && age > 50) || (!female && age > 70) ? 1200 : 1000
+        case "calcium": return (sex != .male && age > 50) || age > 70 ? 1200 : 1000
         case "iron": return female && age <= 50 ? 18 : (sex == .unspecified && age <= 50 ? 18 : 8)
         case "vitaminC": return pick(90, 75)
         case "folate": return 400

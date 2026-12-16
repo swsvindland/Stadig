@@ -205,9 +205,19 @@ public struct EnduranceAnalysis: Hashable, Sendable {
     public var engineLagging: Bool
     /// A lagging benchmark: intervals belong in the post-lift conditioning block.
     public var benchmarkLagging: Bool
+
+    /// Why the engine lags, for a line of its own: too little cardio, or with enough of it, a low
+    /// VO₂ max. Nil when it doesn't.
+    public var laggingReason: String? {
+        guard engineLagging else { return nil }
+        return weeklyConditioningMinutes < Endurance.lightWeek ? "Under an hour of cardio a week" : "VO₂ max is on the low side for your age"
+    }
 }
 
 public enum Endurance {
+    /// Fewer minutes of cardio a week than this leave the aerobic base light.
+    static let lightWeek = 60.0
+
     /// VO2 max standards (ml/kg/min) for "fair" and "excellent", roughly by sex.
     static func vo2Range(_ sex: BiologicalSex, age: Int?) -> ClosedRange<Double> {
         let ageAdjust = Double(max(0, (age ?? 35) - 30)) * 0.25
@@ -237,7 +247,7 @@ public enum Endurance {
         // Zone 2 guidance: ~150 minutes a week is a solid base.
         parts.append(clamp(weeklyConditioningMinutes / 150, 0, 1) * 100)
         let score = parts.reduce(0, +) / Double(parts.count)
-        let engineLagging = weeklyConditioningMinutes < 60 || (vo2Max.map { $0 < vo2Range(sex, age: age).lowerBound } ?? false)
+        let engineLagging = weeklyConditioningMinutes < lightWeek || (vo2Max.map { $0 < vo2Range(sex, age: age).lowerBound } ?? false)
         let benchmarkLagging = (change.map { $0 < 0.005 } ?? false)
         return EnduranceAnalysis(
             vo2Max: vo2Max, restingHeartRate: restingHeartRate, latestBenchmark: latest, benchmarkChange: change,

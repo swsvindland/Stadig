@@ -1069,7 +1069,7 @@ struct Builder {
     var focusReason: String? {
         guard input.kind != .assessment, Self.leaning(emphasis) == nil else { return nil }
         return switch focus {
-        case .strength: "A strength block: the main lifts go heavier for fewer reps, with longer rests. The next block turns to size."
+        case .strength: "A strength block: the main lifts go heavier for fewer reps. The next block turns to size."
         case .hypertrophy: "A size block: the main lifts use higher reps, for muscle. The next block turns to strength."
         case .mixed: nil
         }
@@ -1091,7 +1091,7 @@ struct Builder {
         switch input.kind {
         case .assessment:
             headline = "The first \(input.loadingWeeks) weeks find your working weights and how well your ratings match what you can do."
-            list.append("Machines and cables come first: they can be taken to failure safely, so they calibrate your ratings.")
+            list.append("Machines and cables come first: they're safer to take to failure, so they calibrate your ratings.")
             list.append("Every scored lift appears each week, so imbalances show up by the end.")
         case .neutral:
             headline = "General strength and size at normal volume while your nutrition phase is decided. It works in any phase."
@@ -1124,7 +1124,7 @@ struct Builder {
                 // A block fitted to Stadig Macro's phase has the length that says, not a cut's.
                 let shorter = input.fit == nil ? " the block is shorter," : ""
                 list.append(
-                    "You're in a \(input.phase.kind.label.lowercased()), so\(shorter) heavy compounds are protected, and a stall is expected rather than a problem."
+                    "You're in a \(input.phase.kind.label.lowercased()), so\(shorter) heavy compounds are protected, and a stall on its own isn't a problem."
                 )
             case .surplus: list.append("You're in a \(input.phase.kind.label.lowercased()), so volume and progression targets run a little higher.")
             case .maintenance: break

@@ -202,7 +202,7 @@ struct CaffeineCutBackSheet: View {
                 FormHeading(
                     eyebrow: "Today · drinks", title: running == nil ? "Cut back on caffeine" : "Cutting back",
                     detail: running == nil
-                        ? "A fifth less each week (at least 25 mg) keeps withdrawal headaches and fog mild. A coffee is about 95 mg, an energy drink 150–300 mg."
+                        ? "A fifth less each week (at least 25 mg) keeps withdrawal headaches and fog mild. A small coffee is about 95 mg, and a can of energy drink anywhere from 40 to 250 mg."
                         : "The goal stays as your daily limit once it's reached.")
                 Group {
                     if let cut = running {
@@ -239,7 +239,10 @@ struct CaffeineCutBackSheet: View {
                     } header: {
                         Text("Bedtime").eyebrow()
                     } footer: {
-                        Text("Caffeine left at bedtime is worked out at an average five-hour half-life.")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Caffeine left at bedtime is worked out at an average five-hour half-life.")
+                            SourcesLink([MacroSources.caffeine], screen: "caffeine")
+                        }
                     }
                 }
                 .inkRows()

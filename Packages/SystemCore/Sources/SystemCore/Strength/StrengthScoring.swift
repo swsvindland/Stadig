@@ -211,7 +211,7 @@ public struct StrengthProfile: Hashable, Codable, Sendable {
                 list.append(
                     TrainingPriority(
                         target: .region(.upperPull), emphasis: 0.7,
-                        reason: "Pressing is ahead of pulling; more pulling evens it out and is kinder to shoulders.", source: .strength))
+                        reason: "Pressing is ahead of pulling; more pulling evens it out.", source: .strength))
             } else if pull - push >= 10 {
                 list.append(
                     TrainingPriority(

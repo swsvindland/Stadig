@@ -194,7 +194,7 @@ public enum FFMIBand: String, Codable, Sendable {
         switch self {
         case .lotsOfRoom: "Lots of room to build"
         case .someRoom: "Some room to build"
-        case .nearCeiling: "Near the natural ceiling"
+        case .nearCeiling: "Near the top of the usual range"
         }
     }
 
@@ -317,7 +317,7 @@ public enum Physique {
         guard heightCm > 0, weightKg > 0, (2..<70).contains(bodyFatPercent) else { return nil }
         let metres = heightCm / 100
         let ffmi = weightKg * (1 - bodyFatPercent / 100) / (metres * metres)
-        return (ffmi, ffmi + 6.1 * (1.8 - metres))
+        return (ffmi, ffmi + 6.3 * (1.8 - metres))
     }
 
     // Symmetry: tape error is about half a centimetre to a centimetre, and a dominant side around a

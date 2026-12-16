@@ -39,6 +39,7 @@ struct MealTimingCard: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("progress.mealTimingAdvice")
                 }
+                SourcesLink([MacroSources.mealTiming, MacroSources.fasting], screen: "progress.mealTiming")
             } else {
                 Text("Three fully logged days show your pattern: the gaps between meals, the overnight fast and when the day's eating ends.")
                     .font(.subheadline).foregroundStyle(.secondary)

@@ -214,28 +214,28 @@ public enum MealTiming {
             return MealTimingAdvice(
                 kind: .grazing, title: "You often eat again within 2 hours",
                 detail:
-                    "\(close) of this week's \(r.gapCount) gaps between meals were under 2 hours. Folding snacks into meals 3–5 hours apart lets blood sugar and insulin settle between them; in one trial, the same extra calories as snacks raised liver fat where with meals they didn't."
+                    "\(close) of this week's \(r.gapCount) gaps between meals were under 2 hours. Folding snacks into meals 3–5 hours apart lets blood sugar and insulin settle between them; in a small trial of overeating, the extra calories raised liver fat as snacks but not as bigger meals."
             )
         }
         if let grams = r.proteinPerMeal, let perDay = r.proteinMealsPerDay, perDay < 3 {
             return MealTimingAdvice(
                 kind: .proteinMeals, title: "Spread protein over more meals",
                 detail:
-                    "Muscle answers each meal's protein for a few hours. About \(Int(grams)) g in 3–5 meals, 3–5 hours apart, builds more than the same protein in fewer; this week averaged \(Self.one(perDay)) a day."
+                    "Muscle answers each meal's protein for a few hours. About \(Int(grams)) g in 3–5 meals, 3–5 hours apart, may help a little; the day's total matters more. This week averaged \(Self.one(perDay)) a day."
             )
         }
         if r.overnights.count >= MealTimingReport.minimumDays, let overnight = r.typicalOvernight, overnight < overnightAim {
             return MealTimingAdvice(
                 kind: .shortOvernight, title: "Overnight fast about \(Self.hours(overnight))",
                 detail:
-                    "Most people eat across about 15 hours a day. 12 hours or more from dinner to breakfast is an easy habit: finish dinner a little earlier, or have breakfast a little later."
+                    "12 hours or more from dinner to breakfast is an easy habit: finish dinner a little earlier, or have breakfast a little later."
             )
         }
         if let toBed = r.typicalLastMealToBed, toBed < bedtimeAim {
             return MealTimingAdvice(
                 kind: .lateLastMeal, title: "Eating close to bed",
                 detail:
-                    "Your last meal is usually within 2 hours of bedtime. Eating late leaves people hungrier the next day and burning a little less; finishing 2–3 hours before bed is the aim."
+                    "Your last meal is usually within 2 hours of bedtime. In a small trial, eating late left people hungrier and burning a little less; finishing 2–3 hours before bed is the aim."
             )
         }
         return nil
