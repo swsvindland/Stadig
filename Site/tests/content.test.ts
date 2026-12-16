@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as site from "../src/content/site.ts";
 import { linkParts } from "../src/lib/links.ts";
-import { readReport } from "../api/feedback.ts";
 
 test("Stadig Premium's page says what it is and what it adds", () => {
   const { premium } = site;
@@ -96,7 +95,7 @@ const bodies = () => legal().flatMap((p) => [p.lede, ...p.sections.flatMap((s) =
 
 test("Premium's privacy page says what each service receives, and how to delete it all", () => {
   const terms = site.premiumPrivacy.sections.flatMap((s) => s.items.map((i) => i.term));
-  for (const name of ["Clerk", "RevenueCat", "PostHog", "Expo", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "A food database provider"]) {
+  for (const name of ["Clerk", "RevenueCat", "PostHog", "Expo", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "Resend", "A food database provider"]) {
     assert.ok(terms.includes(name), name);
   }
   assert.match(JSON.stringify(site.premiumPrivacy), /Settings, then Delete account/);
@@ -112,15 +111,13 @@ test("the account deletion page says how, what goes, what stays, and that a subs
   assert.ok(site.premiumLinks.some((l) => l.href === "/premium/delete-account"));
 });
 
-test("the support form's function accepts a deletion request", () => {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(site.premiumDelete.request.fields)) form.set(name, value);
-  form.set("email", "person@example.com");
-  const report = readReport(form);
-  assert.ok(typeof report !== "string", String(report));
-  assert.equal(report.app.value, "premium");
-  assert.match(report.summary, /^Delete my Stadig Premium account$/);
-  assert.equal(report.email, "person@example.com");
+test("the deletion form goes to Premium's server, and the page promises only what that does", () => {
+  const { request } = site.premiumDelete;
+  assert.match(request.action, /^https:\/\/[^/]+\/api\/AccountDeletion$/);
+  assert.match(request.note, /24 hours/);
+  // Nobody does this by hand any more, and no record is left for someone to ask about.
+  const t = JSON.stringify([site.premiumDelete, site.premiumPrivacy]);
+  for (const old of ["within 30 days of you asking", "private tracker", "aren't deleted with it", "leaves them"]) assert.ok(!t.includes(old), old);
 });
 
 test("the terms say how the subscription renews and how to cancel it", () => {
