@@ -48,6 +48,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Endurance judges VO₂ max by your age and sex as the research measured it. The old ranges asked too much of women and of anyone over 40, so your score may go up.
 - Endurance no longer says you did under an hour of cardio when you did more and it's your VO₂ max that's low.
 - During a superset, Next names the lift you're really going to, and the session says "Warm up both, then alternate" while you warm up. The advice in a rest is for the lift that's next, not the one you just did, and the iPad scoreboard's "Rest after" is the rest you'll really get.
+- In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
 
 ### Stadig Macro
 

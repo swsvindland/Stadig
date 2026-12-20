@@ -125,8 +125,11 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // Wrap at the width the size came from, not the bounds. The size is the widest line's,
+        // and the frame handed back is rounded to the pixel, at times a hair narrower, which
+        // wrapped a line's last chip onto a line the height didn't count, over what came next.
         var y = bounds.minY
-        for row in arrange(subviews, width: bounds.width) {
+        for row in arrange(subviews, width: proposal.width ?? .infinity) {
             var x = bounds.minX
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)
