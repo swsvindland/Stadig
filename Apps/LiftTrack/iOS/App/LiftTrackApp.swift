@@ -195,17 +195,17 @@ private struct AppRoot: View {
             .task {
                 // Tests and UI tests ask Health nothing.
                 guard !LaunchOptions.current.isQuiet else { return }
-                await HealthBridge.shared.requestAddedTypes()
-                // Observing first: the read after it stands for the observer's first call.
-                model.startHealthObserving()
-                await model.refreshHealthIfStale()
+                await model.startHealth()
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     model.reloadIfChanged()
                     if model.today != .today { model.recompute() }
                     // Sleep, weigh-ins, steps and outside workouts came in while the app was away.
-                    Task { await model.refreshHealthIfStale() }
+                    Task {
+                        await model.lookAtHealth()
+                        await model.refreshHealthIfStale()
+                    }
                 }
             }
     }

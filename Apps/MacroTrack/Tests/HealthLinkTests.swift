@@ -81,10 +81,47 @@ struct HealthLinkTests {
     @Test func savingToHealthOffHidesTheOffer() async {
         let model = await model(FakeDeviceHealth())
         model.onboard()
+        // As an earlier version kept it, for every device.
         model.updateSettings { $0.saveToHealth = false }
         #expect(!offers(model))
-        model.updateSettings { $0.saveToHealth = true }
-        #expect(offers(model))
+        model.healthSaving = true
+        #expect(offers(model), "this device's own answer outranks it")
+        #expect(!model.settings.saveToHealth, "and stays on this device")
+    }
+
+    @Test func disconnectingStopsHealthHereUntilConnectedAgain() async throws {
+        let suite = "HealthLinkTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let health = FakeDeviceHealth(.connected)
+        let first = await model(health, defaults: defaults)
+        first.onboard()
+        first.startHealthObserving()
+        #expect(first.savesToHealth && health.running == 1)
+
+        first.disconnectHealth()
+        #expect(!first.usesHealth && !first.savesToHealth && health.running == 0)
+        await first.lookAtHealth()
+        #expect(health.running == 0, "coming back to the app doesn't start it again")
+        first.setTracksDrinks(true)
+        await first.askHealth()
+        #expect(health.asks == 0 && !first.usesHealth, "nor does turning on drinks")
+
+        let relaunched = await model(health, defaults: defaults)
+        #expect(!relaunched.usesHealth)
+        // Another device over the same records is still connected.
+        #expect(await model(FakeDeviceHealth(.connected)).savesToHealth)
+
+        relaunched.healthSaving = false
+        await relaunched.connectHealth()
+        #expect(relaunched.savesToHealth && health.running == 1)
+    }
+
+    @Test func aDeviceDisconnectedBeforeItWasAskedIsntOffered() async {
+        let model = await model(FakeDeviceHealth())
+        model.onboard()
+        model.disconnectHealth()
+        #expect(!offers(model))
     }
 
     @Test func theOfferWaitsForICloud() async {
@@ -166,8 +203,11 @@ struct HealthLinkTests {
         for connection in [HealthConnection.notAsked, .off] {
             #expect(try #require(HealthWords.note(connection, saves: true)).hasPrefix("Nothing is saved to Health from this"))
         }
-        for connection in [HealthConnection.notAsked, .connected, .foodOnly, .weighInsOnly, .off] {
+        for connection in [HealthConnection.connected, .foodOnly, .weighInsOnly, .off] {
             #expect(try #require(HealthWords.note(connection, saves: false)).hasPrefix("Nothing you log is saved to Health"))
+            #expect(HealthWords.status(connection, disconnected: true) == "Disconnected")
+            #expect(try #require(HealthWords.note(connection, saves: true, disconnected: true)).contains("Connect again"))
         }
+        #expect(try #require(HealthWords.note(.connected, saves: true, refused: 3)).hasPrefix("Health didn't take 3 things"))
     }
 }

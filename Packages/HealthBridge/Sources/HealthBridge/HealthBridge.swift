@@ -511,9 +511,9 @@ extension HealthBridge {
     public func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject? { nil }
     public func weighIns(since: Date, ownBundlePrefixes: [String]) async -> [HealthWeight] { [] }
     public func weighInChanges(after anchor: Data?, since: Date, ownBundlePrefixes: [String]) async -> HealthWeightChanges? { nil }
-    public func saveWeight(id: UUID, date: Date, kg: Double, version: Int) async {}
+    @discardableResult public func saveWeight(id: UUID, date: Date, kg: Double, version: Int) async -> Bool { false }
     public func deleteWeight(id: UUID) async {}
-    public func saveFoods(_ foods: [HealthFood]) async {}
+    @discardableResult public func saveFoods(_ foods: [HealthFood]) async -> Set<UUID> { [] }
     public func deleteFoods(ids: [UUID]) async {}
 }
 

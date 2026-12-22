@@ -338,7 +338,8 @@ struct OnboardingView: View {
     @State private var healthAsked = false
 
     private var health: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 16) {
             header(
                 "Apple Health",
                 "Sleep, HRV and resting heart rate shape your recovery budget. Runs and classes other apps record are counted automatically. Sessions are saved as workouts."
@@ -367,7 +368,7 @@ struct OnboardingView: View {
                     Text("Health isn't available on this device.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
                 }
                 RowCard {
-                    Toggle("Save sessions to Health", isOn: $settings.saveToHealth)
+                    Toggle("Save sessions to Health", isOn: $model.healthSaving)
                         .accessibilityIdentifier("onboarding.saveToHealth")
                 }
             }

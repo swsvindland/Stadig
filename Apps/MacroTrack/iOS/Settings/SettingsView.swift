@@ -243,7 +243,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     var health: some View {
-        HealthSection(saves: setting(\.saveToHealth))
+        HealthSection()
 
         Section {
             let modes = model.lifeModes.filter { ($0.end ?? model.today) >= model.today }

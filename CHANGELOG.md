@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Changed
 
 - **Faster with years of training.** The app opens sooner, and saving a session, History, your records and exercise search all take a fraction of the work they did, however long you've been logging.
+- **Apple Health is each device's own.** Settings shows whether Stadig Lift is connected on the device you're holding, and you can disconnect it and connect it again. Turning it off no longer turns it off on your other devices, and it never affects Stadig Macro.
 - **Cardio no longer asks for a heart-rate zone.** Your heart rate and zone still show and are still saved. The StairMaster, Bike and Rower have dropped "Zone 2" from their names; searching for it still finds them.
 - **Agility shows progress sooner.** Each test counts its best from the last two weeks, so one stiff day no longer pulls the score down. With the new tests your score can move a little when you first take them.
 - Logging yoga no longer says it counts toward Agility. Only the mobility tests do.
@@ -55,12 +56,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Added
 
+- **Disconnect Apple Health, and connect it again.** Both are in Settings. Connecting again checks your last 30 days against Health and saves whatever is missing, without saving anything twice.
 - **Connect Apple Health from Today.** A phone or iPad that got your log from iCloud was never asked about Apple Health, so nothing was saved there. Today now offers to connect it. Not now puts the offer away on that device for good, and Settings still has it.
 - **Where the numbers come from.** Sources, under your plan, your weight, food quality, nutrients, fasting and the other screens that give numbers or advice, opens the studies and guidelines behind that screen, each a link to the paper. It says which rules are our own, too. The whole list is in Settings, under Sources.
 
 #### Changed
 
 - **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged.
+- **Saving to Apple Health is each device's own choice.** Turning it off on one no longer turns it off on the others, and it never affects Stadig Lift.
 - Starting a fast says who shouldn't without asking a doctor first, whatever its length.
 - Advice that said more than the research does now says less: what each vitamin and mineral does, meal timing, breaks from dieting and ultra-processed food.
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
@@ -69,6 +72,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Fixed
 
+- Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
 - If you said no to Apple Health and allow it later, the food, drinks, supplements and weigh-ins you logged in the last 30 days are saved to it, not only what you log from then on.
 - Deleting a food no longer leaves an empty entry behind in the Health app.
 - Lean women with plenty of room to build muscle are no longer told to hold at maintenance instead of gaining slowly.
