@@ -70,8 +70,9 @@ enum HealthWords {
         : "open the Health app, tap your profile picture, then Apps, then Stadig Macro."
 
     /// Beside "Apple Health" in Settings.
-    static func status(_ connection: HealthConnection) -> String {
-        switch connection {
+    static func status(_ connection: HealthConnection, disconnected: Bool = false) -> String {
+        if disconnected, connection != .unavailable { return "Disconnected" }
+        return switch connection {
         case .unavailable: "Not on this \(Platform.deviceName)"
         case .notAsked: "Not connected"
         case .connected: "Connected"
@@ -82,10 +83,14 @@ enum HealthWords {
     }
 
     /// Under the rows in Settings: what's saved from this device as things are, with the person's own
-    /// switch (`saves`), which every device shares, on or off.
-    static func note(_ connection: HealthConnection, saves: Bool) -> String? {
+    /// switch (`saves`) on or off, or Health `disconnected`, and how much Health wouldn't take (`refused`).
+    static func note(_ connection: HealthConnection, saves: Bool, disconnected: Bool = false, refused: Int = 0) -> String? {
         let device = "this \(Platform.deviceName)"
         let days = "the last \(HealthBackfill.window) days"
+        if disconnected, connection != .unavailable {
+            return
+                "Stadig Macro doesn't read from Health or save to it on \(device). What's already in Health stays there. Connect again and what you logged in \(days) goes in, if it isn't there yet."
+        }
         let switchedOff = "Nothing you log is saved to Health while the switch is off."
         func turnOn(_ what: String, now: String) -> String {
             saves
@@ -95,10 +100,15 @@ enum HealthWords {
         switch connection {
         case .unavailable: return nil
         case .notAsked:
-            return saves
-                ? "Nothing is saved to Health from \(device) until you connect it. Then what you logged in \(days) goes in, and weigh-ins from a scale come in."
-                : "\(switchedOff) Connect it to bring in weigh-ins from a scale."
-        case .connected: return saves ? "Food and weigh-ins are saved to Health as you log them." : switchedOff
+            return
+                "Nothing is saved to Health from \(device) until you connect it. Then what you logged in \(days) goes in, and weigh-ins from a scale come in."
+        case .connected:
+            guard saves else { return switchedOff }
+            if refused > 0 {
+                let things = refused == 1 ? "1 thing" : "\(refused) things"
+                return "Health didn't take \(things) you logged. Stadig Macro tries again each time you open it."
+            }
+            return "Food and weigh-ins are saved to Health as you log them, from \(device) only. Something missing? Disconnect and connect again."
         case .foodOnly: return turnOn("weigh-ins", now: "Food is saved to Health from \(device), but weigh-ins aren't.")
         case .weighInsOnly: return turnOn("food", now: "Weigh-ins are saved to Health from \(device), but food isn't.")
         case .off: return turnOn("saving", now: "Nothing is saved to Health from \(device).")

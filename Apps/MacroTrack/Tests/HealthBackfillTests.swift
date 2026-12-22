@@ -10,6 +10,8 @@ import Testing
 /// Health as the backfill sees it: what it holds by sync identifier, and every write and delete.
 final class FakeHealth: HealthCopies {
     var takes = HealthTakes.everything
+    /// The person's choice on this device.
+    var choice = HealthChoice()
     /// Versions held, by id: this app's writes on any device.
     var held: [UUID: Int] = [:]
     var savedFoods: [HealthFood] = []
@@ -26,14 +28,21 @@ final class FakeHealth: HealthCopies {
 
     func versions(weights ids: [UUID]) async -> [UUID: Int]? { held.filter { ids.contains($0.key) } }
 
-    func save(foods: [HealthFood]) async {
-        savedFoods += foods
-        for food in foods { held[food.id] = food.version }
+    /// What Health won't take, whoever asks.
+    var refuses: Set<UUID> = []
+
+    func save(foods: [HealthFood]) async -> Set<UUID> {
+        let taken = foods.filter { !refuses.contains($0.id) }
+        savedFoods += taken
+        for food in taken { held[food.id] = food.version }
+        return Set(taken.map(\.id))
     }
 
-    func save(weight id: UUID, date: Date, kg: Double, version: Int) async {
+    func save(weight id: UUID, date: Date, kg: Double, version: Int) async -> Bool {
+        guard !refuses.contains(id) else { return false }
         savedWeights.append(id)
         held[id] = version
+        return true
     }
 
     func delete(foods ids: [UUID]) async {
@@ -442,6 +451,73 @@ struct HealthBackfillTests {
         health.takes = HealthTakes(.connected, locked: false)
         await backfill.pass(now: now)
         #expect(health.savedFoods.map(\.id) == [dinner.id])
+    }
+
+    @Test("what Health refuses isn't counted as handled: it's tried again, and what's beside it goes in")
+    func refusedIsTriedAgain() async {
+        let lunch = entry("Lunch")
+        let dinner = entry("Dinner", hour: 18)
+        let typed = WeighIn(date: today.at(hour: 7, minute: 0), kg: 82, updatedAt: today.at(hour: 7, minute: 0))
+        store.save([lunch, dinner])
+        store.save(typed)
+        health.refuses = [lunch.id, typed.id]
+        let backfill = backfill()
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [dinner.id] && health.savedWeights.isEmpty)
+        #expect(backfill.refused == 2 && Set(backfill.ledger.keys) == [dinner.id])
+
+        health.refuses = []
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [dinner.id, lunch.id] && health.savedWeights == [typed.id])
+        #expect(backfill.refused == 0)
+    }
+
+    @Test("connecting again compares everything with Health: what's missing goes in, what's there isn't written twice")
+    func checkingAgain() async throws {
+        let suite = "HealthBackfillTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let kept = entry("Kept", hour: 8)
+        let lost = entry("Lost")
+        let gone = entry("Deleted meanwhile", hour: 18)
+        store.save([kept, lost, gone])
+        let first = HealthBackfill(store: store, health: health, defaults: defaults)
+        await first.pass(now: now)
+        // Counted as saved, though Health doesn't have it: what an earlier version left behind.
+        health.held[lost.id] = nil
+        await first.pass(now: now)
+        #expect(health.held[lost.id] == nil)
+
+        health.savedFoods = []
+        store.delete(FoodEntry.self, id: gone.id)
+        first.checkAgain()
+        // Kept over a launch, in case the phone was locked or the app closed before a pass.
+        let relaunched = HealthBackfill(store: store, health: health, defaults: defaults)
+        await relaunched.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [lost.id])
+        #expect(health.held[gone.id] == nil, "the ledger still knows what to take out")
+        let reads = health.reads
+        await relaunched.pass(now: now)
+        #expect(health.reads == reads, "looked up once")
+    }
+
+    @Test("disconnected, nothing is read or written, nor counted as handled; this device's switch outranks the synced one")
+    func thisDevicesChoice() async {
+        health.choice.disconnect()
+        let backfill = HealthBackfill(store: store, health: health, defaults: nil) { [health] in health.choice }
+        let lunch = entry("Lunch")
+        store.save(lunch)
+        await backfill.pass(now: now)
+        #expect(health.reads == 0 && health.savedFoods.isEmpty && backfill.ledger.isEmpty)
+        health.choice.connect()
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [lunch.id])
+
+        // On for the synced setting, off here.
+        health.choice.setSaves(false)
+        store.save(entry("Dinner", hour: 18))
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [lunch.id])
     }
 
     @Test("with one of food and weigh-ins turned off in Health, the other goes in and that one waits")
