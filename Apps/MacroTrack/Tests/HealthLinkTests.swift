@@ -26,13 +26,19 @@ final class FakeDeviceHealth: DeviceHealth {
         self.answer = answer
     }
 
+    var macros: [HealthMacro] = []
+
     func connection() async -> HealthConnection { allowed }
+    func macrosOff() async -> [HealthMacro] { macros }
 
     /// As iOS does: the first ask settles it, and later ones show nothing.
     func ask() async {
         asks += 1
         if allowed == .notAsked { allowed = answer }
     }
+
+    private(set) var addedAsks = 0
+    func askAboutAdded() async { addedAsks += 1 }
 
     func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject? {
         let observer = Observer(handler)
@@ -183,6 +189,45 @@ struct HealthLinkTests {
         #expect(health.running == 1)
         await model.connectHealth()
         #expect(health.started.count == 2 && health.running == 1)
+    }
+
+    @Test func openingAsksAboutAddedTypesOnceAndOnlyWhereConnected() async {
+        let health = FakeDeviceHealth(.connected)
+        let connected = await model(health)
+        await connected.lookAtHealth()
+        await connected.lookAtHealth()
+        #expect(health.addedAsks == 1, "coming back to the app doesn't ask again")
+
+        let never = FakeDeviceHealth()
+        await model(never).lookAtHealth()
+        #expect(never.addedAsks == 0 && never.asks == 0, "the first ask waits for Connect")
+
+        let left = FakeDeviceHealth(.connected)
+        let disconnected = await model(left)
+        disconnected.disconnectHealth()
+        await disconnected.lookAtHealth()
+        #expect(left.addedAsks == 0)
+    }
+
+    @Test func settingsNamesTheMacrosTurnedOff() async throws {
+        let health = FakeDeviceHealth(.connected)
+        health.macros = [.protein, .fat]
+        let model = await model(health)
+        #expect(model.healthLink.macrosOff == [.protein, .fat])
+        #expect(HealthWords.status(.connected, macrosOff: [.protein]) == "Protein turned off in Health")
+        #expect(HealthWords.status(.connected, macrosOff: [.protein, .fat]) == "Some macros turned off in Health")
+        let note = try #require(HealthWords.note(.connected, saves: true, macrosOff: [.protein, .fat]))
+        #expect(note.contains("protein") && note.contains("fat") && !note.contains("carbs") && note.contains(HealthWords.whereToTurnOn))
+        #expect(try #require(HealthWords.note(.foodOnly, saves: true, macrosOff: [.carbs])).contains("Weigh-ins aren't saved either"))
+        #expect(HealthWords.status(.connected, disconnected: true, macrosOff: [.protein]) == "Disconnected")
+        // Turned on in the Health app meanwhile; and with food itself off, that's what there is to say.
+        health.macros = []
+        await model.lookAtHealth()
+        #expect(model.healthLink.macrosOff.isEmpty)
+        health.macros = [.protein]
+        health.allowed = .weighInsOnly
+        await model.lookAtHealth()
+        #expect(model.healthLink.macrosOff.isEmpty)
     }
 
     /// Settings never says it saves when it doesn't, and where iOS won't ask again it says where to go.

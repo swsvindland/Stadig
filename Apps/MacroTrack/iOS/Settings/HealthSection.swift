@@ -17,8 +17,10 @@ struct HealthSection: View {
                 Label("Apple Health isn't on the Mac", systemImage: "heart.slash")
                     .accessibilityIdentifier("settings.healthElsewhere")
             } else if let connection {
-                LabeledContent("Apple Health", value: HealthWords.status(connection, disconnected: disconnected))
-                    .accessibilityIdentifier("settings.healthStatus")
+                LabeledContent(
+                    "Apple Health", value: HealthWords.status(connection, disconnected: disconnected, macrosOff: model.healthLink.macrosOff)
+                )
+                .accessibilityIdentifier("settings.healthStatus")
                 if connection == .unavailable {
                     EmptyView()
                 } else if disconnected || connection == .notAsked {
@@ -42,7 +44,8 @@ struct HealthSection: View {
                 Text(HealthWords.notOnThisDevice)
             } else if let connection,
                 let note = HealthWords.note(
-                    connection, saves: model.healthSaving, disconnected: disconnected, refused: model.healthBackfill?.refused ?? 0)
+                    connection, saves: model.healthSaving, disconnected: disconnected, macrosOff: model.healthLink.macrosOff,
+                    refused: model.healthBackfill?.refused ?? 0)
             {
                 Text(note)
             }

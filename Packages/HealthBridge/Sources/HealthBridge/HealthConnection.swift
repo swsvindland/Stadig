@@ -36,6 +36,12 @@ public enum HealthConnection: Hashable, Sendable {
     public var savesWeighIns: Bool { self == .connected || self == .weighInsOnly }
 }
 
+/// The three macros Health has a switch for beside a food's energy. With one off, foods are still
+/// saved, only without it, which `HealthConnection` doesn't show.
+public enum HealthMacro: String, CaseIterable, Hashable, Sendable {
+    case protein, carbs, fat
+}
+
 /// What Stadig Lift may save to Health on this device. It goes by workouts, the one thing every
 /// session writes; reading isn't in it, since Health doesn't say whether that was allowed.
 public enum TrainingHealthConnection: Hashable, Sendable {
@@ -62,6 +68,20 @@ extension HealthBridge {
         }
         #else
         return .unavailable
+        #endif
+    }
+
+    /// The macros Health won't take from Stadig Macro on this device now, in the order the app shows
+    /// them. Read it beside `nutritionConnection`: before the person has been asked, it's all three.
+    @concurrent
+    public func macrosTurnedOff() async -> [HealthMacro] {
+        #if canImport(HealthKit)
+        guard let store else { return [] }
+        return HealthMacro.allCases.filter { macro in
+            HealthTypes.dietary.contains { $0.key == macro.rawValue && store.authorizationStatus(for: $0.type) != .sharingAuthorized }
+        }
+        #else
+        return []
         #endif
     }
 

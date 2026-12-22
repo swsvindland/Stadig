@@ -169,7 +169,15 @@ final class HealthBackfill {
         guard let heldFoods = await health.versions(foods: pending.filter { $0.source != .weighIn }.map(\.id)),
             let weights = await health.versions(weights: pending.filter { $0.source == .weighIn }.map(\.id))
         else { return }
-        let plan = Self.plan(pending, held: heldFoods.merging(weights) { max($0, $1) })
+        var held = heldFoods.merging(weights) { max($0, $1) }
+        // Connected again: a food saved while, say, protein was turned off in Health is there without
+        // it, so it's written whole now that Health would take the rest.
+        let rechecked = pending.filter { ledger[$0.id]?.recheck == true && held[$0.id] != nil }.compactMap(\.food)
+        if !rechecked.isEmpty {
+            guard let incomplete = await health.incomplete(foods: rechecked) else { return }
+            for id in incomplete { held[id] = nil }
+        }
+        let plan = Self.plan(pending, held: held)
         for item in plan.handled { ledger[item.id] = HealthLedgerEntry(item, written: false) }
         refused = 0
         guard !plan.write.isEmpty else { return }
@@ -406,6 +414,8 @@ protocol HealthCopies {
     /// app on any device; nil when the read failed.
     func versions(foods ids: [UUID]) async -> [UUID: Int]?
     func versions(weights ids: [UUID]) async -> [UUID: Int]?
+    /// The foods Health holds without something it would take now; nil when the read failed.
+    func incomplete(foods: [HealthFood]) async -> Set<UUID>?
     /// The ids that need no other try: saved, or with nothing in them for Health.
     func save(foods: [HealthFood]) async -> Set<UUID>
     /// Whether it went in.
@@ -422,6 +432,8 @@ struct LiveHealthCopies: HealthCopies {
     func save(weight id: UUID, date: Date, kg: Double, version: Int) async -> Bool {
         await HealthBridge.shared.saveWeight(id: id, date: date, kg: kg, version: version)
     }
+
+    func incomplete(foods: [HealthFood]) async -> Set<UUID>? { await HealthBridge.shared.foodsSavedIncomplete(foods) }
 
     func delete(foods ids: [UUID]) async { await HealthBridge.shared.deleteFoods(ids: ids) }
 

@@ -55,7 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Added
 
-- **Disconnect Apple Health, and connect it again.** Both are in Settings. Connecting again checks your last 30 days against Health and saves whatever is missing, without saving anything twice.
+- **Disconnect Apple Health, and connect it again.** Both are in Settings. Connecting again checks your last 30 days against Health and saves whatever is missing, without saving anything twice. Foods saved without their protein, carbs or fat, because those were turned off in Health, get them once you turn them on.
 - **Connect Apple Health from Today.** A phone or iPad that got your log from iCloud was never asked about Apple Health, so nothing was saved there. Today now offers to connect it. Not now puts the offer away on that device for good, and Settings still has it.
 - **Where the numbers come from.** Sources, under your plan, your weight, food quality, nutrients, fasting and the other screens that give numbers or advice, opens the studies and guidelines behind that screen, each a link to the paper. It says which rules are our own, too. The whole list is in Settings, under Sources.
 
@@ -66,7 +66,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Advice that said more than the research does now says less: what each vitamin and mineral does, meal timing, breaks from dieting and ultra-processed food.
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
-- **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on.
+- **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on. If only protein, carbs or fat is turned off, it says which.
+- When an update can save something new to Apple Health, opening the app asks you about it.
 
 #### Fixed
 
