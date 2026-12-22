@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
+- **Faster with years of training.** The app opens sooner, and saving a session, History, your records and exercise search all take a fraction of the work they did, however long you've been logging.
 - **Cardio no longer asks for a heart-rate zone.** Your heart rate and zone still show and are still saved. The StairMaster, Bike and Rower have dropped "Zone 2" from their names; searching for it still finds them.
 - **Agility shows progress sooner.** Each test counts its best from the last two weeks, so one stiff day no longer pulls the score down. With the new tests your score can move a little when you first take them.
 - Logging yoga no longer says it counts toward Agility. Only the mobility tests do.
@@ -59,6 +60,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
+- **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged.
 - Starting a fast says who shouldn't without asking a doctor first, whatever its length.
 - Advice that said more than the research does now says less: what each vitamin and mineral does, meal timing, breaks from dieting and ultra-processed food.
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.

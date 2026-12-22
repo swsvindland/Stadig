@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 import Observation
 import SwiftData
+import Synchronization
 import SystemCore
 import SystemRecords
 
@@ -217,16 +218,39 @@ public final class RecordStore {
     private func decodeAll<T: StoredRecord>(_ type: T.Type) -> DecodedKind<T> {
         var newest: [UUID: RecordVersion] = [:]
         for row in fetchRows(kind: T.kind) {
-            let version = RecordVersion(row)
-            if let current = newest[row.uuid], !current.precedes(version) { continue }
-            newest[row.uuid] = version
+            let version = RecordVersion(row, kind: T.kind)
+            if let current = newest[version.uuid], !current.precedes(version) { continue }
+            newest[version.uuid] = version
         }
-        let decoder = SystemJSON.decoder()
+        let live = newest.values.filter { !$0.deleted }
+        // Sorted by their places, which are quicker to move about than the records.
+        let order = live.indices.map { (position: RecordOrder(live[$0]), index: $0) }.sorted { $0.position.comesBefore($1.position) }
         var decoded = DecodedKind<T>()
-        for version in newest.values.filter({ !$0.deleted }).sorted(by: { RecordOrder($0).comesBefore(RecordOrder($1)) }) {
-            if let record = Self.decode(T.self, version, decoder) { decoded.append(record, at: RecordOrder(version)) }
+        for (record, entry) in zip(Self.decodeAll(T.self, order.map { live[$0.index] }), order) {
+            if let record { decoded.append(record, at: entry.position) }
         }
         return decoded
+    }
+
+    /// How many records a core decodes before it takes some more: enough that sharing them out costs
+    /// next to nothing, and few enough that a year of workouts, which are big, still goes around.
+    nonisolated static let decodeBatch = 32
+
+    /// Each version decoded, in the order given, nil where it can't be. A few batches or more go over
+    /// every core at once: opening an app waits for years of records here, and each decodes by itself.
+    nonisolated static func decodeAll<T: StoredRecord>(_ type: T.Type, _ versions: [RecordVersion]) -> [T?] {
+        let batches = stride(from: 0, to: versions.count, by: decodeBatch).map { $0..<min($0 + decodeBatch, versions.count) }
+        guard batches.count > 1 else {
+            let decoder = SystemJSON.decoder()
+            return versions.map { decode(T.self, $0, decoder) }
+        }
+        let decoded = Mutex([[T?]](repeating: [], count: batches.count))
+        DispatchQueue.concurrentPerform(iterations: batches.count) { i in
+            let decoder = SystemJSON.decoder()
+            let records = versions[batches[i]].map { decode(T.self, $0, decoder) }
+            decoded.withLock { $0[i] = records }
+        }
+        return decoded.withLock { $0.flatMap(\.self) }
     }
 
     /// The ids of the records of a type whose newest copy is a deletion, made on this device or
@@ -238,9 +262,9 @@ public final class RecordStore {
         _ = revision
         var newest: [UUID: RecordVersion] = [:]
         for row in fetchRows(kind: T.kind) {
-            let version = RecordVersion(row)
-            if let current = newest[row.uuid], !current.precedes(version) { continue }
-            newest[row.uuid] = version
+            let version = RecordVersion(row, kind: T.kind)
+            if let current = newest[version.uuid], !current.precedes(version) { continue }
+            newest[version.uuid] = version
         }
         return Set(newest.values.filter(\.deleted).map(\.uuid))
     }
@@ -356,7 +380,7 @@ public final class RecordStore {
         var changes = 0
         for id in Set(ids) {
             let rows = rowsByID[id] ?? (bulk ? [] : fetchRows(kind: T.kind, uuid: id))
-            guard let current = Self.newest(rows), RecordRules.needsTombstone(rows.map(RecordVersion.init)) else { continue }
+            guard let current = Self.newest(rows), RecordRules.needsTombstone(rows.map { RecordVersion($0) }) else { continue }
             let stamp = RecordRules.deletionStamp(now: Date(), after: current)
             let tombstone = RecordVersion(
                 kind: T.kind, uuid: id, updatedAt: stamp, schemaVersion: T.schemaVersion,
@@ -506,7 +530,7 @@ public final class RecordStore {
 
     /// The row that speaks for a record when CloudKit has delivered more than one.
     private static func newest(_ rows: [RecordRow]) -> RecordVersion? {
-        RecordRules.newest(rows.map(RecordVersion.init))
+        RecordRules.newest(rows.map { RecordVersion($0) })
     }
 
     private func fetchRows(kind: String, uuid: UUID? = nil) -> [RecordRow] {

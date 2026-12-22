@@ -64,16 +64,17 @@ public enum SummaryFacts {
     /// names what it scores ("Bench press") when it's the lift that score is measured by, and by its
     /// own name otherwise, or when two would share the name.
     public static func moved(_ record: SessionRecord, analysis: LiftAnalysis, catalog: ExerciseCatalog, unit: WeightUnit) -> [Best] {
+        let reading = analysis.trust.reading
         let lifts = record.exercises.compactMap { log -> (best: Best, short: String?)? in
             let exercise = catalog.resolve(log.exerciseID)
-            let bests = StrengthEstimator.sessionBests(analysis.history[log.exerciseID] ?? [], basis: exercise.loadBasis, trust: analysis.trust)
+            let bests = analysis.bests[log.exerciseID] ?? []
             guard bests.count >= 2, let last = bests.last, last.day == record.day else { return nil }
             let previous = bests.dropLast().map(\.e1rm).max() ?? 0
             guard last.e1rm > previous * 1.01 else { return nil }
             let best = log.sets.filter { $0.kind.countsAsWork }
                 .max {
-                    (StrengthEstimator.estimate($0, basis: exercise.loadBasis, trust: analysis.trust) ?? 0)
-                        < (StrengthEstimator.estimate($1, basis: exercise.loadBasis, trust: analysis.trust) ?? 0)
+                    (StrengthEstimator.estimate($0, basis: exercise.loadBasis, reading: reading) ?? 0)
+                        < (StrengthEstimator.estimate($1, basis: exercise.loadBasis, reading: reading) ?? 0)
                 }
             let moves = estimates(from: previous, to: last.e1rm, unit: unit)
             return (

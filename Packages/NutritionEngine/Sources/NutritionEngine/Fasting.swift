@@ -201,7 +201,9 @@ public enum Fasting {
     /// cost a search each.
     public static func runs(_ fasts: [Fast], entries: [FoodEntry], now: Date) -> [FastRun] {
         guard !fasts.isEmpty else { return [] }
-        let sorted = entries.sorted { $0.date < $1.date }
+        // The log is nearly always in order already, and it's years long: checking is quicker than a sorted copy.
+        let inOrder = entries.indices.dropFirst().allSatisfy { entries[$0 - 1].date <= entries[$0].date }
+        let sorted = inOrder ? entries : entries.sorted { $0.date < $1.date }
         let gap = Timeline.gap
         return fasts.sorted { $0.start < $1.start }.map { stored in
             var fast = stored

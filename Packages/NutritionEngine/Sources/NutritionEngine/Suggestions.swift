@@ -27,26 +27,28 @@ public enum LogAgain {
         _ entries: [FoodEntry], now: Date, at time: Date? = nil, calendar: Calendar = .current, limit: Int = 12
     ) -> [LogAgainItem] {
         let today = Day(now, calendar: calendar)
-        let hourNow = hourOfDay(time ?? now, calendar)
-        var scores: [String: (score: Double, count: Int, latest: FoodEntry)] = [:]
-        for entry in entries where entry.source != .quickAdd && entry.day <= today && entry.day > today.adding(days: -180) {
-            let days = Double(entry.day.days(until: today))
+        var clock = WallClock(calendar.timeZone)
+        let hourNow = clock.hour(of: time ?? now)
+        let first = today.adding(days: -179)
+        // Each food's latest entry by its place in the log: half a year of entries is a lot to copy about.
+        var scores: [String: (score: Double, count: Int, latest: Int)] = [:]
+        for i in entries.indices where entries[i].day >= first && entries[i].day <= today && entries[i].source != .quickAdd {
+            let days = Double(entries[i].day.days(until: today))
             let recency = pow(0.5, days / halfLife)
-            var diff = abs(hourOfDay(entry.date, calendar) - hourNow)
+            var diff = abs(clock.hour(of: entries[i].date) - hourNow)
             diff = min(diff, 24 - diff)
             let fit = max(0.1, exp(-(diff * diff) / (2 * hourSpread * hourSpread)))
-            let k = key(entry)
-            var current = scores[k] ?? (0, 0, entry)
+            let k = key(entries[i])
+            var current = scores[k] ?? (0, 0, i)
             current.score += recency * fit
             current.count += 1
-            if entry.date > current.latest.date { current.latest = entry }
+            if entries[i].date > entries[current.latest].date { current.latest = i }
             scores[k] = current
         }
-        return scores.map { LogAgainItem(id: $0.key, template: $0.value.latest, score: $0.value.score, timesLogged: $0.value.count) }
-            // Foods eaten together can tie, and a dictionary's order changes from one call to the next.
-            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.id < $1.id }
+        // Foods eaten together can tie, and a dictionary's order changes from one call to the next.
+        return scores.sorted { $0.value.score != $1.value.score ? $0.value.score > $1.value.score : $0.key < $1.key }
             .prefix(limit)
-            .map { $0 }
+            .map { LogAgainItem(id: $0.key, template: entries[$0.value.latest], score: $0.value.score, timesLogged: $0.value.count) }
     }
 
     /// What was eaten around this time of day most recently, for a one-tap "Same as yesterday":
@@ -145,8 +147,7 @@ public struct NutritionExportTable: Sendable {
 
 public enum NutritionExport {
     static func n(_ value: Double?) -> String {
-        guard let value else { return "" }
-        return value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        value.map { PlainNumber.text($0) } ?? ""
     }
 
     public static func tables(

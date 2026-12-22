@@ -630,9 +630,19 @@ public enum Stalls {
         _ context: ProgressionContext, sets: Int, repRange: RepRange, today: Day,
         phase: PhaseEffects, beatUp: Bool
     ) -> StallReport? {
+        detect(
+            context, bests: StrengthEstimator.sessionBests(context.history, basis: context.exercise.loadBasis, trust: context.trust),
+            sets: sets, repRange: repRange, today: today, phase: phase, beatUp: beatUp)
+    }
+
+    /// The same with the lift's session bests already worked out (`StrengthEstimator.sessionBests` of
+    /// the context's history).
+    public static func detect(
+        _ context: ProgressionContext, bests: [(day: Day, e1rm: Double)], sets: Int, repRange: RepRange, today: Day,
+        phase: PhaseEffects, beatUp: Bool
+    ) -> StallReport? {
         let basis = context.exercise.loadBasis
-        let bests = StrengthEstimator.sessionBests(context.history, basis: basis, trust: context.trust)
-            .filter { $0.day >= today.adding(days: -84) }
+        let bests = bests.filter { $0.day >= today.adding(days: -84) }
         guard bests.count >= 4 else { return nil }
         var best = bests[0].e1rm
         var bestDay = bests[0].day

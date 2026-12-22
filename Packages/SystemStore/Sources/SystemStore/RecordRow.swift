@@ -45,9 +45,11 @@ enum RecordStoreMigrationPlan: SchemaMigrationPlan {
 
 /// The row as a version of a record, for the rules that pick between versions.
 extension RecordVersion {
-    init(_ row: RecordRow) {
+    /// `kind` is for a caller that fetched by it: each attribute read goes through SwiftData, which
+    /// over years of rows adds up.
+    init(_ row: RecordRow, kind: String? = nil) {
         self.init(
-            kind: row.kind, uuid: row.uuid, updatedAt: row.updatedAt, schemaVersion: row.schemaVersion,
+            kind: kind ?? row.kind, uuid: row.uuid, updatedAt: row.updatedAt, schemaVersion: row.schemaVersion,
             payload: row.payload, deleted: row.tombstone)
     }
 }

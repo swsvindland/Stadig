@@ -11,8 +11,7 @@ public struct ExportTable: Sendable {
 
 public enum Export {
     static func number(_ value: Double?) -> String {
-        guard let value else { return "" }
-        return value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        value.map { PlainNumber.text($0) } ?? ""
     }
 
     static func date(_ date: Date) -> String { date.ISO8601Format() }
@@ -55,6 +54,24 @@ public enum Export {
         ]
     }
 
+    /// One row for every set. The session's own columns are written out once for all of them.
+    private static func sets(of session: SessionRecord, catalog: ExerciseCatalog) -> [[String]] {
+        let id = session.id.uuidString
+        let start = date(session.start)
+        return session.exercises.flatMap { log in
+            log.sets.enumerated().map { index, set in
+                // The set's own exercise: a log saved before mid-exercise swaps were split holds two.
+                [
+                    id, start, session.title, set.exerciseID, catalog.resolve(set.exerciseID).name,
+                    String(index + 1), set.kind.rawValue, number(set.loadKg), String(set.reps), set.targetReps.map(String.init) ?? "",
+                    set.rating?.label ?? "", number(set.bodyweightKg), set.restBeforeSeconds.map(String.init) ?? "",
+                    number(set.heartRatePeak), number(set.heartRateDrop60), set.seconds.map(String.init) ?? "",
+                    set.style?.rawValue ?? "", parts(of: set),
+                ]
+            }
+        }
+    }
+
     public static func tables(_ state: LiftState) -> [ExportTable] {
         let catalog = state.catalog
         let sets = ExportTable(
@@ -63,20 +80,7 @@ public enum Export {
                 "session_id", "session_start", "session", "exercise_id", "exercise", "set", "kind", "load_kg", "reps", "target_reps",
                 "rating", "bodyweight_kg", "rest_before_s", "hr_peak", "hr_drop_60s", "seconds", "style", "parts",
             ],
-            rows: state.sessions.sorted { $0.start < $1.start }.flatMap { session in
-                session.exercises.flatMap { log in
-                    log.sets.enumerated().map { index, set in
-                        // The set's own exercise: a log saved before mid-exercise swaps were split holds two.
-                        [
-                            session.id.uuidString, date(session.start), session.title, set.exerciseID, catalog.resolve(set.exerciseID).name,
-                            String(index + 1), set.kind.rawValue, number(set.loadKg), String(set.reps), set.targetReps.map(String.init) ?? "",
-                            set.rating?.label ?? "", number(set.bodyweightKg), set.restBeforeSeconds.map(String.init) ?? "",
-                            number(set.heartRatePeak), number(set.heartRateDrop60), set.seconds.map(String.init) ?? "",
-                            set.style?.rawValue ?? "", parts(of: set),
-                        ]
-                    }
-                }
-            })
+            rows: state.sessions.sorted { $0.start < $1.start }.flatMap { Self.sets(of: $0, catalog: catalog) })
         let cardio = ExportTable(
             name: "cardio",
             header: [

@@ -40,13 +40,14 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     /// Every session and outside activity, newest first. The top set is read by each exercise's own
     /// load basis and the person's trust, as the analysis reads it.
     public static func rows(sessions: [SessionRecord], activities: [ActivityLog], catalog: ExerciseCatalog, trust: TrustState) -> [HistoryRow] {
+        let reading = trust.reading
         let sessionRows = sessions.map { session -> HistoryRow in
             var top: TopSet?
             var names: [String] = []
             for log in session.exercises {
                 for set in log.sets where set.kind.countsAsWork {
                     let exercise = catalog.resolve(set.exerciseID)
-                    if let e1rm = StrengthEstimator.estimate(set, basis: exercise.loadBasis, trust: trust), e1rm > (top?.e1rm ?? 0) {
+                    if let e1rm = StrengthEstimator.estimate(set, basis: exercise.loadBasis, reading: reading), e1rm > (top?.e1rm ?? 0) {
                         top = TopSet(set: set, e1rm: e1rm)
                     }
                 }
