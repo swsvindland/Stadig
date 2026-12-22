@@ -40,13 +40,13 @@ extension AppModel {
         store.save(log)
         reload()
         toast = Toast(message: "Water · \(Format.volume(ml, ounces: fluidOunces))", undoWater: [log.id])
-        if settings.saveToHealth { Task { await HealthBridge.shared.saveFoods([Self.healthFood(log)]) } }
+        if savesToHealth { Task { await HealthBridge.shared.saveFoods([Self.healthFood(log)]) } }
     }
 
     func delete(water ids: [UUID]) {
         for id in ids { store.delete(WaterLog.self, id: id) }
         reload()
-        Task { await HealthBridge.shared.deleteFoods(ids: ids) }
+        removeFromHealth(foods: ids)
     }
 
     /// Now, or this time of day on a day being caught up. The logger's picked time isn't used:
@@ -115,7 +115,7 @@ extension AppModel {
     func setTracksDrinks(_ on: Bool) {
         updateSettings { $0.tracksDrinks = on }
         // Water is a new kind of sample for Health to allow.
-        if on { Task { await connectHealth() } }
+        if on { Task { await askHealth() } }
     }
 }
 

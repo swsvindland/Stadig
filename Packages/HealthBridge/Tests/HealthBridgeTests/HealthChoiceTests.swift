@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+
+@testable import HealthBridge
+
+@Suite struct HealthChoiceTests {
+    @Test func theSyncedSwitchStandsUntilThisDeviceHasItsOwn() {
+        var choice = HealthChoice()
+        #expect(choice.savesNow(synced: true) && !choice.savesNow(synced: false))
+        choice.setSaves(false)
+        #expect(!choice.savesNow(synced: true))
+        choice.setSaves(true)
+        #expect(choice.savesNow(synced: false), "another device's switch no longer counts here")
+    }
+
+    @Test func disconnectingStopsSavingAndConnectingTurnsItOn() {
+        var choice = HealthChoice(saves: false)
+        choice.disconnect()
+        #expect(choice.isDisconnected && !choice.savesNow(synced: true))
+        choice.connect()
+        #expect(!choice.isDisconnected && choice.savesNow(synced: false))
+    }
+
+    @Test func eachAppKeepsItsOwn() throws {
+        let names = ["HealthChoiceTests-lift-\(UUID().uuidString)", "HealthChoiceTests-macro-\(UUID().uuidString)"]
+        let lift = try #require(UserDefaults(suiteName: names[0]))
+        let macro = try #require(UserDefaults(suiteName: names[1]))
+        defer { for (defaults, name) in zip([lift, macro], names) { defaults.removePersistentDomain(forName: name) } }
+        var choice = HealthChoice(lift)
+        #expect(choice == HealthChoice())
+        choice.setSaves(false)
+        choice.disconnect()
+        choice.keep(in: lift)
+        #expect(HealthChoice(lift) == HealthChoice(isDisconnected: true, saves: false), "kept between launches")
+        #expect(HealthChoice(macro) == HealthChoice())
+    }
+}
+
+@Suite struct SavingWhatItCanTests {
+    struct Refused: Error {}
+    struct Locked: Error {}
+
+    @Test func oneRefusalKeepsOnlyItselfOut() async {
+        let saved = await savingWhatItCan(
+            Array(1...40), stops: { $0 is Locked },
+            save: { batch in
+                if batch.contains(7) || batch.contains(33) { throw Refused() }
+            })
+        #expect(saved.sorted() == (1...40).filter { $0 != 7 && $0 != 33 })
+    }
+
+    @Test func aGoodBatchIsOneWrite() async {
+        var writes = 0
+        let saved = await savingWhatItCan(Array(1...40), stops: { $0 is Locked }, save: { _ in writes += 1 })
+        #expect(saved.count == 40 && writes == 1)
+        #expect(await savingWhatItCan([Int](), stops: { _ in false }, save: { _ in writes += 1 }).isEmpty && writes == 1)
+    }
+
+    @Test func aLockedDeviceIsNotAskedAgain() async {
+        var writes = 0
+        let saved = await savingWhatItCan(
+            Array(1...40), stops: { $0 is Locked },
+            save: { _ in
+                writes += 1
+                throw Locked()
+            })
+        #expect(saved.isEmpty && writes == 1)
+    }
+}

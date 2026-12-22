@@ -392,7 +392,9 @@ final class AppModel {
         self.init(store: store, shared: shared, widgetURL: widgetURL, defaults: memory ? nil : .standard, usesSystemServices: !launch.isQuiet)
         if !memory {
             family = FamilySync(shared: shared)
-            healthBackfill = HealthBackfill.live(store: store)
+            healthBackfill = HealthBackfill.live(store: store) { [weak self] in
+                self?.healthLink.choice ?? HealthChoice(isDisconnected: true)
+            }
         }
         #if DEBUG
         // The wait a second device shows while its data comes down, over a store that never gets any.
@@ -1370,8 +1372,8 @@ final class AppModel {
         let log = FoodLog(changed, now: Date())
         let eaten = log.eaten
         let later = log.upcoming.map(\.id)
-        if settings.saveToHealth, !eaten.isEmpty { Task { await HealthBridge.shared.saveFoods(eaten.map(Self.healthFood)) } }
-        if !later.isEmpty { Task { await HealthBridge.shared.deleteFoods(ids: later) } }
+        if savesToHealth, !eaten.isEmpty { Task { await HealthBridge.shared.saveFoods(eaten.map(Self.healthFood)) } }
+        removeFromHealth(foods: later)
     }
 
     /// A fast as it stands now, from its own days: the analysis may not be back yet after a change.
@@ -1430,7 +1432,7 @@ final class AppModel {
         let removed = foodLog.all.filter { gone.contains($0.id) }
         store.delete(FoodEntry.self, ids: ids)
         reload()
-        Task { await HealthBridge.shared.deleteFoods(ids: ids) }
+        removeFromHealth(foods: ids)
         if !removed.isEmpty {
             toast = Toast(message: removed.count == 1 ? "Deleted \(removed[0].name)" : "Deleted \(removed.count) foods", deleted: removed)
         }
@@ -1620,7 +1622,7 @@ final class AppModel {
         store.save(w)
         reload()
         toast = Toast(message: "Weighed in · \(Format.weight(kg, unit: units.weight))")
-        if settings.saveToHealth {
+        if savesToHealth {
             Task { await HealthBridge.shared.saveWeight(id: w.id, date: date, kg: kg, version: w.updatedAt.healthVersion) }
         }
     }
@@ -1641,7 +1643,7 @@ final class AppModel {
         }
         store.delete(WeighIn.self, id: weighIn.id)
         reload()
-        Task { await HealthBridge.shared.deleteWeight(id: weighIn.id) }
+        if usesHealth { Task { await HealthBridge.shared.deleteWeight(id: weighIn.id) } }
     }
 
     // MARK: Settings and profile
@@ -2025,10 +2027,41 @@ final class AppModel {
 
     // MARK: Health
 
-    /// The person asked to connect (Today's card, Settings, setup) or turned on drinks, which Health
-    /// has to allow: the system's sheet, the first time on this device, and then everything that
-    /// waited for it.
+    /// Whether Health is used on this device at all: not once the person has disconnected it here.
+    var usesHealth: Bool { !healthLink.choice.isDisconnected }
+
+    /// Whether what's logged here is saved to Health from this device.
+    var savesToHealth: Bool { healthLink.choice.savesNow(synced: settings.saveToHealth) }
+
+    /// The switch in Settings, on this device only.
+    var healthSaving: Bool {
+        get { healthLink.choice.savingIsOn(synced: settings.saveToHealth) }
+        set { healthLink.setSaves(newValue) }
+    }
+
+    /// Takes foods, drinks or doses out of Health. Disconnected, their copies stay until the person
+    /// connects again, when the backfill finds them gone.
+    func removeFromHealth(foods ids: [UUID]) {
+        guard usesHealth, !ids.isEmpty else { return }
+        Task { await HealthBridge.shared.deleteFoods(ids: ids) }
+    }
+
+    /// The person asked to connect, or connect again (Today's card, Settings, setup). The last weeks
+    /// are compared with Health afresh, whatever this device believed was there: connecting again is
+    /// what someone does when Health is missing something.
     func connectHealth() async {
+        healthLink.connect()
+        healthBackfill?.checkAgain()
+        await askHealth()
+    }
+
+    /// Stops Stadig Macro using Health on this device. What's in Health stays there.
+    func disconnectHealth() { healthLink.disconnect() }
+
+    /// The system's sheet, the first time on this device, and then everything that waited for it.
+    /// Turning on drinks comes here too, which isn't a wish to connect again after disconnecting.
+    func askHealth() async {
+        guard usesHealth else { return }
         await healthLink.ask()
         // What was logged before Health was connected, here, on the Watch and on the Mac.
         healthBackfill?.run()
@@ -2050,7 +2083,7 @@ final class AppModel {
     }
 
     /// Whether Today's Up next offers to connect Apple Health.
-    var offersHealth: Bool { healthLink.offersToConnect(setUp: onboarded, saves: settings.saveToHealth, arriving: isICloudArriving) }
+    var offersHealth: Bool { healthLink.offersToConnect(setUp: onboarded, saves: healthSaving, arriving: isICloudArriving) }
 
     /// Whether this launch's first look at iCloud is still under way: what it brings can be the
     /// person's settings from another device.
@@ -2076,7 +2109,7 @@ final class AppModel {
 
     private func refreshHealth(_ reason: HealthReads.Reason, now: Date = Date()) async {
         let health = HealthBridge.shared
-        guard health.isAvailable, healthReads.shouldRead(reason, now: now) else { return }
+        guard usesHealth, health.isAvailable, healthReads.shouldRead(reason, now: now) else { return }
         let since = (settings.assessmentStart ?? .today).adding(days: -60).date()
         let anchor = weightAnchor
         // Nil when the read failed: the anchor stays where it was and nothing changes.
@@ -2129,7 +2162,7 @@ final class AppModel {
     static let weightAnchorKey = "health.weightAnchor"
 
     /// The latest Health weight, for onboarding's prefill.
-    func healthWeight() async -> Double? { await HealthBridge.shared.latestBodyweight()?.kg }
+    func healthWeight() async -> Double? { usesHealth ? await HealthBridge.shared.latestBodyweight()?.kg : nil }
 
     // MARK: Data
 

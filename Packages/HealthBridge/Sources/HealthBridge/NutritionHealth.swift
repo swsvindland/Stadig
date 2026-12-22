@@ -3,6 +3,7 @@ import SystemCore
 
 #if canImport(HealthKit)
 import HealthKit
+import Synchronization
 #endif
 
 /// Which app's permissions to ask for, so each asks only for what it uses.
@@ -175,14 +176,15 @@ extension HealthBridge {
         }
     }
 
-    /// Saves (or replaces) a manual weigh-in, keyed by its id.
-    public func saveWeight(id: UUID, date: Date, kg: Double, version: Int) async {
-        guard let store, store.authorizationStatus(for: HealthTypes.bodyMass) == .sharingAuthorized else { return }
+    /// Saves (or replaces) a manual weigh-in, keyed by its id. Returns whether Health has it.
+    @discardableResult
+    public func saveWeight(id: UUID, date: Date, kg: Double, version: Int) async -> Bool {
+        guard let store, store.authorizationStatus(for: HealthTypes.bodyMass) == .sharingAuthorized else { return false }
         let sample = HKQuantitySample(
             type: HealthTypes.bodyMass, quantity: HKQuantity(unit: HealthTypes.kg, doubleValue: kg),
             start: date, end: date,
             metadata: [HKMetadataKeySyncIdentifier: id.uuidString, HKMetadataKeySyncVersion: version])
-        try? await store.save(sample)
+        return await !savingWhatItCan([sample], stops: { _ in true }, save: { try await store.save($0) }).isEmpty
     }
 
     public func deleteWeight(id: UUID) async {
@@ -195,14 +197,20 @@ extension HealthBridge {
     /// Saves (or replaces) foods as food correlations. Earlier copies are removed first, so a
     /// nutrient cleared in an edit doesn't linger. One write for the batch. Runs after any earlier
     /// save or delete of the same foods has finished, so an undo right after logging still wins.
-    public func saveFoods(_ foods: [HealthFood]) async {
+    /// Returns the ids that are settled: saved, or with nothing in them for Health. One missing from
+    /// it was refused, and is worth trying again.
+    @discardableResult
+    public func saveFoods(_ foods: [HealthFood]) async -> Set<UUID> {
         guard let store, !foods.isEmpty,
             store.authorizationStatus(for: HKQuantityType(.dietaryEnergyConsumed)) == .sharingAuthorized
-        else { return }
+        else { return [] }
+        let settled = Mutex<Set<UUID>>([])
         await foodWrites.run(foods.map(\.id)) {
             await Self.removeFoods(ids: foods.map(\.id), from: store)
-            await Self.writeFoods(foods, to: store)
+            let saved = await Self.writeFoods(foods, to: store)
+            settled.withLock { $0 = saved }
         }
+        return settled.withLock { $0 }
     }
 
     /// Deletes foods saved under these ids, with their samples, after any save of them still on its
@@ -212,8 +220,8 @@ extension HealthBridge {
         await foodWrites.run(ids) { await Self.removeFoods(ids: ids, from: store) }
     }
 
-    private static func writeFoods(_ foods: [HealthFood], to store: HKHealthStore) async {
-        let correlations: [HKCorrelation] = foods.compactMap { food in
+    private static func writeFoods(_ foods: [HealthFood], to store: HKHealthStore) async -> Set<UUID> {
+        let entries: [(id: UUID, entry: HKCorrelation)] = foods.compactMap { food in
             var samples = Set<HKSample>()
             for (type, key, value) in HealthTypes.dietaryValues(food.nutrients, micros: food.micros) where value > 0 {
                 guard store.authorizationStatus(for: type.type) == .sharingAuthorized else { continue }
@@ -228,19 +236,27 @@ extension HealthBridge {
                         ]))
             }
             guard !samples.isEmpty else { return nil }
-            return HKCorrelation(
+            let entry = HKCorrelation(
                 type: HKCorrelationType(.food), start: food.date, end: food.date, objects: samples,
                 metadata: [
                     HKMetadataKeySyncIdentifier: food.id.uuidString,
                     HKMetadataKeySyncVersion: food.version,
                     HKMetadataKeyFoodType: food.name,
                 ])
+            return (food.id, entry)
         }
-        guard !correlations.isEmpty else { return }
-        do {
-            try await store.save(correlations)
-        } catch {
-            healthLog.error("Couldn't save \(correlations.count) foods: \(String(describing: error), privacy: .public)")
+        let saved = await savingWhatItCan(entries, stops: Self.isAboutHealth) { try await store.save($0.map(\.entry)) }
+        return Set(foods.map(\.id)).subtracting(entries.map(\.id)).union(saved.map(\.id))
+    }
+
+    /// Whether an error says Health can't be written now, rather than that it won't have this sample.
+    private static func isAboutHealth(_ error: any Error) -> Bool {
+        guard let code = (error as? HKError)?.code else { return false }
+        switch code {
+        case .errorDatabaseInaccessible, .errorHealthDataUnavailable, .errorHealthDataRestricted, .errorAuthorizationDenied,
+            .errorAuthorizationNotDetermined:
+            return true
+        default: return false
         }
     }
 

@@ -36,7 +36,35 @@ public enum HealthConnection: Hashable, Sendable {
     public var savesWeighIns: Bool { self == .connected || self == .weighInsOnly }
 }
 
+/// What Stadig Lift may save to Health on this device. It goes by workouts, the one thing every
+/// session writes; reading isn't in it, since Health doesn't say whether that was allowed.
+public enum TrainingHealthConnection: Hashable, Sendable {
+    /// No Health here, or the bridge is switched off.
+    case unavailable
+    /// Not asked on this device yet, so asking shows the system's sheet.
+    case notAsked
+    case connected
+    /// Asked, and saving workouts isn't allowed.
+    case off
+}
+
 extension HealthBridge {
+    /// What this device allows Stadig Lift to save now. Asks nothing. Off the caller's actor, as
+    /// `nutritionConnection` is.
+    @concurrent
+    public func trainingConnection() async -> TrainingHealthConnection {
+        #if canImport(HealthKit)
+        guard let store else { return .unavailable }
+        switch store.authorizationStatus(for: HKObjectType.workoutType()) {
+        case .notDetermined: return .notAsked
+        case .sharingAuthorized: return .connected
+        default: return .off
+        }
+        #else
+        return .unavailable
+        #endif
+    }
+
     /// What this device allows Stadig Macro to save now. Asks nothing, and can change whenever the
     /// person has been in the Health app, so read it again when the app comes to the front. Food goes
     /// by its energy, which every food saved has and `saveFoods` goes by too.

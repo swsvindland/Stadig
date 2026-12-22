@@ -42,6 +42,8 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     public var benchmark: EnduranceBenchmark
     /// Exercises the person never wants programmed.
     public var avoid: Set<String>
+    /// Whether earlier versions saved to Health, one switch for every device. Each device now has its own
+    /// (HealthBridge's `HealthChoice`), and this stands only until it's used there. No longer written.
     public var saveToHealth: Bool
     public var onboardedAt: Date?
     public var assessmentStart: Day?

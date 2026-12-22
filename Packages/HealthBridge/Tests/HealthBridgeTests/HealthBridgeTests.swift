@@ -250,11 +250,11 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
         await bridge.deleteWorkout(id: UUID())
         await bridge.saveMeasurements(BodyMeasurements(day: .today, bodyFatPercent: 15, waistCm: 82))
         await bridge.deleteMeasurements(id: UUID())
-        await bridge.saveFoods([
-            HealthFood(
-                id: UUID(), date: past, name: "Oats", nutrients: Nutrients(kcal: 150, protein: 5, carbs: 27, fat: 3),
-                version: 1)
-        ])
+        let oats = HealthFood(
+            id: UUID(), date: past, name: "Oats", nutrients: Nutrients(kcal: 150, protein: 5, carbs: 27, fat: 3), version: 1)
+        #expect(await bridge.saveFoods([oats]).isEmpty, "nothing said to be saved that isn't")
+        #expect(await bridge.saveWeight(id: UUID(), date: past, kg: 80, version: 1) == false)
+        #expect(await bridge.trainingConnection() == .unavailable)
         await bridge.deleteFoods(ids: [UUID()])
         #expect(await bridge.weighIns(since: past, ownBundlePrefixes: []).isEmpty)
         #expect(await bridge.weighInChanges(after: nil, since: past, ownBundlePrefixes: []) == nil, "no changes, not \"everything deleted\"")

@@ -1,5 +1,4 @@
 import ExerciseLibrary
-import HealthBridge
 import LiftEngine
 import SwiftUI
 import SystemCore
@@ -217,26 +216,7 @@ struct TrainingSections: View {
         } footer: {
             Text("\(proportionTargets.detail) Focus areas come first, and nothing asks for fat loss once you're lean.")
         }
-        // Every device but the Mac has Health; there it can still be unavailable (switched off
-        // under tests), which leaves the rows in place with Connect off, as before.
-        if !Platform.isMac {
-            Section {
-                Button("Connect Apple Health") { Task { await model.connectHealth() } }
-                    .disabled(!HealthBridge.shared.isAvailable)
-                toggle("Save sessions to Health", \.saveToHealth)
-            } header: {
-                Text("Apple Health").eyebrow()
-            }
-        } else {
-            Section {
-                Text(
-                    "Apple Health lives on your iPhone, iPad, Apple Watch and Vision Pro, not this \(Platform.deviceName). What you log here, and the outside workouts your iPhone brings in from Health, reach it through iCloud. Steps, sleep, heart rate and Health's weigh-ins stay on your other devices, and sessions logged here aren't saved to Health."
-                )
-                .font(.callout).foregroundStyle(.secondary)
-            } header: {
-                Text("Apple Health").eyebrow()
-            }
-        }
+        HealthSection()
     }
 
     /// The chosen set, or the one for the person's standards.

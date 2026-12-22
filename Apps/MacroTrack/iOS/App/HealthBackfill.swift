@@ -2,6 +2,7 @@ import Foundation
 import HealthBridge
 import NutritionEngine
 import OSLog
+import Observation
 import SystemCore
 import SystemStore
 
@@ -35,8 +36,10 @@ import UIKit
 /// front, when the phone is unlocked and when Health is connected. What Health wouldn't take at one
 /// pass (`HealthTakes`: the phone locked, Health not connected yet, or food or weigh-ins turned off
 /// in the Health app) isn't counted as handled: it waits for a pass that finds Health taking it, so
-/// the window fills in once it's allowed, however late that is.
-@MainActor
+/// the window fills in once it's allowed, however late that is. So does a thing Health was asked to
+/// take and wouldn't, and everything logged while the person has Health disconnected on this device,
+/// when there are no passes at all.
+@MainActor @Observable
 final class HealthBackfill {
     /// How far back things are checked: Health matters for the recent past, and the ledger stays small.
     static let window = 30
@@ -44,29 +47,36 @@ final class HealthBackfill {
 
     let store: RecordStore
     let health: any HealthCopies
+    /// The person's choice for this device, as it stands at each pass.
+    private let choice: @MainActor () -> HealthChoice
     /// Where the ledger is kept; nil keeps it for this run.
     private let defaults: UserDefaults?
     private(set) var ledger: [UUID: HealthLedgerEntry]
-    private var running: Task<Void, Never>?
-    private var runAgain = false
-    private var storeObserver: AnyObject?
-    private var unlockObserver: NotificationToken?
+    /// How many things Health wouldn't take at the last pass that had anything to write, for Settings.
+    private(set) var refused = 0
+    @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var runAgain = false
+    @ObservationIgnored private var storeObserver: AnyObject?
+    @ObservationIgnored private var unlockObserver: NotificationToken?
     /// Later food looked up in Health and found not there, at the version looked up: each is
     /// asked about once a run rather than every pass.
-    private var checkedLater: [UUID: Int] = [:]
+    @ObservationIgnored private var checkedLater: [UUID: Int] = [:]
 
     /// The live one, over the app's store and this device's Health, with a first pass now; nil where
     /// there's no Health (the Mac).
-    static func live(store: RecordStore) -> HealthBackfill? {
+    static func live(store: RecordStore, choice: @escaping @MainActor () -> HealthChoice) -> HealthBackfill? {
         guard HealthBridge.shared.isAvailable else { return nil }
-        let backfill = HealthBackfill(store: store, health: LiveHealthCopies(), defaults: .standard)
+        let backfill = HealthBackfill(store: store, health: LiveHealthCopies(), defaults: .standard, choice: choice)
         backfill.observe()
         backfill.run()
         return backfill
     }
 
-    init(store: RecordStore, health: any HealthCopies, defaults: UserDefaults?) {
+    init(
+        store: RecordStore, health: any HealthCopies, defaults: UserDefaults?, choice: @escaping @MainActor () -> HealthChoice = { HealthChoice() }
+    ) {
         self.store = store
+        self.choice = choice
         self.health = health
         self.defaults = defaults
         ledger = defaults.flatMap(Self.loadLedger) ?? [:]
@@ -79,6 +89,15 @@ final class HealthBackfill {
         #if canImport(UIKit)
         unlockObserver = NotificationToken.observe(UIApplication.protectedDataDidBecomeAvailableNotification) { [weak self] in self?.run() }
         #endif
+    }
+
+    /// Has the next pass compare everything in the window with Health again, whatever the ledger says is
+    /// there: some of it may never have gone in (an earlier version counted food it couldn't save as
+    /// handled) or have come from while saving was off. What Health holds still isn't written twice.
+    /// The ledger itself stays, since it's how a delete made meanwhile is found.
+    func checkAgain() {
+        for id in ledger.keys { ledger[id]?.recheck = true }
+        persist()
     }
 
     /// A pass now, or straight after the one running, so a burst of imports makes at most two.
@@ -98,6 +117,8 @@ final class HealthBackfill {
 
     /// One pass over the window ending `now`.
     func pass(now: Date = Date()) async {
+        let choice = choice()
+        guard !choice.isDisconnected else { return }
         let since = Day(now).adding(days: -Self.window)
         let settings = MacroSettings.inForce(store.all(MacroSettings.self))
         let log = FoodLog(store.all(FoodEntry.self), now: now)
@@ -110,15 +131,16 @@ final class HealthBackfill {
         let doses = store.all(SupplementLog.self)
         let weighIns = store.all(WeighIn.self)
         let items = Self.items(entries: entries, water: water, doses: doses, weighIns: weighIns, since: since, setUp: settings?.onboardedAt)
-        let pending = items.filter { item in ledger[item.id].map { !Self.isCurrent($0.version, item.version) } ?? true }
+        let pending = items.filter { item in ledger[item.id].map { $0.recheck == true || !Self.isCurrent($0.version, item.version) } ?? true }
         let gone = Self.gone(
             ledger: ledger, items: items, since: since, unmarked: { unmarked(of: $0, later: later) }, deleted: { deletions(of: $0) })
         defer { keep(since: since) }
+        if pending.isEmpty { refused = 0 }
         guard !pending.isEmpty || !gone.isEmpty || !unknown.isEmpty else { return }
 
         // Someone who doesn't write to Health from Stadig Macro wants none of this: what's here now
         // counts as handled, so turning it on later doesn't pour in the past.
-        guard settings?.saveToHealth ?? true else {
+        guard choice.savesNow(synced: settings?.saveToHealth ?? true) else {
             for item in pending { ledger[item.id] = HealthLedgerEntry(item, written: false) }
             return
         }
@@ -144,18 +166,26 @@ final class HealthBackfill {
         }
         guard !pending.isEmpty else { return }
         // Nil when Health couldn't be read: the next pass tries again rather than write blind.
-        guard let foods = await health.versions(foods: pending.filter { $0.source != .weighIn }.map(\.id)),
+        guard let heldFoods = await health.versions(foods: pending.filter { $0.source != .weighIn }.map(\.id)),
             let weights = await health.versions(weights: pending.filter { $0.source == .weighIn }.map(\.id))
         else { return }
-        let plan = Self.plan(pending, held: foods.merging(weights) { max($0, $1) })
+        let plan = Self.plan(pending, held: heldFoods.merging(weights) { max($0, $1) })
         for item in plan.handled { ledger[item.id] = HealthLedgerEntry(item, written: false) }
+        refused = 0
         guard !plan.write.isEmpty else { return }
-        await health.save(foods: plan.write.compactMap(\.food))
+        let foods = plan.write.compactMap(\.food)
+        var saved = foods.isEmpty ? [] : await health.save(foods: foods)
         for item in plan.write {
-            if case .weight(let kg, let date) = item.kind { await health.save(weight: item.id, date: date, kg: kg, version: item.version) }
-            ledger[item.id] = HealthLedgerEntry(item, written: true)
+            if case .weight(let kg, let date) = item.kind,
+                await health.save(weight: item.id, date: date, kg: kg, version: item.version)
+            {
+                saved.insert(item.id)
+            }
         }
-        appLog.info("Health: wrote \(plan.write.count) things logged on other devices")
+        // Only what went in counts as handled: the rest is tried again at the next pass.
+        for item in plan.write where saved.contains(item.id) { ledger[item.id] = HealthLedgerEntry(item, written: true) }
+        refused = plan.write.count { !saved.contains($0.id) }
+        appLog.info("Health: wrote \(plan.write.count - self.refused) things, and \(self.refused) weren't taken")
     }
 
     /// The records of a kind still in the store whose Health copy should go anyway: a dose marked
@@ -183,6 +213,10 @@ final class HealthBackfill {
     /// Drops what's left the window, and keeps the ledger on the device when it changed.
     private func keep(since: Day) {
         ledger = ledger.filter { $0.value.day >= since }
+        persist()
+    }
+
+    private func persist() {
         guard let defaults else { return }
         // Keyed by the id's text, keys sorted, so the same ledger encodes the same and isn't rewritten.
         let encoder = JSONEncoder()
@@ -334,6 +368,8 @@ struct HealthLedgerEntry: Codable, Hashable, Sendable {
     var written: Bool
     var day: Day
     var source: HealthCopy.Source
+    /// To be looked up in Health again (`checkAgain`); nil once it has been.
+    var recheck: Bool?
 
     init(_ item: HealthCopy, written: Bool) {
         version = item.version
@@ -370,8 +406,10 @@ protocol HealthCopies {
     /// app on any device; nil when the read failed.
     func versions(foods ids: [UUID]) async -> [UUID: Int]?
     func versions(weights ids: [UUID]) async -> [UUID: Int]?
-    func save(foods: [HealthFood]) async
-    func save(weight id: UUID, date: Date, kg: Double, version: Int) async
+    /// The ids that need no other try: saved, or with nothing in them for Health.
+    func save(foods: [HealthFood]) async -> Set<UUID>
+    /// Whether it went in.
+    func save(weight id: UUID, date: Date, kg: Double, version: Int) async -> Bool
     func delete(foods ids: [UUID]) async
     func delete(weight id: UUID) async
 }
@@ -379,9 +417,9 @@ protocol HealthCopies {
 /// This device's Health: writes through HealthBridge (by sync identifier, replacing earlier
 /// versions), and reads of what's there by the same identifiers.
 struct LiveHealthCopies: HealthCopies {
-    func save(foods: [HealthFood]) async { await HealthBridge.shared.saveFoods(foods) }
+    func save(foods: [HealthFood]) async -> Set<UUID> { await HealthBridge.shared.saveFoods(foods) }
 
-    func save(weight id: UUID, date: Date, kg: Double, version: Int) async {
+    func save(weight id: UUID, date: Date, kg: Double, version: Int) async -> Bool {
         await HealthBridge.shared.saveWeight(id: id, date: date, kg: kg, version: version)
     }
 
