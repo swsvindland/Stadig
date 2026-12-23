@@ -71,7 +71,7 @@ Rows 3 and 9.
 
 ### Task 4: Sources
 
-Row 5. "Sources" under onboarding's last step, the sauna and the summary opens a bottom sheet listing the studies behind the numbers, as iOS does (`Settings/SourceList.swift`, `LiftSources`, `SystemSources`). One DTO and one sheet serve all three and any later page; each study's link opens in the browser. Also show it where iOS's assessment page does, if that page exists on Android by now; if not, leave the sheet ready for it and say so in the report.
+Row 5. "Sources" under onboarding's last step, the sauna and the summary opens a bottom sheet listing the studies behind the numbers, as iOS does (`Settings/SourceList.swift`, `LiftSources`, `SystemSources`). One DTO and one sheet serve all three and any later page; each study's link opens in the browser. iOS's assessment page has no Sources link, so Android's won't either; M2c uses this sheet for the injury and illness footers (`lifeMode.injury`, `lifeMode.illness`), so take the topics and the screen's name as parameters, as `SourcesLink` does.
 
 **Tests:** a LiftCore test that every place iOS names has sources and every link parses as https; a golden; a device test that the sheet opens and lists them.
 
