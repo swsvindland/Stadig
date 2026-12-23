@@ -2,16 +2,6 @@ import Foundation
 import NutritionEngine
 import SystemCore
 
-/// What the logger offers for a time that isn't now: the foods and meals eaten around then, and
-/// what was eaten then on another recent day.
-struct TimedSuggestions {
-    var time: Date
-    var logAgain: [LogAgainItem]
-    var meals: [MealSuggestion]
-    /// "Same as yesterday" for that time, while that day has nothing logged near it.
-    var usual: Moment?
-}
-
 extension AppModel {
     /// Log Again in the logger, for the time it logs at.
     var loggerLogAgain: [LogAgainItem] { timedSuggestions?.logAgain ?? logAgain }
@@ -27,24 +17,13 @@ extension AppModel {
 
     /// The selected past day's usual times with nothing logged near them yet, each a tap from what
     /// was last eaten then. None once the day is marked complete or fasted: it's been caught up.
-    var catchUp: [UsualMeal] {
-        let state = state(of: selectedDay)
-        guard selectedDay < today, state != .complete, state != .fasting else { return [] }
-        return usualTimes.filter { !$0.logged }
-    }
+    var catchUp: [UsualMeal] { UsualMeals.missing(usualTimes, on: selectedDay, today: today, state: state(of: selectedDay)) }
 
     /// Usual times to pick in the logger: all of another day's, and today's up to now.
-    func usualLogTimes(now: Date = Date()) -> [Date] {
-        usualTimes.map(\.time).filter { selectedDay != today || $0 <= now }
-    }
+    func usualLogTimes(now: Date = Date()) -> [Date] { UsualMeals.times(usualTimes, on: selectedDay, today: today, now: now) }
 
-    /// A meal by name: the saved meal it is, a food alone by its whole name ("Nuts, almonds", not
-    /// "Nuts"), else its biggest foods ("Fish, potatoes and oil").
-    func name(of moment: Moment) -> String {
-        if let meal = SavedMeals.meal(for: moment.entries, in: savedMeals) { return meal.name }
-        if moment.entries.count == 1, let only = moment.entries.first { return only.name }
-        return SavedMeals.suggestedName(moment.entries)
-    }
+    /// A meal by name: its own when it's a saved one, else its foods'.
+    func name(of moment: Moment) -> String { SavedMeals.name(of: moment, in: savedMeals) }
 
     /// What was last eaten at a usual time, logged at that time on the day being caught up.
     func catchUp(_ usual: UsualMeal) {

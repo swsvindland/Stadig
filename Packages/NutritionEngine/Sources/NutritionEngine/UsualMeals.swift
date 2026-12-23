@@ -78,6 +78,18 @@ public enum UsualMeals {
         }
     }
 
+    /// A past day's usual times with nothing logged near them yet, each a tap from what was last
+    /// eaten then. None once the day is marked complete or fasted: it's been caught up.
+    public static func missing(_ usual: [UsualMeal], on day: Day, today: Day, state: DayState?) -> [UsualMeal] {
+        guard day < today, state != .complete, state != .fasting else { return [] }
+        return usual.filter { !$0.logged }
+    }
+
+    /// Usual times to pick from in the logger: all of another day's, and today's up to now.
+    public static func times(_ usual: [UsualMeal], on day: Day, today: Day, now: Date) -> [Date] {
+        usual.map(\.time).filter { day != today || $0 <= now }
+    }
+
     /// Of the meals in `pool` (their places, in order), each day's one nearest `minute` and within
     /// ``radius`` of it, the earlier of two as near. A meal's `day` counts from the first day read.
     static func nearestEachDay(to minute: Double, among pool: [Int], _ meals: [(day: Int, minute: Double)]) -> [Int] {

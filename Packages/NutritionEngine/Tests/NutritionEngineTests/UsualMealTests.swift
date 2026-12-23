@@ -73,6 +73,36 @@ struct UsualMealTests {
         #expect(!UsualMeals.on(yesterday, entries: weeks() + coffee, today: today, calendar: calendar)[0].logged)
     }
 
+    @Test("a day marked complete or fasted has nothing missing; one partly logged, or not marked, still does")
+    func aDayMarkedCompleteHasNothingMissing() {
+        let lunch = [food("Burrito", at(yesterday, 13, 20), kcal: 700)]
+        let usual = UsualMeals.on(yesterday, entries: weeks() + lunch, today: today, calendar: calendar)
+        func missing(_ state: DayState?, on day: Day? = nil) -> [Date] {
+            UsualMeals.missing(usual, on: day ?? yesterday, today: today, state: state).map(\.time)
+        }
+        let left = [at(yesterday, 8), at(yesterday, 15, 30), at(yesterday, 19)]
+        #expect(missing(nil) == left, "lunch is logged")
+        #expect(missing(.partial) == left)
+        #expect(missing(.inProgress) == left)
+        #expect(missing(.complete).isEmpty)
+        #expect(missing(.fasting).isEmpty)
+        // Today is logged as it goes, and a day to come has nothing to catch up.
+        #expect(missing(nil, on: today).isEmpty)
+        #expect(missing(nil, on: today.adding(days: 1)).isEmpty)
+    }
+
+    @Test("today's usual times to pick stop at now; another day has all of its own")
+    func timesToPick() {
+        let todays = UsualMeals.on(today, entries: weeks(), today: today, calendar: calendar)
+        let picks = UsualMeals.times(todays, on: today, today: today, now: at(today, 12, 30))
+        #expect(picks == [at(today, 8), at(today, 12, 30)])
+        for day in [yesterday, today.adding(days: 1)] {
+            let usual = UsualMeals.on(day, entries: weeks(), today: today, calendar: calendar)
+            #expect(UsualMeals.times(usual, on: day, today: today, now: at(today, 9)) == usual.map(\.time))
+            #expect(usual.count == 4)
+        }
+    }
+
     @Test("lunch at noon and snacks at 2 and 4 stay three times, not one long lunch")
     func closeTogether() {
         var entries: [FoodEntry] = []
