@@ -17,6 +17,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     val statusAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
     val onboardingAnswers = ArrayDeque<BridgeResult<MacroOnboardingScreen>>()
     val completeAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
+    val seedAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
 
     /** The status for the moment a call carries, for a test whose day moves. */
     var statusOf: ((CallMoment) -> MacroAppStatus)? = null
@@ -24,6 +25,7 @@ class FakeMacroAppBridge : MacroAppBridge {
     val statusCalls = mutableListOf<CallMoment>()
     val onboardingCalls = mutableListOf<MacroOnboardingRequest>()
     val completeCalls = mutableListOf<MacroOnboardingAnswers>()
+    val seedCalls = mutableListOf<Pair<MacroDebugSeed, CallMoment>>()
 
     /** The moments of the onboarding and completing calls, in order. */
     val onboardingMoments = mutableListOf<CallMoment>()
@@ -37,6 +39,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next completing call waits for it before it returns its answer; then it clears. */
     var completeHold: CompletableDeferred<Unit>? = null
+
+    /** The next seeding call waits for it before it returns its answer; then it clears. */
+    var seedHold: CompletableDeferred<Unit>? = null
 
     private var lastStatus: BridgeResult<MacroAppStatus>? = null
 
@@ -79,6 +84,19 @@ class FakeMacroAppBridge : MacroAppBridge {
         val gate = completeHold
         completeHold = null
         val answer = checkNotNull(completeAnswers.removeFirstOrNull()) { "No complete answer queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun debugSeed(
+        seed: MacroDebugSeed,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAppStatus> {
+        seedCalls += seed to CallMoment(nowMillis, zoneId)
+        val gate = seedHold
+        seedHold = null
+        val answer = checkNotNull(seedAnswers.removeFirstOrNull()) { "No seed answer queued" }
         gate?.await()
         return answer
     }

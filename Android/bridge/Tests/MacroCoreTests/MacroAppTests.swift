@@ -56,7 +56,7 @@ extension MacroCoreSuites {
         // MARK: The status and opening
 
         @Test func aNewStoreIsNotSetUp() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             #expect(
                 try app.statusJSON(nowMillis: Self.now, zoneID: Self.newYork) == #"{"onboarded":false,"revision":0,"today":"2026-12-14"}"#)
             // The same moment, where it's already the next day.
@@ -66,7 +66,7 @@ extension MacroCoreSuites {
         }
 
         @Test func anUnknownZoneIsRefused() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let refused = MacroCoreError.unknownTimeZone("Mars/Olympus")
             #expect(throws: refused) { try app.statusJSON(nowMillis: Self.now, zoneID: "Mars/Olympus") }
             #expect(throws: refused) { try Self.finish(app, zone: "Mars/Olympus") }
@@ -81,13 +81,13 @@ extension MacroCoreSuites {
                     newer.close()
                 }
                 let before = try Data(contentsOf: URL(fileURLWithPath: path))
-                #expect(throws: MacroCoreError.newerData) { try MacroApp(path: path, inMemory: false) }
+                #expect(throws: MacroCoreError.newerData) { try MacroApp(path: path, catalogPath: "", inMemory: false) }
                 #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == before)
             }
         }
 
         @Test func aPathThatCantBeMadeIsAStorageError() {
-            let error = #expect(throws: MacroCoreError.self) { try MacroApp(path: "/nonexistent/dir/macro.sqlite", inMemory: false) }
+            let error = #expect(throws: MacroCoreError.self) { try MacroApp(path: "/nonexistent/dir/macro.sqlite", catalogPath: "", inMemory: false) }
             guard case .storage = error else {
                 Issue.record("Expected .storage, got \(String(describing: error))")
                 return
@@ -97,7 +97,7 @@ extension MacroCoreSuites {
         // MARK: Finishing setup
 
         @Test func finishingSavesTheThree() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let status = try Self.finish(app)
             #expect(status.onboarded && status.today == "2026-12-14")
             #expect(status.revision > 0)
@@ -123,7 +123,7 @@ extension MacroCoreSuites {
 
         /// The picker showed 1990, so that's the year saved; a height or a weight nobody typed isn't made up.
         @Test func whatTheScreenShowedIsWhatIsSaved() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             var answers = Self.answers
             answers.birthYear = nil
             answers.heightText = ""
@@ -136,7 +136,7 @@ extension MacroCoreSuites {
         }
 
         @Test func finishingTwiceSavesOnce() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let first = try Self.finish(app)
             let again = try Self.finish(app, Self.answers, Self.now + 2 * Self.day)
             #expect(again.onboarded && again.revision == first.revision && again.today == "2026-12-16")
@@ -146,7 +146,7 @@ extension MacroCoreSuites {
         }
 
         @Test func aFinishThatFailedCarriesOn() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             failSaving(MacroSettings.self, of: app)
             let error = #expect(throws: MacroCoreError.self) { try Self.finish(app) }
             guard case .storage = error else {
@@ -165,7 +165,7 @@ extension MacroCoreSuites {
 
         /// The settings say onboarded before the weigh-in is saved: a screen that left setup then would never save it.
         @Test func aWeighInThatFailedKeepsSetupOpen() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             failSaving(WeighIn.self, of: app)
             #expect(throws: MacroCoreError.self) { try Self.finish(app) }
             #expect(try app.database.all(MacroSettings.self).count == 1)
@@ -180,7 +180,7 @@ extension MacroCoreSuites {
         /// The weigh-in failed with the profile already in, and the person went back and changed their answers: what they said
         /// last is what's saved.
         @Test func answersChangedAfterAHalfDoneFinishAreSaved() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             failSaving(WeighIn.self, of: app)
             #expect(throws: MacroCoreError.self) { try Self.finish(app) }
 
@@ -204,7 +204,7 @@ extension MacroCoreSuites {
         /// Everything saved, and only the read after it failed: the finish hasn't returned, so the person is still in setup, and
         /// what they change there before trying again is what's saved.
         @Test func answersChangedAfterAFinishWhoseReadFailedAreSaved() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             app.beforeRead = { .storage("disk I/O error") }
             #expect(throws: MacroCoreError.storage("disk I/O error")) { try Self.finish(app) }
 
@@ -227,8 +227,8 @@ extension MacroCoreSuites {
         /// A store that says so is onboarded, whoever set it up: only this handle's own unfinished setup isn't.
         @Test func aStoreSetUpBeforeReadsAsOnboarded() throws {
             try withFolder { path in
-                try Self.finish(try MacroApp(path: path, inMemory: false))
-                let app = try MacroApp(path: path, inMemory: false)
+                try Self.finish(try MacroApp(path: path, catalogPath: "", inMemory: false))
+                let app = try MacroApp(path: path, catalogPath: "", inMemory: false)
                 #expect(try Self.status(app) == MacroAppStatus(onboarded: true, revision: 0, today: "2026-12-14"))
             }
         }
@@ -236,7 +236,7 @@ extension MacroCoreSuites {
         /// The zone the call names, not the process's (New York here): the assessment starts on that day, and a weigh-in from
         /// earlier the same day there stands.
         @Test func setupReadsItsDayInTheZoneGiven() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             // 00:30 on the 15th on Kiritimati, 05:30 on the 14th in New York. Six hours before is the 14th on Kiritimati.
             let halfPast = Self.now - 12_600_000
             try app.database.save([WeighIn(date: Self.date(halfPast - 6 * 3_600_000), kg: 81, updatedAt: Self.date(halfPast))])
@@ -245,14 +245,14 @@ extension MacroCoreSuites {
             #expect(Set(try app.database.all(WeighIn.self).map(\.kg)) == [81, 82], "yesterday's isn't today's")
 
             // Ten minutes before is the 15th there, and the 14th in New York.
-            let other = try MacroApp(path: "", inMemory: true)
+            let other = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try other.database.save([WeighIn(date: Self.date(halfPast - 600_000), kg: 81, updatedAt: Self.date(halfPast))])
             try Self.finish(other, Self.answers, halfPast, zone: "Pacific/Kiritimati")
             #expect(try other.database.all(WeighIn.self).map(\.kg) == [81])
         }
 
         @Test func answersSetupWouldntTakeSaveNothing() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             func refused(_ json: String) {
                 let error = #expect(throws: MacroCoreError.self) {
                     try app.completeOnboarding(answersJSON: json, nowMillis: Self.now, zoneID: Self.newYork)
@@ -282,7 +282,7 @@ extension MacroCoreSuites {
 
         /// The check-in is the one iOS's `AppModel` saves from the same records on the same day, field for field.
         @Test func readingTwiceSavesTheCheckInOnce() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1))
             let plans = try app.database.all(PhasePlan.self)
 
@@ -299,7 +299,7 @@ extension MacroCoreSuites {
 
         /// The check-in is stamped at the start of its day, so a deletion made since keeps it out: it's saved again from the clock.
         @Test func aCheckInDeletedTodayIsMadeAgain() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1))
             let due = SteadyEater.thisWeek
             try app.database.save([due])
@@ -314,7 +314,7 @@ extension MacroCoreSuites {
         /// A managed cut in its fifth week, at the week's check-in: both change, in one step, and as iOS's `AppModel` has them.
         @Test func aManagedPlansChangeIsSavedWithTheCheckIn() throws {
             try withFolder { path in
-                let app = try MacroApp(path: path, inMemory: false)
+                let app = try MacroApp(path: path, catalogPath: "", inMemory: false)
                 try SteadyEater.seed(app.database, today: Self.monday, managed: true)
                 #expect(try Self.status(app).revision == 1)
                 #expect(try app.database.all(CheckIn.self).count == 2)
@@ -326,14 +326,14 @@ extension MacroCoreSuites {
 
                 // The next reading finds nothing to save, on this handle and on one opened after it.
                 #expect(try Self.status(app, Self.now + 60_000).revision == 1)
-                let next = try MacroApp(path: path, inMemory: false)
+                let next = try MacroApp(path: path, catalogPath: "", inMemory: false)
                 #expect(try Self.status(next, Self.now + 120_000).revision == 0)
             }
         }
 
         /// The check-in is saved and the plan's change isn't: the next call reads what did land, and saves only the rest.
         @Test func aReadingThatFailedHalfWayIsFinishedByTheNext() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday, managed: true)
             failSaving(PhasePlan.self, of: app)
             #expect(throws: MacroCoreError.self) { try Self.status(app) }
@@ -349,7 +349,7 @@ extension MacroCoreSuites {
 
         /// A read that fails before anything is saved leaves the handle as it was, and the next call reads.
         @Test func aReadThatFailedIsTriedAgain() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1))
             app.beforeRead = { .storage("disk I/O error") }
             #expect(throws: MacroCoreError.storage("disk I/O error")) { try Self.status(app, Self.tuesday) }
@@ -360,7 +360,7 @@ extension MacroCoreSuites {
 
         /// A plan saved before phases ended on Sundays goes onto the weeks before it's analysed, in the same step as the check-in.
         @Test func aPlanFromMidweekMovesOntoTheWeeks() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday)
             // A Wednesday: eight weeks from it end on a Tuesday.
             let begun = Day(year: 2026, month: 11, day: 4)
@@ -379,16 +379,51 @@ extension MacroCoreSuites {
 
         /// Before setup is done a reading saves nothing, whatever else the store holds.
         @Test func nothingIsSavedBeforeSetup() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1), onboarded: false)
             #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: false, revision: 0, today: "2026-12-15"))
             #expect(try app.database.all(CheckIn.self) == [SteadyEater.lastWeek])
         }
 
+        // MARK: Check-ins, a day at a time
+
+        /// Today's check-in and tomorrow's as two devices made them, each under an id of its own but the last, and the person's own
+        /// targets, which take the place of all three.
+        private func replacing(_ app: MacroApp) throws -> (old: [CheckIn], new: CheckInSaves) {
+            let tomorrow = Self.monday.adding(days: 1)
+            let old = [(UUID(), Self.monday, 0), (UUID(), tomorrow, 0), (CheckIn.id(for: tomorrow), tomorrow, 1)].map { id, day, later in
+                CheckIn(
+                    id: id, day: day, expenditure: 2_600, kcal: 2_300, protein: 170, carbs: 250, fat: 70, status: .updated, reason: "",
+                    updatedAt: Self.date(Self.now + later))
+            }
+            try app.database.save(old)
+            let own = OwnTargets.record(.grams(protein: 180, carbs: 210, fat: 60), on: Self.monday, expenditure: 2_600, plan: nil)
+            let new = CheckInSaves.own(own, stored: old)
+            try #require(new.saves.count == 2 && Set(new.deletes) == [old[0].id, old[1].id])
+            return (old, new)
+        }
+
+        @Test func eachDaysCheckInReplacesTheOthersOfItsDay() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let (_, new) = try replacing(app)
+            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let stored = try app.database.all(CheckIn.self)
+            #expect(Set(stored.map(\.id)) == Set(new.saves.map(\.id)) && stored.allSatisfy(\.isOwn))
+            #expect(try app.database.deletedIDs(CheckIn.self) == Set(new.deletes))
+        }
+
+        @Test func aFailureOnOneDayLeavesTheNextAsItWas() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let (old, new) = try replacing(app)
+            failSaving(CheckIn.self, of: app)
+            #expect(throws: MacroCoreError.self) { try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork)) }
+            #expect(Set(try app.database.all(CheckIn.self).map(\.id)) == [old[1].id, old[2].id], "tomorrow's wait for today's")
+        }
+
         // MARK: When it's analysed again
 
         @Test func theDayMovingAnalysesAgain() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try Self.finish(app)
             #expect(app.read?.analysedOn == Self.monday && app.read?.analysis?.assessment?.day == 1)
             #expect(try Self.status(app, Self.now + Self.day).today == "2026-12-15")
@@ -400,7 +435,7 @@ extension MacroCoreSuites {
 
         /// The same day in another zone has its 4 AM at another moment, so the analysis is for the zone too.
         @Test func anotherZoneAnalysesAgain() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try Self.finish(app)
             #expect(app.read?.zone.identifier == Self.newYork)
             #expect(try Self.status(app, zone: "America/Los_Angeles").today == "2026-12-14")
@@ -409,7 +444,7 @@ extension MacroCoreSuites {
 
         /// Food logged for later counts from its time, not before, and nothing is saved for it.
         @Test func foodLoggedForLaterCountsOnceItsTimeHasCome() throws {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try Self.finish(app)
             let lunch = Self.now + 3 * 3_600_000
             try app.database.save([

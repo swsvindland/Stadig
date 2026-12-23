@@ -85,7 +85,7 @@ class OnboardingStepsTest {
 
     private fun built(): MacroAppModel =
         MacroAppModel(
-            RealMacroAppBridge("", inMemory = true),
+            RealMacroAppBridge("", catalogPath = { null }, inMemory = true),
             System::currentTimeMillis,
             DeviceZone.zone,
             { DeviceZone.check().join() },

@@ -1,4 +1,5 @@
 import BridgeSupport
+import FoodDatabase
 import Foundation
 import NutritionEngine
 import SQLiteStore
@@ -13,6 +14,10 @@ import SystemRecords
 /// check-in, a managed plan's change and a plan's move onto the weeks (`MacroUpkeep`).
 public final class MacroApp {
     let database: RecordDatabase
+
+    /// USDA's foods, from the file Android copied out of the app's assets: never the package's own copy, whose `Bundle.module`
+    /// ends the process there. Without a file it can open, it finds nothing, and everything else works.
+    let catalog: FoodCatalog
 
     /// The writes this handle has made, from 0: each batch of answers saved, and each reading that saved something.
     var revision = 0
@@ -43,12 +48,16 @@ public final class MacroApp {
     /// Opens the store: the SQLite file at `path` (made, with its folder, if it isn't there), or a database that lives as long
     /// as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is `.newerData` and is left
     /// as it was; anything else SQLite or the file system refuses is `.storage`.
-    public init(path: String, inMemory: Bool) throws(MacroCoreError) {
+    ///
+    /// `catalogPath` is the USDA catalog's file, or empty when there is none.
+    public init(path: String, catalogPath: String, inMemory: Bool) throws(MacroCoreError) {
         do {
             database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
         } catch {
             throw MacroCoreError(error)
         }
+        // The region only ranks packaged foods, and USDA's are none.
+        catalog = FoodCatalog(usda: catalogPath.isEmpty ? nil : URL(fileURLWithPath: catalogPath), off: nil, region: "us")
     }
 
     /// Whether the person has set up, as `BridgeJSON` of a `MacroAppStatus`.
@@ -138,14 +147,14 @@ public final class MacroApp {
         }
     }
 
-    private func status(_ moment: Moment) -> MacroAppStatus {
+    func status(_ moment: Moment) -> MacroAppStatus {
         // Not while a finish is half done: the settings are saved and the weigh-in isn't, and a screen that read "onboarded" now
         // would leave setup before its retry. A store set up before this handle reads as it is.
         let halfDone = savedSettings && !finishedSetup
         return MacroAppStatus(onboarded: (read?.onboarded ?? false) && !halfDone, revision: revision, today: moment.today.iso)
     }
 
-    private static func decode<Value: Decodable>(_ json: String) throws(MacroCoreError) -> Value {
+    static func decode<Value: Decodable>(_ json: String) throws(MacroCoreError) -> Value {
         do {
             return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
         } catch {
@@ -180,7 +189,7 @@ public final class MacroApp {
 
     /// The first read, and the analysis again once the day in the zone has moved, the zone has, or food logged for later has
     /// come due.
-    private func refresh(_ moment: Moment) throws(MacroCoreError) {
+    func refresh(_ moment: Moment) throws(MacroCoreError) {
         guard let read, !stale else { return try reload(moment) }
         if read.analysedOn != moment.today || read.zone != moment.zone || read.foodLog.isStale(at: moment.now) {
             try analyse(read, moment)
@@ -266,7 +275,7 @@ public final class MacroApp {
             calendar: moment.calendar)
     }
 
-    private func all<Record: StoredRecord>(_ type: Record.Type) throws(MacroCoreError) -> [Record] {
+    func all<Record: StoredRecord>(_ type: Record.Type) throws(MacroCoreError) -> [Record] {
         do {
             return try database.all(type)
         } catch {
@@ -285,10 +294,33 @@ public final class MacroApp {
     // MARK: Writing
 
     /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted.
-    private func save<Record: StoredRecord>(_ records: [Record]) throws(MacroCoreError) {
+    func save<Record: StoredRecord>(_ records: [Record]) throws(MacroCoreError) {
         beforeSave?(Record.self)
         do {
             try database.save(records)
+        } catch {
+            throw MacroCoreError(error)
+        }
+        revision += 1
+        stale = true
+    }
+
+    /// Saves check-ins a day at a time, each day's replaced ones deleted just before its own is saved (`CheckInSaves`): stopped
+    /// part-way, no day has lost its check-in to one that never came.
+    func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) {
+        let stored = try all(CheckIn.self)
+        for checkIn in checkIns.saves {
+            let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
+            try delete(CheckIn.self, ids: replaced, moment)
+            try save([checkIn])
+        }
+    }
+
+    /// Deletes one batch and counts the write, as `save` does.
+    func delete<Record: StoredRecord>(_ type: Record.Type, ids: [UUID], _ moment: Moment) throws(MacroCoreError) {
+        guard !ids.isEmpty else { return }
+        do {
+            try database.delete(type, ids: ids, now: moment.now)
         } catch {
             throw MacroCoreError(error)
         }

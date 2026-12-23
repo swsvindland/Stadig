@@ -190,6 +190,16 @@ class MacroAppModel(
         }
     }
 
+    /**
+     * For debug builds (`-seedSampleData` and what goes with it): fills an empty store with the sample person, so a screen can be
+     * looked at without weeks of logging. The status after it is the state, and so is a failure, as at launch.
+     */
+    suspend fun debugSeed(seed: MacroDebugSeed) {
+        val id = knownZone()
+        val answer = bridge.debugSeed(seed, clock(), id).asState()
+        if (!closed) current.value = answer
+    }
+
     private fun failed(problem: BridgeProblem) {
         if (!closed) current.value = MacroAppState.Failed(problem)
     }
