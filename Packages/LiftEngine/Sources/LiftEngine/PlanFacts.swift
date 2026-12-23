@@ -102,7 +102,7 @@ public enum PlanFacts {
 
     /// What the block favours, in its order, less what it asks for neither more nor less of.
     public static func priorities(_ mesocycle: Mesocycle, analysis: LiftAnalysis) -> [Priority] {
-        mesocycle.priorities.filter { $0.emphasis != 0 }.map { priority in
+        mesocycle.weighedPriorities.map { priority in
             let less = priority.emphasis < 0
             return Priority(
                 label: priority.label, reason: less ? priority.reason.prefix(1).lowercased() + priority.reason.dropFirst() : priority.reason,
@@ -136,6 +136,11 @@ public enum PlanFacts {
     public static func extras(_ day: PlannedDay) -> [SessionBlockPlan] {
         day.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }
     }
+}
+
+extension Mesocycle {
+    /// The priorities that ask for more or less of something, in the block's order.
+    public var weighedPriorities: [TrainingPriority] { priorities.filter { $0.emphasis != 0 } }
 }
 
 extension SlotPlan {

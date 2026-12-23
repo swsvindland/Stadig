@@ -274,7 +274,7 @@ struct LifeModeEditor: View {
                         Text(
                             "Filtering uses the joints each exercise loads. Add any back or take more out by hand. Persistent or worsening pain means a physio or doctor, not more training around it."
                         )
-                        SourcesLink([LiftSources.comingBack], screen: "lifeMode.injury")
+                        SourcesLink(.injury)
                     }
                 }
                 .sheet(isPresented: $showExercises) { InjuryOverrides(injury: binding) }
@@ -291,7 +291,7 @@ struct LifeModeEditor: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Exempt from Discipline. Coming back counts as stress too, so the first week back is lighter.")
-                SourcesLink([LiftSources.comingBack], screen: "lifeMode.illness")
+                SourcesLink(.illness)
             }
         }
     }

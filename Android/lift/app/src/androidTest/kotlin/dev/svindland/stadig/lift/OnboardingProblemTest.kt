@@ -69,8 +69,10 @@ class OnboardingProblemTest {
                 FirstCallFails(RealLiftAppBridge("", inMemory = true)),
                 System::currentTimeMillis,
                 DeviceZone.zone,
+                { DeviceZone.check().join() },
                 scope,
                 RestAlarm.None,
+                { true },
             )
         model = built
         rule.setContent {

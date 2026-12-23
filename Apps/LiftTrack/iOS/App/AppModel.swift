@@ -146,16 +146,15 @@ final class AppModel {
     /// The sauna or steam room sessions end with where the gym has one, and its minutes as things
     /// stand: what the plan and the program say about it, from an hour (`heatOffer(minutes:)`).
     private(set) var heatOffer: HeatDose.Offer?
+    /// The scores and how far each has moved, replaced only when a score's line changes.
+    private var standings = ScoreStandings(lines: [], today: .today)
     /// The six scores as Your shape shows them: this app's, fresh, with Stadig Macro's once it's set
     /// up too (`StatsBoard`), so both apps give the same numbers.
-    private(set) var stats: [StatLine] = []
+    var stats: [StatLine] { standings.lines }
     /// Your shape as it stood when the look-back began (`StatsBoard.earlier`), for its dashed outline.
-    private(set) var earlierShape: EarlierShape?
+    var earlierShape: EarlierShape? { standings.earlier }
     /// How far Physique has moved over the look-back ("+3 since August"), for Body.
-    private(set) var physiqueChange: ScoreChange?
-    /// How far each score has moved over the year ("+12 this year", or since the readings began),
-    /// for Progress's Year. The month's is each line's own `change`.
-    private(set) var yearChanges: [StatKind: ScoreChange] = [:]
+    var physiqueChange: ScoreChange? { standings.physiqueChange }
 
     // Live session and presentation.
     var live: LiveSession? {
@@ -452,12 +451,7 @@ final class AppModel {
         var summary = Analyst.summary(state, analysis)
         let scores = recordScores(summary.stats)
         let lines = StatsBoard.lines(lift: summary, macro: macroSummary, histories: [scores] + [macroScores].compactMap(\.self), today: today)
-        if lines != stats {
-            stats = lines
-            earlierShape = StatsBoard.earlier(lines, today: today)
-            physiqueChange = lines.first { $0.stat == .physique }?.change(over: StatsBoard.lookBack(today: today), today: today)
-            yearChanges = Self.changes(lines) { $0.change(over: .year, today: today) }
-        }
+        if lines != stats { standings = ScoreStandings(lines: lines, today: today) }
         var calendar = analysis.calendar
         summary.updated = .distantPast
         calendar.updated = .distantPast
@@ -481,16 +475,7 @@ final class AppModel {
 
     /// How far each score has moved over Progress's range, by stat: nothing for one with nothing to
     /// measure from.
-    func changes(over range: ProgressRange) -> [StatKind: ScoreChange] {
-        switch range {
-        case .month: Self.changes(stats) { $0.change }
-        case .year: yearChanges
-        }
-    }
-
-    private static func changes(_ lines: [StatLine], _ change: (StatLine) -> ScoreChange?) -> [StatKind: ScoreChange] {
-        Dictionary(lines.compactMap { line in change(line).map { (line.stat, $0) } }, uniquingKeysWith: { first, _ in first })
-    }
+    func changes(over range: ProgressRange) -> [StatKind: ScoreChange] { standings.changes(over: range) }
 
     /// Today's scores into the store, a record a day that reaches the person's other devices, and
     /// the history they make into the shared container for Stadig Macro and the other devices' copy
@@ -847,9 +832,6 @@ final class AppModel {
     func standing(of exercise: Exercise) -> ExerciseStanding {
         ExerciseStanding(exercise, block: currentMesocycle, settings: settings, lifeModes: lifeModes, today: today)
     }
-
-    /// The injuries in force today, as their periods, so an override can be saved on the right one.
-    var activeInjuries: [LifeModePeriod] { LiftReading.activeInjuries(lifeModes, today: today) }
 
     /// Allows an exercise an injury rules out, or sets one it allows aside again: the same override
     /// the injury's own list makes, saved on that period so every app and device sees it.
@@ -1251,12 +1233,6 @@ final class AppModel {
     /// gathered rather than a pass over the sessions, so a screen can ask once per day as it draws.
     func slotStyles(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: [Int: SetStyle]] {
         knownNow.slotStyles(for: day, of: mesocycle)
-    }
-
-    /// "Weeks 3–4: 2 × 12, then a drop set" for each of a day's lifts that's styled in some week, by
-    /// slot.
-    func styleLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
-        knownNow.styleLines(for: day, of: mesocycle)
     }
 
     /// What Plan's day cards and pages say under a lift, by slot: the weeks it's styled, or "Then 2 fast

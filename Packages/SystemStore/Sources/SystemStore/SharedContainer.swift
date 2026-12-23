@@ -348,7 +348,7 @@ extension SharedKey where T == AppSummary {
 
 extension SharedKey where T == ScoreHistory {
     /// Each app's scores day by day, beside its summary, for how each has moved
-    /// (`SharedContainer.recordScores`).
+    /// (`RecordStore.recordScores`).
     public static func scores(_ app: AppID) -> SharedKey<ScoreHistory> {
         SharedKey(path: "apps/\(app.rawValue)/scores.json", schemaVersion: ScoreHistory.schemaVersion)
     }

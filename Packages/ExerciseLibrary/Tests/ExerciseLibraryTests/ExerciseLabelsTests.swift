@@ -35,4 +35,14 @@ struct ExerciseLabelsTests {
         #expect(bench.worked.map(\.primary) == [true, false, false])
         #expect(try exercise("wall-slides").worked.isEmpty)
     }
+
+    @Test func jointsComeMostStressedFirst() throws {
+        let squat = try exercise("barbell-back-squat")
+        let ordered = squat.jointsByStress
+        #expect(ordered.count > 1 && Set(ordered) == Set(squat.joints) && ordered.count == squat.joints.count)
+        #expect(zip(ordered, ordered.dropFirst()).allSatisfy { $0.stress >= $1.stress })
+        var bench = try exercise("barbell-bench-press")
+        bench.joints = [JointLoad(.elbow, .low), JointLoad(.wrist, .moderate), JointLoad(.shoulder, .high)]
+        #expect(bench.jointsByStress.map(\.joint) == [.shoulder, .wrist, .elbow])
+    }
 }

@@ -1,0 +1,14 @@
+{
+  "action" : "class",
+  "actionID" : "deload-early",
+  "day" : "2026-12-10",
+  "effort" : "aboutRight",
+  "recovered" : "mostly",
+  "recurringID" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+  "rooms" : [
+    "sauna"
+  ],
+  "sessionID" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+  "week" : "2026-12-07",
+  "went" : true
+}

@@ -5,12 +5,15 @@ import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -34,9 +37,12 @@ sealed interface AppState {
  * status Swift reads as a [StateFlow], and a screen's ViewModel pulls its own JSON again when [AppStatus.revision] or
  * [AppStatus.today] moves. Every decision is Swift's; this carries the clock and the zone in, and keeps what came back.
  *
- * It reads the status once it is made, and again on every change of [zone] after the first value. [scope] is the
- * application's (the main thread's): the model's own state is touched only from it, and Swift's calls hop to
- * SwiftThread inside the bridge.
+ * No call goes before [zone] has an id, which is null until Swift has said which zone it uses (P129). It reads the status
+ * then, again on every change of the zone, and by the minute while [followTheClock] runs. Every call first waits for
+ * [checkZone] (`DeviceZone.check`), so [zone] is the phone's by the time it is read: a phone that slept through a flight still
+ * has the old one here, and what a call saves (a session's own zone, setup's first day) would be in it. [scope] is the
+ * application's (the main thread's): the model's own state is touched only from it, and Swift's calls hop to SwiftThread
+ * inside the bridge.
  *
  * The live session goes through it too: every answer of [session] moves the status, and the [restAlarm] is made to match
  * the screen each answer shows (P70). An alarm is taken back when its rest is cut short, when the person watched it run out
@@ -46,22 +52,23 @@ sealed interface AppState {
 class LiftAppModel(
     private val bridge: LiftAppBridge,
     private val clock: () -> Long,
-    private val zone: StateFlow<String>,
+    private val zone: StateFlow<String?>,
+    private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
     private val restAlarm: RestAlarm,
     /** Whether the app is on screen now: a rest that runs out while it is was seen to end, so its alarm has nothing to say. */
-    private val inFront: () -> Boolean = { true },
+    private val inFront: () -> Boolean,
 ) {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
 
-    private val readProblems = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
+    private val problemsWhileReady = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
 
     /**
-     * A read that failed while the app was [AppState.Ready] (P77): the state stays Ready, and the problem is sent here once
-     * for whichever screen is showing to say.
+     * A read, or a tap on Today, that failed while the app was [AppState.Ready] (P77): the state stays Ready, and the problem
+     * is sent here once for whichever screen is showing to say.
      */
-    val problems: SharedFlow<BridgeProblem> = readProblems.asSharedFlow()
+    val problems: SharedFlow<BridgeProblem> = problemsWhileReady.asSharedFlow()
 
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
@@ -74,20 +81,21 @@ class LiftAppModel(
 
     private var reading = false
     private var readAgain = false
+
+    /** Whether someone other than the clock asked for the next read: its problem is said, whatever the read before it did. */
+    private var asked = false
+    private var lastReadWorked = true
     private var closed = false
+
+    /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
+    private var readIn: String? = null
     private val watchingTheZone: Job
 
     init {
         refresh()
         watchingTheZone =
             scope.launch {
-                var last = zone.value
-                zone.collect { id ->
-                    if (id != last) {
-                        last = id
-                        refresh()
-                    }
-                }
+                zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
             }
     }
 
@@ -97,6 +105,11 @@ class LiftAppModel(
      * when it ends, so a zone that changed meanwhile is never missed.
      */
     fun refresh() {
+        asked = true
+        read()
+    }
+
+    private fun read() {
         if (closed) return
         if (reading) {
             readAgain = true
@@ -115,17 +128,48 @@ class LiftAppModel(
         }
     }
 
+    /**
+     * Reads the status on each whole minute of the clock until the caller's scope ends (P128): Swift says what today is, so a
+     * day that moved (midnight, a clock set by hand) reaches the screens within a minute with the app open. A whole minute
+     * since the epoch is one on the clock in every zone, as iOS's `EveryMinute` has it. A state that isn't Ready is left alone:
+     * the first read is under way, or a screen says it failed and has its own Try again. A store that goes on failing is a
+     * problem to say once, not each minute, until a read works again. Never returns.
+     */
+    suspend fun followTheClock(): Nothing {
+        while (true) {
+            delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
+            if (current.value is AppState.Ready) read()
+        }
+    }
+
     private suspend fun readOnce() {
         if (current.value is AppState.Failed) current.value = AppState.Opening
-        val answer = bridge.status(clock(), zone.value).asState()
-        // A model let go while the read was under way publishes nothing: a screen still holding it keeps what it showed.
+        val zoneId = knownZone()
+        // A model let go while it waited, or while the read was under way, asks for and publishes nothing: a screen still
+        // holding it keeps what it showed.
         if (closed) return
+        readIn = zoneId
+        val byTheClock = !asked
+        asked = false
+        val answer = bridge.status(clock(), zoneId).asState()
+        if (closed) return
+        val alreadySaid = byTheClock && !lastReadWorked
+        lastReadWorked = answer !is AppState.Failed
         // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
         if (answer is AppState.Failed && current.value is AppState.Ready) {
-            readProblems.tryEmit(answer.problem)
+            if (!alreadySaid) problemsWhileReady.tryEmit(answer.problem)
         } else {
             current.value = answer
         }
+    }
+
+    /**
+     * The zone, checked against the phone's and once Swift has said it. Every call takes it first and the clock after, so one
+     * that had to wait is for the moment it goes, not the one it was asked at.
+     */
+    private suspend fun knownZone(): String {
+        checkZone()
+        return zone.filterNotNull().first()
     }
 
     private fun BridgeResult<AppStatus>.asState(): AppState =
@@ -135,24 +179,45 @@ class LiftAppModel(
         }
 
     /** Onboarding's screen for [request], with the clock and zone of now. */
-    suspend fun onboarding(request: OnboardingRequest): BridgeResult<OnboardingScreen> =
-        bridge.onboarding(request, clock(), zone.value)
+    suspend fun onboarding(request: OnboardingRequest): BridgeResult<OnboardingScreen> {
+        val zoneId = knownZone()
+        return bridge.onboarding(request, clock(), zoneId)
+    }
 
     /** Today's screen for Short on time's pick ([minutes], null for the block's own length), with the clock and zone of now. */
-    suspend fun today(minutes: Int?): BridgeResult<TodayScreen> = bridge.today(minutes, clock(), zone.value)
+    suspend fun today(minutes: Int?): BridgeResult<TodayScreen> {
+        val zoneId = knownZone()
+        return bridge.today(minutes, clock(), zoneId)
+    }
+
+    /**
+     * A tap on Today that writes, with the clock and zone of now. An answer sets [AppState.Ready] with its status, whose
+     * revision has the screens read again. A failure leaves the state as it was and goes out on [problems]: nothing was
+     * saved, so the same tap can be made again.
+     */
+    suspend fun todayAnswer(request: TodayRequest): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.todayAnswer(request, clock(), zoneId)
+        when (result) {
+            is BridgeResult.Ok -> if (!closed) current.value = AppState.Ready(result.value)
+            is BridgeResult.Failed -> if (!closed) problemsWhileReady.tryEmit(result.problem)
+        }
+        return result
+    }
 
     /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
      * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the
-     * alarm back before Swift is asked, and sets it again from the last screen if the call fails, so a discard that didn't
+     * alarm back before anything else, and sets it again from the last screen if the call fails, so a discard that didn't
      * happen leaves the rest it was in.
      */
     suspend fun session(request: SessionRequest): BridgeResult<LiveSessionScreen> {
         val discarding = request.action == SessionActions.DISCARD
         if (discarding) restAlarm.cancel()
+        val zoneId = knownZone()
         val at = clock()
-        val result = bridge.session(request, at, zone.value)
+        val result = bridge.session(request, at, zoneId)
         when (result) {
             is BridgeResult.Ok -> {
                 if (!closed) current.value = AppState.Ready(result.value.status)
@@ -169,14 +234,15 @@ class LiftAppModel(
     }
 
     /**
-     * Finishes the session. The alarm is cancelled before Swift is asked (a rest alarm that rings after the session is over
+     * Finishes the session. The alarm is cancelled before anything else (a rest alarm that rings after the session is over
      * is the worst of the ways this can go), and set again from the last screen if the call fails, so the person is still
      * in the rest they were in. An answer sets [AppState.Ready] with its status.
      */
     suspend fun finish(request: FinishRequest): BridgeResult<FinishResult> {
         restAlarm.cancel()
+        val zoneId = knownZone()
         val at = clock()
-        val result = bridge.finishSession(request, at, zone.value)
+        val result = bridge.finishSession(request, at, zoneId)
         when (result) {
             is BridgeResult.Ok -> {
                 if (!closed) current.value = AppState.Ready(result.value.status)
@@ -196,21 +262,25 @@ class LiftAppModel(
      * for the screens that follow it.
      */
     suspend fun summary(id: String): BridgeResult<SummaryScreen> {
-        val result = bridge.summary(id, clock(), zone.value)
+        val zoneId = knownZone()
+        val result = bridge.summary(id, clock(), zoneId)
         if (result is BridgeResult.Ok) refresh()
         return result
     }
 
     /** An exercise's swaps, with the clock and zone of now. Nothing is saved, so the state doesn't move. */
-    suspend fun swapOptions(request: SwapRequest): BridgeResult<SwapScreen> =
-        bridge.swapOptions(request, clock(), zone.value)
+    suspend fun swapOptions(request: SwapRequest): BridgeResult<SwapScreen> {
+        val zoneId = knownZone()
+        return bridge.swapOptions(request, clock(), zoneId)
+    }
 
     /**
-     * Debug builds only (`-startSession`, `-sessionAt`, `-gymSauna`): moves the app to the state the launch arguments ask for.
-     * An answer sets [AppState.Ready]; a failure is the state, as at launch.
+     * Debug builds only (`-seedSampleData`, `-startSession` and the rest of [DebugSession]): moves the app to the state the
+     * launch arguments ask for. An answer sets [AppState.Ready]; a failure is the state, as at launch.
      */
     suspend fun debugSession(arguments: DebugSession) {
-        when (val result = bridge.debugSession(arguments, clock(), zone.value)) {
+        val zoneId = knownZone()
+        when (val result = bridge.debugSession(arguments, clock(), zoneId)) {
             is BridgeResult.Ok -> if (!closed) current.value = AppState.Ready(result.value)
             is BridgeResult.Failed -> if (!closed) current.value = AppState.Failed(result.problem)
         }
@@ -239,7 +309,8 @@ class LiftAppModel(
 
     /** Finishes onboarding; when it works, the state is [AppState.Ready] with the new status. A failure leaves the state as it was. */
     suspend fun completeOnboarding(answers: OnboardingAnswers): BridgeResult<AppStatus> {
-        val result = bridge.completeOnboarding(answers, clock(), zone.value)
+        val zoneId = knownZone()
+        val result = bridge.completeOnboarding(answers, clock(), zoneId)
         if (result is BridgeResult.Ok && !closed) current.value = AppState.Ready(result.value)
         return result
     }
@@ -279,6 +350,7 @@ class LiftAppModel(
 }
 
 private const val PROBLEMS_BUFFER = 8
+private const val MINUTE_MILLIS = 60_000L
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class LiftStoreChoice { File, InMemory }

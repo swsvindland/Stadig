@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The whole app on a device, launched as the debug arguments say (the intent's `args` extra), over the real Swift: a new
@@ -123,6 +124,39 @@ class FirstRunTest {
         waitFor("today.resumeSession")
     }
 
+    /**
+     * The status is read by the minute only while the app is in front. The clock here stands a tenth of a second short of a
+     * minute, so the one that is followed asks ten times a second.
+     */
+    @Test
+    fun theMinutesClockStopsBelowResumed() {
+        val application = context.applicationContext as LiftApplication
+        val asked = AtomicInteger()
+        application.clock = {
+            asked.incrementAndGet()
+            JUST_SHORT_OF_A_MINUTE
+        }
+
+        fun askedIn(millis: Long): Int {
+            val before = asked.get()
+            Thread.sleep(millis)
+            return asked.get() - before
+        }
+        try {
+            launch("-uiTesting", "-skipOnboarding")
+            waitFor("today.screen")
+            assertTrue("The clock isn't followed on screen", askedIn(2_000) >= 4)
+            scenario!!.moveToState(Lifecycle.State.STARTED)
+            // A read that was under way ends first.
+            Thread.sleep(1_000)
+            assertEquals("Asked with the app behind another", 0, askedIn(2_000))
+            scenario!!.moveToState(Lifecycle.State.RESUMED)
+            assertTrue("The clock isn't followed on coming back", askedIn(2_000) >= 4)
+        } finally {
+            application.clock = System::currentTimeMillis
+        }
+    }
+
     private fun nameOf(tag: String): String =
         rule
             .onNodeWithTag(tag)
@@ -160,5 +194,10 @@ class FirstRunTest {
             for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
             if (had) aside.renameTo(file)
         }
+    }
+
+    private companion object {
+        /** 2026-12-16 10:59:59.9 UTC. */
+        const val JUST_SHORT_OF_A_MINUTE = 1_797_418_799_900
     }
 }

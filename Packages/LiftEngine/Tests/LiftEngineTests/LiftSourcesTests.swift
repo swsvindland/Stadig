@@ -28,6 +28,36 @@ struct LiftSourcesTests {
         #expect(Set(LiftSources.block).isSubset(of: LiftSources.all))
     }
 
+    /// By the names the links have on their pages, which the UI tests and Android look for: a page added is a line here.
+    @Test("every page with a Sources link has its topics, in order")
+    func pages() {
+        let topics: [String: [String]] = [
+            "onboarding": ["strength", "program", "effort", "rest", "recovery", "cutting"],
+            "today.steps": ["steps"],
+            "heat": ["heat"],
+            "summary": ["strength"],
+            "plan.why": ["program", "effort", "rest", "recovery", "cutting"],
+            "program": ["strength", "program", "effort", "rest"],
+            "program.block": ["program", "effort", "rest", "recovery", "cutting"],
+            "library": ["strength"],
+            "progress.strength": ["strength"],
+            "progress.shape": ["strength", "endurance", "mobility", "body"],
+            "progress.endurance": ["endurance", "zones"],
+            "progress.agility": ["mobility"],
+            "progress.ratingsPage": ["effort"],
+            "body": ["body"],
+            "body.proportions": ["body"],
+            "lifeMode.injury": ["comingBack"],
+            "lifeMode.illness": ["comingBack"],
+        ]
+        #expect(Set(LiftSources.Page.allCases.map(\.rawValue)) == Set(topics.keys))
+        for page in LiftSources.Page.allCases {
+            #expect(!page.topics.isEmpty, "\(page.rawValue)")
+            #expect(page.topics.map(\.id) == topics[page.rawValue], "\(page.rawValue)")
+            #expect(Set(page.topics).isSubset(of: LiftSources.all), "\(page.rawValue)")
+        }
+    }
+
     @Test("what the topics say is what the engine does")
     func inStep() {
         // Epley's formula, and the maximum heart rate from age.

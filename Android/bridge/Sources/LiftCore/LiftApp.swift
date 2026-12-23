@@ -11,12 +11,13 @@ import SystemRecords
 ///
 /// Kotlin asks, and gets screen JSON back (`BridgeJSON` of `AppContract.swift`'s values). Every call is given the
 /// moment and the zone it is for: nothing here reads the clock or the device's zone, so the same call at the same
-/// moment answers the same. The analysis is redone after every write, and when the day in the zone passed differs from
-/// the one analysed.
+/// moment answers the same. The analysis is redone after every write, and when the zone passed, or the day in it, differs
+/// from the one analysed.
 public final class LiftApp {
     let database: RecordDatabase
 
-    /// The writes this handle has made, from 0: records saved, and the live session's changes.
+    /// The writes this handle has made, from 0: records saved, and the live session's changes. A call in another zone than the
+    /// last moves it too: what a screen shows can change with the zone and the day stay the same.
     var revision = 0
 
     /// What the store held when it was last read, and the analysis made from it. Nil until the first call needs it.
@@ -100,14 +101,21 @@ public final class LiftApp {
     }
 
     /// Today for the moment and zone given, as `BridgeJSON` of a `TodayScreen`: today's date and week, the session the
-    /// block plans for it (fitted to `minutes`, none being the block's own length: 0) or the one in progress, and the note
-    /// under it. Before onboarding there's a week and nothing else. Nothing is saved.
+    /// block plans for it (fitted to `minutes`, none being the block's own length: 0) or the one in progress, the note under
+    /// it, and the rows below: the banners, the scores, the assessment, what to do next, later today and outside the gym, and
+    /// the week's questions. Before onboarding there's a week and nothing else. Asking saves nothing, but the handle's first call,
+    /// which this can be, does two things once, and each moves the revision: a session left open past its window is closed and
+    /// its record saved (`restoreLive`), and blocks planned before weeks began on Mondays are moved to a Sunday end
+    /// (`LiftReading.weekAligned`).
     public func todayJSON(minutes: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         guard (0...600).contains(minutes) else { throw .invalidRequest("\(minutes) minutes isn't a session") }
         try restoreLive(moment)
+        let state = try current(moment)
         return BridgeJSON.string(
-            TodayScreen(try current(moment), today: moment.today, minutes: minutes == 0 ? nil : Int(minutes), live: live))
+            TodayScreen(
+                state, lift: state.profile.map { liftState(state, profile: $0, moment) }, moment: moment,
+                minutes: minutes == 0 ? nil : Int(minutes), live: live))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
@@ -234,6 +242,8 @@ public final class LiftApp {
         var profile: SharedProfile?
         var settings: LiftSettings
         var gym: Gym
+        /// Whether `gym` is a stored one: the stand-in for a missing one is never asked about.
+        var gymIsSaved: Bool
         var sessions: [SessionRecord]
         var activities: [ActivityLog]
         var measurements: [BodyMeasurements]
@@ -244,16 +254,21 @@ public final class LiftApp {
         var lifeModes: [LifeModePeriod]
         var analysis: LiftAnalysis?
         var snapshot: LiftSnapshot?
-        /// The day `analysis` is for.
+        /// The day `analysis` is for, and the zone it was made in: an activity's day is the one where the person is.
         var analysedOn: Day
+        var analysedIn: TimeZone
     }
 
     let catalog = ExerciseCatalog()
 
-    /// The first read, and the analysis again once the day in the zone has moved on.
+    /// The first read, and the analysis again once the zone or the day in it has moved on. A zone that keeps the day moves the
+    /// revision, as nothing else in the status would say that the screens are out of date. (Read again after a write, they
+    /// already know.)
     func refresh(_ moment: Moment) throws(LiftCoreError) {
         guard let read, !stale else { return try reload(moment) }
-        if read.analysedOn != moment.today { try recompute(moment) }
+        guard read.analysedOn != moment.today || read.analysedIn != moment.zone else { return }
+        try recompute(moment)
+        if read.analysedIn != moment.zone { revision += 1 }
     }
 
     /// What the store held as of the last read, analysed for the moment's day.
@@ -279,16 +294,17 @@ public final class LiftApp {
         // Blocks planned before weeks began on Mondays are moved to a Sunday end once, before they're read.
         let aligned = LiftReading.weekAligned(LiftReading.mesocycles(try all(Mesocycle.self)), today: moment.today)
         if !aligned.isEmpty { try save(aligned) }
-        let gym = LiftReading.gym(try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference()).gym
+        let (gym, gymIsSaved) = LiftReading.gym(
+            try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference())
         read = ReadState(
-            profile: profile, settings: settings, gym: gym, sessions: LiftReading.sessions(try all(SessionRecord.self)),
+            profile: profile, settings: settings, gym: gym, gymIsSaved: gymIsSaved, sessions: LiftReading.sessions(try all(SessionRecord.self)),
             activities: LiftReading.activities(try all(ActivityRecord.self)),
             measurements: LiftReading.measurements(try all(MeasurementRecord.self)),
             mobility: LiftReading.mobility(try all(MobilityRecord.self)),
             benchmarks: LiftReading.benchmarks(try all(BenchmarkRecord.self)),
             mesocycles: LiftReading.mesocycles(try all(Mesocycle.self)), weeks: LiftReading.weeks(try all(WeekAnswers.self)),
             lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)])),
-            analysedOn: moment.today)
+            analysedOn: moment.today, analysedIn: moment.zone)
         stale = false
         try recompute(moment)
     }
@@ -306,6 +322,7 @@ public final class LiftApp {
     private func recompute(_ moment: Moment) throws(LiftCoreError) {
         guard var state = read else { throw .storage("The store was not read") }
         state.analysedOn = moment.today
+        state.analysedIn = moment.zone
         defer { read = state }
         guard let profile = state.profile else {
             state.analysis = nil
@@ -332,6 +349,30 @@ public final class LiftApp {
         }
         revision += 1
         stale = true
+    }
+
+    /// Deletes records and counts the write, as `save` does.
+    func delete<Record: StoredRecord>(_ type: Record.Type, ids: [UUID], now: Date) throws(LiftCoreError) {
+        do {
+            try database.delete(type, ids: ids, now: now)
+        } catch {
+            throw LiftCoreError(error)
+        }
+        revision += 1
+        stale = true
+    }
+
+    /// The gym as changed, as iOS's `save(gym:)`: the later edit wins in the store, and the settings point at it.
+    func save(gym: Gym, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
+        var gym = gym
+        gym.updatedAt = moment.now
+        try save([gym])
+        if state.settings.gymID != gym.id {
+            var settings = state.settings
+            settings.gymID = gym.id
+            settings.updatedAt = moment.now
+            try save([settings])
+        }
     }
 }
 

@@ -76,8 +76,10 @@ class RestAlarmDeviceTest {
             bridge = RealLiftAppBridge("", inMemory = true),
             clock = { System.currentTimeMillis() + offset },
             zone = MutableStateFlow(OSLO),
+            checkZone = {},
             scope = scope,
             restAlarm = AlarmManagerRestAlarm(AlarmManagerClock(context), record),
+            inFront = { true },
         ).also { model = it }
 
     /** How long the first set's rest is, from a bridge of its own that ends nothing here: the rest's length is Swift's. */
@@ -88,8 +90,10 @@ class RestAlarmDeviceTest {
                     RealLiftAppBridge("", inMemory = true),
                     { PROBE_NOW },
                     MutableStateFlow(OSLO),
+                    {},
                     scope,
                     RestAlarm.None,
+                    { true },
                 )
             try {
                 probe.skipOnboarding()

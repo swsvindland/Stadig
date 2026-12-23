@@ -140,6 +140,14 @@ struct PlanFactsTests {
         #expect(rows.map(\.less) == [true, false])
     }
 
+    @Test func onlyWeighedPrioritiesAreListed() {
+        let more = priority(.region(.upperPull), 1, "Back lags")
+        let less = priority(.physique(.chest), -1, "Chest leads")
+        let mesocycle = planned(current, priorities: [less, priority(.region(.lower), 0, "Legs are level"), more])
+        #expect(mesocycle.weighedPriorities == [less, more], "in their order, their reasons as they are")
+        #expect(planned(current).weighedPriorities.isEmpty)
+    }
+
     @Test func aPriorityCarriesTheScoreItMoves() {
         var analysis = analyse([])
         analysis.strength.categories = [CategoryScore(category: .squat, oneRepMaxKg: 120, score: 52.6, exerciseID: "barbell-back-squat", day: today)]

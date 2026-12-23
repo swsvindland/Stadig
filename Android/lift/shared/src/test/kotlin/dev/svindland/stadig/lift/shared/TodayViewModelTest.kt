@@ -44,7 +44,7 @@ class TodayViewModelTest {
     private fun model() =
         LiftAppModel(fake, {
             0L
-        }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher), FakeRestAlarm(fake.log))
+        }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), FakeRestAlarm(fake.log), { true })
 
     @Test
     fun pullsOnStart() =
@@ -83,7 +83,7 @@ class TodayViewModelTest {
         }
 
     @Test
-    fun pullsAgainWhenTheDayMoves() =
+    fun aNewDayPullsTodayOnce() =
         runTest {
             fake.statusAnswers += status(today = "2026-10-19")
             fake.statusAnswers += status(today = "2026-10-20")
@@ -98,6 +98,11 @@ class TodayViewModelTest {
                     ?.session
                     ?.title,
             )
+            assertEquals(2, fake.todayCalls.size)
+            // The minutes after midnight read the new day again, and pull nothing.
+            model.refresh()
+            model.refresh()
+            assertEquals(4, fake.statusCalls.size)
             assertEquals(2, fake.todayCalls.size)
         }
 
@@ -271,6 +276,8 @@ class TodayViewModelTest {
             TodayScreen(
                 today = "2026-10-19",
                 week = emptyList(),
+                banners = emptyList(),
+                reentry = false,
                 session =
                     TodaySession(
                         title = "Upper A",
@@ -282,6 +289,7 @@ class TodayViewModelTest {
                         checkIn = false,
                         liftNames = listOf("squat"),
                         moreLifts = 0,
+                        shorterLifts = emptyList(),
                         exerciseCount = 5,
                         sets = 12,
                         mobilityMinutes = null,
@@ -293,6 +301,14 @@ class TodayViewModelTest {
                 live = null,
                 shortOnTime = emptyList(),
                 minutes = null,
+                scores = emptyList(),
+                assessment = null,
+                actions = emptyList(),
+                recovery = null,
+                quests = emptyList(),
+                declared = emptyList(),
+                logged = emptyList(),
+                weekQuestions = null,
             )
     }
 }

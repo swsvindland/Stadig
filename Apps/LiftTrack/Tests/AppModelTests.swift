@@ -22,6 +22,16 @@ struct AppModelTests {
         #expect(model.arrival == nil, "a store that keeps nothing has nothing coming from iCloud to wait for")
     }
 
+    @Test("What's known before there's a profile answers from the library alone")
+    func knownNowWithoutAProfileReadsTheLibraryAlone() {
+        let model = TestApp().model()
+        #expect(model.profile == nil && model.snapshot == nil)
+        #expect(model.knownNow.analysis == nil)
+        #expect(model.knownNow.today == model.today)
+        let swaps = model.swapCandidates(for: "barbell-back-squat")
+        #expect(!swaps.isEmpty && !swaps.contains { $0.id == "barbell-back-squat" })
+    }
+
     @Test("Onboarding saves the profile, settings, gym and measurements, and starts the assessment today")
     func onboarding() throws {
         let app = TestApp()
@@ -198,6 +208,52 @@ struct AppModelTests {
             let load = try #require(item.workSets.first?.loadKg)
             #expect(lesson.detail.contains(Format.number(load, digits: 2)), "\(lesson.title): \(lesson.detail), next time \(load)")
         }
+    }
+
+    /// What the sample lifter's life holds, whatever the weekday: the seed counts back from the real today, so its sessions land on
+    /// other days of the program each day.
+    @Test("The sample lifter has trained every training day for twenty days, gone to every class and checked in twice")
+    func theSampleLifterIsPinned() throws {
+        let app = TestApp()
+        let model = app.model()
+        SampleData.seedIfEmpty(model)
+        let today = model.today
+        let start = today.adding(days: -20)
+        let days = (0..<20).map { start.adding(days: $0) }
+
+        let profile = try #require(model.profile)
+        #expect(profile.goals == [.biggerAndStronger, .leaner])
+        #expect(profile.recurring.map(\.weekdays) == [[.tuesday, .thursday]])
+        #expect(model.gymIsSaved && model.settings.gymID == model.gym.id)
+        #expect(model.gym.recoveryAnswered == true && model.gym.apparatus.isDisjoint(with: [.sauna, .steamRoom]))
+        #expect(model.settings.selfReportedPhase == .maintaining && !model.settings.saveToHealth)
+        #expect(model.settings.onboardedAt.map { Day($0) } == today)
+        #expect(model.settings.assessmentStart == start)
+        let block = try #require(model.mesocycles.first?.block)
+        #expect(model.mesocycles.count == 1 && block.kind == .assessment && block.start == start && block.end.weekday == .sunday)
+
+        #expect(model.measurements.map(\.day) == [start, today.adding(days: -2)])
+        #expect(model.measurements.map(\.weightKg) == [82, nil] && model.measurements.map(\.waistCm) == [86, 85])
+
+        let training = days.filter { profile.schedule.trainingDays.contains($0.weekday) }
+        #expect(model.sessions.map(\.start) == training.map { $0.date().addingTimeInterval(17.5 * 3600) })
+        #expect(model.sessions.allSatisfy { $0.mesocycleID == model.mesocycles[0].id && $0.device == "iPhone" && $0.minutes == 62 })
+        #expect(model.sessions.map { $0.feedback?.soreness } == training.indices.map { $0 % 3 == 0 ? 2 : 1 })
+        #expect(model.sessions.map { $0.feedback?.energy } == training.indices.map { 3 + $0 % 2 })
+        // The bench as the engine takes it up, whichever weekdays its three days fall on.
+        #expect(model.sessions.compactMap { $0.workSets.last { $0.exerciseID == "barbell-bench-press" }?.loadKg } == [67.5, 70, 72.5])
+
+        let classes = days.filter { [.tuesday, .thursday].contains($0.weekday) }
+        #expect(model.activities.map(\.start) == classes.map { $0.date().addingTimeInterval(19 * 3600) })
+        #expect(model.activities.allSatisfy { $0.type == .bjj && $0.minutes == 75 && $0.intensity == 7 && $0.martialArts?.sparringRounds == 5 })
+
+        let checkIn = model.mobility.filter { $0.day == start.adding(days: 3) }
+        for test in MobilityTest.current {
+            #expect(checkIn.contains { $0.test == test && $0.value == SampleLifter.mobility[test] }, "\(test)")
+        }
+        #expect(model.benchmarks.map(\.day) == [start.adding(days: 4)] && model.benchmarks.map(\.value) == [52])
+        // A score each day of the twenty, and today's.
+        #expect(app.store.all(ScoreDayRecord.self).map(\.day).sorted() == days + [today])
     }
 
     @Test("Plan, start, log and finish records a session that's there after a relaunch")

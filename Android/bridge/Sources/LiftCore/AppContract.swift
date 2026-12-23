@@ -10,7 +10,7 @@ import Foundation
 /// Whether the person has set up, and which write and day the answer is for.
 struct AppStatus: Codable, Equatable {
     var onboarded: Bool
-    /// The writes this handle has made, from 0: Kotlin reads its screens again when it moves.
+    /// The writes this handle has made, from 0, and its moves to another zone: Kotlin reads its screens again when it moves.
     var revision: Int
     /// The id of the finished session whose summary Kotlin hasn't opened: a session left past the window, closed when this handle read
     /// it. Finishing never sets it; reading the summary clears it. Nil when there is none.

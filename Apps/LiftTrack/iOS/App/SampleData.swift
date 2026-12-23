@@ -5,88 +5,28 @@ import LiftEngine
 import SystemCore
 import SystemStore
 
-/// `-seedSampleData`: a lifter three weeks into the assessment, every session run through the
-/// real engine (plan, live session, autoregulation), so the screens show realistic data.
+/// `-seedSampleData`: the sample lifter (`SampleLifter.life`), three weeks into the assessment, with the
+/// steps and the scores the phone would have by now.
 @MainActor
 enum SampleData {
     static func seedIfEmpty(_ model: AppModel) {
         guard model.profile == nil else { return }
-        let start = Day.today.adding(days: -20)
-        let profile = SharedProfile(
-            goals: [.biggerAndStronger, .leaner], schedule: TrainingSchedule(daysPerWeek: 4, minutesPerSession: 60),
-            equipment: .fullGym, experience: .intermediate,
-            recurring: [RecurringActivity(activity: .bjj, weekdays: [.tuesday, .thursday], minutes: 75, intensity: 7)],
-            sex: .male, birthYear: 1991, heightCm: 180, units: UnitPreference(weight: .kg, length: .cm), createdBy: .liftTrack)
-        var settings = LiftSettings(selfReportedPhase: .maintaining, saveToHealth: false)
-        // Set up as setup does now, which asks about a sauna: neither, unless -gymSauna adds one.
-        let gym = Gym.preset(.fullGym, unit: .kg).answeringRecovery([])
-        settings.gymID = gym.id
-        // Two full check-ins, the left arm a little behind both times.
-        model.completeOnboarding(
-            profile: profile, settings: settings, gym: gym,
-            measurements: BodyMeasurements(
-                day: start, weightKg: 82, neckCm: 39, shouldersCm: 116, chestCm: 104, waistCm: 86,
-                naturalWaistCm: 82, hipsCm: 94, glutesCm: 100, armLeftCm: 35.2, armRightCm: 37,
-                thighLeftCm: 58, thighRightCm: 58.5, calfLeftCm: 38, calfRightCm: 38.2))
-        model.save(
-            measurements: BodyMeasurements(
-                day: .today.adding(days: -2), neckCm: 39, shouldersCm: 116.5, chestCm: 104.5, waistCm: 85,
-                naturalWaistCm: 81, hipsCm: 93.5, glutesCm: 100, armLeftCm: 35.6, armRightCm: 37.4,
-                thighLeftCm: 58.5, thighRightCm: 58.6, calfLeftCm: 38.1, calfRightCm: 38.2))
-        // Move the assessment back three weeks.
-        if var assessment = model.mesocycles.last {
-            assessment.block.start = start
-            model.save(assessment)
-            var s = model.settings
-            s.assessmentStart = start
-            model.save(settings: s)
-        }
-        var day = start
-        var sessionsDone = 0
-        while day < .today {
-            if profile.schedule.trainingDays.contains(day.weekday), let analysis = model.analysis, let next = analysis.next,
-                let mesocycle = analysis.mesocycle
-            {
-                var context = PlanningContext(
-                    catalog: model.catalog, gym: gym, profile: profile, settings: model.settings, trust: analysis.trust,
-                    phase: analysis.phase, life: analysis.life, history: analysis.history, bodyweightKg: 82,
-                    enduranceScore: analysis.endurance.score, sessionIndexInWeek: next.doneThisWeek)
-                // The mobility a session that day would have had, its test included.
-                context.mobility = analysis.mobilityHistory
-                // And cardio that asks for more than the last time.
-                context.cardio = analysis.cardio
-                let plan = SessionPlanner.plan(next.day, of: mesocycle, on: day, context: context)
-                let begin = day.date().addingTimeInterval(17.5 * 3600)
-                var live = LiveSession(plan: plan, device: "iPhone", now: begin)
-                let environment = SessionEnvironment(
-                    catalog: model.catalog, gym: gym, trust: analysis.trust, phase: analysis.phase.effects,
-                    bodyweightKg: 82, history: analysis.history, enduranceScore: nil, heartRateGuidedRest: false)
-                SampleLifter.perform(&live, growth: SampleLifter.growth(after: sessionsDone), environment: environment, begin: begin)
-                model.keep(
-                    SessionEnding.finish(
-                        live, feedback: SessionFeedback(soreness: sessionsDone % 3 == 0 ? 2 : 1, energy: 3 + sessionsDone % 2),
-                        now: begin.addingTimeInterval(62 * 60), timeZone: .current, zones: model.heartRateZones, strength: nil
-                    ).record)
-                sessionsDone += 1
-            }
-            if [.tuesday, .thursday].contains(day.weekday), day < .today {
-                model.save(
-                    activity: ActivityLog(
-                        type: .bjj, start: day.date().addingTimeInterval(19 * 3600), minutes: 75, intensity: 7,
-                        martialArts: MartialArtsDetails(classType: .sparring, sparringRounds: 5, roundsBeforeGassed: 4)))
-            }
-            day = day.adding(days: 1)
-        }
-        // Every test on the first Thursday, at the check-in; the sessions took the weak area's again since.
-        model.save(
-            mobility: MobilityTest.current.compactMap { test in
-                SampleLifter.mobility[test].map { MobilityResult(test: test, day: start.adding(days: 3), value: $0) }
-            })
-        model.save(benchmark: BenchmarkResult(benchmark: .stairs10min, day: start.adding(days: 4), value: 52))
+        let life = SampleLifter.life(
+            today: .today, timeZone: .current, device: "iPhone", catalog: model.catalog, nutrition: model.nutrition, zones: model.heartRateZones)
+        let store = model.store
+        store.save(ProfileRecord(life.profile))
+        store.save(life.measurements.map { MeasurementRecord($0) })
+        store.save(life.gym)
+        store.save(life.settings)
+        store.save(life.block)
+        store.save(life.sessions)
+        store.save(life.activities.map { ActivityRecord(log: $0) })
+        store.save(life.mobility.map { MobilityRecord($0) })
+        store.save(BenchmarkRecord(life.benchmark))
         model.steps = steps()
-        model.recompute()
+        model.reload()
         // The scores day by day since they began, arriving at today's.
-        model.store.save(scores(arrivingAt: model.stats, since: start, today: model.today))
+        store.save(scores(arrivingAt: model.stats, since: life.start, today: model.today))
         model.recompute()
     }
 

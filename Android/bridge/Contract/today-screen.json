@@ -1,15 +1,153 @@
 {
+  "actions" : [
+    {
+      "action" : "Mobility tests and measurements.",
+      "actionable" : true,
+      "detail" : "At the end of the deload.",
+      "id" : "check-in-2026-10-25",
+      "kind" : "checkIn",
+      "title" : "Check-in this week"
+    },
+    {
+      "action" : "Two minutes with a tape.",
+      "actionable" : false,
+      "detail" : "No tape measurements yet.",
+      "id" : "measure",
+      "kind" : "measure",
+      "title" : "Measurements due"
+    }
+  ],
+  "assessment" : {
+    "canFinishEarly" : true,
+    "complete" : false,
+    "learned" : [
+      "Working weights found for 12 of 12 exercises."
+    ],
+    "note" : "Week 2: the same lifts again.",
+    "progress" : 0.5,
+    "totalWeeks" : 4,
+    "week" : 2
+  },
+  "banners" : [
+    {
+      "id" : "3D9C5A74-2E8F-4BA0-9C43-7F5EAD9B8A32",
+      "kind" : "vacation",
+      "parts" : [
+
+      ],
+      "until" : "2026-10-25"
+    },
+    {
+      "crunchMinutes" : 20,
+      "equipment" : "Hotel gym",
+      "exempt" : false,
+      "id" : "4EAD6B85-3F9A-4CB1-8D54-8A6FBEAC9B43",
+      "kind" : "crunch",
+      "parts" : [
+
+      ],
+      "until" : "2026-10-25"
+    },
+    {
+      "id" : "5FBE7C96-4AAB-4DC2-9E65-9B7ACFBDAC54",
+      "kind" : "injury",
+      "parts" : [
+        "Left knee",
+        "Lower back"
+      ],
+      "severity" : "Moderate"
+    },
+    {
+      "id" : "6ACF8DA7-5BBC-4ED3-8F76-AC8BDACEBD65",
+      "illness" : "aboveNeck",
+      "illnessLabel" : "Head cold",
+      "kind" : "illness",
+      "parts" : [
+
+      ]
+    }
+  ],
+  "declared" : [
+    {
+      "activity" : "BJJ",
+      "logged" : true,
+      "recurringID" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+      "timeOfDay" : "Evening"
+    }
+  ],
   "hasBlock" : true,
   "live" : {
     "percentDone" : 42,
     "title" : "Upper A"
   },
+  "logged" : [
+    {
+      "activity" : "Running",
+      "id" : "9D2C7F10-4B1E-4E0B-8A35-6C1D9F2E7B44",
+      "intensity" : 7,
+      "minutes" : 35
+    }
+  ],
   "minutes" : 45,
   "note" : {
     "kind" : "restDay",
     "nextDay" : "2026-10-22",
     "text" : "Keep it easy."
   },
+  "quests" : [
+    {
+      "detail" : "Steps are behind the aim.",
+      "id" : "lift-2026-10-21-walk",
+      "minutes" : 30,
+      "moved" : false,
+      "title" : "30-minute walk"
+    },
+    {
+      "detail" : "It didn't fit.",
+      "id" : "lift-2026-10-21-core",
+      "moved" : true,
+      "title" : "Core this evening"
+    }
+  ],
+  "recovery" : {
+    "popUp" : true,
+    "rooms" : [
+      {
+        "id" : "sauna",
+        "label" : "Sauna"
+      },
+      {
+        "id" : "steamRoom",
+        "label" : "Steam room"
+      }
+    ]
+  },
+  "reentry" : true,
+  "scores" : [
+    {
+      "label" : "Strength",
+      "score" : 41,
+      "stat" : "strength",
+      "trend" : "onPace"
+    },
+    {
+      "label" : "Endurance",
+      "stat" : "endurance",
+      "trend" : "notEnoughData"
+    },
+    {
+      "label" : "Agility",
+      "score" : 58,
+      "stat" : "agility",
+      "trend" : "notEnoughData"
+    },
+    {
+      "label" : "Discipline",
+      "score" : 90,
+      "stat" : "discipline",
+      "trend" : "notEnoughData"
+    }
+  ],
   "session" : {
     "blockWeek" : 2,
     "checkIn" : true,
@@ -27,6 +165,21 @@
     "sessionCount" : 4,
     "sessionIndex" : 2,
     "sets" : 19,
+    "shorterLifts" : [
+      {
+        "liftNames" : [
+          "squat",
+          "bench press"
+        ],
+        "moreLifts" : 4
+      },
+      {
+        "liftNames" : [
+          "squat"
+        ],
+        "moreLifts" : 5
+      }
+    ],
     "stage" : "week",
     "title" : "Upper A"
   },
@@ -78,5 +231,53 @@
       "planned" : false,
       "trained" : false
     }
-  ]
+  ],
+  "weekQuestions" : {
+    "classes" : [
+      {
+        "activity" : "BJJ",
+        "day" : "2026-10-13",
+        "recurringID" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "timeOfDay" : "Evening"
+      }
+    ],
+    "efforts" : [
+      {
+        "id" : "easy",
+        "label" : "Easy"
+      },
+      {
+        "id" : "aboutRight",
+        "label" : "About right"
+      }
+    ],
+    "end" : "2026-10-18",
+    "logOtherStartMillis" : 1792339200000,
+    "recovered" : "mostly",
+    "recoveredChoices" : [
+      {
+        "id" : "yes",
+        "label" : "Yes"
+      },
+      {
+        "id" : "mostly",
+        "label" : "Mostly"
+      }
+    ],
+    "recoveredQuestion" : "Did you recover between sessions?",
+    "sessions" : [
+      {
+        "day" : "2026-10-13",
+        "effort" : "aboutRight",
+        "id" : "1B7A3E52-0C6D-4F8E-9A21-5D3C8B7F6E10",
+        "title" : "Upper A"
+      },
+      {
+        "day" : "2026-10-15",
+        "id" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+        "title" : "Lower A"
+      }
+    ],
+    "week" : "2026-10-12"
+  }
 }

@@ -26,6 +26,8 @@ import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -58,16 +60,17 @@ class LiftAppDeviceTest {
     private val sessionFile = File(folder, "lift.sqlite")
 
     /** The zone the process had when the test began, which a test that changes the phone's zone puts back. */
-    private var zoneBefore = ""
+    private var zoneBefore: String? = null
 
     @Before
     fun noteTheZone() {
-        zoneBefore = DeviceZone.zone.value
+        // The application asked Swift for it as the process began; the first answer waits for the library to load.
+        zoneBefore = runBlocking { DeviceZone.zone.filterNotNull().first() }
     }
 
     @After
     fun putTheZoneBackAndDeleteTheFile() {
-        runBlocking { DeviceZone.apply(zoneBefore) }
+        zoneBefore?.let { runBlocking { DeviceZone.apply(it) } }
         for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
         folder.deleteRecursively()
     }

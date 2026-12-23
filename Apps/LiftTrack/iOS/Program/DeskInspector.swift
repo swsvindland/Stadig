@@ -119,7 +119,7 @@ struct SlotInspector: View {
                     }
                     .padding(.top, 6)
                 }
-                SourcesLink([SystemSources.strength, LiftSources.program, LiftSources.effort, LiftSources.rest], screen: "program")
+                SourcesLink(.program)
             }
         } else {
             Text("Not done yet. Once it's in a session, its estimated one-rep max and its line show here.")
@@ -317,10 +317,10 @@ struct BlockOverview: View {
                     if let confidence = mesocycle.rationale.confidence {
                         Text(confidence).font(.footnote).foregroundStyle(Ink.text3)
                     }
-                    SourcesLink(LiftSources.block, screen: "program.block")
+                    SourcesLink(.programBlock)
                 }
                 .card(padding: 14, radius: 18)
-                let priorities = mesocycle.priorities.filter { $0.emphasis != 0 }
+                let priorities = mesocycle.weighedPriorities
                 if !priorities.isEmpty {
                     RowCard(title: "Priorities") {
                         ForEach(priorities) { priority in
@@ -350,12 +350,8 @@ struct BlockOverview: View {
     }
 
     private var calendar: [ProgramLayout.CalendarWeek] {
-        let vacations = model.lifeModes.compactMap { period -> DayRange? in
-            if case .vacation = period.kind { return period.range(openUntil: model.today) }
-            return nil
-        }
-        return ProgramLayout.calendar(
+        ProgramLayout.calendar(
             block: mesocycle.block, trainingDays: Set(model.profile?.schedule.trainingDays ?? []), trained: Set(model.sessions.map(\.day)),
-            vacations: vacations, today: model.today)
+            vacations: PlanFacts.vacations(model.lifeModes, today: model.today), today: model.today)
     }
 }
