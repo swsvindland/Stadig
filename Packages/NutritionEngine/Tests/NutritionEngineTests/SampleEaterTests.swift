@@ -113,9 +113,25 @@ struct SampleEaterTests {
             ])
     }
 
+    /// `-sampleProcessed`: the same draws over the convenient foods, so its numbers are its own.
     @Test func theConvenientWayEatsOtherFoods() {
-        let names = Set(Self.sample(.init(units: Self.metric, processed: true)).entries.map(\.name))
+        let sample = Self.sample(.init(units: Self.metric, processed: true))
+        let names = Set(sample.entries.map(\.name))
         #expect(names.contains("Pepperoni Pizza") && !names.contains("Salmon"))
+
+        #expect(sample.entries.count == 144)
+        #expect(abs(sample.entries.map(\.nutrients.kcal).reduce(0, +) - 32_662.9231) < 0.01)
+        // Yesterday's, each at its meal's time and three minutes after the one before it.
+        let yesterday = sample.entries.filter { $0.day == Self.today.adding(days: -1) }
+        let times = yesterday.map { entry in
+            let clock = Self.calendar.dateComponents([.hour, .minute], from: entry.date)
+            return "\(clock.hour ?? 0):\(clock.minute ?? 0) \(entry.name)"
+        }
+        #expect(
+            times == [
+                "8:0 Toaster Pastries", "8:3 Cola", "12:30 Chicken Nuggets", "19:0 Pepperoni Pizza", "19:3 Broccoli", "15:30 Whey Protein",
+                "16:30 Apple",
+            ])
     }
 
     @Test func aProfileAlreadyThereIsKept() {
