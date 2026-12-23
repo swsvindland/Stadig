@@ -178,10 +178,10 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func rowMenu(_ exercise: Exercise) -> some View {
-        if model.settings.avoid.contains(exercise.id) {
-            Button("Allow Back", systemImage: "arrow.uturn.backward") { model.setAside(exercise.id, false) }
-        } else if exercise.kind == .strength {
-            Button("Set Aside", systemImage: "nosign") { model.setAside(exercise.id, true) }
+        switch model.standing(of: exercise).action {
+        case .allowBack: Button("Allow Back", systemImage: "arrow.uturn.backward") { model.setAside(exercise.id, false) }
+        case .setAside: Button("Set Aside", systemImage: "nosign") { model.setAside(exercise.id, true) }
+        case nil: EmptyView()
         }
         Button("Show Substitutes", systemImage: "arrow.triangle.2.circlepath") { selection = exercise.id }
     }
@@ -297,14 +297,16 @@ private struct AsideButton: View {
     let exercise: Exercise
 
     var body: some View {
-        if model.settings.avoid.contains(exercise.id) {
+        switch model.standing(of: exercise).action {
+        case .allowBack:
             Button("Allow Back") { model.setAside(exercise.id, false) }
                 .help("Let the program use it again")
                 .accessibilityIdentifier("library.allowBack")
-        } else if exercise.kind == .strength {
+        case .setAside:
             Button("Set Aside") { model.setAside(exercise.id, true) }
                 .help("Never programme it; today's session swaps it out")
                 .accessibilityIdentifier("library.setAside")
+        case nil: EmptyView()
         }
     }
 }
@@ -349,13 +351,14 @@ struct ExerciseDetailView: View {
     }
 
     var body: some View {
+        let standing = model.standing(of: exercise)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                header
+                header(standing)
                 if let guide { ExerciseSteps(guide: guide) }
                 // Set aside or an injury's say matter before anything else; where it is in the block
                 // is a quiet line at the foot.
-                if isAside || !injuries.isEmpty { status }
+                if standing.comesFirst { status(standing) }
                 if sizeClass.isWide {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(spacing: 12) {
@@ -364,7 +367,7 @@ struct ExerciseDetailView: View {
                         }
                         VStack(spacing: 12) {
                             substitutes
-                            if !isAside && injuries.isEmpty { status }
+                            if !standing.comesFirst { status(standing) }
                             ExerciseFacts(exercise: exercise, showsCueAndMuscles: false).card()
                         }
                     }
@@ -372,7 +375,7 @@ struct ExerciseDetailView: View {
                     estimate
                     bestSets
                     substitutes
-                    if !isAside && injuries.isEmpty { status }
+                    if !standing.comesFirst { status(standing) }
                     ExerciseFacts(exercise: exercise, showsCueAndMuscles: false).card()
                 }
             }
@@ -383,7 +386,7 @@ struct ExerciseDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .background(.pageBackground)
-        .modifier(DetailChrome(title: exercise.name, inLibrary: inLibrary, wide: sizeClass.isWide) { asideButton.tint(Ink.text) })
+        .modifier(DetailChrome(title: exercise.name, inLibrary: inLibrary, wide: sizeClass.isWide) { asideButton(standing).tint(Ink.text) })
         .task(id: key) { shown = ExerciseDetailContent(exercise: exercise, model: model) }
         .accessibilityIdentifier("library.detail")
     }
@@ -398,9 +401,9 @@ struct ExerciseDetailView: View {
 
     // MARK: Header
 
-    private var header: some View {
+    private func header(_ standing: ExerciseStanding) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(eyebrow).eyebrow(.accentColor)
+            Text(eyebrow(standing)).eyebrow(.accentColor)
             Text(exercise.name)
                 .font(.system(size: nameSize, weight: .bold)).tracking(-0.8)
                 .foregroundStyle(Ink.text)
@@ -410,16 +413,15 @@ struct ExerciseDetailView: View {
             if !exercise.cue.isEmpty && guide == nil {
                 Text(exercise.cue).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
-            if !exercise.muscles.isEmpty {
+            let worked = exercise.worked
+            if !worked.isEmpty {
                 FlowLayout(spacing: 6) {
-                    ForEach(exercise.muscles.sorted { $0.weight > $1.weight }, id: \.muscle) { share in
-                        MuscleChip(label: share.muscle.label, primary: share.weight >= 1)
-                    }
+                    ForEach(worked, id: \.label) { MuscleChip(label: $0.label, primary: $0.primary) }
                 }
                 .padding(.top, 6)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Muscles worked")
-                .accessibilityValue(exercise.muscles.sorted { $0.weight > $1.weight }.map(\.muscle.label).joined(separator: ", "))
+                .accessibilityValue(worked.map(\.label).joined(separator: ", "))
             }
         }
         .padding(.horizontal, 4)
@@ -427,61 +429,51 @@ struct ExerciseDetailView: View {
     }
 
     /// "Main lift · Barbell" when the block uses it, else what it is: "Squat · Barbell", "Mobility drills · Band".
-    private var eyebrow: String {
-        let roles = Set(model.currentMesocycle?.days.flatMap(\.strengthSlots).filter { $0.exerciseID == exercise.id }.map(\.role) ?? [])
-        let first: String =
-            if roles.contains(.main) { "Main lift" } else if roles.contains(.accessory) { "Accessory" } else if exercise.kind == .strength {
-                exercise.pattern.label
-            } else { exercise.kind.label }
+    private func eyebrow(_ standing: ExerciseStanding) -> String {
+        let first =
+            switch standing.role {
+            case .main: "Main lift"
+            case .accessory: "Accessory"
+            default: exercise.kind == .strength ? exercise.pattern.label : exercise.kind.label
+            }
         return "\(first) · \(exercise.equipment.label)"
     }
 
     @ViewBuilder
-    private var asideButton: some View {
-        if model.settings.avoid.contains(exercise.id) {
+    private func asideButton(_ standing: ExerciseStanding) -> some View {
+        switch standing.action {
+        case .allowBack:
             Button(sizeClass.isWide ? "Allow Back" : "Allow back") { model.setAside(exercise.id, false) }
                 .help("Let the program use it again")
                 .accessibilityIdentifier("library.allowBack")
-        } else if exercise.kind == .strength {
+        case .setAside:
             Button(sizeClass.isWide ? "Set Aside" : "Set aside") { model.setAside(exercise.id, true) }
                 .help("Never programme it; today's session swaps it out")
                 .accessibilityIdentifier("library.setAside")
-        }
-    }
-
-    private var isAside: Bool { model.settings.avoid.contains(exercise.id) }
-
-    /// The injuries that have a say on it.
-    private var injuries: [(LifeModePeriod, Injury)] {
-        model.activeInjuries.compactMap { period -> (LifeModePeriod, Injury)? in
-            if case .injury(let injury) = period.kind, injury.affects(exercise) || injury.removed.contains(exercise.id) { return (period, injury) }
-            return nil
+        case nil: EmptyView()
         }
     }
 
     /// Set aside, ruled out by an injury, or in this block, with what to do about it.
     @ViewBuilder
-    private var status: some View {
-        let days = model.currentMesocycle?.days.filter { $0.strengthSlots.contains { $0.exerciseID == exercise.id } } ?? []
-        let injuries = self.injuries
-        if !days.isEmpty || model.settings.avoid.contains(exercise.id) || !injuries.isEmpty {
+    private func status(_ standing: ExerciseStanding) -> some View {
+        if standing.comesFirst || !standing.days.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                if !days.isEmpty {
-                    Label("In this block on \(days.map(\.name).joined(separator: ", ")).", systemImage: "calendar")
+                if !standing.days.isEmpty {
+                    Label("In this block on \(standing.days.joined(separator: ", ")).", systemImage: "calendar")
                 }
-                if model.settings.avoid.contains(exercise.id) {
+                if standing.aside {
                     Label(
                         "Set aside: new blocks never use it, and today's session swaps it for something else.", systemImage: "nosign")
                 }
-                ForEach(injuries, id: \.0.id) { period, injury in
-                    let out = injury.excludes(exercise)
+                ForEach(standing.injuries, id: \.periodID) { injury in
                     HStack(alignment: .firstTextBaseline) {
                         Label(
-                            out
+                            injury.out
                                 ? "Ruled out for now by your injury (\(injury.summary))."
                                 : "Allowed despite your injury (\(injury.summary)).", systemImage: "bandage")
                         Spacer()
-                        Button(out ? "Allow It Anyway" : "Rule It Out") { model.toggleInjuryOverride(for: exercise, in: period.id) }
+                        Button(injury.out ? "Allow It Anyway" : "Rule It Out") { model.toggleInjuryOverride(for: exercise, in: injury.periodID) }
                             .secondaryAction()
                             .controlSize(.small)
                             .accessibilityIdentifier("library.injuryOverride")
@@ -740,8 +732,8 @@ struct EstimateLine: View {
     }
 }
 
-/// What the exercise screen shows, worked out off `body`: the person's record with it and what's
-/// said about it, and the substitutes in their gym.
+/// What the exercise screen shows, worked out off `body` (`ExercisePage`), with its line's points and
+/// the dates under it as they're drawn.
 struct ExerciseDetailContent {
     struct Point: Identifiable {
         var date: Date
@@ -749,57 +741,34 @@ struct ExerciseDetailContent {
         var id: Date { date }
     }
 
-    var record: ExerciseRecord
-    var sentence: String?
-    var score: Double?
-    var bodyweightRatio: Double?
-    /// The line in the gym's unit, and the range it's drawn over.
-    var points: [Point]
-    var domain: ClosedRange<Double>
+    private let page: ExercisePage
+    /// The line in the gym's unit.
+    let points: [Point]
     /// The dates under the line: the first, the middle and the last ("Today" when it's today).
-    var scale: [String]
-    var substitutes: [Exercise]
+    let scale: [String]
 
     @MainActor
     init(exercise: Exercise, model: AppModel) {
-        let unit = model.gym.unit
-        let record = model.record(for: exercise)
-        self.record = record
-        sentence = record.trendSentence(unit: unit)
-        let strength = model.analysis?.strength
-        score = strength.flatMap { record.score(for: exercise, bodyweightKg: $0.bodyweightKg, sex: $0.sex) }
-        // Only where it means something: a free-weight lift the standards know, loaded as the
-        // standards are (the bar, or the body plus what's added).
-        if let strength, strength.bodyweightKg > 0, exercise.strength != nil, [.external, .bodyweightPlus].contains(exercise.loadBasis),
-            let current = record.current
-        {
-            bodyweightRatio = current / strength.bodyweightKg
-        }
-        let points = record.trend.map { Point(date: $0.day.date(), value: unit.fromKilograms($0.e1rm)) }
-        self.points = points
-        let values = points.map(\.value)
-        let low = values.min() ?? 0
-        let high = values.max() ?? 1
-        let pad = max((high - low) * 0.15, unit == .kg ? 1 : 2)
-        domain = (low - pad)...(high + pad)
-        let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
-        if let first = record.trend.first, let last = record.trend.last, first.day != last.day {
-            let middle = first.day.adding(days: first.day.days(until: last.day) / 2)
-            scale = [
-                Format.day(first.day, style: style), Format.day(middle, style: style),
-                last.day == model.today ? "Today" : Format.day(last.day, style: style),
-            ]
-        } else {
-            scale = []
-        }
-        substitutes = Substitutions.candidates(
-            for: exercise, in: model.catalog.all, availability: model.gym.availability, injuries: model.analysis?.life.injuries ?? [],
-            avoid: model.settings.avoid, limit: 8)
+        page = ExercisePage(exercise, snapshot: model.knownNow)
+        points = page.points.map { Point(date: $0.day.date(), value: $0.value) }
+        let dates = page.scale.map { Format.day($0, style: .dateTime.day().month(.abbreviated)) }
+        scale = page.scale.last == model.today ? dates.dropLast() + ["Today"] : dates
     }
+
+    var record: ExerciseRecord { page.record }
+    var sentence: String? { page.sentence }
+    var score: Double? { page.score }
+    var bodyweightRatio: Double? { page.bodyweightRatio }
+    /// The range the line is drawn over.
+    var domain: ClosedRange<Double> { page.domain }
+    var substitutes: [Exercise] { page.substitutes }
 
     /// Up in the good colour, down in the caution one, level and one session quiet.
     var movementColor: Color {
-        guard let movement = record.movement, sentence?.hasPrefix("Level") == false else { return Ink.text2 }
-        return movement.kg > 0 ? Ink.good : Ink.ok
+        switch page.tone {
+        case .good: Ink.good
+        case .caution: Ink.ok
+        case .quiet: Ink.text2
+        }
     }
 }
