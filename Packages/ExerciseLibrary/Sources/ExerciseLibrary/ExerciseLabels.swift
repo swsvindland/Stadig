@@ -31,6 +31,9 @@ extension Exercise {
     public var worked: [Worked] {
         muscles.sorted { $0.weight > $1.weight }.map { Worked(label: $0.muscle.label, primary: $0.weight >= 1) }
     }
+
+    /// The joints it loads, the most stressed first.
+    public var jointsByStress: [JointLoad] { joints.sorted { $0.stress > $1.stress } }
 }
 
 /// What an exercise costs, or the stimulus it gives: a 0–1 tag in a word.

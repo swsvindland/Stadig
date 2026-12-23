@@ -24,7 +24,7 @@ struct ExerciseFacts: View {
             if !exercise.joints.isEmpty {
                 fact("Joints loaded") {
                     FlowRow(
-                        items: exercise.joints.sorted { $0.stress > $1.stress }.map { load in
+                        items: exercise.jointsByStress.map { load in
                             (
                                 "\(load.joint.label) · \(load.stress.label.lowercased())",
                                 load.stress == .high ? Ink.bad : load.stress == .moderate ? Ink.ok : .secondary
