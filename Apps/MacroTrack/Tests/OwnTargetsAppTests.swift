@@ -83,6 +83,68 @@ struct OwnTargetsAppTests {
         #expect(!back.isOwn && back.own == plans && back.answers == answers && back.madeFor != nil)
     }
 
+    /// Earlier versions gave each check-in a random id, so a day can hold several: setting their own
+    /// targets on a Sunday leaves one for today and one for Monday.
+    @Test func setOnSundayEachDayKeepsOneCheckIn() throws {
+        let environment = TestEnvironment()
+        let lastWeek = WeekCheckInAppTests.lastWeek
+        let (sunday, monday) = (WeekCheckInAppTests.sunday, WeekCheckInAppTests.monday)
+        func checkIn(_ day: Day, minutesAgo: Double) -> CheckIn {
+            var checkIn = lastWeek
+            checkIn.id = UUID()
+            checkIn.day = day
+            checkIn.updatedAt = Date().addingTimeInterval(-60 * minutesAgo)
+            return checkIn
+        }
+        let sundays = [checkIn(sunday, minutesAgo: 40), checkIn(sunday, minutesAgo: 30)]
+        let mondays = [checkIn(monday, minutesAgo: 20), checkIn(monday, minutesAgo: 10)]
+        environment.store.save(sundays + mondays)
+        let model = try WeekCheckInAppTests().ownCut(environment, on: sunday)
+        #expect(environment.store.all(CheckIn.self).count == 5, "none made: Monday's is there already")
+
+        model.setOwnTargets(coach)
+        let held = AppModel.ordered(environment.store.all(CheckIn.self))
+        #expect(held.map(\.day) == [lastWeek.day, sunday, monday])
+        #expect(held.map(\.id) == [lastWeek.id, CheckIn.id(for: sunday), mondays[1].id], "the newer of Monday's follows")
+        #expect(held.dropFirst().allSatisfy { $0.isOwn && $0.own == coach })
+        #expect(environment.store.deletedIDs(CheckIn.self) == Set(sundays.map(\.id) + [mondays[0].id]))
+        #expect(model.settings.checkInPutAway == monday)
+    }
+
+    /// Someone on the Thursday after last Monday's check-in, whose store refuses one for today: it was
+    /// deleted on a device whose clock runs an hour ahead, and that deletion is newer than anything
+    /// saved here now.
+    func refusingToday(_ environment: TestEnvironment) throws -> AppModel {
+        let model = try WeekCheckInAppTests().ownCut(environment, on: Day(year: 2026, month: 12, day: 10))
+        var ahead = WeekCheckInAppTests.lastWeek
+        ahead.id = CheckIn.id(for: model.today)
+        ahead.day = model.today
+        ahead.updatedAt = Date().addingTimeInterval(3_600)
+        environment.store.save(ahead)
+        environment.store.delete(CheckIn.self, id: ahead.id)
+        return model
+    }
+
+    /// The day put away is the newest check-in the store really holds, not the one it refused.
+    @Test func targetsTheStoreRefusedPutAwayTheCheckInItHolds() throws {
+        let environment = TestEnvironment()
+        let model = try refusingToday(environment)
+        model.setOwnTargets(coach)
+        #expect(environment.store.all(CheckIn.self) == [WeekCheckInAppTests.lastWeek], "today's was refused")
+        #expect(model.settings.checkInPutAway == WeekCheckInAppTests.lastWeek.day)
+    }
+
+    @Test func aPlanWhoseTargetsTheStoreRefusedPutsAwayTheCheckInItHolds() throws {
+        let environment = TestEnvironment()
+        let model = try refusingToday(environment)
+        let plan = PhasePlan(
+            phases: [PlannedPhase(kind: .maintenance, weeks: 8, start: model.today)], headline: "Mine", reasons: [], confidence: nil, arc: "")
+        model.start(plan)
+        #expect(model.plan?.id == plan.id)
+        #expect(environment.store.all(CheckIn.self) == [WeekCheckInAppTests.lastWeek], "today's was refused")
+        #expect(model.settings.checkInPutAway == WeekCheckInAppTests.lastWeek.day)
+    }
+
     @Test func startingAPlanTakesOverFromThem() throws {
         let model = try planned()
         model.setOwnTargets(coach)

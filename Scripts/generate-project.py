@@ -304,9 +304,10 @@ macro_widgets = dict(swift_common, **ios_widgets_common, **{
 
 MACRO_PACKAGES = ["SystemCore", "SystemRecords", "SystemStore", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodIntelligence", "MealPlanner"]
 
-# The Watch app reads and writes the same CloudKit records as the phone (Records/), with no food
-# catalog: an entry carries its own numbers, and FoodIntelligence and MealPlanner don't build for
-# watchOS. It writes nothing to Health (the iPhone does, once), so it needs no HealthKit.
+# The Watch app reads and writes the same CloudKit records as the phone (NutritionEngine's
+# StoredRecords.swift), with no food catalog: an entry carries its own numbers, and FoodIntelligence
+# and MealPlanner don't build for watchOS. It writes nothing to Health (the iPhone does, once), so it
+# needs no HealthKit.
 macro_watch = watch_app("Stadig Macro", "dev.svindland.stadig.macro.watchkitapp", "dev.svindland.stadig.macro", {})
 
 macro_watch_widgets = watch_widgets("Stadig Macro", "dev.svindland.stadig.macro.watchkitapp.widgets")
@@ -325,19 +326,19 @@ MACRO = {
     "packages": MACRO_PACKAGES,
     "targets": [
         ("MacroTrack", "MacroTrack.app", "com.apple.product-type.application", "wrapper.application", macro_app,
-         ["iOS", "Shared", "Catalogs", "Records"], MACRO_PACKAGES),
+         ["iOS", "Shared", "Catalogs"], MACRO_PACKAGES),
         # NutritionEngine for the fasting widget's phases, the same the app shows.
         ("MacroTrackWidgets", "MacroTrackWidgets.appex", "com.apple.product-type.app-extension", "wrapper.app-extension",
          macro_widgets, ["Widgets", "Shared"], ["SystemCore", "NutritionEngine"]),
         ("MacroTrackWatch", "MacroTrackWatch.app", "com.apple.product-type.application", "wrapper.application", macro_watch,
-         ["Watch", "WatchShared", "Records"], ["SystemCore", "SystemRecords", "SystemStore", "NutritionEngine"]),
+         ["Watch", "WatchShared"], ["SystemCore", "SystemRecords", "SystemStore", "NutritionEngine"]),
         ("MacroTrackWatchWidgets", "MacroTrackWatchWidgets.appex", "com.apple.product-type.app-extension",
          "wrapper.app-extension", macro_watch_widgets, ["WatchWidgets", "WatchShared"], ["SystemCore", "NutritionEngine"]),
     ] + test_targets("MacroTrack", "dev.svindland.stadig.macro"),
     "embeds": macro_embeds,
     "config_files": ["Info.plist", "Watch-Info.plist", "Widgets-Info.plist", "MacroTrack.entitlements", "MacroTrack-macOS.entitlements",
                      "Widgets.entitlements", "Widgets-macOS.entitlements", "Watch.entitlements", "WatchWidgets.entitlements"],
-    "groups": ["iOS", "Shared", "Records", "Widgets", "Watch", "WatchShared", "WatchWidgets", "Catalogs", "Tests", "UITests"],
+    "groups": ["iOS", "Shared", "Widgets", "Watch", "WatchShared", "WatchWidgets", "Catalogs", "Tests", "UITests"],
     # The catalog folder holds off.db (installed by Scripts/install-food-catalogs.sh, not in git) and its README.
     "exceptions": [("Catalogs", "MacroTrack", [".gitignore", "README.md"])],
     "extra_files": ["MacroTrack.xctestplan", "MacroTrackUI.xctestplan"],
