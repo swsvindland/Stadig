@@ -60,6 +60,7 @@ import dev.svindland.stadig.lift.shared.StrengthMoveView
 import dev.svindland.stadig.lift.shared.SummaryScreen
 import dev.svindland.stadig.lift.shared.SummaryText
 import dev.svindland.stadig.lift.shared.SummaryViewModel
+import dev.svindland.stadig.lift.sources.SourcesLink
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The widest the summary gets: a column centred at this at every width, as the session's page (P80). */
@@ -346,6 +347,7 @@ private fun WhatMoved(screen: SummaryScreen) {
             )
             StrengthRuler(strength)
         }
+        SourcesLink("summary")
     }
 }
 

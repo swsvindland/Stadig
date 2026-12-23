@@ -1,0 +1,36 @@
+{
+  "others" : [
+    {
+      "citations" : [
+        {
+          "authors" : "Berg",
+          "published" : "Heat Rev, 2020",
+          "title" : "Heat and health",
+          "url" : "https:\/\/example.org\/heat"
+        }
+      ],
+      "summary" : "Longer as you get used to it.",
+      "title" : "Sauna"
+    }
+  ],
+  "topics" : [
+    {
+      "citations" : [
+        {
+          "authors" : "Hansen et al.",
+          "published" : "J Strength, 2018",
+          "title" : "Strength by age and weight",
+          "url" : "https:\/\/example.org\/strength"
+        },
+        {
+          "authors" : "A lifting body",
+          "published" : "example.org",
+          "title" : "Standards",
+          "url" : "https:\/\/example.org\/standards"
+        }
+      ],
+      "summary" : "Your lifts beside other people's.",
+      "title" : "Strength score"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import android.content.Intent
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -31,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
@@ -180,6 +182,30 @@ class OnboardingStepsTest {
         rule.waitUntil(timeoutMillis = 10_000) { runCatching { tag("onboarding.roomSauna").assertIsOn() }.isSuccess }
         waitUntilSelected("onboarding.equipmentHomeGym")
         waitUntilSelected("onboarding.weightUnitLb")
+    }
+
+    /** What the first weeks do rests on Strength's topic and the block's five, in iOS's order (`OnboardingView.ready`). */
+    @Test
+    fun theLastStepHasTheSourcesBehindTheWeeks() {
+        host("ready")
+        waitFor("onboarding.sources")
+        tap("onboarding.sources")
+        waitFor("sources.sheet")
+        val topics =
+            rule.onAllNodesWithTag("sources.topic").fetchSemanticsNodes().map { node ->
+                node.config[SemanticsProperties.Text].joinToString { it.text }
+            }
+        assertEquals(
+            listOf(
+                "ESTIMATED MAX AND STRENGTH",
+                "SETS, REPS AND BLOCKS",
+                "HOW HARD EACH SET SHOULD BE",
+                "REST BETWEEN SETS",
+                "RECOVERY, SLEEP AND DELOAD WEEKS",
+                "TRAINING WHILE YOU LOSE WEIGHT",
+            ),
+            topics,
+        )
     }
 }
 

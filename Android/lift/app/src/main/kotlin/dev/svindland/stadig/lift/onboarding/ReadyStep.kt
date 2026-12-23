@@ -32,6 +32,7 @@ import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
+import dev.svindland.stadig.lift.sources.SourcesLink
 
 /**
  * What the first weeks are: how many (Swift's `assessmentWeeks`, which follows the experience picked) and the four
@@ -53,6 +54,7 @@ fun ReadyStep(screen: OnboardingScreen) {
         }
     }
     Caption(stringResource(R.string.onboarding_ready_footer))
+    SourcesLink("onboarding")
 }
 
 /** One stage of the first weeks, numbered as the session numbers its sets: the first filled, the rest ringed. */

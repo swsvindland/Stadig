@@ -121,6 +121,9 @@ class ContractTest {
     }
 
     @Test
+    fun theSourcesDecodeAndEncodeBack() = assertRoundTrips<SourcesView>("sources.json")
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -536,6 +539,7 @@ class ContractTest {
                 "swap-screen.json" to typeOf<SwapScreen>(),
                 "debug-session.json" to typeOf<DebugSession>(),
                 "mobility-tests.json" to typeOf<List<MobilityTestView>>(),
+                "sources.json" to typeOf<SourcesView>(),
             ) + LIVE_SESSION_GOLDENS.map { it to typeOf<LiveSessionScreen>() }
 
         /** Swift's `TodayScreen.contractFull`. */
