@@ -46,8 +46,8 @@ interface LiftAppBridge {
     ): BridgeResult<TodayScreen>
 
     /**
-     * Saves a tap on Today: the status after it. A tap that no longer applies (the sauna answered, the class logged, no deload
-     * offered) saves nothing and gives the status as it is.
+     * Saves a tap on Today: the status after it. A tap that no longer applies (the sauna answered, Went on a class that's logged,
+     * no deload offered) saves nothing and gives the status as it is.
      */
     suspend fun todayAnswer(
         request: TodayRequest,

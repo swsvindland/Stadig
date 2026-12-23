@@ -192,8 +192,9 @@ class LiftAppModel(
 
     /**
      * A tap on Today that writes, with the clock and zone of now. An answer sets [AppState.Ready] with its status, whose
-     * revision has the screens read again. A failure leaves the state as it was and goes out on [problems]: nothing was
-     * saved, so the same tap can be made again.
+     * revision has the screens read again. A failure leaves the state as it was and goes out on [problems]. The same tap can
+     * then be made again. Most answers are one save, and a save that fails keeps nothing. The sauna's can be two, and the gym
+     * can be kept without the settings after it: the answer is in then, and the tap made again saves nothing more.
      */
     suspend fun todayAnswer(request: TodayRequest): BridgeResult<AppStatus> {
         val zoneId = knownZone()
