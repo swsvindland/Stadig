@@ -276,6 +276,8 @@ class TodayViewModelTest {
             TodayScreen(
                 today = "2026-10-19",
                 week = emptyList(),
+                banners = emptyList(),
+                reentry = false,
                 session =
                     TodaySession(
                         title = "Upper A",
@@ -287,6 +289,7 @@ class TodayViewModelTest {
                         checkIn = false,
                         liftNames = listOf("squat"),
                         moreLifts = 0,
+                        shorterLifts = emptyList(),
                         exerciseCount = 5,
                         sets = 12,
                         mobilityMinutes = null,
@@ -298,6 +301,14 @@ class TodayViewModelTest {
                 live = null,
                 shortOnTime = emptyList(),
                 minutes = null,
+                scores = emptyList(),
+                assessment = null,
+                actions = emptyList(),
+                recovery = null,
+                quests = emptyList(),
+                declared = emptyList(),
+                logged = emptyList(),
+                weekQuestions = null,
             )
     }
 }

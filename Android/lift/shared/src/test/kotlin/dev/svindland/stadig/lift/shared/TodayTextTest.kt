@@ -20,6 +20,7 @@ class TodayTextTest {
             checkIn = false,
             liftNames = listOf("squat", "bench press", "row"),
             moreLifts = 3,
+            shorterLifts = emptyList(),
             exerciseCount = 9,
             sets = 19,
             mobilityMinutes = 9,

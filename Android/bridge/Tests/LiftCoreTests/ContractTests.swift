@@ -355,6 +355,7 @@ extension LiftCoreSuites {
             #expect(note["nextDay"] != nil && note["text"] != nil)
             #expect(screen["live"] != nil && screen["minutes"] != nil)
             #expect((screen["shortOnTime"] as? [Int]) == [30, 45])
+            for key in ["assessment", "recovery", "weekQuestions"] { #expect(screen[key] != nil, "\(key)") }
         }
 
         @Test func emptyTodayMatchesTheContract() throws {
@@ -365,6 +366,7 @@ extension LiftCoreSuites {
             #expect(!keys.contains("session") && !keys.contains("note") && !keys.contains("live") && !keys.contains("minutes"))
             // Nothing to pick from is an empty list, which Kotlin reads as it is.
             #expect(keys.contains("shortOnTime"))
+            #expect(!keys.contains("assessment") && !keys.contains("recovery") && !keys.contains("weekQuestions"))
         }
 
         @Test func everyReadingMapsToAKind() throws {
@@ -424,19 +426,76 @@ extension TodayScreen {
             WeekDayView(day: "2026-10-23", trained: false, planned: false, isToday: false),
             WeekDayView(day: "2026-10-24", trained: false, planned: true, isToday: false),
             WeekDayView(day: "2026-10-25", trained: false, planned: false, isToday: false),
-        ],
+        ], banners: contractBanners, reentry: true,
         session: TodaySession(
             title: "Upper A", minutes: 55, sessionIndex: 2, sessionCount: 4, stage: "week", blockWeek: 2, checkIn: true,
-            liftNames: ["squat", "bench press", "row"], moreLifts: 3, exerciseCount: 9, sets: 19, mobilityMinutes: 9, heatName: "sauna",
-            heatMinutes: 10),
+            liftNames: ["squat", "bench press", "row"], moreLifts: 3,
+            shorterLifts: [
+                LiftNamesView(liftNames: ["squat", "bench press"], moreLifts: 4), LiftNamesView(liftNames: ["squat"], moreLifts: 5),
+            ], exerciseCount: 9, sets: 19, mobilityMinutes: 9, heatName: "sauna", heatMinutes: 10),
         note: TodayNote(kind: "restDay", nextDay: "2026-10-22", text: "Keep it easy."), hasBlock: true,
-        live: TodayLive(title: "Upper A", percentDone: 42), shortOnTime: [30, 45], minutes: 45)
+        live: TodayLive(title: "Upper A", percentDone: 42), shortOnTime: [30, 45], minutes: 45,
+        scores: [
+            ScoreView(stat: "strength", label: "Strength", score: 41, trend: "onPace"),
+            ScoreView(stat: "endurance", label: "Endurance", score: nil, trend: "notEnoughData"),
+            ScoreView(stat: "agility", label: "Agility", score: 58, trend: "notEnoughData"),
+            ScoreView(stat: "discipline", label: "Discipline", score: 90, trend: "notEnoughData"),
+        ],
+        assessment: AssessmentView(
+            week: 2, totalWeeks: 4, complete: false, canFinishEarly: true, progress: 0.5,
+            learned: ["Working weights found for 12 of 12 exercises."], note: "Week 2: the same lifts again."),
+        actions: [
+            ActionView(
+                id: "check-in-2026-10-25", kind: "checkIn", title: "Check-in this week", detail: "At the end of the deload.",
+                action: "Mobility tests and measurements.", actionable: true),
+            ActionView(
+                id: "measure", kind: "measure", title: "Measurements due", detail: "No tape measurements yet.",
+                action: "Two minutes with a tape.", actionable: false),
+        ],
+        recovery: RecoveryQuestionView(
+            rooms: [ChoiceOption(id: "sauna", label: "Sauna", detail: nil), ChoiceOption(id: "steamRoom", label: "Steam room", detail: nil)],
+            popUp: true),
+        quests: [
+            QuestView(id: "lift-2026-10-21-walk", title: "30-minute walk", detail: "Steps are behind the aim.", minutes: 30, moved: false),
+            QuestView(id: "lift-2026-10-21-core", title: "Core this evening", detail: "It didn't fit.", minutes: nil, moved: true),
+        ],
+        declared: [DeclaredView(recurringID: contractClass, activity: "BJJ", timeOfDay: "Evening", logged: true)],
+        logged: [LoggedView(id: "9D2C7F10-4B1E-4E0B-8A35-6C1D9F2E7B44", activity: "Running", minutes: 35, intensity: 7)],
+        weekQuestions: WeekQuestionsView(
+            week: "2026-10-12", end: "2026-10-18",
+            sessions: [
+                WeekSessionView(id: "1B7A3E52-0C6D-4F8E-9A21-5D3C8B7F6E10", day: "2026-10-13", title: "Upper A", effort: "aboutRight"),
+                WeekSessionView(id: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", day: "2026-10-15", title: "Lower A", effort: nil),
+            ], efforts: [ChoiceOption(id: "easy", label: "Easy", detail: nil), ChoiceOption(id: "aboutRight", label: "About right", detail: nil)],
+            recoveredQuestion: "Did you recover between sessions?", recovered: "mostly",
+            recoveredChoices: [ChoiceOption(id: "yes", label: "Yes", detail: nil), ChoiceOption(id: "mostly", label: "Mostly", detail: nil)],
+            classes: [WeekClassView(recurringID: contractClass, day: "2026-10-13", activity: "BJJ", timeOfDay: "Evening")],
+            logOtherStartMillis: 1_792_339_200_000))
+
+    static let contractClass = "7C9E6679-7425-40DE-944B-E07FC1F90AE7"
+
+    /// One of each kind of life mode, so that every field of a banner is in one of them.
+    static let contractBanners: [LifeModeBannerView] = [
+        LifeModeBannerView(
+            id: "3D9C5A74-2E8F-4BA0-9C43-7F5EAD9B8A32", kind: "vacation", until: "2026-10-25", parts: [], severity: nil, crunchMinutes: nil,
+            equipment: nil, exempt: nil, illness: nil, illnessLabel: nil),
+        LifeModeBannerView(
+            id: "4EAD6B85-3F9A-4CB1-8D54-8A6FBEAC9B43", kind: "crunch", until: "2026-10-25", parts: [], severity: nil, crunchMinutes: 20,
+            equipment: "Hotel gym", exempt: false, illness: nil, illnessLabel: nil),
+        LifeModeBannerView(
+            id: "5FBE7C96-4AAB-4DC2-9E65-9B7ACFBDAC54", kind: "injury", until: nil, parts: ["Left knee", "Lower back"], severity: "Moderate",
+            crunchMinutes: nil, equipment: nil, exempt: nil, illness: nil, illnessLabel: nil),
+        LifeModeBannerView(
+            id: "6ACF8DA7-5BBC-4ED3-8F76-AC8BDACEBD65", kind: "illness", until: nil, parts: [], severity: nil, crunchMinutes: nil, equipment: nil,
+            exempt: nil, illness: "aboveNeck", illnessLabel: "Head cold"),
+    ]
 
     /// Before onboarding: the week alone, with no block. `today-screen-empty.json`.
     static let contractEmpty = TodayScreen(
         today: "2026-12-12",
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
-        session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil)
+        banners: [], reentry: false, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil, scores: [],
+        assessment: nil, actions: [], recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
 }
 
 extension OnboardingAnswers {

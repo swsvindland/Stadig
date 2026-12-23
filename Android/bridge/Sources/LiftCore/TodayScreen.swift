@@ -6,28 +6,175 @@ import SystemCore
 // Stadig Lift's Today as Kotlin receives it: `BridgeJSON` of these values, decoded into `:lift:shared`'s
 // `TodayContract.kt`, which mirrors them field for field. Internal, so jextract makes no Java for them;
 // `today-screen.json` and `today-screen-empty.json` in `Android/bridge/Contract` hold the two sides to one shape
-// (ContractTests says how to change it). The facts come from LiftEngine's `HeroFacts`, `ThisWeek.days` and `DayNote`;
-// the sentences made of them are Kotlin's (`TodayText`), as iOS's `HeroLine` words the same facts. A fact with nothing to
-// show is left out, so Kotlin repeats no test of its own.
+// (ContractTests says how to change it). The facts come from LiftEngine's `HeroFacts`, `ThisWeek.days`, `DayNote` and
+// `TodayRows`, its analysis and SystemCore's `StatsBoard`; the sentences made of them are Kotlin's (`TodayText`), as iOS's
+// `HeroLine` words the same facts, and a sentence the engine writes (a next step, a quest, what the assessment has learned)
+// crosses as it is. A fact with nothing to show is left out, so Kotlin repeats no test of its own.
 
-/// What Today shows for one moment: the date, the week, today's session and the line under it.
+/// What Today shows for one moment: the date, the week, today's session and the line under it, and the rows below.
 struct TodayScreen: Codable, Equatable {
     /// Today in the zone the call named, as "2026-12-12".
     var today: String
     /// Monday to Sunday of today's week.
     var week: [WeekDayView]
+    /// The life modes in force today, in order: a banner each.
+    var banners: [LifeModeBannerView]
+    /// The first week back after a vacation or an illness: a banner of its own, after the others.
+    var reentry: Bool
     /// Nil without a block.
     var session: TodaySession?
     var note: TodayNote?
     /// Whether there's a block to plan a session from: false before onboarding.
     var hasBlock: Bool
-    /// A session in progress: Today shows it and its Resume, not a plan (and no `session`, `note` or `shortOnTime`).
+    /// A session in progress: Today shows it and its Resume, not a plan (and no `session`, `note` or `shortOnTime`). The rows
+    /// below stay as they are, except what a plan says: the assessment's note and what moved out of the session.
     var live: TodayLive?
     /// "Short on time?": the lengths shorter than the block's own (`SessionLength.shortOnTime`), and the one picked. Empty when
     /// there's no session to start.
     var shortOnTime: [Int]
     /// The length picked, echoed; nil for the block's own.
     var minutes: Int?
+    /// The four stats of Today's card (`TodayRows.scores`), in order, from this app alone. Empty before onboarding.
+    var scores: [ScoreView]
+    /// While the block is the assessment.
+    var assessment: AssessmentView?
+    /// "Do this next": the first three (`TodayRows.actions`).
+    var actions: [ActionView]
+    /// The gym's sauna question, until it's answered. Nil too for a gym that isn't saved: an answer would save a stand-in over it.
+    var recovery: RecoveryQuestionView?
+    /// Later today: the day's own, then what moved out of today's session (`moved`).
+    var quests: [QuestView]
+    /// Outside the gym: the classes declared for today, then what else is logged today.
+    var declared: [DeclaredView]
+    var logged: [LoggedView]
+    /// The questions about the week gone by, while there are any.
+    var weekQuestions: WeekQuestionsView?
+}
+
+/// A life mode in force, for its banner. What only one kind has is nil (or empty) for the others.
+struct LifeModeBannerView: Codable, Equatable {
+    var id: String
+    /// "vacation", "crunch", "injury" or "illness".
+    var kind: String
+    /// The last day, "2026-12-20"; nil while open-ended.
+    var until: String?
+    /// An injury's parts ("Left knee"), and how bad it is.
+    var parts: [String]
+    var severity: String?
+    /// A crunch's dials: the minutes there are, the equipment, and whether Discipline leaves the time out.
+    var crunchMinutes: Int?
+    var equipment: String?
+    var exempt: Bool?
+    /// An illness: "aboveNeck" or "systemic", and what it's called.
+    var illness: String?
+    var illnessLabel: String?
+}
+
+/// Where the assessment has got to (`AssessmentStatus`), for its row and its page.
+struct AssessmentView: Codable, Equatable {
+    /// 1-based.
+    var week: Int
+    var totalWeeks: Int
+    var complete: Bool
+    var canFinishEarly: Bool
+    /// 0 to 1.
+    var progress: Double
+    var learned: [String]
+    /// What this week is for (`TodayRows.assessmentNote`): the plan's, so nil while a session runs.
+    var note: String?
+}
+
+/// One of "Do this next".
+struct ActionView: Codable, Equatable {
+    var id: String
+    /// `NextAction.Kind`: "deloadEarly", "checkIn", "stall" and the rest.
+    var kind: String
+    var title: String
+    var detail: String
+    /// The thing to do, in words.
+    var action: String
+    /// Whether Today does it itself when it's tapped.
+    var actionable: Bool
+}
+
+/// The sauna question.
+struct RecoveryQuestionView: Codable, Equatable {
+    /// The rooms asked about, by their `Apparatus` raw value.
+    var rooms: [ChoiceOption]
+    /// Whether it opens by itself too, as well as being a row: not while a session runs.
+    var popUp: Bool
+}
+
+struct QuestView: Codable, Equatable {
+    var id: String
+    var title: String
+    var detail: String
+    var minutes: Int?
+    /// "Moved out of today's session", where the others are "Later today".
+    var moved: Bool
+}
+
+/// A regular class declared for today.
+struct DeclaredView: Codable, Equatable {
+    var recurringID: String
+    var activity: String
+    var timeOfDay: String
+    /// Whether one of its kind is logged today.
+    var logged: Bool
+}
+
+/// Something logged today that no class was declared for.
+struct LoggedView: Codable, Equatable {
+    var id: String
+    var activity: String
+    var minutes: Int
+    /// 1 to 10.
+    var intensity: Int
+}
+
+/// The questions about one Monday-to-Sunday week (`WeekReview`), with the answers so far.
+struct WeekQuestionsView: Codable, Equatable {
+    /// The Monday, which an answer names the week by, and the Sunday.
+    var week: String
+    var end: String
+    var sessions: [WeekSessionView]
+    /// What each session is asked, "easy" to "tooMuch".
+    var efforts: [ChoiceOption]
+    /// Nil without sessions to recover between.
+    var recoveredQuestion: String?
+    /// The answer to it, one of `recoveredChoices`.
+    var recovered: String?
+    var recoveredChoices: [ChoiceOption]
+    var classes: [WeekClassView]
+    /// When "Log something else" starts (`WeekReview.logOtherStart`).
+    var logOtherStartMillis: Int64
+}
+
+struct WeekSessionView: Codable, Equatable {
+    var id: String
+    var day: String
+    var title: String
+    /// The answer, one of `efforts`.
+    var effort: String?
+}
+
+/// A regular class on a day with nothing of its kind logged near it: Went or Didn't.
+struct WeekClassView: Codable, Equatable {
+    var recurringID: String
+    var day: String
+    var activity: String
+    var timeOfDay: String
+}
+
+/// One stat of the scores card.
+struct ScoreView: Codable, Equatable {
+    /// `StatKind`'s raw value, "strength", and what it's called.
+    var stat: String
+    var label: String
+    /// 0 to 100; nil with nothing to go on.
+    var score: Int?
+    /// `Trajectory`'s raw value: "onPace", "notEnoughData" and the rest.
+    var trend: String
 }
 
 /// The session in progress as the hero says it.
@@ -62,6 +209,8 @@ struct TodaySession: Codable, Equatable {
     /// The first lifts by name, lowercased.
     var liftNames: [String]
     var moreLifts: Int
+    /// The same with fewer names, longest first: for a line too narrow for `liftNames`.
+    var shorterLifts: [LiftNamesView]
     var exerciseCount: Int
     var sets: Int
     /// Nil when the session offers none.
@@ -69,6 +218,12 @@ struct TodaySession: Codable, Equatable {
     /// The room the session ends with, lowercased, and its minutes where it has them: both nil without one.
     var heatName: String?
     var heatMinutes: Int?
+}
+
+/// The first lifts by name, and how many more there are.
+struct LiftNamesView: Codable, Equatable {
+    var liftNames: [String]
+    var moreLifts: Int
 }
 
 /// The one line under the hero, when the day needs it.
@@ -80,28 +235,137 @@ struct TodayNote: Codable, Equatable {
 }
 
 extension TodayScreen {
-    /// Today for `state` on `today`: the week from the sessions and the training days, and, with a block, the plan the
-    /// snapshot makes for it, fitted to `minutes` when one is picked. With a session in progress (`live`) it is that, not a plan,
-    /// as iOS's hero shows it.
-    init(_ state: LiftApp.ReadState, today: Day, minutes: Int?, live: LiveSession?) {
-        let trainingDays = state.profile?.schedule.trainingDays ?? []
-        let week = ThisWeek.days(sessions: state.sessions, trainingDays: trainingDays, today: today).map(WeekDayView.init)
+    /// Today for `state` at `moment`: the week from the sessions and the training days, the rows from the analysis, and, with a
+    /// block, the plan the snapshot makes for it, fitted to `minutes` when one is picked. With a session in progress (`live`) it
+    /// is that, not a plan, as iOS's hero shows it. `lift` is what LiftEngine reads the scores from: nil before onboarding.
+    init(_ state: LiftApp.ReadState, lift: LiftState?, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?) {
+        let analysis = state.analysis
+        let next = analysis?.next
         // A session in progress is what Today shows, planned for or not: iOS plans nothing while one runs.
-        if let live {
-            self.init(
-                today: today.iso, week: week, session: nil, note: nil, hasBlock: state.analysis?.next != nil, live: TodayLive(live),
-                shortOnTime: [], minutes: minutes)
-            return
-        }
-        guard let snapshot = state.snapshot, let analysis = state.analysis, let next = analysis.next, let plan = snapshot.plan(minutes: minutes)
-        else {
-            self.init(today: today.iso, week: week, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: minutes)
-            return
-        }
+        let plan = live == nil && next != nil ? state.snapshot?.plan(minutes: minutes) : nil
+        let quests = analysis?.quests ?? []
+        let outside = TodayRows.outside(profile: state.profile, activities: state.activities, today: moment.today, timeZone: moment.zone)
         self.init(
-            today: today.iso, week: week, session: TodaySession(plan: plan, next: next, catalog: snapshot.catalog),
-            note: DayNote.note(plan: plan, next: next, life: analysis.life).map(TodayNote.init), hasBlock: true, live: nil,
-            shortOnTime: SessionLength.shortOnTime(budget: next.mesocycle.minutesPerSession, picked: minutes), minutes: minutes)
+            today: moment.today.iso,
+            week: ThisWeek.days(sessions: state.sessions, trainingDays: state.profile?.schedule.trainingDays ?? [], today: moment.today)
+                .map(WeekDayView.init),
+            banners: analysis?.life.active.map(LifeModeBannerView.init) ?? [], reentry: analysis?.life.reentry ?? false, session: nil,
+            note: nil, hasBlock: plan != nil || (live != nil && next != nil), live: live.map(TodayLive.init), shortOnTime: [],
+            minutes: minutes, scores: ScoreView.today(lift: lift, analysis: analysis, moment: moment),
+            assessment: analysis?.assessment.map { AssessmentView($0, note: TodayRows.assessmentNote(plan: plan)) },
+            actions: TodayRows.actions(analysis?.actions ?? []).map(ActionView.init),
+            recovery: state.gym.asksAboutRecovery(saved: state.gymIsSaved)
+                ? RecoveryQuestionView(popUp: analysis != nil && live == nil) : nil,
+            quests: quests.map { QuestView($0, moved: false) }
+                + TodayRows.moved(plan: plan, dayQuests: quests).map { QuestView($0, moved: true) },
+            declared: outside.declared.map(DeclaredView.init), logged: outside.others.map(LoggedView.init),
+            weekQuestions: analysis?.week.map { WeekQuestionsView($0, moment: moment) })
+        if let plan, let next, let analysis, let catalog = state.snapshot?.catalog {
+            session = TodaySession(plan: plan, next: next, catalog: catalog)
+            note = DayNote.note(plan: plan, next: next, life: analysis.life).map(TodayNote.init)
+            shortOnTime = SessionLength.shortOnTime(budget: next.mesocycle.minutesPerSession, picked: minutes)
+        }
+    }
+}
+
+extension LifeModeBannerView {
+    init(_ period: LifeModePeriod) {
+        self.init(
+            id: period.id.uuidString, kind: "vacation", until: period.end?.iso, parts: [], severity: nil, crunchMinutes: nil, equipment: nil,
+            exempt: nil, illness: nil, illnessLabel: nil)
+        switch period.kind {
+        case .vacation: break
+        case .crunch(let dials):
+            kind = "crunch"
+            crunchMinutes = dials.minutesAvailable
+            equipment = dials.equipment.label
+            exempt = dials.exemptFromDiscipline
+        case .injury(let injury):
+            kind = "injury"
+            parts = injury.parts.map(\.label)
+            severity = injury.severity.label
+        case .illness(let illness):
+            kind = "illness"
+            self.illness = illness.rawValue
+            illnessLabel = illness.label
+        }
+    }
+}
+
+extension AssessmentView {
+    init(_ status: AssessmentStatus, note: String?) {
+        self.init(
+            week: status.week, totalWeeks: status.totalWeeks, complete: status.complete, canFinishEarly: status.canFinishEarly,
+            progress: status.progress, learned: status.learned, note: note)
+    }
+}
+
+extension ActionView {
+    init(_ action: NextAction) {
+        self.init(
+            id: action.id, kind: action.kind.rawValue, title: action.title, detail: action.detail, action: action.action,
+            // Measuring opens Body, which Android hasn't until M2e (P127): until then its row says it and isn't a tap.
+            actionable: TodayRows.actionable(action.kind) && action.kind != .measure)
+    }
+}
+
+extension RecoveryQuestionView {
+    init(popUp: Bool) {
+        self.init(
+            rooms: Apparatus.allCases.filter(\.isRecovery).map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) }, popUp: popUp)
+    }
+}
+
+extension QuestView {
+    init(_ quest: Quest, moved: Bool) {
+        self.init(id: quest.id, title: quest.title, detail: quest.detail, minutes: quest.minutes, moved: moved)
+    }
+}
+
+extension DeclaredView {
+    init(_ declared: OutsideToday.Declared) {
+        let item = declared.activity
+        self.init(recurringID: item.id.uuidString, activity: item.activity.label, timeOfDay: item.timeOfDay.label, logged: declared.logged)
+    }
+}
+
+extension LoggedView {
+    init(_ log: ActivityLog) {
+        self.init(id: log.id.uuidString, activity: log.type.label, minutes: log.minutes, intensity: log.intensity)
+    }
+}
+
+extension WeekQuestionsView {
+    init(_ review: WeekReview, moment: LiftApp.Moment) {
+        self.init(
+            week: review.range.start.iso, end: review.range.end.iso,
+            sessions: review.sessions.map {
+                WeekSessionView(id: $0.id.uuidString, day: $0.day.iso, title: $0.title, effort: review.answers.effort(for: $0.id)?.rawValue)
+            },
+            efforts: SessionEffort.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) },
+            recoveredQuestion: review.asksRecovered ? WeekAnswers.recoveredQuestion : nil, recovered: review.answers.recovered?.rawValue,
+            recoveredChoices: Recovered.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) },
+            classes: review.classes.map {
+                WeekClassView(
+                    recurringID: $0.activity.id.uuidString, day: $0.day.iso, activity: $0.activity.activity.label,
+                    timeOfDay: $0.activity.timeOfDay.label)
+            },
+            logOtherStartMillis: LiveSessionBuilder.millis(review.logOtherStart(now: moment.now, timeZone: moment.zone)))
+    }
+}
+
+extension ScoreView {
+    /// Today's four, from what this app would publish of itself (P131): no history of the scores and nothing of Stadig Macro's
+    /// until the apps share a container on Android.
+    static func today(lift: LiftState?, analysis: LiftAnalysis?, moment: LiftApp.Moment) -> [ScoreView] {
+        guard let lift, let analysis else { return [] }
+        var summary = Analyst.summary(lift, analysis)
+        // It's made now, and the board leaves out one a month old by its own stamp, which would be the machine's clock.
+        summary.updated = moment.now
+        let lines = StatsBoard.lines(lift: summary, macro: nil, today: moment.today, timeZone: moment.zone)
+        return TodayRows.scores.compactMap { stat in
+            lines.first { $0.stat == stat }.map { ScoreView(stat: stat.rawValue, label: stat.label, score: $0.score, trend: $0.trend.rawValue) }
+        }
     }
 }
 
@@ -121,6 +385,8 @@ extension TodaySession {
     init(plan: SessionPlan, next: NextSession, catalog: ExerciseCatalog) {
         let eyebrow = HeroFacts.eyebrow(plan: plan, next: next)
         let contents = HeroFacts.contents(plan: plan, catalog: catalog)
+        // iOS's hero offers the same two shorter lines, and shows the longest that fits.
+        let shorter = [2, 1].map { HeroFacts.contents(plan: plan, catalog: catalog, names: $0) }
         let extras = HeroFacts.extras(plan: plan, catalog: catalog)
         let stage: String?
         var blockWeek: Int?
@@ -135,7 +401,8 @@ extension TodaySession {
         self.init(
             title: plan.title, minutes: plan.estimatedMinutes, sessionIndex: eyebrow.sessionIndex, sessionCount: eyebrow.sessionCount,
             stage: stage, blockWeek: blockWeek, checkIn: eyebrow.checkIn, liftNames: contents.liftNames, moreLifts: contents.moreLifts,
-            exerciseCount: contents.exerciseCount, sets: contents.sets, mobilityMinutes: extras.mobilityMinutes, heatName: extras.heat?.name,
+            shorterLifts: shorter.map { LiftNamesView(liftNames: $0.liftNames, moreLifts: $0.moreLifts) }, exerciseCount: contents.exerciseCount,
+            sets: contents.sets, mobilityMinutes: extras.mobilityMinutes, heatName: extras.heat?.name,
             heatMinutes: extras.heat?.minutes)
     }
 }

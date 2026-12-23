@@ -96,14 +96,20 @@ public final class LiftApp {
     }
 
     /// Today for the moment and zone given, as `BridgeJSON` of a `TodayScreen`: today's date and week, the session the
-    /// block plans for it (fitted to `minutes`, none being the block's own length: 0) or the one in progress, and the note
-    /// under it. Before onboarding there's a week and nothing else. Nothing is saved.
+    /// block plans for it (fitted to `minutes`, none being the block's own length: 0) or the one in progress, the note under
+    /// it, and the rows below: the banners, the scores, the assessment, what to do next, later today and outside the gym, and
+    /// the week's questions. Before onboarding there's a week and nothing else. Nothing is saved, but for the one-time move of
+    /// blocks planned before weeks began on Mondays to a Sunday end (`LiftReading.weekAligned`) on the first read, which moves
+    /// the revision once.
     public func todayJSON(minutes: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         guard (0...600).contains(minutes) else { throw .invalidRequest("\(minutes) minutes isn't a session") }
         try restoreLive(moment)
+        let state = try current(moment)
         return BridgeJSON.string(
-            TodayScreen(try current(moment), today: moment.today, minutes: minutes == 0 ? nil : Int(minutes), live: live))
+            TodayScreen(
+                state, lift: state.profile.map { liftState(state, profile: $0, moment) }, moment: moment,
+                minutes: minutes == 0 ? nil : Int(minutes), live: live))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
@@ -230,6 +236,8 @@ public final class LiftApp {
         var profile: SharedProfile?
         var settings: LiftSettings
         var gym: Gym
+        /// Whether `gym` is a stored one: the stand-in for a missing one is never asked about.
+        var gymIsSaved: Bool
         var sessions: [SessionRecord]
         var activities: [ActivityLog]
         var measurements: [BodyMeasurements]
@@ -275,9 +283,10 @@ public final class LiftApp {
         // Blocks planned before weeks began on Mondays are moved to a Sunday end once, before they're read.
         let aligned = LiftReading.weekAligned(LiftReading.mesocycles(try all(Mesocycle.self)), today: moment.today)
         if !aligned.isEmpty { try save(aligned) }
-        let gym = LiftReading.gym(try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference()).gym
+        let (gym, gymIsSaved) = LiftReading.gym(
+            try all(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference())
         read = ReadState(
-            profile: profile, settings: settings, gym: gym, sessions: LiftReading.sessions(try all(SessionRecord.self)),
+            profile: profile, settings: settings, gym: gym, gymIsSaved: gymIsSaved, sessions: LiftReading.sessions(try all(SessionRecord.self)),
             activities: LiftReading.activities(try all(ActivityRecord.self)),
             measurements: LiftReading.measurements(try all(MeasurementRecord.self)),
             mobility: LiftReading.mobility(try all(MobilityRecord.self)),

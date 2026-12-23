@@ -227,7 +227,8 @@ struct LiveSessionBuilder {
             lastTime: { number in
                 LastTime.set(analysis.history[exercise.id] ?? [], setNumber: number, today: moment.today, timeZone: moment.zone)
             })
-        let hasLoad = strength && exercise.loadBasis.showsLoad
+        let load = strength ? LoadReading.shown(kg: draft.loadKg, unit: unit, basis: exercise.loadBasis) : nil
+        let hasLoad = load != nil
         // The parts filled in for this set only: another set's belong to it. So do a cardio piece's clock and numbers.
         let parts = draft.setID == set.id ? draft.parts : nil
         let cardio = controls == .conditioning && draft.cardio?.setID == set.id ? draft.cardio : nil
@@ -237,7 +238,7 @@ struct LiveSessionBuilder {
         return LoggerView(
             itemID: item.id.uuidString, setID: set.id.uuidString, controls: controls.rawValue, header: try headerView(header, exercise: exercise),
             platesPerSide: try Self.finite(header.platesPerSide), plateUnit: increments.gym.unit.rawValue,
-            load: try hasLoad ? LoadView(LoadReading(kg: draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
+            load: try load.map { reading throws(LiftCoreError) in try LoadView(reading, unit: unit) },
             loadTitle: hasLoad ? Self.loadTitle(exercise.loadBasis) : nil, reps: draft.reps,
             kind: Self.kind(set.prescription.kind),
             compactLoadTitle: hasLoad && LoggerControls.compactShowsLoadTitle(basis: exercise.loadBasis),
@@ -383,14 +384,15 @@ struct LiveSessionBuilder {
         else { return nil }
         let exercise = catalog.resolve(logged.exerciseID)
         let increments = increments(for: exercise)
-        let hasLoad = exercise.loadBasis.showsLoad
+        let load = LoadReading.shown(kg: edit.draft.loadKg, unit: unit, basis: exercise.loadBasis)
+        let hasLoad = load != nil
         var parts: PartsView?
         if let drafted = edit.draft.parts {
             parts = try partsView(drafted, firstLoad: edit.draft.loadKg, basis: exercise.loadBasis, increments: increments)
         }
         return EditView(
             itemID: edit.itemID.uuidString, setID: edit.setID.uuidString, name: exercise.name,
-            load: try hasLoad ? LoadView(LoadReading(kg: edit.draft.loadKg, unit: unit, basis: exercise.loadBasis), unit: unit) : nil,
+            load: try load.map { reading throws(LiftCoreError) in try LoadView(reading, unit: unit) },
             // iOS's correction sheet titles every load "Weight", whatever the basis (the dock's logger says added, assistance, each hand).
             loadTitle: hasLoad ? "weight" : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
             kind: Self.kind(logged.kind),

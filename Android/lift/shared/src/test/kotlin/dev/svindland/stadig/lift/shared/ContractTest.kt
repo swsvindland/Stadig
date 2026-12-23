@@ -523,6 +523,8 @@ class ContractTest {
                         WeekDayView("2026-10-24", trained = false, planned = true, isToday = false),
                         WeekDayView("2026-10-25", trained = false, planned = false, isToday = false),
                     ),
+                banners = TODAY_BANNERS,
+                reentry = true,
                 session =
                     TodaySession(
                         title = "Upper A",
@@ -534,6 +536,11 @@ class ContractTest {
                         checkIn = true,
                         liftNames = listOf("squat", "bench press", "row"),
                         moreLifts = 3,
+                        shorterLifts =
+                            listOf(
+                                LiftNamesView(listOf("squat", "bench press"), moreLifts = 4),
+                                LiftNamesView(listOf("squat"), moreLifts = 5),
+                            ),
                         exerciseCount = 9,
                         sets = 19,
                         mobilityMinutes = 9,
@@ -545,7 +552,152 @@ class ContractTest {
                 live = TodayLive(title = "Upper A", percentDone = 42),
                 shortOnTime = listOf(30, 45),
                 minutes = 45,
+                scores =
+                    listOf(
+                        ScoreView("strength", "Strength", score = 41, trend = "onPace"),
+                        ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData"),
+                        ScoreView("agility", "Agility", score = 58, trend = "notEnoughData"),
+                        ScoreView("discipline", "Discipline", score = 90, trend = "notEnoughData"),
+                    ),
+                assessment =
+                    AssessmentView(
+                        week = 2,
+                        totalWeeks = 4,
+                        complete = false,
+                        canFinishEarly = true,
+                        progress = 0.5,
+                        learned = listOf("Working weights found for 12 of 12 exercises."),
+                        note = "Week 2: the same lifts again.",
+                    ),
+                actions =
+                    listOf(
+                        ActionView(
+                            id = "check-in-2026-10-25",
+                            kind = "checkIn",
+                            title = "Check-in this week",
+                            detail = "At the end of the deload.",
+                            action = "Mobility tests and measurements.",
+                            actionable = true,
+                        ),
+                        ActionView(
+                            id = "measure",
+                            kind = "measure",
+                            title = "Measurements due",
+                            detail = "No tape measurements yet.",
+                            action = "Two minutes with a tape.",
+                            actionable = false,
+                        ),
+                    ),
+                recovery =
+                    RecoveryQuestionView(
+                        rooms =
+                            listOf(
+                                ChoiceOption("sauna", "Sauna", detail = null),
+                                ChoiceOption("steamRoom", "Steam room", detail = null),
+                            ),
+                        popUp = true,
+                    ),
+                quests =
+                    listOf(
+                        QuestView(
+                            id = "lift-2026-10-21-walk",
+                            title = "30-minute walk",
+                            detail = "Steps are behind the aim.",
+                            minutes = 30,
+                            moved = false,
+                        ),
+                        QuestView(
+                            id = "lift-2026-10-21-core",
+                            title = "Core this evening",
+                            detail = "It didn't fit.",
+                            minutes = null,
+                            moved = true,
+                        ),
+                    ),
+                declared = listOf(DeclaredView(TODAY_CLASS, "BJJ", "Evening", logged = true)),
+                logged =
+                    listOf(
+                        LoggedView("9D2C7F10-4B1E-4E0B-8A35-6C1D9F2E7B44", "Running", minutes = 35, intensity = 7),
+                    ),
+                weekQuestions =
+                    WeekQuestionsView(
+                        week = "2026-10-12",
+                        end = "2026-10-18",
+                        sessions =
+                            listOf(
+                                WeekSessionView(
+                                    "1B7A3E52-0C6D-4F8E-9A21-5D3C8B7F6E10",
+                                    "2026-10-13",
+                                    "Upper A",
+                                    effort = "aboutRight",
+                                ),
+                                WeekSessionView(
+                                    "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+                                    "2026-10-15",
+                                    "Lower A",
+                                    effort = null,
+                                ),
+                            ),
+                        efforts =
+                            listOf(
+                                ChoiceOption("easy", "Easy", detail = null),
+                                ChoiceOption("aboutRight", "About right", detail = null),
+                            ),
+                        recoveredQuestion = "Did you recover between sessions?",
+                        recovered = "mostly",
+                        recoveredChoices =
+                            listOf(
+                                ChoiceOption("yes", "Yes", detail = null),
+                                ChoiceOption("mostly", "Mostly", detail = null),
+                            ),
+                        classes = listOf(WeekClassView(TODAY_CLASS, "2026-10-13", "BJJ", "Evening")),
+                        logOtherStartMillis = 1_792_339_200_000,
+                    ),
             )
+
+        const val TODAY_CLASS = "7C9E6679-7425-40DE-944B-E07FC1F90AE7"
+
+        /** Swift's `TodayScreen.contractBanners`: one of each kind of life mode. */
+        val TODAY_BANNERS: List<LifeModeBannerView>
+            get() {
+                val vacation =
+                    LifeModeBannerView(
+                        id = "3D9C5A74-2E8F-4BA0-9C43-7F5EAD9B8A32",
+                        kind = "vacation",
+                        until = "2026-10-25",
+                        parts = emptyList(),
+                        severity = null,
+                        crunchMinutes = null,
+                        equipment = null,
+                        exempt = null,
+                        illness = null,
+                        illnessLabel = null,
+                    )
+                return listOf(
+                    vacation,
+                    vacation.copy(
+                        id = "4EAD6B85-3F9A-4CB1-8D54-8A6FBEAC9B43",
+                        kind = "crunch",
+                        crunchMinutes = 20,
+                        equipment = "Hotel gym",
+                        exempt = false,
+                    ),
+                    vacation.copy(
+                        id = "5FBE7C96-4AAB-4DC2-9E65-9B7ACFBDAC54",
+                        kind = "injury",
+                        until = null,
+                        parts = listOf("Left knee", "Lower back"),
+                        severity = "Moderate",
+                    ),
+                    vacation.copy(
+                        id = "6ACF8DA7-5BBC-4ED3-8F76-AC8BDACEBD65",
+                        kind = "illness",
+                        until = null,
+                        illness = "aboveNeck",
+                        illnessLabel = "Head cold",
+                    ),
+                )
+            }
 
         /** Swift's `TodayScreen.contractEmpty`. */
         val EMPTY_TODAY =
@@ -561,12 +713,22 @@ class ContractTest {
                                 it == 12,
                         )
                     },
+                banners = emptyList(),
+                reentry = false,
                 session = null,
                 note = null,
                 hasBlock = false,
                 live = null,
                 shortOnTime = emptyList(),
                 minutes = null,
+                scores = emptyList(),
+                assessment = null,
+                actions = emptyList(),
+                recovery = null,
+                quests = emptyList(),
+                declared = emptyList(),
+                logged = emptyList(),
+                weekQuestions = null,
             )
 
         /** Swift's `[LoadView].contractEveryKind`. */
