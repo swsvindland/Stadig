@@ -58,7 +58,6 @@ data class SessionRequest(
             part: Int? = null,
             exerciseID: String? = null,
             field: CardioField? = null,
-            look: String? = null,
         ) = SessionRequest(
             action,
             itemID,
@@ -72,7 +71,7 @@ data class SessionRequest(
             part,
             exerciseID,
             field,
-            look,
+            look = null,
         )
     }
 }
@@ -80,6 +79,9 @@ data class SessionRequest(
 /** The names of [SessionRequest.action]: what Swift's session answers. */
 object SessionActions {
     const val SHOW = "show"
+
+    /** Opens the exercise [SessionRequest.look] names, again if it shows already; with none it goes back to the one in front of you. */
+    const val LOOK = "look"
     const val START = "start"
     const val LOAD = "load"
     const val REPS = "reps"

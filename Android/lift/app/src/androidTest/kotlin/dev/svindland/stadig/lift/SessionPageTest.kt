@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.positionInRoot
@@ -29,11 +30,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.session.SessionContent
 import dev.svindland.stadig.lift.session.SessionPage
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
+import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
@@ -365,6 +368,64 @@ class SessionPageTest {
         rule.onNodeWithTag("session.backToCurrent").performClick()
         waitFor("session.dock")
         assertTrue("The rest is as it was", exists("rest.clock"))
+    }
+
+    /** A session can hold the same exercise twice: the page has arrived when it shows the item tapped, not one with its name. */
+    @Test
+    fun theExerciseAskedForIsKnownByItsItem() {
+        val made = built("rest")
+
+        fun screen(look: String?): LiveSessionScreen {
+            val request = SessionRequest.of(SessionActions.LOOK).copy(look = look)
+            return (runBlocking { made.session(request) } as BridgeResult.Ok).value
+        }
+        val start = screen(null)
+        val live = checkNotNull(start.live)
+        val name = checkNotNull(live.focus).name
+        val twin = live.others[2]
+        val rows = live.others.map { if (it.itemID == twin.itemID) it.copy(name = name) else it }
+
+        fun state(screen: LiveSessionScreen) =
+            LiveSessionState(screen = screen, problem = null, finishing = false, ended = null)
+        val shown = mutableStateOf(state(start.copy(live = live.copy(others = rows))))
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                SessionContent(
+                    state = shown.value,
+                    send = {},
+                    onRetry = {},
+                    onMinimize = {},
+                    finish = { _, _, _ -> },
+                    swapOptions = { _, _ -> BridgeResult.Failed(BridgeProblem.Unexpected) },
+                    look = {},
+                )
+            }
+        }
+        waitFor("session.exerciseName")
+        rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
+        rule.waitForIdle()
+        assertFalse("Nothing has arrived yet", exists("session.showing"))
+        val answer = screen(twin.itemID)
+        val there = checkNotNull(answer.live)
+        shown.value =
+            state(answer.copy(live = there.copy(focus = there.focus?.copy(name = name), others = rows)))
+        waitFor("session.showing")
+    }
+
+    /** What is only Compose's, the drop whose weight is open, is there on the way back too: iOS keeps its dock while it's folded. */
+    @Test
+    fun theDockIsAsItWasAfterBeingFoldedAway() {
+        hostPage(fontScale = 2f, sessionAt = "drop-set")
+        waitFor("logger.part.1.weight")
+        rule.onNodeWithTag("logger.part.1.weight", useUnmergedTree = true).performScrollTo().performClick()
+        waitFor("logger.part.1.load.entry")
+        // The first exercise is done by here, and the one with the drops is in front.
+        rule.onAllNodesWithTag("session.exercise")[0].performScrollTo().performClick()
+        waitFor("session.backToCurrent")
+        assertFalse("The dock is folded away", exists("session.dock"))
+        rule.onNodeWithTag("session.backToCurrent").performClick()
+        waitFor("session.dock")
+        assertTrue("The drop's weight is still open", exists("logger.part.1.load.entry"))
     }
 
     /** The node's bounds sit inside the screen's, and no text in it is laid out cut off. */

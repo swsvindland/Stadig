@@ -80,6 +80,9 @@ class LiveSessionViewModel(
             handle[LOOK_KEY] = value
         }
 
+    /** The look that failed, while that is the newest thing asked: what [retry] asks for again. */
+    private var failedLook: Work.Look? = null
+
     private var wait: Job? = null
     private var waitTarget: Long? = null
 
@@ -121,9 +124,9 @@ class LiveSessionViewModel(
         queue.trySend(Work.Finish(FinishRequest(sessionID = id, energy = energy, soreness = soreness, joints = joints)))
     }
 
-    /** Asks for the screen again, after a failure. */
+    /** After a failure: asks again for the look that failed, or for the screen when it was something else that did. */
     fun retry() {
-        queue.trySend(Work.Request(SessionRequest.of(SessionActions.SHOW)))
+        queue.trySend(failedLook ?: Work.Request(SessionRequest.of(SessionActions.SHOW)))
     }
 
     /** What the exercise [itemId] can be swapped for, searching [query] (empty for the best fits). Asked in its turn, like the rest. */
@@ -142,9 +145,9 @@ class LiveSessionViewModel(
                 ask(work.request)
             }
 
+            // Only an answer changes the exercise looked at: until then, and if this fails, the page shows the one it did.
             is Work.Look -> {
-                lookedAt = work.itemId
-                ask(SessionRequest.of(SessionActions.SHOW))
+                if (!ask(SessionRequest.of(SessionActions.LOOK), look = work.itemId)) failedLook = work
             }
 
             // A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model
@@ -157,6 +160,7 @@ class LiveSessionViewModel(
             }
 
             is Work.Finish -> {
+                failedLook = null
                 finished(model.finish(work.request))
             }
 
@@ -166,8 +170,14 @@ class LiveSessionViewModel(
         }
     }
 
-    /** Sends [request] with the exercise looked at now, which the answer before it may have ended. */
-    private suspend fun ask(request: SessionRequest) = answered(model.session(request.copy(look = lookedAt)))
+    /** Sends [request] with the exercise looked at now, which the answer before it may have ended. Whether it was answered. */
+    private suspend fun ask(
+        request: SessionRequest,
+        look: String? = lookedAt,
+    ): Boolean {
+        failedLook = null
+        return answered(model.session(request.copy(look = look)))
+    }
 
     private fun currentStatus(): Pair<Long, String>? =
         (model.state.value as? AppState.Ready)?.status?.let {
@@ -175,7 +185,7 @@ class LiveSessionViewModel(
                 it.today
         }
 
-    private fun answered(answer: BridgeResult<LiveSessionScreen>) {
+    private fun answered(answer: BridgeResult<LiveSessionScreen>): Boolean {
         when (answer) {
             is BridgeResult.Ok -> {
                 val screen = answer.value
@@ -191,6 +201,7 @@ class LiveSessionViewModel(
                 mutableState.value = mutableState.value.copy(problem = answer.problem)
             }
         }
+        return answer is BridgeResult.Ok
     }
 
     private fun finished(answer: BridgeResult<FinishResult>) {

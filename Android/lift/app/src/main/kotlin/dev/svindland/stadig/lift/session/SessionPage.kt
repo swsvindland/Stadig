@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,6 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.Ended
-import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.LiveView
@@ -146,13 +146,10 @@ fun SessionContent(
     // The exercise the last tap asked to see: once the page shows it, a screen reader is told.
     var asked by remember { mutableStateOf<Asked?>(null) }
 
-    fun show(
-        itemId: String?,
-        name: String,
-    ) {
+    fun show(itemId: String?) {
         // A number half typed in the dock is entered first, as leaving its field does: the dock may fold away.
         focusManager.clearFocus()
-        asked = Asked(name)
+        asked = Asked(itemId)
         look(itemId)
     }
     Box(
@@ -180,7 +177,7 @@ fun SessionContent(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                 )
                 val scroll = rememberScrollState()
-                ShownExercise(live.focus, scroll, asked)
+                ShownExercise(live, scroll, asked)
                 Column(
                     Modifier
                         .weight(1f)
@@ -193,17 +190,18 @@ fun SessionContent(
                         live,
                         send,
                         onSwap = { sheet = SHEET_SWAP + it },
-                        onLook = { show(it.itemID, it.name) },
+                        onLook = { show(it.itemID) },
                     )
                 }
-                // Where the dock and the way back would cover the sets looked at, the dock goes: what it held is Swift's, so it's
-                // as it was on the way back.
+                // Where the dock and the way back would cover the sets looked at, the dock goes, and comes back as it was: its
+                // numbers are Swift's, and what is only the screen's (the drop whose weight is open, say) is held here meanwhile.
                 val folds = live.look != null && (tooShort() || largeText())
+                val held = rememberSaveableStateHolder()
                 live.look?.let {
                     BackToCurrent(
                         it.back,
                         rest = live.dock.rest.takeIf { folds },
-                        onBack = { show(null, it.back.name) },
+                        onBack = { show(null) },
                         modifier =
                             Modifier.padding(
                                 start = 8.dp,
@@ -214,12 +212,14 @@ fun SessionContent(
                     )
                 }
                 if (!folds) {
-                    Dock(
-                        live,
-                        state.screen?.typedInvalid == true,
-                        send,
-                        onFinish = { sheet = SHEET_FEEDBACK },
-                    )
+                    held.SaveableStateProvider("dock") {
+                        Dock(
+                            live,
+                            state.screen?.typedInvalid == true,
+                            send,
+                            onFinish = { sheet = SHEET_FEEDBACK },
+                        )
+                    }
                 }
             }
         }
@@ -241,9 +241,9 @@ fun SessionContent(
     }
 }
 
-/** A tap that asked to see an exercise, by its name. Each tap is its own, so asking for the same one again is told again. */
+/** A tap that asked to see an exercise, by its item, or to go back (null). Each is its own, so asking for one again is told again. */
 private class Asked(
-    val name: String,
+    val itemId: String?,
 )
 
 /**
@@ -252,16 +252,21 @@ private class Asked(
  */
 @Composable
 private fun ShownExercise(
-    focus: FocusView?,
+    live: LiveView,
     scroll: ScrollState,
     asked: Asked?,
 ) {
+    val focus = live.focus
+    val looked = live.look?.itemID
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     var told by remember { mutableStateOf<Asked?>(null) }
     var last by rememberSaveable { mutableStateOf(focus?.itemID) }
     val showing = stringResource(R.string.session_showing, focus?.name.orEmpty())
-    LaunchedEffect(focus?.itemID, asked) {
-        val arrived = asked != null && asked !== told && asked.name == focus?.name
+    LaunchedEffect(focus?.itemID, looked, asked) {
+        // The exercise in front is one of the rows too: asking for it goes back to it.
+        val arrived =
+            asked != null && asked !== told &&
+                if (asked.itemId == null) looked == null else asked.itemId == focus?.itemID
         if (arrived) {
             told = asked
             announcement = announcement.say(showing)

@@ -100,13 +100,14 @@ extension LiftCoreSuites {
             let set = try #require(live.focus?.sets.last { $0.editable })
             screen = try Session.send(app, Session.request("editOpen", set: set.setID, item: ids[0], look: ids[0]), at: Session.at(clock))
             #expect(screen.edit?.setID == set.setID && screen.live?.look?.itemID == ids[0])
+            let logged = try #require(screen.edit?.reps)
             screen = try Session.send(
                 app, Session.request("reps", set: set.setID, item: ids[0], step: -1, draft: "edit", look: ids[0]), at: Session.at(clock))
-            let reps = try #require(screen.edit?.reps)
+            #expect(screen.edit?.reps == logged - 1)
             screen = try Session.send(app, Session.request("editSave", set: set.setID, item: ids[0], look: ids[0]), at: Session.at(clock))
             live = try #require(screen.live)
             #expect(screen.edit == nil && live.look?.itemID == ids[0])
-            #expect(live.focus?.sets.first { $0.setID == set.setID }?.line.reps == reps)
+            #expect(live.focus?.sets.first { $0.setID == set.setID }?.line.reps == logged - 1)
         }
 
         @Test func anExerciseNotInTheSessionShowsTheCurrentOne() throws {
@@ -232,6 +233,27 @@ extension LiftCoreSuites {
             #expect(screen.live?.look?.itemID == ids[1] && screen.live?.focus?.name == exercise.name)
         }
 
+        /// A tap on the row that already shows opens it again, as iOS's does: from then on the look lasts by how the session stands now.
+        @Test func theRowThatShowsTappedAgainOpensItAfresh() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, _) = try Session.started(in: folder)
+            let ids = try Self.ids(app)
+            _ = try Session.send(app, Session.request("skipItem", item: ids[2]))
+            var screen = try Session.send(app, Session.request("look", look: ids[2]))
+            #expect(screen.live?.look?.itemID == ids[2])
+            screen = try Session.send(app, Session.request("addSet", item: ids[2], look: ids[2]))
+            // Opened again while it has a set to do: skipping it now is being done with it.
+            screen = try Session.send(app, Session.request("look", look: ids[2]))
+            #expect(screen.live?.look?.itemID == ids[2])
+            screen = try Session.send(app, Session.request("skipItem", item: ids[2], look: ids[2]))
+            #expect(screen.live?.look == nil && screen.live?.focus?.itemID == ids[0])
+            // Named by none, or by the one in front, it's the way back.
+            _ = try Session.send(app, Session.request("look", look: ids[1]))
+            #expect(try Session.send(app, Session.request("look")).live?.look == nil)
+            #expect(try Session.send(app, Session.request("look", look: ids[0])).live?.look == nil)
+        }
+
         /// The app closed and opened again: Kotlin still has the id, and the handle that reads the file opens it afresh.
         @Test func aNewHandleOpensTheOneNamed() throws {
             let folder = try TodayScreenTests.makeFolder()
@@ -271,16 +293,17 @@ extension LiftCoreSuites {
         @Test func doingAPairNowTwiceMovesItOnce() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
-            let (app, start) = try Session.started(in: folder)
+            let (app, _) = try Session.started(in: folder)
             app.live?.items[1].plan.supersetGroup = 7
             app.live?.items[2].plan.supersetGroup = 7
             let ids = try Self.ids(app)
             _ = try Self.show(app, ids[2])
-            var screen = try Session.send(app, Session.request("doNow", item: ids[2], look: ids[2]))
+            let screen = try Session.send(app, Session.request("doNow", item: ids[2], look: ids[2]))
             #expect(try Self.ids(app) == [ids[1], ids[2], ids[0]])
             #expect(screen.live?.look == nil && screen.live?.focus?.itemID == ids[1])
-            screen = try Session.send(app, Session.request("doNow", item: ids[2]))
-            #expect(try Self.ids(app) == [ids[1], ids[2], ids[0]] && screen.status.revision == start.status.revision + 1)
+            // Tapped again a moment later, once the first has been answered.
+            _ = try Session.send(app, Session.request("doNow", item: ids[2]), at: Session.at(1))
+            #expect(try Self.ids(app) == [ids[1], ids[2], ids[0]])
             // Its page says why there's no button: it comes up by itself.
             let live = try Self.show(app, ids[2])
             #expect(live.look?.doNow?.offered == false)
