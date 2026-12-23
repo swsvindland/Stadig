@@ -12,14 +12,14 @@ val swiftBridge = extensions.create<SwiftBridgeExtension>("swiftBridge")
 val repository: File = rootDir.parentFile
 val androidScript = repository.resolve("Scripts/android.sh")
 
-// Of the bridge's own sources, only this library's and what both share: an edit to the other app's core changes nothing
-// here, so it doesn't build this one again.
+// All of the bridge but the other app's core, which is a folder named …Core under Sources: an edit there changes nothing
+// here, so it doesn't build this library again. Anything else under Sources counts as shared.
 fun bridgeSources(
     library: String,
     packages: List<String>,
 ) = files(
-    fileTree(rootDir.resolve("bridge")) { exclude(".build/**", ".swiftpm/**", "Sources/**") },
-    fileTree(rootDir.resolve("bridge")) { include("Sources/$library/**", "Sources/BridgeSupport/**") },
+    fileTree(rootDir.resolve("bridge")) { exclude(".build/**", ".swiftpm/**", "Sources/*Core/**") },
+    fileTree(rootDir.resolve("bridge")) { include("Sources/$library/**") },
     packages.map { name ->
         fileTree(repository.resolve("Packages/$name")) { include("Package.swift", "Sources/**") }
     },

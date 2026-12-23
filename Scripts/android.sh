@@ -18,7 +18,7 @@
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
-#                         (default :swift :lift:app) with Gradle's connectedDebugAndroidTest on it
+#                         (default :swift :macro:swift :lift:app) with Gradle's connectedDebugAndroidTest on it
 #   android_shot <name> [launch arg...]  launch Stadig Lift's debug build on the phone emulator with the arguments (and
 #                         -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png; FONT_SCALE, NIGHT=yes|no,
 #                         LOCALE (a language tag) and SCROLL (swipes up before the shot) set the conditions, and
@@ -527,7 +527,7 @@ android_lint() {
 android_connected_counts() {
   local module dir file suite ran skipped total rc=0
   local -a files
-  (( $# )) || set -- :swift :lift:app
+  (( $# )) || set -- :swift :macro:swift :lift:app
   for module in "$@"; do
     dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
@@ -555,15 +555,15 @@ android_connected_counts() {
   return $rc
 }
 
-# The device tests of the modules named (default :swift and :lift:app) on this checkout's phone emulator, which is
-# booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
+# The device tests of the modules named (default :swift, :macro:swift and :lift:app) on this checkout's phone emulator,
+# which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing.
 android_connected() {
   local serial module
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
-  (( ${#modules} )) || modules=(:swift :lift:app)
+  (( ${#modules} )) || modules=(:swift :macro:swift :lift:app)
   local -a tasks=()
   for module in $modules; do
     tasks+=("${module}:connectedDebugAndroidTest")
@@ -783,7 +783,7 @@ megabytes() { printf '%.1f MB' $(( $1 / 1e6 )) }
 # tests are (Xcode's here; on Linux the one on PATH). No JDK is needed: swift-java's plugin carries its own
 # JNI headers and looks for JAVA_HOME only to compile Java callbacks, which neither core uses.
 # Each core's tests are a process of their own: both change TZ, which belongs to the whole process, and SwiftPM puts
-# every test target in one. Arguments go to a single run instead (`--filter ContractTests`), so name one core's tests.
+# every test target in one. Arguments go to a single run instead (`--filter LiftCoreTests`), so name one core's tests.
 # STRICT=1 makes warnings errors.
 android_bridge_test() {
   local host_swift=/usr/bin/swift flags=() core failed=0
@@ -800,13 +800,19 @@ android_bridge_test() {
   return $failed
 }
 
-# Waits for the bridge's scratch folder, and keeps it until this process ends. Gradle runs modules side by side, and
-# :swift, :macro:swift and :swiftkit-core all send SwiftPM there, which doesn't keep a second one out: on a new checkout
-# a build and a resolve cloned the same packages at once, and the resolve failed. The lock sits beside the folder, so
-# deleting the folder doesn't lose it.
+# Takes the bridge's scratch folder, and keeps it until this process ends; says so when it has to wait for another
+# to finish. Gradle runs modules side by side, and :swift, :macro:swift and :swiftkit-core all send SwiftPM there. SwiftPM
+# has a lock of its own in the folder, which held except when two started together on a new checkout, with no folder yet:
+# a build and a resolve cloned the same packages at once, and the resolve failed. This one sits beside the folder, so it
+# is there first, and deleting the folder doesn't lose it.
 bridge_lock() {
   local lock=/tmp/system-android-$(checkout_id)/bridge.lock
-  zmodload zsh/system && mkdir -p ${lock:h} && : >>$lock && zsystem flock $lock && return 0
+  if zmodload zsh/system && mkdir -p ${lock:h} && : >>$lock; then
+    # Without a wait first: when it's taken, zsh's own words for that ("resource temporarily unavailable") read as an error.
+    zsystem flock -t 0 $lock 2>/dev/null && return 0
+    print -u2 "Waiting for another Swift build of this checkout to finish ($lock)"
+    zsystem flock $lock && return 0
+  fi
   print -u2 "Couldn't lock $lock"
   return 1
 }
@@ -836,9 +842,11 @@ android_bridge_build() {
   [[ -n $java ]] && rm -rf $jextract
   # swift-java's build runs `swift frontend -print-static-build-config`, taking swift from PATH. Building with
   # this toolchain sets DEVELOPER_DIR to it, and /usr/bin/swift, which hands over to xcrun, fails there (the
-  # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only.
-  PATH=${swift_bin:h}:$PATH $swift_bin build $args || return 1
-  bin=$(PATH=${swift_bin:h}:$PATH $swift_bin build $args --show-bin-path) || return 1
+  # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only. The build looks for
+  # an NDK by itself unless told of one: it gets the one stage_libraries and AGP use.
+  local ndk=$(ndk_home)
+  PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args || return 1
+  bin=$(PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args --show-bin-path) || return 1
   rm -rf $jni/$abi && mkdir -p $jni/$abi || return 1
   cp -f $bin/lib$core.so $jni/$abi/ || return 1
   stage_libraries $triple $jni/$abi $bin/lib$core.so || return 1
