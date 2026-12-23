@@ -127,7 +127,16 @@ class SummaryPageTest {
         model = made
         runBlocking {
             made.skipOnboarding()
-            made.debugSession(DebugSession(startSession = true, sessionAt = "summary", gymSauna = false))
+            made.debugSession(
+                DebugSession(
+                    seedSampleData = false,
+                    forgotClass = false,
+                    askRecovery = false,
+                    startSession = true,
+                    sessionAt = "summary",
+                    gymSauna = false,
+                ),
+            )
         }
         return made
     }

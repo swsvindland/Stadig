@@ -3,8 +3,8 @@ package dev.svindland.stadig.lift.shared
 import kotlinx.serialization.Serializable
 
 // Stadig Lift's Today as Swift sends it: the mirror of LiftCore's TodayScreen.swift, field for field, decoded strictly
-// with BridgeJson. today-screen.json and today-screen-empty.json in Android/bridge/Contract hold the two to one shape
-// (ContractTests in Swift, ContractTest here, which also checks that these field names are the files' keys); to change
+// with BridgeJson. today-screen.json, today-screen-empty.json and today-request.json in Android/bridge/Contract hold the two to
+// one shape (ContractTests in Swift, ContractTest here, which also checks that these field names are the files' keys); to change
 // it, change Swift's types first, then these to match. No field has a default value: an optional is nullable, and a key
 // Swift leaves out reads as null. Swift decides what each fact is, and leaves out one with nothing to show, so nothing
 // here tests or calculates; TodayText only puts the facts in words. A sentence of the engine's (a next step, a quest, what
@@ -257,4 +257,26 @@ data class TodayNote(
     val kind: String,
     val nextDay: String?,
     val text: String?,
+)
+
+/** A tap on Today that writes. Each action takes the fields it names, and the rest are null. */
+@Serializable
+data class TodayRequest(
+    /** "recovery", "effort", "recovered", "class", "putAway" or "deloadNow". */
+    val action: String,
+    /** recovery: the rooms by [RecoveryQuestionView.rooms]'s ids, none of them for neither. */
+    val rooms: List<String>?,
+    /** effort, recovered, class and putAway: [WeekQuestionsView.week] as the screen showed it, which midnight on a Sunday moves on from. */
+    val week: String?,
+    /** effort: which session, and one of [WeekQuestionsView.efforts]' ids. The one given already takes it back. */
+    val sessionID: String?,
+    val effort: String?,
+    /** recovered: one of [WeekQuestionsView.recoveredChoices]' ids. The one given already takes it back. */
+    val recovered: String?,
+    /** class: which one, on which day, and Went or Didn't. */
+    val recurringID: String?,
+    val day: String?,
+    val went: Boolean?,
+    /** deloadNow: the [ActionView.id]. */
+    val actionID: String?,
 )

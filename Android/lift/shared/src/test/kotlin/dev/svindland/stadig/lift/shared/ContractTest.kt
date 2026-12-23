@@ -121,6 +121,9 @@ class ContractTest {
     }
 
     @Test
+    fun theTodayRequestDecodesAndEncodesBack() = assertRoundTrips<TodayRequest>("today-request.json")
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -500,6 +503,7 @@ class ContractTest {
                 "load-views.json" to typeOf<List<LoadView>>(),
                 "today-screen.json" to typeOf<TodayScreen>(),
                 "today-screen-empty.json" to typeOf<TodayScreen>(),
+                "today-request.json" to typeOf<TodayRequest>(),
                 "session-request.json" to typeOf<SessionRequest>(),
                 "finish-request.json" to typeOf<FinishRequest>(),
                 "finish-result.json" to typeOf<FinishResult>(),

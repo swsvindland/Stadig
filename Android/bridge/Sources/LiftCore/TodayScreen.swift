@@ -5,8 +5,8 @@ import SystemCore
 
 // Stadig Lift's Today as Kotlin receives it: `BridgeJSON` of these values, decoded into `:lift:shared`'s
 // `TodayContract.kt`, which mirrors them field for field. Internal, so jextract makes no Java for them;
-// `today-screen.json` and `today-screen-empty.json` in `Android/bridge/Contract` hold the two sides to one shape
-// (ContractTests says how to change it). The facts come from LiftEngine's `HeroFacts`, `ThisWeek.days`, `DayNote` and
+// `today-screen.json`, `today-screen-empty.json` and `today-request.json` in `Android/bridge/Contract` hold the two sides to one
+// shape (ContractTests says how to change it). The facts come from LiftEngine's `HeroFacts`, `ThisWeek.days`, `DayNote` and
 // `TodayRows`, its analysis and SystemCore's `StatsBoard`; the sentences made of them are Kotlin's (`TodayText`), as iOS's
 // `HeroLine` words the same facts, and a sentence the engine writes (a next step, a quest, what the assessment has learned)
 // crosses as it is. A fact with nothing to show is left out, so Kotlin repeats no test of its own.
@@ -232,6 +232,27 @@ struct TodayNote: Codable, Equatable {
     var kind: String
     var nextDay: String?
     var text: String?
+}
+
+/// A tap on Today that writes. Each action takes the fields it names, and the rest are nil.
+struct TodayRequest: Codable, Equatable {
+    /// recovery, effort, recovered, class, putAway or deloadNow.
+    var action: String
+    /// recovery: `Apparatus` raw values, none of them for neither.
+    var rooms: [String]?
+    /// effort, recovered, class and putAway: the Monday of the week the screen showed, which midnight on a Sunday moves on from.
+    var week: String?
+    /// effort: which session, and a `SessionEffort` raw value. The one given already takes it back.
+    var sessionID: String?
+    var effort: String?
+    /// recovered: a `Recovered` raw value. The one given already takes it back.
+    var recovered: String?
+    /// class: which one, on which day, and Went or Didn't.
+    var recurringID: String?
+    var day: String?
+    var went: Bool?
+    /// deloadNow: the `ActionView`'s id.
+    var actionID: String?
 }
 
 extension TodayScreen {

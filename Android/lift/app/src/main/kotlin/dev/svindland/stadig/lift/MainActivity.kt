@@ -50,8 +50,18 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.followTheClock() } }
         // `-skipOnboarding` finishes onboarding, and `-startSession`, `-sessionAt` and `-gymSauna` move the app to their state,
         // once, on a fresh launch (not a recreate, which would start the session again), before the root shows anything.
-        val debugSession = DebugSession(arguments.startSession, arguments.sessionAt, arguments.gymSauna)
-        val movesSession = arguments.startSession || arguments.sessionAt != null || arguments.gymSauna
+        val debugSession =
+            DebugSession(
+                seedSampleData = false,
+                forgotClass = false,
+                askRecovery = false,
+                startSession = arguments.startSession,
+                sessionAt = arguments.sessionAt,
+                gymSauna = arguments.gymSauna,
+            )
+        val movesSession =
+            debugSession.seedSampleData || debugSession.forgotClass || debugSession.askRecovery ||
+                debugSession.startSession || debugSession.sessionAt != null || debugSession.gymSauna
         var waiting by mutableStateOf((arguments.skipOnboarding || movesSession) && fresh)
         if (waiting) {
             // In the application's scope, not the activity's: a rotation mid-skip leaves it to finish.

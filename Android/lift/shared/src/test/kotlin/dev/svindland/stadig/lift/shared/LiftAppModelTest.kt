@@ -295,6 +295,35 @@ class LiftAppModelTest {
         }
 
     @Test
+    fun aTodayAnswerSetsTheStatus() =
+        runTest {
+            val model = readyModel()
+            val status = AppStatus(onboarded = true, revision = 9, summary = null, today = "2026-12-12")
+            fake.tapAnswers += BridgeResult.Ok(status)
+            assertEquals(BridgeResult.Ok(status), model.todayAnswer(PUT_AWAY))
+            assertEquals(AppState.Ready(status), model.state.value)
+            assertEquals(listOf(PUT_AWAY), fake.tapCalls)
+            assertEquals(StatusCall(NOW, "Europe/Oslo"), fake.moments.last())
+        }
+
+    @Test
+    fun aFailedTodayAnswerKeepsReadyAndSaysSo() =
+        runTest {
+            val model = readyModel()
+            val before = model.state.value
+            val problems = mutableListOf<BridgeProblem>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.problems.collect { problems += it }
+            }
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            assertEquals(BridgeResult.Failed(BridgeProblem.Storage), model.todayAnswer(PUT_AWAY))
+            advanceUntilIdle()
+            assertTrue(before is AppState.Ready)
+            assertEquals(before, model.state.value)
+            assertEquals(listOf<BridgeProblem>(BridgeProblem.Storage), problems)
+        }
+
+    @Test
     fun aSessionAnswerMovesTheStatus() =
         runTest {
             val model = readyModel()
@@ -452,6 +481,7 @@ class LiftAppModelTest {
             fake.onboardingAnswers += failed
             fake.completeAnswers += failed
             fake.todayAnswers += failed
+            fake.tapAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -461,18 +491,19 @@ class LiftAppModelTest {
                 model.onboarding(OnboardingRequest("welcome", 0, null, null, false, "en-US"))
                 model.completeOnboarding(ANSWERS)
                 model.today(null)
+                model.todayAnswer(PUT_AWAY)
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
                 model.summary("session-1")
                 model.swapOptions(SwapRequest("item-1", ""))
-                model.debugSession(DebugSession(startSession = false, sessionAt = null, gymSauna = false))
+                model.debugSession(NOTHING_ASKED)
             }
             advanceUntilIdle()
             assertTrue(fake.moments.isEmpty(), "Nothing goes before Swift has said its zone")
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(8) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(9) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -515,6 +546,7 @@ class LiftAppModelTest {
             fake.onboardingAnswers += failed
             fake.completeAnswers += failed
             fake.todayAnswers += failed
+            fake.tapAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -525,11 +557,12 @@ class LiftAppModelTest {
                     { model.onboarding(OnboardingRequest("welcome", 0, null, null, false, "en-US")) },
                     { model.completeOnboarding(ANSWERS) },
                     { model.today(null) },
+                    { model.todayAnswer(PUT_AWAY) },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
                     { model.summary("session-1") },
                     { model.swapOptions(SwapRequest("item-1", "")) },
-                    { model.debugSession(DebugSession(startSession = false, sessionAt = null, gymSauna = false)) },
+                    { model.debugSession(NOTHING_ASKED) },
                 )
             // The phone is found in another zone before each.
             val found = calls.indices.map { if (it % 2 == 0) "Asia/Tokyo" else "Europe/Oslo" }
@@ -868,6 +901,30 @@ class LiftAppModelTest {
 
     private companion object {
         const val NOW = 1_765_400_000_000L
+
+        val NOTHING_ASKED =
+            DebugSession(
+                seedSampleData = false,
+                forgotClass = false,
+                askRecovery = false,
+                startSession = false,
+                sessionAt = null,
+                gymSauna = false,
+            )
+
+        val PUT_AWAY =
+            TodayRequest(
+                action = "putAway",
+                rooms = null,
+                week = "2026-12-07",
+                sessionID = null,
+                effort = null,
+                recovered = null,
+                recurringID = null,
+                day = null,
+                went = null,
+                actionID = null,
+            )
 
         val ANSWERS =
             OnboardingAnswers(

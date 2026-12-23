@@ -348,6 +348,30 @@ public final class LiftApp {
         revision += 1
         stale = true
     }
+
+    /// Deletes records and counts the write, as `save` does.
+    func delete<Record: StoredRecord>(_ type: Record.Type, ids: [UUID], now: Date) throws(LiftCoreError) {
+        do {
+            try database.delete(type, ids: ids, now: now)
+        } catch {
+            throw LiftCoreError(error)
+        }
+        revision += 1
+        stale = true
+    }
+
+    /// The gym as changed, as iOS's `save(gym:)`: the later edit wins in the store, and the settings point at it.
+    func save(gym: Gym, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
+        var gym = gym
+        gym.updatedAt = moment.now
+        try save([gym])
+        if state.settings.gymID != gym.id {
+            var settings = state.settings
+            settings.gymID = gym.id
+            settings.updatedAt = moment.now
+            try save([settings])
+        }
+    }
 }
 
 extension LiftCoreError {

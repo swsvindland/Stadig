@@ -569,9 +569,12 @@ data class SwapOption(
     val reason: String?,
 )
 
-/** The debug entry: what `-startSession`, `-sessionAt` and `-gymSauna` ask for. */
+/** The debug entry: what `-seedSampleData`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt` and `-gymSauna` ask for. */
 @Serializable
 data class DebugSession(
+    val seedSampleData: Boolean,
+    val forgotClass: Boolean,
+    val askRecovery: Boolean,
     val startSession: Boolean,
     /** A sample lifter's point by name; one Swift doesn't know is the set in front. */
     val sessionAt: String?,

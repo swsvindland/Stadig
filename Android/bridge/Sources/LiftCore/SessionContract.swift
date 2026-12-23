@@ -458,8 +458,11 @@ struct SwapOption: Codable, Equatable {
     var reason: String?
 }
 
-/// The debug entry: what `-startSession`, `-sessionAt` and `-gymSauna` ask for.
+/// The debug entry: what `-seedSampleData`, `-forgotClass`, `-askRecovery`, `-startSession`, `-sessionAt` and `-gymSauna` ask for.
 struct DebugSession: Codable, Equatable {
+    var seedSampleData: Bool
+    var forgotClass: Bool
+    var askRecovery: Bool
     var startSession: Bool
     /// A `SampleLifter.Point` raw value; one that isn't is `set`.
     var sessionAt: String?

@@ -26,12 +26,16 @@ class FakeLiftAppBridge(
 
     val todayAnswers = ConcurrentLinkedQueue<BridgeResult<TodayScreen>>()
 
+    /** What [todayAnswer], a tap on Today, answers with. */
+    val tapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
     val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
+    val tapCalls = mutableListOf<TodayRequest>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -134,6 +138,17 @@ class FakeLiftAppBridge(
         val answer = checkNotNull(todayAnswers.poll()) { "No today answer queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun todayAnswer(
+        request: TodayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "tap:${request.action}"
+        tapCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(tapAnswers.poll()) { "No answer to a tap queued" }
     }
 
     /** The last answer repeats once the queue runs dry, so a test queues only what changes. */

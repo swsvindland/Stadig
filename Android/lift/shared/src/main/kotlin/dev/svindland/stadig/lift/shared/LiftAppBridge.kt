@@ -45,6 +45,16 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<TodayScreen>
 
+    /**
+     * Saves a tap on Today: the status after it. A tap that no longer applies (the sauna answered, the class logged, no deload
+     * offered) saves nothing and gives the status as it is.
+     */
+    suspend fun todayAnswer(
+        request: TodayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
         request: SessionRequest,
@@ -127,6 +137,16 @@ class RealLiftAppBridge(
     ): BridgeResult<TodayScreen> =
         // 0 is the block's own length.
         swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(minutes ?: 0, nowMillis, zoneId) }) }
+
+    override suspend fun todayAnswer(
+        request: TodayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<AppStatus>(app.use { it.todayAnswerJSON(sent, nowMillis, zoneId) })
+        }
 
     override suspend fun session(
         request: SessionRequest,

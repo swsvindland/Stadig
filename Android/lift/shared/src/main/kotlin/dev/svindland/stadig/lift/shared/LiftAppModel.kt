@@ -62,13 +62,13 @@ class LiftAppModel(
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
 
-    private val readProblems = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
+    private val problemsWhileReady = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
 
     /**
-     * A read that failed while the app was [AppState.Ready] (P77): the state stays Ready, and the problem is sent here once
-     * for whichever screen is showing to say.
+     * A read, or a tap on Today, that failed while the app was [AppState.Ready] (P77): the state stays Ready, and the problem
+     * is sent here once for whichever screen is showing to say.
      */
-    val problems: SharedFlow<BridgeProblem> = readProblems.asSharedFlow()
+    val problems: SharedFlow<BridgeProblem> = problemsWhileReady.asSharedFlow()
 
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
@@ -157,7 +157,7 @@ class LiftAppModel(
         lastReadWorked = answer !is AppState.Failed
         // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
         if (answer is AppState.Failed && current.value is AppState.Ready) {
-            if (!alreadySaid) readProblems.tryEmit(answer.problem)
+            if (!alreadySaid) problemsWhileReady.tryEmit(answer.problem)
         } else {
             current.value = answer
         }
@@ -188,6 +188,21 @@ class LiftAppModel(
     suspend fun today(minutes: Int?): BridgeResult<TodayScreen> {
         val zoneId = knownZone()
         return bridge.today(minutes, clock(), zoneId)
+    }
+
+    /**
+     * A tap on Today that writes, with the clock and zone of now. An answer sets [AppState.Ready] with its status, whose
+     * revision has the screens read again. A failure leaves the state as it was and goes out on [problems]: nothing was
+     * saved, so the same tap can be made again.
+     */
+    suspend fun todayAnswer(request: TodayRequest): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.todayAnswer(request, clock(), zoneId)
+        when (result) {
+            is BridgeResult.Ok -> if (!closed) current.value = AppState.Ready(result.value)
+            is BridgeResult.Failed -> if (!closed) problemsWhileReady.tryEmit(result.problem)
+        }
+        return result
     }
 
     /**
@@ -260,8 +275,8 @@ class LiftAppModel(
     }
 
     /**
-     * Debug builds only (`-startSession`, `-sessionAt`, `-gymSauna`): moves the app to the state the launch arguments ask for.
-     * An answer sets [AppState.Ready]; a failure is the state, as at launch.
+     * Debug builds only (`-seedSampleData`, `-startSession` and the rest of [DebugSession]): moves the app to the state the
+     * launch arguments ask for. An answer sets [AppState.Ready]; a failure is the state, as at launch.
      */
     suspend fun debugSession(arguments: DebugSession) {
         val zoneId = knownZone()

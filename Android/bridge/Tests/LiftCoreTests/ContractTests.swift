@@ -162,6 +162,16 @@ extension LiftCoreSuites {
             #expect(try #require(options).allSatisfy { $0["reason"] != nil })
         }
 
+        @Test func theTodayRequestMatchesTheContract() throws {
+            try check(TodayRequest.contractAll, against: "today-request.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("today-request.json"))
+            let request = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            for key in ["rooms", "week", "sessionID", "effort", "recovered", "recurringID", "day", "went", "actionID"] {
+                #expect(request[key] != nil, "\(key)")
+            }
+        }
+
         @Test func theDebugSessionMatchesTheContract() throws {
             try check(DebugSession.contractAll, against: "debug-session.json")
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("debug-session.json"))
@@ -863,7 +873,15 @@ extension SwapScreen {
 
 extension DebugSession {
     /// A launch with everything asked: `debug-session.json`.
-    static let contractAll = DebugSession(startSession: true, sessionAt: "rest-pause", gymSauna: true)
+    static let contractAll = DebugSession(
+        seedSampleData: true, forgotClass: true, askRecovery: true, startSession: true, sessionAt: "rest-pause", gymSauna: true)
+}
+
+extension TodayRequest {
+    /// A request with every optional present, which no real one has: `today-request.json`.
+    static let contractAll = TodayRequest(
+        action: "class", rooms: ["sauna"], week: "2026-12-07", sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", effort: "aboutRight",
+        recovered: "mostly", recurringID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", day: "2026-12-10", went: true, actionID: "deload-early")
 }
 
 extension SummaryScreen {
