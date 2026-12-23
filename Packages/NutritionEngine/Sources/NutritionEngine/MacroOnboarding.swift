@@ -69,6 +69,13 @@ public enum MacroOnboarding {
         return Weight.isPlausible(kg: kg) ? kg : nil
     }
 
+    /// The height typed, in centimetres, once it's above zero; anything else (nothing typed, or not a
+    /// number) leaves `current`, the profile's.
+    public static func heightCm(_ typed: Double?, unit: LengthUnit, current: Double?) -> Double? {
+        guard let typed, typed > 0 else { return current }
+        return unit.toCentimetres(typed)
+    }
+
     /// The numbers the starting point shows, from the answers and today's weight; nil without one.
     public static func startingPoint(profile: SharedProfile, weightKg: Double?, today: Day) -> StartingPoint? {
         guard let weightKg else { return nil }
@@ -96,9 +103,11 @@ public struct MacroSetup: Sendable {
     public var weighIn: WeighIn?
 
     /// `hasProfile`, `settings` and `weighIns` are what the store has now, not copies in memory.
+    /// `timeZone` is the one `today` was read in, so a weigh-in stored earlier today is found by the
+    /// same day.
     public static func finishing(
         _ profile: SharedProfile, weightKg: Double?, hasProfile: Bool, settings: [MacroSettings], weighIns: [WeighIn], today: Day,
-        now: Date
+        now: Date, timeZone: TimeZone
     ) -> MacroSetup {
         var setup = MacroSetup()
         let synced = MacroSettings.inForce(settings)
@@ -112,7 +121,7 @@ public struct MacroSetup: Sendable {
             s.updatedAt = now
             setup.settings = s
         }
-        if let weightKg, !weighIns.contains(where: { $0.day == today }) {
+        if let weightKg, !weighIns.contains(where: { Day($0.date, timeZone: timeZone) == today }) {
             setup.weighIn = WeighIn(date: now, kg: weightKg, updatedAt: now)
         }
         return setup

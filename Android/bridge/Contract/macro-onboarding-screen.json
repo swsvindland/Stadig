@@ -1,0 +1,80 @@
+{
+  "answers" : {
+    "birthYear" : 1990,
+    "daysPerWeek" : 4,
+    "experience" : "intermediate",
+    "goals" : [
+      "leaner",
+      "stronger"
+    ],
+    "heightText" : "180",
+    "sex" : "male",
+    "weightText" : "82,0",
+    "weightUnit" : "kg"
+  },
+  "birthYear" : 1990,
+  "canContinue" : true,
+  "count" : 3,
+  "experiences" : [
+    {
+      "id" : "novice",
+      "label" : "Under a year"
+    },
+    {
+      "id" : "intermediate",
+      "label" : "1–3 years"
+    },
+    {
+      "id" : "experienced",
+      "label" : "3+ years"
+    }
+  ],
+  "finishes" : false,
+  "firstYear" : 1926,
+  "goals" : [
+    {
+      "id" : "leaner",
+      "label" : "Leaner"
+    },
+    {
+      "id" : "biggerAndStronger",
+      "label" : "Bigger and stronger"
+    },
+    {
+      "id" : "stronger",
+      "label" : "Stronger"
+    },
+    {
+      "id" : "fitter",
+      "label" : "Fitter"
+    },
+    {
+      "id" : "moreMobile",
+      "label" : "More mobile"
+    },
+    {
+      "id" : "healthier",
+      "label" : "Healthier overall"
+    }
+  ],
+  "lastYear" : 2016,
+  "lengthSymbol" : "cm",
+  "position" : 1,
+  "sexes" : [
+    {
+      "id" : "male",
+      "label" : "Male"
+    },
+    {
+      "id" : "female",
+      "label" : "Female"
+    },
+    {
+      "id" : "unspecified",
+      "label" : "Prefer not to say"
+    }
+  ],
+  "step" : "about",
+  "weightRefused" : false,
+  "weightSymbol" : "kg"
+}

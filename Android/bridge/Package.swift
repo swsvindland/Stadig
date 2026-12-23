@@ -52,7 +52,9 @@ let package = Package(
             dependencies: [
                 "BridgeSupport", "LiftCore", "ExerciseLibrary", .product(name: "SQLiteStore", package: "SystemRecords"),
             ]),
-        .testTarget(name: "MacroCoreTests", dependencies: ["MacroCore"]),
+        .testTarget(
+            name: "MacroCoreTests",
+            dependencies: ["BridgeSupport", "MacroCore", .product(name: "SQLiteStore", package: "SystemRecords")]),
     ],
     swiftLanguageModes: [.v6]
 )

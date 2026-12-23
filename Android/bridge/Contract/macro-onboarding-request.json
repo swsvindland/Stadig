@@ -1,0 +1,18 @@
+{
+  "answers" : {
+    "birthYear" : 1990,
+    "daysPerWeek" : 4,
+    "experience" : "intermediate",
+    "goals" : [
+      "leaner",
+      "stronger"
+    ],
+    "heightText" : "180",
+    "sex" : "male",
+    "weightText" : "82,0",
+    "weightUnit" : "kg"
+  },
+  "localeID" : "nb-NO",
+  "move" : 1,
+  "step" : "weight"
+}
