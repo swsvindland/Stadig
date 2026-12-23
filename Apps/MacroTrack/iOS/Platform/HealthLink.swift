@@ -6,8 +6,12 @@ import Observation
 protocol DeviceHealth {
     /// What may be saved now. Asks nothing.
     func connection() async -> HealthConnection
+    /// The macros it won't take now, though it may take the food.
+    func macrosOff() async -> [HealthMacro]
     /// Shows the system's sheet, once ever on a device; after that it returns at once.
     func ask() async
+    /// Shows the sheet for what a newer version of the app added since the person answered, if anything.
+    func askAboutAdded() async
     /// Calls `handler` as weigh-ins arrive, until the token is released.
     func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject?
 }
@@ -15,7 +19,11 @@ protocol DeviceHealth {
 struct LiveDeviceHealth: DeviceHealth {
     func connection() async -> HealthConnection { await HealthBridge.shared.nutritionConnection() }
 
+    func macrosOff() async -> [HealthMacro] { await HealthBridge.shared.macrosTurnedOff() }
+
     func ask() async { _ = await HealthBridge.shared.requestAuthorization(.nutrition) }
+
+    func askAboutAdded() async { await HealthBridge.shared.requestAddedTypes(.nutrition) }
 
     func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject? { HealthBridge.shared.observeChanges(handler) }
 }
@@ -30,6 +38,8 @@ final class HealthLink {
 
     /// As last looked at; nil until Health answers the first `look()`, which comes as the app opens.
     private(set) var connection: HealthConnection?
+    /// The macros food is saved to Health without, since the person has them turned off there.
+    private(set) var macrosOff: [HealthMacro] = []
     /// "Not now", on Today's card or in setup: the card doesn't come back on this device. Settings
     /// still offers to connect.
     private(set) var declined: Bool
@@ -42,6 +52,9 @@ final class HealthLink {
     /// Where Not now is kept; nil keeps it for this run.
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var observer: AnyObject?
+    /// This launch has asked about added types. Once is enough: a sheet closed unanswered would
+    /// otherwise come back as the app does.
+    @ObservationIgnored private var askedAboutAdded = false
     /// Looks begun, so an answer that comes after a later look's isn't taken for news.
     @ObservationIgnored private var looks = 0
 
@@ -76,8 +89,10 @@ final class HealthLink {
         looks += 1
         let look = looks
         let now = await device.connection()
-        guard look == looks, now != connection else { return }
-        connection = now
+        let off = now.savesFood ? await device.macrosOff() : []
+        guard look == looks else { return }
+        if now != connection { connection = now }
+        if off != macrosOff { macrosOff = off }
     }
 
     /// The system's sheet, and what came of it. Does nothing while it's already up.
@@ -85,6 +100,19 @@ final class HealthLink {
         guard !isAsking else { return }
         isAsking = true
         await device.ask()
+        await look()
+        isAsking = false
+    }
+
+    /// Asks about what's new since the person answered, once a launch, and only where they connected.
+    /// The first ask of all waits for them.
+    func askAboutAdded() async {
+        guard !askedAboutAdded, !isAsking, !choice.isDisconnected, let connection, connection != .unavailable, connection != .notAsked else {
+            return
+        }
+        askedAboutAdded = true
+        isAsking = true
+        await device.askAboutAdded()
         await look()
         isAsking = false
     }

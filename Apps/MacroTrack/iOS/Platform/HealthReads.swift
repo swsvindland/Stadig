@@ -70,8 +70,11 @@ enum HealthWords {
         : "open the Health app, tap your profile picture, then Apps, then Stadig Macro."
 
     /// Beside "Apple Health" in Settings.
-    static func status(_ connection: HealthConnection, disconnected: Bool = false) -> String {
+    static func status(_ connection: HealthConnection, disconnected: Bool = false, macrosOff: [HealthMacro] = []) -> String {
         if disconnected, connection != .unavailable { return "Disconnected" }
+        if connection.savesFood, let first = macrosOff.first {
+            return macrosOff.count == 1 ? "\(name(first).capitalized) turned off in Health" : "Some macros turned off in Health"
+        }
         return switch connection {
         case .unavailable: "Not on this \(Platform.deviceName)"
         case .notAsked: "Not connected"
@@ -82,9 +85,20 @@ enum HealthWords {
         }
     }
 
+    private static func name(_ macro: HealthMacro) -> String {
+        switch macro {
+        case .protein: "protein"
+        case .carbs: "carbs"
+        case .fat: "fat"
+        }
+    }
+
     /// Under the rows in Settings: what's saved from this device as things are, with the person's own
-    /// switch (`saves`) on or off, or Health `disconnected`, and how much Health wouldn't take (`refused`).
-    static func note(_ connection: HealthConnection, saves: Bool, disconnected: Bool = false, refused: Int = 0) -> String? {
+    /// switch (`saves`) on or off, or Health `disconnected`, the macros turned off there (`macrosOff`), and how much Health wouldn't
+    /// take (`refused`).
+    static func note(
+        _ connection: HealthConnection, saves: Bool, disconnected: Bool = false, macrosOff: [HealthMacro] = [], refused: Int = 0
+    ) -> String? {
         let device = "this \(Platform.deviceName)"
         let days = "the last \(HealthBackfill.window) days"
         if disconnected, connection != .unavailable {
@@ -96,6 +110,12 @@ enum HealthWords {
             saves
                 ? "\(now) To turn \(what) on, \(whereToTurnOn) What you logged in \(days) goes in then."
                 : "\(switchedOff) To turn \(what) on in Health too, \(whereToTurnOn)"
+        }
+        if connection.savesFood, saves, !macrosOff.isEmpty {
+            let weighIns = connection.savesWeighIns ? "" : " Weigh-ins aren't saved either."
+            let names = macrosOff.map(name).formatted(.list(type: .and))
+            return
+                "Food is saved to Health from \(device) without \(names).\(weighIns) To change that, \(whereToTurnOn) Then disconnect and connect again here, and what you logged in \(days) gets what it's missing."
         }
         switch connection {
         case .unavailable: return nil

@@ -213,6 +213,45 @@ extension HealthBridge {
         return settled.withLock { $0 }
     }
 
+    /// Which of these foods Health holds without something in them that it would take now: saved while
+    /// the person had, say, protein turned off. A food Health doesn't hold at all isn't one. Nil when
+    /// the read fails.
+    public func foodsSavedIncomplete(_ foods: [HealthFood]) async -> Set<UUID>? {
+        guard let store else { return nil }
+        let allowed = Set(HealthTypes.dietary.filter { store.authorizationStatus(for: $0.type) == .sharingAuthorized }.map(\.key))
+        let own = HKSource.default().bundleIdentifier
+        var held: [UUID: Set<String>] = [:]
+        for start in stride(from: 0, to: foods.count, by: 400) {
+            let identifiers = foods[start..<min(foods.count, start + 400)].map(\.id.uuidString)
+            let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: identifiers)
+            let descriptor = HKSampleQueryDescriptor(
+                predicates: [.correlation(type: HKCorrelationType(.food), predicate: predicate)], sortDescriptors: [])
+            do {
+                for entry in try await descriptor.result(for: store) where entry.sourceRevision.source.bundleIdentifier == own {
+                    guard let id = (entry.metadata?[HKMetadataKeySyncIdentifier] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+                    held[id, default: []].formUnion(entry.objects.compactMap { $0.metadata?[HKMetadataKeySyncIdentifier] as? String })
+                }
+            } catch {
+                healthLog.error("Couldn't read what's in saved foods: \(String(describing: error), privacy: .public)")
+                return nil
+            }
+        }
+        return Self.incomplete(foods, held: held, allowed: allowed)
+    }
+
+    /// Of `foods`, those `held` (the sync ids of the samples in each) without one for something in
+    /// them that's among the `allowed` keys.
+    static func incomplete(_ foods: [HealthFood], held: [UUID: Set<String>], allowed: Set<String>) -> Set<UUID> {
+        Set(
+            foods.filter { food in
+                guard let samples = held[food.id] else { return false }
+                return HealthTypes.dietaryValues(food.nutrients, micros: food.micros).contains { _, key, value in
+                    value > 0 && allowed.contains(key) && !samples.contains(HealthTypes.syncIdentifier(food.id, key: key))
+                }
+            }
+            .map(\.id))
+    }
+
     /// Deletes foods saved under these ids, with their samples, after any save of them still on its
     /// way. Nothing to do before Health has been asked: nothing was saved.
     public func deleteFoods(ids: [UUID]) async {

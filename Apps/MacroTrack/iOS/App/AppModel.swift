@@ -2090,9 +2090,11 @@ final class AppModel {
     private var isICloudArriving: Bool { store.syncState.place == .iCloud && !store.syncState.firstImportSettled }
 
     /// Health on opening the app and on each return to it: what's allowed, which the person may have
-    /// changed in the Health app since, the observer, and what came in meanwhile.
+    /// changed in the Health app since, anything a newer version saves that they haven't been asked
+    /// about, the observer, and what came in meanwhile.
     func lookAtHealth() async {
         await healthLink.look()
+        await healthLink.askAboutAdded()
         startHealthObserving()
         await refreshHealthIfStale()
     }
