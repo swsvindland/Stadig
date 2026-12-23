@@ -22,8 +22,8 @@ struct CheckInView: View {
                         Button {
                             measuring = true
                         } label: {
-                            if let last = model.measurements.last, last.day >= .today.adding(days: -7) {
-                                Label("Measured \(Format.day(last.day))", systemImage: "checkmark.circle.fill")
+                            if let measured = BodyFacts.measuredThisWeek(model.measurements, today: .today) {
+                                Label("Measured \(Format.day(measured))", systemImage: "checkmark.circle.fill")
                             } else {
                                 Label("Add tape measurements", systemImage: "ruler")
                             }

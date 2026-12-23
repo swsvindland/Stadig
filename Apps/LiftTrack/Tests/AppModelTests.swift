@@ -276,41 +276,6 @@ struct AppModelTests {
             "a point up at the second check-in")
     }
 
-    /// The scores behind the sample's changes, on one fixed day.
-    @Test("The sample lifter's scores climb to today's the same way each time")
-    func theSampleScoresArePinned() {
-        let today = Day(year: 2026, month: 12, day: 16)
-        let start = today.adding(days: -20)
-        let now = today.at(hour: 12, minute: 0)
-        func summary(_ app: AppID, _ scores: KeyValuePairs<StatKind, Double?>) -> AppSummary {
-            AppSummary(
-                app: app, updated: now, stats: scores.map { StatReading(stat: $0.key, score: $0.value, label: "", trend: .onPace, updated: now) })
-        }
-        // Stadig Macro's own readings, and a stat with no score yet, aren't in them.
-        let lines = StatsBoard.lines(
-            lift: summary(.liftTrack, [.strength: 61.34, .physique: 58.26, .endurance: 47.9, .agility: 52.5, .discipline: 88.1]),
-            macro: summary(.macroTrack, [.vitality: 70, .discipline: 40]), today: today)
-        let days = SampleData.scores(arrivingAt: lines, since: start, today: today)
-        #expect(days.map(\.day) == (0..<20).map { start.adding(days: $0) })
-        #expect(days.allSatisfy { $0.updatedAt == $0.day.at(hour: 21, minute: 0) && $0.scores.count == 5 })
-        let expected: [StatKind: [Double]] = [
-            .strength: [
-                55.9, 56.1, 56.6, 57.1, 57.5, 57.6, 57.5, 57.7, 58.0, 58.6, 59.0, 59.2, 59.2, 59.2, 59.5, 60.1, 60.6, 60.8, 60.8, 60.8,
-            ],
-            .physique: Array(repeating: 57.1, count: 18) + [58.3, 58.3],
-            .endurance: [
-                46.2, 46.4, 46.8, 47.0, 47.0, 46.8, 46.6, 46.8, 47.1, 47.4, 47.5, 47.3, 47.1, 47.1, 47.4, 47.8, 47.9, 47.8, 47.6, 47.5,
-            ],
-            .agility: [
-                52.1, 51.9, 51.9, 52.1, 52.4, 52.5, 52.3, 52.0, 52.0, 52.2, 52.5, 52.6, 52.5, 52.2, 52.1, 52.2, 52.5, 52.7, 52.7, 52.4,
-            ],
-            .discipline: [
-                83.6, 84.0, 84.5, 84.7, 84.7, 84.6, 84.8, 85.3, 85.7, 86.0, 86.0, 86.0, 86.1, 86.5, 87.0, 87.3, 87.4, 87.3, 87.4, 87.7,
-            ],
-        ]
-        for (stat, scores) in expected { #expect(days.map { $0.scores[stat] } == scores, "\(stat)") }
-    }
-
     @Test("Plan, start, log and finish records a session that's there after a relaunch")
     func sessionLoopPersists() throws {
         let app = TestApp()

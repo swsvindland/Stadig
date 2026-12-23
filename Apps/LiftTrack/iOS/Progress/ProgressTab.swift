@@ -655,39 +655,18 @@ struct HistoryView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppModel.self) private var model
 
-    private enum Entry: Identifiable {
-        case session(SessionRecord)
-        case activity(ActivityLog)
-
-        var id: UUID {
-            switch self {
-            case .session(let s): s.id
-            case .activity(let a): a.id
-            }
-        }
-
-        var date: Date {
-            switch self {
-            case .session(let s): s.start
-            case .activity(let a): a.start
-            }
-        }
-    }
-
     var body: some View {
-        let entries = (model.sessions.map(Entry.session) + model.activities.map(Entry.activity)).sorted { $0.date > $1.date }
         // Month by month, newest first, as the sessions came.
-        let months = Dictionary(grouping: entries) { Calendar.current.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
-            .sorted { $0.key > $1.key }
+        let months = HistoryFacts.months(sessions: model.sessions, activities: model.activities, calendar: .current)
         List {
             if !sizeClass.isWide {
                 FormHeading(
                     eyebrow: "Progress", title: "History",
-                    detail: entries.isEmpty ? nil : "\(model.sessions.count) sessions · \(model.activities.count) activities")
+                    detail: months.isEmpty ? nil : "\(model.sessions.count) sessions · \(model.activities.count) activities")
             }
-            ForEach(months, id: \.key) { month, entries in
+            ForEach(months, id: \.start) { month in
                 Section {
-                    ForEach(entries) { entry in
+                    ForEach(month.entries) { entry in
                         switch entry {
                         case .session(let session):
                             NavigationLink {
@@ -713,7 +692,7 @@ struct HistoryView: View {
                         }
                     }
                 } header: {
-                    SectionEyebrow(month.formatted(.dateTime.month(.wide).year()), detail: "\(entries.count)")
+                    SectionEyebrow(month.start.formatted(.dateTime.month(.wide).year()), detail: "\(month.entries.count)")
                 }
                 .inkRows()
             }
@@ -721,7 +700,7 @@ struct HistoryView: View {
         .inkList()
         .detailPage(title: "History", wide: sizeClass.isWide)
         .overlay {
-            if entries.isEmpty {
+            if months.isEmpty {
                 EmptyCard(symbol: "clock", title: "Nothing yet", detail: "Sessions and outside activities show here.").padding(16)
             }
         }
@@ -816,8 +795,10 @@ struct SessionSetsList: View {
             }
             if let feedback = record.feedback {
                 Section {
-                    ValueRow(title: "Energy", value: Self.energies[min(max(feedback.energy, 1), 5) - 1])
-                    ValueRow(title: "Coming in", value: feedback.soreness == 0 ? "Not sore" : Self.soreness[min(max(feedback.soreness, 0), 3)])
+                    ValueRow(title: "Energy", value: Self.energies[SessionDetailFacts.energyIndex(feedback.energy)])
+                    ValueRow(
+                        title: "Coming in",
+                        value: feedback.soreness == 0 ? "Not sore" : Self.soreness[SessionDetailFacts.sorenessIndex(feedback.soreness)])
                     ValueRow(
                         title: "Joint pain", value: feedback.jointPain.isEmpty ? "None" : feedback.jointPain.map(\.label).joined(separator: ", "))
                 } header: {
@@ -901,10 +882,10 @@ struct SessionSetsList: View {
 
     /// "W" for a warm-up and "F" for a fast set, then 1, 2, 3 for the rest, as the session numbers them.
     private func badge(_ index: Int, in sets: [LoggedSet]) -> String {
-        switch sets[index].kind {
+        switch SessionDetailFacts.badge(index, in: sets) {
         case .warmup: "W"
         case .fast: "F"
-        default: "\(sets[...index].count(where: \.kind.countsAsWork))"
+        case .number(let number): "\(number)"
         }
     }
 }
