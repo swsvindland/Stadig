@@ -74,6 +74,34 @@ struct SampleLifeTests {
         #expect(life.settings.gymID == life.gym.id && life.settings.assessmentStart == life.start)
     }
 
+    /// What each session was, with the work sets among all it logged and each lift's heaviest work: a change to the generator, the
+    /// planner or the sample lifter shows here.
+    @Test func itsSessionsArePinned() {
+        let sessions = Self.life().sessions.map { session in
+            let tops = session.exercises.map { log in
+                "\(log.exerciseID) \(log.sets.filter(\.kind.countsAsWork).map(\.loadKg).max() ?? -1)"
+            }
+            return "\(session.day.iso.dropFirst(5)) \(session.title): \(session.workSetCount) of \(session.sets.count) sets, "
+                + tops.joined(separator: ", ")
+        }
+        let expected = [
+            "11-26 Upper A: 9 of 16 sets, barbell-bench-press 67.5, barbell-row 60.0, barbell-overhead-press 40.0",
+            "11-27 Lower A: 11 of 16 sets, barbell-back-squat 102.5, barbell-rdl 80.0, machine-hip-thrust 42.5, donkey-calf-raise 40.0",
+            "11-30 Upper B: 9 of 11 sets, barbell-incline-bench-press 57.5, pull-up 0.0, cable-row 80.0",
+            "12-01 Lower B: 9 of 13 sets, conventional-deadlift 120.0, db-reverse-lunge 24.0, lying-leg-curl 45.0",
+            "12-03 Upper A: 9 of 17 sets, barbell-bench-press 70.0, barbell-row 62.5, barbell-overhead-press 42.5",
+            "12-04 Lower A: 11 of 20 sets, barbell-back-squat 105.0, barbell-rdl 82.5, machine-hip-thrust 45.0, donkey-calf-raise 40.0",
+            "12-07 Upper B: 9 of 13 sets, barbell-incline-bench-press 60.0, pull-up 3.75, cable-row 80.0",
+            "12-08 Lower B: 9 of 16 sets, conventional-deadlift 125.0, db-reverse-lunge 24.0, lying-leg-curl 45.0",
+            "12-10 Upper A: 9 of 17 sets, barbell-bench-press 72.5, barbell-row 62.5, barbell-overhead-press 42.5",
+            "12-11 Lower A: 11 of 21 sets, barbell-back-squat 107.5, barbell-rdl 85.0, machine-hip-thrust 45.0, donkey-calf-raise 40.0",
+            "12-14 Upper B: 9 of 13 sets, barbell-incline-bench-press 62.5, pull-up 3.75, cable-row 80.0",
+            "12-15 Lower B: 9 of 16 sets, conventional-deadlift 127.5, db-reverse-lunge 24.0, lying-leg-curl 45.0",
+        ]
+        #expect(sessions.count == expected.count)
+        for (session, pinned) in zip(sessions, expected) { #expect(session == pinned) }
+    }
+
     /// A record saved over one with a later stamp is ignored, so a stamp after the moment of seeding would lose the next edit.
     @Test func nothingIsStampedLaterThanToday() {
         let life = Self.life()

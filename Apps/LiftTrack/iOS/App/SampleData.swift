@@ -12,7 +12,7 @@ enum SampleData {
     static func seedIfEmpty(_ model: AppModel) {
         guard model.profile == nil else { return }
         let life = SampleLifter.life(
-            today: .today, timeZone: .current, device: "iPhone", catalog: model.catalog, nutrition: model.nutrition, zones: model.heartRateZones)
+            today: .today, timeZone: .current, device: "iPhone", catalog: model.catalog, nutrition: model.nutrition, zones: nil)
         let store = model.store
         store.save(ProfileRecord(life.profile))
         store.save(life.measurements.map { MeasurementRecord($0) })
