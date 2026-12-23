@@ -91,6 +91,9 @@ public struct FatigueAssessment: Hashable, Codable, Sendable {
 }
 
 public enum FatigueBudget {
+    /// The first day the budget looks at: four weeks of training. Anything before it changes nothing.
+    public static func start(today: Day) -> Day { today.adding(days: -27) }
+
     /// The fatigue a set adds: systemic and local costs, more for sets near or at failure.
     public static func cost(of set: LoggedSet, exercise: some ExerciseTraits) -> FatigueLoad {
         guard set.kind.countsAsWork else { return .zero }
@@ -130,7 +133,7 @@ public enum FatigueBudget {
         events: [FatigueEvent], recovery: [RecoveryDay], lifeStress: [Day: Double],
         performanceTrend: Double?, today: Day
     ) -> FatigueAssessment {
-        let start = today.adding(days: -27)
+        let start = start(today: today)
         var daily = [Double](repeating: 0, count: 28)
         for event in events where event.day >= start && event.day <= today {
             daily[start.days(until: event.day)] += event.load.systemic

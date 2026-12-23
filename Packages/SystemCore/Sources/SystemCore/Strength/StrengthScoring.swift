@@ -258,14 +258,19 @@ public enum StrengthEstimator {
     /// sits between the objective floor (as if no reps were left) and the rating's claim, by trust.
     /// Deload sets are kept far from failure on purpose, so they say little and are skipped.
     public static func estimate(_ set: LoggedSet, basis: LoadBasis, trust: TrustState) -> Double? {
+        estimate(set, basis: basis, reading: trust.reading)
+    }
+
+    /// The same with the trust already read: what a loop over many sets uses.
+    public static func estimate(_ set: LoggedSet, basis: LoadBasis, reading: TrustState.Reading) -> Double? {
         guard set.kind.countsAsWork, set.kind != .deload, set.reps > 0, set.reps <= maxUsefulReps else { return nil }
         let load = OneRepMax.effectiveLoad(set.loadKg, basis: basis, bodyweightKg: set.bodyweightKg)
         guard load > 0 else { return nil }
         let floor = OneRepMax.epley(load, reps: set.reps)
         if set.reachedFailure { return floor }
         guard let rating = set.rating else { return floor }
-        let claimed = OneRepMax.epley(load, reps: set.reps, rir: trust.reserve(for: rating))
-        return floor + trust.score * (claimed - floor)
+        let claimed = OneRepMax.epley(load, reps: set.reps, rir: reading.reserve(for: rating))
+        return floor + reading.score * (claimed - floor)
     }
 
     /// Sets this far apart belong to different sessions; nothing rests three hours between sets.
@@ -275,25 +280,44 @@ public enum StrengthEstimator {
     /// Grouped by time rather than by calendar day, so a workout that runs past midnight stays one
     /// session and a change of time zone doesn't regroup old ones.
     public static func sessions(_ sets: [LoggedSet]) -> [[LoggedSet]] {
-        let ordered = sets.enumerated().sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }.map(\.element)
-        var sessions: [[LoggedSet]] = []
-        for set in ordered {
-            if let previous = sessions.last?.last, set.date.timeIntervalSince(previous.date) <= sessionGap {
-                sessions[sessions.count - 1].append(set)
-            } else {
-                sessions.append([set])
-            }
+        let ordered = inOrder(sets)
+        return sessionRanges(ordered).map { Array(ordered[$0]) }
+    }
+
+    /// Oldest first, sets at one moment as they came. A history nearly always is already, and is given
+    /// back as it is.
+    private static func inOrder(_ sets: [LoggedSet]) -> [LoggedSet] {
+        if sets.indices.dropFirst().allSatisfy({ sets[$0 - 1].date <= sets[$0].date }) { return sets }
+        return sets.enumerated().sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }.map(\.element)
+    }
+
+    /// Where each session starts and ends in sets that are in order.
+    private static func sessionRanges(_ ordered: [LoggedSet]) -> [Range<Int>] {
+        guard !ordered.isEmpty else { return [] }
+        var ranges: [Range<Int>] = []
+        var start = 0
+        for i in ordered.indices.dropFirst() where ordered[i].date.timeIntervalSince(ordered[i - 1].date) > sessionGap {
+            ranges.append(start..<i)
+            start = i
         }
-        return sessions
+        ranges.append(start..<ordered.count)
+        return ranges
     }
 
     /// Per-session best estimates for one exercise, oldest first. A session counts on the day it
     /// started; two on one day count as that day's best.
     public static func sessionBests(_ sets: [LoggedSet], basis: LoadBasis, trust: TrustState) -> [(day: Day, e1rm: Double)] {
+        sessionBests(sets, basis: basis, reading: trust.reading)
+    }
+
+    /// The same with the trust already read: what a loop over many exercises uses.
+    public static func sessionBests(_ sets: [LoggedSet], basis: LoadBasis, reading: TrustState.Reading) -> [(day: Day, e1rm: Double)] {
+        let ordered = inOrder(sets)
+        let zone = TimeZone.current
         var byDay: [Day: Double] = [:]
-        for session in sessions(sets) {
-            guard let first = session.first, let best = session.compactMap({ estimate($0, basis: basis, trust: trust) }).max() else { continue }
-            let day = Day(first.date)
+        for range in sessionRanges(ordered) {
+            guard let best = range.lazy.compactMap({ estimate(ordered[$0], basis: basis, reading: reading) }).max() else { continue }
+            let day = Day(ordered[range.lowerBound].date, timeZone: zone)
             byDay[day] = max(byDay[day] ?? 0, best)
         }
         return byDay.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
@@ -311,11 +335,13 @@ public enum StrengthEstimator {
         bodyweightKg: Double, sex: BiologicalSex, today: Day, windowDays: Int = 56
     ) -> StrengthProfile {
         var best: [StrengthCategory: CategoryScore] = [:]
+        let reading = trust.reading
         let cutoff = today.adding(days: -windowDays)
+        let earliest = cutoff.beforeAnywhere
         for (id, sets) in history {
             guard let exercise = exercises[id], let mapping = exercise.strength else { continue }
-            let recent = sets.filter { Day($0.date) >= cutoff }
-            for point in sessionBests(recent, basis: exercise.loadBasis, trust: trust) {
+            let recent = sets.filter { $0.date >= earliest && Day($0.date) >= cutoff }
+            for point in sessionBests(recent, basis: exercise.loadBasis, reading: reading) {
                 let reference = point.e1rm * mapping.factor
                 let score = StrengthStandards.score(mapping.category, oneRepMaxKg: reference, bodyweightKg: bodyweightKg, sex: sex)
                 if score > best[mapping.category]?.score ?? -1 {

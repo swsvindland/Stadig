@@ -22,10 +22,9 @@ public enum SystemJSON {
 
     public static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom { decoder in
-            let container = try decoder.singleValueContainer()
-            return Date(timeIntervalSince1970: try container.decode(Double.self) / 1000)
-        }
+        // The built-in strategy, not a custom one doing the same: every record holds a few dates, and
+        // a custom one makes a decoder of its own for each.
+        decoder.dateDecodingStrategy = .millisecondsSince1970
         return decoder
     }
 }

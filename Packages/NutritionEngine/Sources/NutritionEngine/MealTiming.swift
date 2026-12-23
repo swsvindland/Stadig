@@ -141,8 +141,13 @@ public enum MealTiming {
 
     /// The eating day a moment belongs to: before 4 AM on the clock, the day before.
     public static func eatingDay(of date: Date, calendar: Calendar = .current) -> Day {
-        let day = Day(date, calendar: calendar)
-        return date < day.at(hour: dayStartHour, minute: 0, calendar: calendar) ? day.adding(days: -1) : day
+        var clock = WallClock(calendar.timeZone)
+        return eatingDay(of: date, clock: &clock)
+    }
+
+    private static func eatingDay(of date: Date, clock: inout WallClock) -> Day {
+        let day = clock.day(of: date)
+        return clock.hour(of: date) < Double(dayStartHour) ? day.adding(days: -1) : day
     }
 
     /// The last meal ended at or before `now`, looking back at most `lookback`; nil when there's none.
@@ -159,13 +164,11 @@ public enum MealTiming {
         _ entries: [FoodEntry], in range: DayRange, known: Set<Day>, bedtime: (Day) -> Date, proteinPerMeal: Double?,
         calendar: Calendar = .current
     ) -> [EatingDay] {
-        // A day back for the overnight fast into the first day, and a few more in case the night
-        // before was a fasted day.
-        let from = range.start.adding(days: -3).date(calendar: calendar)
-        let to = range.end.adding(days: 1).at(hour: dayStartHour, minute: 0, calendar: calendar)
-        let meals = meals(entries.filter { $0.date >= from && $0.date < to })
+        let span = span(of: range, calendar: calendar)
+        let meals = meals(entries.filter { span.contains($0.date) })
+        var clock = WallClock(calendar.timeZone)
         // Each day's meals by their place in the whole list, so the meal before a day's first is the one before it.
-        let byDay = Dictionary(grouping: meals.indices) { eatingDay(of: meals[$0].start, calendar: calendar) }
+        let byDay = Dictionary(grouping: meals.indices) { eatingDay(of: meals[$0].start, clock: &clock) }
         var result: [EatingDay] = []
         for day in range.days where known.contains(day) {
             let indices = byDay[day] ?? []
@@ -175,9 +178,9 @@ public enum MealTiming {
             var overnight: MealGap?
             if let first = todays.first, let index = indices.first, index > 0 {
                 let before = meals[index - 1]
-                // Every day the fast spans was logged in full, or the meal before may just be missing.
-                let spanned = DayRange(eatingDay(of: before.start, calendar: calendar), day.adding(days: -1)).days
-                if spanned.allSatisfy(known.contains) { overnight = MealGap(from: before.end, to: first.start) }
+                if loggedInFull(from: eatingDay(of: before.start, clock: &clock), to: day, known: known) {
+                    overnight = MealGap(from: before.end, to: first.start)
+                }
             }
             let protein = proteinPerMeal.map { grams in todays.count { $0.nutrients.protein >= grams } } ?? 0
             result.append(
@@ -186,6 +189,51 @@ public enum MealTiming {
                     lastMealToBed: todays.last.map { bedtime(day).timeIntervalSince($0.end) }, proteinMeals: protein))
         }
         return result
+    }
+
+    /// The overnight fast into each day of `range` that has one, as `days` gives them. The history lists
+    /// one for every day there's ever been, so this reads when each meal was and leaves its foods alone.
+    static func overnights(_ entries: [FoodEntry], in range: DayRange, known: Set<Day>, calendar: Calendar = .current) -> [Day: MealGap] {
+        let span = span(of: range, calendar: calendar)
+        var eaten: [(date: Date, kcal: Double)] = []
+        for i in entries.indices where span.contains(entries[i].date) { eaten.append((entries[i].date, entries[i].nutrients.kcal)) }
+        eaten.sort { $0.date < $1.date }
+
+        var overnights: [Day: MealGap] = [:]
+        var clock = WallClock(calendar.timeZone)
+        var before: (day: Day, end: Date)?
+        var next = 0
+        while next < eaten.count {
+            // The foods of one moment, as `Timeline.moments` splits them.
+            let start = eaten[next].date
+            var end = start
+            var kcal = 0.0
+            while next < eaten.count, eaten[next].date.timeIntervalSince(end) <= Timeline.gap {
+                end = eaten[next].date
+                kcal += eaten[next].kcal
+                next += 1
+            }
+            guard kcal >= mealKcal else { continue }
+            let day = eatingDay(of: start, clock: &clock)
+            if let before, before.day < day, range.contains(day), known.contains(day), loggedInFull(from: before.day, to: day, known: known) {
+                overnights[day] = MealGap(from: before.end, to: start)
+            }
+            before = (day, end)
+        }
+        return overnights
+    }
+
+    /// When the food that bears on `range` was eaten: a day back for the overnight fast into the first
+    /// day, and a few more in case the night before was a fasted day.
+    private static func span(of range: DayRange, calendar: Calendar) -> Range<Date> {
+        let from = range.start.adding(days: -3).date(calendar: calendar)
+        return from..<max(from, range.end.adding(days: 1).at(hour: dayStartHour, minute: 0, calendar: calendar))
+    }
+
+    /// Whether every day a fast spans, up to the one it ended on, was logged in full: otherwise the meal
+    /// before may just be missing.
+    private static func loggedInFull(from first: Day, to day: Day, known: Set<Day>) -> Bool {
+        DayRange(first, day.adding(days: -1)).days.allSatisfy(known.contains)
     }
 
     /// The week before `today`: gaps by band, overnight fasts, and the one thing worth changing.

@@ -283,7 +283,9 @@ public enum MacroAnalyst {
         // yesterday-or-earlier with at least three entries logged live reaching 70% of the day's need.
         // Everything else is unknown.
         let states = Dictionary(state.dayStatus.map { ($0.day, $0.state) }, uniquingKeysWith: { a, _ in a })
-        let entriesByDay = Dictionary(grouping: state.entries, by: \.day)
+        // By when each was first logged: fixing a food later doesn't undo that it was logged live.
+        var loggedTimes: [Day: [Date]] = [:]
+        for i in state.entries.indices { loggedTimes[state.entries[i].day, default: []].append(state.entries[i].firstLogged) }
         let fastedDays = Fasting.fastedDays(fastRuns, today: today, now: state.now, calendar: calendar)
         var complete: [Day: Double] = [:]
         for day in Set(intakeByDay.keys).union(states.keys).union(fastedDays) where day < today {
@@ -299,10 +301,9 @@ public enum MacroAnalyst {
                     complete[day] = kcal
                     continue
                 }
+                guard kcal >= formula * 0.7, let times = loggedTimes[day], times.count >= 3 else { continue }
                 let cutoff = day.adding(days: 1).date(calendar: calendar).addingTimeInterval(4 * 3600)
-                // By when each was first logged: fixing a food later doesn't undo that it was logged live.
-                let live = (entriesByDay[day] ?? []).filter { $0.firstLogged <= cutoff }
-                if live.count >= 3, kcal >= formula * 0.7 { complete[day] = kcal }
+                if times.count(where: { $0 <= cutoff }) >= 3 { complete[day] = kcal }
             }
         }
         // Around a long fast, the estimate and the check-in learn as if its days were eaten at
@@ -507,13 +508,15 @@ public enum MacroAnalyst {
         } else {
             analysis.pace = PhasePace.verdict(weeklyChange: analysis.weeklyChange, phase: analysis.phase, weightKg: paceKg)
         }
+        // Everything from here reads the last two weeks at most, so it's handed only those rather than
+        // going over the whole history once each.
+        let fortnight = state.entries.filter { $0.day >= today.adding(days: -14) }
         analysis.micros = MicroAnalyst.report(
-            entries: state.entries, supplements: state.supplementLogs, complete: Set(complete.keys),
+            entries: fortnight, supplements: state.supplementLogs, complete: Set(complete.keys),
             profile: state.profile, kcal: targets.kcal ?? maintenance.kcal, today: today)
-        // Caffeine and drinks look at today and the week before, so they're handed only those days
-        // rather than rescanning the whole history several times over.
+        // Caffeine and drinks look at today and the week before.
         let week = DayRange(today.adding(days: -7), today)
-        let weekEntries = state.entries.filter { week.contains($0.day) }
+        let weekEntries = fortnight.filter { week.contains($0.day) }
         analysis.caffeine = Caffeine.report(
             day: today, entries: weekEntries, supplements: state.supplementLogs.filter { week.contains($0.day) },
             bedtime: state.bedtime(on: today), limit: state.settings.caffeineLimit ?? Caffeine.defaultLimit,
@@ -521,13 +524,13 @@ public enum MacroAnalyst {
         analysis.hydration = Hydration.day(
             today, water: state.water, entries: weekEntries,
             target: state.settings.waterTarget ?? Hydration.target(sex: state.profile.sex))
-        analysis.quality = QualityAnalyst.report(entries: state.entries, complete: Set(complete.keys), today: today)
+        analysis.quality = QualityAnalyst.report(entries: fortnight, complete: Set(complete.keys), today: today)
         analysis.fasts = fastRuns
         analysis.fast = Fasting.active(fastRuns).map { Fasting.status($0.fast, now: state.now) }
         analysis.lastMeal = MealTiming.lastMeal(before: state.now, entries: weekEntries)
         // Today counts so far; a day the analysis doesn't use is unknown, so it isn't read.
         let known = Set(complete.keys).union([today])
-        let recent = state.entries.filter { $0.day >= today.adding(days: -11) }
+        let recent = fortnight.filter { $0.day >= today.adding(days: -11) }
         analysis.eatingToday =
             MealTiming.days(
                 recent, in: DayRange(today, today), known: known, bedtime: { state.bedtime(on: $0, calendar: calendar) },

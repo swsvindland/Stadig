@@ -37,12 +37,13 @@ public struct ExerciseRecord: Sendable {
     public static func of(_ sets: [LoggedSet], exercise: Exercise, trust: TrustState) -> ExerciseRecord {
         let own = sets.filter { $0.exerciseID == exercise.id }.sorted { $0.date < $1.date }
         let grouped = StrengthEstimator.sessions(own)
+        let reading = trust.reading
         let work = own.filter { $0.kind.countsAsWork }
-        let trend = StrengthEstimator.sessionBests(work, basis: exercise.loadBasis, trust: trust).map { Point(day: $0.day, e1rm: $0.e1rm) }
+        let trend = StrengthEstimator.sessionBests(work, basis: exercise.loadBasis, reading: reading).map { Point(day: $0.day, e1rm: $0.e1rm) }
         // The best set of each session, so three sets from one good day don't hide every other.
         let bests = grouped.compactMap { session -> BestSet? in
             let candidates = session.filter { $0.kind.countsAsWork }
-            let scored = candidates.map { BestSet(set: $0, e1rm: StrengthEstimator.estimate($0, basis: exercise.loadBasis, trust: trust)) }
+            let scored = candidates.map { BestSet(set: $0, e1rm: StrengthEstimator.estimate($0, basis: exercise.loadBasis, reading: reading)) }
             return scored.max(by: Self.worse)
         }
         let current = StrengthEstimator.current(work, basis: exercise.loadBasis, trust: trust)
