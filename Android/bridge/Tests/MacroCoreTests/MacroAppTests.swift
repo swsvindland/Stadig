@@ -177,6 +177,30 @@ extension MacroCoreSuites {
             #expect(try app.database.all(MacroSettings.self).map(\.onboardedAt) == [Self.date(Self.now)], "kept, not started again")
         }
 
+        /// The weigh-in failed with the profile already in, and the person went back and changed their answers: what they said
+        /// last is what's saved.
+        @Test func answersChangedAfterAHalfDoneFinishAreSaved() throws {
+            let app = try MacroApp(path: "", inMemory: true)
+            failSaving(WeighIn.self, of: app)
+            #expect(throws: MacroCoreError.self) { try Self.finish(app) }
+
+            app.beforeSave = nil
+            var changed = Self.answers
+            changed.goals = ["stronger", "healthier"]
+            changed.sex = "female"
+            changed.weightText = "64"
+            #expect(try Self.finish(app, changed, Self.now + 60_000).onboarded)
+            func profiles() throws -> [SharedProfile] { try app.database.all(ProfileRecord.self).map(\.profile) }
+            #expect(try profiles().map(\.goals) == [[.stronger, .healthier]])
+            #expect(try profiles().map(\.sex) == [.female])
+            #expect(try app.database.all(WeighIn.self).map(\.kg) == [64])
+            #expect(try app.database.all(MacroSettings.self).map(\.onboardedAt) == [Self.date(Self.now)], "kept, not started again")
+
+            // Setup is done now: a finish that comes late changes nothing.
+            try Self.finish(app, Self.answers, Self.now + 120_000)
+            #expect(try profiles().map(\.goals) == [[.stronger, .healthier]])
+        }
+
         /// A store that says so is onboarded, whoever set it up: only this handle's own unfinished setup isn't.
         @Test func aStoreSetUpBeforeReadsAsOnboarded() throws {
             try withFolder { path in
@@ -204,7 +228,7 @@ extension MacroCoreSuites {
             #expect(try other.database.all(WeighIn.self).map(\.kg) == [81])
         }
 
-        @Test func answersThatDontReadSaveNothing() throws {
+        @Test func answersSetupWouldntTakeSaveNothing() throws {
             let app = try MacroApp(path: "", inMemory: true)
             func refused(_ json: String) {
                 let error = #expect(throws: MacroCoreError.self) {
@@ -218,6 +242,12 @@ extension MacroCoreSuites {
             refused("{}")
             var answers = Self.answers
             answers.goals = ["thinner"]
+            refused(BridgeJSON.string(answers))
+            // What setup's own button wouldn't take: no goal, and a weight nobody has.
+            answers.goals = []
+            refused(BridgeJSON.string(answers))
+            answers = Self.answers
+            answers.weightText = "8"
             refused(BridgeJSON.string(answers))
             #expect(try app.database.all(ProfileRecord.self).isEmpty && app.revision == 0)
         }

@@ -5,6 +5,7 @@ import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,12 +131,13 @@ class MacroAppModel(
     /**
      * Reads the status on each whole minute of the clock until the caller's scope ends: Swift says what today is, so midnight or
      * a clock set by hand reaches the screens within a minute with the app open, and food logged for later counts once its time
-     * has come. Never returns.
+     * has come. A failure is left as it is: trying again is the person's, and the page with the button for it would otherwise go
+     * and come back each minute. Never returns.
      */
     suspend fun followTheClock(): Nothing {
         while (true) {
             delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
-            refresh()
+            if (current.value !is MacroAppState.Failed) refresh()
         }
     }
 
@@ -147,14 +149,17 @@ class MacroAppModel(
 
     /**
      * Finishes setup; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
-     * was.
+     * was. It runs in the model's own scope, and the caller only waits for it: a screen that goes meanwhile doesn't take the
+     * answer with it, which would leave the state saying not set up over a store that is.
      */
-    suspend fun completeOnboarding(answers: MacroOnboardingAnswers): BridgeResult<MacroAppStatus> {
-        val id = knownZone()
-        val result = bridge.completeOnboarding(answers, clock(), id)
-        if (result is BridgeResult.Ok && !closed) current.value = MacroAppState.Ready(result.value)
-        return result
-    }
+    suspend fun completeOnboarding(answers: MacroOnboardingAnswers): BridgeResult<MacroAppStatus> =
+        scope
+            .async {
+                val id = knownZone()
+                val result = bridge.completeOnboarding(answers, clock(), id)
+                if (result is BridgeResult.Ok && !closed) current.value = MacroAppState.Ready(result.value)
+                result
+            }.await()
 
     /**
      * For debug builds (`-skipOnboarding`): finishes setup with the welcome's fresh answers and one goal, so a screen can be
@@ -171,12 +176,16 @@ class MacroAppModel(
         val screen =
             when (val first = onboarding(request)) {
                 is BridgeResult.Ok -> first.value
-                is BridgeResult.Failed -> return run { current.value = MacroAppState.Failed(first.problem) }
+                is BridgeResult.Failed -> return failed(first.problem)
             }
         when (val done = completeOnboarding(screen.answers.copy(goals = listOf("stronger")))) {
             is BridgeResult.Ok -> Unit
-            is BridgeResult.Failed -> current.value = MacroAppState.Failed(done.problem)
+            is BridgeResult.Failed -> failed(done.problem)
         }
+    }
+
+    private fun failed(problem: BridgeProblem) {
+        if (!closed) current.value = MacroAppState.Failed(problem)
     }
 
     /** Stops following the zone and has the bridge free what Swift holds, on SwiftThread after any call under way. */

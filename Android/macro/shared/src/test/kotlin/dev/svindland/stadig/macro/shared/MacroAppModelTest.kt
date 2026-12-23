@@ -172,6 +172,28 @@ class MacroAppModelTest {
             assertEquals(6, fake.statusCalls.size)
         }
 
+    /** Trying again is the person's: the page with the button for it would go and come back every minute. */
+    @Test
+    fun theClockLeavesAFailureAlone() =
+        runTest {
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.NewerData)
+            val model = model()
+            runCurrent()
+            val following = follow(model)
+            advanceTimeBy(180_000)
+            runCurrent()
+            assertEquals(MacroAppState.Failed(BridgeProblem.NewerData), model.state.value)
+            assertEquals(1, fake.statusCalls.size)
+
+            // Once it opens, the clock is followed again.
+            fake.statusAnswers += ok(onboarded = true)
+            model.refresh()
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(3, fake.statusCalls.size)
+            following.cancelAndJoin()
+        }
+
     private fun TestScope.follow(model: MacroAppModel): Job = launch { model.followTheClock() }
 
     // What the state is
@@ -259,6 +281,23 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 3).value), model.state.value)
         }
 
+    /** The screen that asked has gone by the time Swift has saved: what it saved is the state all the same. */
+    @Test
+    fun aFinishNobodyWaitsForIsStillTheState() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            fake.completeAnswers += ok(onboarded = true, revision = 3)
+            val hold = CompletableDeferred<Unit>().also { fake.completeHold = it }
+            val model = model()
+            advanceUntilIdle()
+            val asking = launch { model.completeOnboarding(OnboardingFixtures.ANSWERS) }
+            runCurrent()
+            asking.cancelAndJoin()
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 3).value), model.state.value)
+        }
+
     @Test
     fun aFailedCompletionLeavesTheStateAsItWas() =
         runTest {
@@ -342,6 +381,30 @@ class MacroAppModelTest {
             advanceUntilIdle()
             assertEquals(emptyList(), fake.statusCalls)
             assertEquals(MacroAppState.Opening, model.state.value)
+        }
+
+    @Test
+    fun skippingOnAModelLetGoPublishesNothing() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            val model = model()
+            advanceUntilIdle()
+            val before = model.state.value
+
+            fake.onboardingAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val screen = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
+            launch { model.skipOnboarding() }
+            fake.onboardingAnswers += BridgeResult.Ok(OnboardingFixtures.screen("welcome", OnboardingFixtures.FRESH))
+            fake.completeAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val finish = CompletableDeferred<Unit>().also { fake.completeHold = it }
+            launch { model.skipOnboarding() }
+            runCurrent()
+
+            model.close()
+            screen.complete(Unit)
+            finish.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(before, model.state.value)
         }
 
     // One model a process

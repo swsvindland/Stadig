@@ -67,7 +67,7 @@ class MacroOnboardingViewModel(
 
     /**
      * One step on, or the end of setup when that's what the button on this screen does. A screen that doesn't know the latest
-     * answer yet can't say, so then it asks Swift for the step after.
+     * answer yet can't say, so then it asks Swift for the step after, and finishes if Swift says setup ends here after all.
      */
     fun next() =
         onStep { step, answers ->
@@ -113,8 +113,10 @@ class MacroOnboardingViewModel(
             when (answer) {
                 is BridgeResult.Ok -> {
                     screenIsBehind = false
-                    mutableState.value =
-                        MacroOnboardingState(answer.value, answer.value.answers, busy = false, problem = null)
+                    val screen = answer.value
+                    mutableState.value = MacroOnboardingState(screen, screen.answers, busy = false, problem = null)
+                    // On from here there's no other step (the weight was cleared as the button was tapped): the tap was to finish.
+                    if (request.move == 1 && screen.step == request.step && screen.finishes) finish(screen.answers)
                 }
 
                 is BridgeResult.Failed -> {

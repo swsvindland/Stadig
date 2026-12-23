@@ -21,7 +21,8 @@ public final class MacroApp {
     var read: ReadState?
 
     /// Whether this handle has saved the settings that mark the person onboarded, and whether setup's last save is in too:
-    /// between them a finish is half done. Finishing again after it saves nothing.
+    /// between them a finish is half done. Finishing again after it saves nothing. Erasing everything, when Android can, has to
+    /// put both back to false, or the setup after it would save nothing.
     private var savedSettings = false
     private var finishedSetup = false
 
@@ -71,19 +72,25 @@ public final class MacroApp {
 
     /// Saves what setup collected (a `MacroOnboardingAnswers`) as iOS does: the profile, the settings that start the
     /// assessment, then the first weigh-in, each unless the store already has it (`MacroSetup.finishing`). Returns the status
-    /// after it.
+    /// after it. Answers setup wouldn't go on with (no goal, a weight nobody has) are `.invalidRequest`, and nothing is saved.
     ///
-    /// Finishing again saves nothing more, and a finish that failed part-way carries on from where it stopped.
+    /// Finishing again saves nothing more, and a finish that failed part-way carries on from where it stopped, with the answers
+    /// it's given now.
     public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: MacroOnboardingAnswers = try Self.decode(answersJSON)
         let records = try OnboardingRecords(answers, now: moment.now)
+        if let step = [MacroOnboardingStep.about, .weight].first(where: { !records.canContinue($0) }) {
+            throw .invalidRequest("Setup can't finish with these answers to '\(step.rawValue)'")
+        }
         if !finishedSetup {
+            let answered = records.answered(today: moment.today)
             let setup = MacroSetup.finishing(
-                records.answered(today: moment.today), weightKg: records.weightKg, hasProfile: try !all(ProfileRecord.self).isEmpty,
+                answered, weightKg: records.weightKg, hasProfile: try !all(ProfileRecord.self).isEmpty,
                 settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self), today: moment.today, now: moment.now,
                 timeZone: moment.zone)
-            if let profile = setup.profile { try save([ProfileRecord(profile)]) }
+            // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
+            if let profile = setup.profile ?? (savedSettings ? answered : nil) { try save([ProfileRecord(profile)]) }
             if let settings = setup.settings {
                 try save([settings])
                 savedSettings = true
@@ -97,7 +104,10 @@ public final class MacroApp {
 
     // MARK: The moment
 
-    /// The moment a call is for and the zone it is in, which is where every day is read.
+    /// The moment a call is for and the zone it is in: today, setup's days and what the analysis takes a calendar for are read
+    /// in it. What the engine reads without one is in the process's zone (`.current`): a weigh-in's day (`WeighIn.day`), a
+    /// water fast's days, the day a plan was made and tonight's bedtime. Kotlin's `DeviceZone` keeps `TZ`, which `.current`
+    /// follows, in step with the zone it sends, so on a phone the two are one.
     struct Moment {
         let now: Date
         let zone: TimeZone

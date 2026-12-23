@@ -186,6 +186,38 @@ class MacroOnboardingViewModelTest {
         assertEquals("start", model.now.screen?.step)
     }
 
+    /** Cleared a moment before the button: Swift stays on the step, where the button now ends setup, so the tap does. */
+    @Test
+    fun aWeightClearedJustBeforeTheButtonFinishes() {
+        val model = at("weight", OnboardingFixtures.ANSWERS)
+        val cleared = OnboardingFixtures.ANSWERS.copy(weightText = "")
+        answer("weight", cleared, finishes = true)
+        answer("weight", cleared, finishes = true)
+        fake.completeAnswers += onboarded
+        val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
+        model.change { it.copy(weightText = "") }
+        model.next()
+        hold.complete(Unit)
+        assertEquals(listOf(cleared), fake.completeCalls)
+        assertEquals(MacroAppState.Ready(onboarded.value), appModel.state.value)
+        assertFalse(model.now.busy)
+    }
+
+    @Test
+    fun aRefusedWeightTypedJustBeforeTheButtonStays() {
+        val model = at("weight", finishes = true)
+        val refused = OnboardingFixtures.FRESH.copy(weightText = "8")
+        answer("weight", refused)
+        answer("weight", refused)
+        val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
+        model.change { it.copy(weightText = "8") }
+        model.next()
+        hold.complete(Unit)
+        assertEquals(emptyList(), fake.completeCalls)
+        assertEquals("weight", model.now.screen?.step)
+        assertFalse(model.now.busy)
+    }
+
     @Test
     fun aSecondFinishWhileOneRunsIsIgnored() {
         val model = at("start", OnboardingFixtures.ANSWERS, finishes = true)
