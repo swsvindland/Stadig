@@ -119,13 +119,24 @@ class SummaryPageTest {
                 if (moved) MovedSummary(real) else real,
                 System::currentTimeMillis,
                 DeviceZone.zone,
+                { DeviceZone.check().join() },
                 scope,
                 RestAlarm.None,
+                { true },
             )
         model = made
         runBlocking {
             made.skipOnboarding()
-            made.debugSession(DebugSession(startSession = true, sessionAt = "summary", gymSauna = false))
+            made.debugSession(
+                DebugSession(
+                    seedSampleData = false,
+                    forgotClass = false,
+                    askRecovery = false,
+                    startSession = true,
+                    sessionAt = "summary",
+                    gymSauna = false,
+                ),
+            )
         }
         return made
     }

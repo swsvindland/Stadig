@@ -41,8 +41,10 @@ class OnboardingViewModelTest {
             fake,
             { 0L },
             MutableStateFlow("Europe/Oslo"),
+            {},
             CoroutineScope(dispatcher),
             FakeRestAlarm(),
+            { true },
         )
     }
 

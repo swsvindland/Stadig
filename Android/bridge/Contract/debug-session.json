@@ -1,5 +1,8 @@
 {
+  "askRecovery" : true,
+  "forgotClass" : true,
   "gymSauna" : true,
+  "seedSampleData" : true,
   "sessionAt" : "rest-pause",
   "startSession" : true
 }

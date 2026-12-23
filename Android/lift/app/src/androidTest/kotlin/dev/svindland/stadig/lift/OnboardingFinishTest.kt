@@ -60,7 +60,16 @@ class OnboardingFinishTest {
         firstStep: String,
         clock: () -> Long = System::currentTimeMillis,
     ): LiftAppModel {
-        val built = LiftAppModel(RealLiftAppBridge("", inMemory = true), clock, DeviceZone.zone, scope, RestAlarm.None)
+        val built =
+            LiftAppModel(
+                RealLiftAppBridge("", inMemory = true),
+                clock,
+                DeviceZone.zone,
+                { DeviceZone.check().join() },
+                scope,
+                RestAlarm.None,
+                { true },
+            )
         model = built
         rule.setContent {
             StadigTheme(accent = Ink.lift) {

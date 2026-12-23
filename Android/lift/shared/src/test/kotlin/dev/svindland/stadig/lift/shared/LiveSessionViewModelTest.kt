@@ -48,7 +48,7 @@ class LiveSessionViewModelTest {
     private fun TestScope.model() =
         LiftAppModel(fake, {
             START + testScheduler.currentTime
-        }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher), alarm)
+        }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), alarm, { true })
 
     private fun TestScope.viewModel(model: LiftAppModel = model()) =
         LiveSessionViewModel(model, SavedStateHandle(), {

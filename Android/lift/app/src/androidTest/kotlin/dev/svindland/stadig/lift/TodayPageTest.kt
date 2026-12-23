@@ -59,6 +59,8 @@ private class RestDayToday(
             TodayScreen(
                 today = "2026-12-12",
                 week = days.map { WeekDayView(it, trained = false, planned = false, isToday = it == "2026-12-12") },
+                banners = emptyList(),
+                reentry = false,
                 session = null,
                 // 2026-12-17 is a Thursday.
                 note = TodayNote(kind = "restDay", nextDay = "2026-12-17", text = null),
@@ -66,6 +68,14 @@ private class RestDayToday(
                 live = null,
                 shortOnTime = emptyList(),
                 minutes = null,
+                scores = emptyList(),
+                assessment = null,
+                actions = emptyList(),
+                recovery = null,
+                quests = emptyList(),
+                declared = emptyList(),
+                logged = emptyList(),
+                weekQuestions = null,
             ),
         )
     }
@@ -99,8 +109,10 @@ class TodayPageTest {
                 if (restDay) RestDayToday(real) else real,
                 System::currentTimeMillis,
                 DeviceZone.zone,
+                { DeviceZone.check().join() },
                 scope,
                 RestAlarm.None,
+                { true },
             )
         model = built
         // Onboard with the welcome's answers and the one goal "stronger", as `-skipOnboarding` does.

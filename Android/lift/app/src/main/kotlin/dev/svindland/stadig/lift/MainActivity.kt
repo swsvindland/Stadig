@@ -17,6 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.resolve
@@ -24,7 +27,6 @@ import dev.svindland.stadig.lift.rest.AppForeground
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
-import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -44,10 +46,22 @@ class MainActivity : ComponentActivity() {
         val fresh = savedInstanceState == null
         val app = (application as LiftApplication).model(store, freshLaunch = fresh, uiTesting = arguments.uiTesting)
         model = app
+        // Midnight with the app open moves Today on within a minute; onResume reads for a night in the background.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.followTheClock() } }
         // `-skipOnboarding` finishes onboarding, and `-startSession`, `-sessionAt` and `-gymSauna` move the app to their state,
         // once, on a fresh launch (not a recreate, which would start the session again), before the root shows anything.
-        val debugSession = DebugSession(arguments.startSession, arguments.sessionAt, arguments.gymSauna)
-        val movesSession = arguments.startSession || arguments.sessionAt != null || arguments.gymSauna
+        val debugSession =
+            DebugSession(
+                seedSampleData = false,
+                forgotClass = false,
+                askRecovery = false,
+                startSession = arguments.startSession,
+                sessionAt = arguments.sessionAt,
+                gymSauna = arguments.gymSauna,
+            )
+        val movesSession =
+            debugSession.seedSampleData || debugSession.forgotClass || debugSession.askRecovery ||
+                debugSession.startSession || debugSession.sessionAt != null || debugSession.gymSauna
         var waiting by mutableStateOf((arguments.skipOnboarding || movesSession) && fresh)
         if (waiting) {
             // In the application's scope, not the activity's: a rotation mid-skip leaves it to finish.
@@ -87,10 +101,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppForeground.resumed()
-        // A zone change the process slept through: the broadcast only reaches a running process.
-        DeviceZone.check()
-        // A night in the background moves today on: read the status again. (A clock that moves Today at midnight
-        // while the app stays open comes with M2c.)
+        // A night in the background moves today on, and a flight the zone, whose broadcast only reaches a running process: read
+        // the status now, not up to a minute on. The model checks the zone before every read it makes (LiftAppModel's checkZone).
         model?.refresh()
     }
 }
