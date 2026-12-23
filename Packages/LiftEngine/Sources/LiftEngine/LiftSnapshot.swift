@@ -73,8 +73,8 @@ public struct LiftSnapshot: Sendable {
     // MARK: Sessions
 
     /// What a set is logged against: the analysis's, nil before there is one. The phone's app model,
-    /// the Android bridge and (for now) copies in SampleData and the Watch's context build the same.
-    /// The Watch's and SampleData's copies stay until M4.
+    /// the Android bridge and (for now) copies in the sample lifter's days (`SampleLifter.life`) and the
+    /// Watch's context build the same. Both copies stay until M4.
     public func environment() -> SessionEnvironment? {
         guard let analysis else { return nil }
         var environment = SessionEnvironment(
