@@ -1,0 +1,206 @@
+package dev.svindland.stadig.macro
+
+import android.database.sqlite.SQLiteDatabase
+import android.system.Os
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.macro.core.MacroApp
+import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
+import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
+import dev.svindland.stadig.macro.shared.RealMacroAppBridge
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SwiftHandle
+import dev.svindland.stadig.swift.SwiftThread
+import dev.svindland.stadig.swift.swiftCall
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+/**
+ * Stadig Macro's app model in the app's own process: the real `MacroApp` over a file of its own in noBackupFilesDir (deleted
+ * afterwards, so the app's own store is never touched), through the real bridge. It is the device-side check of what Swift's
+ * tests show on the Mac: setup saved and read back, Foundation's locale data and number parsing on Android's Foundation, a bad
+ * request reported as invalid input, and a newer app's file refused and left alone.
+ */
+@RunWith(AndroidJUnit4::class)
+class MacroAppDeviceTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val file = File(context.noBackupFilesDir, "macro-app-test-${UUID.randomUUID()}.sqlite")
+
+    @After
+    fun deleteTheFile() {
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
+    }
+
+    @Test
+    fun theAppPointsTMPDIRAtItsCache() {
+        // Read on SwiftThread, where every setenv after the first runs: Bionic's getenv elsewhere can race it.
+        val tmpdir = runBlocking { withContext(SwiftThread.dispatcher) { Os.getenv("TMPDIR") } }
+        assertEquals(context.cacheDir.path, tmpdir)
+        assertTrue("$tmpdir isn't a folder", File(tmpdir).isDirectory)
+    }
+
+    @Test
+    fun setupEndToEnd() =
+        runBlocking {
+            val done =
+                bridge(inMemory = false) { bridge ->
+                    val fresh = MacroAppStatus(onboarded = false, revision = 0, today = TODAY)
+                    assertEquals(fresh, bridge.status(NOW, OSLO).ok())
+                    val welcome = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok()
+                    val answers = welcome.answers.copy(goals = listOf("leaner"), weightText = "82")
+                    // The step before the end has a starting point for the answers, whole.
+                    val start = bridge.onboarding(request("weight", "nb-NO", answers, move = 1), NOW, OSLO).ok()
+                    assertEquals("start", start.step)
+                    assertTrue("A starting point of ${start.start}", (start.start?.kcal ?: 0) > 1000)
+                    val done = bridge.completeOnboarding(answers, NOW, OSLO).ok()
+                    assertTrue(done.onboarded)
+                    assertEquals(TODAY, done.today)
+                    assertTrue("Swift wrote nothing", done.revision > 0)
+                    assertEquals(done, bridge.status(NOW, OSLO).ok())
+                    done
+                }
+            bridge(inMemory = false) { reopened ->
+                val again = reopened.status(NOW, OSLO).ok()
+                assertTrue(again.onboarded)
+                // A new handle counts its own writes from 0.
+                assertEquals(0L, again.revision)
+                assertEquals(done.today, again.today)
+                // Finishing again over a store that is set up saves nothing more.
+                val answers = reopened.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok().answers
+                val twice = reopened.completeOnboarding(answers.copy(goals = listOf("fitter")), NOW, OSLO).ok()
+                assertTrue(twice.onboarded)
+                assertEquals(0L, twice.revision)
+            }
+        }
+
+    @Test
+    fun theLocaleSetsTheUnitsOnTheDevice() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                val us = bridge.onboarding(request("about", "en-US"), NOW, OSLO).ok()
+                assertEquals("lb", us.answers.weightUnit)
+                assertEquals("in", us.lengthSymbol)
+                val norway = bridge.onboarding(request("about", "nb-NO"), NOW, OSLO).ok()
+                assertEquals("kg", norway.answers.weightUnit)
+                assertEquals("cm", norway.lengthSymbol)
+            }
+        }
+
+    @Test
+    fun aTypedWeightIsReadWholeOnTheDevice() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                val fresh = bridge.onboarding(request("weight", "nb-NO"), NOW, OSLO).ok().answers
+
+                suspend fun kcal(text: String): Int? {
+                    val asked = request("start", "nb-NO", fresh.copy(goals = listOf("leaner"), weightText = text))
+                    return bridge
+                        .onboarding(asked, NOW, OSLO)
+                        .ok()
+                        .start
+                        ?.kcal
+                }
+                // Either decimal mark reads as the one decimal mark, and so do another script's.
+                val point = kcal("82.5")
+                assertNotNull(point)
+                assertEquals(point, kcal("82,5"))
+                assertEquals(point, kcal("٨٢٫٥"))
+                assertNull("No weight has a starting point", kcal(""))
+
+                // What nobody weighs, and what isn't a number, is refused, and holds the step.
+                for (text in listOf("8", "82kg")) {
+                    val refused = request("weight", "nb-NO", fresh.copy(weightText = text), move = 1)
+                    val screen = bridge.onboarding(refused, NOW, OSLO).ok()
+                    assertTrue("$text was taken", screen.weightRefused)
+                    assertFalse("$text goes on", screen.canContinue)
+                    assertEquals("weight", screen.step)
+                    assertEquals("The text stays as typed", text, screen.answers.weightText)
+                }
+            }
+        }
+
+    @Test
+    fun badRequestIsInvalidInput() =
+        runBlocking {
+            // The bridge sends typed answers, so a bad request goes to MacroApp directly, through the same swiftCall.
+            val app = SwiftHandle(open = { arena -> MacroApp.init(file.path, true, arena) })
+            try {
+                val result = swiftCall("MacroAppDeviceTest") { app.use { it.completeOnboarding("{", NOW, OSLO) } }
+                assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), result)
+            } finally {
+                withContext(SwiftThread.dispatcher) { app.close() }
+            }
+        }
+
+    @Test
+    fun answersSetupWouldntTakeSaveNothing() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                val noGoal = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok().answers
+                val refused = bridge.completeOnboarding(noGoal, NOW, OSLO)
+                assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), refused)
+                assertFalse(bridge.status(NOW, OSLO).ok().onboarded)
+            }
+        }
+
+    @Test
+    fun aNewerFileIsReportedNotOpened() =
+        runBlocking {
+            // A newer Stadig Macro's file, made with the platform's own SQLite (test code only).
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { it.version = 2 }
+            val before = file.readBytes()
+            bridge(inMemory = false) { bridge ->
+                assertEquals(BridgeResult.Failed(BridgeProblem.NewerData), bridge.status(NOW, OSLO))
+                // Asking again fails the same way, and the file is as it was.
+                assertEquals(BridgeResult.Failed(BridgeProblem.NewerData), bridge.status(NOW, OSLO))
+            }
+            assertArrayEquals(before, file.readBytes())
+        }
+
+    private fun request(
+        step: String,
+        localeID: String,
+        answers: MacroOnboardingAnswers? = null,
+        move: Int = 0,
+    ) = MacroOnboardingRequest(step = step, move = move, answers = answers, localeID = localeID)
+
+    /** Runs [use] over a bridge to this test's store, and closes it on Swift's thread. */
+    private suspend fun <T> bridge(
+        inMemory: Boolean,
+        use: suspend (RealMacroAppBridge) -> T,
+    ): T {
+        val bridge = RealMacroAppBridge(file.path, inMemory)
+        return try {
+            use(bridge)
+        } finally {
+            withContext(SwiftThread.dispatcher) { bridge.close() }
+        }
+    }
+
+    /** Every result must be Ok: a Failed is Swift saying no, or its JSON failing to decode (the bridge logs why). */
+    private fun <T> BridgeResult<T>.ok(): T =
+        when (this) {
+            is BridgeResult.Ok -> value
+            is BridgeResult.Failed -> error("A call into Swift failed: $problem")
+        }
+
+    private companion object {
+        /** 12 December 2026, 10:00 in Oslo. */
+        const val NOW = 1_797_066_000_000L
+        const val OSLO = "Europe/Oslo"
+        const val TODAY = "2026-12-12"
+    }
+}

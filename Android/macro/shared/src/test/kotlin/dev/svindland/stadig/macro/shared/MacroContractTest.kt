@@ -1,0 +1,155 @@
+package dev.svindland.stadig.macro.shared
+
+import dev.svindland.stadig.swift.BridgeJson
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.serializer
+import kotlin.reflect.KType
+import kotlin.reflect.typeOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+/**
+ * Kotlin's half of Stadig Macro's contract, against the golden files Swift's MacroContractTests write
+ * (Android/bridge/Contract/macro-*.json, this module's test resources), as Stadig Lift's ContractTest is for its own: each file
+ * decodes strictly into the same values as Swift's fixtures, and those values encode back to the file. A nullable field Kotlin
+ * adds would decode the files and encode to nothing, so [kotlinHasNoFieldTheFilesLack] checks the names too.
+ */
+class MacroContractTest {
+    private fun resource(name: String): String =
+        requireNotNull(javaClass.classLoader?.getResource(name)) {
+            "$name isn't among the test resources (Android/bridge/Contract)"
+        }.readText()
+
+    /** [json] with every number as a double: Swift writes a whole amount as `12` where Kotlin may write `12.0`. */
+    private fun byValue(json: JsonElement): JsonElement =
+        when (json) {
+            is JsonObject -> JsonObject(json.mapValues { byValue(it.value) })
+            is JsonArray -> JsonArray(json.map(::byValue))
+            is JsonPrimitive -> if (json.isString) json else json.doubleOrNull?.let(::JsonPrimitive) ?: json
+        }
+
+    private inline fun <reified T> assertMatches(
+        file: String,
+        value: T,
+    ) {
+        assertEquals(value, BridgeJson.decodeFromString<T>(resource(file)))
+        assertEquals(
+            byValue(BridgeJson.parseToJsonElement(resource(file))),
+            byValue(BridgeJson.encodeToJsonElement(value)),
+        )
+    }
+
+    @Test
+    fun theStatusMatches() =
+        assertMatches("macro-app-status.json", MacroAppStatus(onboarded = true, revision = 3, today = "2026-12-14"))
+
+    @Test
+    fun theRequestMatches() =
+        assertMatches(
+            "macro-onboarding-request.json",
+            MacroOnboardingRequest("weight", 1, OnboardingFixtures.ANSWERS, "nb-NO"),
+        )
+
+    @Test
+    fun theScreenMatches() = assertMatches("macro-onboarding-screen.json", OnboardingFixtures.screen("about"))
+
+    @Test
+    fun theStartingPointMatches() =
+        assertMatches(
+            "macro-onboarding-start.json",
+            OnboardingFixtures.screen("start", finishes = true, start = OnboardingFixtures.START),
+        )
+
+    @Test
+    fun kotlinHasNoFieldTheFilesLack() {
+        val seen = mutableMapOf<String, MutableSet<String>>()
+        val fields = mutableMapOf<String, Set<String>>()
+        for ((file, type) in GOLDENS) {
+            collect(serializer(type).descriptor, BridgeJson.parseToJsonElement(resource(file)), seen, fields)
+        }
+        for ((type, keys) in seen) assertEquals(fields.getValue(type), keys, "$type's fields")
+        // And every type the roots reach is in some golden, so none goes unchecked.
+        assertEquals(emptySet(), classes().map { it.name() }.toSet() - seen.keys, "Types in no golden")
+    }
+
+    @Test
+    fun noDtoHasADefaultValue() {
+        // Nullable without a default isn't optional in the descriptor, so any optional element is a default added.
+        val optional =
+            classes().flatMap { type ->
+                (0 until type.elementsCount)
+                    .filter(type::isElementOptional)
+                    .map { "${type.name()}.${type.getElementName(it)}" }
+            }
+        assertEquals(emptyList(), optional, "Contract DTOs have no default values")
+        // So a key that's missing and isn't nullable is refused rather than filled in.
+        val withoutToday = resource("macro-app-status.json").replace(Regex(",\\s*\"today\" : \"[^\"]*\""), "")
+        assertFailsWith<SerializationException> { BridgeJson.decodeFromString<MacroAppStatus>(withoutToday) }
+    }
+
+    @Test
+    fun anUnknownKeyFailsToDecode() {
+        val extra = resource("macro-app-status.json").replaceFirst("{", "{\n  \"extra\" : 1,")
+        assertFailsWith<SerializationException> { BridgeJson.decodeFromString<MacroAppStatus>(extra) }
+    }
+
+    private fun SerialDescriptor.name() = serialName.removeSuffix("?")
+
+    /** Every class the goldens' types reach, themselves among them. */
+    private fun classes(): List<SerialDescriptor> {
+        val found = linkedMapOf<String, SerialDescriptor>()
+
+        fun walk(descriptor: SerialDescriptor) {
+            if (descriptor.kind == StructureKind.CLASS && found.put(descriptor.name(), descriptor) != null) return
+            for (index in 0 until descriptor.elementsCount) walk(descriptor.getElementDescriptor(index))
+        }
+        for ((_, type) in GOLDENS) walk(serializer(type).descriptor)
+        return found.values.toList()
+    }
+
+    /** The keys each class has in [json], over every object of it, and the fields Kotlin has for it. */
+    private fun collect(
+        descriptor: SerialDescriptor,
+        json: JsonElement,
+        seen: MutableMap<String, MutableSet<String>>,
+        fields: MutableMap<String, Set<String>>,
+    ) {
+        when (descriptor.kind) {
+            StructureKind.CLASS -> {
+                if (json !is JsonObject) return
+                seen.getOrPut(descriptor.name()) { mutableSetOf() } += json.keys
+                fields[descriptor.name()] = descriptor.elementNames.toSet()
+                for (index in 0 until descriptor.elementsCount) {
+                    val value = json[descriptor.getElementName(index)] ?: continue
+                    collect(descriptor.getElementDescriptor(index), value, seen, fields)
+                }
+            }
+
+            StructureKind.LIST -> {
+                if (json is JsonArray) json.forEach { collect(descriptor.getElementDescriptor(0), it, seen, fields) }
+            }
+
+            else -> {}
+        }
+    }
+
+    private companion object {
+        val GOLDENS: List<Pair<String, KType>> =
+            listOf(
+                "macro-app-status.json" to typeOf<MacroAppStatus>(),
+                "macro-onboarding-request.json" to typeOf<MacroOnboardingRequest>(),
+                "macro-onboarding-screen.json" to typeOf<MacroOnboardingScreen>(),
+                "macro-onboarding-start.json" to typeOf<MacroOnboardingScreen>(),
+            )
+    }
+}

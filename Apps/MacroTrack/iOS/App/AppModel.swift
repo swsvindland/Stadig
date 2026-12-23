@@ -1680,7 +1680,7 @@ final class AppModel {
         let now = Date()
         let setup = MacroSetup.finishing(
             profile, weightKg: weightKg, hasProfile: !store.all(ProfileRecord.self).isEmpty, settings: store.all(MacroSettings.self),
-            weighIns: store.all(WeighIn.self), today: Day(now), now: now)
+            weighIns: store.all(WeighIn.self), today: Day(now), now: now, timeZone: .current)
         if let profile = setup.profile {
             store.save(ProfileRecord(profile))
             share(profile)

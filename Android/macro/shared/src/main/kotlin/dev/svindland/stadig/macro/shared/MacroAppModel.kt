@@ -1,0 +1,242 @@
+package dev.svindland.stadig.macro.shared
+
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import dev.svindland.stadig.swift.SwiftThread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** What the app knows of the person's setup: still reading it, read, or unable to. */
+sealed interface MacroAppState {
+    /** The first read, or a read again after a failure. Never onboarding: the app doesn't yet know. */
+    data object Opening : MacroAppState
+
+    data class Ready(
+        val status: MacroAppStatus,
+    ) : MacroAppState
+
+    /** The store wouldn't open or read (a newer file, an unwritable folder): the app says so and offers to try again. */
+    data class Failed(
+        val problem: BridgeProblem,
+    ) : MacroAppState
+}
+
+/**
+ * Stadig Macro's app model on Kotlin's side, owned by the `Application` so it outlives every screen: it holds the status
+ * Swift reads as a [StateFlow], and a screen's ViewModel pulls its own JSON again when [MacroAppStatus.revision] or
+ * [MacroAppStatus.today] moves. Every decision is Swift's; this carries the clock and the zone in, and keeps what came back.
+ *
+ * No call goes before [zone] has an id, which is null until Swift has said which zone it uses. It reads the status then, and
+ * again on every change of the zone. Every call first waits for [checkZone] (`DeviceZone.check`), so [zone] is the phone's by
+ * the time it is read: a phone that slept through a flight still has the old one here, and reading the status can save a
+ * check-in, which for a day read in the old zone would be the wrong day's. [scope] is the application's (the main thread's):
+ * the model's own state is touched only from it, and Swift's calls hop to SwiftThread inside the bridge.
+ */
+class MacroAppModel(
+    private val bridge: MacroAppBridge,
+    private val clock: () -> Long,
+    private val zone: StateFlow<String?>,
+    private val checkZone: suspend () -> Unit,
+    private val scope: CoroutineScope,
+) {
+    private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
+    val state: StateFlow<MacroAppState> = current.asStateFlow()
+
+    private val readProblems = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
+
+    /**
+     * A read that failed while the app was [MacroAppState.Ready]: the state stays Ready, and the problem is sent here once for
+     * whichever screen is showing to say.
+     */
+    val problems: SharedFlow<BridgeProblem> = readProblems.asSharedFlow()
+
+    private var reading = false
+    private var readAgain = false
+    private var closed = false
+
+    /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
+    private var readIn: String? = null
+    private val watchingTheZone: Job
+
+    init {
+        refresh()
+        watchingTheZone =
+            scope.launch {
+                zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
+            }
+    }
+
+    /**
+     * Reads the status. A failed state goes back to [MacroAppState.Opening] first, so a screen shows that it is trying; a
+     * ready one stays until the answer. One read runs at a time: a call while one is under way makes it read once more when it
+     * ends, so a zone that changed meanwhile is never missed.
+     */
+    fun refresh() {
+        if (closed) return
+        if (reading) {
+            readAgain = true
+            return
+        }
+        reading = true
+        scope.launch {
+            try {
+                do {
+                    readAgain = false
+                    readOnce()
+                } while (readAgain && !closed)
+            } finally {
+                reading = false
+            }
+        }
+    }
+
+    private suspend fun readOnce() {
+        if (current.value is MacroAppState.Failed) current.value = MacroAppState.Opening
+        val id = knownZone()
+        // A model let go while it waited, or while the read was under way, asks for and publishes nothing: a screen still
+        // holding it keeps what it showed.
+        if (closed) return
+        readIn = id
+        val answer = bridge.status(clock(), id).asState()
+        if (closed) return
+        // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
+        if (answer is MacroAppState.Failed && current.value is MacroAppState.Ready) {
+            readProblems.tryEmit(answer.problem)
+        } else {
+            current.value = answer
+        }
+    }
+
+    /**
+     * The zone, checked against the phone's and once Swift has said it. Every call takes it first and the clock after, so one
+     * that had to wait is for the moment it goes, not the one it was asked at.
+     */
+    private suspend fun knownZone(): String {
+        checkZone()
+        return zone.filterNotNull().first()
+    }
+
+    private fun BridgeResult<MacroAppStatus>.asState(): MacroAppState =
+        when (this) {
+            is BridgeResult.Ok -> MacroAppState.Ready(value)
+            is BridgeResult.Failed -> MacroAppState.Failed(problem)
+        }
+
+    /**
+     * Reads the status on each whole minute of the clock until the caller's scope ends: Swift says what today is, so midnight or
+     * a clock set by hand reaches the screens within a minute with the app open, and food logged for later counts once its time
+     * has come. A failure is left as it is: trying again is the person's, and the page with the button for it would otherwise go
+     * and come back each minute. Never returns.
+     */
+    suspend fun followTheClock(): Nothing {
+        while (true) {
+            delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
+            if (current.value !is MacroAppState.Failed) refresh()
+        }
+    }
+
+    /** Setup's screen for [request], with the clock and zone of now. */
+    suspend fun onboarding(request: MacroOnboardingRequest): BridgeResult<MacroOnboardingScreen> {
+        val id = knownZone()
+        return bridge.onboarding(request, clock(), id)
+    }
+
+    /**
+     * Finishes setup; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
+     * was. It runs in the model's own scope, and the caller only waits for it: a screen that goes meanwhile doesn't take the
+     * answer with it, which would leave the state saying not set up over a store that is.
+     */
+    suspend fun completeOnboarding(answers: MacroOnboardingAnswers): BridgeResult<MacroAppStatus> =
+        scope
+            .async {
+                val id = knownZone()
+                val result = bridge.completeOnboarding(answers, clock(), id)
+                if (result is BridgeResult.Ok && !closed) current.value = MacroAppState.Ready(result.value)
+                result
+            }.await()
+
+    /**
+     * For debug builds (`-skipOnboarding`): finishes setup with the welcome's fresh answers and one goal, so a screen can be
+     * reached without the walk. A failure is the state, as at launch.
+     */
+    suspend fun skipOnboarding() {
+        val request =
+            MacroOnboardingRequest(
+                step = "welcome",
+                move = 0,
+                answers = null,
+                localeID = Locale.getDefault().toLanguageTag(),
+            )
+        val screen =
+            when (val first = onboarding(request)) {
+                is BridgeResult.Ok -> first.value
+                is BridgeResult.Failed -> return failed(first.problem)
+            }
+        when (val done = completeOnboarding(screen.answers.copy(goals = listOf("stronger")))) {
+            is BridgeResult.Ok -> Unit
+            is BridgeResult.Failed -> failed(done.problem)
+        }
+    }
+
+    private fun failed(problem: BridgeProblem) {
+        if (!closed) current.value = MacroAppState.Failed(problem)
+    }
+
+    /** Stops following the zone and has the bridge free what Swift holds, on SwiftThread after any call under way. */
+    fun close() {
+        closed = true
+        watchingTheZone.cancel()
+        SwiftThread.scope.launch { bridge.close() }
+    }
+}
+
+private const val PROBLEMS_BUFFER = 8
+private const val MINUTE_MILLIS = 60_000L
+
+/** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
+enum class MacroStoreChoice { File, InMemory }
+
+/**
+ * The one model per store a process keeps. Instrumented tests share an `Application`, and a debug launch may ask for a store of
+ * its own, so the choice is made here rather than by whichever call came first:
+ * - a recreate (rotation, a resize) keeps the model it has;
+ * - a fresh launch that wants [MacroStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
+ * - a fresh launch that wants [MacroStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
+ * [build] makes a model for a choice; a model let go is closed with [MacroAppModel.close], which frees its bridge on SwiftThread.
+ */
+class MacroModels(
+    private val build: (MacroStoreChoice) -> MacroAppModel,
+) {
+    private var held: Pair<MacroStoreChoice, MacroAppModel>? = null
+
+    @Synchronized
+    fun model(
+        store: MacroStoreChoice,
+        freshLaunch: Boolean,
+    ): MacroAppModel {
+        val have = held
+        if (have != null) {
+            val keep =
+                when {
+                    !freshLaunch -> true
+                    store == MacroStoreChoice.InMemory -> false
+                    else -> have.first == MacroStoreChoice.File
+                }
+            if (keep) return have.second
+            have.second.close()
+        }
+        return build(store).also { held = store to it }
+    }
+}

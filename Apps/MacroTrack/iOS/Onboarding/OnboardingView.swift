@@ -25,8 +25,8 @@ struct OnboardingView: View {
     @State private var settingTargets = false
     @State private var ownTargets: MacroTargets?
 
-    /// Health's step is one of them on every Apple device: the Mac, which has no Health, says there
-    /// what reaches it instead.
+    /// Health's step is asked on every Apple device: the Mac, which has no Health, says there what
+    /// reaches it instead.
     private static let asksHealth = true
 
     var body: some View {
@@ -78,7 +78,7 @@ struct OnboardingView: View {
     /// Back, and how far through: "2 of 4".
     var progress: some View {
         let counted = MacroOnboarding.counted(health: Self.asksHealth)
-        return StepBar(step: (counted.firstIndex(of: step) ?? -1) + 1, count: counted.count, back: back)
+        return StepBar(step: counted.firstIndex(of: step).map { $0 + 1 } ?? 0, count: counted.count, back: back)
             .padding(.horizontal, 16)
             .padding(.top, 8)
     }
@@ -142,9 +142,8 @@ struct OnboardingView: View {
         .inkForm()
         .safeAreaInset(edge: .bottom) {
             next(enabled: canContinue(.about)) {
-                if let h = Format.parse(heightText), h > 0 {
-                    profile.heightCm = profile.units.length.toCentimetres(h)
-                }
+                profile.heightCm = MacroOnboarding.heightCm(
+                    Format.parse(heightText), unit: profile.units.length, current: profile.heightCm)
                 onward(from: .about)
             }
         }

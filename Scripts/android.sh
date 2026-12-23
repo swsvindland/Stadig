@@ -18,11 +18,11 @@
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
-#                         (default :swift :macro:swift :lift:app) with Gradle's connectedDebugAndroidTest on it
-#   android_shot <name> [launch arg...]  launch Stadig Lift's debug build on the phone emulator with the arguments (and
-#                         -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png; FONT_SCALE, NIGHT=yes|no,
-#                         LOCALE (a language tag) and SCROLL (swipes up before the shot) set the conditions, and
-#                         what they changed is put back after
+#                         (default :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
+#                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
+#                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
+#                         conditions, and what they changed is put back after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
@@ -527,7 +527,7 @@ android_lint() {
 android_connected_counts() {
   local module dir file suite ran skipped total rc=0
   local -a files
-  (( $# )) || set -- :swift :macro:swift :lift:app
+  (( $# )) || set -- :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
     dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
@@ -555,15 +555,15 @@ android_connected_counts() {
   return $rc
 }
 
-# The device tests of the modules named (default :swift, :macro:swift and :lift:app) on this checkout's phone emulator,
-# which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
+# The device tests of the modules named (default :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
+# emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing.
 android_connected() {
   local serial module
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
-  (( ${#modules} )) || modules=(:swift :macro:swift :lift:app)
+  (( ${#modules} )) || modules=(:swift :macro:swift :lift:app :macro:app)
   local -a tasks=()
   for module in $modules; do
     tasks+=("${module}:connectedDebugAndroidTest")
@@ -600,10 +600,11 @@ android_gradle() {
   gradle_run "$@"
 }
 
-# A screenshot of Stadig Lift's debug build on this checkout's phone emulator (booted if it isn't running), for
-# looking at a screen and for the shots a task's report points at. Run `android_gradle :lift:app:installDebug` first:
-# nothing is installed here. Launch arguments are the debug ones (LaunchArguments.kt); -inMemoryStore is always
+# A screenshot of an app's debug build on this checkout's phone emulator (booted if it isn't running), for looking at a
+# screen and for the shots a task's report points at. Run `android_gradle :lift:app:installDebug` (or :macro:app's) first:
+# nothing is installed here. Launch arguments are the debug ones (each app's LaunchArguments.kt); -inMemoryStore is always
 # added, so the person's own store is never opened or changed. Environment:
+#   APP         lift or macro, the app to open (default lift)
 #   SHOT_DIR    where the PNG goes (default Android/build/shots, which git ignores)
 #   FONT_SCALE  the system font scale (default 1.0)      NIGHT  yes or no (default no)
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
@@ -616,7 +617,11 @@ android_shot() {
   local name=${1:-}
   [[ -n $name ]] || { print -u2 "Usage: android_shot <name> [launch arg...]"; return 2 }
   shift
-  local serial adb=$ANDROID_HOME/platform-tools/adb pkg=dev.svindland.stadig.lift
+  local serial adb=$ANDROID_HOME/platform-tools/adb pkg
+  case ${APP:-lift} in
+    lift|macro) pkg=dev.svindland.stadig.${APP:-lift} ;;
+    *) print -u2 "APP is lift or macro, not '$APP'"; return 2 ;;
+  esac
   serial=$(android_serial phone) || return 1
   local dir=${SHOT_DIR:-Android/build/shots}
   mkdir -p $dir || return 1

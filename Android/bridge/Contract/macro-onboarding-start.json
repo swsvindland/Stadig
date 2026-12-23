@@ -1,0 +1,99 @@
+{
+  "answers" : {
+    "birthYear" : 1990,
+    "daysPerWeek" : 4,
+    "experience" : "intermediate",
+    "goals" : [
+      "leaner",
+      "stronger"
+    ],
+    "heightText" : "180",
+    "sex" : "male",
+    "weightText" : "82,0",
+    "weightUnit" : "kg"
+  },
+  "birthYear" : 1990,
+  "canContinue" : true,
+  "count" : 3,
+  "experiences" : [
+    {
+      "id" : "novice",
+      "label" : "Under a year"
+    },
+    {
+      "id" : "intermediate",
+      "label" : "1–3 years"
+    },
+    {
+      "id" : "experienced",
+      "label" : "3+ years"
+    }
+  ],
+  "finishes" : true,
+  "firstYear" : 1926,
+  "goals" : [
+    {
+      "id" : "leaner",
+      "label" : "Leaner"
+    },
+    {
+      "id" : "biggerAndStronger",
+      "label" : "Bigger and stronger"
+    },
+    {
+      "id" : "stronger",
+      "label" : "Stronger"
+    },
+    {
+      "id" : "fitter",
+      "label" : "Fitter"
+    },
+    {
+      "id" : "moreMobile",
+      "label" : "More mobile"
+    },
+    {
+      "id" : "healthier",
+      "label" : "Healthier overall"
+    }
+  ],
+  "lastYear" : 2016,
+  "lengthSymbol" : "cm",
+  "position" : 3,
+  "sexes" : [
+    {
+      "id" : "male",
+      "label" : "Male"
+    },
+    {
+      "id" : "female",
+      "label" : "Female"
+    },
+    {
+      "id" : "unspecified",
+      "label" : "Prefer not to say"
+    }
+  ],
+  "start" : {
+    "assessmentDays" : 21,
+    "carbs" : {
+      "grams" : 340,
+      "percent" : 51,
+      "share" : 0.5074626865671642
+    },
+    "fat" : {
+      "grams" : 80,
+      "percent" : 27,
+      "share" : 0.26865671641791045
+    },
+    "kcal" : 2670,
+    "protein" : {
+      "grams" : 150,
+      "percent" : 22,
+      "share" : 0.22388059701492538
+    }
+  },
+  "step" : "start",
+  "weightRefused" : false,
+  "weightSymbol" : "kg"
+}
