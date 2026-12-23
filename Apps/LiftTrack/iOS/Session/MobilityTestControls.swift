@@ -31,7 +31,7 @@ struct MobilityTestControls: View {
                 .foregroundStyle(Ink.text)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("mobilityTest.hurt")
-            if draft.painful && draft.value == nil {
+            if draft.needsResult {
                 Text(Format.painNeedsResult(test)).font(.caption).foregroundStyle(Ink.words(Ink.ok)).fixedSize(horizontal: false, vertical: true)
             }
             // A hold's one button is its clock's until there's something to save.

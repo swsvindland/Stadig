@@ -699,27 +699,15 @@ final class AppModel {
 
     /// Whether "End it now" applies: the period has started and hasn't ended. One still to come has
     /// nothing to end; deleting it calls it off.
-    func canEnd(_ period: LifeModePeriod) -> Bool {
-        period.start <= today && (period.end.map { $0 >= today } ?? true)
-    }
+    func canEnd(_ period: LifeModePeriod) -> Bool { period.canEnd(today: today) }
 
     /// Ends a period yesterday, so today is back to normal. No range ends before it starts, so one
     /// that started today is called off, except an injury or illness: that keeps today, and the ramp
     /// or the lighter week back follows from tomorrow.
     func end(lifeMode period: LifeModePeriod) {
-        var period = period
-        let yesterday = today.adding(days: -1)
-        if period.start <= yesterday {
-            period.end = yesterday
-            save(lifeMode: period)
-        } else {
-            switch period.kind {
-            case .injury, .illness:
-                period.end = period.start
-                save(lifeMode: period)
-            case .vacation, .crunch:
-                delete(lifeMode: period.id)
-            }
+        switch period.ending(today: today) {
+        case .ends(let ended): save(lifeMode: ended)
+        case .callsOff: delete(lifeMode: period.id)
         }
     }
 

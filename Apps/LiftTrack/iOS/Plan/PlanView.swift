@@ -8,7 +8,7 @@ struct PlanView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var planning = false
-    @State private var lifeMode: LifeModeKindChoice?
+    @State private var lifeMode: LifeModeChoice?
     @State private var editing: LifeModePeriod?
     /// An exercise sent to Library from a narrow window, which has no Library: it opens here.
     @State private var focused: String?
@@ -50,11 +50,11 @@ struct PlanView: View {
                 model.libraryFocus = nil
             }
             .sheet(isPresented: $planning) { NextBlockView() }
-            .sheet(item: $lifeMode) { choice in LifeModeEditor(period: choice.newPeriod) }
+            .sheet(item: $lifeMode) { choice in LifeModeEditor(period: choice.newPeriod(today: .today, app: .liftTrack)) }
             #if DEBUG
             // `-lifeMode vacation|crunch|injury|illness` opens that life mode's editor, as the menu's Add does.
             .onAppear {
-                if let kind = LaunchOptions.current.value(after: "-lifeMode") { lifeMode = LifeModeKindChoice(rawValue: kind) }
+                if let kind = LaunchOptions.current.value(after: "-lifeMode") { lifeMode = LifeModeChoice(rawValue: kind) }
                 debugPage = LaunchOptions.current.value(after: "-planPage")
             }
             .navigationDestination(item: $debugPage) { page in debugDestination(page) }

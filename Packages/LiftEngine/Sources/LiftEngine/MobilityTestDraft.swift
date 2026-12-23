@@ -10,6 +10,13 @@ public struct HoldClock: Hashable, Sendable {
 
     public init() {}
 
+    /// A clock as it was, from its start and the seconds held once it stopped: Android's screens keep those two
+    /// between calls. `held` is kept to a hold there can be.
+    public init(started: Date?, held: Int?) {
+        self.started = started
+        self.held = held.map { clamp($0, 0, MobilityTest.longestHold) }
+    }
+
     public var isRunning: Bool { started != nil && held == nil }
 
     /// When a running hold stops by itself.
@@ -29,8 +36,9 @@ public struct HoldClock: Hashable, Sendable {
     /// The seconds on the clock: never past the longest hold, so one stopped late (the phone was
     /// locked) is the hold it would have been.
     public func seconds(now: Date) -> Int {
+        if let held { return held }
         guard let started else { return 0 }
-        return held ?? clamp(Int(now.timeIntervalSince(started)), 0, MobilityTest.longestHold)
+        return clamp(Int(now.timeIntervalSince(started)), 0, MobilityTest.longestHold)
     }
 }
 
@@ -47,9 +55,12 @@ public struct MobilityTestDraft: Hashable, Sendable {
     /// What was managed, nil until there's something: a hold that's stopped, or a rating picked.
     public var value: Double? { (test.measure == .seconds ? clock.held : rating).map(Double.init) }
 
+    /// Marked as hurting with no result yet. Pain is kept with a result, so it needs one: what was managed, even none.
+    public var needsResult: Bool { painful && value == nil }
+
     /// Whether it can be left as it is: no clock running, and no pain that would be lost for want of a
     /// result to keep it with.
-    public var isSettled: Bool { !clock.isRunning && (!painful || value != nil) }
+    public var isSettled: Bool { !clock.isRunning && !needsResult }
 
     public func result(on day: Day) -> MobilityResult? {
         value.map { MobilityResult(test: test, day: day, value: $0, painful: painful) }

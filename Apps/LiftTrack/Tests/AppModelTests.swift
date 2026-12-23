@@ -258,7 +258,7 @@ struct AppModelTests {
     @Test("A vacation saves as its editor opens, a week from now")
     func aNewVacationSaves() {
         let model = TestApp().onboarded()
-        #expect(model.save(lifeMode: LifeModeKindChoice.vacation.newPeriod))
+        #expect(model.save(lifeMode: LifeModeChoice.vacation.newPeriod(today: .today, app: .liftTrack)))
         #expect(model.lifeModes.count == 1)
     }
 

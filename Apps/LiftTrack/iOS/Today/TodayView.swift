@@ -14,7 +14,7 @@ struct TodayView: View {
     @State private var minutes: Int?
     @State private var logActivity: ActivityLogSheetItem?
     @State private var showCheckIn = false
-    @State private var lifeMode: LifeModeKindChoice?
+    @State private var lifeMode: LifeModeChoice?
     @State private var askRecovery = false
     #if DEBUG
     /// `-todayPage assessment|steps`: a page of Today's opened at launch.
@@ -44,7 +44,7 @@ struct TodayView: View {
             .sessionResumeToolbar()
             .sheet(item: $logActivity) { item in ActivityLogSheet(declared: item.declared) }
             .sheet(isPresented: $showCheckIn) { CheckInView() }
-            .sheet(item: $lifeMode) { choice in LifeModeEditor(period: choice.newPeriod) }
+            .sheet(item: $lifeMode) { choice in LifeModeEditor(period: choice.newPeriod(today: .today, app: .liftTrack)) }
             // The sauna question pops up once Today's in front, as well as being a row: a row alone
             // sat under the scores, out of sight on a phone.
             .alert("A sauna or steam room at your gym?", isPresented: $askRecovery) {
