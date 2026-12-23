@@ -760,7 +760,7 @@ export const premiumPrivacy: LegalPage = {
   title: "Stadig Premium privacy",
   h1: "What Stadig Premium keeps, and who sees it.",
   description: "What Stadig Premium, the paid app, keeps under your account, which services receive what, and how to delete all of it.",
-  updated: "Last updated 15 December 2026",
+  updated: "Last updated 23 December 2026",
   lede: "Stadig Premium, the paid app, has an account and a server, so it keeps more than Stadig Lift and Stadig Macro, which have their own [privacy page](/privacy). That page also covers this website and the support form.",
   sections: [
     {
@@ -776,7 +776,7 @@ export const premiumPrivacy: LegalPage = {
         },
         {
           term: "Apple Health and Health Connect",
-          body: "With your permission, Premium reads your weight and steps, and writes your weight and each day's calories, protein, carbs and fat. The weights it reads are saved to your account. Health data is never used for ads and never sold.",
+          body: "With your permission, Premium reads your weight and steps and, on iPhone, your waist measurements. It writes your weight, each day's calories, protein, carbs and fat, and the workouts you finish: that it was strength training, when it started and ended and, on Android, its name. The weights and waist measurements it reads are saved to your account. Health data is never used for ads and never sold.",
         },
         {
           term: "Purchases",
