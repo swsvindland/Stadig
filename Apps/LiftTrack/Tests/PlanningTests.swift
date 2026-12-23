@@ -384,7 +384,7 @@ struct PlanningTests {
         let weeks = ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: found.weeks)
         let line = try #require(ProgramLayout.styleLine(weeks, reps: slot.repRange.label))
         #expect(line.hasPrefix("Week"))
-        #expect(model.styleLines(for: found.day, of: mesocycle)[slot.id] == line, "the day cards and pages say it")
+        #expect(model.knownNow.styleLines(for: found.day, of: mesocycle)[slot.id] == line, "the day cards and pages say it")
         let cells = DeskContent(mesocycle: mesocycle, current: true, model: model).days.flatMap(\.lifts).flatMap(\.cells)
         #expect(cells.contains { $0.state == .planned && $0.style != nil }, "the desk tags the weeks to come")
 
@@ -392,7 +392,7 @@ struct PlanningTests {
         settings.plansSetStyles = false
         model.save(settings: settings)
         #expect(model.slotStyles(for: found.day, of: mesocycle).isEmpty)
-        #expect(model.styleLines(for: found.day, of: mesocycle).isEmpty)
+        #expect(model.knownNow.styleLines(for: found.day, of: mesocycle).isEmpty)
     }
 
     // MARK: Outside training

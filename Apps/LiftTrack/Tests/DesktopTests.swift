@@ -105,7 +105,7 @@ struct DesktopTests {
         let model = TestApp().onboarded()
         let injury = Injury(parts: [InjuredPart(.knee)], severity: .severe)
         #expect(model.save(lifeMode: LifeModePeriod(kind: .injury(injury), start: .today, createdBy: .liftTrack)))
-        let period = try #require(model.activeInjuries.first)
+        let period = try #require(LiftReading.activeInjuries(model.lifeModes, today: model.today).first)
         let squat = try #require(model.catalog["barbell-back-squat"])
         #expect(model.analysis?.life.injuries.contains { $0.excludes(squat) } == true)
 
@@ -114,7 +114,7 @@ struct DesktopTests {
         model.toggleInjuryOverride(for: squat, in: period.id)
         #expect(model.analysis?.life.injuries.contains { $0.excludes(squat) } == true)
         // A period that's over isn't one to override.
-        #expect(model.activeInjuries.count == 1)
+        #expect(LiftReading.activeInjuries(model.lifeModes, today: model.today).count == 1)
     }
 
     @Test("The next block is offered once the block is over, and not while one is waiting")

@@ -56,17 +56,12 @@ enum ProgramRows {
         avoid: Set<String>
     ) -> ProgramRow {
         let exercise = catalog.resolve(slot.exerciseID)
-        let strength = slot.role == .main || slot.role == .accessory
         // Conditioning's minutes and kind where the sets go: its reps column has nothing to say.
         let reps: String =
-            if slot.conditioning != nil {
-                ""
-            } else if strength {
-                slot.repRange.label
-            } else if let seconds = slot.seconds {
-                Format.duration(seconds)
-            } else {
-                ""
+            switch slot.amount {
+            case .sets(_, _, let reps): reps
+            case .seconds(let seconds): Format.duration(seconds)
+            case .conditioning, nil: ""
             }
         let letter = slot.supersetGroup.flatMap { groups.firstIndex(of: $0) }.map { String(UnicodeScalar(UInt8(65 + $0 % 26))) } ?? ""
         var why = slot.reason ?? defaultReason(slot.role)
@@ -75,8 +70,8 @@ enum ProgramRows {
         return ProgramRow(
             id: slot.id, dayID: day.id, exerciseID: exercise.id, exercise: exercise.name, role: kind.label, blockKind: kind,
             sets: slot.conditioning?.summary ?? ProgramLayout.summary(ProgramLayout.setsByWeek(slot, block: block)), reps: reps,
-            rest: strength && slot.restSeconds > 0 ? Format.duration(slot.startingRest(exercise)) : "", superset: letter, why: why,
-            setAside: avoid.contains(exercise.id), isStrength: strength)
+            rest: slot.isLift && slot.restSeconds > 0 ? Format.duration(slot.startingRest(exercise)) : "", superset: letter, why: why,
+            setAside: avoid.contains(exercise.id), isStrength: slot.isLift)
     }
 
     /// What a slot is for when the generator gave no reason of its own.

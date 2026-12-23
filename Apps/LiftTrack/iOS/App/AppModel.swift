@@ -848,9 +848,6 @@ final class AppModel {
         ExerciseStanding(exercise, block: currentMesocycle, settings: settings, lifeModes: lifeModes, today: today)
     }
 
-    /// The injuries in force today, as their periods, so an override can be saved on the right one.
-    var activeInjuries: [LifeModePeriod] { LiftReading.activeInjuries(lifeModes, today: today) }
-
     /// Allows an exercise an injury rules out, or sets one it allows aside again: the same override
     /// the injury's own list makes, saved on that period so every app and device sees it.
     func toggleInjuryOverride(for exercise: Exercise, in periodID: UUID) {
@@ -1251,12 +1248,6 @@ final class AppModel {
     /// gathered rather than a pass over the sessions, so a screen can ask once per day as it draws.
     func slotStyles(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: [Int: SetStyle]] {
         knownNow.slotStyles(for: day, of: mesocycle)
-    }
-
-    /// "Weeks 3–4: 2 × 12, then a drop set" for each of a day's lifts that's styled in some week, by
-    /// slot.
-    func styleLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
-        knownNow.styleLines(for: day, of: mesocycle)
     }
 
     /// What Plan's day cards and pages say under a lift, by slot: the weeks it's styled, or "Then 2 fast

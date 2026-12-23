@@ -320,7 +320,7 @@ struct BlockOverview: View {
                     SourcesLink(.programBlock)
                 }
                 .card(padding: 14, radius: 18)
-                let priorities = mesocycle.priorities.filter { $0.emphasis != 0 }
+                let priorities = mesocycle.weighedPriorities
                 if !priorities.isEmpty {
                     RowCard(title: "Priorities") {
                         ForEach(priorities) { priority in
@@ -350,12 +350,8 @@ struct BlockOverview: View {
     }
 
     private var calendar: [ProgramLayout.CalendarWeek] {
-        let vacations = model.lifeModes.compactMap { period -> DayRange? in
-            if case .vacation = period.kind { return period.range(openUntil: model.today) }
-            return nil
-        }
-        return ProgramLayout.calendar(
+        ProgramLayout.calendar(
             block: mesocycle.block, trainingDays: Set(model.profile?.schedule.trainingDays ?? []), trained: Set(model.sessions.map(\.day)),
-            vacations: vacations, today: model.today)
+            vacations: PlanFacts.vacations(model.lifeModes, today: model.today), today: model.today)
     }
 }
