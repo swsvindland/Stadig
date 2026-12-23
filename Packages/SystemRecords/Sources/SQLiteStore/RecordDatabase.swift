@@ -4,7 +4,8 @@ import SystemRecords
 
 let databaseLog = StadigLogger(subsystem: "dev.svindland.stadig", category: "records")
 
-/// What a write did with one record.
+/// What a write did with one record. An older record over a newer app's copy is skipped for two
+/// reasons: `newerSchemaStored` is the one given, by `save` and `insert` alike.
 public enum RecordOutcome: Hashable, Sendable {
     case written
     /// The stored copy is as new or newer, a deletion included.
@@ -15,7 +16,7 @@ public enum RecordOutcome: Hashable, Sendable {
     case notEncoded
 }
 
-/// Records just made, as stored, and what happened to the ones that weren't.
+/// Records just made, as stored, and what happened to the ones that weren't. Each id is in one of the two, once.
 public struct RecordInsert<Record: StoredRecord>: Sendable {
     public var stored: [Record]
     public var skipped: [UUID: RecordOutcome]
@@ -173,17 +174,9 @@ public final class RecordDatabase {
                     schemaVersion: T.schemaVersion, payload: payload, deleted: false)
                 // A row per record, so the copy that speaks for it is the one row.
                 let current = try stored(kind: T.kind, id: record.id)
-                switch RecordRules.save(incoming, over: current, knownSchema: T.schemaVersion) {
-                case .write: break
-                case .olderThanStored:
-                    databaseLog.debug("Ignored an older \(T.kind, privacy: .public) \(record.id, privacy: .public)")
-                    outcomes[record.id] = .notNewer
-                    continue
-                case .newerSchemaStored:
-                    databaseLog.notice(
-                        "Not overwriting \(T.kind, privacy: .public) \(record.id, privacy: .public): stored at schema \(current?.schemaVersion ?? 0), this app knows \(T.schemaVersion)"
-                    )
-                    outcomes[record.id] = .newerSchemaStored
+                let decision = RecordRules.save(incoming, over: current, knownSchema: T.schemaVersion)
+                if let current, decision != .write {
+                    outcomes[record.id] = Self.skipped(T.self, record.id, over: current)
                     continue
                 }
                 try write(incoming)
@@ -195,17 +188,23 @@ public final class RecordDatabase {
 
     /// Saves records just made, with ids nothing else has, and returns them as stored (dates to the
     /// millisecond). A throw means nothing of the batch was written; an answer means the rest was, and
-    /// every record is in `stored` or in `skipped`. A record whose id is somehow taken follows the same
-    /// newest-wins order as an import (the older copy loses), where `RecordStore` would keep both as
-    /// duplicate rows.
+    /// every record is in `stored` or in `skipped` by its id (for the last one given, if an id comes
+    /// twice: a newer copy given before it is kept, and the answer says the last wasn't newer). A record
+    /// whose id is somehow taken follows the same newest-wins order as an import (the older copy loses),
+    /// where `RecordStore` would keep both as duplicate rows.
     @discardableResult
     public func insert<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> RecordInsert<T> {
         var result = RecordInsert<T>(stored: [], skipped: [:])
         guard !records.isEmpty else { return result }
         let encoder = SystemJSON.encoder()
         let decoder = SystemJSON.decoder()
+        var answered: Set<UUID> = []
         try transaction { () throws(SystemStoreError) in
             for record in records {
+                if !answered.insert(record.id).inserted {
+                    result.stored.removeAll { $0.id == record.id }
+                    result.skipped[record.id] = nil
+                }
                 var stamped = record
                 stamped.updatedAt = record.updatedAt.roundedToMilliseconds
                 let payload: Data
@@ -222,8 +221,7 @@ public final class RecordDatabase {
                     kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt, schemaVersion: T.schemaVersion, payload: payload,
                     deleted: false)
                 if let current = try stored(kind: T.kind, id: record.id), !RecordRules.importReplaces(version, over: current) {
-                    let fromNewerApp = !current.deleted && current.schemaVersion > T.schemaVersion
-                    result.skipped[record.id] = fromNewerApp ? .newerSchemaStored : .notNewer
+                    result.skipped[record.id] = Self.skipped(T.self, record.id, over: current)
                     continue
                 }
                 try write(version)
@@ -302,6 +300,18 @@ public final class RecordDatabase {
     }
 
     // MARK: Internals
+
+    /// Why a record wasn't written over the stored copy, for a save and an insert alike.
+    private static func skipped<T: StoredRecord>(_ type: T.Type, _ id: UUID, over current: RecordVersion) -> RecordOutcome {
+        guard !current.deleted && current.schemaVersion > T.schemaVersion else {
+            databaseLog.debug("Ignored an older \(T.kind, privacy: .public) \(id, privacy: .public)")
+            return .notNewer
+        }
+        databaseLog.notice(
+            "Not overwriting \(T.kind, privacy: .public) \(id, privacy: .public): stored at schema \(current.schemaVersion), this app knows \(T.schemaVersion)"
+        )
+        return .newerSchemaStored
+    }
 
     /// Runs `body` in one transaction: committed if it returns, rolled back if it or the commit throws.
     private func transaction(_ body: () throws(SystemStoreError) -> Void) throws(SystemStoreError) {

@@ -1426,7 +1426,8 @@ final class AppModel {
         self.toast = nil
     }
 
-    /// Deleted entries saved again, stamped past the delete.
+    /// Deleted entries saved again, stamped now: past the delete, unless the clock was set back in
+    /// between, and then the store keeps the delete.
     private func bringBack(_ deleted: [FoodEntry]) {
         let restored = EntryEdits.broughtBack(deleted, at: Date(), calendar: .current)
         store.save(restored)

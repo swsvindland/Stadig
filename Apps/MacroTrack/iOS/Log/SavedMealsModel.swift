@@ -16,7 +16,7 @@ extension AppModel {
     /// Saved meals worth a chip on the Log tab's now line: eaten around this time of day in the last
     /// month.
     var usualMeals: [SavedMeal] {
-        SavedMealEdits.nowLine(at: Date(), usual: nil, suggestions: mealSuggestions).compactMap { chip in
+        SavedMealEdits.nowLine(usual: nil, suggestions: mealSuggestions).compactMap { chip in
             guard case .saved(let meal) = chip else { return nil }
             return meal
         }
@@ -27,7 +27,7 @@ extension AppModel {
     /// saved meals, is offered once, by that name. For today whichever day the Log tab is on, since
     /// only today's now line shows them; the model takes them once a visit (`nowLineMeals`).
     func workOutNowLineMeals(now: Date) -> [NowLineMeal] {
-        SavedMealEdits.nowLine(at: now, usual: usualMoment(at: now), suggestions: mealSuggestions)
+        SavedMealEdits.nowLine(usual: usualMoment(at: now), suggestions: mealSuggestions)
     }
 
     /// A meal chip's tap: the meal logged now, with the toast's Undo. The chip stays for the visit,
