@@ -17,7 +17,8 @@ struct SessionRequest: Codable, Equatable {
     /// show, look, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
     /// mobilitySkip, discard; partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst; editOpen, editRating, editSave,
     /// editCancel; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone, cardioKeepGoing, cardioStep,
-    /// cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone or heatRate.
+    /// cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone, heatRate; testRate,
+    /// testHurt, testStart, testStop, testSave or retakeTest.
     var action: String
     var itemID: String?
     /// The set the request is about. A request about a set that isn't in front changes nothing.
@@ -41,6 +42,10 @@ struct SessionRequest: Codable, Equatable {
     var exerciseID: String?
     /// cardioStep and cardioType: which number (`CardioFieldView.field`).
     var field: String?
+    /// testRate: the place in the test's ratings (`MobilityTestView.ratings`), from 0. None takes the rating back.
+    var place: Int?
+    /// testHurt: whether it hurt.
+    var painful: Bool?
     /// Any action: the exercise the page shows in place of the one in front of you (an `OtherRow.itemID`), opened by the first request
     /// that names it, and again by each `look`. None, or one that isn't in the session, follows the session. Never saved:
     /// `LiveView.look` answers whether it still shows.
@@ -60,8 +65,8 @@ struct LiveSessionScreen: Codable, Equatable {
     var edit: EditView?
 }
 
-/// A logged set being corrected (`SessionDraft.correcting`): the exercise it was done on (a swap since may have replaced it), and the
-/// numbers as they stand.
+/// A logged set being corrected (`SessionDraft.correcting`), or a finished cardio piece (`CardioDraft.correcting`): the exercise it was
+/// done on (a swap since may have replaced it), and the numbers as they stand.
 struct EditView: Codable, Equatable {
     var itemID: String
     var setID: String
@@ -76,6 +81,8 @@ struct EditView: Codable, Equatable {
     /// warmup, fast, repOut or rated (`SetKind.isRated`): only a rated set has its rating corrected.
     var kind: String
     var parts: PartsView?
+    /// A cardio piece's numbers, in order, which are then all there is to correct but the rating: it has no load, reps or parts.
+    var cardio: [CardioFieldView]?
 }
 
 struct LiveView: Codable, Equatable {
@@ -124,6 +131,8 @@ struct DoNowView: Codable, Equatable {
     var offered: Bool
     /// `DoNowOffer.words`: what waits for it, or why it isn't offered.
     var words: String
+    /// "Take it again", for a mobility test that's saved (`LiveSession.canRetakeMobility`).
+    var retake: Bool
 }
 
 /// The way back to the exercise in front of you, or to the last one once every set is done.
@@ -151,9 +160,11 @@ struct FocusView: Codable, Equatable {
     var conditioning: String?
     /// What a conditioning exercise logged.
     var conditioningDone: ConditioningDoneView?
+    /// How a mobility test is done, which has no set list either (`MobilityTest.instructions`).
+    var instructions: String?
     /// The warm-ups folded into one line; nil when they aren't folded.
     var warmups: WarmupsView?
-    /// The rows to draw: none for a conditioning exercise.
+    /// The rows to draw: none for a conditioning exercise or a mobility test.
     var sets: [SetRowView]
 }
 
@@ -163,6 +174,8 @@ struct ConditioningDoneView: Codable, Equatable {
     var minutes: Int
     /// Whole beats a minute, when something measured them.
     var averageHeartRate: Int?
+    /// "Correct it" (`LiveSession.canCorrectConditioning`).
+    var canCorrect: Bool
 }
 
 struct WarmupsView: Codable, Equatable {
@@ -280,7 +293,7 @@ struct DockView: Codable, Equatable {
 struct LoggerView: Codable, Equatable {
     var itemID: String
     var setID: String
-    /// strength, timed, conditioning or heat.
+    /// strength, timed, conditioning, heat or test (`LoggerControls`).
     var controls: String
     var header: HeaderView
     var platesPerSide: [Double]?
@@ -310,6 +323,10 @@ struct LoggerView: Codable, Equatable {
     var conditioning: ConditioningView?
     /// With the controls heat.
     var heat: HeatView?
+    /// With the controls test.
+    var test: MobilityTestView?
+    /// The test's result that counts in Agility today, in its words ("35 s"); nil when none does.
+    var testBest: String?
 }
 
 /// A cardio piece in front, as far as it's got (`CardioDraft`): what it asks for and its clock, then its numbers and how it went.

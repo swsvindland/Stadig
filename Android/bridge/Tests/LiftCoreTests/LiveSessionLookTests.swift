@@ -54,7 +54,7 @@ extension LiftCoreSuites {
             #expect(live.focus?.itemID == ids[2] && live.focus?.name == names[2])
             #expect(live.focus?.sets.isEmpty == false && live.focus?.sets.contains { $0.state == "now" || $0.editable } == false)
             #expect(live.look?.itemID == ids[2])
-            #expect(live.look?.doNow == DoNowView(offered: true, words: "\(names[0]) waits until it's done."))
+            #expect(live.look?.doNow == DoNowView(offered: true, words: "\(names[0]) waits until it's done.", retake: false))
             #expect(live.look?.back == BackView(name: names[0], state: "now"))
             // The row that shows and the one being done are two rows now, and what's next is the current one's to say.
             #expect(live.others.map(\.shown) == [false, false, true] && live.others.map(\.current) == [true, false, false])
@@ -91,7 +91,7 @@ extension LiftCoreSuites {
             var screen = try Session.send(app, Session.request("show", look: ids[0]), at: Session.at(clock))
             var live = try #require(screen.live)
             #expect(live.focus?.itemID == ids[0])
-            #expect(live.look?.doNow == DoNowView(offered: false, words: "Done. Tap a set to correct it."))
+            #expect(live.look?.doNow == DoNowView(offered: false, words: "Done. Tap a set to correct it.", retake: false))
             // Resting, the one in front is what's up next.
             #expect(live.look?.back == BackView(name: resting.others[1].name, state: "upNext"))
             #expect(live.dock.kind == "rest" && live.dock.rest?.endsAtMillis == resting.dock.rest?.endsAtMillis)
@@ -210,7 +210,7 @@ extension LiftCoreSuites {
             #expect(screen.live?.look == nil && screen.live?.others[2].skipped == true)
             // Opened once it's skipped, it shows, and says why it isn't offered.
             let live = try Self.show(app, ids[2], at: Session.at(8))
-            #expect(live.look?.doNow == DoNowView(offered: false, words: "Skipped. To do it after all, add a set from its menu."))
+            #expect(live.look?.doNow == DoNowView(offered: false, words: "Skipped. To do it after all, add a set from its menu.", retake: false))
         }
 
         /// The look is held between requests, so it lasts as iOS's does: opened skipped, given a set and skipped again, it still shows.

@@ -160,23 +160,28 @@ private fun FocusedExercise(
             DoNowRow(
                 it,
                 onDoNow = { send(SessionRequest.of(SessionActions.DO_NOW, itemID = look.itemID)) },
+                onRetake = { send(SessionRequest.of(SessionActions.RETAKE_TEST, itemID = look.itemID)) },
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
         val conditioning = focus.conditioning
+        val instructions = focus.instructions
         if (conditioning != null) {
-            Conditioning(conditioning, focus)
+            Conditioning(conditioning, focus, send)
+        } else if (instructions != null) {
+            HowItsDone(instructions)
         } else if (focus.sets.isNotEmpty() || focus.warmups != null) {
             SetList(focus, send)
         }
     }
 }
 
-/** A cardio piece's plan, and once it's logged what was done: it has no set list. */
+/** A cardio piece's plan, and once it's logged what was done, to put right: it has no set list. */
 @Composable
 private fun Conditioning(
     plan: String,
     focus: FocusView,
+    send: (SessionRequest) -> Unit,
 ) {
     Column(
         Modifier
@@ -197,16 +202,9 @@ private fun Conditioning(
                 ),
         )
         focus.conditioningDone?.let { done ->
-            BasicText(
-                LiveText.cardioDone(done, strings()),
-                modifier = Modifier.testTag("session.cardioDone"),
-                style =
-                    TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontFeatureSettings = "tnum",
-                        color = Ink.text2.resolve(),
-                    ),
+            CardioDoneLine(
+                done,
+                onCorrect = { send(SessionRequest.of(SessionActions.EDIT_OPEN, itemID = focus.itemID)) },
             )
         }
     }

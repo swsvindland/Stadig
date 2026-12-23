@@ -147,6 +147,32 @@ class ContractTest {
     }
 
     @Test
+    fun theTestGoldensCarryARatingAHoldThatRunsAndOneThatStopped() {
+        assertRoundTrips<List<MobilityTestView>>("mobility-tests.json")
+        val (rated, running, held) =
+            BridgeJson.decodeFromString<List<MobilityTestView>>(resource("mobility-tests.json"))
+        assertEquals("Shins", rated.rating?.let { rated.ratings[it] })
+        assertEquals(true to true, rated.hasResult to !rated.timed)
+        assertEquals(60_000L, running.holdEndsAtMillis!! - running.holdStartedMillis!!)
+        assertEquals(true to false, running.needsResult to running.hasResult)
+        assertEquals(35 to null, held.heldSeconds to held.holdEndsAtMillis)
+        val session = live("live-session-test.json").live
+        assertEquals(Controls.Test, session?.dock?.logger?.controls)
+        assertEquals("Ankles", session?.dock?.logger?.testBest)
+        assertEquals(rated.instructions, session?.focus?.instructions)
+        assertEquals(rated, session?.dock?.logger?.test)
+    }
+
+    @Test
+    fun aCardioCorrectionHasItsNumbersAndNothingOfASets() {
+        val screen = live("live-session-edit-cardio.json")
+        assertEquals(listOf("8", "120", "14"), screen.edit?.cardio?.map { it.number })
+        assertEquals(Rating.JustRight.raw, screen.edit?.rating)
+        assertEquals(null, screen.edit?.load)
+        assertEquals(null, live("live-session-edit.json").edit?.cardio)
+    }
+
+    @Test
     fun theLookGoldenCarriesTheOfferAndTheWayBack() {
         val live = live("live-session-look.json").live
         assertEquals(live?.focus?.itemID, live?.look?.itemID)
@@ -486,7 +512,9 @@ class ContractTest {
                 "live-session-heat.json",
                 "live-session-conditioning.json",
                 "live-session-cardio.json",
+                "live-session-test.json",
                 "live-session-edit.json",
+                "live-session-edit-cardio.json",
             )
 
         /** Every golden and the type it is the JSON of: the roots of what Kotlin decodes and encodes. */
@@ -507,6 +535,7 @@ class ContractTest {
                 "swap-request.json" to typeOf<SwapRequest>(),
                 "swap-screen.json" to typeOf<SwapScreen>(),
                 "debug-session.json" to typeOf<DebugSession>(),
+                "mobility-tests.json" to typeOf<List<MobilityTestView>>(),
             ) + LIVE_SESSION_GOLDENS.map { it to typeOf<LiveSessionScreen>() }
 
         /** Swift's `TodayScreen.contractFull`. */

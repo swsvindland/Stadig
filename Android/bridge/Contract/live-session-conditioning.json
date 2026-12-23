@@ -83,6 +83,7 @@
       "conditioning" : "20 minutes at a speed you can hold",
       "conditioningDone" : {
         "averageHeartRate" : 128,
+        "canCorrect" : true,
         "minutes" : 20,
         "summary" : "5.5 km\/h · 1.8 km · 20 min"
       },

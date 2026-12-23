@@ -90,7 +90,7 @@ private const val RATING_HEIGHT = 84
 private const val CLOCK_SP = 40
 
 /**
- * The set in front of you: its header, then the controls its kind takes (strength, timed, conditioning or the sauna). Every
+ * The set in front of you: its header, then the controls its kind takes (strength, timed, conditioning, the sauna or a mobility test). Every
  * number is Swift's and every request names the set it was drawn from, so one about a set that is no longer in front changes
  * nothing. [onLogging] is told when a tap logs the set, so the dock can announce it.
  */
@@ -113,8 +113,8 @@ internal fun SetLogger(
     key(logger.setID) {
         var typed by rememberSaveable { mutableStateOf<String?>(null) }
         Column(Modifier.testTag("logger.panel"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // A cardio piece isn't a set: "Set 1 of 1" says nothing about twenty minutes on a bike.
-            if (logger.controls != Controls.Conditioning) LoggerHeader(logger)
+            // A cardio piece isn't a set: "Set 1 of 1" says nothing about twenty minutes on a bike. A mobility test has its own heading.
+            if (logger.controls != Controls.Conditioning && logger.controls != Controls.Test) LoggerHeader(logger)
             when (logger.controls) {
                 Controls.Strength -> {
                     StrengthControls(
@@ -154,6 +154,10 @@ internal fun SetLogger(
                             onTyped = { typed = "heat" },
                         )
                     }
+                }
+
+                Controls.Test -> {
+                    logger.test?.let { MobilityTestDock(it, logger, sendCommitted, onLogging) }
                 }
             }
         }

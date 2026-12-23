@@ -114,7 +114,9 @@ extension LiftCoreSuites {
                     array.forEach(collect)
                 }
             }
-            for name in ["logger", "rest", "look", "mobility", "done", "none", "styled", "heat", "conditioning", "cardio", "edit"] {
+            for name in [
+                "logger", "rest", "look", "mobility", "done", "none", "styled", "heat", "conditioning", "cardio", "test", "edit", "edit-cardio",
+            ] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 collect(try JSONSerialization.jsonObject(with: bytes))
             }
@@ -125,7 +127,7 @@ extension LiftCoreSuites {
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
-                "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow",
+                "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow", "instructions", "test", "testBest", "cardio",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -144,6 +146,15 @@ extension LiftCoreSuites {
 
         @Test func theCardioNumbersMatchTheContract() throws {
             try check(LiveSessionScreen.contractCardio, against: "live-session-cardio.json")
+        }
+
+        @Test func theMobilityTestMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractTest, against: "live-session-test.json")
+            try check(MobilityTestView.contractTests, against: "mobility-tests.json")
+        }
+
+        @Test func theCardioCorrectionMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractEditCardio, against: "live-session-edit-cardio.json")
         }
 
         @Test func theCorrectionMatchesTheContract() throws {
@@ -199,7 +210,19 @@ extension LiftCoreSuites {
             #expect(symbols == [nil, "floors", "min"])
             let edit = try inner(try object("live-session-edit.json"), "edit")
             for key in ["load", "loadTitle", "rating", "parts"] { #expect(edit[key] != nil, "edit.\(key)") }
-            #expect(try object("live-session-none.json")["edit"] == nil)
+            #expect(try edit["cardio"] == nil && object("live-session-none.json")["edit"] == nil)
+            // A cardio piece's correction has its numbers and nothing of a set's.
+            let cardio = try inner(try object("live-session-edit-cardio.json"), "edit")
+            #expect(cardio["cardio"] != nil && cardio["rating"] != nil)
+            for key in ["load", "loadTitle", "parts"] { #expect(cardio[key] == nil, "edit.\(key)") }
+            // A test is rated, or a hold that runs, or one that has stopped: between them, every optional a test has.
+            let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("mobility-tests.json"))
+            let tests = try #require(try JSONSerialization.jsonObject(with: bytes) as? [[String: Any]])
+            let optionals = ["rating", "holdStartedMillis", "holdEndsAtMillis", "heldSeconds"]
+            #expect(
+                tests.map { test in optionals.filter { test[$0] != nil } } == [
+                    ["rating"], ["holdStartedMillis", "holdEndsAtMillis"], ["holdStartedMillis", "heldSeconds"],
+                ])
         }
 
         /// Every token-valued field in the session goldens is one the builder can send, so Kotlin's `when`s are built from what
@@ -236,7 +259,9 @@ extension LiftCoreSuites {
             let stages = Set([CardioDraft.Stage.ready, .running, .confirming, .howFar].map(\.rawValue))
             let fields = Set(CardioDraft.Field.allCases.map(\.rawValue))
             let backs: Set = ["now", "upNext", "done"]
-            for name in ["logger", "rest", "look", "mobility", "done", "styled", "heat", "conditioning", "cardio", "edit"] {
+            for name in [
+                "logger", "rest", "look", "mobility", "done", "styled", "heat", "conditioning", "cardio", "test", "edit", "edit-cardio",
+            ] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 let screen = try JSONDecoder().decode(LiveSessionScreen.self, from: bytes)
                 if let edit = screen.edit {
@@ -246,6 +271,7 @@ extension LiftCoreSuites {
                     check("PartsView.style (edit)", edit.parts?.style, in: styles)
                     check("PartsView.empty (edit)", edit.parts?.empty, in: empties)
                     check("LoadView.kind (edit)", edit.load?.kind.rawValue, in: loadKinds)
+                    for field in edit.cardio ?? [] { check("CardioFieldView.field", field.field, in: fields) }
                 }
                 if let cardio = screen.live?.dock.logger?.conditioning {
                     check("ConditioningView.stage", cardio.stage, in: stages)
@@ -293,7 +319,7 @@ extension LiftCoreSuites {
             #expect(seen["PartsView.empty"] == ["nothingLighter"])
             #expect(seen["BackView.state"] == ["upNext"])
             #expect(seen["HeatExplanationView.change"] == ["more"] && seen["HeatExplanationView.today"] == ["hotter"])
-            #expect(seen["LoggerView.controls"] == ["strength", "heat", "conditioning"])
+            #expect(seen["LoggerView.controls"] == ["strength", "heat", "conditioning", "test"])
             #expect(seen["ConditioningView.stage"] == ["running", "confirming"])
             #expect(seen["CardioFieldView.field"] == ["intensity", "amount", "setting", "minutes"])
             #expect(seen["EditView.kind"] == ["rated"] && seen["EditView.loadTitle"] == ["weight"])
@@ -495,7 +521,7 @@ extension SessionRequest {
     static let contractTyped = SessionRequest(
         action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
         rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row",
-        field: "amount", look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
+        field: "amount", place: 2, painful: true, look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
 }
 
 extension FinishRequest {
@@ -620,7 +646,8 @@ extension LiveSessionScreen {
             look: LookView(
                 itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5",
                 doNow: DoNowView(
-                    offered: true, words: "A superset with Cable Row, which goes first. Barbell Bench Press waits until they're done."),
+                    offered: true, words: "A superset with Cable Row, which goes first. Barbell Bench Press waits until they're done.",
+                    retake: false),
                 back: BackView(name: "Barbell Bench Press", state: "upNext")),
             others: [
                 OtherRow(
@@ -743,7 +770,7 @@ extension LiveSessionScreen {
             focus: contractFocus(
                 name: "Treadmill Incline Walk", style: nil, conditioning: "20 minutes at a speed you can hold",
                 conditioningDone: ConditioningDoneView(
-                    summary: "5.5 km/h · 1.8 km · 20 min", minutes: 20, averageHeartRate: 128)),
+                    summary: "5.5 km/h · 1.8 km · 20 min", minutes: 20, averageHeartRate: 128, canCorrect: true)),
             logger: contractLoggerView(
                 controls: "conditioning", kind: "rated", styled: false, parts: nil,
                 conditioning: ConditioningView(
@@ -787,6 +814,59 @@ extension LiveSessionScreen {
                     PartView(reps: 7, amount: 25, load: LoadView(kind: .external, amount: 25, unit: "kg"), guess: true),
                 ],
                 canAddBurst: false, canRemoveBurst: false, empty: nil)))
+}
+
+extension MobilityTestDraft {
+    /// The deep squat hold started at the contract's clock, and stopped after `seconds` when there are any.
+    fileprivate static func contractHold(seconds: Int? = nil, painful: Bool = false) -> MobilityTestDraft {
+        let start = Date(timeIntervalSince1970: 1_792_404_030)
+        var draft = MobilityTestDraft(.deepSquatHold)
+        draft.clock.start(now: start)
+        if let seconds { draft.clock.stop(now: start.addingTimeInterval(TimeInterval(seconds))) }
+        draft.painful = painful
+        return draft
+    }
+
+    /// The toe touch, which has the most ratings, with one picked.
+    fileprivate static var contractRated: MobilityTestDraft {
+        var draft = MobilityTestDraft(.toeTouch)
+        draft.rating = 1
+        return draft
+    }
+}
+
+extension MobilityTestView {
+    /// One test each way: rated, a hold that runs and has hurt before there's anything to save, and one that has stopped:
+    /// `mobility-tests.json`.
+    static let contractTests = [
+        MobilityTestView(.contractRated), MobilityTestView(.contractHold(painful: true)), MobilityTestView(.contractHold(seconds: 35)),
+    ]
+}
+
+extension LiveSessionScreen {
+    /// The session's mobility test in front, rated and with an earlier result that counts: `live-session-test.json`.
+    static let contractTest: LiveSessionScreen = {
+        let test = MobilityTest.toeTouch
+        var focus = contractFocus(name: test.label, style: nil, conditioning: nil, conditioningDone: nil)
+        focus.block = "Mobility"
+        focus.instructions = test.instructions
+        var logger = contractLoggerView(controls: "test", kind: "rated", styled: false, parts: nil, conditioning: nil, heat: nil)
+        logger.test = MobilityTestView(.contractRated)
+        logger.testBest = "Ankles"
+        return LiveSessionScreen(status: contractStatus, live: contractLive(focus: focus, logger: logger), ended: nil, typedInvalid: false, edit: nil)
+    }()
+
+    /// A finished cardio piece being corrected, its floors just refused: `live-session-edit-cardio.json`.
+    static let contractEditCardio = LiveSessionScreen(
+        status: contractStatus, live: LiveSessionScreen.contractDone.live, ended: nil, typedInvalid: true,
+        edit: EditView(
+            itemID: contractItemID, setID: contractSetID, name: "Stair Climber", load: nil, loadTitle: nil, reps: 1, rating: "orange",
+            kind: "rated", parts: nil,
+            cardio: [
+                contractField("intensity", "Level", "8", nil, labelSaysUnit: true, accepts: "Between 1 and 20."),
+                contractField("amount", "Floors", "120", "floors", labelSaysUnit: true, accepts: "Between 10 and 500 floors."),
+                contractField("minutes", "Time", "14", "min", accepts: "Between 1 and 1440 min."),
+            ]))
 }
 
 extension SwapRequest {

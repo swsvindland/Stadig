@@ -556,6 +556,9 @@ extension LiftCoreSuites {
             defer { try? FileManager.default.removeItem(at: folder) }
             let app = try TodayScreenTests.seeded(in: folder, answers: Self.withSauna)
             try Self.debug(app, at: "mobility")
+            // Mobility begins with its test: past it, to the first drill.
+            let test = try #require(app.live?.items.firstIndex { $0.mobilityTest != nil })
+            app.live?.items.remove(at: test)
             var screen = try Session.send(app, Session.request("mobilityDo"), at: Session.at(1))
             // The drill in front held for 30 seconds, as a plank or a hang would be.
             let held = try Session.logger(screen).itemID
@@ -672,7 +675,7 @@ extension LiftCoreSuites {
             #expect(log.averageHeartRate == nil && log.zoneMinutes.isEmpty)
             #expect(item.sets.allSatisfy { $0.logged.map { LiveSessionBuilder.millis($0.date) } == done })
             let line = "Level \(Int(asked.intensity)) · \(Int(asked.amount)) floors · 14 min"
-            #expect(screen.live?.focus?.conditioningDone == ConditioningDoneView(summary: line, minutes: 14, averageHeartRate: nil))
+            #expect(screen.live?.focus?.conditioningDone == ConditioningDoneView(summary: line, minutes: 14, averageHeartRate: nil, canCorrect: true))
             #expect(screen.live?.others.last?.conditioning == line && screen.live?.dock.kind == "done")
             #expect(screen.status.revision == revision + 2)
         }
@@ -1195,10 +1198,8 @@ extension LiftCoreSuites {
                 case .mobility:
                     #expect(screen.live?.dock.kind == "mobility" && screen.live?.dock.mobility?.hasPrefix("You're at 0:55.") == true)
                 case .mobilityTest, .mobilityHold:
-                    // No session here has a test to move to yet, so it stays at its first lift.
-                    let logger = try Session.logger(screen)
-                    #expect(logger.controls == "strength")
-                    #expect(logger.itemID == (try Tools.session(app)).items[0].id.uuidString)
+                    let test = try #require(try Session.logger(screen).test)
+                    #expect(try Session.logger(screen).controls == "test" && test.timed == (point == .mobilityHold))
                 case .cardio, .cardioBaseline:
                     // Before Start: what it asks for with the numbers of it, or a first time with none to begin with.
                     let logger = try Session.logger(screen)

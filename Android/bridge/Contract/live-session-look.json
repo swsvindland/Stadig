@@ -53,6 +53,7 @@
       },
       "doNow" : {
         "offered" : true,
+        "retake" : false,
         "words" : "A superset with Cable Row, which goes first. Barbell Bench Press waits until they're done."
       },
       "itemID" : "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5"

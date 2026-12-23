@@ -1,0 +1,47 @@
+[
+  {
+    "hasResult" : true,
+    "instructions" : "Stand with your feet together and knees straight. Fold forward slowly and see how far down your fingertips reach.",
+    "label" : "Toe touch",
+    "needsResult" : false,
+    "painful" : false,
+    "rating" : 1,
+    "ratings" : [
+      "Knees",
+      "Shins",
+      "Ankles",
+      "Toes",
+      "Palms flat"
+    ],
+    "test" : "toeTouch",
+    "timed" : false
+  },
+  {
+    "hasResult" : false,
+    "holdEndsAtMillis" : 1792404090000,
+    "holdStartedMillis" : 1792404030000,
+    "instructions" : "Heels down, feet about shoulder width. Hold the bottom of a bodyweight squat as long as you comfortably can, up to 60 seconds.",
+    "label" : "Deep squat hold",
+    "needsResult" : true,
+    "painful" : true,
+    "ratings" : [
+
+    ],
+    "test" : "deepSquatHold",
+    "timed" : true
+  },
+  {
+    "hasResult" : true,
+    "heldSeconds" : 35,
+    "holdStartedMillis" : 1792404030000,
+    "instructions" : "Heels down, feet about shoulder width. Hold the bottom of a bodyweight squat as long as you comfortably can, up to 60 seconds.",
+    "label" : "Deep squat hold",
+    "needsResult" : false,
+    "painful" : false,
+    "ratings" : [
+
+    ],
+    "test" : "deepSquatHold",
+    "timed" : true
+  }
+]

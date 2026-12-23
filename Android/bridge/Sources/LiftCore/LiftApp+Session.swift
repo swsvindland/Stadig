@@ -71,9 +71,11 @@ extension LiftApp {
         case skipItem, doNow, addSet, split, straighten, swap
         case conditioningStart, conditioningDone, cardioKeepGoing, cardioStep, cardioType, cardioRate, cardioBack, cardioLog
         case heatCooler, heatHotter, heatType, heatStart, heatDone, heatRate
+        case testRate, testHurt, testStart, testStop, testSave, retakeTest
     }
 
-    /// A correction that is open: the numbers for a logged set as they stand, and its rating. In memory only, like the dock's draft.
+    /// A correction that is open: the numbers for a logged set as they stand, or a finished cardio piece's (`draft.cardio`), and its
+    /// rating. In memory only, like the dock's draft.
     struct EditState {
         var itemID: UUID
         var setID: UUID
@@ -88,6 +90,7 @@ extension LiftApp {
         var mobility: MobilityQuestion
         var edit: EditState?
         var heat: HeatDraft?
+        var test: MobilityTestDraft?
         var look = SessionLook()
         /// The session changed: it is written to the file and moves the revision.
         var changed = false
@@ -118,7 +121,7 @@ extension LiftApp {
     {
         let state = try current(moment)
         var work = Working(
-            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat,
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test,
             look: Self.look(request.look, opening: action == .look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
@@ -135,12 +138,14 @@ extension LiftApp {
             work.draft = SessionDraft()
             work.edit = nil
             work.heat = nil
+            work.test = nil
             work.changed = true
         case .discard:
             work.discarded = work.live?.id
             work.live = nil
             work.edit = nil
             work.heat = nil
+            work.test = nil
             work.changed = work.discarded != nil
         case .restLess, .restMore, .restSkip:
             guard var live = work.live, live.activeRest(now: moment.now) != nil else { break }
@@ -170,14 +175,21 @@ extension LiftApp {
             }
         case .startTimer, .log, .logTimed:
             try edit(action, request, &work, context, moment)
-        case .conditioningStart, .conditioningDone, .cardioKeepGoing, .cardioStep, .cardioType, .cardioRate, .cardioBack, .cardioLog:
+        case .cardioStep, .cardioType:
+            switch try Self.draftNamed(request) {
+            case .dock: try cardioChange(action, request, &work, context, moment)
+            case .edit: try Self.correctCardio(action, request, &work)
+            }
+        case .conditioningStart, .conditioningDone, .cardioKeepGoing, .cardioRate, .cardioBack, .cardioLog:
             try cardioChange(action, request, &work, context, moment)
         case .editOpen, .editRating, .editSave, .editCancel:
             try correct(action, request, &work, context, moment)
-        case .skipItem, .doNow, .addSet, .split, .straighten, .swap:
+        case .skipItem, .doNow, .addSet, .split, .straighten, .swap, .retakeTest:
             try changeItem(action, request, &work, context, moment)
         case .heatCooler, .heatHotter, .heatType, .heatStart, .heatDone, .heatRate:
             try heatChange(action, request, &work, context, moment)
+        case .testRate, .testHurt, .testStart, .testStop, .testSave:
+            try testChange(action, request, &work, moment)
         }
 
         if work.changed { work.mobility.note(work.live) }
@@ -190,7 +202,7 @@ extension LiftApp {
         var editView: EditView?
         if let live = work.live, let context {
             let builder = LiveSessionBuilder(
-                live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, look: work.look,
+                live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, test: work.test, look: work.look,
                 snapshot: context.snapshot, analysis: context.analysis, moment: moment)
             view = try builder.view()
             if let edit = work.edit { editView = try builder.editView(edit) }
@@ -201,6 +213,7 @@ extension LiftApp {
         mobility = work.mobility
         edit = work.edit
         heat = work.heat
+        test = work.test
         look = work.look
         if let discarded = work.discarded { finished[discarded] = Finished(summary: nil) }
         if work.changed { revision += 1 }
@@ -236,7 +249,7 @@ extension LiftApp {
 
     /// The set in front, when the request is about it and its dock is the logger: a set that isn't in front, or a dock showing the
     /// rest or the mobility question, changes nothing.
-    private func setInFront(_ request: SessionRequest, _ work: Working, _ moment: Moment) -> (item: Int, set: Int)? {
+    func setInFront(_ request: SessionRequest, _ work: Working, _ moment: Moment) -> (item: Int, set: Int)? {
         guard let live = work.live, let position = live.current, let setID = request.setID,
             live.items[position.item].sets[position.set].id.uuidString == setID,
             request.itemID.map({ $0 == live.items[position.item].id.uuidString }) ?? true,
@@ -326,7 +339,7 @@ extension LiftApp {
         }
     }
 
-    private static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
+    static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
         guard let step, step == -1 || step == 1 else { throw .invalidRequest("A step is -1 or 1, not \(step.map(String.init) ?? "missing")") }
         return step
     }
@@ -355,8 +368,7 @@ extension LiftApp {
         case .cardioStep:
             cardio.step(try Self.cardioField(request), by: try Self.direction(request.step))
         case .cardioType:
-            let typed = TypedNumber.plain(request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            work.typedInvalid = !cardio.type(typed, try Self.cardioField(request))
+            work.typedInvalid = !cardio.type(Self.typedNumber(request), try Self.cardioField(request))
         case .cardioRate:
             guard let raw = request.rating else { throw .invalidRequest("How it went names a rating") }
             guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
@@ -379,11 +391,16 @@ extension LiftApp {
         work.changed = live != before
     }
 
-    private static func cardioField(_ request: SessionRequest) throws(LiftCoreError) -> CardioDraft.Field {
+    static func cardioField(_ request: SessionRequest) throws(LiftCoreError) -> CardioDraft.Field {
         guard let field = request.field.flatMap(CardioDraft.Field.init) else {
             throw .invalidRequest("Unknown cardio number '\(request.field ?? "missing")'")
         }
         return field
+    }
+
+    /// A cardio number as it was typed, for `CardioDraft.type` to read: any keyboard's digits and decimal mark.
+    static func typedNumber(_ request: SessionRequest) -> String {
+        TypedNumber.plain(request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: Styled sets' parts
@@ -439,7 +456,7 @@ extension LiftApp {
     // MARK: The correction
 
     /// Whether a request is about the correction that is open: it names its set, and its exercise when it names one.
-    private static func names(_ request: SessionRequest, _ edit: EditState) -> Bool {
+    static func names(_ request: SessionRequest, _ edit: EditState) -> Bool {
         request.setID == edit.setID.uuidString && request.itemID.map { $0 == edit.itemID.uuidString } ?? true
     }
 
@@ -449,9 +466,14 @@ extension LiftApp {
     ) throws(LiftCoreError) {
         guard let context, var live = work.live else { return }
         if action == .editOpen {
+            guard let itemID = request.itemID, let index = live.items.firstIndex(where: { $0.id.uuidString == itemID }) else { return }
+            if let correction = Self.cardioCorrection(of: index, in: live, context) {
+                // A finished cardio piece, named by itself. A second tap keeps what's been changed, as a set's does.
+                if work.edit?.setID != correction.setID { work.edit = correction }
+                return
+            }
             // A logged set of strength, which is what its row opens for.
-            guard let setID = request.setID, let itemID = request.itemID,
-                let index = live.items.firstIndex(where: { $0.id.uuidString == itemID }),
+            guard let setID = request.setID,
                 let setIndex = live.items[index].sets.firstIndex(where: { $0.id.uuidString == setID }),
                 live.items[index].canCorrect(live.items[index].sets[setIndex]),
                 let logged = live.items[index].sets[setIndex].logged
@@ -472,14 +494,16 @@ extension LiftApp {
         else { return }
         switch action {
         case .editRating:
-            // Only a rated set has a rating to correct.
-            guard logged.kind.isRated else { return }
+            // Only a rated set has a rating to correct, and a cardio piece.
+            guard edit.draft.cardio != nil || logged.kind.isRated else { return }
             guard let raw = request.rating else { throw .invalidRequest("A rating names it") }
             guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
             edit.rating = rating
             work.edit = edit
         case .editCancel:
             work.edit = nil
+        case .editSave where edit.draft.cardio != nil:
+            Self.saveCardioCorrection(edit, &work, moment)
         case .editSave:
             let exercise = context.snapshot.catalog.resolve(logged.exerciseID)
             let saved = edit.draft.correctionArguments(basis: exercise.loadBasis)
@@ -496,7 +520,8 @@ extension LiftApp {
 
     /// The open correction's weight, reps and parts, changed as the dock's are.
     private func correctDraft(_ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ context: Context?) throws(LiftCoreError) {
-        guard let context, let live = work.live, var edit = work.edit, Self.names(request, edit), let index = live.item(edit.itemID),
+        guard let context, let live = work.live, var edit = work.edit, Self.names(request, edit), edit.draft.cardio == nil,
+            let index = live.item(edit.itemID),
             let logged = live.items[index].sets.first(where: { $0.id == edit.setID })?.logged
         else { return }
         let exercise = context.snapshot.catalog.resolve(logged.exerciseID)
@@ -536,8 +561,9 @@ extension LiftApp {
 
     // MARK: An exercise's menu
 
-    /// Skip, do now, add a set, do a superset separately, straight sets instead, or swap, for the exercise a request names, when its
-    /// menu offers it (`ItemOptions`); one that isn't offered, or names an exercise that isn't in the session, changes nothing.
+    /// Skip, do now, add a set, do a superset separately, straight sets instead, swap, or take a test again, for the exercise a request
+    /// names, when its menu or its page offers it (`ItemOptions`); one that isn't offered, or names an exercise that isn't in the
+    /// session, changes nothing.
     private func changeItem(
         _ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ context: Context?, _ moment: Moment
     ) throws(LiftCoreError) {
@@ -568,6 +594,10 @@ extension LiftApp {
             guard let exercise = context.snapshot.catalog[id] else { throw .invalidRequest("Unknown exercise '\(id)'") }
             guard id != live.items[index].exerciseID else { return }
             live.swap(item: index, to: exercise, environment: context.environment, now: moment.now)
+        case .retakeTest:
+            // Not in the menu: it's on the finished test's page.
+            guard live.canRetakeMobility(item: index) else { return }
+            live.retakeMobility(item: index, now: moment.now)
         default:
             return
         }
@@ -641,13 +671,16 @@ extension LiftApp {
 
     /// Fills the draft for the set the logger shows, from its prescription and where its load starts: iOS does it as the logger
     /// appears, after a rest and not during it, since ending a rest early works the next set's reps out again. A cardio piece's
-    /// begins as far as the session's clock has got, and goes by that clock from then on.
+    /// begins as far as the session's clock has got, and goes by that clock from then on. A mobility test's starts with nothing picked,
+    /// and is kept while its set is the draft's, so Undo finds what was saved.
     func prepareDraft(_ work: inout Working, _ context: Context, _ moment: Moment) {
         guard let live = work.live, let position = live.current, live.activeRest(now: moment.now) == nil, !work.mobility.asks(live) else {
             return
         }
         let item = live.items[position.item]
         let set = item.sets[position.set]
+        // The second half is a test undone on a handle that never took it: its draft is another's, or none.
+        if let test = item.mobilityTest, work.draft.setID != set.id || work.test?.test != test { work.test = MobilityTestDraft(test) }
         let exercise = context.snapshot.catalog.resolve(item.exerciseID)
         let increments = context.increments(for: exercise)
         let startingLoad = StartingLoad.forSet(
@@ -752,6 +785,7 @@ extension LiftApp {
         draft = SessionDraft()
         edit = nil
         heat = nil
+        test = nil
         mobility.note(nil)
         revision += 1
         finished[id] = Finished(summary: ending.keeps ? id : nil)

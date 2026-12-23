@@ -36,6 +36,8 @@ public final class LiftApp {
     /// The correction that is open and the sauna's thermometer and timer: kept here, in memory, so a screen that is made again finds them.
     var edit: EditState?
     var heat: HeatDraft?
+    /// The mobility test being taken, kept as they are: what's picked or held, until it's saved.
+    var test: MobilityTestDraft?
     /// Which exercise the session's page shows, for as long as the requests go on naming it (`SessionRequest.look`). The screen's own,
     /// as on iOS: never in the file.
     var look = SessionLook()
@@ -314,8 +316,6 @@ public final class LiftApp {
         state.snapshot = LiftSnapshot(
             profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, mesocycles: state.mesocycles, nutrition: nil,
             analysis: analysis, bodyweightKg: input.effectiveBodyweight, today: moment.today)
-        // The Android session has no controls for a mobility test yet, so its mobility is drills, stretches and light work.
-        state.snapshot?.offersMobilityTests = false
     }
 
     // MARK: Writing

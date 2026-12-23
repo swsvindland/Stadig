@@ -351,6 +351,50 @@ class SessionPageTest {
         assertPillShown("session.setNumber")
     }
 
+    /** Its ratings are one row's menu there, as iOS's are at its largest sizes: the buttons would push the page off the screen. */
+    @Test
+    fun atTwiceTheFontTheMobilityTestIsNotCutOff() {
+        hostPage(fontScale = 2f, sessionAt = "mobility-test")
+        waitFor("mobilityTest.ratings")
+        assertFalse("The buttons are the menu's instead", exists("mobilityTest.rating0"))
+        assertUncut("session.instructions")
+        rule.onNodeWithTag("mobilityTest.hurt").performScrollTo().performClick()
+        waitFor("mobilityTest.needsResult")
+        for (tag in listOf(
+            "mobilityTest.heading",
+            "mobilityTest.ratings",
+            "mobilityTest.hurt",
+            "mobilityTest.needsResult",
+            "mobilityTest.save",
+        )) {
+            assertUncut(tag)
+        }
+        rule.onNodeWithTag("mobilityTest.ratings").performScrollTo().performClick()
+        waitFor("mobilityTest.ratings.2")
+        rule.onNodeWithTag("mobilityTest.ratings.2").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { words("mobilityTest.ratings") == "Result, Mostly clean" }
+        assertUncut("mobilityTest.ratings")
+        // The dash takes the pick back.
+        rule.onNodeWithTag("mobilityTest.ratings").performClick()
+        waitFor("mobilityTest.ratings.none")
+        rule.onNodeWithTag("mobilityTest.ratings.none").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { words("mobilityTest.ratings") == "Result, —" }
+    }
+
+    @Test
+    fun atTwiceTheFontAHoldIsNotCutOff() {
+        hostPage(fontScale = 2f, sessionAt = "mobility-hold")
+        waitFor("mobilityTest.start")
+        assertUncut("mobilityTest.start")
+        rule.onNodeWithTag("mobilityTest.start").performScrollTo().performClick()
+        waitFor("mobilityTest.clock")
+        assertUncut("mobilityTest.clock")
+        assertUncut("mobilityTest.stop")
+        rule.onNodeWithTag("mobilityTest.stop").performScrollTo().performClick()
+        waitFor("mobilityTest.held")
+        for (tag in listOf("mobilityTest.held", "mobilityTest.again", "mobilityTest.save")) assertUncut(tag)
+    }
+
     @Test
     fun atTwiceTheFontAnExerciseLookedAtIsNotCutOff() {
         hostPage(fontScale = 2f, sessionAt = "rest")

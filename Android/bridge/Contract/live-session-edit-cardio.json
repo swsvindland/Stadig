@@ -1,0 +1,75 @@
+{
+  "edit" : {
+    "cardio" : [
+      {
+        "accepts" : "Between 1 and 20.",
+        "blank" : false,
+        "field" : "intensity",
+        "label" : "Level",
+        "labelSaysUnit" : true,
+        "number" : "8",
+        "typedText" : "8"
+      },
+      {
+        "accepts" : "Between 10 and 500 floors.",
+        "blank" : false,
+        "field" : "amount",
+        "label" : "Floors",
+        "labelSaysUnit" : true,
+        "number" : "120",
+        "symbol" : "floors",
+        "typedText" : "120"
+      },
+      {
+        "accepts" : "Between 1 and 1440 min.",
+        "blank" : false,
+        "field" : "minutes",
+        "label" : "Time",
+        "labelSaysUnit" : false,
+        "number" : "14",
+        "symbol" : "min",
+        "typedText" : "14"
+      }
+    ],
+    "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
+    "kind" : "rated",
+    "name" : "Stair Climber",
+    "rating" : "orange",
+    "reps" : 1,
+    "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840"
+  },
+  "live" : {
+    "dock" : {
+      "kind" : "done",
+      "undo" : {
+        "fast" : false,
+        "number" : 2,
+        "rating" : "orange",
+        "ratingLabel" : "Just right",
+        "undoable" : true,
+        "warmup" : false
+      }
+    },
+    "exercises" : 4,
+    "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+    "joints" : [
+
+    ],
+    "notes" : [
+
+    ],
+    "others" : [
+
+    ],
+    "progress" : 1,
+    "startedMillis" : 1792404000000,
+    "title" : "Upper A"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-10-19"
+  },
+  "typedInvalid" : true
+}

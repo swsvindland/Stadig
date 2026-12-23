@@ -69,6 +69,20 @@ class DockSpeechTest {
         assertNull(said(set, live(next)))
     }
 
+    /** A test has no rest after it and the next drill is up at once, so what's said is that it was kept, as iOS says it. */
+    @Test
+    fun aSavedTestIsSaidToBe() {
+        val test = LiveFixtures.testLogger(setID = "test-set", itemID = "cardio", LiveFixtures.ratedTest(rating = 2))
+        val stretch = LiveFixtures.logger(setID = "stretch-set", itemID = "stretch")
+        assertEquals(DockSaying.Saved, said(test, live(stretch, done = listOf("cardio")), tapped = test))
+        // The last thing in the session.
+        assertEquals(DockSaying.Saved, said(test, live(null, done = listOf("cardio")), tapped = test))
+        // Skipped, or another exercise put in front: nothing was kept.
+        assertNull(said(test, live(stretch), tapped = test))
+        // Picked, not saved.
+        assertNull(said(test, live(test)))
+    }
+
     /** Coming to a piece left at a question is coming to an exercise: the page says it. */
     @Test
     fun anotherExerciseInFrontSaysNoQuestion() {

@@ -266,6 +266,30 @@
     <string name="cardio_back">Back</string>
     <string name="cardio_back_spoken">Back to how it went</string>
     <string name="cardio_log">Log</string>
+    <string name="cardio_correct">Correct it</string>
+
+    <!-- The session's mobility test (MobilityTestControls.swift) and a hold's clock (HoldControls.swift). The test's name, its ratings and
+         how it's done are the engine's; the pain's sentences are Format.painNeedsResult's. -->
+    <string name="test_eyebrow">Mobility test</string>
+    <string name="test_eyebrow_best">Mobility test · best lately: %1$s</string>
+    <string name="test_how">How</string>
+    <string name="test_result">Result</string>
+    <string name="test_no_result">—</string>
+    <string name="test_it_hurt">It hurt</string>
+    <string name="test_pain_needs_time">Time what you managed, even a second, so the pain is recorded.</string>
+    <string name="test_pain_needs_rating">Pick what you managed (%1$s counts) so the pain is recorded.</string>
+    <string name="test_save">Save</string>
+    <string name="test_saved">Saved</string>
+    <string name="test_again">Take it again</string>
+    <string name="hold_start">Start the hold</string>
+    <string name="hold_stop">Stop</string>
+    <string name="hold_held_unit">s held</string>
+    <string name="hold_again">Again</string>
+    <string name="hold_again_spoken">Take the hold again</string>
+    <plurals name="hold_all_that_counts">
+        <item quantity="one">%d second. That\'s all that counts.</item>
+        <item quantity="other">%d seconds. That\'s all that counts.</item>
+    </plurals>
 
     <!-- How was it? (SetLogger.swift's FeedbackSheet). -->
     <string name="feedback_title">How was it?</string>
@@ -299,6 +323,10 @@
     <string name="edit_felt">How it felt</string>
     <string name="edit_save">Save</string>
     <string name="edit_cancel">Cancel</string>
+    <!-- A finished cardio piece's (CorrectCardioSheet.swift). -->
+    <string name="edit_cardio_eyebrow">Correct your cardio</string>
+    <string name="edit_cardio_how">How it went</string>
+    <string name="edit_cardio_pick">Pick one to save</string>
 
     <!-- The summary (SessionSummaryView.swift). -->
     <string name="summary_title">What this session taught us</string>

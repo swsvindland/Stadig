@@ -213,7 +213,7 @@ extension LiftCoreSuites {
             #expect(session.heatName == "sauna")
         }
 
-        @Test func mobilityHasNoTestUntilTheScreensCanTakeOne() throws {
+        @Test func anHoursMobilityBeginsWithATest() throws {
             var long = Self.answers
             long.minutesPerSession = 60
             let folder = try Self.makeFolder()
@@ -221,11 +221,11 @@ extension LiftCoreSuites {
             let app = try Self.seeded(in: folder, answers: long)
             _ = try Self.today(app, Self.monday)
             let mobility = try #require(app.read?.snapshot?.plan()).items.filter { $0.block == .cooldown }
-            #expect(!mobility.isEmpty && mobility.allSatisfy { MobilityTest(exerciseID: $0.exerciseID) == nil })
+            #expect(mobility.count > 1 && mobility.map { MobilityTest(exerciseID: $0.exerciseID) != nil }.filter { $0 }.count == 1)
         }
 
-        @Test func aSaunaIsTenMinutesWhereMobilityIsEight() throws {
-            // The first sauna dose is 10 minutes (a steam room's is 8) and the mobility block is 8, so a mapping that
+        @Test func aSaunaIsTenMinutesWhereMobilityIsNine() throws {
+            // The first sauna dose is 10 minutes (a steam room's is 8) and the mobility block, its test in it, is 9, so a mapping that
             // swaps or crosses the two fails here, whatever the engine's other figures do.
             var sauna = Self.answers
             sauna.minutesPerSession = 75
@@ -235,7 +235,7 @@ extension LiftCoreSuites {
             let session = try #require(try Self.today(try Self.seeded(in: folder, answers: sauna), Self.monday).session)
             #expect(session.heatName == "sauna")
             #expect(session.heatMinutes == 10)
-            #expect(session.mobilityMinutes == 8)
+            #expect(session.mobilityMinutes == 9)
         }
 
         @Test func aSessionOffersNothingAfterTheHourWithoutThem() throws {

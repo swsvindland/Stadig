@@ -110,6 +110,7 @@ extension LiftApp {
         mobility = work.mobility
         edit = nil
         heat = nil
+        test = work.test
         revision += 1
     }
 }

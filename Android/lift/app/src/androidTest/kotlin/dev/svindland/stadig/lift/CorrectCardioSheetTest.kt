@@ -1,0 +1,140 @@
+package dev.svindland.stadig.lift
+
+import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * "Correct it" on a finished cardio piece, on a device over the real Swift: the sheet with its numbers and rating, a number it can't be,
+ * a recreate with it open, and Save. What a correction writes, and when it writes nothing, are LiftCore's tests'.
+ */
+class CorrectCardioSheetTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After
+    fun close() {
+        scenario?.close()
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitFor(
+        tag: String,
+        timeout: Long = 15_000,
+    ) = rule.waitUntil("$tag shows", timeoutMillis = timeout) { exists(tag) }
+
+    private fun waitGone(tag: String) = rule.waitUntil("$tag goes", timeoutMillis = 15_000) { !exists(tag) }
+
+    private fun click(tag: String) {
+        waitFor(tag)
+        rule.onNodeWithTag(tag).performClick()
+    }
+
+    private fun config(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().config
+
+    private fun words(tag: String) = config(tag).getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+
+    private fun picked(tag: String) = config(tag).getOrNull(SemanticsProperties.Selected) == true
+
+    /** The cardio piece done and rated Just right, its page showing what was done. */
+    private fun done() {
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", "-startSession", "-sessionAt", "cardio"))
+        scenario = ActivityScenario.launch(intent)
+        waitFor("logger.done", timeout = 30_000)
+        val name = words("session.exerciseName")
+        click("logger.done")
+        waitFor("cardio.ratingJustRight")
+        // Swift takes a tap in the question's first half second as the second tap on Done.
+        Thread.sleep(700)
+        click("cardio.ratingJustRight")
+        waitGone("cardio.ratingJustRight")
+        // The last of the session stays on the page; one with more after it is opened from the list.
+        if (!exists("session.correctCardio")) {
+            val rows = rule.onAllNodesWithTag("session.exercise")
+            val row =
+                rows.fetchSemanticsNodes().indexOfFirst {
+                    it.config
+                        .getOrNull(SemanticsProperties.Text)
+                        ?.first()
+                        ?.text == name
+                }
+            rows[row].performScrollTo().performClick()
+        }
+        waitFor("session.correctCardio")
+    }
+
+    private fun type(
+        field: String,
+        text: String,
+    ) {
+        rule.onNodeWithTag("$field.entry").performScrollTo().performClick()
+        rule.onNodeWithTag("$field.entry").performTextInput(text)
+        rule.onNodeWithTag("$field.entry").performImeAction()
+    }
+
+    @Test
+    fun aFinishedPieceIsPutRight() {
+        done()
+        val before = words("session.cardioDone")
+        assertTrue("It says what was done: $before", before.startsWith("Done: "))
+        click("session.correctCardio")
+        waitFor("editCardio.save")
+        assertTrue("The answer given is the one picked", picked("editCardio.ratingJustRight"))
+        assertFalse(picked("editCardio.ratingEasy"))
+        val amount = words("editCardio.amount.entry")
+        // A number it can't be stays in its field and says what it can be.
+        type("editCardio.amount", "99999")
+        waitFor("editCardio.amount.error")
+        assertTrue(words("editCardio.amount.error").startsWith("Between "))
+        // A step is from the number it was.
+        rule.onNodeWithTag("editCardio.amount.plus").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) {
+            !exists("editCardio.amount.error") && words("editCardio.amount.entry") != amount
+        }
+        val stepped = words("editCardio.amount.entry")
+        rule.onNodeWithTag("editCardio.ratingEasy").performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { picked("editCardio.ratingEasy") }
+        // The correction is Swift's, so a page made again finds it as it was.
+        checkNotNull(scenario).recreate()
+        waitFor("editCardio.save")
+        assertEquals(stepped, words("editCardio.amount.entry"))
+        assertTrue(picked("editCardio.ratingEasy"))
+        rule.onNodeWithTag("editCardio.save").assertIsEnabled()
+        click("editCardio.save")
+        waitGone("editCardio.save")
+        assertNotEquals(before, words("session.cardioDone"))
+        // Opened again it's as it was saved, and Cancel leaves it so.
+        val saved = words("session.cardioDone")
+        click("session.correctCardio")
+        waitFor("editCardio.save")
+        assertTrue(picked("editCardio.ratingEasy"))
+        rule.onNodeWithTag("editCardio.amount.minus").performScrollTo().performClick()
+        click("editCardio.cancel")
+        waitGone("editCardio.save")
+        assertEquals(saved, words("session.cardioDone"))
+    }
+}

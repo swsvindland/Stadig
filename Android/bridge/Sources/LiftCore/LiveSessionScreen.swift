@@ -15,6 +15,8 @@ struct LiveSessionBuilder {
     let mobility: MobilityQuestion
     /// The sauna's thermometer and timer, when they are the set in front's.
     let heat: HeatDraft?
+    /// The mobility test being taken, when it's the set in front.
+    let test: MobilityTestDraft?
     /// Which exercise the page shows.
     let look: SessionLook
     let snapshot: LiftSnapshot
@@ -30,13 +32,14 @@ struct LiveSessionBuilder {
     var distance: DistanceUnit { snapshot.profile.units.distance }
 
     init(
-        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil,
+        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, test: MobilityTestDraft? = nil,
         look: SessionLook = SessionLook(), snapshot: LiftSnapshot, analysis: LiftAnalysis, moment: LiftApp.Moment
     ) {
         self.live = live
         self.draft = draft
         self.mobility = mobility
         self.heat = heat
+        self.test = test
         self.look = look
         self.snapshot = snapshot
         self.analysis = analysis
@@ -80,8 +83,8 @@ struct LiveSessionBuilder {
         let facts = FocusFacts.of(item, exercise: exercise, catalog: catalog, resting: resting)
         var warmups: WarmupsView?
         var rows: [SetRowView] = []
-        // A conditioning exercise has no set list: its plan's sentence stands in for it.
-        if item.plan.conditioning == nil, !item.sets.isEmpty {
+        // A conditioning exercise has no set list, nor has a mobility test: what it asks for and how it's done stand in for it.
+        if item.plan.conditioning == nil, item.mobilityTest == nil, !item.sets.isEmpty {
             let list = SetListFacts.of(
                 item, exercise: exercise, catalog: catalog, unit: unit, current: live.current?.item == index ? live.current?.set : nil,
                 message: live.nextSetMessage, resting: resting)
@@ -97,13 +100,16 @@ struct LiveSessionBuilder {
             block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf,
             supersetWarmup: live.supersetWarmupLine(item: index), advice: facts.advice,
             conditioning: item.plan.conditioning?.summary,
-            conditioningDone: conditioningDone(item),
+            conditioningDone: conditioningDone(index), instructions: item.mobilityTest?.instructions,
             warmups: warmups, sets: rows)
     }
 
-    private func conditioningDone(_ item: LiveItem) -> ConditioningDoneView? {
+    private func conditioningDone(_ index: Int) -> ConditioningDoneView? {
+        let item = live.items[index]
         guard let log = item.conditioning, let summary = item.cardioLine(distance) else { return nil }
-        return ConditioningDoneView(summary: summary, minutes: log.minutes, averageHeartRate: log.averageHeartRate.map { Int($0) })
+        return ConditioningDoneView(
+            summary: summary, minutes: log.minutes, averageHeartRate: log.averageHeartRate.map { Int($0) },
+            canCorrect: live.canCorrectConditioning(item: index))
     }
 
     private func setRow(_ row: SetListFacts.Row, of item: LiveItem) throws(LiftCoreError) -> SetRowView {
@@ -248,7 +254,9 @@ struct LiveSessionBuilder {
             missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == .timed ? set.prescription.seconds : nil,
             timerStartedMillis: (controls == .conditioning ? cardio?.started : draft.timerStart).map(Self.millis), unilateral: exercise.unilateral,
             conditioning: cardio.flatMap { cardioView($0, item: index) },
-            heat: controls == .heat ? try heatView(item) : nil)
+            heat: controls == .heat ? try heatView(item) : nil,
+            test: controls == .test ? test.map(MobilityTestView.init) : nil,
+            testBest: item.mobilityTest.flatMap { test in analysis.agility.counted[test].map { test.words($0.value) } })
     }
 
     // MARK: Cardio
@@ -261,14 +269,18 @@ struct LiveSessionBuilder {
         let fields = stage == .howFar ? [.amount] : cardio.fields
         return ConditioningView(
             summary: plan.summary, minutes: plan.minutes, stage: stage.rawValue,
-            fields: fields.map { field in
-                CardioFieldView(
-                    field: field.rawValue, label: cardio.label(field), number: cardio.number(field), blank: cardio.value(field) == nil,
-                    symbol: cardio.symbol(field), labelSaysUnit: cardio.caption(field) == cardio.label(field),
-                    typedText: cardio.typedText(field), accepts: cardio.accepts(field))
-            },
+            fields: Self.cardioFields(fields, of: cardio),
             needsNumbers: cardio.needsNumbers, noteForTheEnd: stage == .ready || stage == .running ? cardio.noteForTheEnd : nil,
             missingNumbers: stage == .confirming ? cardio.missingNumbers : nil, offersKeepGoing: live.offersKeepGoing(cardio, item: index))
+    }
+
+    static func cardioFields(_ fields: [CardioDraft.Field], of cardio: CardioDraft) -> [CardioFieldView] {
+        fields.map { field in
+            CardioFieldView(
+                field: field.rawValue, label: cardio.label(field), number: cardio.number(field), blank: cardio.value(field) == nil,
+                symbol: cardio.symbol(field), labelSaysUnit: cardio.caption(field) == cardio.label(field),
+                typedText: cardio.typedText(field), accepts: cardio.accepts(field))
+        }
     }
 
     static func loadTitle(_ basis: LoadBasis) -> String {
@@ -383,7 +395,8 @@ struct LiveSessionBuilder {
         else { return nil }
         let exercise = catalog.resolve(logged.exerciseID)
         let increments = increments(for: exercise)
-        let hasLoad = exercise.loadBasis.showsLoad
+        // A cardio piece has its own numbers, whatever its exercise is loaded with.
+        let hasLoad = edit.draft.cardio == nil && exercise.loadBasis.showsLoad
         var parts: PartsView?
         if let drafted = edit.draft.parts {
             parts = try partsView(drafted, firstLoad: edit.draft.loadKg, basis: exercise.loadBasis, increments: increments)
@@ -394,7 +407,7 @@ struct LiveSessionBuilder {
             // iOS's correction sheet titles every load "Weight", whatever the basis (the dock's logger says added, assistance, each hand).
             loadTitle: hasLoad ? "weight" : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
             kind: Self.kind(logged.kind),
-            parts: parts)
+            parts: parts, cardio: edit.draft.cardio.map { Self.cardioFields($0.fields, of: $0) })
     }
 
     /// warmup, fast, repOut or rated: the same token for a prescription's kind and a logged set's.

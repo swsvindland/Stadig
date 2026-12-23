@@ -54,7 +54,33 @@ object LiveFixtures {
         unilateral = false,
         conditioning = stage?.let { conditioning(it) },
         heat = null,
+        test = null,
+        testBest = null,
     )
+
+    /** The session's mobility test in front. */
+    fun testLogger(
+        setID: String,
+        itemID: String,
+        test: MobilityTestView,
+        best: String? = null,
+    ) = logger(setID, itemID).copy(controls = Controls.Test, test = test, testBest = best)
+
+    fun ratedTest(rating: Int? = null) =
+        MobilityTestView(
+            test = "hip9090",
+            label = "90/90 hip switches",
+            instructions = "Sit on the floor.",
+            timed = false,
+            ratings = listOf("Can't", "With effort", "Mostly clean", "Clean"),
+            rating = rating,
+            holdStartedMillis = null,
+            holdEndsAtMillis = null,
+            heldSeconds = null,
+            painful = false,
+            needsResult = false,
+            hasResult = rating != null,
+        )
 
     private fun conditioning(stage: CardioStage) =
         ConditioningView(
@@ -149,7 +175,7 @@ object LiveFixtures {
             look =
                 LookView(
                     itemID = itemID,
-                    doNow = DoNowView(offered = true, words = "Bench waits until it's done."),
+                    doNow = DoNowView(offered = true, words = "Bench waits until it's done.", retake = false),
                     back = BackView(name = "Bench", state = BackState.Now),
                 ),
         ),

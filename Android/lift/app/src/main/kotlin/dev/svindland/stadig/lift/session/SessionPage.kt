@@ -337,7 +337,12 @@ private fun SessionSheets(
 
         // The correction is Swift's: while it holds one open the sheet shows its numbers.
         edit != null -> {
-            EditSetSheet(edit, typedInvalid, problem, onRetry, send)
+            val cardio = edit.cardio
+            if (cardio == null) {
+                EditSetSheet(edit, typedInvalid, problem, onRetry, send)
+            } else {
+                CorrectCardioSheet(edit, cardio, typedInvalid, problem, onRetry, send)
+            }
         }
     }
 }

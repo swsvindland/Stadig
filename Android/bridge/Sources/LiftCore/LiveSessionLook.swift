@@ -26,7 +26,11 @@ extension LiveSessionBuilder {
         let offer = DoNowOffer.of(index, in: live, catalog: catalog)
         return LookView(
             itemID: live.items[index].id.uuidString,
-            doNow: offer.map { DoNowView(offered: Self.offered($0), words: $0.words(for: index, in: live, catalog: catalog)) },
+            doNow: offer.map {
+                DoNowView(
+                    offered: Self.offered($0), words: $0.words(for: index, in: live, catalog: catalog),
+                    retake: live.canRetakeMobility(item: index))
+            },
             back: BackView(name: catalog.resolve(live.items[followed].exerciseID).name, state: backState()))
     }
 

@@ -22,11 +22,11 @@ extension LiftCoreSuites {
         static func request(
             _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
             text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil,
-            look: String? = nil
+            place: Int? = nil, painful: Bool? = nil, look: String? = nil
         ) -> SessionRequest {
             SessionRequest(
                 action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
-                part: part, exerciseID: exercise, field: field, look: look)
+                part: part, exerciseID: exercise, field: field, place: place, painful: painful, look: look)
         }
 
         @discardableResult
@@ -553,7 +553,8 @@ extension LiftCoreSuites {
             #expect(later.live?.dock.mobility?.hasPrefix("You're at 1:00.") == true)
             let done = try Self.send(app, Self.request("mobilityDo"), at: moment + 1000)
             #expect(done.live?.dock.kind == "logger")
-            #expect(try Self.logger(done).controls == "timed")
+            // Mobility begins with its test, and its drills come after.
+            #expect(try Self.logger(done).controls == "test")
             #expect(app.live?.mobilityBegun == false)
         }
 

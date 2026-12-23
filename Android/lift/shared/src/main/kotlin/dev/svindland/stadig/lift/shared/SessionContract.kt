@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 // Stadig Lift's live session as Swift sends it: the mirror of LiftCore's SessionContract.swift, field for field, decoded
 // strictly with BridgeJson. The files session-request.json, live-session-*.json, finish-request.json, finish-result.json,
-// swap-request.json, swap-screen.json and debug-session.json in Android/bridge/Contract hold the two to one shape
+// swap-request.json, swap-screen.json, mobility-tests.json and debug-session.json in Android/bridge/Contract hold the two to one shape
 // (ContractTests in Swift, ContractTest here, which also checks that these field names are the files' keys); to change
 // it, change Swift's types first, then these to match. No field has a default value: an optional is nullable, and a key
 // Swift leaves out reads as null. Every fact is LiftEngine's, worked out in Swift: nothing here tests or calculates, and
@@ -29,7 +29,7 @@ data class SessionRequest(
     val step: Int?,
     /** typeLoad, typeReps, typePartReps, typePartLoad, cardioType and heatType: what was typed, which Swift reads whole. */
     val text: String?,
-    /** load, reps, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction. */
+    /** load, reps, cardioStep, cardioType, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction. */
     val draft: String?,
     /** The part actions: which burst or drop, from 0. */
     val part: Int?,
@@ -37,6 +37,10 @@ data class SessionRequest(
     val exerciseID: String?,
     /** cardioStep and cardioType: which number. */
     val field: CardioField?,
+    /** testRate: the place in [MobilityTestView.ratings], from 0. Null takes the rating back. */
+    val place: Int?,
+    /** testHurt: whether it hurt. */
+    val painful: Boolean?,
     /**
      * Any action: the exercise the page shows in place of the one in front of you ([OtherRow.itemID]). The ViewModel fills it in as
      * it sends ([LiveSessionViewModel.look]); a page's own requests leave it null.
@@ -58,6 +62,8 @@ data class SessionRequest(
             part: Int? = null,
             exerciseID: String? = null,
             field: CardioField? = null,
+            place: Int? = null,
+            painful: Boolean? = null,
         ) = SessionRequest(
             action,
             itemID,
@@ -71,6 +77,8 @@ data class SessionRequest(
             part,
             exerciseID,
             field,
+            place,
+            painful,
             look = null,
         )
     }
@@ -127,6 +135,14 @@ object SessionActions {
     const val HEAT_START = "heatStart"
     const val HEAT_DONE = "heatDone"
     const val HEAT_RATE = "heatRate"
+    const val TEST_RATE = "testRate"
+    const val TEST_HURT = "testHurt"
+    const val TEST_START = "testStart"
+    const val TEST_STOP = "testStop"
+    const val TEST_SAVE = "testSave"
+
+    /** "Take it again", for the finished test [SessionRequest.itemID] names. */
+    const val RETAKE_TEST = "retakeTest"
 
     /** [SessionRequest.draft]'s two values. */
     const val DRAFT_DOCK = "dock"
@@ -147,7 +163,10 @@ data class LiveSessionScreen(
     val edit: EditView?,
 )
 
-/** A logged set being corrected: the exercise it was done on (a swap since may have replaced it), and the numbers as they stand. */
+/**
+ * A logged set being corrected, or a finished cardio piece: the exercise it was done on (a swap since may have replaced it), and
+ * the numbers as they stand.
+ */
 @Serializable
 data class EditView(
     val itemID: String,
@@ -163,6 +182,8 @@ data class EditView(
     /** Only a rated set has its rating corrected. */
     val kind: SetKind,
     val parts: PartsView?,
+    /** A cardio piece's numbers, in order, which are then all there is to correct but the rating: it has no load, reps or parts. */
+    val cardio: List<CardioFieldView>?,
 )
 
 @Serializable
@@ -215,6 +236,8 @@ data class DoNowView(
     val offered: Boolean,
     /** What waits for it, or why it isn't offered, in the engine's words. */
     val words: String,
+    /** "Take it again", for a mobility test that's saved. */
+    val retake: Boolean,
 )
 
 /** The way back to the exercise in front of you, or to the last one once every set is done. */
@@ -243,9 +266,11 @@ data class FocusView(
     val conditioning: String?,
     /** What a conditioning exercise logged. */
     val conditioningDone: ConditioningDoneView?,
+    /** How a mobility test is done, which has no set list either. */
+    val instructions: String?,
     /** The warm-ups folded into one line; null when they aren't folded. */
     val warmups: WarmupsView?,
-    /** The rows to draw: none for a conditioning exercise. */
+    /** The rows to draw: none for a conditioning exercise or a mobility test. */
     val sets: List<SetRowView>,
 )
 
@@ -256,6 +281,8 @@ data class ConditioningDoneView(
     val minutes: Int,
     /** Whole beats a minute, when something measured them. */
     val averageHeartRate: Int?,
+    /** "Correct it": the session still has it to put right. */
+    val canCorrect: Boolean,
 )
 
 @Serializable
@@ -410,6 +437,10 @@ data class LoggerView(
     val conditioning: ConditioningView?,
     /** With the controls heat. */
     val heat: HeatView?,
+    /** With the controls test. */
+    val test: MobilityTestView?,
+    /** The test's result that counts in Agility today, in its words ("35 s"); null when none does. */
+    val testBest: String?,
 )
 
 /** A cardio piece in front, as far as it's got: what it asks for and its clock, then its numbers and how it went. */
@@ -710,6 +741,10 @@ enum class Controls {
 
     @SerialName("heat")
     Heat,
+
+    /** The session's mobility test. */
+    @SerialName("test")
+    Test,
 }
 
 /** What kind of set it is: a warm-up, a fast set, a rep-out, or one that is rated. */

@@ -268,6 +268,7 @@ class LiveTextTest {
         advice = null,
         conditioning = null,
         conditioningDone = null,
+        instructions = null,
         warmups = null,
         sets = emptyList(),
     )
@@ -356,22 +357,28 @@ class LiveTextTest {
         )
     }
 
+    private fun done(
+        summary: String,
+        minutes: Int,
+        averageHeartRate: Int?,
+    ) = ConditioningDoneView(summary, minutes, averageHeartRate, canCorrect = true)
+
     // CardioControls.swift's Format.cardioDone, and its CardioDoneLine's heart rate.
     @Test
     fun aFinishedCardioPieceSaysWhatWasDone() {
         assertEquals(
             "Done: level 8 · 120 floors · 15 min",
-            LiveText.cardioDone(ConditioningDoneView("Level 8 · 120 floors · 15 min", 15, null), strings),
+            LiveText.cardioDone(done("Level 8 · 120 floors · 15 min", 15, null), strings),
         )
         assertEquals(
             "Done: level 8 · 120 floors · 15 min · avg 142 bpm",
-            LiveText.cardioDone(ConditioningDoneView("Level 8 · 120 floors · 15 min", 15, 142), strings),
+            LiveText.cardioDone(done("Level 8 · 120 floors · 15 min", 15, 142), strings),
         )
         // Without numbers, and one that begins with one: nothing to make small.
-        assertEquals("Done: 15 min", LiveText.cardioDone(ConditioningDoneView("15 min", 15, null), strings))
+        assertEquals("Done: 15 min", LiveText.cardioDone(done("15 min", 15, null), strings))
         assertEquals(
             "Done: 5.5 km/h · 1.8 km · 20 min",
-            LiveText.cardioDone(ConditioningDoneView("5.5 km/h · 1.8 km · 20 min", 20, null), strings),
+            LiveText.cardioDone(done("5.5 km/h · 1.8 km · 20 min", 20, null), strings),
         )
     }
 

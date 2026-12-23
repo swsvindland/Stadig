@@ -164,21 +164,31 @@ private fun countdown(rest: RestView): String {
 
 /**
  * Do this now, for the exercise looked at, with what becomes of the one in front of you beside it; or why not, when it's done,
- * skipped or coming up by itself. Stacked at large text, where the note beside the button would be a word to a line.
+ * skipped or coming up by itself. A saved mobility test has no sets to tap, so Take it again is how a wrong result is put right.
+ * Stacked at large text, where the note beside the button would be a word to a line.
  */
 @Composable
 internal fun DoNowRow(
     offer: DoNowView,
     onDoNow: () -> Unit,
+    onRetake: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val button: @Composable () -> Unit = {
+    val buttons: @Composable () -> Unit = {
         if (offer.offered) {
             LookButton(
                 stringResource(R.string.session_do_now),
                 icon = DesignR.drawable.ic_to_front,
                 testTag = "session.doNow",
                 onClick = onDoNow,
+            )
+        }
+        if (offer.retake) {
+            LookButton(
+                stringResource(R.string.test_again),
+                icon = DesignR.drawable.ic_counterclockwise,
+                testTag = "session.retakeMobility",
+                onClick = onRetake,
             )
         }
     }
@@ -191,7 +201,7 @@ internal fun DoNowRow(
     }
     if (largeText()) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            button()
+            buttons()
             note(Modifier)
         }
     } else {
@@ -200,15 +210,15 @@ internal fun DoNowRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            button()
+            buttons()
             note(Modifier.weight(1f))
         }
     }
 }
 
-/** A choice about the exercise looked at: iOS's secondary button at its regular size, only as wide as its words. */
+/** A choice about the exercise that shows: iOS's secondary button at its regular size, only as wide as its words. */
 @Composable
-private fun LookButton(
+internal fun LookButton(
     text: String,
     icon: Int,
     testTag: String,

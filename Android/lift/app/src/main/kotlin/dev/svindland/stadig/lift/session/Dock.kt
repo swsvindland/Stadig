@@ -94,6 +94,7 @@ fun Dock(
     val dock = live.dock
     val strings = strings()
     val logged = stringResource(R.string.logger_logged)
+    val saved = stringResource(R.string.test_saved)
     val howDidItGo = stringResource(R.string.cardio_how_did_it_go)
     val howFar = stringResource(R.string.cardio_how_far)
     // What a tap meant to log, until the dock next changes; what is said after it, and how many times something was said.
@@ -104,6 +105,7 @@ fun Dock(
     LaunchedEffect(place, dock.kind) {
         when (DockSpeech.said(before, live, pending)) {
             DockSaying.Logged -> announcement = announcement.say(dock.rest?.message ?: logged)
+            DockSaying.Saved -> announcement = announcement.say(saved)
             DockSaying.HowDidItGo -> announcement = announcement.say(howDidItGo)
             DockSaying.HowFar -> announcement = announcement.say(howFar)
             null -> Unit

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,39 +72,24 @@ private class CardioTaps(
     private val logger: LoggerView,
     private val send: (SessionRequest) -> Unit,
     private val onLogging: () -> Unit,
-    val refused: (String) -> Boolean,
-    private val onTyped: (String) -> Unit,
+    refused: (String) -> Boolean,
+    onTyped: (String) -> Unit,
 ) {
+    val entry =
+        CardioEntry("cardio", refused, onTyped) { action, field, step, text ->
+            send(
+                SessionRequest.of(
+                    action,
+                    itemID = logger.itemID,
+                    setID = logger.setID,
+                    step = step,
+                    text = text,
+                    field = field,
+                ),
+            )
+        }
+
     fun tap(action: String) = send(SessionRequest.of(action, itemID = logger.itemID, setID = logger.setID))
-
-    fun step(
-        field: CardioField,
-        by: Int,
-    ) = send(
-        SessionRequest.of(
-            SessionActions.CARDIO_STEP,
-            itemID = logger.itemID,
-            setID = logger.setID,
-            step = by,
-            field = field,
-        ),
-    )
-
-    fun type(
-        field: CardioField,
-        text: String,
-    ) {
-        onTyped(field.tag())
-        send(
-            SessionRequest.of(
-                SessionActions.CARDIO_TYPE,
-                itemID = logger.itemID,
-                setID = logger.setID,
-                text = text,
-                field = field,
-            ),
-        )
-    }
 
     fun rate(rating: Rating) {
         onLogging()
@@ -123,14 +109,40 @@ private class CardioTaps(
     }
 }
 
-/** A number's test tag, iOS's identifier for it. */
-private fun CardioField.tag() =
-    when (this) {
-        CardioField.Intensity -> "cardio.intensity"
-        CardioField.Amount -> "cardio.amount"
-        CardioField.Setting -> "cardio.setting"
-        CardioField.Minutes -> "cardio.time"
+/**
+ * Where a cardio piece's numbers go, in the dock and in a correction alike: [screen] is what their tags begin with, as iOS's
+ * identifiers do, [request] sends a number stepped or typed for what the page is about, [isRefused] says whether what was last typed
+ * into a field (by its tag) was refused, and [onTyped] is told which one is being typed into.
+ */
+internal class CardioEntry(
+    private val screen: String,
+    private val isRefused: (String) -> Boolean,
+    private val onTyped: (String) -> Unit,
+    private val request: (action: String, field: CardioField, step: Int?, text: String?) -> Unit,
+) {
+    fun tag(field: CardioField) =
+        when (field) {
+            CardioField.Intensity -> "$screen.intensity"
+            CardioField.Amount -> "$screen.amount"
+            CardioField.Setting -> "$screen.setting"
+            CardioField.Minutes -> "$screen.time"
+        }
+
+    fun refused(field: CardioField) = isRefused(tag(field))
+
+    fun step(
+        field: CardioField,
+        by: Int,
+    ) = request(SessionActions.CARDIO_STEP, field, by, null)
+
+    fun type(
+        field: CardioField,
+        text: String,
+    ) {
+        onTyped(tag(field))
+        request(SessionActions.CARDIO_TYPE, field, null, text)
     }
+}
 
 /**
  * A cardio piece, at the stage Swift says it's at: what it asks for and its clock, then the numbers it came to and how it went,
@@ -282,7 +294,7 @@ private fun Confirming(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (largeText()) {
             Eyebrow(stringResource(R.string.cardio_how_did_it_go))
-            CardioFields(cardio.fields, taps)
+            CardioFields(cardio.fields, taps.entry)
             missing()
             keepGoing()
         } else {
@@ -291,7 +303,7 @@ private fun Confirming(
                 keepGoing()
             }
             missing()
-            CardioFields(cardio.fields, taps)
+            CardioFields(cardio.fields, taps.entry)
         }
         // Just right is the accent as a set's is, but not while there's a number to read first.
         CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate)
@@ -328,7 +340,7 @@ private fun HowFar(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Eyebrow(stringResource(R.string.cardio_how_far))
-        CardioFields(cardio.fields, taps)
+        CardioFields(cardio.fields, taps.entry)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             InkSecondaryButton(
                 stringResource(R.string.cardio_back),
@@ -353,20 +365,20 @@ private fun HowFar(
  * which mostly stay as they are, a quieter row each.
  */
 @Composable
-private fun CardioFields(
+internal fun CardioFields(
     fields: List<CardioFieldView>,
-    taps: CardioTaps,
+    entry: CardioEntry,
 ) {
     val (main, quiet) = fields.partition { it.field == CardioField.Intensity || it.field == CardioField.Amount }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (main.size > 1 && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (field in main) MainField(field, taps, narrow = true, Modifier.weight(1f))
+                    for (field in main) MainField(field, entry, narrow = true, Modifier.weight(1f))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (field in main) MainField(field, taps, narrow = false, Modifier)
+                    for (field in main) MainField(field, entry, narrow = false, Modifier)
                 }
             }
         }
@@ -374,12 +386,12 @@ private fun CardioFields(
             InkStepperRow(
                 value = field.number,
                 label = field.label,
-                onMinus = { taps.step(field.field, by = -1) },
-                onPlus = { taps.step(field.field, by = 1) },
-                onEntry = { taps.type(field.field, it) },
-                tag = field.field.tag(),
+                onMinus = { entry.step(field.field, by = -1) },
+                onPlus = { entry.step(field.field, by = 1) },
+                onEntry = { entry.type(field.field, it) },
+                tag = entry.tag(field.field),
                 entry = field.typedText,
-                error = field.accepts.takeIf { taps.refused(field.field.tag()) },
+                error = field.accepts.takeIf { entry.refused(field.field) },
                 unit = field.symbol.takeUnless { field.blank || field.labelSaysUnit },
                 spoken = LiveText.cardioSpoken(field, strings()),
                 stacked = largeText(),
@@ -392,20 +404,20 @@ private fun CardioFields(
 @Composable
 private fun MainField(
     field: CardioFieldView,
-    taps: CardioTaps,
+    entry: CardioEntry,
     narrow: Boolean,
     modifier: Modifier,
 ) {
     InkStepper(
         value = field.number,
         label = field.label,
-        onMinus = { taps.step(field.field, by = -1) },
-        onPlus = { taps.step(field.field, by = 1) },
-        onEntry = { taps.type(field.field, it) },
-        tag = field.field.tag(),
+        onMinus = { entry.step(field.field, by = -1) },
+        onPlus = { entry.step(field.field, by = 1) },
+        onEntry = { entry.type(field.field, it) },
+        tag = entry.tag(field.field),
         modifier = modifier,
         entry = field.typedText,
-        error = field.accepts.takeIf { taps.refused(field.field.tag()) },
+        error = field.accepts.takeIf { entry.refused(field.field) },
         buttonWidth = if (narrow) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
         unit = field.symbol.takeUnless { field.labelSaysUnit || (field.blank && !narrow) },
         unitWithLabel = narrow,
@@ -417,12 +429,14 @@ private fun MainField(
 /**
  * Easy, Just right and Didn't finish: three across, or one under another at large text and wherever three would cut a word short.
  * At normal text the words may shrink a little to stay side by side. Someone who has asked for larger text isn't shown it smaller
- * than normal for that.
+ * than normal for that. [filled] is in the accent: the usual one, or with [chosen] the answer given.
  */
 @Composable
-private fun CardioRatings(
+internal fun CardioRatings(
     filled: Rating?,
     onRate: (Rating) -> Unit,
+    chosen: Boolean = false,
+    screen: String = "cardio",
 ) {
     val ratings = listOf(Rating.Easy, Rating.JustRight, Rating.Missed)
     val density = LocalDensity.current
@@ -432,7 +446,8 @@ private fun CardioRatings(
     val words = ratings.map { stringResource(it.label()) }
     val widest = words.maxOf { measurer.measure(it, ratingStyle(smallest), maxLines = 1).size.width }
     val each: @Composable (Rating, Modifier) -> Unit = { rating, modifier ->
-        CardioRating(rating, rating == filled, smallest, onRate, modifier)
+        val answer = if (chosen) modifier.semantics { selected = rating == filled } else modifier
+        CardioRating(rating, rating == filled, smallest, screen, onRate, answer)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val across = (maxWidth - CARDIO_RATING_GAP * (ratings.size - 1)) / ratings.size
@@ -463,6 +478,7 @@ private fun CardioRating(
     rating: Rating,
     filled: Boolean,
     smallest: TextUnit,
+    screen: String,
     onRate: (Rating) -> Unit,
     modifier: Modifier,
 ) {
@@ -474,9 +490,9 @@ private fun CardioRating(
         }.resolve()
     val tag =
         when (rating) {
-            Rating.Easy -> "cardio.ratingEasy"
-            Rating.JustRight -> "cardio.ratingJustRight"
-            Rating.Missed -> "cardio.ratingMissed"
+            Rating.Easy -> "$screen.ratingEasy"
+            Rating.JustRight -> "$screen.ratingJustRight"
+            Rating.Missed -> "$screen.ratingMissed"
         }
     Row(
         modifier
