@@ -1,6 +1,7 @@
 package dev.svindland.stadig.swift
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.lift.core.LiftCoreError
 import dev.svindland.stadig.lift.core.SampleSession
 import org.json.JSONObject
@@ -8,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.swift.swiftkit.core.SwiftArena
@@ -22,6 +24,12 @@ import org.swift.swiftkit.core.SwiftArena
 class SampleSessionBridgeTest {
     // The garbage collector frees what Swift allocated for these objects once nothing refers to them.
     private val arena = SwiftArena.ofAuto()
+
+    /** Names the core, as the app does: a call's typed error is read through it (unknownRatingIsATypedResult). */
+    @Before
+    fun start() {
+        SwiftProcess.start(InstrumentationRegistry.getInstrumentation().targetContext, LiftSwift)
+    }
 
     private fun session(): SampleSession = SampleSession.init(START, ZONE, arena)
 

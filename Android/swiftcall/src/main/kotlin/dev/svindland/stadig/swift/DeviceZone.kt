@@ -7,7 +7,6 @@ import android.content.IntentFilter
 import android.os.Build
 import android.system.Os
 import android.util.Log
-import dev.svindland.stadig.lift.core.LiftCore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,10 +53,18 @@ object DeviceZone {
             }
         }
 
-    /** Sets `TZ` from the phone's zone, synchronously, and listens for changes. Safe to call again. */
+    /**
+     * Sets `TZ` from the phone's zone, synchronously, and listens for changes, which it tells [core]. Safe to call
+     * again: the first core stays.
+     */
     @Synchronized
-    fun start(context: Context) {
+    fun start(
+        context: Context,
+        core: SwiftCore,
+    ) {
         if (started) return
+        // Before the receiver, whose first change needs it.
+        SwiftProcess.core = core
         Os.setenv("TZ", ZoneId.systemDefault().id, true)
         val application = context.applicationContext
         val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
@@ -89,8 +96,9 @@ object DeviceZone {
      */
     suspend fun apply(zoneId: String): String =
         withContext(SwiftThread.dispatcher) {
+            val core = checkNotNull(SwiftProcess.core) { "No Swift core was started to tell about the zone $zoneId" }
             Os.setenv("TZ", zoneId, true)
-            val answer = LiftCore.systemZoneChanged()
+            val answer = core.systemZoneChanged()
             if (answer != zoneId) Log.w(TAG, "Foundation doesn't know the zone $zoneId and uses $answer")
             current.value = answer
             answer

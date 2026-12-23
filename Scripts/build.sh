@@ -29,7 +29,8 @@
 #                  :lift:app:installDebug)
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
-#   android-bridge-test  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac
+#   android-bridge-test [args]  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac: a run
+#                  for each app's core, or one run with the arguments given (--filter ContractTests)
 #   android-setup  link the Swift SDK for Android to the NDK, once the NDK is installed; safe to rerun
 #                  (android-* commands are Scripts/android.sh's functions; its header lists them)
 #   all            lint, every package's tests, and every Apple app build above (no android-* command)

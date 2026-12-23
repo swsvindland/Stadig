@@ -3,10 +3,10 @@ import Foundation
 /// What a person typed, read whole (P45, P47, P50): any script's decimal digits and at most one '.', ',' or U+066B as the
 /// decimal mark. The same answer on Android and on the Mac, in every locale: iOS's own fields still read with SwiftUI's
 /// locale number format, and "1e2", which iOS's `Double()` takes, is refused here on purpose.
-enum TypedNumber {
+package enum TypedNumber {
     /// A whole number, read whole: decimal digits only (any script's own), so "1,992", "1992abc" and "1,80" are not whole
     /// numbers. Nil when it isn't one (a refused answer is a value here, not a failure).
-    static func whole(_ text: String) -> Int? {
+    package static func whole(_ text: String) -> Int? {
         guard let digits = digits(text), digits.count <= 9 else { return nil }
         return digits.reduce(0) { $0 * 10 + $1 }
     }
@@ -17,7 +17,7 @@ enum TypedNumber {
     /// exponent, no trailing letters: "80kg", "80.5.1" and "1e2" are not numbers.
     ///
     /// Read by hand rather than by `NumberFormatter`, which on Android reads "80.5" as 80 under nb-NO and stops there.
-    static func decimal(_ text: String) -> Double? {
+    package static func decimal(_ text: String) -> Double? {
         let isMark = { (character: Character) in character == "." || character == "," || character == "\u{066B}" }
         guard text.filter(isMark).count <= 1 else { return nil }
         let parts = text.split(omittingEmptySubsequences: false, whereSeparator: isMark).map(String.init)
@@ -32,7 +32,7 @@ enum TypedNumber {
 
     /// The text with any script's decimal digits written 0 to 9 and U+066B as ".", for the numbers LiftEngine reads itself: a
     /// cardio piece's, whose pace is "5:30" (`CardioDraft.type`).
-    static func plain(_ text: String) -> String {
+    package static func plain(_ text: String) -> String {
         text.unicodeScalars.map { scalar in
             if scalar == "\u{066B}" { return "." }
             guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return String(scalar) }
