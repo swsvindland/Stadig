@@ -34,7 +34,7 @@ class MacroOnboardingViewModelTest {
     fun resetMain() = Dispatchers.resetMain()
 
     private val appModel by lazy {
-        MacroAppModel(fake, { 0L }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher))
+        MacroAppModel(fake, { 0L }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher))
     }
 
     private val onboarded = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = 3, today = "2026-12-14"))

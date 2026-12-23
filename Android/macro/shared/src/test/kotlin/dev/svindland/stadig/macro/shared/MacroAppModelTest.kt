@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,12 +37,21 @@ class MacroAppModelTest {
     private val fake = FakeMacroAppBridge()
     private val zone = MutableStateFlow<String?>(OSLO)
 
+    /** What a model does before every call to have [zone] be the phone's. */
+    private var checkZone: suspend () -> Unit = {}
+
     /** What the clock says at virtual time zero. */
     private var base = Instant.parse("2026-12-13T10:00:10Z").toEpochMilli()
 
     /** The model on the test's clock, on a scope the test doesn't wait for: it follows the zone for as long as it lives. */
     private fun TestScope.model() =
-        MacroAppModel(fake, { base + currentTime }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)))
+        MacroAppModel(
+            fake,
+            { base + currentTime },
+            zone,
+            { checkZone() },
+            CoroutineScope(StandardTestDispatcher(testScheduler)),
+        )
 
     private fun ok(
         onboarded: Boolean,
@@ -110,13 +120,71 @@ class MacroAppModelTest {
         runTest {
             answerTheDay()
             fake.statusHold = CompletableDeferred()
-            val model = MacroAppModel(fake, { base }, zone, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+            val model = MacroAppModel(fake, { base }, zone, {}, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
             zone.value = "Pacific/Kiritimati"
             fake.statusHold?.complete(Unit)
             advanceUntilIdle()
             assertEquals(listOf(OSLO, "Pacific/Kiritimati"), fake.statusCalls.map { it.zoneId })
             assertEquals("2026-12-14", model.today)
         }
+
+    /**
+     * The app slept through a flight: the zone it knows is the old one until the check has run. Reading the status can save a
+     * check-in, so a read in the old zone could save next week's a day early.
+     */
+    @Test
+    fun aReadWaitsForTheZoneToBeChecked() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            advanceUntilIdle()
+
+            val check = CompletableDeferred<Unit>()
+            checkZone = {
+                check.await()
+                zone.value = "Pacific/Kiritimati"
+            }
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(listOf(OSLO), fake.statusCalls.map { it.zoneId })
+
+            check.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                setOf("Pacific/Kiritimati"),
+                fake.statusCalls
+                    .drop(1)
+                    .map { it.zoneId }
+                    .toSet(),
+            )
+            assertEquals("2026-12-14", model.today)
+        }
+
+    @Test
+    fun setupsCallsWaitForTheZoneToBeChecked() =
+        runTest {
+            fake.statusOf = { MacroAppStatus(onboarded = false, revision = 0, today = "2026-12-13") }
+            fake.onboardingAnswers += BridgeResult.Ok(OnboardingFixtures.screen("welcome"))
+            fake.completeAnswers += ok(onboarded = true)
+            val model = model()
+            advanceUntilIdle()
+
+            findThePhoneIn("Asia/Tokyo")
+            launch { model.onboarding(MacroOnboardingRequest("welcome", 0, null, "nb-NO")) }
+            advanceUntilIdle()
+            findThePhoneIn("Pacific/Kiritimati")
+            launch { model.completeOnboarding(OnboardingFixtures.ANSWERS) }
+            advanceUntilIdle()
+            assertEquals(listOf("Asia/Tokyo", "Pacific/Kiritimati"), fake.onboardingMoments.map { it.zoneId })
+        }
+
+    /** The next check takes a second, and finds the phone in [id]. */
+    private fun findThePhoneIn(id: String) {
+        checkZone = {
+            delay(1_000)
+            zone.value = id
+        }
+    }
 
     @Test
     fun everyCallCarriesTheClockAndTheZone() =
@@ -418,7 +486,7 @@ class MacroAppModelTest {
         MacroModels { choice ->
             val bridge = FakeMacroAppBridge().apply { statusAnswers += ok(onboarded = false) }
             built += Built(choice, bridge)
-            MacroAppModel(bridge, { base }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)))
+            MacroAppModel(bridge, { base }, zone, {}, CoroutineScope(StandardTestDispatcher(testScheduler)))
         }
 
     @Test

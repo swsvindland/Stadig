@@ -20,13 +20,13 @@
 #                  under two time zones, and check each count against the Mac's (ANDROID_TEST_ABI: arm64-v8a, x86_64)
 #   android-build  build the Android modules with Gradle and run their tests and Android Lint (no device)
 #   android-lint   Android Lint and the Kotlin formatter's check
-#   android-connected [module...]  the device tests (:swift, :macro:swift and :lift:app, or the modules named) on this
-#                  checkout's phone emulator, booted if needed and left running
+#   android-connected [module...]  the device tests (:swift, :macro:swift, :lift:app and :macro:app, or the modules
+#                  named) on this checkout's phone emulator, booted if needed and left running
 #   android-gradle <task>...  any Gradle tasks in Android/, with the JDK and SDK the other android-* commands use
 #                  (android-gradle :lift:app:signingReport; android-gradle ktlintFormat fixes Kotlin's formatting)
-#   android-shot <name> [launch arg...]  a screenshot of Stadig Lift's debug build on the phone emulator, into SHOT_DIR
-#                  (FONT_SCALE, NIGHT=yes|no, LOCALE and SCROLL set the conditions; install first with android-gradle
-#                  :lift:app:installDebug)
+#   android-shot <name> [launch arg...]  a screenshot of an app's debug build on the phone emulator, into SHOT_DIR
+#                  (APP=lift, the default, or macro; FONT_SCALE, NIGHT=yes|no, LOCALE and SCROLL set the conditions;
+#                  install first with android-gradle :lift:app:installDebug or :macro:app:installDebug)
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
 #   android-bridge-test [args]  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac: a run

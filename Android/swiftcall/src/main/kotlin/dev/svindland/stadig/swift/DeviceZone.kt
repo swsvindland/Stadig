@@ -7,12 +7,14 @@ import android.content.IntentFilter
 import android.os.Build
 import android.system.Os
 import android.util.Log
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
+import java.util.TimeZone
 
 /**
  * Keeps Foundation on the phone's time zone. An app's process has no `TZ`, and without one Foundation follows
@@ -81,14 +83,17 @@ object DeviceZone {
     /**
      * For a change the process slept through (a receiver that didn't run): call from `onResume`. The comparison reads
      * the environment, so it runs on [SwiftThread] with every other `setenv`: Bionic's can move `environ`, and a
-     * `getenv` on the main thread meanwhile would read freed memory.
+     * `getenv` on the main thread meanwhile would read freed memory. The job ends once [zone] is the phone's, for a caller
+     * whose next call must be in it; a check that failed has been logged, and ends it too.
      */
-    fun check() {
+    fun check(): Job =
         SwiftThread.scope.launch {
+            // The JVM keeps its default, and around a change it can still be the zone before, which this would then put back
+            // over the broadcast's. Cleared, it is read from the phone again, as Android itself does on a change.
+            TimeZone.setDefault(null)
             val id = ZoneId.systemDefault().id
             if (Os.getenv("TZ") != id) apply(id)
         }
-    }
 
     /**
      * Makes [zoneId] the zone Foundation uses and returns the zone Foundation says it now has. Device tests in other

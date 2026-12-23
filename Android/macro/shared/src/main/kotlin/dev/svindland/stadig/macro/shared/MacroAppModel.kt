@@ -39,13 +39,16 @@ sealed interface MacroAppState {
  * [MacroAppStatus.today] moves. Every decision is Swift's; this carries the clock and the zone in, and keeps what came back.
  *
  * No call goes before [zone] has an id, which is null until Swift has said which zone it uses. It reads the status then, and
- * again on every change of the zone. [scope] is the application's (the main thread's): the model's own state is touched only
- * from it, and Swift's calls hop to SwiftThread inside the bridge.
+ * again on every change of the zone. Every call first waits for [checkZone] (`DeviceZone.check`), so [zone] is the phone's by
+ * the time it is read: a phone that slept through a flight still has the old one here, and reading the status can save a
+ * check-in, which for a day read in the old zone would be the wrong day's. [scope] is the application's (the main thread's):
+ * the model's own state is touched only from it, and Swift's calls hop to SwiftThread inside the bridge.
  */
 class MacroAppModel(
     private val bridge: MacroAppBridge,
     private val clock: () -> Long,
     private val zone: StateFlow<String?>,
+    private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
 ) {
     private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
@@ -117,10 +120,13 @@ class MacroAppModel(
     }
 
     /**
-     * The zone, once Swift has said it. Every call takes it first and the clock after, so one that had to wait is for the moment
-     * it goes, not the one it was asked at.
+     * The zone, checked against the phone's and once Swift has said it. Every call takes it first and the clock after, so one
+     * that had to wait is for the moment it goes, not the one it was asked at.
      */
-    private suspend fun knownZone(): String = zone.filterNotNull().first()
+    private suspend fun knownZone(): String {
+        checkZone()
+        return zone.filterNotNull().first()
+    }
 
     private fun BridgeResult<MacroAppStatus>.asState(): MacroAppState =
         when (this) {

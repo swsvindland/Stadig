@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stadig Macro</string>
+    <string name="try_again">Try again</string>
+
+    <!-- The root, when the store won't open or read: said in words, with Try again under it. -->
+    <string name="root_problem">Couldn\'t open your data.</string>
+    <string name="root_newer_data">Your data is from a newer Stadig Macro. Update the app to open it.</string>
+
+    <!-- The root, when a read fails while the app is open: a snackbar over what is already there. -->
+    <string name="root_read_problem">Couldn\'t read your data.</string>
+
+    <!-- Setup, in iOS's words (OnboardingView.swift). -->
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_start_logging">Start logging</string>
+    <string name="onboarding_problem">That didn\'t work.</string>
+
+    <string name="onboarding_welcome_log">Log in seconds</string>
+    <string name="onboarding_welcome_log_detail">Search, scan, snap a photo or just say what you ate. Usual foods are one tap.</string>
+    <string name="onboarding_welcome_learns">Learns your real maintenance</string>
+    <string name="onboarding_welcome_learns_detail">Two to three weeks of normal eating and morning weigh-ins. No diet yet.</string>
+    <string name="onboarding_welcome_plan">Then one clear plan</string>
+    <string name="onboarding_welcome_plan_detail">A cut, a bulk or maintenance, chosen from your data, with the reasons.</string>
+
+    <string name="onboarding_about_title">About you</string>
+    <string name="onboarding_goals">What do you want?</string>
+    <string name="onboarding_you">You</string>
+    <string name="onboarding_units">Units</string>
+    <string name="onboarding_units_kg">kg, cm</string>
+    <string name="onboarding_units_lb">lb, in</string>
+    <string name="onboarding_sex">Sex</string>
+    <string name="onboarding_born">Born</string>
+    <string name="onboarding_height">Height</string>
+    <string name="onboarding_height_placeholder">0</string>
+    <string name="onboarding_training">Training</string>
+    <!-- What a screen reader calls the training days' two buttons. -->
+    <string name="onboarding_days_fewer">Fewer days</string>
+    <string name="onboarding_days_more">More days</string>
+    <string name="onboarding_experience">Lifting for</string>
+
+    <string name="onboarding_weight_title">Your weight</string>
+    <string name="onboarding_weight">Weight today</string>
+    <string name="onboarding_weight_placeholder">Optional</string>
+    <!-- iOS goes on to say Health can fill this in; Android has no health link yet. -->
+    <string name="onboarding_weight_footer">Every morning from here: weigh in first thing.</string>
+
+    <string name="onboarding_start_title">Here\'s your\nstarting point</string>
+    <string name="onboarding_start_detail">Your maintenance, as a first guess. No diet yet: eat as usual while it learns the real one.</string>
+    <string name="onboarding_kcal_a_day">kcal a day</string>
+    <!-- Beside a macro's grams. -->
+    <string name="onboarding_grams">g</string>
+    <string name="macro_protein">Protein</string>
+    <string name="macro_carbs">Carbs</string>
+    <string name="macro_fat">Fat</string>
+    <!-- After a macro's name, its part of the calories: "Protein · 22%". -->
+    <string name="onboarding_macro_share">%1$s · %2$s</string>
+    <!-- A number and its unit as a screen reader says them, one phrase: "2,670 kcal a day", "150 g". -->
+    <string name="number_with_unit">%1$s %2$s</string>
+
+    <!-- Today (TodayView.swift). -->
+    <string name="today_title">Today</string>
+</resources>
