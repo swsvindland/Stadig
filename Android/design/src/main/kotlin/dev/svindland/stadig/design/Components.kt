@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,7 +80,8 @@ import androidx.compose.ui.unit.sp
 
 // The pieces onboarding is built from, in the Ink look (Stadig.swift's StepBar, StepHeading, InkSegmented and the
 // primary button, and OnboardingView.swift's ChoiceCard and WeekdayPicker). Each interactive one takes the test tag
-// the iOS screen gives it; none holds a rule, only what to draw and what to say to a screen reader.
+// the iOS screen gives it; none holds a rule, only what to draw and what to say to a screen reader. What sits on an accent
+// fill is the theme's `onPrimary`, which each app gives `StadigTheme`, not Ink's (that one is Stadig Lift's).
 
 private val CARD_CORNER = 22.dp
 private val CONTROL_CORNER = 10.dp
@@ -304,7 +306,7 @@ private fun Check(
     selected: Boolean,
     accent: Color,
 ) {
-    val tick = Ink.onAccent.resolve()
+    val tick = MaterialTheme.colorScheme.onPrimary
     val ring = Ink.track.resolve()
     Canvas(Modifier.size(26.dp).clearAndSetSemantics { }) {
         if (selected) {
@@ -411,7 +413,7 @@ fun InkButton(
                 TextStyle(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Ink.onAccent.resolve(),
+                    color = MaterialTheme.colorScheme.onPrimary,
                     textAlign = TextAlign.Center,
                 ),
         )
@@ -503,7 +505,7 @@ fun WeekdayChips(
                                 TextStyle(
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = (if (on) Ink.onAccent else Ink.text).resolve(),
+                                    color = if (on) MaterialTheme.colorScheme.onPrimary else Ink.text.resolve(),
                                     textAlign = TextAlign.Center,
                                 ),
                         )

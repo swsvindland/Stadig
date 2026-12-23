@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.ChoiceCard
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
+import dev.svindland.stadig.design.InkSwitch
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -106,7 +106,7 @@ fun EquipmentStep(
             ) {
                 BasicText(room.label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
                 // The row is the control: the switch only shows its state.
-                Switch(checked = on, onCheckedChange = null)
+                InkSwitch(checked = on)
             }
         }
         Caption(stringResource(R.string.onboarding_rooms_caption))

@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.InkSwitch
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
@@ -263,7 +263,7 @@ internal fun HurtRow(
             stringResource(R.string.test_it_hurt),
             style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
         )
-        Switch(checked = test.painful, onCheckedChange = null)
+        InkSwitch(checked = test.painful)
     }
 }
 
