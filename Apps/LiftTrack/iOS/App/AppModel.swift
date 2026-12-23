@@ -839,26 +839,22 @@ final class AppModel {
     /// Sets an exercise aside, or allows it back. One set aside is never programmed in a new block,
     /// and today's session swaps it out of the block it's in.
     func setAside(_ exerciseID: String, _ aside: Bool) {
-        var s = settings
-        if aside { s.avoid.insert(exerciseID) } else { s.avoid.remove(exerciseID) }
-        guard s.avoid != settings.avoid else { return }
-        save(settings: s)
+        guard let changed = settings.settingAside(exerciseID, aside) else { return }
+        save(settings: changed)
+    }
+
+    /// Where an exercise stands: its part in the block, set aside, and any injury's say.
+    func standing(of exercise: Exercise) -> ExerciseStanding {
+        ExerciseStanding(exercise, block: currentMesocycle, settings: settings, lifeModes: lifeModes, today: today)
     }
 
     /// The injuries in force today, as their periods, so an override can be saved on the right one.
-    var activeInjuries: [LifeModePeriod] {
-        lifeModes.filter { period in
-            guard case .injury = period.kind else { return false }
-            return canEnd(period)
-        }
-    }
+    var activeInjuries: [LifeModePeriod] { LiftReading.activeInjuries(lifeModes, today: today) }
 
     /// Allows an exercise an injury rules out, or sets one it allows aside again: the same override
     /// the injury's own list makes, saved on that period so every app and device sees it.
     func toggleInjuryOverride(for exercise: Exercise, in periodID: UUID) {
-        guard var period = lifeModes.first(where: { $0.id == periodID }), case .injury(var injury) = period.kind else { return }
-        injury.toggleOverride(for: exercise)
-        period.kind = .injury(injury)
+        guard let period = lifeModes.first(where: { $0.id == periodID })?.togglingOverride(for: exercise) else { return }
         save(lifeMode: period)
     }
 
@@ -877,9 +873,7 @@ final class AppModel {
     }
 
     /// The person's own history with an exercise.
-    func record(for exercise: Exercise) -> ExerciseRecord {
-        ExerciseRecord.of(analysis?.history[exercise.id] ?? [], exercise: exercise, trust: analysis?.trust ?? TrustState(prior: 0.5))
-    }
+    func record(for exercise: Exercise) -> ExerciseRecord { knownNow.record(for: exercise) }
 
     /// Saves a block rebuilt by Replan (`Replan.records`): in the old block's place, or after it,
     /// cut short the day before with what was done in it.

@@ -103,6 +103,14 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         settings.updatedAt = now
         return settings
     }
+
+    /// With an exercise set aside, or allowed back. Nil when that changes nothing. One set aside is never
+    /// programmed in a new block, and today's session swaps it out of the block it's in.
+    public func settingAside(_ exerciseID: String, _ aside: Bool) -> LiftSettings? {
+        var s = self
+        if aside { s.avoid.insert(exerciseID) } else { s.avoid.remove(exerciseID) }
+        return s.avoid == avoid ? nil : s
+    }
 }
 
 // MARK: - Programs

@@ -1,4 +1,5 @@
 import ExerciseLibrary
+import Foundation
 import SystemCore
 
 /// The life modes an Add menu offers, each with the period its editor opens on.
@@ -55,9 +56,38 @@ extension LifeModePeriod {
             return .callsOff
         }
     }
+
+    /// With an exercise its injury rules out allowed, or one it allows set aside again: the same override
+    /// the injury's own list makes. Nil for a period that's no injury.
+    public func togglingOverride(for exercise: Exercise) -> LifeModePeriod? {
+        guard case .injury(var injury) = kind else { return nil }
+        injury.toggleOverride(for: exercise)
+        var period = self
+        period.kind = .injury(injury)
+        return period
+    }
 }
 
 extension Injury {
     /// The strength exercises it sets aside, as the editor counts them.
     public func setAside(from catalog: ExerciseCatalog) -> [Exercise] { catalog.of(kind: .strength).filter { excludes($0) } }
+
+    /// A row of its own list of exercises.
+    public struct Listed: Sendable {
+        public var exercise: Exercise
+        /// How hard it loads the joints that hurt; empty for one taken out by hand that loads none of them.
+        public var loads: [JointLoad]
+        /// Set aside; else allowed.
+        public var out: Bool
+    }
+
+    /// The strength exercises it touches or that were taken out by hand, by name search, in library order.
+    public func exercises(in catalog: ExerciseCatalog, matching query: String) -> [Listed] {
+        catalog.of(kind: .strength)
+            .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            .filter { affects($0) || removed.contains($0.id) }
+            .map { exercise in
+                Listed(exercise: exercise, loads: exercise.joints.filter { joints.contains($0.joint) }, out: excludes(exercise))
+            }
+    }
 }
