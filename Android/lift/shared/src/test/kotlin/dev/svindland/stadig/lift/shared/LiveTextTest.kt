@@ -264,6 +264,7 @@ class LiveTextTest {
         block = block,
         muscle = muscle,
         insteadOf = null,
+        supersetWarmup = null,
         advice = null,
         conditioning = null,
         conditioningDone = null,

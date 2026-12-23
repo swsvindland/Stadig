@@ -114,7 +114,8 @@ extension LiftCoreSuites {
                 collect(try JSONSerialization.jsonObject(with: bytes))
             }
             let optionals = [
-                "ended", "live", "exercise", "strip", "focus", "next", "options", "style", "muscle", "insteadOf", "advice", "warmups",
+                "ended", "live", "exercise", "strip", "focus", "next", "options", "style", "muscle", "insteadOf", "supersetWarmup", "advice",
+                "warmups",
                 "rating", "ratingLabel", "doneOn", "note", "chip", "seconds", "load", "amount", "conditioning", "block", "sets", "reps",
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
@@ -515,7 +516,8 @@ extension LiveSessionScreen {
             exercises: 4, strip: [StripRuler(done: 0.5, skipped: false), StripRuler(done: 0, skipped: true)],
             focus: FocusView(
                 itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", style: "dropSet", superset: true, block: "Main lift",
-                muscle: "Chest", insteadOf: "Dumbbell Press", advice: "Add a set when the last one was easy.", conditioning: nil,
+                muscle: "Chest", insteadOf: "Dumbbell Press", supersetWarmup: "Warm up both, then alternate",
+                advice: "Add a set when the last one was easy.", conditioning: nil,
                 conditioningDone: nil,
                 warmups: WarmupsView(sets: [ShortView(amount: 20, reps: 5), ShortView(amount: nil, reps: 3)], done: true),
                 sets: [
@@ -632,7 +634,8 @@ private func contractFocus(
     name: String, style: String?, conditioning: String?, conditioningDone: ConditioningDoneView?
 ) -> FocusView {
     FocusView(
-        itemID: contractItemID, name: name, style: style, superset: false, block: "Accessory", muscle: nil, insteadOf: nil, advice: nil,
+        itemID: contractItemID, name: name, style: style, superset: false, block: "Accessory", muscle: nil, insteadOf: nil, supersetWarmup: nil,
+        advice: nil,
         conditioning: conditioning, conditioningDone: conditioningDone, warmups: nil, sets: [])
 }
 

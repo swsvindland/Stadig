@@ -1,6 +1,8 @@
 package dev.svindland.stadig.lift.onboarding
 
-import androidx.compose.foundation.Canvas
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -25,10 +29,16 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 
-/** Day 0: the name, what the app does in one line, and four things to expect. */
+/** Day 0: the name, what the app does in one line, and four things to expect, each with its mark. */
 @Composable
 fun WelcomeStep(screen: OnboardingScreen) {
     Column(Modifier.fillMaxWidth().padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Image(
+            painterResource(R.drawable.ic_welcome_lifter),
+            contentDescription = null,
+            modifier = Modifier.size(56.dp),
+            colorFilter = ColorFilter.tint(LocalAccent.current.resolve()),
+        )
         BasicText(
             stringResource(R.string.app_name),
             modifier = Modifier.semantics { heading() },
@@ -45,14 +55,10 @@ fun WelcomeStep(screen: OnboardingScreen) {
             style = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, color = Ink.text.resolve()),
         )
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (line in listOf(
-                R.string.onboarding_welcome_rate,
-                R.string.onboarding_welcome_weeks,
-                R.string.onboarding_welcome_blocks,
-                R.string.onboarding_welcome_free,
-            )) {
-                Bullet(stringResource(line))
-            }
+            Line(R.drawable.ic_welcome_tap, R.string.onboarding_welcome_rate)
+            Line(R.drawable.ic_welcome_scope, R.string.onboarding_welcome_weeks)
+            Line(R.drawable.ic_welcome_calendar, R.string.onboarding_welcome_blocks)
+            Line(R.drawable.ic_welcome_open_lock, R.string.onboarding_welcome_free)
         }
         if (screen.reusedProfile) {
             BasicText(
@@ -64,13 +70,23 @@ fun WelcomeStep(screen: OnboardingScreen) {
     }
 }
 
+/** One thing to expect, its mark in the accent beside its first line. */
 @Composable
-private fun Bullet(text: String) {
-    val accent = LocalAccent.current.resolve()
+private fun Line(
+    @DrawableRes mark: Int,
+    @StringRes words: Int,
+) {
+    val density = LocalDensity.current
+    val size = with(density) { 21.sp.toDp() }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Canvas(Modifier.padding(top = 7.dp).size(10.dp).clearAndSetSemantics { }) { drawCircle(accent) }
+        Image(
+            painterResource(mark),
+            contentDescription = null,
+            modifier = Modifier.padding(top = with(density) { 1.sp.toDp() }).size(size),
+            colorFilter = ColorFilter.tint(LocalAccent.current.resolve()),
+        )
         BasicText(
-            text,
+            stringResource(words),
             modifier = Modifier.weight(1f),
             style = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, color = Ink.text2.resolve()),
         )

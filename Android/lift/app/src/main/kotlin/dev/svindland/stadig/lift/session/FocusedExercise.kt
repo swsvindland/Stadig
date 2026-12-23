@@ -127,6 +127,19 @@ private fun FocusedExercise(
                     style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
                 )
             }
+            focus.supersetWarmup?.let {
+                BasicText(
+                    it,
+                    modifier = Modifier.testTag("session.supersetWarmup"),
+                    style =
+                        TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink.text.resolve(),
+                        ),
+                )
+            }
             focus.advice?.let {
                 BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
             }

@@ -27,7 +27,7 @@
     <string name="goal_short_leaner">Lose fat, keep muscle</string>
     <string name="goal_short_bigger_and_stronger">Add muscle and size</string>
     <string name="goal_short_healthier">Feel good, age well</string>
-    <string name="goal_short_more_mobile">Move freely, without pain</string>
+    <string name="goal_short_more_mobile">Move freely, day to day</string>
 
     <string name="onboarding_focus_title">Anything to bring up?</string>
     <string name="onboarding_focus_detail">Optional. Pick up to two areas and they get extra sets every block. Everything else is still trained.</string>
@@ -66,7 +66,7 @@
     <string name="onboarding_rooms_caption">Sessions of an hour or more end with an optional sauna or steam room, timed from its thermometer.</string>
 
     <string name="onboarding_experience_title">How long have you been lifting?</string>
-    <string name="onboarding_experience_detail">Newer lifters tend to underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
+    <string name="onboarding_experience_detail">Most people underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
 
     <!-- Training outside the gym (OutsideActivitiesEditor in ActivityViews.swift). -->
     <string name="onboarding_outside_title">Training outside the gym</string>
@@ -113,7 +113,7 @@
     <!-- Phase (phase in OnboardingView.swift). -->
     <string name="onboarding_phase_title">Right now, are you…</string>
     <string name="onboarding_phase_detail">One tap. With Stadig Macro this is decided from your data instead.</string>
-    <string name="onboarding_phase_caption">A stall during a cut is expected, not a plateau. Knowing the phase keeps the advice honest.</string>
+    <string name="onboarding_phase_caption">A stall during a cut can be just the cut, not a plateau. Knowing the phase keeps the advice honest.</string>
 
     <!-- Ready (ready in OnboardingView.swift). -->
     <plurals name="onboarding_ready_title">
@@ -125,7 +125,7 @@
     <string name="onboarding_ready_stage1_title">Find working weights</string>
     <string name="onboarding_ready_stage1_detail">Weeks 1–2. For anything new, pick a weight you think you can do for the reps shown, and rate it.</string>
     <string name="onboarding_ready_stage2_title">Check your ratings</string>
-    <string name="onboarding_ready_stage2_detail">Machines get the occasional all-out set. They\'re safe to fail, and they show how well your ratings match reality.</string>
+    <string name="onboarding_ready_stage2_detail">Machines get the occasional all-out set. They\'re safer to fail on, and they show how well your ratings match reality.</string>
     <string name="onboarding_ready_stage3_title">Spot imbalances</string>
     <string name="onboarding_ready_stage3_detail">Weeks 3–4: progressive sets that spot strength imbalances.</string>
     <string name="onboarding_ready_stage4_title">Your first block</string>
@@ -233,7 +233,7 @@
     <string name="heat_cooler">Cooler</string>
     <string name="heat_hotter">Hotter</string>
     <string name="heat_aim_for">Aim for</string>
-    <string name="heat_warning">Leave whenever you feel dizzy or unwell, and drink water afterwards.</string>
+    <string name="heat_warning">Leave whenever you feel dizzy or unwell, and drink water afterwards. Skip it after alcohol, and ask a doctor first if you have a heart condition or are pregnant.</string>
     <string name="heat_how_was_it">How was it?</string>
     <string name="heat_easy">Easy</string>
     <string name="heat_easy_detail">Could stay longer</string>

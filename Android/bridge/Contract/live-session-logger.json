@@ -159,6 +159,7 @@
       ],
       "style" : "dropSet",
       "superset" : true,
+      "supersetWarmup" : "Warm up both, then alternate",
       "warmups" : {
         "done" : true,
         "sets" : [

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkStepper
+import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -350,7 +351,7 @@ private fun StepButton(
         Modifier
             .size(PART_HEIGHT)
             .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick)
+            .repeatingClickable(onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

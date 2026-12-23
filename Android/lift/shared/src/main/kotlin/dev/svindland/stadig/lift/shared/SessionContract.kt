@@ -185,6 +185,8 @@ data class FocusView(
     val block: String,
     val muscle: String?,
     val insteadOf: String?,
+    /** How a superset goes, while it's warming up: its own line over the advice. */
+    val supersetWarmup: String?,
     val advice: String?,
     /** A conditioning exercise's plan in the engine's words; it has no set list. */
     val conditioning: String?,

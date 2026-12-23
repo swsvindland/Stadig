@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.onboarding
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,19 @@ private fun shortDetail(id: String): Int? =
         "biggerAndStronger" -> R.string.goal_short_bigger_and_stronger
         "healthier" -> R.string.goal_short_healthier
         "moreMobile" -> R.string.goal_short_more_mobile
+        else -> null
+    }
+
+/** The goal's mark on its card (the idea of iOS's `OutcomeGoal.cardSymbol`); a goal this list lacks has none. */
+@DrawableRes
+private fun mark(id: String): Int? =
+    when (id) {
+        "stronger" -> R.drawable.ic_goal_stronger
+        "fitter" -> R.drawable.ic_goal_fitter
+        "leaner" -> R.drawable.ic_goal_leaner
+        "biggerAndStronger" -> R.drawable.ic_goal_bigger_and_stronger
+        "healthier" -> R.drawable.ic_goal_healthier
+        "moreMobile" -> R.drawable.ic_goal_more_mobile
         else -> null
     }
 
@@ -78,6 +92,7 @@ fun GoalsStep(
             modifier = modifier,
             stacked = stacked,
             multi = true,
+            mark = mark(goal.id),
         )
     }
 

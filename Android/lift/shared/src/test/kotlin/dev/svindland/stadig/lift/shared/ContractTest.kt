@@ -131,6 +131,10 @@ class ContractTest {
         assertEquals(DockKind.Mobility, live("live-session-mobility.json").live?.dock?.kind)
         assertEquals(DockKind.Done, live("live-session-done.json").live?.dock?.kind)
         assertEquals(null, live("live-session-none.json").live)
+        // How a superset goes is a field of its own, there only while one warms up.
+        val logger = live("live-session-logger.json").live?.focus
+        assertEquals("Warm up both, then alternate", logger?.supersetWarmup)
+        assertEquals(null, live("live-session-styled.json").live?.focus?.supersetWarmup)
         assertEquals(
             1_792_404_750_000L,
             live("live-session-heat.json")

@@ -1,7 +1,9 @@
 package dev.svindland.stadig.design
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,11 +46,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -164,11 +168,15 @@ fun StepHeading(
     }
 }
 
+/** A stacked card with a mark: iOS's 138, less the padding round it. */
+private val STACKED_MARK_HEIGHT = 110.dp
+
 /**
  * One answer to a one-tap question, with its check: picked, it is outlined in the accent and its ring is filled.
  * [stacked] is the compact form for a card in a grid: the same layout with a shorter line under the title, and a
  * minimum height so a row's cards match. [multi] says several cards can be picked, so TalkBack reads a checkbox rather
- * than a choice. A disabled card is dimmed and says so to TalkBack.
+ * than a choice. A disabled card is dimmed and says so to TalkBack. [mark], when given, is a drawing for the answer: it
+ * leads the words, or in a [stacked] card sits over them opposite the check. It is decoration, so a reader passes it by.
  */
 @Composable
 fun ChoiceCard(
@@ -181,6 +189,7 @@ fun ChoiceCard(
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
     multi: Boolean = false,
+    @DrawableRes mark: Int? = null,
 ) {
     val accent = LocalAccent.current.resolve()
     val shape = RoundedCornerShape(CARD_CORNER)
@@ -209,15 +218,51 @@ fun ChoiceCard(
                 },
             ).padding(if (stacked) 14.dp else 16.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = if (stacked) 82.dp else 0.dp),
-            verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (stacked) 8.dp else 14.dp),
-        ) {
-            Box(Modifier.weight(1f)) { Words(title, detail, selected, stacked) }
-            Check(selected, accent)
+        if (stacked && mark != null) {
+            Column(
+                Modifier.fillMaxWidth().fillMaxHeight().heightIn(min = STACKED_MARK_HEIGHT),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Mark(mark, selected, accent)
+                    Check(selected, accent)
+                }
+                Spacer(Modifier.weight(1f))
+                Words(title, detail, selected, stacked)
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = if (stacked) 82.dp else 0.dp),
+                verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (stacked) 8.dp else 14.dp),
+            ) {
+                if (mark != null) {
+                    Box(
+                        Modifier.widthIn(min = 36.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Mark(mark, selected, accent) }
+                }
+                Box(Modifier.weight(1f)) { Words(title, detail, selected, stacked) }
+                Check(selected, accent)
+            }
         }
     }
+}
+
+/** A card's drawing: the accent once picked, and as large as the text around it at any font scale. */
+@Composable
+private fun Mark(
+    @DrawableRes mark: Int,
+    selected: Boolean,
+    accent: Color,
+) {
+    val size = with(LocalDensity.current) { 24.sp.toDp() }
+    Image(
+        painterResource(mark),
+        contentDescription = null,
+        modifier = Modifier.size(size),
+        colorFilter = ColorFilter.tint(if (selected) accent else Ink.text2.resolve()),
+    )
 }
 
 @Composable
@@ -802,7 +847,7 @@ private fun StepperButton(
             .width(width)
             .fillMaxHeight()
             .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick)
+            .repeatingClickable(onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

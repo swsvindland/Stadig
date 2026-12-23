@@ -1036,6 +1036,20 @@ extension LiftCoreSuites {
             #expect(live.notes == app.live?.plan.notes)
         }
 
+        @Test func aSupersetsWarmupLineIsItsOwnAndNotPartOfTheAdvice() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try TodayScreenTests.seeded(in: folder)
+            let alone = try #require(try Self.send(app, Self.request("start"), at: Self.at(0)).live?.focus)
+            #expect(alone.supersetWarmup == nil)
+            app.live?.items[0].plan.supersetGroup = 7
+            app.live?.items[1].plan.supersetGroup = 7
+            let line = try #require(app.live?.supersetWarmupLine(item: 0))
+            let paired = try #require(try Self.send(app, Self.request("show"), at: Self.at(0)).live?.focus)
+            #expect(paired.supersetWarmup == line)
+            #expect(paired.advice == alone.advice)
+        }
+
         @Test func theStripIsOneBarPastTenExercises() throws {
             let app = try LiftApp(path: "", inMemory: true)
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)

@@ -113,6 +113,8 @@ struct FocusView: Codable, Equatable {
     var block: String
     var muscle: String?
     var insteadOf: String?
+    /// `LiveSession.supersetWarmupLine`: how a superset goes, while it's warming up; its own line over the advice.
+    var supersetWarmup: String?
     var advice: String?
     /// `ConditioningPlan.summary` of a conditioning exercise, which has no set list.
     var conditioning: String?
