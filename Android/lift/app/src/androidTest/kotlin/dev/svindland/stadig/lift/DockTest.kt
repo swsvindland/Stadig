@@ -212,6 +212,14 @@ class DockTest {
     fun aTypedReadingIsKeptWhenTheSaunaIsStarted() {
         at("heat", "-gymSauna")
         waitFor("heat.thermometer.entry")
+        // iOS's hint for the reading (`Thermometer` in SetLogger.swift).
+        val hint =
+            rule
+                .onNodeWithTag("heat.thermometer.entry")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.OnClick]
+                .label
+        assertEquals("Type the reading", hint)
         click("heat.thermometer.entry")
         rule.onNodeWithTag("heat.thermometer.entry").performTextReplacement("190")
         click("heat.start")

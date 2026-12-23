@@ -529,7 +529,8 @@ val STEPPER_BUTTON_WIDTH = 72.dp
  * what was typed to [onEntry] exactly as typed, and the caller (Swift) decides what it means. The stepper holds no number:
  * [value] is what to show. [error], when the last thing typed was refused, is said under the stepper in red (tagged
  * `$tag.error`) and is the field's error for a screen reader. [minusLabel] and [plusLabel] are what a screen reader calls the
- * two buttons when "Decrease <label>" and "Increase <label>" don't say it. [buttonWidth] is each button's width, a fingertip
+ * two buttons when "Less <label>" and "More <label>" don't say it, and [typeLabel] what it says the value's tap does when
+ * "Type a value" doesn't. [buttonWidth] is each button's width, a fingertip
  * at least, where two steppers share a row. [unit], when given, is set smaller beside the [value], on its baseline, as iOS's
  * stepper sets it ("95" and "lb"); a screen reader hears them together. [showsLabel] false leaves the label off the screen, as
  * the phone's dock does where the unit says enough; a screen reader still hears it. [unitWithLabel] sets the unit after the label
@@ -556,9 +557,11 @@ fun InkStepper(
     unitWithLabel: Boolean = false,
     spoken: String? = null,
     outlined: Boolean = false,
+    typeLabel: String? = null,
 ) {
-    val decrease = minusLabel ?: stringResource(R.string.stepper_decrease, label)
-    val increase = plusLabel ?: stringResource(R.string.stepper_increase, label)
+    val spokenLabel = label.lowercase(textLocale())
+    val decrease = minusLabel ?: stringResource(R.string.stepper_decrease, spokenLabel)
+    val increase = plusLabel ?: stringResource(R.string.stepper_increase, spokenLabel)
     val shape = RoundedCornerShape(16.dp)
     val outline = if (outlined) Modifier.border(2.dp, LocalAccent.current.resolve(), shape) else Modifier
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -595,6 +598,7 @@ fun InkStepper(
                     error = error,
                     tag = tag,
                     base = 30.sp,
+                    typeLabel = typeLabel,
                     onEntry = onEntry,
                 )
             }
@@ -632,11 +636,12 @@ fun InkStepperRow(
             style = TextStyle(fontSize = 15.sp, color = Ink.text2.resolve()),
         )
     }
+    val spokenLabel = label.lowercase(textLocale())
     val stepper: @Composable (Modifier) -> Unit = {
         Row(it.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             StepperButton(
                 plus = false,
-                description = stringResource(R.string.stepper_decrease, label),
+                description = stringResource(R.string.stepper_decrease, spokenLabel),
                 tag = "$tag.minus",
                 width = TOUCH_TARGET,
                 onClick = onMinus,
@@ -656,7 +661,7 @@ fun InkStepperRow(
             }
             StepperButton(
                 plus = true,
-                description = stringResource(R.string.stepper_increase, label),
+                description = stringResource(R.string.stepper_increase, spokenLabel),
                 tag = "$tag.plus",
                 width = TOUCH_TARGET,
                 onClick = onPlus,
@@ -713,11 +718,12 @@ private fun StepperValue(
     tag: String,
     base: TextUnit,
     onEntry: (String) -> Unit,
+    typeLabel: String? = null,
 ) {
     var typing by remember { mutableStateOf(false) }
-    val type = stringResource(R.string.stepper_type, label)
+    val type = typeLabel ?: stringResource(R.string.stepper_type)
     if (typing) {
-        StepperEntry(entry, tag = "$tag.entry", description = type) { text ->
+        StepperEntry(entry, tag = "$tag.entry", description = label) { text ->
             typing = false
             if (text != null) onEntry(text)
         }

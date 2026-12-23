@@ -232,6 +232,7 @@
     <string name="heat_thermometer">Thermometer · optional</string>
     <string name="heat_cooler">Cooler</string>
     <string name="heat_hotter">Hotter</string>
+    <string name="heat_type_reading">Type the reading</string>
     <string name="heat_aim_for">Aim for</string>
     <string name="heat_warning">Leave whenever you feel dizzy or unwell, and drink water afterwards. Skip it after alcohol, and ask a doctor first if you have a heart condition or are pregnant.</string>
     <string name="heat_how_was_it">How was it?</string>

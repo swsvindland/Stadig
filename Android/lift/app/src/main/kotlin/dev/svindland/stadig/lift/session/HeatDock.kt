@@ -94,6 +94,7 @@ internal fun HeatDock(
             error = if (refused) stringResource(R.string.logger_refused) else null,
             minusLabel = stringResource(R.string.heat_cooler),
             plusLabel = stringResource(R.string.heat_hotter),
+            typeLabel = stringResource(R.string.heat_type_reading),
         )
         Row(
             Modifier.fillMaxWidth(),
