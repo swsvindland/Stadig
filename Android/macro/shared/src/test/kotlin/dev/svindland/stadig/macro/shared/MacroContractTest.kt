@@ -71,6 +71,22 @@ class MacroContractTest {
         )
 
     @Test
+    fun theDebugSeedMatches() =
+        assertMatches(
+            "macro-debug-seed.json",
+            MacroDebugSeed(
+                sample = true,
+                plan = true,
+                today = false,
+                ownTargets = false,
+                imperial = true,
+                processed = false,
+                emptyYesterday = false,
+                noMeals = true,
+            ),
+        )
+
+    @Test
     fun kotlinHasNoFieldTheFilesLack() {
         val seen = mutableMapOf<String, MutableSet<String>>()
         val fields = mutableMapOf<String, Set<String>>()
@@ -150,6 +166,7 @@ class MacroContractTest {
                 "macro-onboarding-request.json" to typeOf<MacroOnboardingRequest>(),
                 "macro-onboarding-screen.json" to typeOf<MacroOnboardingScreen>(),
                 "macro-onboarding-start.json" to typeOf<MacroOnboardingScreen>(),
+                "macro-debug-seed.json" to typeOf<MacroDebugSeed>(),
             )
     }
 }

@@ -101,3 +101,19 @@ data class MacroShare(
     val percent: Int,
     val share: Double,
 )
+
+/**
+ * The debug entry: which of iOS's launch arguments fill an empty store. [sample] is the sample person, without whom the others do
+ * nothing; what each does is Swift's `MacroDebugSeed`.
+ */
+@Serializable
+data class MacroDebugSeed(
+    val sample: Boolean,
+    val plan: Boolean,
+    val today: Boolean,
+    val ownTargets: Boolean,
+    val imperial: Boolean,
+    val processed: Boolean,
+    val emptyYesterday: Boolean,
+    val noMeals: Boolean,
+)

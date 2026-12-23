@@ -54,12 +54,15 @@ class MainActivity : ComponentActivity() {
         val application = application as MacroApplication
         val app = application.model(store, freshLaunch = fresh)
         model = app
-        // `-skipOnboarding` finishes setup once, on a fresh launch, before the root shows anything.
-        var waiting by mutableStateOf(arguments.skipOnboarding && fresh)
+        // `-seedSampleData` fills an empty store and `-skipOnboarding` finishes setup, once, on a fresh launch, before the root
+        // shows anything.
+        val seed = arguments.seed
+        var waiting by mutableStateOf((seed != null || arguments.skipOnboarding) && fresh)
         if (waiting) {
-            // In the application's scope, not the activity's: a rotation mid-skip leaves it to finish.
+            // In the application's scope, not the activity's: a rotation meanwhile leaves them to finish.
             application.scope.launch {
-                app.skipOnboarding()
+                if (seed != null) app.debugSeed(seed)
+                if (arguments.skipOnboarding) app.skipOnboarding()
                 waiting = false
             }
         }

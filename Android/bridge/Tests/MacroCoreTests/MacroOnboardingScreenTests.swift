@@ -13,7 +13,7 @@ extension MacroCoreSuites {
         private func screen(
             _ step: String = "welcome", move: Int = 0, answers: MacroOnboardingAnswers? = nil, locale: String = "nb-NO"
         ) throws -> MacroOnboardingScreen {
-            let app = try MacroApp(path: "", inMemory: true)
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let request = MacroOnboardingRequest(step: step, move: move, answers: answers, localeID: locale)
             let json = try app.onboardingJSON(
                 requestJSON: BridgeJSON.string(request), nowMillis: MacroAppTests.now, zoneID: MacroAppTests.newYork)

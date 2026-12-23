@@ -1,5 +1,7 @@
 package dev.svindland.stadig.macro
 
+import dev.svindland.stadig.macro.shared.MacroDebugSeed
+
 /**
  * The debug launch arguments, from the intent's string-array extra `args`, with iOS's names. Release builds read none
  * of them: [parse] gives [NONE] there whatever the intent says, so no one can open a person's real store in memory, or
@@ -20,6 +22,12 @@ data class LaunchArguments(
      * starts in come from it on every API level the app runs on; the per-app language that sets it from outside is API 33 and up.
      */
     val locale: String?,
+    /**
+     * What to fill an empty store with before the first screen, by iOS's names for it: `-seedSampleData`, the sample person, and
+     * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday` and
+     * `-sampleNoMeals`. Null when none is given. What each does, and that the others do nothing alone, is Swift's.
+     */
+    val seed: MacroDebugSeed?,
 ) {
     companion object {
         val NONE =
@@ -28,6 +36,7 @@ data class LaunchArguments(
                 onboardingStep = null,
                 skipOnboarding = false,
                 locale = null,
+                seed = null,
             )
 
         fun parse(
@@ -40,8 +49,35 @@ data class LaunchArguments(
                 onboardingStep = valueAfter("-onboardingStep", args),
                 skipOnboarding = "-skipOnboarding" in args,
                 locale = valueAfter("-locale", args),
+                seed = seed(args),
             )
         }
+
+        private fun seed(args: List<String>): MacroDebugSeed? {
+            if (SEEDS.none { it in args }) return null
+            return MacroDebugSeed(
+                sample = "-seedSampleData" in args,
+                plan = "-seedPlan" in args,
+                today = "-seedToday" in args,
+                ownTargets = "-seedOwnTargets" in args,
+                imperial = "-imperial" in args,
+                processed = "-sampleProcessed" in args,
+                emptyYesterday = "-sampleEmptyYesterday" in args,
+                noMeals = "-sampleNoMeals" in args,
+            )
+        }
+
+        private val SEEDS =
+            listOf(
+                "-seedSampleData",
+                "-seedPlan",
+                "-seedToday",
+                "-seedOwnTargets",
+                "-imperial",
+                "-sampleProcessed",
+                "-sampleEmptyYesterday",
+                "-sampleNoMeals",
+            )
 
         /** The word after [flag]; another flag in its place means the value was left out. */
         private fun valueAfter(

@@ -90,9 +90,12 @@ class MacroOnboardingViewModel(
             }
         }
 
-    /** Opens the years to pick from, or closes them. */
+    /**
+     * Opens the years to pick from, or closes them. Like an edit, opening them is ignored while a move is under way; and a move
+     * closes them ([ask]), so years still waiting for the keyboard to go don't open by themselves the next time the step shows.
+     */
     fun pickYear(open: Boolean) {
-        mutablePickingYear.value = open
+        if (open) onStep { _, _ -> mutablePickingYear.value = true } else mutablePickingYear.value = false
     }
 
     /** One step back. False on the welcome (nothing to go back to, so system back leaves); true when it took the press. */
@@ -126,6 +129,7 @@ class MacroOnboardingViewModel(
         val mine = ++newest
         screenIsBehind = true
         moving = request.move != 0
+        if (moving) pickYear(false)
         mutableState.update { it.copy(answers = request.answers, busy = true, problem = null) }
         viewModelScope.launch {
             val answer = model.onboarding(request)

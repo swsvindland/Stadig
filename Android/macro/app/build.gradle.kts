@@ -40,6 +40,9 @@ android {
         disable += "OldTargetApi"
     }
 
+    // JVM tests run code that logs a failure: android.util.Log's stub returns instead of throwing.
+    testOptions.unitTests.isReturnDefaultValues = true
+
     buildTypes {
         release {
             // R8 rules the libraries don't carry themselves.
@@ -59,6 +62,33 @@ run {
                 "(ANDROID_ABIS in Scripts/android-versions.env): not built ${packed - built}, " +
                 "not packed ${built - packed}. Make the abiFilters in Android/macro/app/build.gradle.kts match.",
         )
+    }
+}
+
+/** Puts the USDA catalog in an app's assets, alone, from the package that keeps it: git has one copy of its 4.5 MB. */
+abstract class CatalogAsset : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val catalog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val from = catalog.get().asFile
+        from.copyTo(assets.get().asFile.resolve(from.name), overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val asset =
+            tasks.register<CatalogAsset>("copy${variant.name.replaceFirstChar { it.uppercase() }}Catalog") {
+                description = "Copies the USDA catalog into the app's assets (${variant.name})."
+                catalog = rootDir.resolve("../Packages/FoodDatabase/Sources/FoodDatabase/Resources/usda.db")
+            }
+        variant.sources.assets?.addGeneratedSourceDirectory(asset, CatalogAsset::assets)
     }
 }
 

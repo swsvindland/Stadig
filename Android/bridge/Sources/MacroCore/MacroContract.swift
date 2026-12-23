@@ -97,3 +97,24 @@ struct MacroShare: Codable, Equatable {
     var percent: Int
     var share: Double
 }
+
+/// The debug entry: which of iOS's launch arguments fill an empty store, `-seedSampleData` first, without which the others do
+/// nothing.
+struct MacroDebugSeed: Codable, Equatable {
+    /// `-seedSampleData`: the sample person.
+    var sample: Bool
+    /// `-seedPlan`: on the plan recommended.
+    var plan: Bool
+    /// `-seedToday`: with yesterday's food up to 17:00 eaten today as well.
+    var today: Bool
+    /// `-seedOwnTargets`: with targets a coach set.
+    var ownTargets: Bool
+    /// `-imperial`: in pounds and inches.
+    var imperial: Bool
+    /// `-sampleProcessed`: eating the convenient way.
+    var processed: Bool
+    /// `-sampleEmptyYesterday`: with nothing logged yesterday.
+    var emptyYesterday: Bool
+    /// `-sampleNoMeals`: with no meals saved.
+    var noMeals: Bool
+}

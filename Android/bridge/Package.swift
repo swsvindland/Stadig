@@ -19,6 +19,7 @@ let package = Package(
         .package(path: "../../Packages/NutritionEngine"),
         .package(path: "../../Packages/SystemCore"),
         .package(path: "../../Packages/ExerciseLibrary"),
+        .package(path: "../../Packages/FoodDatabase"),
         .package(path: "../../Packages/SystemRecords"),
     ],
     targets: [
@@ -38,7 +39,7 @@ let package = Package(
         .target(
             name: "MacroCore",
             dependencies: [
-                "BridgeSupport", "NutritionEngine", "SystemCore",
+                "BridgeSupport", "NutritionEngine", "FoodDatabase", "SystemCore",
                 .product(name: "SystemRecords", package: "SystemRecords"),
                 .product(name: "SQLiteStore", package: "SystemRecords"),
                 .product(name: "SwiftJava", package: "swift-java"),
