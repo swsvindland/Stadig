@@ -46,6 +46,7 @@ import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.sources.SourcesLink
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 private const val HEAT_CLOCK_SP = 40
@@ -147,6 +148,7 @@ internal fun HeatDock(
             stringResource(R.string.heat_warning),
             style = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, color = Ink.text3.resolve()),
         )
+        SourcesLink("heat")
     }
 }
 

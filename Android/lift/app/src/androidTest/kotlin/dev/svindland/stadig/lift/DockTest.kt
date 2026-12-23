@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -454,6 +455,22 @@ class DockTest {
         click("heat.ratingOrange")
         waitGone("heat.ratingOrange")
         assertTrue("The dock moved on", exists("session.dock"))
+    }
+
+    /** iOS's link under the warning, while the sauna is there to do; asked how it was, there's nothing left to look up. */
+    @Test
+    fun theSaunasNumbersHaveTheirSources() {
+        at("heat", "-gymSauna")
+        waitFor("heat.sources")
+        rule.onNodeWithTag("heat.sources").performScrollTo().performClick()
+        waitFor("sources.sheet")
+        assertEquals("SAUNA AND STEAM", words("sources.topic"))
+        click("sources.done")
+        waitGone("sources.sheet")
+        click("heat.start")
+        click("heat.done")
+        waitFor("heat.ratingOrange")
+        assertFalse("The question has no link", exists("heat.sources"))
     }
 
     @Test

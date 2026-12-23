@@ -20,4 +20,15 @@
     <string name="stepper_increase">More %1$s</string>
     <string name="stepper_type">Type a value</string>
     <string name="stepper_value">%1$s %2$s</string>
+
+    <!-- Where the numbers come from, in iOS's words (Components/Sources.swift, the same file in both apps). A screen reader
+         hears "link" after a study, where iOS has a trait for it. The last is Android's own: a phone can have no app that opens a link. -->
+    <string name="sources_title">Sources</string>
+    <string name="sources_hint">The studies and guidelines behind these numbers</string>
+    <string name="sources_purpose">The studies and guidelines behind the numbers and advice here. It\'s general fitness information, not medical advice. See a doctor before changing how you eat or train if you have a health condition, take medication or are pregnant.</string>
+    <string name="sources_all">Show every source</string>
+    <string name="sources_done">Done</string>
+    <string name="sources_byline">%1$s · %2$s</string>
+    <string name="sources_link">link</string>
+    <string name="sources_no_app">No app here can open the link. It goes to %1$s</string>
 </resources>

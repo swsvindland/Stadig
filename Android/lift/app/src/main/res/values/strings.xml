@@ -336,4 +336,7 @@
     <string name="summary_minutes_unit">min</string>
     <!-- Android's own: iOS has no summary that fails to load. -->
     <string name="summary_problem">Couldn\'t read this summary.</string>
+
+    <!-- Android's own, under a Sources link whose studies couldn't be read (iOS has them in the app); the rest is :design's. -->
+    <string name="sources_problem">Couldn\'t read the sources. Tap to try again.</string>
 </resources>

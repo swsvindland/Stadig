@@ -173,6 +173,10 @@ extension LiftCoreSuites {
             #expect(try #require(options).allSatisfy { $0["reason"] != nil })
         }
 
+        @Test func theSourcesMatchTheContract() throws {
+            try check(SourcesView.contractTwo, against: "sources.json")
+        }
+
         @Test func theDebugSessionMatchesTheContract() throws {
             try check(DebugSession.contractAll, against: "debug-session.json")
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("debug-session.json"))
@@ -892,6 +896,28 @@ extension SwapScreen {
         SwapOption(exerciseID: "cable-row", name: "Cable Row", reason: "Same movement · Cables"),
         SwapOption(exerciseID: "seal-row", name: "Seal Row", reason: "Same muscles · Plate-loaded machines · Less tiring"),
     ])
+}
+
+extension SourcesView {
+    /// A page's topic with two studies, one with no year, and another the rest of the list has: `sources.json`.
+    static let contractTwo = SourcesView(
+        topics: [
+            SourceTopicView(
+                title: "Strength score", summary: "Your lifts beside other people's.",
+                citations: [
+                    CitationView(
+                        title: "Strength by age and weight", authors: "Hansen et al.", published: "J Strength, 2018",
+                        url: "https://example.org/strength"),
+                    CitationView(title: "Standards", authors: "A lifting body", published: "example.org", url: "https://example.org/standards"),
+                ])
+        ],
+        others: [
+            SourceTopicView(
+                title: "Sauna", summary: "Longer as you get used to it.",
+                citations: [
+                    CitationView(title: "Heat and health", authors: "Berg", published: "Heat Rev, 2020", url: "https://example.org/heat")
+                ])
+        ])
 }
 
 extension DebugSession {

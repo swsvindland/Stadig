@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
@@ -218,6 +219,21 @@ class SummaryPageTest {
             "Strength says how far to the next level",
             words("summary.strength").contains("Intermediate · 16 points to Advanced"),
         )
+    }
+
+    @Test
+    fun whatMovedHasItsSources() {
+        val made = built(moved = true)
+        val (id, _) = waiting(made)
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                SummaryPage(viewModel { SummaryViewModel(made, id) }, onDone = {})
+            }
+        }
+        waitFor("summary.sources")
+        rule.onNodeWithTag("summary.sources").performScrollTo().performClick()
+        waitFor("sources.sheet")
+        assertEquals("ESTIMATED MAX AND STRENGTH", words("sources.topic"))
     }
 
     @Test
