@@ -42,6 +42,8 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
     public var benchmark: EnduranceBenchmark
     /// Exercises the person never wants programmed.
     public var avoid: Set<String>
+    /// Whether earlier versions saved to Health, one switch for every device. Each device now has its own
+    /// (HealthBridge's `HealthChoice`), and this stands only until it's used there. No longer written.
     public var saveToHealth: Bool
     public var onboardedAt: Date?
     public var assessmentStart: Day?
@@ -157,21 +159,32 @@ public struct ConditioningPlan: Codable, Hashable, Sendable {
     public var style: ConditioningSpec.Style
     public var workSeconds: Int?
     public var restSeconds: Int?
+    /// What the piece asks for today, in numbers; nil when there's nothing to go on or the plan is from before.
+    public var target: CardioTarget?
 
-    public init(minutes: Int, zones: ClosedRange<Int>, style: ConditioningSpec.Style, workSeconds: Int? = nil, restSeconds: Int? = nil) {
+    public init(
+        minutes: Int, zones: ClosedRange<Int>, style: ConditioningSpec.Style, workSeconds: Int? = nil, restSeconds: Int? = nil,
+        target: CardioTarget? = nil
+    ) {
         self.minutes = minutes
         self.zones = zones
         self.style = style
         self.workSeconds = workSeconds
         self.restSeconds = restSeconds
+        self.target = target
     }
+}
 
-    public var summary: String {
-        let zone = zones.lowerBound == zones.upperBound ? "Zone \(zones.lowerBound)" : "Zone \(zones.lowerBound)–\(zones.upperBound)"
-        if style == .intervals, let work = workSeconds, let rest = restSeconds {
-            return "\(minutes) min · \(work)s on / \(rest)s off · \(zone)"
-        }
-        return "\(minutes) min · \(zone)"
+extension ConditioningPlan {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        minutes = try c.decode(Int.self, forKey: .minutes)
+        zones = try c.decode(ClosedRange<Int>.self, forKey: .zones)
+        style = try c.decode(ConditioningSpec.Style.self, forKey: .style)
+        workSeconds = try c.decodeIfPresent(Int.self, forKey: .workSeconds)
+        restSeconds = try c.decodeIfPresent(Int.self, forKey: .restSeconds)
+        // A kind or a unit a later version adds, on a device without it: the piece is for its minutes, and the session opens.
+        target = (try? c.decodeIfPresent(CardioTarget.self, forKey: .target)) ?? nil
     }
 }
 
@@ -193,11 +206,14 @@ public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
     public var conditioning: ConditioningPlan?
     /// Why this slot is here, when it isn't obvious.
     public var reason: String?
+    /// Fast sets after the work (`FastSets`): a strength block's day's first main lift. Not counted in
+    /// `sets`, which are the hard ones.
+    public var fastSets: Int?
 
     public init(
         id: UUID = UUID(), exerciseID: String, role: SlotRole, sets: [Int], repRange: RepRange, restSeconds: Int,
         seconds: Int? = nil, supersetGroup: Int? = nil, restFiller: String? = nil, conditioning: ConditioningPlan? = nil,
-        reason: String? = nil
+        reason: String? = nil, fastSets: Int? = nil
     ) {
         self.id = id
         self.exerciseID = exerciseID
@@ -210,9 +226,17 @@ public struct SlotPlan: Codable, Hashable, Sendable, Identifiable {
         self.restFiller = restFiller
         self.conditioning = conditioning
         self.reason = reason
+        self.fastSets = fastSets
     }
 
     public func sets(week: Int) -> Int { sets.isEmpty ? 3 : sets[min(max(0, week), sets.count - 1)] }
+
+    /// Where the rest starts with `exercise` in the slot: a compound's is its own, whichever block the
+    /// slot was planned in (a block stored before the rests changed still has the old ones); isolation
+    /// work keeps the slot's, which follows the block's focus.
+    public func startingRest(_ exercise: Exercise) -> Int {
+        exercise.kind == .strength && exercise.restRole != .accessory ? exercise.rest.hypertrophy : restSeconds
+    }
 }
 
 public struct SessionBlockPlan: Codable, Hashable, Sendable, Identifiable {
@@ -247,6 +271,17 @@ public struct OverflowItem: Codable, Hashable, Sendable {
         self.title = title
         self.minutes = minutes
         self.stat = stat
+    }
+}
+
+extension OverflowItem {
+    // A block built before cardio was asked for in numbers keeps "20 min Zone 2" in its days until it ends.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(SessionBlockKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title).replacingOccurrences(of: "Zone 2", with: "easy cardio")
+        minutes = try c.decode(Int.self, forKey: .minutes)
+        stat = try c.decode(StatKind.self, forKey: .stat)
     }
 }
 
@@ -352,13 +387,16 @@ public struct Mesocycle: Codable, Hashable, Sendable, Identifiable {
     public var phase: NutritionPhase
     /// Nil for blocks planned before blocks had one; those used the in-between ranges.
     public var focus: BlockFocus?
+    /// The main lifts stop further from failure (`Progression.strengthRIR`): a strength block's. Nil for
+    /// every other, and for a strength block planned before they did, which finishes the way it started.
+    public var strengthEffort: Bool?
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(
         id: UUID = UUID(), block: TrainingBlock, split: SplitKind, days: [PlannedDay], priorities: [TrainingPriority],
-        rationale: Rationale, minutesPerSession: Int, phase: NutritionPhase, focus: BlockFocus? = nil, createdAt: Date = Date(),
-        updatedAt: Date = Date()
+        rationale: Rationale, minutesPerSession: Int, phase: NutritionPhase, focus: BlockFocus? = nil, strengthEffort: Bool? = nil,
+        createdAt: Date = Date(), updatedAt: Date = Date()
     ) {
         self.id = id
         self.block = block
@@ -369,6 +407,7 @@ public struct Mesocycle: Codable, Hashable, Sendable, Identifiable {
         self.minutesPerSession = minutesPerSession
         self.phase = phase
         self.focus = focus
+        self.strengthEffort = strengthEffort
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -415,8 +454,29 @@ public struct ConditioningLog: Codable, Hashable, Sendable {
     /// Minutes in each zone 1–5, when a watch recorded heart rate.
     public var zoneMinutes: [Int: Double]
     public var zone: Int
+    /// What was done, as confirmed after the piece; nil for a log from before, or one without numbers.
+    public var numbers: CardioNumbers?
+    /// The incline or easy interval's level it was done at.
+    public var setting: Double?
+    public var rating: SetRating?
+    /// The time it took, when the clock ran or it was corrected.
+    public var seconds: Int?
+    /// What it asked for, kept so a miss can be told from a held piece.
+    public var asked: CardioNumbers?
+    /// Whether it counts toward the next target (a baseline or a progress step); nil from before.
+    public var counts: Bool?
 
-    public init(exerciseID: String, minutes: Int, averageHeartRate: Double? = nil, zoneMinutes: [Int: Double] = [:], zone: Int) {
+    public init(
+        exerciseID: String, minutes: Int, averageHeartRate: Double? = nil, zoneMinutes: [Int: Double] = [:], zone: Int,
+        numbers: CardioNumbers? = nil, setting: Double? = nil, rating: SetRating? = nil, seconds: Int? = nil, asked: CardioNumbers? = nil,
+        counts: Bool? = nil
+    ) {
+        self.numbers = numbers
+        self.setting = setting
+        self.rating = rating
+        self.seconds = seconds
+        self.asked = asked
+        self.counts = counts
         self.exerciseID = exerciseID
         self.minutes = minutes
         self.averageHeartRate = averageHeartRate
@@ -427,7 +487,7 @@ public struct ConditioningLog: Codable, Hashable, Sendable {
 
 extension ConditioningLog {
     // Kept in a session in progress as well as a finished one (see LiveSession): minutes in each
-    // zone decode as none when absent.
+    // zone decode as none when absent, and so do numbers or a rating a later version says another way.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         exerciseID = try c.decode(String.self, forKey: .exerciseID)
@@ -435,6 +495,12 @@ extension ConditioningLog {
         averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
         zoneMinutes = try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]
         zone = try c.decode(Int.self, forKey: .zone)
+        numbers = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)) ?? nil
+        setting = try c.decodeIfPresent(Double.self, forKey: .setting)
+        rating = (try? c.decodeIfPresent(SetRating.self, forKey: .rating)) ?? nil
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        asked = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .asked)) ?? nil
+        counts = try c.decodeIfPresent(Bool.self, forKey: .counts)
     }
 }
 
@@ -486,6 +552,8 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     public var averageHeartRate: Double?
     /// The sauna or steam room afterwards (nil in sessions saved before it was kept).
     public var heat: [HeatLog]?
+    /// The mobility test taken (nil with none, and in sessions saved before they had one); `tests` reads it.
+    public var mobilityTests: MobilityTestResults?
     /// The time zone the session was done in, so its day stays put when the phone travels (nil in
     /// sessions saved before it was kept, which read in the phone's zone).
     public var timeZoneID: String?
@@ -524,9 +592,11 @@ public struct SessionRecord: Codable, Hashable, Sendable, Identifiable {
     /// Work sets as they count toward volume: a rest-pause or drop set done with its parts is two.
     public var workSetCount: Int { sets.reduce(0) { $0 + $1.volumeSets } }
 
-    /// Whether there's anything to keep: lifting, conditioning, mobility or heat. A session ended
-    /// with none of them is thrown away rather than saved.
-    public var hasContent: Bool { !exercises.isEmpty || !conditioning.isEmpty || !mobility.isEmpty || !(heat ?? []).isEmpty }
+    /// Whether there's anything to keep: lifting, conditioning, mobility, a mobility test or heat. A
+    /// session ended with none of them is thrown away rather than saved.
+    public var hasContent: Bool {
+        !exercises.isEmpty || !conditioning.isEmpty || !mobility.isEmpty || !tests.isEmpty || !(heat ?? []).isEmpty
+    }
 }
 
 /// An outside activity, as Stadig Lift stores it.

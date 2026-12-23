@@ -66,7 +66,11 @@ public struct RecordOrder: Sendable {
 
     public func comesBefore(_ other: RecordOrder) -> Bool {
         if updatedAt != other.updatedAt { return updatedAt > other.updatedAt }
-        return uuid.uuidString > other.uuid.uuidString
+        // The order of their text, which is their bytes' order: foods logged together share a moment, so
+        // a launch compares a good many.
+        return withUnsafeBytes(of: uuid.uuid) { a in
+            withUnsafeBytes(of: other.uuid.uuid) { b in b.lexicographicallyPrecedes(a) }
+        }
     }
 }
 

@@ -239,7 +239,7 @@ public enum PhasePlanner {
                     add(.miniCut, weeks: 5)
                     add(.maintenance, weeks: 4)
                     headline = "A focused mini-cut of about \(phases[0].weeks) weeks, then maintenance to hold it."
-                    reasons.append("You're in a healthy range already, so a short, sharp cut gets you leaner without a long grind.")
+                    reasons.append("You don't have far to go, so a short, sharp cut gets you leaner without a long grind.")
                 } else if fatFirst {
                     add(.miniCut, weeks: 5)
                     if wantsSize {
@@ -266,9 +266,9 @@ public enum PhasePlanner {
                     add(buildGap ? .recomp : .maintenance, weeks: buildGap ? 12 : 8)
                     headline =
                         buildGap
-                        ? "A recomp: you're lean and near your natural ceiling, so build at maintenance."
-                        : "Maintenance: you're lean and near your natural ceiling."
-                    reasons.append("Near the natural ceiling a surplus mostly adds fat, so calories stay at maintenance.")
+                        ? "A recomp: you're lean, with muscle near the top of the usual range, so build at maintenance."
+                        : "Maintenance: you're lean, with muscle near the top of the usual range."
+                    reasons.append("With less room left to build, more of a surplus turns to fat, so calories stay at maintenance.")
                 } else if wantsSize || !wantsLean {
                     // Less room to build, a smaller surplus.
                     let rate = room == .someRoom || room == .nearCeiling ? 0.0015 : (novice ? 0.005 : 0.0025)
@@ -313,7 +313,7 @@ public enum PhasePlanner {
                     switch room {
                     case .lotsOfRoom: "An FFMI of \(ffmiText) leaves lots of room to build."
                     case .someRoom: "An FFMI of \(ffmiText) leaves some room to build, so the surplus is kept small."
-                    case .nearCeiling: "An FFMI of \(ffmiText) is near the natural ceiling, so gains come slowly."
+                    case .nearCeiling: "An FFMI of \(ffmiText) is near the top of the usual range, so gains come slowly."
                     }
                 reasons.append(roomText)
             }
@@ -343,7 +343,7 @@ public enum PhasePlanner {
     }
 
     static let reverseDietReason =
-        "Months of dieting can push maintenance down; raising calories slowly brings it back while weight stays roughly stable."
+        "Months of dieting can push maintenance down, so calories go up slowly while weight stays roughly stable."
 
     /// Where the plan's calories start from, and that they move.
     static func maintenanceReason(_ maintenance: MaintenanceEstimate) -> String {

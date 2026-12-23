@@ -8,28 +8,30 @@ import Foundation
 // value. Every fact is LiftEngine's (`SetListFacts`, `LoggerHeader`, `NextSetFacts`, `SummaryFacts` and the rest): what is said
 // in words is Kotlin's `strings.xml` or an engine sentence that crosses as a string, and nothing here decides what to show.
 //
-// A conditioning exercise's dock carries its plan (`ConditioningView`), the sauna's its thermometer and timer (`HeatView`), and
-// a correction that is open is `LiveSessionScreen.edit`: Swift holds its numbers, so a recreated screen finds them as they were.
+// A cardio piece's dock carries its plan, how far through it is and its numbers (`ConditioningView`), the sauna's its thermometer
+// and timer (`HeatView`), and a correction that is open is `LiveSessionScreen.edit`: Swift holds its numbers, so a recreated
+// screen finds them as they were.
 
 /// What Kotlin asks of the session.
 struct SessionRequest: Codable, Equatable {
     /// show, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
     /// mobilitySkip, discard; partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst; editOpen, editRating, editSave,
-    /// editCancel; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone; heatCooler, heatHotter,
-    /// heatType, heatStart, heatDone or heatRate.
+    /// editCancel; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone, cardioKeepGoing, cardioStep,
+    /// cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone or heatRate.
     var action: String
     var itemID: String?
     /// The set the request is about. A request about a set that isn't in front changes nothing.
     var setID: String?
     /// start: Short on time's pick; nil is the block's own length.
     var minutes: Int?
-    /// log, editRating and heatRate: a `SetRating` raw value.
+    /// log, editRating, cardioRate and heatRate: a `SetRating` raw value.
     var rating: String?
     /// log: a missed set's reps, picked from `LoggerView.missed`.
     var reps: Int?
-    /// load, reps, partReps and partLoad: -1 or 1.
+    /// load, reps, partReps, partLoad and cardioStep: -1 or 1.
     var step: Int?
-    /// typeLoad, typeReps, typePartReps, typePartLoad and heatType: what was typed, read whole by `TypedNumber`.
+    /// typeLoad, typeReps, typePartReps, typePartLoad and heatType: what was typed, read whole by `TypedNumber`. cardioType: the same,
+    /// read by `CardioDraft`, as a pace is minutes and seconds.
     var text: String?
     /// load, reps, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction.
     var draft: String?
@@ -37,6 +39,8 @@ struct SessionRequest: Codable, Equatable {
     var part: Int?
     /// swap: the exercise to swap to.
     var exerciseID: String?
+    /// cardioStep and cardioType: which number (`CardioFieldView.field`).
+    var field: String?
 }
 
 /// The session screen after a request: whether there's a session and everything the page and the dock show.
@@ -65,7 +69,7 @@ struct EditView: Codable, Equatable {
     var reps: Int
     /// A `SetRating` raw value, as it stands.
     var rating: String?
-    /// warmup, repOut or rated (`SetKind.isRated`): only a rated set has its rating corrected.
+    /// warmup, fast, repOut or rated (`SetKind.isRated`): only a rated set has its rating corrected.
     var kind: String
     var parts: PartsView?
 }
@@ -121,6 +125,8 @@ struct FocusView: Codable, Equatable {
 }
 
 struct ConditioningDoneView: Codable, Equatable {
+    /// `LiveItem.cardioLine`: "Level 8 · 120 floors · 15 min", or the minutes alone without numbers.
+    var summary: String
     var minutes: Int
     /// Whole beats a minute, when something measured them.
     var averageHeartRate: Int?
@@ -140,7 +146,9 @@ struct ShortView: Codable, Equatable {
 struct SetRowView: Codable, Equatable {
     var setID: String
     var warmup: Bool
-    /// Counted apart for warm-ups and work.
+    /// One of a strength block's fast sets: light, unrated, after the work.
+    var fast: Bool
+    /// Counted apart for warm-ups, work and fast sets.
     var number: Int
     /// logged, skipped, now, upNext or open.
     var state: String
@@ -155,7 +163,7 @@ struct SetRowView: Codable, Equatable {
     var note: String?
     /// A logged set of strength opens for a correction.
     var editable: Bool
-    /// What an open set that isn't now wears: a `SetStyle` raw value, or toFormBreakdown, asManyAsYouCan, findWeight or easy.
+    /// What an open set that isn't now wears: a `SetStyle` raw value, or toFormBreakdown, asManyAsYouCan, findWeight, easy or fast.
     var chip: String?
 }
 
@@ -247,7 +255,7 @@ struct LoggerView: Codable, Equatable {
     /// added, assistance, eachHand or weight; nil with no load.
     var loadTitle: String?
     var reps: Int
-    /// warmup, repOut or rated (`SetKind.isRated`).
+    /// warmup, fast, repOut or rated (`SetKind.isRated`).
     var kind: String
     /// Whether the compact logger titles the load stepper (`LoggerControls.compactShowsLoadTitle`); false with no load.
     var compactLoadTitle: Bool
@@ -260,7 +268,7 @@ struct LoggerView: Codable, Equatable {
     /// Whether Missed asks how many first (`SessionDraft.missedOpensSheet`).
     var missedOpensSheet: Bool
     var seconds: Int?
-    /// A timed set's or conditioning exercise's clock.
+    /// A timed set's clock, or a cardio piece's, which the session keeps (`LiveItem.cardioStarted`).
     var timerStartedMillis: Int64?
     var unilateral: Bool
     /// With the controls conditioning.
@@ -269,11 +277,43 @@ struct LoggerView: Codable, Equatable {
     var heat: HeatView?
 }
 
+/// A cardio piece in front, as far as it's got (`CardioDraft`): what it asks for and its clock, then its numbers and how it went.
 struct ConditioningView: Codable, Equatable {
     /// `ConditioningPlan.summary`.
     var summary: String
-    /// The plan's minutes: what Done logs without a clock.
+    /// The plan's minutes: what it's logged with when no clock ran and nobody says otherwise.
     var minutes: Int
+    /// ready, running, confirming or howFar (`CardioDraft.Stage`).
+    var stage: String
+    /// The numbers to enter, in order; at howFar the amount alone.
+    var fields: [CardioFieldView]
+    /// The intensity or the amount is blank, so no rating is the usual one yet.
+    var needsNumbers: Bool
+    /// Until Done on a first time on a machine: what to read off it at the end.
+    var noteForTheEnd: String?
+    /// At confirming: what is still blank.
+    var missingNumbers: String?
+    /// Done can be taken back, to the clock that hasn't stopped (`LiveSession.offersKeepGoing`).
+    var offersKeepGoing: Bool
+}
+
+/// One of a cardio piece's numbers, in the person's units and the engine's words.
+struct CardioFieldView: Codable, Equatable {
+    /// A `CardioDraft.Field` raw value: intensity, amount, setting or minutes.
+    var field: String
+    /// "Level", "Floors", "Incline", "Easy pace", "Time".
+    var label: String
+    /// As it's shown: "–" when it's blank.
+    var number: String
+    var blank: Bool
+    /// "floors", "/500 m", "%", "min"; nil for a level.
+    var symbol: String?
+    /// The label says the unit already, "Floors" over 120, so the symbol needn't be shown (`CardioDraft.caption`).
+    var labelSaysUnit: Bool
+    /// What typing a new number starts from; empty when it's blank.
+    var typedText: String
+    /// What can be typed, said of one that was refused: "Between 10 and 500 floors."
+    var accepts: String
 }
 
 /// The sauna or steam room's thermometer and timer.
@@ -305,7 +345,7 @@ struct HeatExplanationView: Codable, Equatable {
 }
 
 struct HeaderView: Codable, Equatable {
-    /// warmup, repOut, pickWeight, findingWeight or work.
+    /// warmup, fast, repOut, pickWeight, findingWeight or work.
     var label: String
     var number: Int?
     var count: Int?
@@ -340,6 +380,7 @@ struct RestView: Codable, Equatable {
 
 struct JustLoggedView: Codable, Equatable {
     var warmup: Bool
+    var fast: Bool
     var number: Int
     var rating: String?
     var ratingLabel: String?
@@ -349,6 +390,7 @@ struct JustLoggedView: Codable, Equatable {
 
 struct NextSetView: Codable, Equatable {
     var warmup: Bool
+    var fast: Bool
     var number: Int
     var count: Int
     var style: String?

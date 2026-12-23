@@ -90,15 +90,34 @@ test("the llms summary says what's free, what's paid and what's open source", ()
   for (const s of ["Stadig Lift", "Stadig Macro", "Stadig Premium", "closed source", "shares the first three"]) assert.ok(site.llmsSummary.includes(s), s);
 });
 
-const legal = () => [site.premiumPrivacy, site.premiumTerms];
+const legal = () => [site.premiumPrivacy, site.premiumTerms, site.premiumDelete];
 const bodies = () => legal().flatMap((p) => [p.lede, ...p.sections.flatMap((s) => s.items.map((i) => i.body))]);
 
 test("Premium's privacy page says what each service receives, and how to delete it all", () => {
   const terms = site.premiumPrivacy.sections.flatMap((s) => s.items.map((i) => i.term));
-  for (const name of ["Clerk", "RevenueCat", "PostHog", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "A food database provider"]) {
+  for (const name of ["Clerk", "RevenueCat", "PostHog", "Expo", "OpenRouter", "Laravel Cloud", "Neon", "Cloudflare R2", "Resend", "A food database provider"]) {
     assert.ok(terms.includes(name), name);
   }
   assert.match(JSON.stringify(site.premiumPrivacy), /Settings, then Delete account/);
+  assert.match(JSON.stringify(site.premiumPrivacy), /\(\/premium\/delete-account\)/);
+});
+
+// Google Play checks this page: it has to name the app and developer as the store does, and work without the app.
+test("the account deletion page says how, what goes, what stays, and that a subscription needs cancelling", () => {
+  const t = JSON.stringify(site.premiumDelete);
+  for (const part of ["Stadig Premium", "OmegaFyt", "Svindland Software LLC", "Delete account", "progress photo", "up to 30 days", "PostHog", "RevenueCat", "doesn't cancel"]) {
+    assert.ok(t.includes(part), part);
+  }
+  assert.ok(site.premiumLinks.some((l) => l.href === "/premium/delete-account"));
+});
+
+test("the deletion form goes to Premium's server, and the page promises only what that does", () => {
+  const { request } = site.premiumDelete;
+  assert.match(request.action, /^https:\/\/[^/]+\/api\/AccountDeletion$/);
+  assert.match(request.note, /24 hours/);
+  // Nobody does this by hand any more, and no record is left for someone to ask about.
+  const t = JSON.stringify([site.premiumDelete, site.premiumPrivacy]);
+  for (const old of ["within 30 days of you asking", "private tracker", "aren't deleted with it", "leaves them"]) assert.ok(!t.includes(old), old);
 });
 
 test("the terms say how the subscription renews and how to cancel it", () => {

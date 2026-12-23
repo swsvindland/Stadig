@@ -141,6 +141,33 @@ private func sessionEyebrow(_ state: SessionActivityAttributes.ContentState) -> 
     return label.isEmpty ? "Up now" : "Up now · \(label)"
 }
 
+/// What's next, beside the countdown: "Next · set 2 of 3" over its target. A cardio piece has only its words, which run wider than
+/// there's room for, and a line cut at "Level 8 un…" would leave out the amount: then they're set below, on two lines.
+private struct NextLabel: View {
+    let set: SetLine
+    let size: CGFloat
+    /// The words' size when they're set below.
+    let words: CGFloat
+
+    private var line: some View {
+        Text(set.label.isEmpty ? "Next" : "Next · \(set.label)").eyebrow(size: size).foregroundStyle(Ink.text3)
+    }
+
+    var body: some View {
+        if set.target == nil {
+            ViewThatFits(in: .horizontal) {
+                line
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Next").eyebrow(size: size).foregroundStyle(Ink.text3)
+                    Text(set.label).font(.system(size: words, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+                }
+            }
+        } else {
+            line
+        }
+    }
+}
+
 struct SessionBanner: View {
     let title: String
     let state: SessionActivityAttributes.ContentState
@@ -150,8 +177,10 @@ struct SessionBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
+                // A cardio baseline's "Up now · 12 minutes at a level you can hold" just passes the narrowest iPhone's width.
                 Text(sessionEyebrow(state))
                     .eyebrow()
+                    .minimumScaleFactor(0.9)
                     .foregroundStyle(.tint)
                     .layoutPriority(1)
                 Spacer(minLength: 8)
@@ -162,7 +191,7 @@ struct SessionBanner: View {
                     RestCountdown(end: end, size: 58)
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(set.label.isEmpty ? "Next" : "Next · \(set.label)").eyebrow().foregroundStyle(Ink.text3)
+                        NextLabel(set: set, size: 11, words: 17)
                         if let target = set.target {
                             Text(target).numeral(26, weight: .heavy)
                         }
@@ -249,7 +278,7 @@ struct SessionStandBy: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 6 * u) {
                     if state.restEndsAt != nil {
-                        Text(set.label.isEmpty ? "Next" : "Next · \(set.label)").eyebrow(size: 13 * u).foregroundStyle(Ink.text3)
+                        NextLabel(set: set, size: 13 * u, words: 34 * u)
                         if let target = set.target { setTarget(target, size: 80 * u).padding(.vertical, -12 * u) }
                         if let message = state.message {
                             Text(message)
@@ -358,8 +387,8 @@ struct IslandCompactTrailing: View {
                 .foregroundStyle(Ink.Island.accent)
                 .frame(width: 42, alignment: .trailing)
         } else {
-            // Sixty points: the set, or a styled set's style.
-            Text(SetLine(state.detail).short)
+            // Sixty points: the set, a styled set's style, or what a cardio machine is set to.
+            Text(state.short ?? SetLine(state.detail).short)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Ink.Island.accent)
                 .lineLimit(1)

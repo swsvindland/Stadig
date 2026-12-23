@@ -75,6 +75,11 @@ public struct Day: Hashable, Comparable, Sendable, Strideable, CustomStringConve
         return gregorian.date(from: DateComponents(year: c.year, month: c.month, day: c.day)) ?? Date(timeIntervalSince1970: 0)
     }
 
+    /// A moment before this day has begun anywhere: no time zone is a whole day from GMT, so nothing
+    /// earlier can fall on it or after it. Lets a search through years of dates pass over the old ones
+    /// without asking a time zone about each.
+    public var beforeAnywhere: Date { Date(timeIntervalSince1970: Double(ordinal - 1) * 86_400) }
+
     public func date(timeZone: TimeZone) -> Date {
         date(calendar: Day.gregorian(in: timeZone))
     }
@@ -169,19 +174,60 @@ public struct Day: Hashable, Comparable, Sendable, Strideable, CustomStringConve
     /// "2026-10-15".
     public var iso: String {
         let c = components
-        return String(format: "%04d-%02d-%02d", c.year, c.month, c.day)
+        guard (0...9999).contains(c.year) else { return String(format: "%04d-%02d-%02d", c.year, c.month, c.day) }
+        // Written digit by digit: every record saved or published has a few, and a format string is slow to read.
+        return String(unsafeUninitializedCapacity: 10) { text in
+            func write(_ value: Int, at end: Int, digits: Int) {
+                var rest = value
+                for i in 0..<digits {
+                    text[end - i] = UInt8(ascii: "0") + UInt8(rest % 10)
+                    rest /= 10
+                }
+            }
+            write(c.year, at: 3, digits: 4)
+            text[4] = UInt8(ascii: "-")
+            write(c.month, at: 6, digits: 2)
+            text[7] = UInt8(ascii: "-")
+            write(c.day, at: 9, digits: 2)
+            return 10
+        }
     }
 
     /// Nil unless it's a real yyyy-mm-dd date: "2026-02-30" or "2026-x-10-18" would otherwise land on
     /// some other day.
     public init?(iso: String) {
-        let parts = iso.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-        guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2] else { return nil }
+        guard let (year, month, day) = Self.plainDigits(iso) ?? Self.looseDigits(iso) else { return nil }
         // Bounded before the arithmetic, which would overflow and trap on a corrupt "2026-01-9223372036854775807".
         guard (0...999_999).contains(year), (1...12).contains(month), (1...31).contains(day) else { return nil }
         let parsed = Day(year: year, month: month, day: day)
         guard parsed.components == (year, month, day) else { return nil }
         self = parsed
+    }
+
+    /// The numbers in text written as `iso` writes it, four digits, two and two: read straight from the
+    /// bytes, since opening an app reads one or more for every record it has. Nil for anything else.
+    private static func plainDigits(_ iso: String) -> (Int, Int, Int)? {
+        let read = iso.utf8.withContiguousStorageIfAvailable { text -> (Int, Int, Int)? in
+            guard text.count == 10, text[4] == UInt8(ascii: "-"), text[7] == UInt8(ascii: "-") else { return nil }
+            func number(_ range: Range<Int>) -> Int? {
+                var value = 0
+                for i in range {
+                    let digit = Int(text[i]) - Int(UInt8(ascii: "0"))
+                    guard (0...9).contains(digit) else { return nil }
+                    value = value * 10 + digit
+                }
+                return value
+            }
+            guard let year = number(0..<4), let month = number(5..<7), let day = number(8..<10) else { return nil }
+            return (year, month, day)
+        }
+        return read ?? nil
+    }
+
+    private static func looseDigits(_ iso: String) -> (Int, Int, Int)? {
+        let parts = iso.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2] else { return nil }
+        return (year, month, day)
     }
 
     public var description: String { iso }

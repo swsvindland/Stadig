@@ -101,6 +101,141 @@ struct SupersetTests {
         #expect(withRow.current.map { withRow.items[$0.item].exerciseID } == "barbell-bench-press")
     }
 
+    @Test("after both lifts comes the full rest, the one the session's length counts")
+    func fullRestAfterTheRound() {
+        var live = session(partnerWarmsUp: true)
+        _ = walk(&live, limit: 4)
+        var rests: [Int?] = []
+        for _ in 0..<6 {
+            _ = walk(&live, limit: 1)
+            rests.append(live.rest?.plan.target)
+        }
+        // Bench, over to the row, then the row's own two minutes before the bench again.
+        #expect(rests == [20, 120, 20, 120, 20, nil])
+
+        // A lift with a set more than its partner does it on its own rest.
+        var uneven = session()
+        uneven.addSet(item: 0, now: Self.start)
+        _ = walk(&uneven, limit: 3)
+        rests = []
+        for _ in 0..<7 {
+            _ = walk(&uneven, limit: 1)
+            rests.append(uneven.rest?.plan.target)
+        }
+        #expect(rests == [20, 120, 20, 120, 20, 120, nil])
+    }
+
+    @Test("the session's rests add up to its estimate, superset and all")
+    func restsMatchTheEstimate() {
+        for partnerWarmsUp in [false, true] {
+            var live = session(partnerWarmsUp: partnerWarmsUp)
+            let plan = live.plan
+            var seconds = PlannedItem.setupSeconds
+            while let current = live.current {
+                let item = live.items[current.item].plan
+                let set = live.items[current.item].sets[current.set].prescription
+                _ = walk(&live, limit: 1)
+                // A warm-up's minute has its breather in it.
+                seconds += item.estimatedSeconds(of: set).work + (set.kind == .warmup ? 0 : live.rest?.plan.target ?? item.rest.target)
+            }
+            #expect(Int((Double(seconds) / 60).rounded()) == plan.estimatedMinutes)
+        }
+    }
+
+    @Test("a mobility drill goes in the full rests, after the pair in a superset, never in a warm-up's breather or the walk over")
+    func drillInFullRests() {
+        var live = session(partnerWarmsUp: true)
+        live.items[0].plan.restFiller = "hip-90-90-switches"
+        var fillers: [String?] = []
+        for _ in 0..<9 {
+            _ = walk(&live, limit: 1)
+            fillers.append(live.rest?.filler)
+        }
+        #expect(fillers == [nil, nil, nil, nil, nil, "hip-90-90-switches", nil, "hip-90-90-switches", nil])
+        // Alone, the lift's own rests.
+        var alone = session()
+        alone.items[0].plan.restFiller = "hip-90-90-switches"
+        alone.splitSuperset(item: 0, now: Self.start)
+        fillers = []
+        for _ in 0..<7 {
+            _ = walk(&alone, limit: 1)
+            fillers.append(alone.rest?.filler)
+        }
+        #expect(fillers == [nil, nil, nil, "hip-90-90-switches", "hip-90-90-switches", "hip-90-90-switches", nil])
+    }
+
+    @Test("Next names the exercise the session really goes to, the partner in a superset, at every set")
+    func nextIsWhereItGoes() {
+        for partnerWarmsUp in [false, true] {
+            var live = session(partnerWarmsUp: partnerWarmsUp)
+            live.items.append(LiveItem(plan: DockSupport.item("cable-curl", [Self.set(.working, 20, 12)])))
+            var wrong: [String] = []
+            while let current = live.current {
+                let said = live.nextItem(after: current.item)
+                // Where the session is once it's moved off this exercise.
+                var ahead = live
+                while ahead.current?.item == current.item { _ = walk(&ahead, limit: 1) }
+                if said != ahead.current?.item { wrong.append("\(live.items[current.item].exerciseID) set \(current.set + 1): \(said ?? -1)") }
+                _ = walk(&live, limit: 1)
+            }
+            #expect(wrong.isEmpty, "\(wrong)")
+        }
+    }
+
+    @Test("while a superset warms up the page says how it goes; not once its work starts, or split")
+    func warmupLine() {
+        var live = session(partnerWarmsUp: true)
+        #expect(live.supersetWarmupLine(item: 0) == "Warm up both, then alternate")
+        #expect(live.supersetWarmupLine(item: 1) == "Warm up both, then alternate")
+        _ = walk(&live, limit: 3)
+        // On to the row's one warm-up: still both.
+        #expect(live.supersetWarmupLine(item: 1) == "Warm up both, then alternate")
+        _ = walk(&live, limit: 1)
+        #expect(live.supersetWarmupLine(item: 0) == nil)
+        // Pull-ups have no warm-up of their own.
+        var pullUps = session()
+        #expect(pullUps.supersetWarmupLine(item: 0) == "Warm up, then alternate")
+        pullUps.splitSuperset(item: 0, now: Self.start)
+        #expect(pullUps.supersetWarmupLine(item: 0) == nil)
+    }
+
+    @Test("the rest to come, said before a set is done, is the one it gets: breather, switch or full")
+    func restToCome() {
+        for partnerWarmsUp in [false, true] {
+            var live = session(partnerWarmsUp: partnerWarmsUp)
+            var said: [Int] = []
+            while let current = live.current, said.count < 20 {
+                let coming = live.restAfterCurrentSet
+                _ = walk(&live, limit: 1)
+                #expect(coming == live.rest?.plan.target ?? 0, "set \(said.count + 1), item \(current.item)")
+                said.append(coming)
+            }
+            // Bench's breathers, its switches and the pull-ups' full rests, and none after the last set.
+            if !partnerWarmsUp { #expect(said == [45, 45, 75, 20, 120, 20, 120, 20, 0]) }
+        }
+        #expect(session().restAfterCurrentSet == 45)
+    }
+
+    @Test("a rest's advice is for the lift that's next: a partner's set shows its own, never the other lift's")
+    func adviceIsForTheNextSet() throws {
+        var live = session()
+        _ = walk(&live, limit: 4)
+        // The bench's first set is in; the pull-up that's next has nothing to say yet.
+        let bench = try #require(live.message)
+        #expect(live.current?.item == 1)
+        #expect(live.nextSetMessage == nil)
+        // Back to the bench after the pull-up: the bench's advice, not the pull-up's.
+        _ = walk(&live, limit: 1)
+        #expect(live.message != nil)
+        #expect(live.nextSetMessage == bench)
+        // On its own, a lift's advice shows in its own rest.
+        var alone = session()
+        alone.splitSuperset(item: 0)
+        _ = walk(&alone, limit: 4)
+        #expect(alone.nextSetMessage != nil)
+        #expect(alone.nextSetMessage == alone.message)
+    }
+
     @Test("a busy gym can split a superset: one exercise after the other, each with its own rest")
     func split() {
         var live = session()

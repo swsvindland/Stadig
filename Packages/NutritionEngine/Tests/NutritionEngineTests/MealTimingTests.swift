@@ -181,4 +181,21 @@ struct MealTimingTests {
         let r = report(entries, known: known)
         #expect(r.days.count == 2 && !r.hasEnough && r.advice == nil)
     }
+
+    /// The history reads the overnight fasts by themselves, without each day's meals: the same ones.
+    @Test func overnightsByThemselvesAreTheDaysOwn() throws {
+        let history = LongHistory(years: 1, now: at(monday, 13), calendar: calendar)
+        let range = DayRange(history.today.adding(days: -365), history.today)
+        // Every fifth day wasn't logged in full, so some nights can't be read.
+        let known = Set(range.days.filter { $0.ordinal % 5 != 0 })
+        let days = MealTiming.days(
+            history.entries, in: range, known: known, bedtime: { $0.at(hour: 23, minute: 0, calendar: calendar) }, proteinPerMeal: nil,
+            calendar: calendar)
+        var expected: [Day: MealGap] = [:]
+        for day in days { expected[day.day] = day.overnight }
+        #expect(expected.count > 150)
+        #expect(MealTiming.overnights(history.entries, in: range, known: known, calendar: calendar) == expected)
+        #expect(MealTiming.overnights(history.entries.reversed(), in: range, known: known, calendar: calendar) == expected, "in any order")
+        #expect(MealTiming.overnights([], in: range, known: known, calendar: calendar).isEmpty)
+    }
 }

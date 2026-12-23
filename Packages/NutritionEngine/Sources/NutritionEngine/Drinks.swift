@@ -161,7 +161,7 @@ public enum Caffeine {
     public static let halfLife: TimeInterval = 5 * 3600
     /// Up to 400 mg a day is fine for most adults (FDA, EFSA).
     public static let defaultLimit = 400.0
-    /// Coffee within about 8 hours of bed measurably cuts sleep (Gardiner et al., 2023).
+    /// A round rule: a coffee needs about 8.8 hours clear of bed and a large dose 13 (Gardiner et al., 2023).
     public static let cutoffBeforeBed: TimeInterval = 8 * 3600
     /// Still active at bedtime that's worth a word.
     public static let bedtimeConcern = 50.0

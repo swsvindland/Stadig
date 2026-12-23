@@ -25,13 +25,6 @@ nonisolated enum WatchJSON {
     }
 }
 
-/// A countdown or stopwatch the Watch is running for one item: a timed drill or conditioning.
-nonisolated struct ItemTimer: Codable, Hashable, Sendable {
-    var item: UUID
-    var set: Int
-    var started: Date
-}
-
 /// The session in progress and what the Watch keeps alongside it. Saved after every change so a
 /// relaunch picks up where the person left off.
 nonisolated struct StoredSession: Codable, Sendable {
@@ -41,6 +34,12 @@ nonisolated struct StoredSession: Codable, Sendable {
     var timer: ItemTimer?
     /// The person chose to end before every item was done.
     var wrappingUp = false
+
+    /// The session after a change, made here or on the phone, and the clock with it if it goes on.
+    mutating func move(to after: LiveSession) {
+        if let timer, !timer.goesOn(from: live, to: after) { self.timer = nil }
+        live = after
+    }
 }
 
 /// Small JSON files in Application Support.

@@ -26,6 +26,22 @@ struct SwapOptionsTests {
         #expect(!options("", avoid: [first.id]).contains { $0.id == first.id })
     }
 
+    /// The nearest thing to a machine's steady piece is its own intervals, and someone who can't have the machine, or wants
+    /// an easy day, isn't asking for those.
+    @Test(arguments: [("stairmaster-zone-2", "stairmaster-intervals"), ("stairmaster-intervals", "stairmaster-zone-2")])
+    func cardioOffersItsOwnKindFirst(id: String, theOther: String) throws {
+        let current = Fixture.catalog.resolve(id)
+        let style = try #require(current.conditioning?.style)
+        let found = SwapOptions.options(for: current, query: "", catalog: Fixture.catalog, availability: availability, injuries: [], avoid: [])
+        let same = found.prefix { $0.conditioning?.style == style }
+        #expect(same.count >= 3 && found.count <= 20)
+        #expect(found.dropFirst(same.count).allSatisfy { $0.conditioning?.style != style })
+        #expect(found.dropFirst(same.count).first?.id == theOther)
+        // Otherwise the best fits in their order.
+        let best = Substitutions.candidates(for: current, in: Fixture.catalog.all, availability: availability, limit: .max).map(\.id)
+        #expect(same.map(\.id) == best.filter { Fixture.catalog.resolve($0).conditioning?.style == style })
+    }
+
     @Test func aSearchLooksThroughTheGymsStrengthExercises() {
         let found = options("press")
         #expect(!found.isEmpty && found.count <= 30)

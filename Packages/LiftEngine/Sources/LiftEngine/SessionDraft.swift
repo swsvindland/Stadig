@@ -13,21 +13,25 @@ public struct SessionDraft: Sendable {
     public var timerStart: Date?
     /// A rest-pause or drop set's bursts or drops, as they'll be logged with it; nil for a straight set.
     public var parts: PartsDraft?
+    /// A cardio piece's clock, numbers and stage; nil for anything else.
+    public var cardio: CardioDraft?
     /// The gym's steps for the set's exercise, and the reps a new weight works a styled set's parts out from.
     private var increments: GymIncrements?
     private var styledReps: Int?
 
     public init() {}
 
-    /// Fills the load, reps and parts for a set from its prescription and where its load starts. The
-    /// same set again keeps what's been changed.
-    public mutating func prepare(_ set: LiveSet, startingLoad: Double, increments: GymIncrements) {
+    /// Fills the load, reps and parts for a set from its prescription and where its load starts, and takes
+    /// a cardio piece's entry to begin with. The same set again keeps what's been changed, and the entry
+    /// it has, clock and all.
+    public mutating func prepare(_ set: LiveSet, startingLoad: Double, increments: GymIncrements, cardio: CardioDraft? = nil) {
         guard setID != set.id else { return }
         setID = set.id
         reps = set.prescription.targetReps
         loadKg = startingLoad
         adopt(set.prescription, increments: increments)
         parts = set.prescription.style.map { PartsDraft(style: $0, parts: set.prescription.parts ?? []) }
+        self.cardio = cardio
         timerStart = nil
     }
 
@@ -62,11 +66,6 @@ public struct SessionDraft: Sendable {
         return elapsed ?? prescription.seconds
     }
 
-    /// A conditioning exercise's minutes when Done is tapped: the whole minutes its clock ran (at least one), else the plan's.
-    public func conditioningMinutes(_ plan: ConditioningPlan, now: Date) -> Int {
-        timerStart.map { max(1, Int(now.timeIntervalSince($0) / 60)) } ?? plan.minutes
-    }
-
     /// After `undoLastSet`: the set's numbers as logged, and the parts as logged, and the reps and weights
     /// that differ from the plan as changed by hand, so a new weight keeps them as it would have before.
     public mutating func undone(set: LiveSet, logged: LoggedSet, prescription: SetPrescription, increments: GymIncrements) {
@@ -75,6 +74,7 @@ public struct SessionDraft: Sendable {
         reps = logged.reps
         adopt(prescription, increments: increments)
         parts = prescription.style.map { PartsDraft(style: $0, logged: logged.parts ?? [], planned: prescription.parts ?? []) }
+        cardio = nil
         timerStart = nil
     }
 

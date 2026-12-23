@@ -170,8 +170,10 @@ struct YourShapeCard: View {
             Text("Your shape").font(.title2.weight(.bold)).foregroundStyle(Ink.text).padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
             ShapeBody(scores: scores, sideBySide: true)
+            SourcesLink(SystemSources.shape, screen: "progress.shape").padding(.horizontal, 4)
         }
         .inkCard(padding: 18)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progress.shape")
         // The other app's summary is read from the shared container: again whenever the analysis
         // (and this app's own summary with it) changes.
@@ -250,6 +252,7 @@ struct YourShapeScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !wide { DetailHeader(eyebrow: eyebrow, title: "Your shape") }
                 ShapeBody(scores: scores)
+                SourcesLink(SystemSources.shape, screen: "progress.shapeScreen").padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)

@@ -37,8 +37,16 @@ final class SetDraft {
         set { draft.parts = newValue }
     }
 
-    /// A conditioning exercise's minutes when Done is tapped: its clock's, else the plan's.
-    func conditioningMinutes(_ plan: ConditioningPlan, now: Date) -> Int { draft.conditioningMinutes(plan, now: now) }
+    /// A cardio piece's clock, its numbers and how far through entering them it is; nil for anything else. The clock is the
+    /// session's (`startCardio`, `finishCardio`), so this one can be made again from it after the app was closed.
+    var cardio: CardioDraft? {
+        get { draft.cardio }
+        set { draft.cardio = newValue }
+    }
+
+    /// The session's mobility test while it's taken: kept here so a hold goes on counting when the board
+    /// or the dock takes the other's place, and Undo finds what was saved.
+    var testDraft = MobilityTestDraft(.hip9090)
 
     /// The parts as they stand; none for a straight set.
     var parts: [SetPart] { styledParts?.parts ?? [] }
@@ -46,16 +54,19 @@ final class SetDraft {
     var partsEdited: Bool { styledParts?.edited ?? false }
 
     /// Fills the load, reps and parts for a set from its prescription, or a sensible starting guess
-    /// when the person is picking a weight. The same set again keeps what's been changed.
+    /// when the person is picking a weight. The same set again keeps what's been changed, and its cardio goes by the
+    /// session's clock.
     func prepare(item index: Int, set setIndex: Int, model: AppModel) {
         guard let live = model.live, live.items.indices.contains(index), live.items[index].sets.indices.contains(setIndex) else { return }
         let item = live.items[index]
         let set = item.sets[setIndex]
-        guard setID != set.id else { return }
+        guard setID != set.id else { return followCardio(index, model) }
+        if let test = item.mobilityTest { testDraft = MobilityTestDraft(test) }
         let exercise = model.catalog.resolve(item.exerciseID)
         draft.prepare(
             set, startingLoad: model.startingLoad(for: set, at: setIndex, of: item, exercise: exercise),
-            increments: model.gymForToday.increments(for: exercise))
+            increments: model.gymForToday.increments(for: exercise),
+            cardio: CardioDraft(resuming: item, exercise: exercise, distance: model.units.distance))
     }
 
     /// Whether Missed asks how many first: only when the reps are still at or over the target.
@@ -91,6 +102,66 @@ final class SetDraft {
                 seconds: seconds, environment: environment, now: Date())
         }
         timerStart = nil
+    }
+
+    /// Start on the cardio piece, kept in the session so it goes on with the app closed.
+    func startCardio(item index: Int, model: AppModel, now: Date = Date()) {
+        guard isOpenCardio(index, model) else { return }
+        model.update { $0.startConditioning(item: index, now: now) }
+        followCardio(index, model)
+    }
+
+    /// Done on it: its time stands, and the numbers are asked for.
+    func finishCardio(item index: Int, model: AppModel, now: Date = Date()) {
+        guard isOpenCardio(index, model) else { return }
+        model.update { $0.endConditioning(item: index, now: now) }
+        followCardio(index, model)
+    }
+
+    /// A Done pressed by mistake taken back: the clock goes on as if it hadn't been.
+    func keepCardioGoing(item index: Int, model: AppModel, now: Date = Date()) {
+        guard isOpenCardio(index, model), var kept = cardio, kept.keepGoing(now: now) else { return }
+        model.update { $0.keepConditioningGoing(item: index, now: now) }
+        followCardio(index, model)
+    }
+
+    /// The clock is the session's alone: what's on the screen is started, stopped and put away with it, never by itself.
+    private func followCardio(_ index: Int, _ model: AppModel) {
+        guard let live = model.live, live.items.indices.contains(index) else { return }
+        cardio?.follow(live.items[index])
+    }
+
+    /// Rates the cardio piece, which logs it; "Didn't finish" with the amount still at the target asks how far first.
+    func rateCardio(_ rating: SetRating, item index: Int, model: AppModel, now: Date = Date()) {
+        let logged = cardio?.rate(rating, now: now)
+        logCardio(logged, item: index, model: model, now: now)
+        if logged == nil, cardio?.stage == .howFar { AccessibilityNotification.Announcement("How far did you get?").post() }
+    }
+
+    /// Logs the cardio piece that wasn't finished, with how far it got.
+    func logHowFar(item index: Int, model: AppModel, now: Date = Date()) {
+        logCardio(cardio?.logHowFar(now: now), item: index, model: model, now: now)
+    }
+
+    /// Whether the numbers here are for the session's piece, and it's still to be logged: a second tap, or the Watch's log of
+    /// it meanwhile, leaves nothing to write.
+    private func isOpenCardio(_ index: Int, _ model: AppModel) -> Bool {
+        guard let live = model.live, live.items.indices.contains(index) else { return false }
+        // One skipped whole still has its set open.
+        return !live.items[index].isDone && live.items[index].sets.contains { $0.id == setID && $0.isOpen }
+    }
+
+    /// The heart rate is what was measured while the clock ran, however long the numbers took to put right after it.
+    private func logCardio(_ logged: CardioDraft.Logged?, item index: Int, model: AppModel, now: Date) {
+        guard let logged, isOpenCardio(index, model), let live = model.live else { return }
+        let average = live.averageHeartRate(from: logged.from, to: logged.to)
+        let zones = live.zoneMinutes(from: logged.from, to: logged.to, zones: model.heartRateZones)
+        model.update {
+            $0.logConditioning(
+                item: index, minutes: logged.minutes, averageHeartRate: average, zoneMinutes: zones, result: logged.result,
+                doneAt: logged.to, now: now)
+        }
+        AccessibilityNotification.Announcement("Logged").post()
     }
 
     /// Takes back the set just logged (Undo in the rest, on the floor and on the scoreboard): the
@@ -136,6 +207,7 @@ extension SetChip {
         case .asManyAsYouCan: "As many as you can"
         case .findWeight: "Find weight"
         case .easy: "Easy"
+        case .fast: "Fast"
         }
     }
 }
@@ -143,7 +215,7 @@ extension SetChip {
 /// The set a rest follows, as the rest names it ("Set 2 logged · Just right"), and whether Undo
 /// takes it back.
 struct JustLogged: Equatable {
-    /// "Set 2", "Warm-up".
+    /// "Set 2", "Warm-up", "Fast 1".
     var name: String
     var rating: SetRating?
     /// The rating, or a rep-out's reps.
@@ -157,7 +229,7 @@ struct JustLogged: Equatable {
 extension JustLogged {
     /// The words for the facts LiftEngine works out. In an extension, so the memberwise initializer stays.
     init(_ facts: JustLoggedFacts) {
-        name = facts.warmup ? "Warm-up" : "Set \(facts.number)"
+        name = facts.warmup ? "Warm-up" : "\(facts.fast ? "Fast" : "Set") \(facts.number)"
         rating = facts.rating
         detail = facts.warmup ? nil : facts.rating?.label ?? facts.repOutReps.map { "\($0) reps" }
         undoable = facts.undoable

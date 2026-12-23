@@ -38,6 +38,11 @@ struct SlotInspector: View {
                 if strength {
                     let styles = model.slotStyles(for: day, of: mesocycle)[slot.id] ?? [:]
                     WeekSetsRow(weeks: ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: styles), reps: slot.repRange.label)
+                    if let line = FastSets.line(slot) {
+                        Text("\(line), as fast as good form allows. They don't count as hard sets.").font(.footnote).foregroundStyle(Ink.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("program.fastLine")
+                    }
                     restLines
                 }
                 RefitCard(mesocycle: mesocycle, day: day)
@@ -114,6 +119,7 @@ struct SlotInspector: View {
                     }
                     .padding(.top, 6)
                 }
+                SourcesLink([SystemSources.strength, LiftSources.program, LiftSources.effort, LiftSources.rest], screen: "program")
             }
         } else {
             Text("Not done yet. Once it's in a session, its estimated one-rep max and its line show here.")
@@ -129,7 +135,7 @@ struct SlotInspector: View {
         let group = slots.first { $0.id == slot.id }?.supersetGroup
         let partners = group == nil ? [] : slots.filter { $0.id != slot.id && $0.supersetGroup == group }
         RowCard(minHeight: 40) {
-            InspectorLine(title: "Rest", value: Format.duration(slot.restSeconds))
+            InspectorLine(title: "Rest", value: Format.duration(slot.startingRest(model.catalog.resolve(slot.exerciseID))))
             if let filler = slot.restFiller { InspectorLine(title: "In the rests", value: model.catalog.resolve(filler).name) }
             if !partners.isEmpty {
                 InspectorLine(title: "Superset with", value: partners.map { model.catalog.resolve($0.exerciseID).name }.joined(separator: ", "))
@@ -311,6 +317,7 @@ struct BlockOverview: View {
                     if let confidence = mesocycle.rationale.confidence {
                         Text(confidence).font(.footnote).foregroundStyle(Ink.text3)
                     }
+                    SourcesLink(LiftSources.block, screen: "program.block")
                 }
                 .card(padding: 14, radius: 18)
                 let priorities = mesocycle.priorities.filter { $0.emphasis != 0 }

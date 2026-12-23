@@ -43,6 +43,23 @@ public enum SetFatigue {
         return max(0, seconds - 3 * set.reps)
     }
 
+    /// Whether a missed set came out more than a rep under what the set before left it after its rest,
+    /// at whatever weight each was: short by more than fatigue explains. Ratings are taken at their
+    /// word, so an old session reads the same however the person's trust moves later.
+    public static func fellShort(_ set: LoggedSet, after before: LoggedSet, exercise: some ExerciseTraits) -> Bool {
+        guard set.rating == .red, before.reps > 0 else { return false }
+        let reserve = before.rating?.nominalRIR ?? (before.reachedFailure ? 0 : 1)
+        var left = capacity(after: before.reps, reserve: reserve, restSeconds: rest(before: set), exercise: exercise)
+        let from = OneRepMax.effectiveLoad(before.loadKg, basis: exercise.loadBasis, bodyweightKg: before.bodyweightKg)
+        let to = OneRepMax.effectiveLoad(set.loadKg, basis: exercise.loadBasis, bodyweightKg: set.bodyweightKg)
+        if abs(from - to) > 0.01 {
+            guard from > 0, to > 0 else { return false }
+            // The reps those would be at this set's weight; none left when it's past them, which isn't the rest's doing.
+            left = 30 * (e1rm(load: from, capacity: left) / to - 1)
+        }
+        return Double(set.reps) < left - Calibration.tolerance
+    }
+
     /// The 1RM a capacity at a weight stands for: Epley, with the reps not yet whole.
     static func e1rm(load: Double, capacity: Double) -> Double {
         capacity <= 1 ? load : load * (1 + capacity / 30)

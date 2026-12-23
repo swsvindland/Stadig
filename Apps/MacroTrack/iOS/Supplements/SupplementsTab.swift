@@ -73,6 +73,8 @@ struct SupplementsTab: View {
                     ForEach(model.activeSupplements) { row($0) }
                 } header: {
                     Text("Taking").eyebrow()
+                } footer: {
+                    SupplementSources()
                 }
                 let paused = model.supplements.filter(\.paused)
                 if !paused.isEmpty {

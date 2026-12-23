@@ -759,6 +759,22 @@ struct RecordStoreCacheTests {
         #expect(store.all(Lift.self).count == 39, "the newer-version record stays unreadable here")
     }
 
+    @Test func yearsOfRecordsAreReadInOrderWithTheUnreadableLeftOut() throws {
+        // Enough for several batches, which are decoded on every core at once.
+        let store = memoryStore()
+        let count = RecordStore.decodeBatch * 5 + 17
+        // Saved out of order: 7 and the count share no factor, so each moment comes once.
+        let lifts = (0..<count).map { Lift(name: "Lift \($0)", reps: $0 % 12, updatedAt: t0 + Double($0 * 7 % count)) }
+        store.save(lifts)
+        store.insertRawRow(kind: Lift.kind, uuid: UUID(), updatedAt: t0 + 100, schemaVersion: 2, payload: Data("not a lift".utf8))
+        let deleted = lifts[count / 2]
+        store.delete(Lift.self, id: deleted.id)
+
+        let read = store.all(Lift.self)
+
+        #expect(read == lifts.filter { $0.id != deleted.id }.sorted { $0.updatedAt > $1.updatedAt })
+    }
+
     @Test func deletionsStickAtTheirEdges() throws {
         let store = memoryStore()
         // Another device's clock was a day ahead: the deletion still lands after its edit.

@@ -1,5 +1,4 @@
 import ExerciseLibrary
-import HealthBridge
 import LiftEngine
 import SwiftUI
 import SystemCore
@@ -52,6 +51,16 @@ struct SettingsView: View {
                 } header: {
                     Text("Gym").eyebrow()
                 }
+                Section {
+                    NavigationLink {
+                        SourcesPage()
+                    } label: {
+                        SettingsRowLabel(title: "Sources", caption: "The studies and guidelines behind your program, your scores and the advice here")
+                    }
+                    .accessibilityIdentifier("settings.sources")
+                } header: {
+                    Text("Where the numbers come from").eyebrow()
+                }
                 TrainingSections()
                 DataSections(prompts: $prompts)
             }
@@ -60,12 +69,13 @@ struct SettingsView: View {
         .inkList()
         .dataPrompts($prompts)
         #if DEBUG
-        // `-settingsPage profile|outside|gym|focus` opens that page of Settings.
+        // `-settingsPage profile|outside|gym|sources|focus` opens that page of Settings.
         .navigationDestination(item: $debugPage) { page in
             switch page {
             case "profile": if let profile = model.profile { ProfileEditor(profile: profile) }
             case "outside": if let profile = model.profile { RecurringScreen(profile: profile) }
             case "gym": GymEditor(gym: model.gym)
+            case "sources": SourcesPage()
             default: FocusScreen()
             }
         }
@@ -206,26 +216,7 @@ struct TrainingSections: View {
         } footer: {
             Text("\(proportionTargets.detail) Focus areas come first, and nothing asks for fat loss once you're lean.")
         }
-        // Every device but the Mac has Health; there it can still be unavailable (switched off
-        // under tests), which leaves the rows in place with Connect off, as before.
-        if !Platform.isMac {
-            Section {
-                Button("Connect Apple Health") { Task { await model.connectHealth() } }
-                    .disabled(!HealthBridge.shared.isAvailable)
-                toggle("Save sessions to Health", \.saveToHealth)
-            } header: {
-                Text("Apple Health").eyebrow()
-            }
-        } else {
-            Section {
-                Text(
-                    "Apple Health lives on your iPhone, iPad, Apple Watch and Vision Pro, not this \(Platform.deviceName). What you log here, and the outside workouts your iPhone brings in from Health, reach it through iCloud. Steps, sleep, heart rate and Health's weigh-ins stay on your other devices, and sessions logged here aren't saved to Health."
-                )
-                .font(.callout).foregroundStyle(.secondary)
-            } header: {
-                Text("Apple Health").eyebrow()
-            }
-        }
+        HealthSection()
     }
 
     /// The chosen set, or the one for the person's standards.
@@ -339,6 +330,16 @@ struct DataSections: View {
                 "Stadig Lift is one of the Stadig apps, with \(AppID.macroTrack.displayName) for nutrition. Both are free and open source. Each works on its own; together they share setup, life modes, deloads and your scores."
             )
             .font(.footnote).foregroundStyle(.secondary)
+        }
+        // What the drawings' licence asks for: who made them, the original, the licence and that they're changed.
+        Section {
+            Text(
+                "The exercise drawings are adapted from [Workout Guide](https://github.com/bryllim/workout-guide), © 2026 [Bryl Lim](https://bryllim.com), which extends the original artwork by [Everkinetic](https://github.com/everkinetic/data). They're used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and so are [Stadig's changes to them](https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md)."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
+            .accessibilityIdentifier("settings.drawingCredit")
+        } header: {
+            Text("Credits").eyebrow()
         }
         #if DEBUG
         Section("Debug") {

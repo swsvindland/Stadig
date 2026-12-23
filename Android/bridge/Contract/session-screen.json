@@ -10,6 +10,7 @@
     },
     "position" : {
       "count" : 3,
+      "fast" : false,
       "number" : 2,
       "warmup" : false
     },

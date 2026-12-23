@@ -61,35 +61,59 @@ public struct TrustState: Hashable, Codable, Sendable {
         self.init(prior: experience.startingTrust)
     }
 
-    private var weighted: [(observation: CalibrationObservation, weight: Double)] {
-        let n = observations.count
-        return observations.enumerated().map { i, o in (o, o.weight * pow(Self.recency, Double(n - 1 - i))) }
+    /// What an observation counts for by how many came after it: `recency` to that power, worked out once.
+    private static let fading = (0..<kept).map { pow(recency, Double($0)) }
+
+    /// Every observation with its weight, the latest counting most.
+    private func eachWeighted(_ body: (CalibrationObservation, Double) -> Void) {
+        for (i, observation) in observations.enumerated() {
+            let since = observations.count - 1 - i
+            body(observation, observation.weight * (since < Self.fading.count ? Self.fading[since] : pow(Self.recency, Double(since))))
+        }
     }
 
     /// 0–1.
     public var score: Double {
-        let list = weighted
-        let total = list.map(\.weight).reduce(0, +)
-        let accurate = list.map { $0.weight * $0.observation.accuracy }.reduce(0, +)
+        var total = 0.0
+        var accurate = 0.0
+        eachWeighted { observation, weight in
+            total += weight
+            accurate += weight * observation.accuracy
+        }
         return (Self.priorStrength * prior + accurate) / (Self.priorStrength + total)
     }
 
     /// Reps of reserve the person systematically under- (positive) or over- (negative) states.
     public var bias: Double {
-        let list = weighted
-        let total = list.map(\.weight).reduce(0, +)
-        let sum = list.map { $0.weight * $0.observation.error }.reduce(0, +)
+        var total = 0.0
+        var sum = 0.0
+        eachWeighted { observation, weight in
+            total += weight
+            sum += weight * observation.error
+        }
         return sum / (Self.biasPriorStrength + total)
     }
 
-    /// The reserve a rating stands for once this person's bias is allowed for.
-    public func reserve(for rating: SetRating) -> Double {
-        switch rating {
-        case .red: 0
-        case .orange: clamp(rating.nominalRIR + bias, 0, 6)
-        case .green: clamp(rating.nominalRIR + bias, 1, 8)
+    /// The score and the bias at one moment. Each goes over every observation, so whatever reads many
+    /// sets takes one reading for all of them rather than asking again for each.
+    public struct Reading: Sendable {
+        public let score: Double
+        public let bias: Double
+
+        /// The reserve a rating stands for once this person's bias is allowed for.
+        public func reserve(for rating: SetRating) -> Double {
+            switch rating {
+            case .red: 0
+            case .orange: clamp(rating.nominalRIR + bias, 0, 6)
+            case .green: clamp(rating.nominalRIR + bias, 1, 8)
+            }
         }
     }
+
+    public var reading: Reading { Reading(score: score, bias: bias) }
+
+    /// The reserve a rating stands for once this person's bias is allowed for.
+    public func reserve(for rating: SetRating) -> Double { reading.reserve(for: rating) }
 
     public var evidenceCount: Int { observations.count }
 
@@ -119,6 +143,22 @@ public struct TrustState: Hashable, Codable, Sendable {
     public mutating func record(_ new: [CalibrationObservation]) {
         observations.append(contentsOf: new)
         if observations.count > Self.kept { observations.removeFirst(observations.count - Self.kept) }
+    }
+
+    /// Records a whole history given newest first: each piece's observations are in the order they were
+    /// made, and the pieces run backwards from the latest. Only the last few observations are kept, so
+    /// this stops asking once it has them, where `record` for every piece in turn would work out years
+    /// of evidence to throw it away.
+    public mutating func record<Piece>(newestFirst pieces: some Sequence<Piece>, evidence: (Piece) -> [CalibrationObservation]) {
+        var found: [[CalibrationObservation]] = []
+        var count = 0
+        for piece in pieces {
+            guard count < Self.kept else { break }
+            let new = evidence(piece)
+            count += new.count
+            found.append(new)
+        }
+        record(found.reversed().flatMap(\.self))
     }
 }
 

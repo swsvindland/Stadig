@@ -129,7 +129,7 @@ public enum SetStyles {
 
     /// The last two work sets become one styled set, with its parts. Fewer than two work sets are left alone.
     public static func styled(_ sets: [SetPrescription], style: SetStyle, increments: any LoadIncrements) -> [SetPrescription] {
-        let work = sets.indices.filter { sets[$0].kind != .warmup }
+        let work = sets.indices.filter { sets[$0].kind.countsAsWork }
         guard work.count >= 2, sets[work[work.count - 2]].loadKg != nil else { return sets }
         var result = sets
         result[work[work.count - 2]].style = style

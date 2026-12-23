@@ -1,6 +1,5 @@
 import FoodDatabase
 import FoodIntelligence
-import HealthBridge
 import NutritionEngine
 import SwiftUI
 import SystemCore
@@ -29,6 +28,9 @@ struct SettingsView: View {
     @State private var busy: String?
     @State private var message: String?
     @State private var editingLifeMode: LifeModePeriod?
+    #if DEBUG
+    @State private var debugPage: String?
+    #endif
 
     private func shows(_ section: SettingsPane) -> Bool { pane == nil || pane == section }
 
@@ -50,6 +52,11 @@ struct SettingsView: View {
         .debugSheet("lifeMode") {
             editingLifeMode = LifeModePeriod(kind: .vacation, start: model.today, createdBy: .macroTrack).edited(openEnded: false)
         }
+        #if DEBUG
+        // `-settingsPage sources`, with `-showSettings`, opens that page of Settings.
+        .navigationDestination(item: $debugPage) { _ in SourcesPage() }
+        .onAppear { if pane == nil { debugPage = LaunchOptions.current.value(after: "-settingsPage") } }
+        #endif
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "macrobackup") ?? .json, .json]) { result in
             switch result {
             case .success(let url):
@@ -80,6 +87,8 @@ struct SettingsView: View {
             if pane == nil { FormHeading(eyebrow: "Stadig Macro", title: "Settings") }
             Group {
                 if shows(.general) { general }
+                // The Mac's Settings window has them in a pane of their own.
+                if pane == nil { sources }
                 if shows(.intelligence) { intelligence }
                 if shows(.health) { health }
                 if shows(.data) { data }
@@ -88,6 +97,22 @@ struct SettingsView: View {
             .actionRows()
         }
         .inkForm()
+    }
+
+    private var sources: some View {
+        Section {
+            NavigationLink {
+                SourcesPage()
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Sources").foregroundStyle(Ink.text)
+                    Text("The studies and guidelines behind your targets and the advice here").font(.caption).foregroundStyle(Ink.text3)
+                }
+            }
+            .accessibilityIdentifier("settings.sources")
+        } header: {
+            Text("Where the numbers come from").eyebrow()
+        }
     }
 
     @ViewBuilder
@@ -218,22 +243,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     var health: some View {
-        Section {
-            if Platform.isMac {
-                Label("Apple Health isn't on the Mac", systemImage: "heart.slash")
-                    .accessibilityIdentifier("settings.healthElsewhere")
-            } else {
-                Button("Connect Apple Health", systemImage: "heart.fill") { Task { await model.connectHealth() } }
-                    .disabled(!HealthBridge.shared.isAvailable)
-                    .accessibilityIdentifier("settings.connectHealth")
-                Toggle("Save food and weigh-ins to Health", isOn: setting(\.saveToHealth))
-                    .accessibilityIdentifier("settings.saveToHealth")
-            }
-        } header: {
-            Text("Health").eyebrow()
-        } footer: {
-            if Platform.isMac { Text(HealthWords.notOnThisDevice) }
-        }
+        HealthSection()
 
         Section {
             let modes = model.lifeModes.filter { ($0.end ?? model.today) >= model.today }

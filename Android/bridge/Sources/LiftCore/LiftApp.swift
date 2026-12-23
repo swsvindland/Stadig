@@ -310,6 +310,8 @@ public final class LiftApp {
         state.snapshot = LiftSnapshot(
             profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, mesocycles: state.mesocycles, nutrition: nil,
             analysis: analysis, bodyweightKg: input.effectiveBodyweight, today: moment.today)
+        // The Android session has no controls for a mobility test yet, so its mobility is drills, stretches and light work.
+        state.snapshot?.offersMobilityTests = false
     }
 
     // MARK: Writing

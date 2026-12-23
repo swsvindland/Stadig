@@ -131,7 +131,7 @@ struct SessionLengthTests {
     @Test("the weakest mobility test's reason says what this length does with it", arguments: [30, 45, 60])
     func limiterReason(minutes: Int) throws {
         var input = Fixture.input(Fixture.profile(minutes: minutes))
-        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)])
+        input.agility = Agility.analyse([MobilityResult(test: .hip9090, day: Fixture.start, value: 1)], today: Fixture.start)
         let m = ProgramGenerator.generate(input)
         let reason = try #require(m.priorities.first { $0.source == .agility }?.reason)
         let expected = [
@@ -152,7 +152,8 @@ struct SessionLengthTests {
             thirty.priorities.first { $0.source == .endurance }?.reason
                 == "Your aerobic base is light. Sessions of 45 minutes or more give cardio time for it.")
         let fortyFive = ProgramGenerator.generate(Fixture.input(Fixture.profile(minutes: 45), endurance: lagging))
-        #expect(fortyFive.priorities.first { $0.source == .endurance }?.reason == "Your aerobic base is light, so cardio gets five more minutes.")
+        #expect(
+            fortyFive.priorities.first { $0.source == .endurance }?.reason == "Your aerobic base is light, so cardio can run five minutes longer.")
     }
 
     @Test("the length set is the most a session runs: past an hour it aims for the hour")
@@ -232,7 +233,8 @@ struct SessionLengthTests {
     }
 
     @Test(
-        "a deload says what stays only where the session has it", arguments: [(30, ""), (45, " Zone 2 stays."), (60, " Mobility and Zone 2 stay.")])
+        "a deload says what stays only where the session has it",
+        arguments: [(30, ""), (45, " Easy cardio stays."), (60, " Mobility and easy cardio stay.")])
     func deloadNote(minutes: Int, stays: String) throws {
         let profile = Fixture.profile(days: 3, minutes: minutes)
         let m = ProgramGenerator.generate(Fixture.input(profile))

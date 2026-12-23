@@ -71,32 +71,39 @@ public enum ExerciseSearch {
     /// their UTF-8 counts are their lengths, checked before anything is allocated.
     static func nearly(_ a: String, _ b: String) -> Bool {
         if abs(a.utf8.count - b.utf8.count) > 1 || a.utf8.count < 5 { return false }
-        let a = Array(a)
-        let b = Array(b)
-        var i = 0
-        var j = 0
-        var edits = 0
-        while i < a.count && j < b.count {
-            if a[i] == b[j] {
-                i += 1
-                j += 1
-                continue
-            }
-            edits += 1
-            if edits > 1 { return false }
-            if a.count > b.count {
-                i += 1
-            } else if b.count > a.count {
-                j += 1
-            } else if i + 1 < a.count, j + 1 < b.count, a[i + 1] == b[j], a[i] == b[j + 1] {
-                i += 2
-                j += 2
-            } else {
-                i += 1
-                j += 1
+        // Read as bytes in place: this runs for most words of every exercise on every keystroke.
+        return withUTF8(a) { a in
+            withUTF8(b) { b in
+                var i = 0
+                var j = 0
+                var edits = 0
+                while i < a.count && j < b.count {
+                    if a[i] == b[j] {
+                        i += 1
+                        j += 1
+                        continue
+                    }
+                    edits += 1
+                    if edits > 1 { return false }
+                    if a.count > b.count {
+                        i += 1
+                    } else if b.count > a.count {
+                        j += 1
+                    } else if i + 1 < a.count, j + 1 < b.count, a[i + 1] == b[j], a[i] == b[j + 1] {
+                        i += 2
+                        j += 2
+                    } else {
+                        i += 1
+                        j += 1
+                    }
+                }
+                return edits + (a.count - i) + (b.count - j) <= 1
             }
         }
-        return edits + (a.count - i) + (b.count - j) <= 1
+    }
+
+    private static func withUTF8(_ text: String, _ body: (UnsafeBufferPointer<UInt8>) -> Bool) -> Bool {
+        text.utf8.withContiguousStorageIfAvailable(body) ?? Array(text.utf8).withUnsafeBufferPointer(body)
     }
 
     /// Ranks exercises for a query. Every query word must match a word of the name, an alias, a
@@ -128,7 +135,11 @@ public enum ExerciseSearch {
                     if list.contains(where: { nearly($0, term) }) { return 1 }
                     return 0
                 }
-                let best = max(hit(name) * 3, hit(aliases) * 2, hit(tags))
+                // A list is only read when it could still beat what's been found: a whole-word match in
+                // the name can't be, by an alias (at most 6) or a tag (at most 3).
+                var best = hit(name) * 3
+                if best < 6 { best = max(best, hit(aliases) * 2) }
+                if best < 3 { best = max(best, hit(tags)) }
                 if best == 0 {
                     matched = false
                     break

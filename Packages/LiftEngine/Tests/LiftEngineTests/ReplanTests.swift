@@ -100,6 +100,27 @@ struct ReplanTests {
         #expect(Replan.drift(next, block: next.block, schedule: five.schedule, phases: phases, settings: LiftSettings()) == [])
     }
 
+    /// What the app's own test checks through its model, whose days are today's: here for every weekday.
+    @Test("Replanned on any weekday, a block ends on the Sunday Stadig Macro's phase does", arguments: 0..<7)
+    func replannedOnAnyWeekday(weekday: Int) throws {
+        let today = monday.adding(days: 7 + weekday)
+        let profile = Fixture.profile(days: 4)
+        let current = plan(profile, start: today.adding(days: -7), phases: [], loadingWeeks: 7)
+        let end = today.adding(days: BlockScheduler.shortestRemainder - 1).endOfWeek
+        let bulk = macro(.leanBulk, weeks: 8, from: end.adding(days: 1).adding(weeks: -8))
+        var moved = profile
+        moved.schedule.daysPerWeek = 5
+
+        let analysis = analyse([current], profile: moved, today: today)
+        let target = try #require(replanTarget(analysis, profile: moved, phases: [bulk], today: today))
+        let week = current.block.start.days(until: end) / 7 + 1
+        let weeks = try #require(analysis.block?.weeksTotal)
+        #expect(target.drift.contains(.phaseEnds(phase: .leanBulk, week: week, weeks: weeks)))
+
+        let rebuilt = plan(moved, start: target.start, phases: [bulk])
+        #expect(rebuilt.block.start == today && rebuilt.block.end == end && rebuilt.phase.kind == .leanBulk)
+    }
+
     @Test("A session done today keeps today: the rebuilt block starts tomorrow, and the old one ends tonight")
     func trainedTodayStartsTomorrow() throws {
         let profile = Fixture.profile(days: 5)

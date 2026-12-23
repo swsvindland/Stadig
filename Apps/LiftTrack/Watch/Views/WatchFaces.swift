@@ -142,7 +142,7 @@ struct DoubleTapGlyph: View {
     }
 }
 
-/// Where a set sits in its group (the warm-ups, or the work): a short bar for each, the done ones
+/// Where a set sits in its group (the warm-ups, the work or the fast sets): a short bar for each, the done ones
 /// grey, this one in the accent (or, on the accent, in ink).
 struct SetDots: View {
     let index: Int
@@ -150,8 +150,7 @@ struct SetDots: View {
     var onAccent = false
 
     var body: some View {
-        let warmup = sets[index].prescription.kind == .warmup
-        let group = sets.indices.filter { (sets[$0].prescription.kind == .warmup) == warmup }
+        let group = SetPosition.group(of: index, in: sets)
         HStack(spacing: 4) {
             ForEach(group, id: \.self) { position in
                 Capsule()

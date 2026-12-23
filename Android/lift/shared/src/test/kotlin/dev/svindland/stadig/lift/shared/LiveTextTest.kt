@@ -44,20 +44,22 @@ class LiveTextTest {
 
     private fun next(
         warmup: Boolean = false,
+        fast: Boolean = false,
         number: Int = 3,
         count: Int = 3,
         style: SetStyle? = null,
         exercise: String? = null,
         repOut: Boolean = false,
         target: SetLineView = line(),
-    ) = NextSetView(warmup, number, count, style, exercise, repOut, false, target, null, WeightUnit.Kg, null)
+    ) = NextSetView(warmup, fast, number, count, style, exercise, repOut, false, target, null, WeightUnit.Kg, null)
 
     private fun just(
         warmup: Boolean = false,
+        fast: Boolean = false,
         number: Int = 2,
         ratingLabel: String? = null,
         repOutReps: Int? = null,
-    ) = JustLoggedView(warmup, number, null, ratingLabel, repOutReps, true)
+    ) = JustLoggedView(warmup, fast, number, null, ratingLabel, repOutReps, true)
 
     // Format.words (Format.swift's logged and the set rows).
     @Test
@@ -185,6 +187,7 @@ class LiveTextTest {
     @Test
     fun theHeaderNamesTheSet() {
         assertEquals("Warm-up 1 of 2", LiveText.header(header(HeaderLabel.Warmup, 1, 2), strings, uk))
+        assertEquals("Fast 1 of 2", LiveText.header(header(HeaderLabel.Fast, 1, 2), strings, uk))
         assertEquals("Set 2 of 3", LiveText.header(header(HeaderLabel.Work, 2, 3), strings, uk))
         assertEquals(
             "Drop set · set 2 of 3",
@@ -228,6 +231,7 @@ class LiveTextTest {
             LiveText.nextSet(next(number = 2, style = SetStyle.RestPause), strings),
         )
         assertEquals("Next · warm-up", LiveText.nextSet(next(warmup = true), strings))
+        assertEquals("Next · fast 1 of 2", LiveText.nextSet(next(fast = true, number = 1, count = 2), strings))
         assertEquals("Next · set 3 of 3 · as many as you can", LiveText.nextSet(next(repOut = true), strings))
         assertEquals(
             "Next · set 1 of 3 · Cable row",
@@ -244,6 +248,7 @@ class LiveTextTest {
         assertEquals("Set 4 logged", LiveText.justLogged(just(number = 4), strings))
         assertEquals("Set 2", LiveText.justLoggedName(just(), strings))
         assertEquals("Warm-up", LiveText.justLoggedName(just(warmup = true), strings))
+        assertEquals("Fast 1 logged", LiveText.justLogged(just(fast = true, number = 1), strings))
     }
 
     private fun focus(
@@ -340,9 +345,45 @@ class LiveTextTest {
             ),
         )
         assertEquals(
-            "20 min zone 2",
-            LiveText.itemLine(view(sets = null, reps = null, conditioning = "20 min zone 2"), strings, uk),
+            "Level 8 until 120 floors · about 15 min",
+            LiveText.itemLine(
+                view(sets = null, reps = null, conditioning = "Level 8 until 120 floors · about 15 min"),
+                strings,
+                uk,
+            ),
         )
+    }
+
+    // CardioControls.swift's Format.cardioDone, and its CardioDoneLine's heart rate.
+    @Test
+    fun aFinishedCardioPieceSaysWhatWasDone() {
+        assertEquals(
+            "Done: level 8 · 120 floors · 15 min",
+            LiveText.cardioDone(ConditioningDoneView("Level 8 · 120 floors · 15 min", 15, null), strings),
+        )
+        assertEquals(
+            "Done: level 8 · 120 floors · 15 min · avg 142 bpm",
+            LiveText.cardioDone(ConditioningDoneView("Level 8 · 120 floors · 15 min", 15, 142), strings),
+        )
+        // Without numbers, and one that begins with one: nothing to make small.
+        assertEquals("Done: 15 min", LiveText.cardioDone(ConditioningDoneView("15 min", 15, null), strings))
+        assertEquals(
+            "Done: 5.5 km/h · 1.8 km · 20 min",
+            LiveText.cardioDone(ConditioningDoneView("5.5 km/h · 1.8 km · 20 min", 20, null), strings),
+        )
+    }
+
+    // CardioControls.swift's CardioField: what a screen reader hears for a number.
+    @Test
+    fun aCardioNumberIsSpokenWithItsUnit() {
+        fun field(
+            number: String,
+            symbol: String?,
+            blank: Boolean = false,
+        ) = CardioFieldView(CardioField.Amount, "Floors", number, blank, symbol, true, number, "")
+        assertEquals("120 floors", LiveText.cardioSpoken(field("120", "floors"), strings))
+        assertEquals("8", LiveText.cardioSpoken(field("8", null), strings))
+        assertEquals("not filled in", LiveText.cardioSpoken(field("–", "floors", blank = true), strings))
     }
 
     // SetLogger.swift:760-772.
@@ -392,6 +433,7 @@ class LiveTextTest {
         assertEquals("As many as you can", LiveText.chip(Chip.AsManyAsYouCan, strings))
         assertEquals("Find weight", LiveText.chip(Chip.FindWeight, strings))
         assertEquals("Easy", LiveText.chip(Chip.Easy, strings))
+        assertEquals("Fast", LiveText.chip(Chip.Fast, strings))
     }
 
     @Test

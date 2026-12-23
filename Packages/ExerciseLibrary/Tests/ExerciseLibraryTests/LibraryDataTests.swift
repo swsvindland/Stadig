@@ -61,11 +61,23 @@ struct LibraryDataTests {
         }
     }
 
-    @Test func heavyCompoundsRestLongest() {
-        for e in library where e.restRole == .heavyCompound {
-            #expect(e.rest == RestDefaults(strength: 180, hypertrophy: 150), "\(e.id)")
+    /// The owner's rule: deadlifts start at three minutes, every other compound at two, whatever the reps.
+    @Test func deadliftsRestLongest() {
+        let deadlifts = library.filter { $0.restRole == .deadlift }
+        #expect(
+            Set(deadlifts.map(\.id)) == [
+                "conventional-deadlift", "sumo-deadlift", "deficit-deadlift", "trap-bar-deadlift", "rack-pull",
+            ])
+        #expect(deadlifts.allSatisfy { $0.rest == RestDefaults(strength: 180, hypertrophy: 180) })
+        let compounds = library.filter { $0.restRole == .heavyCompound || $0.restRole == .compound }
+        for e in compounds { #expect(e.rest == RestDefaults(strength: 120, hypertrophy: 120), "\(e.id)") }
+        for e in library where e.restRole == .heavyCompound || e.restRole == .deadlift {
             #expect(e.reps.strength == RepRange(3, 6), "\(e.id)")
             #expect(e.equipment == .barbell || e.equipment == .trapBar, "\(e.id)")
+        }
+        // The Romanian and stiff-leg deadlifts rest like any other heavy barbell lift.
+        for id in ["barbell-rdl", "stiff-leg-deadlift"] {
+            #expect(library.first { $0.id == id }?.restRole == .heavyCompound, "\(id)")
         }
     }
 

@@ -76,10 +76,11 @@ extension HealthBridge {
     }
 
     /// Asks again only when types were added since the person last answered, and only if they
-    /// answered before (sharing workouts was decided): never a first prompt out of nowhere.
+    /// answered before (sharing any of what this access writes was decided): never a first prompt out
+    /// of nowhere.
     public func requestAddedTypes(_ access: HealthAccess = .training) async {
-        guard let store, store.authorizationStatus(for: HKObjectType.workoutType()) != .notDetermined else { return }
         let share = HealthTypes.shareTypes(access)
+        guard let store, share.contains(where: { store.authorizationStatus(for: $0) != .notDetermined }) else { return }
         let read = HealthTypes.readTypes(access)
         guard (try? await store.statusForAuthorizationRequest(toShare: share, read: read)) == .shouldRequest else { return }
         _ = try? await store.requestAuthorization(toShare: share, read: read)
@@ -511,9 +512,10 @@ extension HealthBridge {
     public func observeChanges(_ handler: @escaping @Sendable () -> Void) -> AnyObject? { nil }
     public func weighIns(since: Date, ownBundlePrefixes: [String]) async -> [HealthWeight] { [] }
     public func weighInChanges(after anchor: Data?, since: Date, ownBundlePrefixes: [String]) async -> HealthWeightChanges? { nil }
-    public func saveWeight(id: UUID, date: Date, kg: Double, version: Int) async {}
+    @discardableResult public func saveWeight(id: UUID, date: Date, kg: Double, version: Int) async -> Bool { false }
     public func deleteWeight(id: UUID) async {}
-    public func saveFoods(_ foods: [HealthFood]) async {}
+    @discardableResult public func saveFoods(_ foods: [HealthFood]) async -> Set<UUID> { [] }
+    public func foodsSavedIncomplete(_ foods: [HealthFood]) async -> Set<UUID>? { nil }
     public func deleteFoods(ids: [UUID]) async {}
 }
 

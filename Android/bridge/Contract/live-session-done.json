@@ -3,6 +3,7 @@
     "dock" : {
       "kind" : "done",
       "undo" : {
+        "fast" : false,
         "number" : 2,
         "rating" : "orange",
         "ratingLabel" : "Just right",

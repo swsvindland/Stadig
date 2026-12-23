@@ -17,6 +17,7 @@ import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.TypedText
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -79,8 +80,8 @@ class LiftAppDeviceTest {
     }
 
     /**
-     * Starts the session and logs sets (skipping each rest) until one that counts toward its progress is in: warm-ups don't, and a
-     * session with nothing logged finishes into nothing.
+     * Starts the session and logs sets (skipping each rest) until its first work set is in: a session with nothing logged
+     * finishes into nothing.
      */
     private suspend fun startAndLogSome(
         bridge: RealLiftAppBridge,
@@ -90,9 +91,11 @@ class LiftAppDeviceTest {
         var screen = bridge.session(SessionRequest.of(SessionActions.START), startMillis, zone).ok()
         val id = checkNotNull(screen.live) { "No session started" }.id
         var minute = 1L
-        while ((screen.live?.progress ?: 0.0) == 0.0 && minute < MAX_SETS) {
-            val setId = checkNotNull(screen.live?.dock?.logger) { "The session is on a set" }.setID
-            val log = SessionRequest.of(SessionActions.LOG, setID = setId, rating = Rating.JustRight.raw)
+        var worked = false
+        while (!worked && minute < MAX_SETS) {
+            val logger = checkNotNull(screen.live?.dock?.logger) { "The session is on a set" }
+            worked = logger.kind != SetKind.Warmup
+            val log = SessionRequest.of(SessionActions.LOG, setID = logger.setID, rating = Rating.JustRight.raw)
             screen = bridge.session(log, startMillis + minute++ * MINUTE, zone).ok()
             if (screen.live?.dock?.kind == DockKind.Rest) {
                 screen =
@@ -104,7 +107,7 @@ class LiftAppDeviceTest {
                         ).ok()
             }
         }
-        assertTrue("No set counted", (screen.live?.progress ?: 0.0) > 0.0)
+        assertTrue("No work set was logged", worked && (screen.live?.progress ?: 0.0) > 0.0)
         return reached(screen)
     }
 

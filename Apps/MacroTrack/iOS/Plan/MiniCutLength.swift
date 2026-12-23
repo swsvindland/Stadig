@@ -27,7 +27,9 @@ struct MiniCutLength: View {
         Form {
             FormHeading(
                 eyebrow: "Choose a phase", title: "Mini-cut",
-                detail: "A short, hard cut at about 1.5% a week, as far as your resting burn allows, then maintenance or a slow gain.")
+                detail:
+                    "A short, hard cut at about 1.5% a week, as far as your resting burn allows, then maintenance or a slow gain. It's meant to be over quickly, not a way to eat for long."
+            )
             Section {
                 // The chips as the fast's goals are: the trip across the row, the weeks in a grid
                 // that wraps at the larger text sizes.

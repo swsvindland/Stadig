@@ -5,9 +5,12 @@ import Foundation
 /// The session on the Lock Screen and in the Dynamic Island: the rest countdown, or the next set.
 nonisolated struct SessionActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable, Sendable {
-        /// The exercise up next, and its set ("Set 2 of 3 · 122.5 kg × 7", "Drop set · set 2 of 2 · 45 kg × 12").
+        /// The exercise up next, and its set ("Set 2 of 3 · 122.5 kg × 7", "Drop set · set 2 of 2 · 45 kg × 12"), or a cardio
+        /// piece's target ("Level 8 until 120 floors").
         var exercise: String
         var detail: String
+        /// The detail in a word or two, for beside the camera, when its own first words would be cut ("Level 8").
+        var short: String?
         /// When resting: when the rest ends.
         var restEndsAt: Date?
         /// When resting: when the rest began, so its ruler drains by itself toward the end. Nil from

@@ -27,7 +27,7 @@ public struct FocusFacts: Equatable, Sendable {
     public var muscle: String?
     /// The planned exercise's name after a swap.
     public var insteadOf: String?
-    /// The slot's reason and note, else the cue; nil while resting.
+    /// The slot's reason and note, else the cue, or on a fast set how to do it; nil while resting.
     public var advice: String?
 
     public init(style: SetStyle?, superset: Bool, block: SessionBlockKind, muscle: String?, insteadOf: String?, advice: String?) {
@@ -41,8 +41,8 @@ public struct FocusFacts: Equatable, Sendable {
 
     public static func of(_ item: LiveItem, exercise: Exercise, catalog: ExerciseCatalog, resting: Bool) -> FocusFacts {
         let muscle = exercise.kind == .strength ? exercise.primaryMuscles.first?.label : nil
-        // What to do today, or how to do it when the plan has nothing to say.
-        let advice = resting ? nil : planAdvice(item) ?? (exercise.cue.isEmpty ? nil : exercise.cue)
+        // What to do today, or how to do it when the plan has nothing to say; on a fast set, what one is.
+        let advice = resting ? nil : item.onFastSet ? FastSets.advice(exercise) : planAdvice(item) ?? (exercise.cue.isEmpty ? nil : exercise.cue)
         return FocusFacts(
             style: item.openStyle, superset: item.plan.supersetGroup != nil, block: item.plan.block, muscle: muscle,
             insteadOf: item.plan.substitutedFor.map { catalog.resolve($0).name }, advice: advice)
@@ -63,7 +63,8 @@ public struct SetListFacts: Equatable, Sendable {
         /// The set's place in the exercise's sets.
         public var index: Int
         public var warmup: Bool
-        /// Counted apart for warm-ups and for work, as `SetPosition` does.
+        public var fast: Bool
+        /// Counted apart for warm-ups, for work and for fast sets, as `SetPosition` does.
         public var number: Int
         public var state: State
         /// The row's value as the page draws it (`SetLineFacts.value`): of what was done for a logged
@@ -132,7 +133,7 @@ public struct SetListFacts: Equatable, Sendable {
                     parts: set.prescription.parts, style: set.prescription.style, exercise: rowExercise, unit: unit)
             rows.append(
                 Row(
-                    index: index, warmup: position.isWarmup, number: position.number, state: state, line: line,
+                    index: index, warmup: position.isWarmup, fast: position.isFast, number: position.number, state: state, line: line,
                     repOut: set.logged == nil && set.prescription.kind == .repOut, rating: set.logged?.rating,
                     doneOn: doneOnExercise.flatMap { $0.id != item.exerciseID ? $0.name : nil },
                     style: set.logged?.style ?? set.prescription.style,
@@ -147,9 +148,9 @@ public struct SetListFacts: Equatable, Sendable {
 
 /// The Next line's choice of what to say about an exercise.
 public enum ItemLine: Equatable, Sendable {
-    /// `ConditioningPlan.summary`.
+    /// `ConditioningPlan.summary`: what's next is never done yet.
     case conditioning(String)
-    /// No work sets: the block's label.
+    /// No work sets, or a mobility test, which isn't sets and reps: the block's label.
     case block(SessionBlockKind)
     /// `styled` is `SetStyles.summary`'s words, for a styled set counted as the two it stands for.
     case sets(count: Int, reps: Int, styled: String?, load: LoadReading?)
@@ -157,8 +158,8 @@ public enum ItemLine: Equatable, Sendable {
 
     public static func of(_ item: LiveItem, exercise: Exercise, unit: WeightUnit) -> ItemLine {
         if let conditioning = item.plan.conditioning { return .conditioning(conditioning.summary) }
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        guard let first = work.first else { return .block(item.plan.block) }
+        let work = item.sets.filter(\.prescription.kind.countsAsWork)
+        guard let first = work.first, item.mobilityTest == nil else { return .block(item.plan.block) }
         if item.plan.isStrength, !exercise.timed {
             // "3 × 8", or "2 × 12, then a drop set": a styled set counts as the two it stands for, as the tape and Today say.
             let styled = work.compactMap(\.prescription.style).first.map {
@@ -176,18 +177,18 @@ public enum ItemLine: Equatable, Sendable {
 /// What the other exercises' rows say about how far along each is.
 public enum ItemProgress: Equatable, Sendable {
     case skipped
-    /// `ConditioningPlan.summary`, the engine's own sentence.
+    /// `LiveItem.cardioLine`, the engine's own sentence.
     case conditioning(String)
-    /// No work sets: the block's label.
+    /// No work sets, or a mobility test: the block's label.
     case block(SessionBlockKind)
-    /// Work sets done (logged or skipped) of all of them; warm-ups aren't counted.
+    /// Work sets done (logged or skipped) of all of them; warm-ups and fast sets aren't counted.
     case sets(done: Int, of: Int)
 
-    public static func of(_ item: LiveItem) -> ItemProgress {
+    public static func of(_ item: LiveItem, distance: DistanceUnit) -> ItemProgress {
         if item.skipped { return .skipped }
-        if let conditioning = item.plan.conditioning { return .conditioning(conditioning.summary) }
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
-        if work.isEmpty { return .block(item.plan.block) }
+        if let line = item.cardioLine(distance) { return .conditioning(line) }
+        let work = item.sets.filter(\.prescription.kind.countsAsWork)
+        if work.isEmpty || item.mobilityTest != nil { return .block(item.plan.block) }
         return .sets(done: work.filter { !$0.isOpen }.count, of: work.count)
     }
 }
@@ -220,7 +221,8 @@ public struct ItemOptions: Equatable, Sendable {
         }
         let item = live.items[index]
         return ItemOptions(
-            doNow: !item.isDone && !current, swap: item.plan.isStrength, addSet: item.takesMoreSets,
+            doNow: !item.isDone && !current, swap: item.plan.isStrength || (item.plan.conditioning != nil && item.takesSwap),
+            addSet: item.takesMoreSets,
             weightSteps: item.plan.isStrength && GymIncrements.takesOwnStep(catalog.resolve(item.exerciseID)),
             split: live.canSplitSuperset(item: index), straighten: live.canStraightenSets(item: index), skip: !item.isDone)
     }

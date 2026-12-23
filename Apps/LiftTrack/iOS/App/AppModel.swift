@@ -200,6 +200,13 @@ final class AppModel {
     @ObservationIgnored private var sharedObserver: AnyObject?
     @ObservationIgnored private var storeObserver: AnyObject?
     @ObservationIgnored private var healthObserver: AnyObject?
+    /// The person's own choice about Health for Stadig Lift on this device: connected or not, and
+    /// whether it saves. It doesn't sync, and Stadig Macro has its own.
+    private(set) var healthChoice: HealthChoice
+    /// What Health allows here, as last looked at; nil until it first answers.
+    private(set) var healthConnection: TrainingHealthConnection?
+    /// Where the choice is kept; nil keeps it for this run.
+    @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var lastRevision = -1
     /// How many times the records have been read and the analysis run: a batch of changes should
     /// cost one, however many records it touches.
@@ -223,7 +230,8 @@ final class AppModel {
             try? FileManager.default.removeItem(at: files.liveURL)
         }
         #endif
-        self.init(store: store, shared: files.shared, liveURL: files.liveURL, widgetURL: files.widgetURL)
+        self.init(
+            store: store, shared: files.shared, liveURL: files.liveURL, widgetURL: files.widgetURL, defaults: memory ? nil : .standard)
         if !memory { family = FamilySync(shared: files.shared) }
         #if DEBUG
         // The wait a second device shows while its data comes down, over a store that never gets any.
@@ -233,7 +241,9 @@ final class AppModel {
 
     /// Everything outside the store the model reads or writes: tests pass a store in memory and a
     /// temporary folder for the rest.
-    init(store: RecordStore, shared: SharedContainer, liveURL: URL, widgetURL: URL?) {
+    init(store: RecordStore, shared: SharedContainer, liveURL: URL, widgetURL: URL?, defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        healthChoice = HealthChoice(defaults)
         self.store = store
         self.shared = shared
         self.liveURL = liveURL
@@ -633,12 +643,13 @@ final class AppModel {
     func save(measurements m: BodyMeasurements) {
         store.save(MeasurementRecord(m))
         reload()
-        Task { await HealthBridge.shared.saveMeasurements(m) }
+        if usesHealth { Task { await HealthBridge.shared.saveMeasurements(m) } }
     }
 
     func delete(measurement id: UUID) {
         store.delete(MeasurementRecord.self, id: id)
         reload()
+        guard usesHealth else { return }
         // Its waist and body fat leave Health too, or the body fat would come back as Health's latest.
         Task {
             await HealthBridge.shared.deleteMeasurements(id: id)
@@ -729,7 +740,7 @@ final class AppModel {
         }
         reload()
         let workouts = rows.filter(\.isSession).map(\.id)
-        guard !workouts.isEmpty else { return }
+        guard usesHealth, !workouts.isEmpty else { return }
         Task {
             for id in workouts { await HealthBridge.shared.deleteWorkout(id: id) }
         }
@@ -738,7 +749,7 @@ final class AppModel {
     func delete(session id: UUID) {
         store.delete(SessionRecord.self, id: id)
         reload()
-        Task { await HealthBridge.shared.deleteWorkout(id: id) }
+        if usesHealth { Task { await HealthBridge.shared.deleteWorkout(id: id) } }
     }
 
     // MARK: Onboarding
@@ -1141,6 +1152,7 @@ final class AppModel {
             heartRateGuidedRest: settings.heartRateGuidedRest, zones: zones, units: profile.units, startingLoads: startingLoads)
         context.injuries = analysis.life.injuries
         context.avoid = settings.avoid
+        context.cardio = PhoneContext.recentCardio(analysis.cardio)
         return context
     }
 
@@ -1275,10 +1287,13 @@ final class AppModel {
 
     /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,
     /// then mobility while it's offered, for `minutes`, the block's length or the one it's fitted to
-    /// (`PlannedDay.inSessionOrder(minutes:settings:goals:)`). No lift is paired while supersets are
-    /// off, as the session runs them then. Slot ids are kept.
+    /// (`PlannedDay.inSessionOrder(minutes:context:)`): the mobility is what a session now would have.
+    /// No lift is paired while supersets are off, as the session runs them then. Slot ids are kept.
     func inSessionOrder(_ day: PlannedDay, minutes: Int) -> PlannedDay {
-        day.inSessionOrder(minutes: minutes, settings: settings, goals: profile?.goals ?? []).showingSupersets(settings.pairsSupersets)
+        let ordered =
+            snapshot?.inSessionOrder(day, minutes: minutes)
+            ?? day.inSessionOrder(minutes: minutes, settings: settings, goals: profile?.goals ?? [])
+        return ordered.showingSupersets(settings.pairsSupersets)
     }
 
     /// The sauna or steam room after a session of `minutes`: offered from an hour (`SessionLength`).
@@ -1297,7 +1312,7 @@ final class AppModel {
     }
 
     /// "Weeks 3–4: 2 × 12, then a drop set" for each of a day's lifts that's styled in some week, by
-    /// slot: what Plan's day cards and pages say under the lift.
+    /// slot.
     func styleLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
         let styles = slotStyles(for: day, of: mesocycle)
         var lines: [UUID: String] = [:]
@@ -1309,13 +1324,22 @@ final class AppModel {
         return lines
     }
 
+    /// What Plan's day cards and pages say under a lift, by slot: the weeks it's styled, or "Then 2 fast
+    /// sets of 3" for the lift a strength block's day ends fast (a main lift, which is never styled).
+    func setLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
+        var lines = styleLines(for: day, of: mesocycle)
+        for slot in day.strengthSlots where lines[slot.id] == nil { lines[slot.id] = FastSets.line(slot) }
+        return lines
+    }
+
     func finish(feedback: SessionFeedback?) {
         guard let live else { return }
-        let ending = SessionEnding.finish(live, feedback: feedback, now: Date(), timeZone: .current, strength: analysis?.strength.overall)
+        let ending = SessionEnding.finish(
+            live, feedback: feedback, now: Date(), timeZone: .current, zones: heartRateZones, strength: analysis?.strength.overall)
         let record = ending.record
         // The Watch measured it: its workout, with heart rate and energy, is the one Health keeps, when
         // there's a session to keep and Health is to have it. Otherwise the Watch throws its workout away.
-        let watchSaves = workoutHandOff.watchConnected() && ending.keeps && settings.saveToHealth
+        let watchSaves = workoutHandOff.watchConnected() && ending.keeps && savesToHealth
         let message: MirrorMessage = watchSaves ? .finish(id: record.id, title: record.title) : .discard(id: live.id, saved: ending.keeps)
         if !watchSaves { tellWatch(message) }
         endedForWatch = (live.id, message)
@@ -1371,7 +1395,7 @@ final class AppModel {
         guard record.hasContent else { return }
         store.save(record)
         reload()
-        if settings.saveToHealth, record.device != "Watch", !savedByWatch {
+        if savesToHealth, record.device != "Watch", !savedByWatch {
             let handOff = workoutHandOff
             workoutTask = Task { await handOff.saveToHealth(record) }
         }
@@ -1411,7 +1435,7 @@ final class AppModel {
         case .open(let session):
             live = session
         case .left(let session):
-            let ending = SessionEnding.closing(session, timeZone: .current, strength: analysis?.strength.overall)
+            let ending = SessionEnding.closing(session, timeZone: .current, zones: heartRateZones, strength: analysis?.strength.overall)
             do {
                 try LiveSessionFile.write(nil, to: liveURL)
             } catch {
@@ -1426,8 +1450,58 @@ final class AppModel {
 
     // MARK: Health
 
+    /// Whether Health is used on this device at all: not once the person has disconnected it here.
+    var usesHealth: Bool { !healthChoice.isDisconnected }
+
+    /// Whether sessions are saved to Health from this device. What is typed on the tape goes there whenever Health is used.
+    var savesToHealth: Bool { healthChoice.savesNow(synced: settings.saveToHealth) }
+
+    /// The switch in Settings, on this device only.
+    var healthSaving: Bool {
+        get { healthChoice.savingIsOn(synced: settings.saveToHealth) }
+        set {
+            healthChoice.setSaves(newValue)
+            healthChoice.keep(in: defaults)
+        }
+    }
+
+    /// Stops Stadig Lift using Health on this device: nothing more is read or saved, and what was read
+    /// (weight, sleep, steps, heart) goes. What's in Health stays there, and so do the outside workouts
+    /// already brought in, which are the person's log.
+    func disconnectHealth() {
+        healthChoice.disconnect()
+        healthChoice.keep(in: defaults)
+        healthObserver = nil
+        healthObserverStarted = nil
+        lastHealthRefresh = nil
+        bodyweightKg = nil
+        bodyweightDate = nil
+        bodyFatPercent = nil
+        recovery = []
+        vo2Max = nil
+        restingHeartRate = nil
+        steps = []
+        reload()
+    }
+
+    /// What Health allows now, which the person may have changed in the Health app.
+    func lookAtHealth() async { healthConnection = await HealthBridge.shared.trainingConnection() }
+
+    /// As the app opens: asks about types added since the person answered, starts the observer and reads.
+    func startHealth() async {
+        guard usesHealth else { return await lookAtHealth() }
+        await HealthBridge.shared.requestAddedTypes()
+        await lookAtHealth()
+        // Observing first: the read after it stands for the observer's first call.
+        startHealthObserving()
+        await refreshHealthIfStale()
+    }
+
     func connectHealth() async {
+        healthChoice.connect()
+        healthChoice.keep(in: defaults)
         _ = await HealthBridge.shared.requestAuthorization()
+        await lookAtHealth()
         startHealthObserving()
         await refreshHealth()
     }
@@ -1437,7 +1511,7 @@ final class AppModel {
     /// Health is read straight after starting it, at launch and on connecting, and that read stands
     /// for the call HealthKit makes as the query starts.
     func startHealthObserving() {
-        guard healthObserver == nil, HealthBridge.shared.isAvailable else { return }
+        guard usesHealth, healthObserver == nil, HealthBridge.shared.isAvailable else { return }
         healthObserverStarted = Date()
         healthObserver = HealthBridge.shared.observeChanges { [weak self] in
             Task { @MainActor in await self?.healthChanged() }
@@ -1465,7 +1539,7 @@ final class AppModel {
     /// Body weight, recovery signals, steps and workouts other apps wrote.
     func refreshHealth() async {
         let health = HealthBridge.shared
-        guard health.isAvailable else { return }
+        guard usesHealth, health.isAvailable else { return }
         lastHealthRefresh = Date()
         let since = Calendar.current.date(byAdding: .day, value: -60, to: Date()) ?? Date()
         async let weight = health.latestBodyweight()
@@ -1476,6 +1550,8 @@ final class AppModel {
         async let steps = health.dailySteps(since: stepsSince)
         async let workouts = health.externalWorkouts(since: since, excludingBundlePrefixes: AppModel.ownBundlePrefixes)
         let (w, f, r, v, h, s, outside) = await (weight, fat, recovery, vo2, rhr, steps, workouts)
+        // Disconnected while Health was answering.
+        guard usesHealth else { return }
         bodyweightKg = w?.kg
         bodyweightDate = w?.date
         bodyFatPercent = f.flatMap { $0.date > Date().addingTimeInterval(-14 * 86_400) ? $0.percent : nil }

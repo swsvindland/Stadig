@@ -254,7 +254,7 @@ struct SessionPageFactsTests {
         let bench = catalog.resolve("barbell-bench-press")
         var conditioning = item("db-curl", [], role: .conditioning)
         conditioning.plan.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
-        #expect(ItemLine.of(conditioning, exercise: bench, unit: unit) == .conditioning("20 min · Zone 2"))
+        #expect(ItemLine.of(conditioning, exercise: bench, unit: unit) == .conditioning("20 min · steady"))
         // No work sets: the block's own name.
         #expect(ItemLine.of(item([.warmup]), exercise: bench, unit: unit) == .block(.main))
         // No load to show, or none set: the sets alone.
@@ -276,7 +276,7 @@ struct SessionPageFactsTests {
                 == .timed(count: 2, line: SetLineFacts(amount: .load(.perHand(60), reps: 8), parts: [])))
     }
 
-    @Test func nextIsTheFirstNotDoneAfterThenAnyOther() {
+    @Test func nextIsTheExerciseTheSessionGoesTo() {
         var live = DockSupport.session([
             DockSupport.item("a-1", []), DockSupport.item("a-2", []), DockSupport.item("a-3", []), DockSupport.item("a-4", []),
         ])
@@ -284,7 +284,8 @@ struct SessionPageFactsTests {
         for index in live.items.indices { live.items[index] = item([.working]) }
         live.items[1].sets[0].logged = logged(live.items[1].exerciseID, 60, 8)
         #expect(live.nextItem(after: 0) == 2)
-        #expect(live.nextItem(after: 1) == 2)
+        // One already done, with an earlier one open: the session goes back to that.
+        #expect(live.nextItem(after: 1) == 0)
         // Past the end, back to the first one not done, which isn't this.
         live.items[3].sets[0].logged = logged(live.items[3].exerciseID, 60, 8)
         #expect(live.nextItem(after: 2) == 0)
@@ -330,7 +331,7 @@ struct SessionPageFactsTests {
             item("barbell-bench-press", [.working]), item("db-curl", [.working], role: .recovery), item("db-curl", [.working], role: .conditioning),
             item("db-curl", [.working], role: .mobility),
         ]
-        // Swap is for strength; a sauna or a cardio piece is logged once, whole.
+        // Swap is for strength and a planned cardio piece (`CardioSwapTests`); a sauna or a cardio piece is logged once, whole.
         #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).swap } == [true, false, false, false])
         #expect(live.items.indices.map { ItemOptions.of($0, in: live, current: false, catalog: catalog).addSet } == [true, false, false, true])
         // Straight sets only where a styled set is still to do.
@@ -418,28 +419,28 @@ struct SessionPageFactsTests {
 
     @Test func anOtherRowSaysHowFarAlong() {
         var item = item([.warmup, .working, .working, .working])
-        #expect(ItemProgress.of(item) == .sets(done: 0, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 0, of: 3))
         // A warm-up isn't counted, done or not.
         item.sets[0].logged = logged(item.exerciseID, 20, 8)
-        #expect(ItemProgress.of(item) == .sets(done: 0, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 0, of: 3))
         item.sets[1].logged = logged(item.exerciseID, 60, 8)
-        #expect(ItemProgress.of(item) == .sets(done: 1, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 1, of: 3))
         // A skipped set is done; an open one isn't.
         item.sets[2].skipped = true
-        #expect(ItemProgress.of(item) == .sets(done: 2, of: 3))
+        #expect(ItemProgress.of(item, distance: .km) == .sets(done: 2, of: 3))
     }
 
     @Test func anOtherRowWithNoWorkSetsIsItsBlockAndASkippedOneIsSkipped() {
-        #expect(ItemProgress.of(item([.warmup, .warmup])) == .block(.main))
+        #expect(ItemProgress.of(item([.warmup, .warmup]), distance: .km) == .block(.main))
         var skipped = item([.working])
         skipped.skipped = true
-        #expect(ItemProgress.of(skipped) == .skipped)
+        #expect(ItemProgress.of(skipped, distance: .km) == .skipped)
         var conditioning = item("db-curl", [], role: .conditioning)
         conditioning.plan.conditioning = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
-        #expect(ItemProgress.of(conditioning) == .conditioning("20 min · Zone 2"))
+        #expect(ItemProgress.of(conditioning, distance: .km) == .conditioning("20 min · steady"))
         // Skipped comes before everything.
         conditioning.skipped = true
-        #expect(ItemProgress.of(conditioning) == .skipped)
+        #expect(ItemProgress.of(conditioning, distance: .km) == .skipped)
     }
 
     // MARK: Weight steps

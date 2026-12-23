@@ -36,28 +36,31 @@ public enum UsualMeals {
     /// days' meals are left for the next time, so lunch at 12:30 and a snack at 3:30 stay apart.
     public static func on(_ day: Day, entries: [FoodEntry], today: Day, calendar: Calendar = .current) -> [UsualMeal] {
         let from = today.adding(days: -lookback)
-        let read = entries.filter { $0.day >= from && $0.day <= today && $0.day != day }
+        var clock = WallClock(calendar.timeZone)
         var meals: [(day: Day, minute: Double, moment: Moment)] = []
-        for (mealDay, dayEntries) in Dictionary(grouping: read, by: \.day) {
-            for moment in MealTiming.meals(dayEntries) { meals.append((mealDay, minuteOfDay(moment.start, calendar), moment)) }
+        for moment in Timeline.momentsByDay(entries, from: from, through: today) where moment.day != day {
+            let eaten = Moment(entries: moment.indices.map { entries[$0] })
+            if eaten.nutrients.kcal >= MealTiming.mealKcal { meals.append((moment.day, clock.hour(of: moment.start) * 60, eaten)) }
         }
-        // Dictionary order isn't stable: ties between candidates would go a different way each run.
         meals.sort { $0.moment.start < $1.moment.start }
         let needed = max(2, Int((Double(Set(meals.map(\.day)).count) * share).rounded(.up)))
-        let times = meals.map { (day: $0.day, minute: $0.minute) }
+        let times = meals.map { (day: $0.day.ordinal - from.ordinal, minute: $0.minute) }
 
-        var left = Set(meals.indices)
+        // Every meal still left is tried as the time, each against all the others.
+        var left = Array(meals.indices)
         var found: [(minute: Int, members: [Int])] = []
         while true {
             var best: (members: [Int], spread: Double, minute: Double)?
-            for candidate in left.sorted() {
+            for candidate in left {
                 let members = nearestEachDay(to: meals[candidate].minute, among: left, times)
-                let spread = members.map { abs(offset(meals[$0].minute, from: meals[candidate].minute)) }.reduce(0, +)
-                if let best, members.count < best.members.count || (members.count == best.members.count && spread >= best.spread) { continue }
+                if let best, members.count < best.members.count { continue }
+                let spread = members.reduce(0) { $0 + abs(offset(meals[$1].minute, from: meals[candidate].minute)) }
+                if let best, members.count == best.members.count && spread >= best.spread { continue }
                 best = (members, spread, meals[candidate].minute)
             }
             guard let best, best.members.count >= needed else { break }
-            left.subtract(best.members)
+            let taken = Set(best.members)
+            left.removeAll(where: taken.contains)
             // The middle of the meals taken, measured around the clock from the candidate so a usual
             // time near midnight isn't averaged to noon.
             let offsets = best.members.map { offset(meals[$0].minute, from: best.minute) }.sorted()
@@ -75,24 +78,23 @@ public enum UsualMeals {
         }
     }
 
-    /// Of the meals in `pool`, each day's one nearest `minute` and within ``radius`` of it (the
-    /// earlier of two as near, whatever order the set gives them in).
-    static func nearestEachDay(to minute: Double, among pool: Set<Int>, _ meals: [(day: Day, minute: Double)]) -> [Int] {
-        var nearest: [Day: (index: Int, distance: Double)] = [:]
-        for i in pool {
-            let distance = abs(offset(meals[i].minute, from: minute))
-            guard distance * 60 < radius else { continue }
-            if let current = nearest[meals[i].day], current.distance < distance || (current.distance == distance && current.index < i) {
-                continue
+    /// Of the meals in `pool` (their places, in order), each day's one nearest `minute` and within
+    /// ``radius`` of it, the earlier of two as near. A meal's `day` counts from the first day read.
+    static func nearestEachDay(to minute: Double, among pool: [Int], _ meals: [(day: Int, minute: Double)]) -> [Int] {
+        withUnsafeTemporaryAllocation(of: (index: Int, distance: Double).self, capacity: lookback + 1) { nearest in
+            nearest.initialize(repeating: (-1, .infinity))
+            for i in pool {
+                let distance = abs(offset(meals[i].minute, from: minute))
+                if distance * 60 < radius, distance < nearest[meals[i].day].distance { nearest[meals[i].day] = (i, distance) }
             }
-            nearest[meals[i].day] = (i, distance)
+            return nearest.lazy.map(\.index).filter { $0 >= 0 }.sorted()
         }
-        return nearest.values.map(\.index).sorted()
     }
 
     /// Minutes from `origin` to `minute` the short way around the clock: -90 is an hour and a half before.
     static func offset(_ minute: Double, from origin: Double) -> Double {
-        var d = (minute - origin).truncatingRemainder(dividingBy: 1440)
+        var d = minute - origin
+        if abs(d) >= 1440 { d = d.truncatingRemainder(dividingBy: 1440) }
         if d > 720 { d -= 1440 }
         if d <= -720 { d += 1440 }
         return d

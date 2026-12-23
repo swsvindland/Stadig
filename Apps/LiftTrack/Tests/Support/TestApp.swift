@@ -35,8 +35,8 @@ struct TestApp {
     var widgetURL: URL { folder.appending(path: "widget.json") }
 
     /// A model as the app builds one at launch, over this install's store and files.
-    func model() -> AppModel {
-        AppModel(store: store, shared: shared, liveURL: liveURL, widgetURL: widgetURL)
+    func model(defaults: UserDefaults? = nil) -> AppModel {
+        AppModel(store: store, shared: shared, liveURL: liveURL, widgetURL: widgetURL, defaults: defaults)
     }
 
     /// A model that has been through onboarding: four days a week, a full gym, in kilograms.

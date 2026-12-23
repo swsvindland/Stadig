@@ -6,9 +6,16 @@ import SystemCore
 /// with the exercise it replaces, what it's done with, and what it spares.
 public enum SwapReason {
     /// "Same movement · Dumbbells", "Same muscles · Plate-loaded machines · Less tiring", and with an
-    /// injury, "Same movement · Dumbbells · Easier on your shoulder".
+    /// injury, "Same movement · Dumbbells · Easier on your shoulder". Cardio is all one movement, so there
+    /// it's how the piece is done: "Steady · Bike", "Intervals · Rower".
     public static func line(for candidate: Exercise, replacing exercise: Exercise, injuries: [Injury] = []) -> String {
-        var parts = [candidate.pattern == exercise.pattern ? "Same movement" : "Same muscles", candidate.equipment.label]
+        let shares =
+            switch candidate.conditioning?.style {
+            case .steady: "Steady"
+            case .intervals: "Intervals"
+            case nil: candidate.pattern == exercise.pattern ? "Same movement" : "Same muscles"
+            }
+        var parts = [shares, candidate.equipment.label]
         // Only the injured joints the stand-in loads less than the original.
         let injured = injuries.reduce(into: Set<Joint>()) { $0.formUnion($1.joints) }
         let spared = Joint.allCases.filter { injured.contains($0) && stress(candidate, on: $0) < stress(exercise, on: $0) }

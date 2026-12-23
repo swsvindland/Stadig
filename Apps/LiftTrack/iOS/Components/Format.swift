@@ -128,9 +128,21 @@ enum Format {
 
     static func mobility(_ value: Double, _ test: MobilityTest) -> String {
         switch test.measure {
-        case .quality: MobilityTest.qualityLabels[clamp(Int(value), 0, 3)]
+        case .quality: test.ratings[clamp(Int(value), 0, test.ratings.count - 1)]
         case .seconds: "\(number(value, digits: 0)) s"
         case .centimetres: "\(number(value)) cm"
         }
+    }
+
+    /// A session's mobility test as done: "Clean", or "35 s · it hurt".
+    static func mobility(_ result: MobilityResult) -> String {
+        mobility(result.value, result.test) + (result.painful ? " · it hurt" : "")
+    }
+
+    /// Why a test that hurt can't be saved yet: pain is kept with a result, so it needs one, even none.
+    static func painNeedsResult(_ test: MobilityTest) -> String {
+        test.measure == .seconds
+            ? "Time what you managed, even a second, so the pain is recorded."
+            : "Pick what you managed (\(test.ratings.first ?? "") counts) so the pain is recorded."
     }
 }

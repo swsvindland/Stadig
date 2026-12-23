@@ -43,7 +43,7 @@ public enum OutcomeGoal: String, CaseIterable, Codable, Sendable, Identifiable {
         case .biggerAndStronger: "Build muscle and strength together."
         case .stronger: "Lift more on the big lifts."
         case .fitter: "Better engine for sport, class and life."
-        case .moreMobile: "Move freely; fix what's tight."
+        case .moreMobile: "Move freely; loosen what's tight."
         case .healthier: "Feel good, sleep well, keep it sustainable."
         }
     }

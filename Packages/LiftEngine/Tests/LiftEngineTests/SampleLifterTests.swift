@@ -64,6 +64,36 @@ struct SampleLifterTests {
         #expect(bench(c) > bench(a))
     }
 
+    /// Four weeks of the sample: each cardio piece planned from the ones before, done as asked and logged with its numbers.
+    @Test func theSampleLiftersCardioProgresses() throws {
+        let gym = Gym.preset(.fullGym, unit: .kg)
+        let profile = Fixture.profile()
+        let mesocycle = ProgramGenerator.generate(Fixture.input(profile))
+        var sessions: [SessionRecord] = []
+        for day in (0..<28).map({ mesocycle.block.start.adding(days: $0) }) where profile.schedule.trainingDays.contains(day.weekday) {
+            let state = LiftState(
+                profile: profile, settings: LiftSettings(), gym: gym, catalog: Fixture.catalog, sessions: sessions, mesocycles: [mesocycle],
+                bodyweightKg: 82, today: day)
+            let analysis = Analyst.analyse(state)
+            let next = try #require(analysis.next)
+            var context = PlanningContext(
+                catalog: Fixture.catalog, gym: gym, profile: profile, settings: LiftSettings(), trust: analysis.trust, phase: analysis.phase,
+                life: analysis.life, history: analysis.history, bodyweightKg: 82, enduranceScore: nil, sessionIndexInWeek: next.doneThisWeek)
+            context.cardio = analysis.cardio
+            let begin = day.date().addingTimeInterval(17.5 * 3600)
+            var live = LiveSession(plan: SessionPlanner.plan(next.day, of: mesocycle, on: day, context: context), device: "Test", now: begin)
+            SampleLifter.perform(&live, growth: SampleLifter.growth(after: sessions.count), environment: environment, begin: begin)
+            sessions.append(live.record(feedback: nil, now: begin.addingTimeInterval(3600)))
+        }
+        let pieces = sessions.flatMap(\.conditioning).filter { $0.exerciseID == "stairmaster-zone-2" }
+        #expect(pieces.count >= 8 && pieces.allSatisfy { $0.numbers != nil && $0.rating == .orange && $0.seconds == $0.minutes * 60 })
+        let first = try #require(pieces.first)
+        let last = try #require(pieces.last)
+        #expect(first.asked == nil && first.counts == true && first.numbers?.intensity == 6)
+        #expect(last.asked == last.numbers && (last.numbers?.intensity ?? 0) > 6, "\(pieces.compactMap(\.numbers))")
+        #expect(pieces.dropFirst().filter { $0.counts == true }.allSatisfy { $0.asked == $0.numbers })
+    }
+
     @Test func truthAndGrowth() {
         #expect(SampleLifter.truth["barbell-bench-press"] == 92)
         #expect(SampleLifter.truth.count == 7)
@@ -100,6 +130,19 @@ struct SampleLifterTests {
         let dates = live.items.flatMap(\.loggedSets).map(\.date)
         #expect(dates.max() == item.loggedSets.last?.date)
         #expect(Set(dates).count == dates.count)
+    }
+
+    @Test func fastIsPastTheWorkAtTheFirstFastSet() throws {
+        var session = plan()
+        let index = try #require(session.items.firstIndex { $0.exerciseID == "barbell-bench-press" })
+        let count = session.items[index].sets.count
+        session.items[index].sets.append(LiveSet(prescription: SetPrescription(kind: .fast, loadKg: 60, targetReps: 3, targetRIR: 5)))
+        let live = advanced(.fast, from: session)
+        let current = try #require(live.current)
+        #expect(current.item == index && current.set == count && live.rest == nil)
+        #expect(live.items[index].loggedSets.count == count && live.items[index].loggedSets.last?.rating == .green)
+        // A lift without any stops where `set` does.
+        #expect(advanced(.fast).current?.set == advanced(.set).current?.set)
     }
 
     @Test func restLogsTheStartingLoadOfASetWithNoWeightYet() throws {
@@ -171,13 +214,38 @@ struct SampleLifterTests {
         #expect(live.items[0].isDone)
     }
 
+    /// The session in front of its cardio: with the target it came with, or as the first time on the machine.
+    @Test func cardioSkipsToTheMachine() throws {
+        let before = ConditioningLog(
+            exerciseID: CardioPlanningTests.stairs, minutes: 15, zone: 2, numbers: CardioNumbers(intensity: 8, amount: 110), rating: .orange,
+            seconds: 900, counts: true)
+        let planning = CardioPlanningTests()
+        let started = LiveSession(plan: planning.plan(planning.block(), planning.context(cardio: [before])), device: "test", now: now)
+        let asked = try #require(started.items.compactMap(\.plan.conditioning?.target).first)
+        #expect(asked.kind == .progress)
+        for point in [SampleLifter.Point.cardio, .cardioBaseline] {
+            let live = advanced(point, from: started)
+            let current = try #require(live.current)
+            let target = try #require(live.items[current.item].plan.conditioning?.target)
+            #expect(target.kind == (point == .cardio ? .progress : .baseline) && target.numbers == (point == .cardio ? asked.numbers : nil))
+            #expect(live.items[..<current.item].allSatisfy(\.skipped) && live.rest == nil)
+        }
+        // A session with none stays as it was.
+        let without = plan()
+        #expect(advanced(.cardio, from: without) == without && advanced(.cardioBaseline, from: without) == without)
+    }
+
     @Test func summaryIsLeftToDoneToday() {
         let live = plan()
         #expect(advanced(.summary, from: live) == live)
     }
 
     @Test func everyPointHasItsLaunchName() {
-        #expect(SampleLifter.Point.allCases.map(\.rawValue) == ["lift", "set", "rest", "mobility", "heat", "summary", "rest-pause", "drop-set"])
+        #expect(
+            SampleLifter.Point.allCases.map(\.rawValue) == [
+                "lift", "set", "rest", "fast", "mobility", "heat", "summary", "rest-pause", "drop-set", "mobility-test", "mobility-hold",
+                "cardio", "cardioBaseline",
+            ])
         #expect(SampleLifter.todaysFeedback == SessionFeedback(soreness: 1, jointPain: [], energy: 4))
     }
 

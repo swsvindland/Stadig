@@ -77,7 +77,8 @@ public enum DayHistory {
     /// fasted); one with food it doesn't use is partial; one with nothing is unknown, never a miss.
     public static func rows(_ state: MacroState, _ analysis: MacroAnalysis) -> [HistoryDay] {
         let today = state.today
-        let entriesByDay = Dictionary(grouping: state.entries, by: \.day)
+        var entryCounts: [Day: Int] = [:]
+        for i in state.entries.indices { entryCounts[state.entries[i].day, default: 0] += 1 }
         let counted = Dictionary(grouping: state.weighIns.filter(Weight.counts), by: \.day)
         let trend = Dictionary(analysis.trend.points.map { ($0.day, $0.trend) }, uniquingKeysWith: { _, last in last })
         let states = Dictionary(state.dayStatus.map { ($0.day, $0.state) }, uniquingKeysWith: { first, _ in first })
@@ -87,10 +88,7 @@ public enum DayHistory {
         ]
         guard let first = starts.compactMap({ $0 }).min(), first <= today else { return [] }
         let known = Set(analysis.usable.keys).union([today])
-        let overnights = Dictionary(
-            MealTiming.days(state.entries, in: DayRange(first, today), known: known, bedtime: { state.bedtime(on: $0) }, proteinPerMeal: nil)
-                .compactMap { day in day.overnight.map { (day.day, $0.duration) } },
-            uniquingKeysWith: { a, _ in a })
+        let overnights = MealTiming.overnights(state.entries, in: DayRange(first, today), known: known)
         return DayRange(first, today).days.reversed().map { day in
             let intake = analysis.intakeByDay[day]
             let status: HistoryStatus
@@ -105,9 +103,9 @@ public enum DayHistory {
                 status = .unknown
             }
             return HistoryDay(
-                day: day, intake: intake, entries: entriesByDay[day]?.count ?? 0,
+                day: day, intake: intake, entries: entryCounts[day] ?? 0,
                 targets: day == today ? analysis.targets : analysis.dayTargets[day] ?? MacroAnalyst.targets(on: day, state, analysis),
-                status: status, weighIn: counted[day]?.max { $0.date < $1.date }?.kg, trend: trend[day], overnightFast: overnights[day])
+                status: status, weighIn: counted[day]?.max { $0.date < $1.date }?.kg, trend: trend[day], overnightFast: overnights[day]?.duration)
         }
     }
 }

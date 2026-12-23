@@ -212,6 +212,20 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
         try await expectEverythingEmpty(HealthBridge.shared)
     }
 
+    /// "Not asked" while the system's sheet would still show for either, and afterwards what each was told.
+    @Test func theConnectionIsWhatEachKindWasTold() {
+        #expect(HealthConnection(food: nil, weighIns: nil) == .notAsked)
+        #expect(HealthConnection(food: nil, weighIns: true) == .notAsked)
+        #expect(HealthConnection(food: false, weighIns: nil) == .notAsked)
+        #expect(HealthConnection(food: true, weighIns: true) == .connected)
+        #expect(HealthConnection(food: true, weighIns: false) == .foodOnly)
+        #expect(HealthConnection(food: false, weighIns: true) == .weighInsOnly)
+        #expect(HealthConnection(food: false, weighIns: false) == .off)
+        let all = [HealthConnection.unavailable, .notAsked, .connected, .foodOnly, .weighInsOnly, .off]
+        #expect(all.filter(\.savesFood) == [.connected, .foodOnly])
+        #expect(all.filter(\.savesWeighIns) == [.connected, .weighInsOnly])
+    }
+
     @Test func aDisabledBridgeIsUnavailableEverywhere() async throws {
         let bridge = HealthBridge()
         bridge.disable()
@@ -236,11 +250,13 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
         await bridge.deleteWorkout(id: UUID())
         await bridge.saveMeasurements(BodyMeasurements(day: .today, bodyFatPercent: 15, waistCm: 82))
         await bridge.deleteMeasurements(id: UUID())
-        await bridge.saveFoods([
-            HealthFood(
-                id: UUID(), date: past, name: "Oats", nutrients: Nutrients(kcal: 150, protein: 5, carbs: 27, fat: 3),
-                version: 1)
-        ])
+        let oats = HealthFood(
+            id: UUID(), date: past, name: "Oats", nutrients: Nutrients(kcal: 150, protein: 5, carbs: 27, fat: 3), version: 1)
+        #expect(await bridge.saveFoods([oats]).isEmpty, "nothing said to be saved that isn't")
+        #expect(await bridge.saveWeight(id: UUID(), date: past, kg: 80, version: 1) == false)
+        #expect(await bridge.trainingConnection() == .unavailable)
+        #expect(await bridge.macrosTurnedOff().isEmpty)
+        #expect(await bridge.foodsSavedIncomplete([oats]) == nil, "not read, so not known")
         await bridge.deleteFoods(ids: [UUID()])
         #expect(await bridge.weighIns(since: past, ownBundlePrefixes: []).isEmpty)
         #expect(await bridge.weighInChanges(after: nil, since: past, ownBundlePrefixes: []) == nil, "no changes, not \"everything deleted\"")

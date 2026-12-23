@@ -30,6 +30,16 @@ enum TypedNumber {
         return Double("\(whole.isEmpty ? "0" : ascii(whole)).\(fraction.isEmpty ? "0" : ascii(fraction))")
     }
 
+    /// The text with any script's decimal digits written 0 to 9 and U+066B as ".", for the numbers LiftEngine reads itself: a
+    /// cardio piece's, whose pace is "5:30" (`CardioDraft.type`).
+    static func plain(_ text: String) -> String {
+        text.unicodeScalars.map { scalar in
+            if scalar == "\u{066B}" { return "." }
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return String(scalar) }
+            return String(Int(value))
+        }.joined()
+    }
+
     /// The value of each character when every one is a decimal digit, else nil. Empty only where `allowEmpty` (".5" and "80." are
     /// numbers; "." is not).
     private static func digits(_ text: String, allowEmpty: Bool = false) -> [Int]? {

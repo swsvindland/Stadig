@@ -13,6 +13,11 @@ public enum SampleLifter {
         "barbell-incline-bench-press": 78, "barbell-overhead-press": 55, "pull-up": 108, "barbell-row": 80,
     ]
 
+    /// What the lifter manages in each mobility test, every time: the hips are the weak area.
+    public static let mobility: [MobilityTest: Double] = [
+        .hip9090: 1, .deepSquatHold: 35, .kneeToWallFist: 3, .toeTouch: 2, .overheadReach: 2, .openBook: 2,
+    ]
+
     /// How much stronger than on the first day the lifter is after so many sessions.
     public static func growth(after sessions: Int) -> Double { 1 + 0.004 * Double(sessions) }
 
@@ -66,20 +71,28 @@ public enum SampleLifter {
 
     /// The points `-sessionAt` moves a session to.
     public enum Point: String, CaseIterable, Sendable {
-        case lift, set, rest, mobility, heat, summary
+        case lift, set, rest, fast, mobility, heat, summary
         case restPause = "rest-pause"
         case dropSet = "drop-set"
+        case mobilityTest = "mobility-test"
+        case mobilityHold = "mobility-hold"
+        case cardio, cardioBaseline
     }
 
     /// `-sessionAt <point>` for every point but summary (`doneToday`, which needs the whole state):
     /// moves a session begun by `-startSession` on to that point. A point that has nothing to move
-    /// to (summary here, or a session with no lift to put a style on) leaves it as it was.
+    /// to (summary here, a session with no lift to put a style on, or one with no mobility test or cardio)
+    /// leaves it as it was.
     ///
     /// - lift: the first main lift (main comes first, so there's nothing to skip);
     /// - set: past its warm-ups to the first work set;
     /// - rest: into the rest after that set;
+    /// - fast: past its work sets, each rated Easy, to a strength block's first fast set (the first work set on a lift without any);
     /// - heat: everything before the sauna skipped, for its thermometer;
     /// - mobility: everything before the mobility block skipped, the clock 55 minutes back so the prompt shows;
+    /// - mobility-test, mobility-hold: the session's mobility test, made the 90/90 switches (rated) or the deep squat
+    ///   (a hold) whatever the day's is, and everything before it skipped;
+    /// - cardio, cardioBaseline: everything before the session's cardio skipped, with its target or as the first time on that machine;
     /// - rest-pause, drop-set: the last accessory ending in that style whatever the week (swapped first for a lift
     ///   that takes it when it doesn't), and everything before that set skipped, so the logger opens on it.
     public static func advance(
@@ -89,6 +102,15 @@ public enum SampleLifter {
         switch point {
         case .summary:
             return
+        case .cardio, .cardioBaseline:
+            guard let index = live.items.firstIndex(where: { $0.plan.conditioning != nil }) else { return }
+            if point == .cardioBaseline, let asked = live.items[index].plan.conditioning?.target {
+                live.items[index].plan.conditioning = CardioProgression.plan(
+                    for: catalog.resolve(live.items[index].exerciseID), slice: asked.slice, window: asked.window, easy: false, logs: [],
+                    distance: asked.distance)
+            }
+            for earlier in live.items.indices where earlier < index && !live.items[earlier].isDone { live.skip(item: earlier, now: now) }
+            live.endRest(now: now)
         case .restPause, .dropSet:
             let style: SetStyle = point == .restPause ? .restPause : .dropSet
             guard
@@ -102,7 +124,7 @@ public enum SampleLifter {
             var item = live.items[index]
             let exercise = catalog.resolve(item.exerciseID)
             // Two straight work sets at a weight, a stand-in never done before included, to make one of.
-            var work = SetStyles.straight(item.sets.filter { $0.prescription.kind != .warmup }.map(\.prescription))
+            var work = SetStyles.straight(item.sets.filter(\.prescription.kind.countsAsWork).map(\.prescription))
             while work.count < 2, let last = work.last { work.append(last) }
             for i in work.indices {
                 work[i].kind = .working
@@ -122,12 +144,17 @@ public enum SampleLifter {
             }
             for set in 0..<target { live.skipSet(item: index, set: set, now: now) }
             live.endRest(now: now)
+        case .mobilityTest, .mobilityHold:
+            guard let index = live.items.firstIndex(where: { $0.mobilityTest != nil }) else { return }
+            live.items[index].take(point == .mobilityHold ? .deepSquatHold : .hip9090)
+            for earlier in live.items.indices where earlier < index && !live.items[earlier].isDone { live.skip(item: earlier, now: now) }
+            live.endRest(now: now)
         case .heat:
             while let current = live.current, live.items[current.item].plan.block != .recovery { live.skip(item: current.item, now: now) }
         case .mobility:
             while let current = live.current, live.items[current.item].plan.block != .cooldown { live.skip(item: current.item, now: now) }
             live.startedAt = now.addingTimeInterval(-55 * 60)
-        case .lift, .set, .rest:
+        case .lift, .set, .rest, .fast:
             // Each set logged a moment after the one before, as `Date()` was: the last one logged is found by its date.
             var clock = now
             while let current = live.current, live.items[current.item].plan.block != .main { live.skip(item: current.item, now: now) }
@@ -145,6 +172,14 @@ public enum SampleLifter {
                     item: current.item, set: current.set, reps: set.targetReps, loadKg: load(current), rating: nil, environment: environment,
                     now: clock)
                 clock.addTimeInterval(0.001)
+            }
+            if point == .fast, let first = live.current, let fast = live.items[first.item].sets.firstIndex(where: { $0.prescription.kind == .fast }) {
+                for set in first.set..<fast {
+                    _ = live.log(
+                        item: first.item, set: set, reps: live.items[first.item].sets[set].prescription.targetReps,
+                        loadKg: load((first.item, set)), rating: .green, environment: environment, now: clock)
+                    clock.addTimeInterval(0.001)
+                }
             }
             if point == .rest, let current = live.current {
                 let set = live.items[current.item].sets[current.set].prescription
@@ -192,7 +227,13 @@ public enum SampleLifter {
             }
             begun.insert(i)
             if item.plan.role == .conditioning {
-                live.logConditioning(item: i, minutes: item.plan.conditioning?.minutes ?? 10, averageHeartRate: 128, zoneMinutes: [2: 10], now: clock)
+                live.logConditioning(
+                    item: i, minutes: item.plan.conditioning?.minutes ?? 10, averageHeartRate: 128, zoneMinutes: [2: 10],
+                    result: cardio(item, environment: environment), now: clock)
+                continue
+            }
+            if let test = item.mobilityTest {
+                live.logMobility(item: i, value: mobility[test] ?? 0, painful: false, now: clock)
                 continue
             }
             guard let set else {
@@ -206,6 +247,21 @@ public enum SampleLifter {
                 now: clock)
         }
         return clock
+    }
+
+    /// What the lifter does on a cardio piece: what it asks, just right. The first time on a machine that's where its control
+    /// starts, and where no amount is asked, what the minutes hold there.
+    private static func cardio(_ item: LiveItem, environment: SessionEnvironment) -> CardioResult? {
+        let exercise = environment.catalog.resolve(item.exerciseID)
+        guard let plan = item.plan.conditioning else { return nil }
+        var result = CardioResult(setting: plan.target?.setting, rating: .orange, seconds: plan.minutes * 60)
+        guard let spec = plan.spec(for: exercise) else { return result }
+        let start = CardioNumbers(intensity: plan.target?.intensity ?? spec.intensity.start, amount: spec.amount.start)
+        let takes = CardioProgression.minutes(start, of: exercise, logs: environment.cardio[exercise.id] ?? [])
+        let amount = CardioScale(spec.amount, distance: plan.target?.distance ?? .km)
+        let held = takes > 0 ? amount.rounded(start.amount * Double(plan.minutes) / takes) : start.amount
+        result.numbers = CardioNumbers(intensity: start.intensity, amount: plan.target?.amount ?? held)
+        return result
     }
 
     /// What the lifter does with a lifting set: its reps, at what weight, and how it felt. A warm-up
@@ -224,7 +280,7 @@ public enum SampleLifter {
         let effective = OneRepMax.effectiveLoad(load, basis: exercise.loadBasis, bodyweightKg: 82)
         let capacity = effective > 0 ? Int(OneRepMax.repsToFailure(e1rm: e1rm, at: effective)) : 15
         switch prescription.kind {
-        case .warmup: return (prescription.targetReps, load, nil)
+        case .warmup, .fast: return (prescription.targetReps, load, nil)
         case .repOut: return (capacity, load, nil)
         default:
             if capacity < prescription.targetReps { return (capacity, load, .red) }
@@ -289,7 +345,7 @@ public enum SampleLifter {
                     128
                 } else if !item.plan.isStrength {
                     105
-                } else if prescription.kind == .warmup {
+                } else if !prescription.kind.countsAsWork {
                     115
                 } else {
                     item.plan.block == .main ? 150 : 140

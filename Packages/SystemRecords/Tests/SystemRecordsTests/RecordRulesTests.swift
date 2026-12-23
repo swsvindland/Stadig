@@ -28,6 +28,23 @@ struct RecordRulesTests {
         #expect(RecordRules.newest([RecordVersion]()) == nil)
     }
 
+    /// Records saved in the same millisecond are listed by their ids' text, as every version of the app
+    /// has listed them, though it's the bytes that are compared.
+    @Test func recordsOfOneMomentAreListedByTheTextOfTheirIDs() {
+        var state: UInt64 = 11
+        let ids = (0..<200).map { _ -> UUID in
+            var bytes: [UInt8] = []
+            for _ in 0..<16 {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                bytes.append(UInt8(truncatingIfNeeded: state >> 56))
+            }
+            return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+        }
+        let orders = ids.map { RecordOrder(RecordVersion(kind: "x", uuid: $0, updatedAt: t, schemaVersion: 1, payload: Data(), deleted: false)) }
+        #expect(orders.sorted { $0.comesBefore($1) }.map(\.uuid.uuidString) == ids.map(\.uuidString).sorted(by: >))
+        #expect(!orders[0].comesBefore(orders[0]))
+    }
+
     /// Each tiebreak outranks the ones after it: a swap of any two in `precedes` fails one of these.
     @Test func eachTiebreakOutranksTheNext() {
         // The millisecond outranks deletion: an old tombstone loses to a newer live copy.

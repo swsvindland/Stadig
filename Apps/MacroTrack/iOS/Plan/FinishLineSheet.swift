@@ -91,7 +91,10 @@ struct FinishLineSheet: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 } footer: {
-                    Text(footer)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(footer)
+                        SourcesLink([MacroSources.waist, MacroSources.lossRate], screen: "finishLine")
+                    }
                 }
                 .inkRows()
                 if !waist.isDefault, let standard = model.defaultFinishWaist {

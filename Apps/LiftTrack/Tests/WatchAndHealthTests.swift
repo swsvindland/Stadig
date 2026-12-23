@@ -123,6 +123,44 @@ struct WatchAndHealthTests {
         #expect(empty.savedToHealth.isEmpty)
     }
 
+    @Test("Disconnected on this device, nothing is saved and what Health gave is gone, until it's connected again")
+    func disconnecting() async throws {
+        let suite = "WatchAndHealthTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = TestApp()
+        let model = app.model(defaults: defaults)
+        TestApp.onboard(model, saveToHealth: true)
+        model.bodyweightKg = 90
+        model.restingHeartRate = 50
+        #expect(model.savesToHealth)
+        model.disconnectHealth()
+        #expect(!model.usesHealth && !model.savesToHealth)
+        #expect(model.bodyweightKg == nil && model.restingHeartRate == nil)
+
+        let watch = FakeWatch()
+        model.workoutHandOff = watch.handOff
+        model.start(try #require(model.plan()))
+        model.logUntilAWorkSet()
+        model.finish(feedback: nil)
+        await model.workoutTask?.value
+        #expect(watch.discards == 1 && watch.savedToHealth.isEmpty)
+
+        // Kept on this device, and only here: the synced settings, and another device over them, are as they were.
+        #expect(!app.model(defaults: defaults).usesHealth)
+        #expect(model.settings.saveToHealth && app.model().savesToHealth)
+        await model.connectHealth()
+        #expect(app.model(defaults: defaults).savesToHealth)
+    }
+
+    @Test("This device's switch outranks the one that synced")
+    func thisDevicesSwitch() {
+        let model = TestApp().onboarded(saveToHealth: false)
+        #expect(!model.savesToHealth)
+        model.healthSaving = true
+        #expect(model.savesToHealth && !model.settings.saveToHealth)
+    }
+
     @Test("A recovered heart rate ends a guided rest while it runs, and not once its time is up")
     func heartRateEndsTheRest() throws {
         let model = TestApp().onboarded()

@@ -13,18 +13,29 @@ struct SessionDraftTests {
 
     func drops(_ top: Double) -> [Double] { SetStyles.dropLoads(from: top, increments: curl) }
 
-    @Test func conditioningTakesTheClockOrThePlan() {
-        let plan = ConditioningPlan(minutes: 20, zones: 2...2, style: .steady)
+    /// A cardio piece's clock and numbers last as long as its set is the one in front, whatever else the screen does.
+    @Test func aCardioPiecesEntryIsItsSets() {
+        let plan = CardioDraftTests.climb
+        let first = LiveSet(prescription: DockSupport.set(.working, nil, 1))
+        let swapped = LiveSet(prescription: DockSupport.set(.working, nil, 1))
+        func entry(_ set: LiveSet) -> CardioDraft {
+            CardioDraft(setID: set.id, plan: plan, exercise: CardioDraftTests.exercise(CardioDraftTests.stairs), distance: .km)
+        }
         var draft = SessionDraft()
-        // No clock: the plan's minutes.
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(600)) == 20)
-        draft.timerStart = DockSupport.at(0)
-        // Whole minutes the clock ran, at least one: 59 s is one, 60 s is one, 119 s is one and 120 s is two.
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(5)) == 1)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(59)) == 1)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(119)) == 1)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(120)) == 2)
-        #expect(draft.conditioningMinutes(plan, now: DockSupport.at(25 * 60)) == 25)
+        #expect(draft.cardio == nil)
+        draft.prepare(first, startingLoad: 0, increments: curl, cardio: entry(first))
+        draft.cardio?.start(now: DockSupport.start)
+        draft.prepare(first, startingLoad: 0, increments: curl, cardio: entry(first))
+        #expect(draft.cardio?.setID == first.id && draft.cardio?.stage == .running)
+        draft.prepare(swapped, startingLoad: 0, increments: curl, cardio: entry(swapped))
+        #expect(draft.cardio?.setID == swapped.id && draft.cardio?.stage == .ready)
+        draft.prepare(live.items[0].sets[1], startingLoad: 45, increments: curl)
+        #expect(draft.cardio == nil)
+        draft.prepare(first, startingLoad: 0, increments: curl, cardio: entry(first))
+        draft.undone(
+            set: live.items[0].sets[1], logged: LoggedSet(exerciseID: "seated-leg-curl", loadKg: 45, reps: 12),
+            prescription: live.items[0].sets[1].prescription, increments: curl)
+        #expect(draft.cardio == nil)
     }
 
     @Test func prepareTakesThePrescription() {

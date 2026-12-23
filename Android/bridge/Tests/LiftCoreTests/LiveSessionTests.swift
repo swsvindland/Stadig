@@ -20,11 +20,11 @@ extension LiftCoreSuites {
 
         static func request(
             _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
-            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil
+            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil
         ) -> SessionRequest {
             SessionRequest(
                 action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
-                part: part, exerciseID: exercise)
+                part: part, exerciseID: exercise, field: field)
         }
 
         @discardableResult
@@ -518,9 +518,10 @@ extension LiftCoreSuites {
             let first = try Self.logger(try Self.send(app, Self.request("start"), at: Self.at(0)))
             let rest = try #require(try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10)).live?.dock.rest)
             #expect(rest.upNext == "Barbell Bench Press")
-            #expect(rest.logged == JustLoggedView(warmup: true, number: 0, rating: nil, ratingLabel: nil, repOutReps: nil, undoable: true))
+            #expect(
+                rest.logged == JustLoggedView(warmup: true, fast: false, number: 0, rating: nil, ratingLabel: nil, repOutReps: nil, undoable: true))
             let next = try #require(rest.next)
-            #expect(next.warmup && next.count == 3 && next.exercise == nil && next.repOut == false)
+            #expect(next.warmup && next.number == 2 && next.count == 2 && next.exercise == nil && next.repOut == false)
             #expect(
                 next.target
                     == SetLineView(
@@ -598,7 +599,7 @@ extension LiftCoreSuites {
             let screen = try Self.logEverything(app, from: start, clock: &clock)
             #expect(screen.live?.dock.kind == "done")
             let undo = try #require(screen.live?.dock.undo)
-            #expect(undo.undoable && undo.warmup == false && undo.number == 2 && undo.rating == "orange")
+            #expect(undo.undoable && undo.warmup == false && undo.number == 3 && undo.rating == "orange")
             #expect(screen.live?.exercise == nil && screen.live?.options == nil)
             // The last exercise stays in front, with every set done.
             let focus = try #require(screen.live?.focus)
@@ -607,7 +608,7 @@ extension LiftCoreSuites {
             // Undo takes the last set back, and the logger is the set again.
             let undone = try Self.send(app, Self.request("undo"), at: Self.at(clock + 1))
             #expect(undone.live?.dock.kind == "logger")
-            #expect(try Self.logger(undone).header.number == 2)
+            #expect(try Self.logger(undone).header.number == 3)
         }
 
         // MARK: The file
@@ -667,7 +668,7 @@ extension LiftCoreSuites {
             // The summary is read once, and then it isn't pending.
             let summary = try JSONDecoder().decode(
                 SummaryScreen.self, from: Data(reopened.summaryJSON(sessionID: id, nowMillis: Self.at(10 + 7 * 3600), zoneID: Self.oslo).utf8))
-            #expect(summary.id == id && summary.sets == 0 && summary.plannedSets == 8 && summary.minutes == 1)
+            #expect(summary.id == id && summary.sets == 0 && summary.plannedSets == 9 && summary.minutes == 1)
             #expect(try Self.send(reopened, Self.request("show"), at: Self.at(10 + 7 * 3600)).status.summary == nil)
         }
 
@@ -1168,7 +1169,8 @@ extension LiftCoreSuites {
                 now: Date(timeIntervalSince1970: Double(Self.at(0)) / 1000))
             let others = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
             #expect(others.map(\.options.weightSteps) == [false, false, true, false])
-            #expect(others.map(\.options.swap) == [true, true, true, false])
+            // Cardio swaps for another machine.
+            #expect(others.map(\.options.swap) == [true, true, true, true])
             #expect(others.map(\.options.addSet) == [true, true, true, false])
             #expect(others.map(\.options.doNow) == [false, true, true, true])
             #expect(others.map(\.options.skip) == [true, true, true, true])

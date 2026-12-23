@@ -116,6 +116,11 @@ private struct NewFast: View {
         }
         if model.needsFastingScreen(goalHours: draft.goal) {
             SafetySection(read: $draft.read)
+        } else {
+            Section {
+                Label(FastSafety.caution, systemImage: "person.crop.circle.badge.exclamationmark").font(.subheadline)
+                    .accessibilityIdentifier("fast.caution")
+            }
         }
     }
 }
@@ -252,7 +257,10 @@ private struct PhasesSection: View {
         } header: {
             Text("What's likely happening").eyebrow()
         } footer: {
-            Text(FastPhase.caveat)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(FastPhase.caveat)
+                SourcesLink([MacroSources.fasting], screen: "fast")
+            }
         }
     }
 }

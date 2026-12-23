@@ -14,20 +14,23 @@ public enum FloorSet: Sendable, Hashable {
     case repOut
     /// Held for time: a tap starts the clock and the next one logs it.
     case timed(seconds: Int)
+    /// A strength block's fast set: a tap logs it, unrated. It should feel easy, so there's nothing to say.
+    case fast
     /// Reps with nothing to rate, a drill's: a tap logs them.
     case done
 
     /// What the gestures do for this set, or nil where they don't fit and the session keeps its
-    /// normal screen: a conditioning piece (its clock, its zones and minutes) and the sauna (a
-    /// thermometer first and a rating after).
+    /// normal screen: a conditioning piece (its clock, its numbers), the sauna (a
+    /// thermometer first and a rating after) and a mobility test (what was managed, and whether it hurt).
     public init?(item: LiveItem, set: LiveSet, exercise: Exercise) {
-        if item.plan.conditioning != nil || item.plan.role == .recovery { return nil }
+        if item.plan.conditioning != nil || item.plan.role == .recovery || item.mobilityTest != nil { return nil }
         if !item.plan.isStrength || exercise.timed {
             self = set.prescription.seconds.map { .timed(seconds: $0) } ?? .done
             return
         }
         switch set.prescription.kind {
         case .warmup: self = .warmup
+        case .fast: self = .fast
         case .repOut: self = .repOut
         default: self = .rated
         }
@@ -46,7 +49,7 @@ public enum FloorSet: Sendable, Hashable {
     public var swipes: Bool {
         switch self {
         case .rated, .repOut: true
-        case .warmup, .timed, .done: false
+        case .warmup, .fast, .timed, .done: false
         }
     }
 }

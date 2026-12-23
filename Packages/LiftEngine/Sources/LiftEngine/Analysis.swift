@@ -174,6 +174,8 @@ public struct LiftAnalysis: Sendable {
     public var adherence: [AdherenceItem]
     /// Every sauna and steam session, oldest first.
     public var heat: [HeatLog] = []
+    /// Each cardio piece's logs, oldest first.
+    public var cardio: [String: [ConditioningLog]] = [:]
     /// The daily step aim, when Health has enough steps to know the usual count.
     public var steps: StepAim?
     /// The week's questions, while there's a week to ask about (`WeekReview.due`).
@@ -181,8 +183,13 @@ public struct LiftAnalysis: Sendable {
     /// Steps of sets today's sessions get from the week's questions (`VolumeSteps`): none outside a
     /// block's loading, while easing in, or while the Fatigue Budget says strained or worse.
     public var volumeSteps = 0
-    /// The rest each lift has been taking where the sets held up (`RestHabits`).
-    public var learnedRests: [String: Int] = [:]
+    /// The rest each lift has learned from how the person does on it (`RestHabits`).
+    public var learnedRests: [String: LearnedRest] = [:]
+    /// The day each mobility drill was last done, so a session's are the ones that have waited longest.
+    public var drillsDone: [String: Day] = [:]
+    /// Each lift's best estimate in every session, oldest first, by its own load basis and `trust`
+    /// (`StrengthEstimator.sessionBests`), so nothing that follows reads the whole history again.
+    public var bests: [String: [(day: Day, e1rm: Double)]] = [:]
 }
 
 public enum Analyst {
@@ -193,17 +200,15 @@ public enum Analyst {
         // hold both exercises' sets under the replacement.
         var history: [String: [LoggedSet]] = [:]
         for session in sessions {
-            for set in session.sets { history[set.exerciseID, default: []].append(set) }
+            for log in session.exercises {
+                for set in log.sets { history[set.exerciseID, default: []].append(set) }
+            }
         }
 
         // Trust is rebuilt from the evidence every time, so every device agrees.
         var trust = TrustState(experience: state.profile.experience)
-        for session in sessions {
-            for log in session.exercises {
-                for group in log.sets.groupedByExercise() {
-                    trust.record(Calibration.observations(sets: group.sets, exercise: state.catalog.resolve(group.exerciseID)))
-                }
-            }
+        trust.record(newestFirst: sessions.reversed().lazy.flatMap { $0.exercises.reversed() }) { log in
+            log.sets.groupedByExercise().flatMap { Calibration.observations(sets: $0.sets, exercise: state.catalog.resolve($0.exerciseID)) }
         }
 
         let bodyweight = state.effectiveBodyweight
@@ -213,8 +218,18 @@ public enum Analyst {
             history: history, exercises: traits, trust: trust, bodyweightKg: bodyweight,
             sex: state.profile.sex, today: today)
 
-        // Fatigue: lifting, conditioning and everything outside, with feedback and recovery.
-        var events: [FatigueEvent] = sessions.map { session in
+        // Every lift's best of each session, worked out once: the trend, the stalls and the summary read it.
+        let reading = trust.reading
+        var bests: [String: [(day: Day, e1rm: Double)]] = [:]
+        for (id, sets) in history {
+            bests[id] = StrengthEstimator.sessionBests(sets, basis: state.catalog.resolve(id).loadBasis, reading: reading)
+        }
+
+        // Fatigue: lifting, conditioning and everything outside, with feedback and recovery. The budget
+        // looks back four weeks, so older sessions aren't costed.
+        let fatigueStart = FatigueBudget.start(today: today)
+        let costed = sessions.filter { $0.start >= fatigueStart.beforeAnywhere && $0.day >= fatigueStart }
+        var events: [FatigueEvent] = costed.map { session in
             var load = FatigueLoad.zero
             for set in session.sets { load = load + FatigueBudget.cost(of: set, exercise: state.catalog.resolve(set.exerciseID)) }
             for c in session.conditioning { load = load + FatigueBudget.conditioningCost(minutes: c.minutes, zone: c.zone) }
@@ -240,8 +255,8 @@ public enum Analyst {
             }
         }
         let lifeStress = LifeModes.lifeStress(in: DayRange(today.adding(days: -27), today), periods: state.lifeModes)
-        let series = history.map { id, sets in StrengthEstimator.sessionBests(sets, basis: state.catalog.resolve(id).loadBasis, trust: trust) }
-        let trend = FatigueBudget.performanceTrend(series, today: today)
+        // In the history's order, which a sum of doubles can turn on.
+        let trend = FatigueBudget.performanceTrend(history.keys.map { bests[$0] ?? [] }, today: today)
         let fatigue = FatigueBudget.assess(events: events, recovery: state.recovery, lifeStress: lifeStress, performanceTrend: trend, today: today)
 
         let phase = state.phase
@@ -277,7 +292,7 @@ public enum Analyst {
                     exercise: exercise, increments: state.gym.increments(for: exercise), trust: trust,
                     phase: phase.effects, bodyweightKg: bodyweight, history: history[exercise.id] ?? [])
                 if let stall = Stalls.detect(
-                    context, sets: slot.sets(week: 0), repRange: slot.repRange, today: today, phase: phase.effects,
+                    context, bests: bests[exercise.id] ?? [], sets: slot.sets(week: 0), repRange: slot.repRange, today: today, phase: phase.effects,
                     beatUp: fatigue.action != .none)
                 {
                     stalls.append(stall)
@@ -289,7 +304,7 @@ public enum Analyst {
             state.measurements, sex: state.profile.sex, heightCm: state.profile.heightCm,
             weightKg: state.measuredBodyweight, measuredBodyFat: state.bodyFatPercent,
             targets: state.settings.proportionTargets)
-        let agility = Agility.analyse(state.mobility)
+        let agility = Agility.analyse(state.mobilityResults, today: today)
         let conditioningMinutes =
             Double(sessions.filter { $0.day > today.adding(days: -28) }.flatMap(\.conditioning).map(\.minutes).reduce(0, +))
             + Double(
@@ -336,12 +351,15 @@ public enum Analyst {
             block: block, upcoming: upcoming, suggestedDeload: suggestedDeload, next: next, assessment: assessment,
             actions: [], quests: [], calendar: calendar, adherence: adherence)
         analysis.heat = sessions.flatMap { $0.heat ?? [] }.sorted { $0.date < $1.date }
+        analysis.cardio = Dictionary(grouping: sessions.flatMap(\.conditioning), by: \.exerciseID)
         analysis.steps = stepAim
         analysis.week = WeekReview.due(
             today: today, sessions: sessions, activities: state.activities, recurring: state.profile.recurring, answers: state.weeks,
             since: state.settings.onboardedAt.map { Day($0) } ?? Day(state.profile.createdAt))
         analysis.volumeSteps = volumeSteps(state, block: block, phase: phase, life: life, fatigue: fatigue, sessions: sessions)
-        analysis.learnedRests = RestHabits.learned(history: history)
+        analysis.learnedRests = RestHabits.learned(history: history, catalog: state.catalog)
+        analysis.drillsDone = LiftAnalysis.drillsDone(in: sessions)
+        analysis.bests = bests
         analysis.actions = actions(state, analysis)
         analysis.quests = quests(state, analysis)
         return analysis
@@ -478,13 +496,16 @@ public enum Analyst {
                     id: "check-in-\(checkIn.iso)", kind: .checkIn, stat: .agility, title: "Check-in \(days <= 0 ? "today" : "this week")",
                     detail: "Plain check-ins land at the end of the deload, when you're fresh.",
                     action: "Mobility tests, a \(state.settings.benchmark.label) and measurements.", priority: 7))
-        } else if a.mesocycle?.block.kind == .assessment, state.mobility.isEmpty, let start = a.mesocycle?.block.start,
+        } else if a.mesocycle?.block.kind == .assessment, MobilityTest.current.count - a.agility.counted.count > 1,
+            // A session's own test is one area, not the starting point. All but one taken is a check-in
+            // from before the upper back had a test.
+            let start = a.mesocycle?.block.start,
             start.days(until: today) >= 3
         {
             list.append(
                 NextAction(
                     id: "baseline-tests", kind: .checkIn, stat: .agility, title: "Baseline tests",
-                    detail: "Five quick mobility tests set the starting point and choose your limiter.",
+                    detail: "Six quick mobility tests set the starting point and find your weakest area.",
                     action: "Take the mobility tests after your next session (about 10 minutes).", priority: 6))
         }
 
@@ -526,8 +547,8 @@ public enum Analyst {
             list.append(
                 NextAction(
                     id: "zone2", kind: .conditioning, stat: .endurance, title: "Build the engine",
-                    detail: "Under an hour of easy cardio a week.",
-                    action: "Add 20 minutes of Zone 2 on a free evening this week.", priority: 2))
+                    detail: "\(a.endurance.laggingReason ?? "Your aerobic base is light").",
+                    action: "Add 20 minutes of easy cardio on a free evening this week.", priority: 2))
         }
         return list.sorted { $0.priority > $1.priority }
     }
@@ -584,7 +605,7 @@ public enum Analyst {
             stats.append(
                 StatReading(
                     stat: .strength, score: overall, label: StrengthStandards.level(for: overall),
-                    trend: strengthTrend(a, catalog: state.catalog)))
+                    trend: strengthTrend(a)))
         }
         if let score = a.physique.score { stats.append(StatReading(stat: .physique, score: score, label: "Proportions", trend: .notEnoughData)) }
         if let score = a.endurance.score {
@@ -629,15 +650,15 @@ public enum Analyst {
             app: .liftTrack, stats: stats, sessions: shared.sorted { $0.start < $1.start }, quests: a.quests,
             strength: a.strength.categories.isEmpty ? nil : a.strength, fatigue: a.fatigue.status, discipline: a.discipline,
             measurements: a.physique.latest, physique: a.physique.latest == nil ? nil : a.physique.direction,
-            mobility: Array(a.agility.latest.values), benchmarks: state.benchmarks.suffix(6),
+            mobility: a.agility.results, benchmarks: state.benchmarks.suffix(6),
             stalls: a.stalls, phaseUsed: a.phase, steps: steps)
     }
 
     /// Each exercise's e1RM over its last eight sessions, by its own load basis: assisted lifts get
     /// stronger as the assistance falls, and bodyweight work counts the body.
-    static func strengthTrend(_ a: LiftAnalysis, catalog: ExerciseCatalog) -> Trajectory {
-        let slopes = a.history.compactMap { id, sets -> Double? in
-            let bests = StrengthEstimator.sessionBests(sets, basis: catalog.resolve(id).loadBasis, trust: a.trust).suffix(8).map(\.e1rm)
+    static func strengthTrend(_ a: LiftAnalysis) -> Trajectory {
+        let slopes = a.history.keys.compactMap { id -> Double? in
+            let bests = (a.bests[id] ?? []).suffix(8).map(\.e1rm)
             guard bests.count >= 4, let first = bests.first, first > 0 else { return nil }
             return (bests.map { $0 / first }).slope
         }

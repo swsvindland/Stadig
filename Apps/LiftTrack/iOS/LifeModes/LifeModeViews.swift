@@ -288,9 +288,12 @@ struct LifeModeEditor: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("lifeMode.injuryExercises")
                 } footer: {
-                    Text(
-                        "Filtering uses the joints each exercise loads. Add any back or take more out by hand. Persistent or worsening pain means a physio or doctor, not more training around it."
-                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(
+                            "Filtering uses the joints each exercise loads. Add any back or take more out by hand. Persistent or worsening pain means a physio or doctor, not more training around it."
+                        )
+                        SourcesLink([LiftSources.comingBack], screen: "lifeMode.injury")
+                    }
                 }
                 .sheet(isPresented: $showExercises) { InjuryOverrides(injury: binding) }
             }
@@ -304,7 +307,10 @@ struct LifeModeEditor: View {
                 selection: Binding(get: { kind }, set: { period.kind = .illness($0) }))
             Text(kind.detail).font(.subheadline).foregroundStyle(Ink.text2)
         } footer: {
-            Text("Exempt from Discipline. Coming back counts as stress too, so the first week back is lighter.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Exempt from Discipline. Coming back counts as stress too, so the first week back is lighter.")
+                SourcesLink([LiftSources.comingBack], screen: "lifeMode.illness")
+            }
         }
     }
 }

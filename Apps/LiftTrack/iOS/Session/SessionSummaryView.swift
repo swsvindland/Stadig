@@ -192,8 +192,10 @@ struct SessionSummaryView: View {
                     .accessibilityHidden(true)
                 }
             }
+            SourcesLink([SystemSources.strength], screen: "summary")
         }
         .inkCard()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("summary.moved")
     }
 
@@ -235,7 +237,7 @@ struct SessionSummaryView: View {
     /// Every set, a row away: the summary keeps to what it taught.
     @ViewBuilder
     private var sets: some View {
-        if !record.exercises.isEmpty || !(record.heat ?? []).isEmpty {
+        if !record.exercises.isEmpty || !(record.heat ?? []).isEmpty || !record.tests.isEmpty {
             NavigationLink {
                 SessionSetsList(record: record, header: false, heading: (eyebrow: record.title, title: "Every set"))
                     .formPage("Every set")

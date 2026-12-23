@@ -21,13 +21,13 @@ data class SessionRequest(
     val setID: String?,
     /** start: Short on time's pick; null is the block's own length. */
     val minutes: Int?,
-    /** log, editRating and heatRate: a rating's raw value ([Rating.raw]). */
+    /** log, editRating, cardioRate and heatRate: a rating's raw value ([Rating.raw]). */
     val rating: String?,
     /** log: a missed set's reps, picked from [LoggerView.missed]. */
     val reps: Int?,
-    /** load, reps, partReps and partLoad: -1 or 1. */
+    /** load, reps, partReps, partLoad and cardioStep: -1 or 1. */
     val step: Int?,
-    /** typeLoad, typeReps, typePartReps, typePartLoad and heatType: what was typed, which Swift reads whole. */
+    /** typeLoad, typeReps, typePartReps, typePartLoad, cardioType and heatType: what was typed, which Swift reads whole. */
     val text: String?,
     /** load, reps, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction. */
     val draft: String?,
@@ -35,6 +35,8 @@ data class SessionRequest(
     val part: Int?,
     /** swap: the exercise to swap to. */
     val exerciseID: String?,
+    /** cardioStep and cardioType: which number. */
+    val field: CardioField?,
 ) {
     companion object {
         /** A request with only the fields [action] reads; the rest are null. */
@@ -50,7 +52,8 @@ data class SessionRequest(
             draft: String? = null,
             part: Int? = null,
             exerciseID: String? = null,
-        ) = SessionRequest(action, itemID, setID, minutes, rating, reps, step, text, draft, part, exerciseID)
+            field: CardioField? = null,
+        ) = SessionRequest(action, itemID, setID, minutes, rating, reps, step, text, draft, part, exerciseID, field)
     }
 }
 
@@ -90,6 +93,12 @@ object SessionActions {
     const val SWAP = "swap"
     const val CONDITIONING_START = "conditioningStart"
     const val CONDITIONING_DONE = "conditioningDone"
+    const val CARDIO_KEEP_GOING = "cardioKeepGoing"
+    const val CARDIO_STEP = "cardioStep"
+    const val CARDIO_TYPE = "cardioType"
+    const val CARDIO_RATE = "cardioRate"
+    const val CARDIO_BACK = "cardioBack"
+    const val CARDIO_LOG = "cardioLog"
     const val HEAT_COOLER = "heatCooler"
     const val HEAT_HOTTER = "heatHotter"
     const val HEAT_TYPE = "heatType"
@@ -189,6 +198,8 @@ data class FocusView(
 
 @Serializable
 data class ConditioningDoneView(
+    /** "Level 8 · 120 floors · 15 min" in the engine's words, or the minutes alone without numbers. */
+    val summary: String,
     val minutes: Int,
     /** Whole beats a minute, when something measured them. */
     val averageHeartRate: Int?,
@@ -211,7 +222,9 @@ data class ShortView(
 data class SetRowView(
     val setID: String,
     val warmup: Boolean,
-    /** Counted apart for warm-ups and work. */
+    /** One of a strength block's fast sets: light, unrated, after the work. */
+    val fast: Boolean,
+    /** Counted apart for warm-ups, work and fast sets. */
     val number: Int,
     val state: RowState,
     val line: SetLineView,
@@ -344,12 +357,43 @@ data class LoggerView(
     val heat: HeatView?,
 )
 
+/** A cardio piece in front, as far as it's got: what it asks for and its clock, then its numbers and how it went. */
 @Serializable
 data class ConditioningView(
-    /** The plan in the engine's words. */
+    /** What it asks for, in the engine's words. */
     val summary: String,
-    /** The plan's minutes: what Done logs without a clock. */
+    /** The plan's minutes: what it's logged with when no clock ran and nobody says otherwise. */
     val minutes: Int,
+    val stage: CardioStage,
+    /** The numbers to enter, in order; at [CardioStage.HowFar] the amount alone. */
+    val fields: List<CardioFieldView>,
+    /** The intensity or the amount is blank, so no rating is the usual one yet. */
+    val needsNumbers: Boolean,
+    /** Until Done on a first time on a machine: what to read off it at the end. */
+    val noteForTheEnd: String?,
+    /** At [CardioStage.Confirming]: what is still blank. */
+    val missingNumbers: String?,
+    /** Done can be taken back, to the clock that hasn't stopped. */
+    val offersKeepGoing: Boolean,
+)
+
+/** One of a cardio piece's numbers, in the person's units and the engine's words. */
+@Serializable
+data class CardioFieldView(
+    val field: CardioField,
+    /** "Level", "Floors", "Incline", "Easy pace", "Time". */
+    val label: String,
+    /** As it's shown: "–" when it's blank. */
+    val number: String,
+    val blank: Boolean,
+    /** "floors", "/500 m", "%", "min"; null for a level. */
+    val symbol: String?,
+    /** The label says the unit already, "Floors" over 120, so the symbol needn't be shown. */
+    val labelSaysUnit: Boolean,
+    /** What typing a new number starts from; empty when it's blank. */
+    val typedText: String,
+    /** What can be typed, said of one that was refused: "Between 10 and 500 floors." */
+    val accepts: String,
 )
 
 /** The sauna or steam room's thermometer and timer. */
@@ -423,6 +467,7 @@ data class RestView(
 @Serializable
 data class JustLoggedView(
     val warmup: Boolean,
+    val fast: Boolean,
     val number: Int,
     val rating: String?,
     val ratingLabel: String?,
@@ -433,6 +478,7 @@ data class JustLoggedView(
 @Serializable
 data class NextSetView(
     val warmup: Boolean,
+    val fast: Boolean,
     val number: Int,
     val count: Int,
     val style: SetStyle?,
@@ -547,6 +593,9 @@ enum class Chip {
 
     @SerialName("easy")
     Easy,
+
+    @SerialName("fast")
+    Fast,
 }
 
 /** How a [SetLineView] reads. */
@@ -593,11 +642,14 @@ enum class Controls {
     Heat,
 }
 
-/** What kind of set it is: a warm-up, a rep-out, or one that is rated. */
+/** What kind of set it is: a warm-up, a fast set, a rep-out, or one that is rated. */
 @Serializable
 enum class SetKind {
     @SerialName("warmup")
     Warmup,
+
+    @SerialName("fast")
+    Fast,
 
     @SerialName("repOut")
     RepOut,
@@ -611,6 +663,9 @@ enum class SetKind {
 enum class HeaderLabel {
     @SerialName("warmup")
     Warmup,
+
+    @SerialName("fast")
+    Fast,
 
     @SerialName("repOut")
     RepOut,
@@ -652,6 +707,40 @@ enum class PartsEmpty {
 
     @SerialName("nothingLighter")
     NothingLighter,
+}
+
+/** How far through a cardio piece they are. */
+@Serializable
+enum class CardioStage {
+    @SerialName("ready")
+    Ready,
+
+    @SerialName("running")
+    Running,
+
+    /** Done: the numbers to put right, and how it went. */
+    @SerialName("confirming")
+    Confirming,
+
+    /** "Didn't finish" with the amount still as asked: how much of it there was. */
+    @SerialName("howFar")
+    HowFar,
+}
+
+/** Which of a cardio piece's numbers. */
+@Serializable
+enum class CardioField {
+    @SerialName("intensity")
+    Intensity,
+
+    @SerialName("amount")
+    Amount,
+
+    @SerialName("setting")
+    Setting,
+
+    @SerialName("minutes")
+    Minutes,
 }
 
 /** What the last time's rating changed in the sauna's minutes. */

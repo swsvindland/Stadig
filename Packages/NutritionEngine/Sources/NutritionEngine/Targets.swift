@@ -227,7 +227,7 @@ public enum Targets {
                 return DailyTargets(
                     mode: .bulkDeload, kcal: kcal, protein: m.protein, carbs: m.carbs, fat: m.fat,
                     note:
-                        "Deload week, so calories come down to just under maintenance and your gut gets a rest. "
+                        "Deload week, so calories come down to just under maintenance. "
                         + "A dip on the scale is food and water" + following(phase, in: plan, on: day, resumes: "the bulk resumes next week"))
             case .leanBulk, .maintenance, .dietBreak, .recomp, .reverseDiet:
                 // At maintenance already, or climbing back to it: the deload asks nothing more. A

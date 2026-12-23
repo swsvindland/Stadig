@@ -97,6 +97,7 @@ extension PlanView {
             PlanChangeCard(analysis: analysis)
             if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
+            sources
             YearCard(plan: plan, today: model.today)
             NextCheckInRow(analysis: analysis)
             if let waist = model.leanerFinishWaist { FinishLineRow(waist: waist) }
@@ -112,6 +113,7 @@ extension PlanView {
             if let recommendation = model.recommendation {
                 RecommendationCard(plan: recommendation, ready: analysis.assessment?.complete ?? true)
             }
+            sources
             // Before the first plan too: a managed one is planned to it.
             if let waist = model.leanerFinishWaist { FinishLineRow(waist: waist) }
             MealPrepCard()
@@ -126,6 +128,7 @@ extension PlanView {
             PlanChangeCard(analysis: analysis)
             if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
+            sources
             YearCard(plan: plan, today: model.today)
             CheckInHistory(checkIns: model.checkIns)
         } else {
@@ -134,7 +137,17 @@ extension PlanView {
             if let recommendation = model.recommendation {
                 RecommendationCard(plan: recommendation, ready: analysis.assessment?.complete ?? true)
             }
+            sources
         }
+    }
+
+    /// What the targets, the phase and maintenance rest on.
+    private var sources: some View {
+        SourcesLink(
+            [MacroSources.calories, MacroSources.lossRate, MacroSources.macros, MacroSources.gaining, MacroSources.waist, MacroSources.scale],
+            screen: "plan"
+        )
+        .padding(.horizontal, 4)
     }
 
     /// And maintenance, meal prep and supplements beside it.
@@ -865,6 +878,8 @@ struct PhaseChooser: View {
                         .hoverHighlight()
                         .accessibilityIdentifier("phaseChooser.\(kind.rawValue)")
                     }
+                } footer: {
+                    SourcesLink([MacroSources.lossRate, MacroSources.gaining, MacroSources.waist], screen: "phaseChooser")
                 }
                 .inkRows()
             }

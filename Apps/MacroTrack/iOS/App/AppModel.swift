@@ -344,7 +344,8 @@ final class AppModel {
     @ObservationIgnored private(set) var healthBackfill: HealthBackfill?
     @ObservationIgnored private var sharedObserver: AnyObject?
     @ObservationIgnored private var storeObserver: AnyObject?
-    @ObservationIgnored private var healthObserver: AnyObject?
+    /// What Health allows on this device, and the observer that brings weigh-ins in (HealthLink.swift).
+    let healthLink: HealthLink
     @ObservationIgnored private var healthReads = HealthReads()
     /// Where the last read of Health's weigh-ins left off, kept on this device; nil reads them all.
     @ObservationIgnored private(set) var weightAnchor: Data?
@@ -391,7 +392,9 @@ final class AppModel {
         self.init(store: store, shared: shared, widgetURL: widgetURL, defaults: memory ? nil : .standard, usesSystemServices: !launch.isQuiet)
         if !memory {
             family = FamilySync(shared: shared)
-            healthBackfill = HealthBackfill.live(store: store)
+            healthBackfill = HealthBackfill.live(store: store) { [weak self] in
+                self?.healthLink.choice ?? HealthChoice(isDisconnected: true)
+            }
         }
         #if DEBUG
         // The wait a second device shows while its data comes down, over a store that never gets any.
@@ -413,7 +416,7 @@ final class AppModel {
     init(
         store: RecordStore, shared: SharedContainer, widgetURL: URL?, defaults: UserDefaults? = nil,
         catalog: FoodCatalog = .standard(), supplementCatalog: SupplementCatalog? = .standard(), usesSystemServices: Bool = false,
-        backgroundAnalysis: Bool = false
+        backgroundAnalysis: Bool = false, health: any DeviceHealth = LiveDeviceHealth()
     ) {
         self.store = store
         self.shared = shared
@@ -422,6 +425,7 @@ final class AppModel {
         self.catalog = catalog
         self.supplementCatalog = supplementCatalog
         self.usesSystemServices = usesSystemServices
+        healthLink = HealthLink(device: health, defaults: defaults)
         weightAnchor = defaults?.data(forKey: Self.weightAnchorKey)
         tab = defaults?.string(forKey: Self.tabKey).flatMap(AppTab.init(rawValue:)) ?? .today
         foodClock = FoodClock { [weak self] in self?.refreshDay() }
@@ -1368,8 +1372,8 @@ final class AppModel {
         let log = FoodLog(changed, now: Date())
         let eaten = log.eaten
         let later = log.upcoming.map(\.id)
-        if settings.saveToHealth, !eaten.isEmpty { Task { await HealthBridge.shared.saveFoods(eaten.map(Self.healthFood)) } }
-        if !later.isEmpty { Task { await HealthBridge.shared.deleteFoods(ids: later) } }
+        if savesToHealth, !eaten.isEmpty { Task { await HealthBridge.shared.saveFoods(eaten.map(Self.healthFood)) } }
+        removeFromHealth(foods: later)
     }
 
     /// A fast as it stands now, from its own days: the analysis may not be back yet after a change.
@@ -1428,7 +1432,7 @@ final class AppModel {
         let removed = foodLog.all.filter { gone.contains($0.id) }
         store.delete(FoodEntry.self, ids: ids)
         reload()
-        Task { await HealthBridge.shared.deleteFoods(ids: ids) }
+        removeFromHealth(foods: ids)
         if !removed.isEmpty {
             toast = Toast(message: removed.count == 1 ? "Deleted \(removed[0].name)" : "Deleted \(removed.count) foods", deleted: removed)
         }
@@ -1618,7 +1622,7 @@ final class AppModel {
         store.save(w)
         reload()
         toast = Toast(message: "Weighed in · \(Format.weight(kg, unit: units.weight))")
-        if settings.saveToHealth {
+        if savesToHealth {
             Task { await HealthBridge.shared.saveWeight(id: w.id, date: date, kg: kg, version: w.updatedAt.healthVersion) }
         }
     }
@@ -1639,7 +1643,7 @@ final class AppModel {
         }
         store.delete(WeighIn.self, id: weighIn.id)
         reload()
-        Task { await HealthBridge.shared.deleteWeight(id: weighIn.id) }
+        if usesHealth { Task { await HealthBridge.shared.deleteWeight(id: weighIn.id) } }
     }
 
     // MARK: Settings and profile
@@ -2023,23 +2027,76 @@ final class AppModel {
 
     // MARK: Health
 
-    func connectHealth() async {
-        _ = await HealthBridge.shared.requestAuthorization(.nutrition)
-        // What the Watch and the Mac logged before Health was connected waited for this.
-        healthBackfill?.run()
-        healthReads.permissionAsked()
-        await refreshHealth()
-        startHealthObserving()
+    /// Whether Health is used on this device at all: not once the person has disconnected it here.
+    var usesHealth: Bool { !healthLink.choice.isDisconnected }
+
+    /// Whether what's logged here is saved to Health from this device.
+    var savesToHealth: Bool { healthLink.choice.savesNow(synced: settings.saveToHealth) }
+
+    /// The switch in Settings, on this device only.
+    var healthSaving: Bool {
+        get { healthLink.choice.savingIsOn(synced: settings.saveToHealth) }
+        set { healthLink.setSaves(newValue) }
     }
 
-    /// Weigh-ins from a scale arrive while the app runs. Asks nothing: without permission the query
-    /// just doesn't report, so it's started at every launch, not only by "Connect Apple Health".
+    /// Takes foods, drinks or doses out of Health. Disconnected, their copies stay until the person
+    /// connects again, when the backfill finds them gone.
+    func removeFromHealth(foods ids: [UUID]) {
+        guard usesHealth, !ids.isEmpty else { return }
+        Task { await HealthBridge.shared.deleteFoods(ids: ids) }
+    }
+
+    /// The person asked to connect, or connect again (Today's card, Settings, setup). The last weeks
+    /// are compared with Health afresh, whatever this device believed was there: connecting again is
+    /// what someone does when Health is missing something.
+    func connectHealth() async {
+        healthLink.connect()
+        healthBackfill?.checkAgain()
+        await askHealth()
+    }
+
+    /// Stops Stadig Macro using Health on this device. What's in Health stays there.
+    func disconnectHealth() { healthLink.disconnect() }
+
+    /// The system's sheet, the first time on this device, and then everything that waited for it.
+    /// Turning on drinks comes here too, which isn't a wish to connect again after disconnecting.
+    func askHealth() async {
+        guard usesHealth else { return }
+        await healthLink.ask()
+        // What was logged before Health was connected, here, on the Watch and on the Mac.
+        healthBackfill?.run()
+        healthReads.permissionAsked()
+        // A fresh query: one from before the person answered has stopped, and won't start again. Ahead
+        // of the read, which stands for the call it makes as it starts.
+        healthLink.stopObserving()
+        startHealthObserving()
+        await refreshHealth()
+    }
+
+    /// Weigh-ins from a scale arrive while the app runs. Asks nothing: before Health has been asked
+    /// there's nothing to start, and `connectHealth` starts it then.
     func startHealthObserving() {
-        guard healthObserver == nil, HealthBridge.shared.isAvailable else { return }
-        healthReads.observerStarted(at: Date())
-        healthObserver = HealthBridge.shared.observeChanges { [weak self] in
+        let started = healthLink.observe { [weak self] in
             Task { @MainActor in await self?.refreshHealth(.changed) }
         }
+        if started { healthReads.observerStarted(at: Date()) }
+    }
+
+    /// Whether Today's Up next offers to connect Apple Health.
+    var offersHealth: Bool { healthLink.offersToConnect(setUp: onboarded, saves: healthSaving, arriving: isICloudArriving) }
+
+    /// Whether this launch's first look at iCloud is still under way: what it brings can be the
+    /// person's settings from another device.
+    private var isICloudArriving: Bool { store.syncState.place == .iCloud && !store.syncState.firstImportSettled }
+
+    /// Health on opening the app and on each return to it: what's allowed, which the person may have
+    /// changed in the Health app since, anything a newer version saves that they haven't been asked
+    /// about, the observer, and what came in meanwhile.
+    func lookAtHealth() async {
+        await healthLink.look()
+        await healthLink.askAboutAdded()
+        startHealthObserving()
+        await refreshHealthIfStale()
     }
 
     /// `refreshHealth`, unless it ran in the last few minutes: for each return to the app, since the
@@ -2054,7 +2111,7 @@ final class AppModel {
 
     private func refreshHealth(_ reason: HealthReads.Reason, now: Date = Date()) async {
         let health = HealthBridge.shared
-        guard health.isAvailable, healthReads.shouldRead(reason, now: now) else { return }
+        guard usesHealth, health.isAvailable, healthReads.shouldRead(reason, now: now) else { return }
         let since = (settings.assessmentStart ?? .today).adding(days: -60).date()
         let anchor = weightAnchor
         // Nil when the read failed: the anchor stays where it was and nothing changes.
@@ -2107,7 +2164,7 @@ final class AppModel {
     static let weightAnchorKey = "health.weightAnchor"
 
     /// The latest Health weight, for onboarding's prefill.
-    func healthWeight() async -> Double? { await HealthBridge.shared.latestBodyweight()?.kg }
+    func healthWeight() async -> Double? { usesHealth ? await HealthBridge.shared.latestBodyweight()?.kg : nil }
 
     // MARK: Data
 

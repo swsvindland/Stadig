@@ -135,6 +135,11 @@ public enum Equipment: String, CaseIterable, Codable, Sendable, Identifiable {
     public var isMachine: Bool { [.machine, .cable, .plateLoaded, .smith].contains(self) }
 
     public var isFreeWeight: Bool { [.barbell, .ezBar, .trapBar, .dumbbell, .kettlebell].contains(self) }
+
+    /// A bar to load with plates: a rack, a platform or a bar that nobody else (and no other lift of
+    /// the same superset) can use meanwhile. Landmine lifts are a barbell in the library. A Smith
+    /// machine is a bar in its own rack, so it counts; a plate-loaded press or leg press doesn't.
+    public var needsLoadedBar: Bool { [.barbell, .ezBar, .trapBar, .smith].contains(self) }
 }
 
 /// The equipment dial: onboarding asks it, and crunch mode turns it down for a while.

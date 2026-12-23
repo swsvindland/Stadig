@@ -30,10 +30,11 @@ data class SetView(
     val load: LoadView,
 )
 
-/** Which set this is, counted apart for warm-ups and work: "Warm-up 1 of 2", "Set 2 of 3". [number] is 1-based. */
+/** Which set this is, each kind counted apart: "Warm-up 1 of 2", "Set 2 of 3", "Fast 1 of 2". [number] is 1-based. */
 @Serializable
 data class SetPositionView(
     val warmup: Boolean,
+    val fast: Boolean,
     val number: Int,
     val count: Int,
 )

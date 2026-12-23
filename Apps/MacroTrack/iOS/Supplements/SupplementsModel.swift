@@ -163,7 +163,7 @@ extension AppModel {
                 supplement: dose.supplement, doseID: dose.dose.id, date: doseDate(dose.dose.time, on: day), day: day,
                 count: dose.dose.count, taken: false))
         reload()
-        Task { await HealthBridge.shared.deleteFoods(ids: dose.log.map { [$0.id] } ?? []) }
+        removeFromHealth(foods: dose.log.map { [$0.id] } ?? [])
     }
 
     /// A dose outside the plan: one more, now.
@@ -182,7 +182,7 @@ extension AppModel {
     func delete(doses ids: [UUID]) {
         for id in ids { store.delete(SupplementLog.self, id: id) }
         reload()
-        Task { await HealthBridge.shared.deleteFoods(ids: ids) }
+        removeFromHealth(foods: ids)
     }
 
     /// The open doses at a time of day, for a reminder's "Taken" and the Shortcut.
@@ -193,7 +193,7 @@ extension AppModel {
     }
 
     private func saveToHealth(_ logs: [SupplementLog]) {
-        guard settings.saveToHealth else { return }
+        guard savesToHealth else { return }
         let foods = logs.filter(\.taken).map(Self.healthFood)
         Task { await HealthBridge.shared.saveFoods(foods) }
     }

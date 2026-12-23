@@ -7,10 +7,14 @@ import SystemCore
 
 /// The session as a vertical tape down the right third: each exercise with its sets as ticks (done
 /// ones filled with their rating's dot, the one in front of you outlined), a marker at now, when each
-/// one still to come should start, and at the foot the rest and when it should all be done.
+/// one still to come should start, and at the foot the rest and when it should all be done. A tap on
+/// an exercise opens it on the board beside the tape.
 struct SessionTape: View {
     @Environment(AppModel.self) private var model
     let live: LiveSession
+    /// The exercise the board beside it shows.
+    let shown: Int?
+    let open: (Int) -> Void
 
     /// "6:48", without the AM or PM a glance across the room doesn't need.
     private static let time = Date.FormatStyle().hour(.defaultDigits(amPM: .omitted)).minute()
@@ -26,8 +30,17 @@ struct SessionTape: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
                             ForEach(Array(live.items.enumerated()), id: \.element.id) { index, item in
-                                row(index, item, start: timeline.starts[item.id])
-                                    .id(item.id)
+                                Button {
+                                    open(index)
+                                } label: {
+                                    row(index, item, start: timeline.starts[item.id])
+                                }
+                                .buttonStyle(.plain)
+                                .hoverHighlight()
+                                .accessibilityHint(shown == index ? "" : live.current?.item == index ? "Goes back to it" : "Shows its sets")
+                                .accessibilityAddTraits(shown == index ? .isSelected : [])
+                                .accessibilityIdentifier("scoreboard.exercise")
+                                .id(item.id)
                             }
                         }
                         // The tape itself: one track down the session, the sets ticked off it.
@@ -137,11 +150,17 @@ struct SessionTape: View {
             }
             .padding(.top, CGFloat(warmups.count) * 8 - 4)
             Spacer(minLength: 0)
+            // Nothing further to open on the one the board shows; its room stays, so the names line up.
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.text3)
+                .opacity(shown == index ? 0 : 1)
+                .padding(.top, CGFloat(warmups.count) * 8)
+                .padding(.leading, -6)
         }
         .padding(.vertical, current ? 8 : 0)
+        .contentShape(.rect)
         .background {
-            // A wash rather than a fill, so the track still runs through the exercise in front of you.
-            if current { Rectangle().fill(Ink.text.opacity(0.06)).padding(.horizontal, -24) }
+            // A wash rather than a fill, so the track still runs through the exercise the board shows.
+            if shown == index { Rectangle().fill(Ink.text.opacity(0.06)).padding(.horizontal, -24).padding(.vertical, current ? 0 : -8) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([exercise.name, detail, current ? "now" : nil].compactMap { $0 }.joined(separator: ", "))
@@ -154,33 +173,30 @@ struct SessionTape: View {
     }
 
     /// What the tape says under an exercise: the set in front of you, "Rest, then set 2 of 3",
-    /// "Done", or what it'll be.
+    /// "Done" (a cardio piece's numbers), or what it'll be.
     private func detail(_ index: Int, _ item: LiveItem, _ exercise: Exercise, current: Bool, resting: Bool) -> String? {
-        let work = item.sets.filter { $0.prescription.kind != .warmup }
+        let work = item.sets.filter(\.prescription.kind.countsAsWork)
+        if current, item.mobilityTest != nil { return resting ? "Rest, then mobility" : "Mobility test" }
+        if current, let conditioning = item.plan.conditioning { return resting ? "Rest, then cardio" : conditioning.summary }
         if current, let set = live.current?.set {
             let prescription = item.sets[set].prescription
-            let warmup = prescription.kind == .warmup
-            let number =
-                warmup
-                ? item.sets[...set].filter { $0.prescription.kind == .warmup }.count
-                : item.sets[...set].filter { $0.prescription.kind != .warmup }.count
-            let of = warmup ? item.sets.filter { $0.prescription.kind == .warmup }.count : work.count
             // A rest-pause or drop set says so, as the list's pill does.
-            let which = "\(warmup ? "warm-up" : "set") \(number) of \(of)" + (prescription.style.map { " · \($0.label)" } ?? "")
+            let which = SetPosition(set, in: item.sets).title.lowercased() + (prescription.style.map { " · \($0.label)" } ?? "")
             if resting { return "Rest, then \(which)" }
             // A styled set's first set alone: the board beside the tape has its parts in full, and the
             // whole line runs past the tape's two lines in portrait.
             let target = Format.firstSet(prescription, exercise: exercise, unit: model.gym.unit)
             return "\(which.prefix(1).uppercased())\(which.dropFirst()) · \(target)"
         }
-        if item.isDone { return item.skipped ? "Skipped" : "Done" }
+        // A cardio piece says what was done: its sets say nothing.
+        if item.isDone { return item.skipped ? "Skipped" : item.cardioLine(model.units.distance) ?? "Done" }
         if let conditioning = item.plan.conditioning { return conditioning.summary }
         guard item.plan.isStrength, let first = work.first?.prescription else { return item.plan.block.label }
         // "3 × 8 · 60 kg", as a program lists it; "2 × 12, then a drop set · 45 kg", as Today does.
         var target =
             work.compactMap(\.prescription.style).first.map {
                 SetStyles.summary(sets: work.reduce(0) { $0 + $1.prescription.volumeSets }, reps: "\(first.targetReps)", style: $0)
-            } ?? "\(work.count) × \(first.seconds.map(Format.duration) ?? "\(first.targetReps)")"
+            } ?? FastSets.summary("\(work.count) × \(first.seconds.map(Format.duration) ?? "\(first.targetReps)")", fast: item.plan.fastSets.count)
         if exercise.loadBasis != .none, let kg = first.loadKg, kg > 0 {
             target += " · \(Format.load(kg, unit: model.gym.unit, basis: exercise.loadBasis))"
         }
@@ -189,8 +205,7 @@ struct SessionTape: View {
 
     private func footer(doneBy: Date) -> some View {
         let rest = model.activeRest
-        let after = live.current.map { live.items[$0.item].plan.rest.target } ?? 0
-        let seconds = rest.map { Int($0.endsAt.timeIntervalSince($0.started).rounded()) } ?? after
+        let seconds = rest.map { Int($0.endsAt.timeIntervalSince($0.started).rounded()) } ?? live.restAfterCurrentSet
         // Two columns of the same width, as the board's foot has them.
         return HStack(alignment: .bottom, spacing: 16) {
             Group {
@@ -245,5 +260,8 @@ private struct Tick: View {
             }
         }
         .frame(height: 18)
+        // A fast set is shorter than a work set, as it's less of one.
+        .frame(maxWidth: set.prescription.kind == .fast ? 34 : .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

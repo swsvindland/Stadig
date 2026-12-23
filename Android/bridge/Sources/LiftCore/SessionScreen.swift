@@ -27,9 +27,10 @@ struct SetView: Codable, Equatable {
     var load: LoadView
 }
 
-/// Which set this is, as LiftEngine's `SetPosition` counts it: "Warm-up 1 of 2", "Set 2 of 3".
+/// Which set this is, as LiftEngine's `SetPosition` counts it: "Warm-up 1 of 2", "Set 2 of 3", "Fast 1 of 2".
 struct PositionView: Codable, Equatable {
     var warmup: Bool
+    var fast: Bool
     /// 1-based within its group.
     var number: Int
     var count: Int
@@ -62,7 +63,7 @@ struct LoadView: Codable, Equatable {
 
 extension PositionView {
     init(_ position: SetPosition) {
-        self.init(warmup: position.isWarmup, number: position.number, count: position.count)
+        self.init(warmup: position.isWarmup, fast: position.isFast, number: position.number, count: position.count)
     }
 }
 

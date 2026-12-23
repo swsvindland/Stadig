@@ -194,16 +194,18 @@ public enum FFMIBand: String, Codable, Sendable {
         switch self {
         case .lotsOfRoom: "Lots of room to build"
         case .someRoom: "Some room to build"
-        case .nearCeiling: "Near the natural ceiling"
+        case .nearCeiling: "Near the top of the usual range"
         }
     }
 
-    /// Normalised FFMI where each band starts.
+    /// Normalised FFMI where each band starts. Near the top is about a point under the most that studies
+    /// of athletes found without steroids: 25 in men (Kouri et al., 1995) and 23.9 in women (Harty et
+    /// al., 2019).
     public static func thresholds(_ sex: BiologicalSex) -> (some: Double, near: Double) {
         switch sex {
         case .male: (22, 24)
-        case .female: (18.5, 20)
-        case .unspecified: (20.25, 22)
+        case .female: (18.5, 23)
+        case .unspecified: (20.25, 23.5)
         }
     }
 
@@ -317,7 +319,7 @@ public enum Physique {
         guard heightCm > 0, weightKg > 0, (2..<70).contains(bodyFatPercent) else { return nil }
         let metres = heightCm / 100
         let ffmi = weightKg * (1 - bodyFatPercent / 100) / (metres * metres)
-        return (ffmi, ffmi + 6.1 * (1.8 - metres))
+        return (ffmi, ffmi + 6.3 * (1.8 - metres))
     }
 
     // Symmetry: tape error is about half a centimetre to a centimetre, and a dominant side around a

@@ -172,9 +172,18 @@ struct TodayView: View {
     var secondColumn: some View {
         ThisWeekCard(now: now)
         WeekFoodCard()
+        SourcesLink(sources, screen: "today").padding(.horizontal, 4)
         GroundSection(scrollID: Self.drinksID) { DrinksSection(day: model.today) }
         YourShapeRow(tab: .today)
         GroundSection(onCard: false) { DayStateSection(day: model.today) }
+    }
+
+    /// What Today's numbers and advice rest on: the targets and the week's food, and what else is tracked.
+    private var sources: [SourceTopic] {
+        var topics = [MacroSources.calories, MacroSources.macros, MacroSources.quality, MacroSources.nutrients]
+        if model.tracksDrinks { topics += [MacroSources.water, MacroSources.caffeine] }
+        if model.tracksMealTiming { topics += [MacroSources.mealTiming, MacroSources.fasting] }
+        return topics
     }
 }
 

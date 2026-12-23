@@ -96,7 +96,7 @@ public enum FastPhase: Int, CaseIterable, Codable, Sendable, Comparable {
 
     /// What the timings don't say, for under the phases.
     public static let caveat =
-        "The hours are typical, not exact: a big or carb-heavy last meal pushes them later, and training, a low-carb diet or being lean brings them earlier. Autophagy timed to the hour comes from mice; nobody has measured when it rises in people."
+        "The hours are typical, not exact: a big or carb-heavy last meal pushes them later, and training, a low-carb diet or being lean brings them earlier. Autophagy timed to the hour comes from mice; nobody can say at which hour it rises in people."
 }
 
 /// A fast as it ran: when it ended (by hand or by a meal), or nil while it runs. Its `fast` starts
@@ -201,7 +201,9 @@ public enum Fasting {
     /// cost a search each.
     public static func runs(_ fasts: [Fast], entries: [FoodEntry], now: Date) -> [FastRun] {
         guard !fasts.isEmpty else { return [] }
-        let sorted = entries.sorted { $0.date < $1.date }
+        // The log is nearly always in order already, and it's years long: checking is quicker than a sorted copy.
+        let inOrder = entries.indices.dropFirst().allSatisfy { entries[$0 - 1].date <= entries[$0].date }
+        let sorted = inOrder ? entries : entries.sorted { $0.date < $1.date }
         let gap = Timeline.gap
         return fasts.sorted { $0.start < $1.start }.map { stored in
             var fast = stored
@@ -380,6 +382,10 @@ public enum FastSafety {
         "Under 18, or underweight.",
         "Gout, or medicines for blood pressure or the heart: ask your doctor first.",
     ]
+
+    /// For any fast, however short: who should ask a doctor before one.
+    public static let caution =
+        "Fasting isn't for everyone. Ask a doctor first if you have diabetes or take medicine for it, are pregnant or breastfeeding, are under 18 or underweight, or have had an eating disorder."
 
     /// Signs to stop a fast and eat.
     public static let stopIf = [

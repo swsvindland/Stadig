@@ -241,6 +241,7 @@ struct StrengthCard: View {
                     Text("Scores appear once the main lifts have working weights: usually in the first two weeks.")
                         .font(.subheadline).foregroundStyle(Ink.text2)
                 }
+                SourcesLink([SystemSources.strength], screen: "progress.strength")
             }
             .padding(.top, 2)
             .card()
@@ -376,6 +377,7 @@ struct YourShape: View {
                 figure(axes, waiting: waiting)
                 rows.padding(.top, 4)
             }
+            SourcesLink(SystemSources.shape, screen: "progress.shape").padding(.horizontal, 4)
         }
     }
 
@@ -509,7 +511,7 @@ struct YourShape: View {
         case .agility:
             if let limiter = analysis.agility.limiter { return "\(limiter.label) is the limiter" }
         case .endurance:
-            if analysis.endurance.engineLagging { return "Under an hour of easy cardio a week" }
+            if let reason = analysis.endurance.laggingReason { return reason }
             return "\(Int(analysis.endurance.weeklyConditioningMinutes)) min of cardio a week"
         case .vitality:
             if line?.score == nil, !macroSetUp { return "Measured by Stadig Macro. Also free." }
@@ -585,13 +587,13 @@ struct EnduranceCard: View {
                 }
             }
             .font(.subheadline)
-            if analysis.engineLagging {
+            if let reason = analysis.laggingReason {
                 // Sessions too short for cardio have no slice to raise (`SessionLength`).
                 let cardio = SessionLength.hasCardio(minutes: model.profile?.schedule.minutesPerSession ?? SessionLength.hour)
                 Label(
                     cardio
-                        ? "Under an hour of easy cardio a week: cardio after lifting gets five more minutes."
-                        : "Under an hour of easy cardio a week. Sessions of 45 minutes or more give cardio time for it.",
+                        ? "\(reason): cardio after lifting can run five minutes longer."
+                        : "\(reason). Sessions of 45 minutes or more give cardio time for it.",
                     systemImage: "arrow.right.circle"
                 )
                 .font(.footnote)
@@ -611,21 +613,26 @@ struct AgilityCard: View {
                 Spacer()
                 if let limiter = analysis.limiter { Pill(text: "Limiter: \(limiter.label)", color: Ink.ok) }
             }
-            if analysis.latest.isEmpty {
-                Text("Five quick mobility tests set your limiter: the area every session works on for a few minutes.")
+            if analysis.counted.isEmpty {
+                Text("Six quick mobility tests find your weakest area: the one a session's mobility works on.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(MobilityTest.allCases) { test in
-                if let result = analysis.latest[test] {
+            ForEach(MobilityTest.current) { test in
+                // A retired test's result stands in until the test that replaced it is taken, under its own name.
+                if let result = analysis.counted[test] {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(test.label).font(.subheadline)
+                            Text(result.test.label).font(.subheadline)
                             Spacer()
-                            Text(Format.mobility(result.value, test)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(Format.mobility(result.value, result.test)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         ScoreBar(score: result.score, highlight: analysis.limiterTest == test)
                     }
                 }
+            }
+            if !analysis.counted.isEmpty {
+                Text("Each is your best in the last \(Agility.bestWithinDays) days, or your latest if there's none that recent.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if !analysis.seePhysio.isEmpty {
                 Label(
@@ -648,7 +655,7 @@ struct RatingsCard: View {
             Text(trust.label).font(.subheadline.weight(.semibold))
             if let tendency = trust.tendency { Text(tendency).font(.subheadline) }
             Text(
-                "\(trust.evidenceCount) checks so far. Machines can be taken to failure safely, so they check your Easy and Just right; what they learn applies to free weights too."
+                "\(trust.evidenceCount) checks so far. Machines are safer to take to failure, so they check your Easy and Just right; what they learn applies to free weights too."
             )
             .font(.caption).foregroundStyle(.secondary)
         }
@@ -844,7 +851,7 @@ struct SessionSetsList: View {
                             // As the session's own list sets them: the number large, its unit small.
                             SetValue(
                                 load: set.loadKg, reps: set.reps, seconds: set.seconds, plus: false, exercise: exercise, unit: model.gym.unit,
-                                quiet: set.kind == .warmup, parts: set.parts, style: set.style)
+                                quiet: set.kind == .warmup || set.kind == .fast, parts: set.parts, style: set.style)
                             Spacer(minLength: 8)
                             if let rating = set.rating {
                                 HStack(spacing: 6) {
@@ -863,9 +870,18 @@ struct SessionSetsList: View {
             }
             ForEach(record.conditioning, id: \.exerciseID) { c in
                 Section {
-                    ValueRow(title: "Done", value: "\(c.minutes) min\(c.averageHeartRate.map { " · avg \(Int($0)) bpm" } ?? "")")
+                    ValueRow(
+                        title: "Done", value: Format.cardio(c, exercise: model.catalog.resolve(c.exerciseID), distance: model.units.distance))
+                    if let rating = c.rating { ValueRow(title: "How it went", value: CardioText.rating(rating)) }
                 } header: {
                     Text(model.catalog.resolve(c.exerciseID).name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
+                }
+            }
+            ForEach(record.tests) { result in
+                Section {
+                    ValueRow(title: "Mobility test", value: Format.mobility(result))
+                } header: {
+                    Text(result.test.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text).textCase(nil)
                 }
             }
             ForEach(Array((record.heat ?? []).enumerated()), id: \.offset) { _, heat in
@@ -896,10 +912,13 @@ struct SessionSetsList: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "W" for a warm-up, then 1, 2, 3 for the rest, as the session numbers them.
+    /// "W" for a warm-up and "F" for a fast set, then 1, 2, 3 for the rest, as the session numbers them.
     private func badge(_ index: Int, in sets: [LoggedSet]) -> String {
-        if sets[index].kind == .warmup { return "W" }
-        return "\(sets[...index].filter { $0.kind != .warmup }.count)"
+        switch sets[index].kind {
+        case .warmup: "W"
+        case .fast: "F"
+        default: "\(sets[...index].count(where: \.kind.countsAsWork))"
+        }
     }
 }
 
@@ -1062,8 +1081,12 @@ struct ScoreDetailPage: View {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Your shape", title: stat.label) }
                 if let analysis = model.analysis {
                     switch stat {
-                    case .endurance: EnduranceCard(analysis: analysis.endurance)
-                    case .agility: AgilityCard(analysis: analysis.agility)
+                    case .endurance:
+                        EnduranceCard(analysis: analysis.endurance)
+                        SourcesLink([SystemSources.endurance, LiftSources.zones], screen: "progress.endurance").padding(.horizontal, 4)
+                    case .agility:
+                        AgilityCard(analysis: analysis.agility)
+                        SourcesLink([SystemSources.mobility], screen: "progress.agility").padding(.horizontal, 4)
                     case .discipline: DisciplineCard(score: analysis.discipline)
                     default: EmptyView()
                     }
@@ -1088,6 +1111,7 @@ struct RatingsPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Progress", title: "Your ratings") }
                 RatingsCard(trust: trust)
+                SourcesLink([LiftSources.effort], screen: "progress.ratingsPage").padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)

@@ -182,14 +182,20 @@ struct ActivityLogSheet: View {
         self.declared = declared
     }
 
+    /// What logging this does. Agility is never in it: it comes from the mobility tests alone, so a
+    /// yoga class shows there when they improve.
+    static func counts(_ type: ActivityType) -> String {
+        let stats = type.statCredit.keys.filter { $0 != .agility }.map(\.label).sorted()
+        let toward = stats.isEmpty ? "" : ", and toward \(stats.joined(separator: " and "))"
+        return "Counts against the same recovery budget as lifting\(toward)."
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 FormHeading(
                     eyebrow: "Outside the gym", title: "Log an activity",
-                    detail:
-                        "Counts against the same recovery budget as lifting, and toward \(type.statCredit.keys.map(\.label).sorted().joined(separator: " and "))."
-                )
+                    detail: Self.counts(type))
                 Group {
                     Section {
                         Picker("Activity", selection: $type) {

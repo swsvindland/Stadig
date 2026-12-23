@@ -46,6 +46,7 @@ struct TodayPage: View {
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("today.weighIn")
                 if today.hasEntries { dayComplete }
+                SourcesNote().padding(.horizontal, 4)
             }
             .frame(maxWidth: .infinity)
             .padding(.bottom, 24)

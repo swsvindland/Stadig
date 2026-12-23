@@ -78,12 +78,17 @@ public struct ConditioningSpec: Hashable, Codable, Sendable {
     /// For intervals: work and rest seconds per round.
     public var workSeconds: Int?
     public var restSeconds: Int?
+    /// What the piece is measured in. The zones above stay decodable but are no longer shown as the aim.
+    public var progression: CardioSpec?
 
-    public init(style: Style, zones: ClosedRange<Int>, workSeconds: Int? = nil, restSeconds: Int? = nil) {
+    public init(
+        style: Style, zones: ClosedRange<Int>, workSeconds: Int? = nil, restSeconds: Int? = nil, progression: CardioSpec? = nil
+    ) {
         self.style = style
         self.zones = zones
         self.workSeconds = workSeconds
         self.restSeconds = restSeconds
+        self.progression = progression
     }
 }
 

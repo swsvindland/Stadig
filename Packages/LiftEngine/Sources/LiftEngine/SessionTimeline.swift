@@ -18,10 +18,11 @@ public struct SessionTimeline: Hashable, Sendable {
 
 extension PlannedItem {
     /// One open set's time: a warm-up a minute with its breather, a work set its reps (or its
-    /// seconds) and the rest after it. Mobility's sets take what its block's estimate gives them
+    /// seconds) and the rest after it, a fast set its few reps and a shorter rest. Mobility's sets take what its block's estimate gives them
     /// (`MobilityBlock`), so its drills' times agree with the minutes the question before it says.
     func estimatedSeconds(of set: SetPrescription) -> (work: Int, rest: Int) {
         if set.kind == .warmup { return (60, 0) }
+        if set.kind == .fast { return (set.targetReps * 3 + 15, FastSets.restSeconds) }
         if block == .cooldown { return (MobilityBlock.seconds(sets: 1, hold: seconds, reps: repRange.middle), 0) }
         // A styled set's parts are part of its work: the bursts or drops come before its rest.
         let parts = set.style.flatMap { style in set.parts.map { SetStyles.seconds(of: $0, style: style) } } ?? 0
@@ -42,7 +43,7 @@ extension PlannedItem {
         var counts: [UUID: Int] = [:]
         let grouped = Dictionary(grouping: items.filter { $0.item.supersetGroup != nil }) { $0.item.supersetGroup }
         for members in grouped.values {
-            let work = members.map { $0.sets.count { $0.kind != .warmup } }
+            let work = members.map { $0.sets.count(where: \.kind.countsAsWork) }
             for (i, member) in members.enumerated().dropLast() {
                 counts[member.item.id] = min(work[i], work[(i + 1)...].max() ?? 0)
             }
@@ -86,7 +87,7 @@ extension LiveSession {
             } else {
                 for set in item.sets where set.isOpen {
                     var (work, rest) = item.plan.estimatedSeconds(of: set.prescription)
-                    if set.prescription.kind != .warmup, let left = partnered[item.plan.id], left > 0 {
+                    if set.prescription.kind.countsAsWork, let left = partnered[item.plan.id], left > 0 {
                         rest = min(rest, PlannedItem.partnerRestSeconds)
                         partnered[item.plan.id] = left - 1
                     }

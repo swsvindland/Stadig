@@ -14,6 +14,8 @@ public struct SessionEnvironment: Sendable {
     public var heartRateGuidedRest: Bool
     /// Past sauna and steam sessions, for today's time.
     public var heat: [HeatLog] = []
+    /// Each cardio piece's logs, oldest first, for what one swapped to asks.
+    public var cardio: [String: [ConditioningLog]] = [:]
 
     public init(
         catalog: ExerciseCatalog, gym: Gym, trust: TrustState, phase: PhaseEffects, bodyweightKg: Double?,
@@ -102,8 +104,14 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     public var skipped: Bool
     public var verified: Bool
     public var conditioning: ConditioningLog?
+    /// When a cardio piece not logged yet was started and done (`startConditioning`, `endConditioning`), so its clock outlives
+    /// the screen showing it. Nil before, after, and for anything else.
+    public internal(set) var cardioStarted: Date?
+    public internal(set) var cardioEnded: Date?
     /// The sauna or steam room, as it went.
     public var heat: HeatLog?
+    /// The mobility test's result, once it's taken (`mobilityTest`).
+    public var mobility: MobilityResult?
 
     public init(plan: PlannedItem) {
         id = plan.id
@@ -118,27 +126,29 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
     public var nextSet: Int? { skipped ? nil : sets.firstIndex { $0.isOpen } }
     public var loggedSets: [LoggedSet] { sets.compactMap(\.logged) }
 
-    /// Whether "Add a set" means anything: a conditioning piece or a sauna round is logged once, as
-    /// a whole, so a second bout would write over the first.
-    public var takesMoreSets: Bool { plan.conditioning == nil && plan.role != .conditioning && plan.role != .recovery }
+    /// Whether "Add a set" means anything: a conditioning piece, a sauna round or a mobility test is
+    /// logged once, as a whole, so a second would write over the first.
+    public var takesMoreSets: Bool {
+        plan.conditioning == nil && plan.role != .conditioning && plan.role != .recovery && mobilityTest == nil
+    }
 
     /// Adapts the exercise's open work sets to a rated set: the next one gets the adjustment and its
     /// message, and every later one the same weight, its reps falling on from the next one's as
     /// fatigue says; a rep-out keeps its kind, and a rest-pause or drop set its style, with its parts
     /// worked out again for the new weight and reps. Nil when no open work set is left after it.
     mutating func adjustOpenSets(after logged: LoggedSet, at index: Int, environment: SessionEnvironment) -> SetAdjustment? {
-        guard let next = sets.indices.first(where: { $0 > index && sets[$0].isOpen && sets[$0].prescription.kind != .warmup }) else { return nil }
+        guard let next = sets.indices.first(where: { $0 > index && sets[$0].isOpen && sets[$0].prescription.kind.countsAsWork }) else { return nil }
         let exercise = environment.catalog.resolve(exerciseID)
         let increments = environment.increments(for: exercise)
         let context = Autoregulation.Context(
             exercise: exercise, increments: increments, trust: environment.trust,
             repRange: plan.repRange, verifiedAlready: verified, hasSafeties: environment.gym.hasSafeties,
-            restSeconds: plan.rest.target > 0 ? plan.rest.target : SetFatigue.typicalRest)
+            restSeconds: plan.rest.target > 0 ? plan.rest.target : SetFatigue.typicalRest, strength: plan.strength == true)
         let result = Autoregulation.next(after: logged, planned: sets[next].prescription, context: context)
         if result.kind == .verify { verified = true }
         var updated = result.next
         var basis = result.fatigue
-        for later in sets.indices where later >= next && sets[later].isOpen {
+        for later in sets.indices where later >= next && sets[later].isOpen && sets[later].prescription.kind.countsAsWork {
             // Each later set as if the one before it comes out as aimed; they're worked out again
             // as each is logged, lighter by then if the reps would fall below the range.
             if later > next, let following = basis?.following {
@@ -173,7 +183,7 @@ public struct LiveItem: Codable, Hashable, Sendable, Identifiable {
         sets[index].note = "A shorter rest, so aim for \(reps)."
         var following = FatigueBasis(
             capacity: Double(reps) + basis.aim, reserve: basis.aim, aim: basis.aim, scale: basis.scale, restSeconds: basis.restSeconds)
-        for later in sets.indices where later > index && sets[later].isOpen && sets[later].prescription.kind != .warmup {
+        for later in sets.indices where later > index && sets[later].isOpen && sets[later].prescription.kind.countsAsWork {
             aim(set: later, at: min(sets[later].prescription.targetReps, max(plan.repRange.lower, following.reps())))
             following = following.following
         }
@@ -205,7 +215,11 @@ extension LiveItem {
         skipped = try c.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
         verified = try c.decodeIfPresent(Bool.self, forKey: .verified) ?? false
         conditioning = try c.decodeIfPresent(ConditioningLog.self, forKey: .conditioning)
+        cardioStarted = try c.decodeIfPresent(Date.self, forKey: .cardioStarted)
+        cardioEnded = try c.decodeIfPresent(Date.self, forKey: .cardioEnded)
         heat = try c.decodeIfPresent(HeatLog.self, forKey: .heat)
+        // A test a later version adds, on a device without it: the session opens all the same.
+        mobility = (try? c.decodeIfPresent(MobilityResult.self, forKey: .mobility)) ?? nil
     }
 }
 
@@ -253,6 +267,8 @@ public struct LoggedSetUndo: Codable, Hashable, Sendable {
     var message: String?
     var lastAdjustment: AdjustmentKind?
     var mobilityDone: [String]
+    /// The cardio clocks the set stopped, by item (`stopRunningCardio`).
+    var cardioStarts: [UUID: Date]?
 }
 
 /// A session in progress: a pure state machine the phone and the Watch both run.
@@ -329,7 +345,6 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             for member in members {
                 if let set = items[member].nextSet, items[member].sets[set].prescription.kind == .warmup { return (member, set) }
             }
-            func workDone(_ index: Int) -> Int { items[index].sets.filter { !$0.isOpen && $0.prescription.kind != .warmup }.count }
             if let pick = members.min(by: { workDone($0) < workDone($1) }), let set = items[pick].nextSet {
                 return (pick, set)
             }
@@ -338,17 +353,10 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         return (first, set)
     }
 
+    /// An exercise's work sets out of the way, which is how a superset's members take turns.
+    private func workDone(_ index: Int) -> Int { items[index].sets.count { !$0.isOpen && $0.prescription.kind.countsAsWork } }
+
     public var isComplete: Bool { items.allSatisfy(\.isDone) }
-
-    public var progress: Double {
-        // Mobility and the sauna are offered after the session's time, so they don't hold the bar back.
-        let all = items.filter { !$0.plan.block.isOptionalExtra }.flatMap(\.sets).filter { $0.prescription.kind != .warmup }
-        guard !all.isEmpty else { return 1 }
-        return Double(all.filter { !$0.isOpen }.count) / Double(all.count)
-    }
-
-    /// How far along the session is, as the whole percent the screens say ("42% done").
-    public var percentDone: Int { Int((progress * 100).rounded()) }
 
     // MARK: Logging
 
@@ -372,7 +380,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         let restBefore = (previous ?? rest?.started).map { Int(now.timeIntervalSince($0)) }
         var logged = LoggedSet(
             exerciseID: item.exerciseID, date: now, kind: prescription.kind, loadKg: loadKg ?? prescription.loadKg ?? 0,
-            reps: reps, targetReps: prescription.targetReps, rating: prescription.kind == .warmup ? nil : rating,
+            reps: reps, targetReps: prescription.targetReps, rating: prescription.kind.countsAsWork ? rating : nil,
             bodyweightKg: environment.bodyweightKg, stoppedAtFormBreakdown: prescription.stopAtFormBreakdown,
             restBeforeSeconds: restBefore, heartRatePeak: heartRatePeak, seconds: seconds, style: prescription.style)
         logged.parts = logged.styledParts(parts)
@@ -380,7 +388,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         logged.restBeforeSeconds = restBefore.map { max(0, $0 - logged.partsSeconds) }
         item.sets[setIndex].logged = logged
         var adjustment: SetAdjustment?
-        if item.plan.isStrength, prescription.kind != .warmup, rating != nil,
+        if item.plan.isStrength, logged.rating != nil,
             let result = item.adjustOpenSets(after: logged, at: setIndex, environment: environment)
         {
             adjustment = result
@@ -390,21 +398,14 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             message = nil
         }
         if prescription.kind == .findingWeight { item.carryFindingWeight(of: logged, after: setIndex) }
+        item.keepFastSetsLight(environment)
         items[index] = item
-        if !item.plan.isStrength, item.isDone, !mobilityDone.contains(item.exerciseID) { mobilityDone.append(item.exerciseID) }
-        startRest(after: index, warmup: prescription.kind == .warmup, environment: environment, now: now)
-        // Warm-ups need only a short breather. The last one, at or near the working weight, gets
-        // half the work's rest, so the first work set doesn't start tired from it.
-        if prescription.kind == .warmup, var state = rest {
-            let next = item.sets.indices.first { $0 > setIndex && item.sets[$0].isOpen }
-            let beforeWork = next.map { item.sets[$0].prescription.kind != .warmup } ?? false
-            let breather = beforeWork ? max(45, item.plan.rest.target / 2) : 45
-            if state.plan.target > breather {
-                state.plan = RestPlan(target: breather, minimum: 0, heartRateGuided: false)
-                state.endsAt = now.addingTimeInterval(TimeInterval(breather))
-                rest = state
-            }
+        if !item.plan.isStrength, item.isDone, item.mobilityTest == nil, !mobilityDone.contains(item.exerciseID) {
+            mobilityDone.append(item.exerciseID)
         }
+        let stopped = stopRunningCardio(besides: index, at: now)
+        undo?.cardioStarts = stopped
+        startRest(after: index, set: setIndex, now: now)
         updatedAt = now
         return adjustment
     }
@@ -434,6 +435,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func undoLastSet(now: Date = Date()) -> Bool {
         guard let undo, undoableSet != nil, let index = item(undo.itemID) else { return false }
         items[index] = undo.item
+        // It's to do again, not something that's been going on since.
+        items[index].putCardioClockAway()
+        restartCardio(undo.cardioStarts)
         rest = undo.rest
         message = undo.message
         lastAdjustment = undo.lastAdjustment
@@ -455,7 +459,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         else { return }
         logged.reps = reps
         if let loadKg { logged.loadKg = loadKg }
-        if logged.kind != .warmup { logged.rating = rating }
+        if logged.kind.countsAsWork { logged.rating = rating }
         if parts != nil {
             // The rest before was the time since the last set less what the parts took: as they were, then as they are.
             let took = logged.partsSeconds
@@ -482,10 +486,11 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         var last: SetAdjustment?
         for k in item.sets.indices {
             // Sets logged before a swap belong to the exercise swapped out: they say nothing about this one's load.
-            guard let logged = item.sets[k].logged, logged.kind != .warmup, logged.exerciseID == item.exerciseID else { continue }
+            guard let logged = item.sets[k].logged, logged.kind.countsAsWork, logged.exerciseID == item.exerciseID else { continue }
             if logged.rating != nil, let result = item.adjustOpenSets(after: logged, at: k, environment: environment) { last = result }
             if logged.kind == .findingWeight { item.carryFindingWeight(of: logged, after: k) }
         }
+        item.keepFastSetsLight(environment)
         items[index] = item
         message = last?.message
         lastAdjustment = last?.kind
@@ -525,7 +530,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         let members = items.indices.filter { items[$0].plan.supersetGroup == group }
         for member in members { items[member].plan.supersetGroup = nil }
         if var state = rest, let resting = item(state.itemID), members.contains(resting),
-            items[resting].sets.last(where: { $0.logged != nil })?.logged?.kind != .warmup,
+            items[resting].sets.last(where: { $0.logged != nil })?.logged?.kind.countsAsWork == true,
             state.plan.target < items[resting].plan.rest.target
         {
             state.plan = items[resting].plan.rest
@@ -602,6 +607,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func skipSet(item index: Int, set setIndex: Int, now: Date = Date()) {
         guard items.indices.contains(index), items[index].sets.indices.contains(setIndex) else { return }
         items[index].sets[setIndex].skipped = true
+        items[index].putCardioClockAway()
         undo = nil
         updatedAt = now
     }
@@ -609,6 +615,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     public mutating func skip(item index: Int, now: Date = Date()) {
         guard items.indices.contains(index) else { return }
         items[index].skipped = true
+        items[index].putCardioClockAway()
         if rest?.itemID == items[index].id { rest = nil }
         undo = nil
         updatedAt = now
@@ -678,7 +685,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     public mutating func addSet(item index: Int, now: Date = Date()) {
         guard items.indices.contains(index), items[index].takesMoreSets else { return }
-        let last = items[index].sets.last { $0.prescription.kind != .warmup }
+        let last = items[index].sets.last { $0.prescription.kind.countsAsWork }
         var prescription =
             last?.prescription ?? SetPrescription(kind: .working, loadKg: nil, targetReps: items[index].plan.repRange.middle, targetRIR: 2)
         if prescription.kind == .repOut {
@@ -689,7 +696,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         prescription.style = nil
         prescription.parts = nil
         if let logged = last?.logged { prescription.loadKg = logged.loadKg }
-        items[index].sets.append(LiveSet(prescription: prescription))
+        items[index].sets.insert(LiveSet(prescription: prescription), at: items[index].placeForAnotherSet)
         items[index].skipped = false
         undo = nil
         updatedAt = now
@@ -699,13 +706,16 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
     /// A rest-pause or drop set still to do asks the rule again: the new exercise gets its own style, or
     /// straight sets when it isn't safe to take to failure or has no weight to work from.
     public mutating func swap(item index: Int, to exercise: Exercise, environment: SessionEnvironment, now: Date = Date()) {
-        guard items.indices.contains(index) else { return }
+        guard items.indices.contains(index), items[index].mobilityTest == nil else { return }
+        if items[index].plan.conditioning != nil { return swapConditioning(item: index, to: exercise, environment: environment, now: now) }
         var item = items[index]
-        let open = item.sets.filter { $0.isOpen && $0.prescription.kind != .warmup }
+        let open = item.sets.filter { $0.isOpen && $0.prescription.kind.countsAsWork }
+        let fast = item.sets.count { $0.isOpen && $0.prescription.kind == .fast }
         // A styled set stood in for two: the new exercise has as many sets to do as the old one had.
         let target = SlotTarget(
             sets: max(1, open.map(\.prescription.volumeSets).reduce(0, +)), repRange: item.plan.repRange,
-            targetRIR: open.first?.prescription.targetRIR ?? 2, deload: open.first?.prescription.kind == .deload)
+            targetRIR: open.first?.prescription.targetRIR ?? 2, deload: open.first?.prescription.kind == .deload,
+            strength: item.plan.strength == true)
         let history = environment.history[exercise.id] ?? []
         let increments = environment.increments(for: exercise)
         let context = ProgressionContext(
@@ -725,7 +735,13 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 to: load, reps: first.targetReps, targetRIR: first.targetRIR, exercise: exercise, role: item.plan.role,
                 increments: increments)
         }
-        item.sets += (warmups + prescription.sets).map { LiveSet(prescription: $0) }
+        // Its own fast sets, if it takes them and the work it replaces had any.
+        let fastSets =
+            fast > 0
+            ? FastSets.sets(fast, after: prescription, exercise: exercise, increments: increments, bodyweightKg: environment.bodyweightKg) : []
+        // Swapped with only the fast sets left, the work is done: one more set of it would be a new exercise for nothing.
+        let work = open.isEmpty && !fastSets.isEmpty ? [] : prescription.sets
+        item.sets += (warmups + work + fastSets).map { LiveSet(prescription: $0) }
         item.plan.note = prescription.reason
         item.verified = false
         items[index] = item
@@ -733,17 +749,27 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
         updatedAt = now
     }
 
-    public mutating func logConditioning(item index: Int, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], now: Date = Date()) {
-        guard items.indices.contains(index) else { return }
+    /// Logs a cardio piece: its minutes, the numbers confirmed after it, and what it had asked for. Once: one already logged
+    /// stays as it is (`correctConditioning` puts it right). `doneAt` is when it ended, where the numbers took a while to
+    /// confirm after it: the session has only moved on `now`.
+    public mutating func logConditioning(
+        item index: Int, minutes: Int, averageHeartRate: Double?, zoneMinutes: [Int: Double], result: CardioResult? = nil, doneAt: Date? = nil,
+        now: Date = Date()
+    ) {
+        guard items.indices.contains(index), items[index].conditioning == nil else { return }
         let zone = items[index].plan.conditioning?.zones.lowerBound ?? 2
+        let target = items[index].plan.conditioning?.target
         items[index].conditioning = ConditioningLog(
             exerciseID: items[index].exerciseID, minutes: minutes,
-            averageHeartRate: averageHeartRate, zoneMinutes: zoneMinutes, zone: zone)
+            averageHeartRate: averageHeartRate, zoneMinutes: zoneMinutes, zone: zone, numbers: result?.numbers, setting: result?.setting,
+            rating: result?.rating, seconds: result?.seconds, asked: target?.numbers, counts: target?.counts)
         for s in items[index].sets.indices where items[index].sets[s].isOpen {
             items[index].sets[s].logged = LoggedSet(
-                exerciseID: items[index].exerciseID, date: now, kind: .working, loadKg: 0, reps: 1,
+                exerciseID: items[index].exerciseID, date: doneAt ?? now, kind: .working, loadKg: 0, reps: 1,
                 seconds: minutes * 60)
         }
+        items[index].putCardioClockAway()
+        _ = stopRunningCardio(besides: index, at: doneAt ?? now)
         rest = nil
         undo = nil
         updatedAt = now
@@ -763,6 +789,7 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
                 exerciseID: items[index].exerciseID, date: now, kind: .working, loadKg: 0, reps: 1,
                 rating: nil, seconds: Int(minutes * 60))
         }
+        _ = stopRunningCardio(besides: index, at: now)
         rest = nil
         undo = nil
         updatedAt = now
@@ -770,16 +797,46 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     // MARK: Rest
 
+    /// The rest after one of an item's sets, just done: a warm-up's is a breather, and so is a fast set's.
+    mutating func startRest(after index: Int, set setIndex: Int, now: Date) {
+        let item = items[index]
+        let kind = item.sets[setIndex].prescription.kind
+        let warmup = kind == .warmup
+        startRest(after: index, warmup: warmup, now: now)
+        // A fast set doesn't need the work's rest: it took little out of anyone.
+        if kind == .fast, var state = rest, state.plan.target > FastSets.restSeconds {
+            state.plan = RestPlan(target: FastSets.restSeconds, minimum: 0, heartRateGuided: false)
+            state.endsAt = now.addingTimeInterval(TimeInterval(FastSets.restSeconds))
+            // Not a full rest, so no drill in it.
+            state.filler = nil
+            rest = state
+        }
+        // Warm-ups need only a short breather. The last one, at or near the working weight, gets
+        // half the work's rest, so the first work set doesn't start tired from it.
+        guard warmup, var state = rest else { return }
+        let next = item.sets.indices.first { $0 > setIndex && item.sets[$0].isOpen }
+        let beforeWork = next.map { item.sets[$0].prescription.kind != .warmup } ?? false
+        let breather = beforeWork ? max(45, item.plan.rest.target / 2) : 45
+        if state.plan.target > breather {
+            state.plan = RestPlan(target: breather, minimum: 0, heartRateGuided: false)
+            state.endsAt = now.addingTimeInterval(TimeInterval(breather))
+            rest = state
+        }
+    }
+
     /// The rest after a set of the item at `index`; `warmup` when the set was a warm-up.
     public mutating func startRest(after index: Int, warmup: Bool = false, environment: SessionEnvironment, now: Date = Date()) {
+        startRest(after: index, warmup: warmup, now: now)
+    }
+
+    private mutating func startRest(after index: Int, warmup: Bool, now: Date) {
         let item = items[index]
-        // Within a superset, move straight to the partner: after a work set, or on to the partner's
-        // warm-ups. The last warm-up before the pairing starts keeps its breather (`log`), so the
-        // first work set isn't done straight off it.
-        if let group = item.plan.supersetGroup,
-            items.contains(where: { $0.id != item.id && $0.plan.supersetGroup == group && !$0.isDone }),
-            let current, items[current.item].id != item.id,
-            !warmup || items[current.item].sets[current.set].prescription.kind == .warmup
+        // Within a superset, move straight to the partner: on to its warm-ups, or to the work set that
+        // answers this one. The last warm-up before the pairing starts keeps its breather (`log`), so
+        // the first work set isn't done straight off it, and the pair's last lift in a round is
+        // followed by its full rest: the first lift has had only its partner's set to recover in.
+        if let group = item.plan.supersetGroup, let current, current.item != index, items[current.item].plan.supersetGroup == group,
+            warmup ? items[current.item].sets[current.set].prescription.kind == .warmup : workDone(current.item) < workDone(index)
         {
             rest = RestState(
                 started: now, plan: RestPlan(target: PlannedItem.partnerRestSeconds, minimum: 0, heartRateGuided: false), itemID: item.id,
@@ -792,9 +849,18 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             return
         }
         let preSet = heartRateSamples.last { $0.date <= now.addingTimeInterval(-30) }?.bpm
+        // A warm-up's breather is barely time to change the weight.
         rest = RestState(
             started: now, plan: plan, itemID: item.id, endsAt: now.addingTimeInterval(TimeInterval(plan.target)),
-            preSetHeartRate: preSet, filler: item.plan.restFiller)
+            preSetHeartRate: preSet, filler: warmup ? nil : restFiller(for: index))
+    }
+
+    /// The drill for an exercise's full rests: its own, or in a superset its partner's, since the
+    /// pair has one full rest between them.
+    private func restFiller(for index: Int) -> String? {
+        let plan = items[index].plan
+        guard plan.restFiller == nil, let group = plan.supersetGroup else { return plan.restFiller }
+        return items.lazy.filter { $0.plan.supersetGroup == group }.compactMap(\.plan.restFiller).first
     }
 
     /// Ends the rest: skipped, recovered, or the next exercise taken first. When the next set is the
@@ -846,8 +912,9 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
 
     // MARK: Finish
 
-    /// The finished session, its day kept in the time zone it was done in.
-    public func record(feedback: SessionFeedback?, now: Date = Date(), timeZone: TimeZone = .current) -> SessionRecord {
+    /// The finished session, its day kept in the time zone it was done in. Not for an app to call: what ends a session is
+    /// `SessionEnding`, which first logs a cardio piece nobody rated.
+    func record(feedback: SessionFeedback?, now: Date = Date(), timeZone: TimeZone = .current) -> SessionRecord {
         var exercises: [ExerciseLog] = []
         var conditioning: [ConditioningLog] = []
         let samples = heartRateSamples.map { (date: $0.date, bpm: $0.bpm) }
@@ -882,23 +949,18 @@ public struct LiveSession: Codable, Hashable, Sendable, Identifiable {
             guard let done = item.loggedSets.last, let seconds = done.seconds, seconds > 0 else { return nil }
             return HeatLog(exerciseID: item.exerciseID, date: done.date, minutes: Double(seconds) / 60, temperatureC: nil, rating: nil)
         }
-        return SessionRecord(
+        var record = SessionRecord(
             id: id, start: startedAt, end: now, title: plan.title, mesocycleID: plan.mesocycleID, dayID: plan.dayID,
             planned: plan.mesocycleID != nil, deload: plan.deload, exercises: exercises, conditioning: conditioning,
             mobility: mobilityDone.filter { id in !items.contains { $0.exerciseID == id && $0.plan.role == .recovery } },
             feedback: feedback, device: device, averageHeartRate: average, heat: heat.isEmpty ? nil : heat,
             timeZoneID: timeZone.identifier, updatedAt: now)
+        record.mobilityTests = tests(on: record.day)
+        return record
     }
 }
 
 extension LiveItem {
     /// The style of a rest-pause or drop set still to do: the pill or eyebrow that names the exercise's set says it.
     public var openStyle: SetStyle? { sets.first { $0.isOpen && $0.prescription.style != nil }?.prescription.style }
-}
-
-extension LiveSession {
-    /// The first exercise after `index` not done, else any other not done (the session page's "Next").
-    public func nextItem(after index: Int) -> Int? {
-        items.indices.first { $0 > index && !items[$0].isDone } ?? items.indices.first { $0 != index && !items[$0].isDone }
-    }
 }

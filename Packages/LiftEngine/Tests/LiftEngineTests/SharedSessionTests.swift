@@ -120,6 +120,124 @@ struct SharedSessionTests {
         #expect(taken && watch.pending.isEmpty && watch.session == phone)
     }
 
+    @Test("cardio logged by a Watch from before it asked for numbers lands without them")
+    func aWatchFromBeforeStillLogs() throws {
+        var (phone, environment) = session()
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        let id = phone.items[index].id
+        let old = """
+            {"kind":{"logConditioning":{"item":"\(id)","minutes":12,"averageHeartRate":131.5,"zoneMinutes":{"2":11.5}}},
+            "session":"\(phone.id)","sequence":1,"date":\(start.timeIntervalSinceReferenceDate)}
+            """
+        let change = try JSONDecoder().decode(SessionChange.self, from: Data(old.utf8))
+        #expect(change.kind == .logConditioning(item: id, minutes: 12, averageHeartRate: 131.5, zoneMinutes: [2: 11.5]))
+        let taken = phone.take(change, environment: environment)
+        #expect(taken)
+        let log = try #require(phone.items[index].conditioning)
+        #expect(log.minutes == 12 && log.averageHeartRate == 131.5 && log.zoneMinutes == [2: 11.5])
+        #expect(log.numbers == nil && log.rating == nil && log.seconds == nil)
+    }
+
+    @Test("cardio's numbers confirmed on the Watch reach the phone's log")
+    func cardiosNumbersCross() throws {
+        var (phone, environment) = session()
+        var watch = MirroredSession(phone, sentAt: start)
+        let item = try #require(phone.items.first { $0.plan.role == .conditioning })
+        let result = CardioResult(numbers: CardioNumbers(intensity: 8, amount: 94), rating: .orange, seconds: 1195)
+        let made = watch.make(
+            .logConditioning(item: item.id, minutes: 20, averageHeartRate: nil, zoneMinutes: [:], result: result), environment: environment,
+            now: start)
+        let sent = try JSONDecoder().decode(SessionChange.self, from: JSONEncoder().encode(try #require(made)))
+        deliver([sent], to: &phone, environment)
+        let log = try #require(phone.items.first { $0.id == item.id }?.conditioning)
+        #expect(log.numbers == result.numbers && log.rating == .orange && log.seconds == 1195 && log.counts == true)
+    }
+
+    /// The phone swaps the piece while the Watch's log of the old one is on its way, or the Watch logs before the phone's
+    /// copy comes.
+    @Test("cardio logged on the Watch after the phone swapped it keeps the time, and not another machine's numbers")
+    func cardioLoggedForTheMachineBefore() throws {
+        var (phone, environment) = session()
+        var watch = MirroredSession(phone, sentAt: start)
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        let before = phone.items[index]
+        let bike = try #require(["bike-zone-2", "rower-zone-2"].first { $0 != before.exerciseID })
+        phone.swap(item: index, to: Fixture.catalog.resolve(bike), environment: environment, now: start.addingTimeInterval(10))
+        try #require(phone.items[index].exerciseID == bike)
+
+        let result = CardioResult(numbers: CardioNumbers(intensity: 8, amount: 94), setting: 5, rating: .orange, seconds: 1195)
+        func log(_ exerciseID: String?) -> SessionChange.Kind {
+            .logConditioning(
+                item: before.id, minutes: 20, averageHeartRate: 131, zoneMinutes: [2: 20], result: result, exerciseID: exerciseID)
+        }
+        let made = watch.make(log(before.exerciseID), environment: environment, now: start.addingTimeInterval(20))
+        #expect(watch.session.items[index].conditioning?.numbers == result.numbers)
+        let sent = try JSONDecoder().decode(SessionChange.self, from: JSONEncoder().encode(try #require(made)))
+        #expect(sent.kind == made?.kind)
+        // The Watch gets the phone's swap first, with its own log still to be taken, and says the same.
+        watch.receive(phone, sentAt: start.addingTimeInterval(30), environment: environment)
+        var swapped = phone
+        deliver([sent], to: &swapped, environment)
+        let kept = try #require(swapped.items[index].conditioning)
+        #expect(watch.session.items[index].conditioning == kept && watch.session.items[index].exerciseID == bike)
+        #expect(swapped.items[index].isDone && kept.exerciseID == bike && kept.minutes == 20)
+        #expect(kept.averageHeartRate == 131 && kept.zoneMinutes == [2: 20] && kept.seconds == 1195)
+        #expect(kept.numbers == nil && kept.setting == nil && kept.rating == nil)
+
+        // For the machine it has, and from a Watch that doesn't say which: as it was sent.
+        let silent = try JSONEncoder().encode(SessionChange(log(nil), session: phone.id, sequence: 1, date: start))
+        #expect(!String(decoding: silent, as: UTF8.self).contains("exerciseID"))
+        for kind in [log(bike), try JSONDecoder().decode(SessionChange.self, from: silent).kind] {
+            var live = phone
+            live.apply(kind, environment: environment, now: start)
+            let log = try #require(live.items[index].conditioning)
+            #expect(log.numbers == result.numbers && log.setting == 5 && log.rating == .orange && log.seconds == 1195 && log.minutes == 20)
+        }
+    }
+
+    /// Both devices logged it. The phone's has the numbers the person put right there; a late one from the Watch, with its own
+    /// or with none, would write over them.
+    @Test("cardio the phone has logged isn't logged again by a late change from the Watch")
+    func cardioIsLoggedOnce() throws {
+        var (phone, environment) = session()
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        let item = phone.items[index]
+        phone.logConditioning(
+            item: index, minutes: 15, averageHeartRate: 131, zoneMinutes: [2: 15],
+            result: CardioResult(numbers: CardioNumbers(intensity: 8, amount: 120), rating: .orange, seconds: 900), now: start)
+        let before = phone
+        for result in [nil, CardioResult(numbers: CardioNumbers(intensity: 7, amount: 90), rating: .red)] {
+            let kind = SessionChange.Kind.logConditioning(
+                item: item.id, minutes: 20, averageHeartRate: nil, zoneMinutes: [:], result: result, exerciseID: item.exerciseID)
+            let applied = phone.apply(kind, environment: environment, now: start.addingTimeInterval(60))
+            #expect(!applied && phone == before)
+        }
+        // It's still taken, changing nothing, so the changes after it can be.
+        let taken = phone.take(
+            SessionChange(
+                .logConditioning(item: item.id, minutes: 20, averageHeartRate: nil, zoneMinutes: [:]), session: phone.id, sequence: 1, date: start),
+            environment: environment)
+        #expect(taken && phone.takenChanges == 1 && phone.items == before.items)
+        // Nor does a second log on the phone write over the first: putting it right has its own way.
+        phone.logConditioning(item: index, minutes: 3, averageHeartRate: nil, zoneMinutes: [:], now: start.addingTimeInterval(90))
+        #expect(phone.items == before.items)
+    }
+
+    /// As with a set: skipped on the phone while it was being done with only the Watch there, it was done all the same.
+    @Test("cardio skipped on the phone and done on the Watch is logged")
+    func skippedCardioDoneOnTheWatch() throws {
+        var (phone, environment) = session()
+        let index = try #require(phone.items.firstIndex { $0.plan.role == .conditioning })
+        phone.skip(item: index, now: start)
+        let kind = SessionChange.Kind.logConditioning(
+            item: phone.items[index].id, minutes: 20, averageHeartRate: 128, zoneMinutes: [2: 20],
+            result: CardioResult(numbers: CardioNumbers(intensity: 8, amount: 120), rating: .orange), exerciseID: phone.items[index].exerciseID)
+        let applied = phone.apply(kind, environment: environment, now: start.addingTimeInterval(60))
+        #expect(applied && phone.items[index].conditioning?.numbers?.amount == 120)
+        // Its row says what was done, not that it was skipped.
+        #expect(!phone.items[index].skipped && phone.items[index].sets.allSatisfy { !$0.skipped && $0.logged != nil })
+    }
+
     @Test("a change made to another session isn't taken")
     func anotherSessionsChange() throws {
         var (phone, environment) = session()

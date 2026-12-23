@@ -47,7 +47,7 @@ struct SetView: View {
                 seconds: timedSeconds(exercise, liveSet: liveSet, planned: liveItem.plan.seconds),
                 // A part left at no reps wasn't done.
                 parts: liveSet.prescription.style == nil ? nil : parts.filter { $0.reps > 0 })
-            let rated = Self.isRated(liveSet.prescription.kind) && draft.seconds == nil
+            let rated = liveSet.prescription.kind.isRated && draft.seconds == nil
             // The face is the whole screen, its band on the foot, its top line beside the time.
             GeometryReader { screen in
                 VStack(spacing: 0) {
@@ -57,12 +57,24 @@ struct SetView: View {
                                 .faceEyebrow(Color.accentColor)
                                 .faceTopLine()
                                 .accessibilityAddTraits(.isHeader)
-                            HStack(spacing: 7) {
-                                SetDots(index: set, sets: liveItem.sets)
-                                if let style = liveSet.prescription.style {
-                                    Text(style.label).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
-                                } else if let kind = Self.kindWord(liveSet.prescription.kind) {
-                                    Text(kind).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
+                            if let line = live.supersetWarmupLine(item: item) {
+                                // A heavy lift's five warm-ups leave no room beside their dots.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 7) {
+                                        SetDots(index: set, sets: liveItem.sets)
+                                        faceWords(line)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        SetDots(index: set, sets: liveItem.sets)
+                                        faceWords(line).minimumScaleFactor(0.75)
+                                    }
+                                }
+                            } else {
+                                HStack(spacing: 7) {
+                                    SetDots(index: set, sets: liveItem.sets)
+                                    if let words = liveSet.prescription.style?.label ?? Self.kindWord(liveSet.prescription.kind) {
+                                        faceWords(words)
+                                    }
                                 }
                             }
                         }
@@ -116,11 +128,8 @@ struct SetView: View {
     private static let numberSize: CGFloat = 70
     private static let styledNumberSize: CGFloat = 50
 
-    /// Sets that are rated: everything but warm-ups and rep-outs, which log as done.
-    private static func isRated(_ kind: SetKind) -> Bool { kind != .warmup && kind != .repOut }
-
     private func bandTitle(_ kind: SetKind, timed: Bool) -> String {
-        if timed || kind == .warmup { return "Done" }
+        if timed || !kind.countsAsWork { return "Done" }
         return kind == .repOut ? "Log reps" : SetRating.orange.label
     }
 
@@ -131,8 +140,14 @@ struct SetView: View {
         case .repOut: "Rep-out"
         case .findingWeight: "Finding weight"
         case .deload: "Deload"
+        case .fast: "Fast"
         case .working: nil
         }
+    }
+
+    /// What the set is, beside its dots: the style, the kind, or how a superset goes.
+    private func faceWords(_ words: String) -> some View {
+        Text(words).faceFont(11, weight: .semibold).foregroundStyle(WatchInk.text3).lineLimit(1)
     }
 
     // MARK: Values

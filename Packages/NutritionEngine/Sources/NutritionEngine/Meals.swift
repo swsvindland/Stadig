@@ -84,23 +84,29 @@ public enum SavedMeals {
         let today = Day(now, calendar: calendar)
         let time = time ?? now
         let timeDay = Day(time, calendar: calendar)
-        let hourNow = LogAgain.hourOfDay(time, calendar)
+        var clock = WallClock(calendar.timeZone)
+        let hourNow = clock.hour(of: time)
+        let mealKeys = meals.map(\.keys)
+        let wanted = mealKeys.reduce(into: Set<String>()) { $0.formUnion($1) }
         // By day, as Log Again reads them: a meal's foods go in a second apart, so the last of one
-        // just logged is still a moment ahead of the clock.
-        func read(_ entries: [FoodEntry]) -> [(day: Day, start: Date, end: Date, keys: Set<String>)] {
-            Dictionary(grouping: entries, by: \.day).flatMap { day, entries in
-                Timeline.moments(entries).map { (day: day, start: $0.start, end: $0.end, keys: Set($0.entries.map(LogAgain.key))) }
+        // just logged is still a moment ahead of the clock. Only foods some meal has are kept, and
+        // only moments with one: the rest of the log can't make a meal.
+        func read(_ entries: [FoodEntry], from first: Day, through last: Day) -> [(day: Day, start: Date, end: Date, keys: Set<String>)] {
+            var moments: [(day: Day, start: Date, end: Date, keys: Set<String>)] = []
+            for moment in Timeline.momentsByDay(entries, from: first, through: last) {
+                let keys = Set(moment.indices.lazy.map { LogAgain.key(entries[$0]) }.filter(wanted.contains))
+                if !keys.isEmpty { moments.append((moment.day, moment.start, moment.end, keys)) }
             }
+            return moments
         }
-        let moments = read(entries.filter { $0.day <= today && $0.day > today.adding(days: -180) })
-        let around = logged.map(read) ?? moments
-        return meals.map { meal in
-            let keys = meal.keys
+        let moments = read(entries, from: today.adding(days: -179), through: today)
+        let around = logged.map { read($0, from: Day(ordinal: .min), through: Day(ordinal: .max)) } ?? moments
+        return zip(meals, mealKeys).map { meal, keys in
             var score = 0.0
             var usual = false
             for moment in moments where !keys.isEmpty && keys.isSubset(of: moment.keys) {
                 let days = Double(moment.day.days(until: today))
-                var diff = abs(LogAgain.hourOfDay(moment.start, calendar) - hourNow)
+                var diff = abs(clock.hour(of: moment.start) - hourNow)
                 diff = min(diff, 24 - diff)
                 let fit = max(0.1, exp(-(diff * diff) / (2 * LogAgain.hourSpread * LogAgain.hourSpread)))
                 score += pow(0.5, days / LogAgain.halfLife) * fit

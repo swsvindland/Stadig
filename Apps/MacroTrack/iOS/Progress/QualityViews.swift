@@ -110,6 +110,7 @@ struct QualityCard: View {
                     Divider()
                     NutrientBar(reading: fiber)
                 }
+                SourcesLink([MacroSources.quality], screen: "progress.quality")
             }
         }
         .card()
@@ -138,7 +139,7 @@ struct QualityCard: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if report.ultraStatus != .good {
-                    Text("People eat more, and gain more fat, on the same macros when most of it is ultra-processed.")
+                    Text("In a small trial, people ate about 500 kcal a day more when their meals were ultra-processed.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if report.coverage < 0.95 {
@@ -178,7 +179,7 @@ struct QualityCard: View {
                 aim: "most days", status: report.fermentedStatus)
             Text(
                 report.fermentedFoods.isEmpty
-                    ? "In a Stanford trial, yogurt, kefir, kimchi or sauerkraut every day made gut bacteria more varied and lowered markers of inflammation."
+                    ? "In a small Stanford trial, yogurt, kefir, kimchi or sauerkraut every day made gut bacteria more varied and lowered markers of inflammation."
                     : "From \(report.fermentedFoods.prefix(2).map(Format.shortName).joined(separator: " and "))."
             )
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

@@ -125,27 +125,40 @@ public struct RestPlan: Hashable, Codable, Sendable {
 }
 
 public enum RestRole: String, Codable, Sendable {
-    /// Heavy compounds: recovery is mostly local and neural, so a minimum rest always holds.
+    /// The deadlift off the floor, the blocks or the rack: the one lift that starts past two minutes.
+    case deadlift
+    /// The other heavy barbell lifts: recovery is mostly local and neural, so a minimum rest always holds.
     case heavyCompound
     case compound
     case accessory
+
+    /// The rests a lift may be planned as it adapts to the person (`RestHabits`): long enough to come
+    /// close to the last set, never so long that the time would be better spent on another set. Where it
+    /// starts is the exercise's own (`RestDefaults`); isolation work never goes past that.
+    public func range(start seconds: Int) -> ClosedRange<Int> {
+        switch self {
+        case .deadlift: 120...240
+        case .heavyCompound: 90...180
+        case .compound: 75...180
+        case .accessory: min(45, seconds)...seconds
+        }
+    }
 }
 
 public enum Rest {
-    /// Rest for a set. Accessories and hypertrophy work may end early on a recovered heart rate;
-    /// heavy compounds keep their minimum. Low endurance earns slightly longer rests.
-    public static func plan(role: RestRole, reps: Int, defaultSeconds: Int, enduranceScore: Double?, hrGuidance: Bool) -> RestPlan {
-        var target = Double(defaultSeconds)
-        if let score = enduranceScore, score < 40 { target *= 1.15 }
-        let roundedTarget = Int((target / 15).rounded() * 15)
-        switch role {
-        case .heavyCompound:
-            return RestPlan(target: max(roundedTarget, 150), minimum: 150, heartRateGuided: false)
-        case .compound:
-            return RestPlan(target: roundedTarget, minimum: reps <= 6 ? 120 : 75, heartRateGuided: hrGuidance && reps > 6)
-        case .accessory:
-            return RestPlan(target: roundedTarget, minimum: 45, heartRateGuided: hrGuidance)
-        }
+    /// A rest of `seconds` for a set, to the timer's quarter-minute and inside its role's range.
+    /// Accessories and hypertrophy work may end early on a recovered heart rate; heavy compounds and
+    /// sets of six or fewer never do.
+    public static func plan(role: RestRole, reps: Int, seconds: Int, hrGuidance: Bool) -> RestPlan {
+        let range = role.range(start: seconds)
+        let target = min(range.upperBound, max(range.lowerBound, Int((Double(seconds) / 15).rounded() * 15)))
+        let guided =
+            switch role {
+            case .deadlift, .heavyCompound: false
+            case .compound: reps > 6
+            case .accessory: true
+            }
+        return RestPlan(target: target, minimum: range.lowerBound, heartRateGuided: hrGuidance && guided)
     }
 
     /// Whether rest may end now: past the minimum and heart rate back to the recovered threshold.
@@ -192,16 +205,28 @@ public struct EnduranceAnalysis: Hashable, Sendable {
     public var engineLagging: Bool
     /// A lagging benchmark: intervals belong in the post-lift conditioning block.
     public var benchmarkLagging: Bool
+
+    /// Why the engine lags, for a line of its own: too little cardio, or with enough of it, a low
+    /// VO₂ max. Nil when it doesn't.
+    public var laggingReason: String? {
+        guard engineLagging else { return nil }
+        return weeklyConditioningMinutes < Endurance.lightWeek ? "Under an hour of cardio a week" : "VO₂ max is on the low side for your age"
+    }
 }
 
 public enum Endurance {
-    /// VO2 max standards (ml/kg/min) for "fair" and "excellent", roughly by sex.
+    /// Fewer minutes of cardio a week than this leave the aerobic base light.
+    static let lightWeek = 60.0
+
+    /// VO2 max (ml/kg/min) for "fair" and "excellent", by sex and age: lines through the treadmill
+    /// percentiles of Kaminsky et al., 2015 (`SystemSources.endurance`). Fair is the 25th percentile of
+    /// each decade from 30 on, and excellent falls between the 75th and the 90th.
     static func vo2Range(_ sex: BiologicalSex, age: Int?) -> ClosedRange<Double> {
-        let ageAdjust = Double(max(0, (age ?? 35) - 30)) * 0.25
+        let past30 = Double(max(0, (age ?? 35) - 30))
         switch sex {
-        case .female: return (31 - ageAdjust)...(45 - ageAdjust)
-        case .male: return (37 - ageAdjust)...(52 - ageAdjust)
-        case .unspecified: return (34 - ageAdjust)...(48 - ageAdjust)
+        case .female: return (26.5 - past30 * 0.25)...(40 - past30 * 0.4)
+        case .male: return (37 - past30 * 0.4)...(52 - past30 * 0.4)
+        case .unspecified: return (31.75 - past30 * 0.325)...(46 - past30 * 0.4)
         }
     }
 
@@ -224,7 +249,7 @@ public enum Endurance {
         // Zone 2 guidance: ~150 minutes a week is a solid base.
         parts.append(clamp(weeklyConditioningMinutes / 150, 0, 1) * 100)
         let score = parts.reduce(0, +) / Double(parts.count)
-        let engineLagging = weeklyConditioningMinutes < 60 || (vo2Max.map { $0 < vo2Range(sex, age: age).lowerBound } ?? false)
+        let engineLagging = weeklyConditioningMinutes < lightWeek || (vo2Max.map { $0 < vo2Range(sex, age: age).lowerBound } ?? false)
         let benchmarkLagging = (change.map { $0 < 0.005 } ?? false)
         return EnduranceAnalysis(
             vo2Max: vo2Max, restingHeartRate: restingHeartRate, latestBenchmark: latest, benchmarkChange: change,

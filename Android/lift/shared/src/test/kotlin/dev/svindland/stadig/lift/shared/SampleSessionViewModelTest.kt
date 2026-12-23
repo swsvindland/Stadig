@@ -332,9 +332,9 @@ class SampleSessionViewModelTest {
         /** Three sets and the end: a warm-up with a load, a work set, a bodyweight set. */
         val SCREENS =
             listOf(
-                screen(0, SetView("Back squat", SetPositionView(true, 1, 1), 8, kg(20.0))),
-                screen(1, SetView("Back squat", SetPositionView(false, 1, 1), 5, kg(62.5))),
-                screen(2, SetView("Push-up", SetPositionView(false, 1, 1), 10, bodyweight)),
+                screen(0, SetView("Back squat", SetPositionView(true, false, 1, 1), 8, kg(20.0))),
+                screen(1, SetView("Back squat", SetPositionView(false, false, 1, 1), 5, kg(62.5))),
+                screen(2, SetView("Push-up", SetPositionView(false, false, 1, 1), 10, bodyweight)),
                 screen(3, null),
             )
     }

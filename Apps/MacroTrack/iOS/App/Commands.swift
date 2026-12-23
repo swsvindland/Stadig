@@ -106,6 +106,7 @@ struct MacSettingsView: View {
             Tab("Intelligence", systemImage: "sparkles") { SettingsView(pane: .intelligence) }
             Tab("Health & Life", systemImage: "heart") { SettingsView(pane: .health) }
             Tab("Data", systemImage: "externaldrive") { SettingsView(pane: .data) }
+            Tab("Sources", systemImage: "book.closed") { SourcesPage() }
         }
         .formStyle(.grouped)
         .frame(width: 580)

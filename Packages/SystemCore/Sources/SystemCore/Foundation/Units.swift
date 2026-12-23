@@ -25,6 +25,16 @@ public enum LengthUnit: String, Codable, Sendable, CaseIterable, Identifiable {
     public var symbol: String { self == .cm ? "cm" : "in" }
 }
 
+/// Distances are stored in metres; kilometres or miles is a display choice that follows the length unit.
+public enum DistanceUnit: String, Codable, Sendable, CaseIterable, Identifiable {
+    case km, mile
+
+    public var id: String { rawValue }
+    public static let metresPerMile = 1609.344
+
+    public var symbol: String { self == .km ? "km" : "mi" }
+}
+
 public struct UnitPreference: Codable, Hashable, Sendable {
     public var weight: WeightUnit
     public var length: LengthUnit
@@ -33,6 +43,8 @@ public struct UnitPreference: Codable, Hashable, Sendable {
         self.weight = weight
         self.length = length
     }
+
+    public var distance: DistanceUnit { length == .inch ? .mile : .km }
 
     /// The person's region's habit.
     public static var regional: UnitPreference { regional(for: .current) }

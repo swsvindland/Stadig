@@ -61,7 +61,9 @@ struct ExerciseFacts: View {
                     row("Local cost", level(exercise.fatigue.local))
                     row("Stimulus", level(exercise.fatigue.stimulus))
                     row("Reps", "\(exercise.reps.hypertrophy.label) for size · \(exercise.reps.strength.label) for strength")
-                    row("Rest", "\(Format.duration(exercise.rest.hypertrophy)) · \(Format.duration(exercise.rest.strength)) heavy")
+                    // Heavy sets start at the same rest as any for a compound; each learns its own from there.
+                    let (usual, heavy) = (exercise.rest.hypertrophy, exercise.rest.strength)
+                    row("Rest", usual == heavy ? Format.duration(usual) : "\(Format.duration(usual)) · \(Format.duration(heavy)) heavy")
                 } else if let seconds = exercise.seconds {
                     row("Each set", Format.duration(seconds))
                 }
@@ -123,8 +125,11 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // Wrap at the width the size came from, not the bounds. The size is the widest line's,
+        // and the frame handed back is rounded to the pixel, at times a hair narrower, which
+        // wrapped a line's last chip onto a line the height didn't count, over what came next.
         var y = bounds.minY
-        for row in arrange(subviews, width: bounds.width) {
+        for row in arrange(subviews, width: proposal.width ?? .infinity) {
             var x = bounds.minX
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)

@@ -93,3 +93,13 @@ struct StepTests {
         #expect(abs(Steps.kcalPerStep(kg: 80) - 0.04) < 1e-9)
     }
 }
+
+@Suite("Distance unit")
+struct DistanceUnitTests {
+    @Test func distanceFollowsTheLengthUnit() {
+        #expect(UnitPreference(weight: .kg, length: .cm).distance == .km)
+        #expect(UnitPreference(weight: .lb, length: .inch).distance == .mile)
+        #expect(DistanceUnit.km.symbol == "km" && DistanceUnit.mile.symbol == "mi")
+        #expect(DistanceUnit.metresPerMile == 1609.344)
+    }
+}

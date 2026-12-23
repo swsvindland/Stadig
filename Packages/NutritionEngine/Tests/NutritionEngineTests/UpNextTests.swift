@@ -51,13 +51,14 @@ struct UpNextTests {
     }
 
     func items(
-        overLimit: [NutrientReading] = [], weekCheckIn: WeekCheckIn? = nil, decision: PlanDecision? = nil, goalsChange: GoalsChange? = nil,
+        overLimit: [NutrientReading] = [], connectHealth: Bool = false, weekCheckIn: WeekCheckIn? = nil, decision: PlanDecision? = nil,
+        goalsChange: GoalsChange? = nil,
         asksHowItFelt: Bool = false, actions: [MacroAction] = [], planMeals: [UpNext.PlanMeal] = [], whatFits: [WhatFits.Option] = [],
         now: Date? = nil
     ) -> [UpNext.Item] {
         UpNext.items(
-            overLimit: overLimit, weekCheckIn: weekCheckIn, decision: decision, goalsChange: goalsChange, asksHowItFelt: asksHowItFelt,
-            actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18))
+            overLimit: overLimit, connectHealth: connectHealth, weekCheckIn: weekCheckIn, decision: decision, goalsChange: goalsChange,
+            asksHowItFelt: asksHowItFelt, actions: actions, planMeals: planMeals, whatFits: whatFits, now: now ?? at(18))
     }
 
     @Test("at most two, most important first")
@@ -72,6 +73,18 @@ struct UpNextTests {
             actions: [action(.protein), action(.planReady), action(.logYesterday)], planMeals: [meal("dinner", hour: 18, minute: 30)],
             whatFits: [option("Chicken")])
         #expect(rest == [.catchUp(action(.logYesterday)), .plan(action(.planReady))])
+    }
+
+    @Test("connecting Health comes before all but a nutrient over its limit")
+    func connectingHealth() {
+        #expect(items(connectHealth: true) == [.connectHealth])
+        let behind = items(connectHealth: true, weekCheckIn: .planCheck(plan), actions: [action(.logYesterday)])
+        #expect(behind == [.connectHealth, .planCheck(plan)])
+        #expect(items(overLimit: [reading], connectHealth: true, weekCheckIn: .planCheck(plan)) == [.overLimit(reading), .connectHealth])
+        // A check-in with questions to answer keeps its place beside it.
+        let asking = items(
+            connectHealth: true, weekCheckIn: .targets(checkIn, previous: nil), asksHowItFelt: true, actions: [action(.logYesterday)])
+        #expect(asking == [.connectHealth, .checkIn(checkIn, previous: nil)])
     }
 
     @Test("Up next puts the decision and the goals row after a plan check")

@@ -463,6 +463,8 @@ def safety_tier(e):
 
 
 def rest_role(e):
+    if e["id"] in DEADLIFTS:
+        return "deadlift"
     if e["id"] in HEAVY_COMPOUNDS:
         return "heavyCompound"
     if e["id"] in ACCESSORIES or e["equipment"] == "band":
@@ -486,10 +488,11 @@ def failure_multiplier(e, role):
 
 
 def rest_for(role, muscles):
-    if role == "heavyCompound":
-        return {"strength": 180, "hypertrophy": 150}
-    if role == "compound":
-        return {"strength": 150, "hypertrophy": 120}
+    """Where a lift's rest starts; it then adapts to the person inside its role's range (RestRole.range)."""
+    if role == "deadlift":
+        return {"strength": 180, "hypertrophy": 180}
+    if role in ("heavyCompound", "compound"):
+        return {"strength": 120, "hypertrophy": 120}
     primary = [m for m, w in muscles if w >= 1]
     if primary and all(m in SMALL_MUSCLES for m in primary):
         return {"strength": 75, "hypertrophy": 60}
@@ -503,7 +506,7 @@ def strength_reps(e, role):
         return [lo, hi]
     if e["id"] == "kb-swing":
         return [10, 15]
-    if role == "heavyCompound":
+    if role in ("deadlift", "heavyCompound"):
         return [3, 6]
     if role == "compound":
         return [5, 8]
@@ -625,6 +628,15 @@ MOBILITY = [
              aliases=["Toe Touch to Squat"], joints="hip:1 knee:1 lowerBack:1", targets=["hamstrings", "hips"], reps=[6, 8]),
     mobility("deep-squat-pry", "Deep Squat Pry", "Sit in the bottom of a squat, elbows inside the knees; pry the knees open.",
              aliases=["Squat Pry", "Goblet Squat Hold"], joints="hip:1 knee:2 ankle:1", targets=["hips", "ankles"], seconds=45),
+    mobility("hip-cars", "Hip Circles", "On hands and knees, draw the biggest slow circle you can with one knee, the rest of you still.",
+             aliases=["Hip CARs", "Hip Controlled Articular Rotations"], joints="hip:1", targets=["hips"], reps=[5, 8], unilateral=True),
+    mobility("adductor-rock-backs", "Adductor Rock-Backs",
+             "On all fours, one leg straight out to the side; sit the hips back with a flat back until the inner thigh pulls.",
+             aliases=["Adductor Rock Backs", "Quadruped Adductor Rocks"], joints="hip:1 knee:1", targets=["hips"], reps=[8, 10],
+             unilateral=True),
+    mobility("half-kneeling-adductor-stretch", "Half-Kneeling Adductor Stretch",
+             "Kneel with the other foot out to the side, toes forward; shift the hips toward that foot, chest tall.",
+             aliases=["Kneeling Adductor Stretch"], joints="hip:1 knee:1", targets=["hips"], seconds=45, unilateral=True),
     # Ankles
     mobility("knee-to-wall-rocks", "Knee-to-Wall Ankle Rocks", "Heel down, drive the knee over the little toes to the wall.",
              aliases=["Knee to Wall", "Ankle Rocks", "Wall Ankle Mobilisation"], joints="ankle:1 knee:1", targets=["ankles"],
@@ -639,6 +651,11 @@ MOBILITY = [
     mobility("ankle-cars", "Ankle CARs", "Hold the shin still; draw the biggest slow circle you can with the foot.",
              aliases=["Ankle Controlled Articular Rotations", "Ankle Circles"], joints="ankle:1", targets=["ankles"],
              reps=[5, 8], unilateral=True),
+    mobility("bent-knee-calf-stretch", "Bent-Knee Calf Stretch",
+             "Hands on a wall, one foot back; bend the back knee with the heel down until the low calf pulls.",
+             aliases=["Soleus Stretch", "Soleus Wall Stretch"], joints="ankle:1 knee:1", targets=["ankles"], seconds=30, unilateral=True),
+    mobility("tibialis-raises", "Tibialis Raises", "Lean your back on a wall, feet a step out; lift the toes as high as they go, lower slowly.",
+             aliases=["Tib Raises", "Wall Tibialis Raises", "Toe Raises"], joints="ankle:1", targets=["ankles"], reps=[12, 15]),
     # Hamstrings
     mobility("leg-swings", "Front-to-Back Leg Swings", "Hold a wall, swing the leg forward and back, growing the range each rep.",
              aliases=["Leg Swings", "Forward Leg Swings"], joints="hip:1", targets=["hamstrings", "hips"], reps=[10, 15],
@@ -652,6 +669,10 @@ MOBILITY = [
              aliases=["BW Good Morning"], joints="hip:1 lowerBack:1", targets=["hamstrings"], reps=[10, 15]),
     mobility("jefferson-curl", "Jefferson Curl", "Very light or no weight; roll down one vertebra at a time and roll back up.",
              aliases=["Jefferson Curls"], joints="lowerBack:2 hip:1", targets=["hamstrings"], reps=[5, 8]),
+    mobility("downward-dog-pedals", "Downward Dog Pedals",
+             "Hips high, hands and feet on the floor; bend one knee and press the other heel down, then switch.",
+             aliases=["Pedalling Downward Dog", "Walk the Dog"], joints="shoulder:1 wrist:1 ankle:1", targets=["hamstrings", "ankles"],
+             reps=[8, 10], unilateral=True),
     # Shoulders
     mobility("wall-slides", "Wall Slides", "Back and forearms on the wall, ribs down; slide up without losing contact.",
              aliases=["Wall Angels", "Forearm Wall Slides"], joints="shoulder:1", targets=["shoulders", "thoracicSpine"], reps=[10, 12]),
@@ -662,6 +683,12 @@ MOBILITY = [
              aliases=["Sleeper Stretch for Shoulder"], joints="shoulder:1", targets=["shoulders"], seconds=30, unilateral=True),
     mobility("prone-y-t-w", "Prone Y-T-W", "Face down, thumbs up; lift into a Y, then a T, then a W, squeezing the shoulder blades.",
              aliases=["Prone YTW", "Y-T-W Raises", "YTWs"], joints="shoulder:1", targets=["shoulders", "thoracicSpine"], reps=[6, 8]),
+    mobility("shoulder-cars", "Shoulder Circles", "Arm straight, draw the biggest slow circle you can, up by the ear and round behind; ribs still.",
+             aliases=["Shoulder CARs", "Shoulder Controlled Articular Rotations"], joints="shoulder:1", targets=["shoulders"],
+             reps=[4, 6], unilateral=True),
+    mobility("overhead-wall-lift-offs", "Overhead Wall Lift-Offs",
+             "Face a wall, arms up against it; lift both hands off without arching the back, pause, and put them back.",
+             aliases=["Wall Lift-Offs", "Overhead Lift-Offs"], joints="shoulder:1", targets=["shoulders", "thoracicSpine"], reps=[8, 10]),
     # Thoracic spine
     mobility("open-books", "Open Books", "Side-lying, knees stacked; open the top arm across to the floor behind, eyes follow.",
              aliases=["Open Book Stretch", "Side-Lying Thoracic Rotation"], joints="upperBack:1 shoulder:1",
@@ -678,6 +705,17 @@ MOBILITY = [
     mobility("quadruped-thoracic-rotation", "Quadruped T-Spine Rotation", "On all fours, hand behind head; rotate the elbow down then up to the ceiling.",
              aliases=["Quadruped Thoracic Rotation", "Hand-Behind-Head Rotation", "T-Spine Rotation"], joints="upperBack:1",
              targets=["thoracicSpine"], reps=[8, 10], unilateral=True),
+    mobility("puppy-pose", "Puppy Pose", "On hands and knees, walk the hands forward and sink the chest to the floor, hips above the knees.",
+             aliases=["Extended Puppy Pose", "Melting Heart"], joints="shoulder:1 upperBack:1", targets=["thoracicSpine", "shoulders"],
+             seconds=30),
+    mobility("side-lying-windmill", "Side-Lying Windmill",
+             "On your side, knees stacked; sweep the top hand along the floor in a big circle over your head, eyes on it.",
+             aliases=["Side-Lying Arm Circles", "Side-Lying Windmills"], joints="upperBack:1 shoulder:1",
+             targets=["thoracicSpine", "shoulders"], reps=[6, 8], unilateral=True),
+    mobility("thoracic-bridge", "Thoracic Bridge",
+             "From hands and knees, turn one foot through and the chest up; push the hips high and reach the free arm over.",
+             aliases=["T-Spine Bridge", "Thoracic Bridges"], joints="shoulder:2 wrist:2 upperBack:1 hip:1",
+             targets=["thoracicSpine", "shoulders", "hips"], reps=[4, 6], unilateral=True),
 ]
 
 
@@ -713,6 +751,12 @@ WARMUPS = [
     warmup("push-up-to-downward-dog", "Push-Up to Downward Dog", "One easy push-up, then push the hips up and back into downward dog.",
            aliases=["Push-Up to Down Dog"], muscles=[["chest", 0.5], ["triceps", 0.5], ["frontDelts", 0.5]],
            joints="shoulder:1 wrist:1", targets=["shoulders", "hamstrings"], reps=[6, 10]),
+    # Pressing days: the wrists take the load, and no test or drill looks after them.
+    warmup("wrist-circles", "Wrist Circles", "Fingers laced, draw slow circles with both wrists, one way and then the other.",
+           aliases=["Wrist CARs", "Wrist Rolls"], muscles=[["forearms", 0.5]], joints="wrist:1", reps=[8, 10]),
+    warmup("quadruped-wrist-rocks", "Wrist Rocks on All Fours",
+           "Palms flat under the shoulders, fingers forward; rock the weight over the hands and back, then turn the fingers in and repeat.",
+           aliases=["Quadruped Wrist Rocks", "Wrist Rocks"], muscles=[["forearms", 0.5]], joints="wrist:1", reps=[10, 12]),
     # Lower days
     warmup("glute-bridge-warmup", "Activation Glute Bridges", "Feet flat, drive through the heels, squeeze the glutes at the top.",
            aliases=["Warm-Up Glute Bridges"], muscles=[["glutes", 0.5], ["hamstrings", 0.5]], joints="hip:1",
@@ -765,6 +809,8 @@ STRETCHES = [
             targets=["shoulders"], unilateral=True),
     stretch("wrist-flexor-stretch", "Wrist Flexor Stretch", "Arm straight, palm up; ease the fingers back with the other hand.",
             aliases=["Forearm Stretch", "Wrist Stretch"], muscles=[["forearms", 1]], joints="wrist:1", unilateral=True),
+    stretch("wrist-extensor-stretch", "Wrist Extensor Stretch", "Arm straight, palm down; ease the back of the hand toward you with the other hand.",
+            aliases=["Reverse Wrist Stretch", "Forearm Extensor Stretch"], muscles=[["forearms", 1]], joints="wrist:1", unilateral=True),
     stretch("cobra-stretch", "Cobra Stretch", "Face down, hands under shoulders; press the chest up, hips stay down.",
             aliases=["Cobra", "Prone Press-Up", "Abs Stretch"], muscles=[["abs", 1]], joints="lowerBack:1"),
     stretch("standing-quad-stretch", "Standing Quad Stretch", "Hold the ankle behind you, knees together, tuck the pelvis.",
@@ -783,11 +829,30 @@ STRETCHES = [
     stretch("wall-calf-stretch", "Wall Calf Stretch", "Hands on the wall, back leg straight, heel down; lean in.",
             aliases=["Calf Stretch", "Standing Calf Stretch"], muscles=[["calves", 1]], joints="ankle:1",
             targets=["ankles"], unilateral=True),
+    stretch("supine-spinal-twist", "Supine Spinal Twist",
+            "On your back, arms wide; let both knees fall to one side and look the other way, shoulders down.",
+            aliases=["Lying Spinal Twist", "Supine Twist"], muscles=[["lowerBack", 1], ["glutes", 0.5]], joints="lowerBack:1 hip:1",
+            targets=["thoracicSpine", "hips"], unilateral=True),
 ]
 
 
-def cardio(ident, name, cue, equipment, style, zones, seconds, joints, fatigue, *, work=None, rest=None, aliases=()):
-    spec = {"style": style, "zones": zones}
+def measure(unit, step, low, high, start, label, mile=None, lower_is_harder=False):
+    """One CardioMeasure; `low`/`high`/`start` are in stored units (distance in metres, speed km/h)."""
+    m = {"unit": unit, "step": step, "range": [low, high], "start": start, "label": label, "lowerIsHarder": lower_is_harder}
+    if mile is not None:
+        m["mileStep"] = mile
+    return m
+
+
+def progression(intensity, amount, setting=None):
+    spec = {"intensity": intensity, "amount": amount}
+    if setting:
+        spec["setting"] = setting
+    return spec
+
+
+def cardio(ident, name, cue, equipment, style, zones, seconds, joints, fatigue, prog, *, work=None, rest=None, aliases=()):
+    spec = {"style": style, "zones": zones, "progression": prog}
     if work is not None:
         spec["workSeconds"] = work
         spec["restSeconds"] = rest
@@ -796,33 +861,55 @@ def cardio(ident, name, cue, equipment, style, zones, seconds, joints, fatigue, 
 
 
 CONDITIONING = [
-    cardio("stairmaster-zone-2", "StairMaster Zone 2", "Steady pace you could talk through; stand tall, light hands on the rails.",
+    cardio("stairmaster-zone-2", "StairMaster", "Steady pace you could talk through; stand tall, light hands on the rails.",
            "stairClimber", "steady", [2, 2], 1800, "knee:1 ankle:1 hip:1", (0.2, 0.25, 0.7),
-           aliases=["Stair Climber Zone 2", "Stairs Steady"]),
+           progression(measure("level", 1, 1, 20, 6, "Level"),
+                       measure("floors", 10, 10, 500, 50, "Floors")),
+           aliases=["StairMaster Zone 2", "Stair Climber Zone 2", "Stairs Steady"]),
     cardio("stairmaster-intervals", "StairMaster Intervals", "Hard minute, easy minute; let the heart rate fall before the next push.",
-           "stairClimber", "intervals", [4, 5], 1200, "knee:2 ankle:1 hip:1", (0.4, 0.35, 0.8), work=60, rest=60,
+           "stairClimber", "intervals", [4, 5], 1200, "knee:2 ankle:1 hip:1", (0.4, 0.35, 0.8),
+           progression(measure("level", 1, 1, 20, 10, "Level"),
+                       measure("rounds", 1, 1, 30, 4, "Rounds"), "easyInterval"), work=60, rest=60,
            aliases=["Stair Climber Intervals", "Stair Intervals"]),
-    cardio("bike-zone-2", "Bike Zone 2", "Steady spin at a pace you could hold a conversation at.",
-           "bike", "steady", [2, 2], 1800, "knee:1", (0.15, 0.2, 0.7), aliases=["Cycling Zone 2", "Easy Bike Ride"]),
+    cardio("bike-zone-2", "Bike", "Steady spin at a pace you could hold a conversation at.",
+           "bike", "steady", [2, 2], 1800, "knee:1", (0.15, 0.2, 0.7),
+           progression(measure("level", 1, 1, 40, 8, "Level"),
+                       measure("distance", 0.5, 500, 100000, 5000, "Distance", mile=0.25)), aliases=["Bike Zone 2", "Cycling Zone 2", "Easy Bike Ride"]),
     cardio("bike-30-30-intervals", "Bike 30/30 Intervals", "30 seconds hard, 30 easy; keep every hard rep the same power.",
-           "bike", "intervals", [4, 5], 1200, "knee:1", (0.35, 0.3, 0.8), work=30, rest=30,
+           "bike", "intervals", [4, 5], 1200, "knee:1", (0.35, 0.3, 0.8),
+           progression(measure("level", 1, 1, 40, 14, "Level"),
+                       measure("rounds", 1, 1, 60, 8, "Rounds"), "easyInterval"), work=30, rest=30,
            aliases=["Bike Intervals", "Bike Sprints", "30-30 Bike"]),
-    cardio("rower-zone-2", "Rower Zone 2", "Steady strokes, about 20 a minute; legs, back, arms.",
-           "rower", "steady", [2, 2], 1800, "lowerBack:1 knee:1", (0.2, 0.25, 0.7), aliases=["Rowing Zone 2", "Erg Steady"]),
+    cardio("rower-zone-2", "Rower", "Steady strokes, about 20 a minute; legs, back, arms.",
+           "rower", "steady", [2, 2], 1800, "lowerBack:1 knee:1", (0.2, 0.25, 0.7),
+           progression(measure("splitPace", 5, 80, 240, 150, "Pace", lower_is_harder=True),
+                       measure("metres", 250, 250, 30000, 2000, "Distance")), aliases=["Rower Zone 2", "Rowing Zone 2", "Erg Steady"]),
     cardio("rower-500m-repeats", "Rower 500 m Repeats", "Hold one hard split for every 500; rest easy between.",
-           "rower", "intervals", [4, 5], 1440, "lowerBack:2 knee:1", (0.45, 0.35, 0.85), work=120, rest=120,
+           "rower", "intervals", [4, 5], 1440, "lowerBack:2 knee:1", (0.45, 0.35, 0.85),
+           progression(measure("splitPace", 2, 76, 220, 126, "Pace", lower_is_harder=True),
+                       measure("rounds", 1, 1, 20, 2, "Rounds"), "easyInterval"), work=120, rest=120,
            aliases=["500m Repeats", "Row Intervals", "Erg Intervals"]),
     cardio("treadmill-incline-walk", "Treadmill Incline Walk", "Brisk walk on a steep incline; don't hold the rails.",
-           "treadmill", "steady", [2, 2], 1800, "ankle:1 knee:1", (0.12, 0.2, 0.65), aliases=["Incline Walk", "12-3-30"]),
+           "treadmill", "steady", [2, 2], 1800, "ankle:1 knee:1", (0.12, 0.2, 0.65),
+           progression(measure("speed", 0.5, 2, 9, 5, "Speed", mile=0.3),
+                       measure("distance", 0.1, 100, 20000, 1000, "Distance", mile=0.05), "incline"), aliases=["Incline Walk", "12-3-30"]),
     cardio("treadmill-intervals", "Treadmill Intervals", "Fast minute, then walk or jog easy until breathing settles.",
-           "treadmill", "intervals", [4, 5], 1200, "knee:2 ankle:2 hip:1", (0.4, 0.35, 0.8), work=60, rest=90,
+           "treadmill", "intervals", [4, 5], 1200, "knee:2 ankle:2 hip:1", (0.4, 0.35, 0.8),
+           progression(measure("speed", 0.5, 4, 25, 11, "Speed", mile=0.3),
+                       measure("rounds", 1, 1, 30, 3, "Rounds"), "easyInterval"), work=60, rest=90,
            aliases=["Treadmill Sprints", "Run Intervals"]),
     cardio("outdoor-run", "Outdoor Run", "Easy to moderate; you should be able to speak in sentences.",
-           "bodyweight", "steady", [2, 3], 1800, "knee:2 ankle:2 hip:1", (0.25, 0.3, 0.75), aliases=["Run", "Easy Run", "Jog"]),
+           "bodyweight", "steady", [2, 3], 1800, "knee:2 ankle:2 hip:1", (0.25, 0.3, 0.75),
+           progression(measure("pace", 10, 150, 720, 360, "Pace", mile=15, lower_is_harder=True),
+                       measure("distance", 0.2, 200, 50000, 2000, "Distance", mile=0.1)), aliases=["Run", "Easy Run", "Jog"]),
     cardio("brisk-walk", "Brisk Walk", "Purposeful pace, arms swinging; hills welcome.",
-           "bodyweight", "steady", [2, 2], 1800, "ankle:1", (0.08, 0.15, 0.55), aliases=["Walk", "Power Walk"]),
+           "bodyweight", "steady", [2, 2], 1800, "ankle:1", (0.08, 0.15, 0.55),
+           progression(measure("pace", 15, 420, 1200, 660, "Pace", mile=20, lower_is_harder=True),
+                       measure("distance", 0.1, 100, 30000, 1000, "Distance", mile=0.05)), aliases=["Walk", "Power Walk"]),
     cardio("jump-rope-intervals", "Jump Rope Intervals", "Light bounces on the balls of the feet; 30 on, 30 off.",
-           "bodyweight", "intervals", [4, 5], 600, "ankle:2 knee:1", (0.3, 0.3, 0.75), work=30, rest=30,
+           "bodyweight", "intervals", [4, 5], 600, "ankle:2 knee:1", (0.3, 0.3, 0.75),
+           progression(measure("skips", 10, 60, 220, 110, "Skips a minute"),
+                       measure("rounds", 1, 1, 60, 8, "Rounds")), work=30, rest=30,
            aliases=["Skipping Intervals", "Jump Rope"]),
 ]
 

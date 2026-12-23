@@ -18,6 +18,7 @@ struct HomeView: View {
                     } else {
                         message("calendar", "Nothing planned today.", "Open Stadig Lift on your iPhone to plan your week.")
                     }
+                    SourcesNote().padding(.top, 6)
                 } else {
                     message("iphone", "Open Stadig Lift on your iPhone to set up.", "Your sessions appear here once it's done.")
                     Button("Try Again", systemImage: "arrow.clockwise") { model.requestContext() }

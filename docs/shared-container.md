@@ -9,7 +9,7 @@ Stadig Lift and Stadig Macro each own their own database and publish small files
 | `core/profile.json` | Stadig Lift, Stadig Macro (whichever is set up first, then either) | both, and Macro's Watch app | `SharedProfile`: setup answers asked once, training days and recurring classes |
 | `core/life-modes.json` | both | both, and Macro's Watch app | `[LifeModePeriod]`: vacations, crunch and the rest, merged a period at a time with tombstones (schema 2; version 1 files decode as they are) |
 | `core/calendar.json` | Stadig Lift | Stadig Macro and its Watch app | `SystemCalendar`: the current block, deloads and check-ins |
-| `apps/liftTrack/summary.json` | Stadig Lift | Stadig Macro and its Watch app; the stats | `AppSummary`: stats, recent sessions, strength, fatigue, measurements, steps |
+| `apps/liftTrack/summary.json` | Stadig Lift | Stadig Macro and its Watch app; the stats | `AppSummary`: stats, recent sessions, strength, fatigue, measurements, mobility, steps (schema 2 since 2026-12-15, for the new mobility tests; version 1 files decode as they are) |
 | `apps/macroTrack/summary.json` | Stadig Macro | the stats | `AppSummary`: stats |
 | `apps/liftTrack/scores.json`, `apps/macroTrack/scores.json` | each app its own, from its store | both, for the stats | `ScoreHistory`: the app's scores day by day, for how each has moved (schema 1, new 2026-11-13) |
 | `apps/macroTrack/nutrition.json` | Stadig Macro | Stadig Lift | `NutritionSummary`: the phase and the plan's phases after it (`upcoming`, which Stadig Lift fits its blocks to), maintenance, day-by-day logging, a running fast |
@@ -28,6 +28,7 @@ The apps ship on their own schedules, so what one writes the other must still re
 
 - An optional field with a default needs no bump: older readers skip it. That's how `NutritionSummary.fast` and `NutritionSummary.upcoming` were added.
 - Anything else is a schema version bump on the key, a `migrate` step on the `SharedKey`, and a migration test. A reader never overwrites a file at a newer schema than it knows.
+- The two apps' summaries share a type but not a version (`AppSummary.schemaVersion(of:)`): Stadig Lift's is 2 because `mobility` can name a test an older reader doesn't know, Stadig Macro's is still 1. An older copy of either app can't read a version 2 file, and shows no training from Stadig Lift until it's updated.
 - `ContractTests` in `SystemCore` hold each payload in the shape the apps write today.
 - Dates are whole milliseconds since 1970 (`SystemJSON`). Stamp in whole seconds: a date that doesn't come back the same looks like a change on every read.
 

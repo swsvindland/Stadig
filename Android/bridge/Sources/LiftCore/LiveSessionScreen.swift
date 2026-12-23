@@ -24,6 +24,8 @@ struct LiveSessionBuilder {
     var catalog: ExerciseCatalog { snapshot.catalog }
     /// The unit the screens show, the gym's (iOS's `model.gym.unit`).
     var unit: WeightUnit { snapshot.gym.unit }
+    /// The person's, for a cardio piece's numbers (iOS's `model.units.distance`).
+    var distance: DistanceUnit { snapshot.profile.units.distance }
 
     init(
         live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, snapshot: LiftSnapshot,
@@ -72,13 +74,15 @@ struct LiveSessionBuilder {
         let exercise = catalog.resolve(item.exerciseID)
         let resting = live.activeRest(now: moment.now) != nil
         let facts = FocusFacts.of(item, exercise: exercise, catalog: catalog, resting: resting)
+        // How a superset goes heads the advice, while it's warming up.
+        let advice = [live.supersetWarmupLine(item: index).map { "\($0)." }, facts.advice].compactMap(\.self)
         var warmups: WarmupsView?
         var rows: [SetRowView] = []
         // A conditioning exercise has no set list: its plan's sentence stands in for it.
         if item.plan.conditioning == nil, !item.sets.isEmpty {
             let list = SetListFacts.of(
                 item, exercise: exercise, catalog: catalog, unit: unit, current: live.current?.item == index ? live.current?.set : nil,
-                message: live.message, resting: resting)
+                message: live.nextSetMessage, resting: resting)
             if list.foldedWarmups != nil {
                 var shorts: [ShortView] = []
                 for short in list.warmupShorts { shorts.append(ShortView(amount: try Self.finite(short.amount), reps: short.reps)) }
@@ -88,22 +92,26 @@ struct LiveSessionBuilder {
         }
         return FocusView(
             itemID: item.id.uuidString, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
-            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf, advice: facts.advice,
+            block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf,
+            advice: advice.isEmpty ? nil : advice.joined(separator: " "),
             conditioning: item.plan.conditioning?.summary,
-            conditioningDone: item.conditioning.map {
-                ConditioningDoneView(minutes: $0.minutes, averageHeartRate: $0.averageHeartRate.map { Int($0) })
-            },
+            conditioningDone: conditioningDone(item),
             warmups: warmups, sets: rows)
+    }
+
+    private func conditioningDone(_ item: LiveItem) -> ConditioningDoneView? {
+        guard let log = item.conditioning, let summary = item.cardioLine(distance) else { return nil }
+        return ConditioningDoneView(summary: summary, minutes: log.minutes, averageHeartRate: log.averageHeartRate.map { Int($0) })
     }
 
     private func setRow(_ row: SetListFacts.Row, of item: LiveItem) throws(LiftCoreError) -> SetRowView {
         SetRowView(
-            setID: item.sets[row.index].id.uuidString, warmup: row.warmup, number: row.number, state: Self.token(row.state),
+            setID: item.sets[row.index].id.uuidString, warmup: row.warmup, fast: row.fast, number: row.number, state: Self.token(row.state),
             line: try SetLineView(row.line, plus: row.repOut, unit: unit), rating: row.rating?.rawValue, ratingLabel: row.rating?.label,
             doneOn: row.doneOn, style: row.style?.rawValue, note: row.note, editable: row.editable, chip: row.chip.map(Self.token))
     }
 
-    /// The chip as one token: a style's raw value, or what a rep-out, a weight-finding set or a deload set is.
+    /// The chip as one token: a style's raw value, or what a rep-out, a weight-finding set, a deload set or a fast set is.
     static func token(_ chip: SetChip) -> String {
         switch chip {
         case .style(let style): style.rawValue
@@ -111,6 +119,7 @@ struct LiveSessionBuilder {
         case .asManyAsYouCan: "asManyAsYouCan"
         case .findWeight: "findWeight"
         case .easy: "easy"
+        case .fast: "fast"
         }
     }
 
@@ -154,7 +163,7 @@ struct LiveSessionBuilder {
             itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, done: item.isDone && !item.skipped,
             skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
             options: ItemOptionsView(ItemOptions.of(index, in: live, current: current, catalog: catalog)))
-        switch ItemProgress.of(item) {
+        switch ItemProgress.of(item, distance: distance) {
         case .skipped: row.skipped = true
         case .conditioning(let summary): row.conditioning = summary
         case .block(let block): row.block = block.label
@@ -188,14 +197,14 @@ struct LiveSessionBuilder {
         return RestView(
             startedMillis: Self.millis(rest.started), endsAtMillis: Self.millis(rest.endsAt),
             filler: rest.filler.map { catalog.resolve($0).name }, logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
-            message: live.message, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
+            message: live.nextSetMessage, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
             upNext: live.current.map { catalog.resolve(live.items[$0.item].exerciseID).name })
     }
 
     private func nextSet(_ facts: NextSetFacts) throws(LiftCoreError) -> NextSetView {
         let exercise = catalog.resolve(facts.exerciseID)
         return NextSetView(
-            warmup: facts.warmup, number: facts.number, count: facts.count, style: facts.style?.rawValue,
+            warmup: facts.warmup, fast: facts.fast, number: facts.number, count: facts.count, style: facts.style?.rawValue,
             exercise: facts.otherExercise ? exercise.name : nil, repOut: facts.repOut, stopAtFormBreakdown: facts.stopAtFormBreakdown,
             target: try SetLineView(SetLineFacts.firstSet(facts.target, exercise: exercise, unit: unit), plus: facts.repOut, unit: unit),
             platesPerSide: try Self.finite(facts.platesPerSide), plateUnit: facts.plateUnit.rawValue, bar: try Self.finite(facts.barWeight))
@@ -217,8 +226,9 @@ struct LiveSessionBuilder {
                 LastTime.set(analysis.history[exercise.id] ?? [], setNumber: number, today: moment.today, timeZone: moment.zone)
             })
         let hasLoad = strength && exercise.loadBasis != .none
-        // The parts filled in for this set only: another set's belong to it.
+        // The parts filled in for this set only: another set's belong to it. So do a cardio piece's clock and numbers.
         let parts = draft.setID == set.id ? draft.parts : nil
+        let cardio = controls == .conditioning && draft.cardio?.setID == set.id ? draft.cardio : nil
         let target = set.prescription.targetReps
         var partsShown: PartsView?
         if strength, let parts { partsShown = try partsView(parts, firstLoad: draft.loadKg, basis: exercise.loadBasis, increments: increments) }
@@ -234,9 +244,29 @@ struct LiveSessionBuilder {
             parts: partsShown,
             missed: strength ? SessionDraft.missedChoices(target: target) : [],
             missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == .timed ? set.prescription.seconds : nil,
-            timerStartedMillis: draft.timerStart.map(Self.millis), unilateral: exercise.unilateral,
-            conditioning: controls == .conditioning ? item.plan.conditioning.map { ConditioningView(summary: $0.summary, minutes: $0.minutes) } : nil,
+            timerStartedMillis: (controls == .conditioning ? cardio?.started : draft.timerStart).map(Self.millis), unilateral: exercise.unilateral,
+            conditioning: cardio.flatMap { cardioView($0, item: index) },
             heat: controls == .heat ? try heatView(item) : nil)
+    }
+
+    // MARK: Cardio
+
+    /// The piece as far as it's got. What it says is said where it's of use, as on iOS: what to note until Done, what's blank after.
+    private func cardioView(_ cardio: CardioDraft, item index: Int) -> ConditioningView? {
+        guard let plan = live.items[index].plan.conditioning else { return nil }
+        let stage = cardio.stage
+        // How far they got is the amount alone.
+        let fields = stage == .howFar ? [.amount] : cardio.fields
+        return ConditioningView(
+            summary: plan.summary, minutes: plan.minutes, stage: stage.rawValue,
+            fields: fields.map { field in
+                CardioFieldView(
+                    field: field.rawValue, label: cardio.label(field), number: cardio.number(field), blank: cardio.value(field) == nil,
+                    symbol: cardio.symbol(field), labelSaysUnit: cardio.caption(field) == cardio.label(field),
+                    typedText: cardio.typedText(field), accepts: cardio.accepts(field))
+            },
+            needsNumbers: cardio.needsNumbers, noteForTheEnd: stage == .ready || stage == .running ? cardio.noteForTheEnd : nil,
+            missingNumbers: stage == .confirming ? cardio.missingNumbers : nil, offersKeepGoing: live.offersKeepGoing(cardio, item: index))
     }
 
     static func loadTitle(_ basis: LoadBasis) -> String {
@@ -258,6 +288,8 @@ struct LiveSessionBuilder {
         switch header.label {
         case .warmup(let number, let count):
             (view.label, view.number, view.count) = ("warmup", number, count)
+        case .fast(let number, let count):
+            (view.label, view.number, view.count) = ("fast", number, count)
         case .repOut(let stop):
             view.label = "repOut"
             view.stopAtFormBreakdown = stop
@@ -363,8 +395,14 @@ struct LiveSessionBuilder {
             parts: parts)
     }
 
-    /// warmup, repOut or rated: the same token for a prescription's kind and a logged set's.
-    static func kind(_ kind: SetKind) -> String { kind == .warmup ? "warmup" : (kind.isRated ? "rated" : "repOut") }
+    /// warmup, fast, repOut or rated: the same token for a prescription's kind and a logged set's.
+    static func kind(_ kind: SetKind) -> String {
+        switch kind {
+        case .warmup: "warmup"
+        case .fast: "fast"
+        default: kind.isRated ? "rated" : "repOut"
+        }
+    }
 
     static func token(_ empty: PartsDraft.Empty) -> String {
         switch empty {
@@ -400,7 +438,7 @@ extension ItemOptionsView {
 extension JustLoggedView {
     init(_ facts: JustLoggedFacts) {
         self.init(
-            warmup: facts.warmup, number: facts.number, rating: facts.rating?.rawValue, ratingLabel: facts.rating?.label,
+            warmup: facts.warmup, fast: facts.fast, number: facts.number, rating: facts.rating?.rawValue, ratingLabel: facts.rating?.label,
             repOutReps: facts.repOutReps, undoable: facts.undoable)
     }
 }

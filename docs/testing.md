@@ -57,6 +57,22 @@ OPTIMIZED=1 TEST_RUNNER_BENCHMARKS=1 ONLY=LogPathBenchmarkTests Scripts/build.sh
 
 The report is in the run's log (`/tmp/system-dd-<checkout>-MacroTrack-test.log`). Judge the budget on these optimized builds: a plain Debug build runs several times slower than what ships. Run them with nothing else building, and treat a simulator's numbers as a Mac's: a phone's are slower. `LogPathBenchmarkTests` runs as the app does once launched, with the analysis off the main thread: `log` and the steps under it are what a tap holds the main thread for, and "On screen" is until the analysis is back and SwiftUI has updated Today; `-seedLongHistory` runs the real app over the same history, for Instruments.
 
+## Lift's long history
+
+Saving a session, opening the app and changing a setting all have Stadig Lift work out its analysis, summary and history rows again, over every session there is and on the main thread, so what those cost is what a tap waits for. `HistoryBenchmarkTests` reports them over 1, 3 and 5 years of `LongTraining` (four sessions a week, through the real planner and a live session), with reading the sessions back, the export and a search as it's typed:
+
+```sh
+cd Packages/LiftEngine && BENCHMARKS=1 swift test -Xswiftc -O --filter HistoryBenchmarkTests
+```
+
+Three habits keep it cheap, in both apps:
+
+- **Read trust once.** `TrustState.score` and `bias` go over every observation. A loop over sets takes `trust.reading` first and passes that.
+- **Share what's been worked out.** `LiftAnalysis.bests` has every lift's best of each session; ask it rather than `StrengthEstimator.sessionBests` again.
+- **Ask a time zone once.** Going over years of dates, use a `WallClock`, which gives `Day(_:timeZone:)`'s day and the calendar's time of day without going through the zone's rules for each.
+
+To compare two versions on a Mac that's busy with something else, count instructions (`proc_pid_rusage`'s `ri_instructions`) or processor time rather than the clock on the wall: the work is the same whatever else is running.
+
 ## Writing tests
 
 - **New logic goes in a package, with its tests.** If a view model or the app model grows a rule, move the rule into the package and test it there; the app test then only checks the wiring.

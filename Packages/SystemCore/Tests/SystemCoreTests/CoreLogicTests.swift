@@ -466,6 +466,26 @@ struct AutoregulationTests {
         #expect(basis.following.capacity == Double(basis.reps()) + basis.aim)
     }
 
+    @Test("A miss falls short when the rest before it should have left more than a rep more")
+    func missesFatigueDoesntExplain() {
+        func set(_ kg: Double, _ reps: Int, _ rating: SetRating, rest: Int? = nil) -> LoggedSet {
+            LoggedSet(
+                exerciseID: "barbell-back-squat", loadKg: kg, reps: reps, targetReps: 8, rating: rating,
+                restBeforeSeconds: rest.map { $0 + 3 * reps })
+        }
+        let squat = TestExercise.squat
+        let first = set(100, 8, .orange)
+        // Two minutes after 8 with one left in hand there are about seven in it: seven is fatigue, five isn't.
+        #expect(!SetFatigue.fellShort(set(100, 7, .red, rest: 120), after: first, exercise: squat))
+        #expect(SetFatigue.fellShort(set(100, 5, .red, rest: 120), after: first, exercise: squat))
+        #expect(!SetFatigue.fellShort(set(100, 5, .orange, rest: 120), after: first, exercise: squat), "only a miss")
+        // Straight back to the bar, five is what's left.
+        #expect(!SetFatigue.fellShort(set(100, 5, .red, rest: 20), after: first, exercise: squat))
+        // Lighter there should be more in it, heavier fewer: the weight's doing, not the rest's.
+        #expect(SetFatigue.fellShort(set(90, 6, .red, rest: 120), after: first, exercise: squat))
+        #expect(!SetFatigue.fellShort(set(115, 2, .red, rest: 120), after: first, exercise: squat))
+    }
+
     @Test func assistedGetsHarderByRemovingAssistance() {
         var assisted = TestExercise.pullUp
         assisted.loadBasis = .assisted
@@ -1249,14 +1269,15 @@ struct StatsTests {
 
     @Test func weakestMobilityTestBecomesTheLimiter() {
         let day = Day(year: 2026, month: 1, day: 1)
-        let analysis = Agility.analyse([
-            MobilityResult(test: .kneeToWall, day: day, value: 11),
-            MobilityResult(test: .hip9090, day: day, value: 1),
-            MobilityResult(test: .sitAndReach, day: day, value: 2),
-        ])
+        let analysis = Agility.analyse(
+            [
+                MobilityResult(test: .kneeToWall, day: day, value: 11),
+                MobilityResult(test: .hip9090, day: day, value: 1),
+                MobilityResult(test: .sitAndReach, day: day, value: 2),
+            ], today: day)
         #expect(analysis.limiter == .hips)
         #expect(analysis.limiterTest == .hip9090)
-        let painful = Agility.analyse([MobilityResult(test: .overheadReach, day: day, value: 1, painful: true)])
+        let painful = Agility.analyse([MobilityResult(test: .overheadReach, day: day, value: 1, painful: true)], today: day)
         #expect(painful.seePhysio == [.overheadReach])
     }
 
@@ -1281,7 +1302,7 @@ struct StatsTests {
                 }
         }
         for order in permutations(results) {
-            let analysis = Agility.analyse(order)
+            let analysis = Agility.analyse(order, today: day)
             #expect(analysis.limiter == .hips)
             #expect(analysis.limiterTest == .hip9090)
         }
@@ -1436,11 +1457,23 @@ struct StatsTests {
         #expect(Physique.asymmetries([BodyMeasurements(day: start, armCm: 35), BodyMeasurements(day: start.adding(days: 20), armCm: 35)]).isEmpty)
     }
 
-    @Test func restKeepsMinimumsForHeavyCompounds() {
-        let heavy = Rest.plan(role: .heavyCompound, reps: 5, defaultSeconds: 180, enduranceScore: 70, hrGuidance: true)
-        #expect(!heavy.heartRateGuided && heavy.minimum >= 150)
-        let accessory = Rest.plan(role: .accessory, reps: 12, defaultSeconds: 75, enduranceScore: 30, hrGuidance: true)
-        #expect(accessory.heartRateGuided && accessory.target > 75)
+    /// Where each kind of lift may rest, and what heart rate may end early.
+    @Test func restsStayInTheirRoleRange() {
+        #expect(RestRole.deadlift.range(start: 180) == 120...240)
+        #expect(RestRole.heavyCompound.range(start: 120) == 90...180)
+        #expect(RestRole.compound.range(start: 120) == 75...180)
+        // Isolation work never goes past the rest it starts at.
+        #expect(RestRole.accessory.range(start: 75) == 45...75)
+        let heavy = Rest.plan(role: .heavyCompound, reps: 5, seconds: 120, hrGuidance: true)
+        #expect(heavy == RestPlan(target: 120, minimum: 90, heartRateGuided: false))
+        // A rest outside the range is held at its end; the deadlift keeps two minutes at least.
+        #expect(Rest.plan(role: .heavyCompound, reps: 5, seconds: 240, hrGuidance: true).target == 180)
+        #expect(Rest.plan(role: .deadlift, reps: 5, seconds: 90, hrGuidance: true) == RestPlan(target: 120, minimum: 120, heartRateGuided: false))
+        let press = Rest.plan(role: .compound, reps: 10, seconds: 120, hrGuidance: true)
+        #expect(press == RestPlan(target: 120, minimum: 75, heartRateGuided: true))
+        #expect(!Rest.plan(role: .compound, reps: 6, seconds: 120, hrGuidance: true).heartRateGuided)
+        let accessory = Rest.plan(role: .accessory, reps: 12, seconds: 75, hrGuidance: true)
+        #expect(accessory == RestPlan(target: 75, minimum: 45, heartRateGuided: true))
         let zones = HeartRateZones(resting: 60, maximum: 190)
         #expect(!Rest.recovered(heartRate: 100, preSet: 95, zones: zones, elapsed: 30, plan: accessory))
         #expect(Rest.recovered(heartRate: 105, preSet: 95, zones: zones, elapsed: 50, plan: accessory))

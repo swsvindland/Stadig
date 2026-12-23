@@ -48,7 +48,7 @@ struct LoggerControlsTests {
     }
 
     @Test func eachCrossesAsItsName() {
-        #expect(LoggerControls.allCases.map(\.rawValue) == ["conditioning", "heat", "timed", "strength"])
+        #expect(LoggerControls.allCases.map(\.rawValue) == ["conditioning", "heat", "test", "timed", "strength"])
     }
 
     @Test func theCompactLoggerTitlesTheLoadOnlyWhenItIsNotThePlainBar() {

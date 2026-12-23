@@ -44,7 +44,7 @@ public enum FastingTraining {
         return NextAction(
             id: "fasting-\(Int(fast.start.timeIntervalSince1970))", kind: .fasting, stat: .vitality, title: "Lifting on a long fast",
             detail:
-                "\(into) (Stadig Macro). Glycogen is low by now, so heavy sets feel harder, and there's no protein around the session to recover with.",
+                "\(into) (Stadig Macro). Stored carbs are low by now, so sets may feel harder, and there's no protein around the session to recover with.",
             action: "Eat a meal with protein an hour or two before, or keep today light: the same lifts, fewer sets.", priority: 8)
     }
 }

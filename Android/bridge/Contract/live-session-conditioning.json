@@ -6,8 +6,54 @@
         "compactLoadTitle" : false,
         "compactRepsTitle" : false,
         "conditioning" : {
+          "fields" : [
+            {
+              "accepts" : "Between 2 and 25 km\/h.",
+              "blank" : true,
+              "field" : "intensity",
+              "label" : "Speed",
+              "labelSaysUnit" : false,
+              "number" : "–",
+              "symbol" : "km\/h",
+              "typedText" : ""
+            },
+            {
+              "accepts" : "Between 0.1 and 42 km.",
+              "blank" : true,
+              "field" : "amount",
+              "label" : "Distance",
+              "labelSaysUnit" : false,
+              "number" : "–",
+              "symbol" : "km",
+              "typedText" : ""
+            },
+            {
+              "accepts" : "Between 0 and 30%.",
+              "blank" : false,
+              "field" : "setting",
+              "label" : "Incline",
+              "labelSaysUnit" : false,
+              "number" : "5",
+              "symbol" : "%",
+              "typedText" : "5"
+            },
+            {
+              "accepts" : "Between 1 and 1440 min.",
+              "blank" : false,
+              "field" : "minutes",
+              "label" : "Time",
+              "labelSaysUnit" : false,
+              "number" : "20",
+              "symbol" : "min",
+              "typedText" : "20"
+            }
+          ],
           "minutes" : 20,
-          "summary" : "20 min at zone 2"
+          "needsNumbers" : true,
+          "noteForTheEnd" : "Note your speed and distance at the end: next time builds on them.",
+          "offersKeepGoing" : false,
+          "stage" : "running",
+          "summary" : "20 minutes at a speed you can hold"
         },
         "controls" : "conditioning",
         "header" : {
@@ -34,13 +80,14 @@
     "exercises" : 4,
     "focus" : {
       "block" : "Accessory",
-      "conditioning" : "20 min at zone 2",
+      "conditioning" : "20 minutes at a speed you can hold",
       "conditioningDone" : {
         "averageHeartRate" : 128,
-        "minutes" : 18
+        "minutes" : 20,
+        "summary" : "5.5 km\/h · 1.8 km · 20 min"
       },
       "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
-      "name" : "Stationary Bike",
+      "name" : "Treadmill Incline Walk",
       "sets" : [
 
       ],

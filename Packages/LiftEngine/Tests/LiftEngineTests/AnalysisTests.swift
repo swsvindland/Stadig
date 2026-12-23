@@ -218,7 +218,7 @@ struct AnalysisTests {
                 exercises: [ExerciseLog(exerciseID: id, sets: sets)])
         }
         let a = Analyst.analyse(state([], today: Fixture.start.adding(weeks: 8), sessions: sessions))
-        #expect(Analyst.strengthTrend(a, catalog: Fixture.catalog) == .onPace)
+        #expect(Analyst.strengthTrend(a) == .onPace)
     }
 
     @Test("a weight typed on today's tape beats an old one from Health, for strength and physique alike")

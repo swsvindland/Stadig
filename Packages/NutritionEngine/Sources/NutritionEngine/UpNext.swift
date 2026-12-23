@@ -27,6 +27,8 @@ public enum UpNext {
 
     public enum Item: Hashable, Sendable, Identifiable {
         case overLimit(NutrientReading)
+        /// This device has Apple Health and has never been asked to use it.
+        case connectHealth
         case planCheck(PhasePlan)
         /// What a managed plan's deload week decided (`MacroAnalysis.decision`).
         case decision(PlanDecision)
@@ -44,6 +46,7 @@ public enum UpNext {
         public var id: String {
             switch self {
             case .overLimit(let reading): "overLimit.\(reading.id)"
+            case .connectHealth: "connectHealth"
             case .planCheck(let plan): "planCheck.\(plan.id)"
             // A decision for one week, whatever answers given in it change it to.
             case .decision(let decision): "decision.\(decision.deload.start.iso)"
@@ -64,16 +67,22 @@ public enum UpNext {
     /// or not, and it's offered only while unlogged: an earlier meal isn't "next" once a later
     /// one is due, so a skipped lunch isn't offered after dinner has been eaten.
     ///
+    /// Connecting Apple Health (`connectHealth`) comes before all but a nutrient over its safe limit:
+    /// it's asked once on a device and answered with one tap, where the rest come round again, and
+    /// under them it could go unseen for weeks while nothing reaches Health.
+    ///
     /// While the check-in asks how the week felt (`asksHowItFelt`, a cut in force) and its three
     /// questions aren't all answered, it keeps the last place rather than going under what's above
     /// it: on a deload's Monday the decision is there too, and the answers given that week can
     /// still change it.
     public static func items(
-        overLimit: [NutrientReading], weekCheckIn: WeekCheckIn?, decision: PlanDecision? = nil, goalsChange: GoalsChange? = nil,
+        overLimit: [NutrientReading], connectHealth: Bool = false, weekCheckIn: WeekCheckIn?, decision: PlanDecision? = nil,
+        goalsChange: GoalsChange? = nil,
         asksHowItFelt: Bool = false, actions: [MacroAction], planMeals: [PlanMeal], whatFits: [WhatFits.Option], now: Date
     ) -> [Item] {
         var items: [Item] = []
         if let reading = overLimit.first { items.append(.overLimit(reading)) }
+        if connectHealth { items.append(.connectHealth) }
         if case .planCheck(let plan) = weekCheckIn { items.append(.planCheck(plan)) }
         if let decision { items.append(.decision(decision)) }
         if let goalsChange { items.append(.goalsChanged(goalsChange)) }
