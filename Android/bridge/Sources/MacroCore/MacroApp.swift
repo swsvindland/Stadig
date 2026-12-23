@@ -1,0 +1,289 @@
+import BridgeSupport
+import Foundation
+import NutritionEngine
+import SQLiteStore
+import SystemCore
+import SystemRecords
+
+/// Stadig Macro's app model on Android: the store, the records read by NutritionEngine's rules and their analysis. One per
+/// process, used on the bridge's Swift thread (the database isn't safe to share between threads).
+///
+/// Kotlin asks, and gets screen JSON back (`BridgeJSON` of `MacroContract.swift`'s values). Every call is given the moment and
+/// the zone it is for: nothing here reads the clock or the device's zone. Reading may save, as iOS's `AppModel` does: the week's
+/// check-in, a managed plan's change and a plan's move onto the weeks (`MacroUpkeep`).
+public final class MacroApp {
+    let database: RecordDatabase
+
+    /// The writes this handle has made, from 0: each batch of answers saved, and each reading that saved something.
+    var revision = 0
+
+    /// What the store held when it was last read, and the analysis made from it. Nil until the first call needs it.
+    var read: ReadState?
+
+    /// Whether this handle has saved the settings that mark the person onboarded, and whether setup's last save is in too:
+    /// between them a finish is half done. Finishing again after it saves nothing.
+    private var savedSettings = false
+    private var finishedSetup = false
+
+    /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never works from
+    /// what was there before the write that did land.
+    private var stale = false
+
+    /// Tests: called at the start of every read of the store; an error it returns fails that read.
+    var beforeRead: (() -> MacroCoreError?)?
+
+    /// Tests: called with the type of each batch of records just before it is saved.
+    var beforeSave: ((any StoredRecord.Type) -> Void)?
+
+    /// Opens the store: the SQLite file at `path` (made, with its folder, if it isn't there), or a database that lives as long
+    /// as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is `.newerData` and is left
+    /// as it was; anything else SQLite or the file system refuses is `.storage`.
+    public init(path: String, inMemory: Bool) throws(MacroCoreError) {
+        do {
+            database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
+        } catch {
+            throw MacroCoreError(error)
+        }
+    }
+
+    /// Whether the person has set up, as `BridgeJSON` of a `MacroAppStatus`.
+    public func statusJSON(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        try refresh(moment)
+        return BridgeJSON.string(status(moment))
+    }
+
+    /// Setup's screen for a request (a `MacroOnboardingRequest`), as `BridgeJSON` of a `MacroOnboardingScreen`. The store isn't
+    /// read, and nothing is saved.
+    public func onboardingJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: MacroOnboardingRequest = try Self.decode(requestJSON)
+        let step = try OnboardingRecords.step(request.step)
+        let records: OnboardingRecords
+        if let answers = request.answers {
+            records = try OnboardingRecords(answers, now: moment.now)
+        } else {
+            records = OnboardingRecords(locale: Locale(identifier: request.localeID), now: moment.now)
+        }
+        return BridgeJSON.string(
+            MacroOnboardingScreen(step: try records.moved(from: step, by: request.move), records: records, today: moment.today))
+    }
+
+    /// Saves what setup collected (a `MacroOnboardingAnswers`) as iOS does: the profile, the settings that start the
+    /// assessment, then the first weigh-in, each unless the store already has it (`MacroSetup.finishing`). Returns the status
+    /// after it.
+    ///
+    /// Finishing again saves nothing more, and a finish that failed part-way carries on from where it stopped.
+    public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let answers: MacroOnboardingAnswers = try Self.decode(answersJSON)
+        let records = try OnboardingRecords(answers, now: moment.now)
+        if !finishedSetup {
+            let setup = MacroSetup.finishing(
+                records.answered(today: moment.today), weightKg: records.weightKg, hasProfile: try !all(ProfileRecord.self).isEmpty,
+                settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self), today: moment.today, now: moment.now,
+                timeZone: moment.zone)
+            if let profile = setup.profile { try save([ProfileRecord(profile)]) }
+            if let settings = setup.settings {
+                try save([settings])
+                savedSettings = true
+            }
+            if let weighIn = setup.weighIn { try save([weighIn]) }
+            finishedSetup = true
+        }
+        try refresh(moment)
+        return BridgeJSON.string(status(moment))
+    }
+
+    // MARK: The moment
+
+    /// The moment a call is for and the zone it is in, which is where every day is read.
+    struct Moment {
+        let now: Date
+        let zone: TimeZone
+        let today: Day
+
+        init(nowMillis: Int64, zoneID: String) throws(MacroCoreError) {
+            guard let zone = TimeZone(identifier: zoneID) else { throw .unknownTimeZone(zoneID) }
+            now = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000)
+            self.zone = zone
+            today = Day(now, timeZone: zone)
+        }
+
+        /// What the engine reads clock times in.
+        var calendar: Calendar {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            return calendar
+        }
+    }
+
+    private func status(_ moment: Moment) -> MacroAppStatus {
+        // Not while a finish is half done: the settings are saved and the weigh-in isn't, and a screen that read "onboarded" now
+        // would leave setup before its retry. A store set up before this handle reads as it is.
+        let halfDone = savedSettings && !finishedSetup
+        return MacroAppStatus(onboarded: (read?.onboarded ?? false) && !halfDone, revision: revision, today: moment.today.iso)
+    }
+
+    private static func decode<Value: Decodable>(_ json: String) throws(MacroCoreError) -> Value {
+        do {
+            return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
+        } catch {
+            throw .invalidRequest(String(describing: error))
+        }
+    }
+
+    // MARK: Reading the store
+
+    /// The records as they were read, and what was made of them.
+    struct ReadState {
+        var profile: SharedProfile?
+        var settings: MacroSettings
+        /// Food in date order, split at the moment it was analysed for.
+        var foodLog: FoodLog
+        var weighIns: [WeighIn]
+        var dayStatus: [DayStatus]
+        var plan: PhasePlan?
+        var checkIns: [CheckIn]
+        var supplements: [Supplement]
+        var supplementLogs: [SupplementLog]
+        var water: [WaterLog]
+        var fasts: [Fast]
+        var lifeModes: [LifeModePeriod]
+        var analysis: MacroAnalysis?
+        /// The day `analysis` is for, and the zone it's that day in.
+        var analysedOn: Day
+        var zone: TimeZone
+
+        var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
+    }
+
+    /// The first read, and the analysis again once the day in the zone has moved, the zone has, or food logged for later has
+    /// come due.
+    private func refresh(_ moment: Moment) throws(MacroCoreError) {
+        guard let read, !stale else { return try reload(moment) }
+        if read.analysedOn != moment.today || read.zone != moment.zone || read.foodLog.isStale(at: moment.now) {
+            try analyse(read, moment)
+        }
+    }
+
+    /// Reads every record again, then analyses them.
+    private func reload(_ moment: Moment) throws(MacroCoreError) {
+        if let failure = beforeRead?() { throw failure }
+        let state = ReadState(
+            profile: MacroReading.profile(try all(ProfileRecord.self)), settings: MacroReading.settings(try all(MacroSettings.self)),
+            foodLog: FoodLog(sorted: MacroReading.entries(try all(FoodEntry.self)), now: moment.now),
+            weighIns: MacroReading.weighIns(try all(WeighIn.self)), dayStatus: try all(DayStatus.self),
+            plan: MacroReading.plan(try all(PhasePlan.self)), checkIns: MacroReading.checkIns(try all(CheckIn.self)),
+            supplements: MacroReading.supplements(try all(Supplement.self)),
+            supplementLogs: MacroReading.supplementLogs(try all(SupplementLog.self)), water: MacroReading.water(try all(WaterLog.self)),
+            fasts: MacroReading.fasts(try all(Fast.self)),
+            lifeModes: LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)]).live, analysedOn: moment.today, zone: moment.zone)
+        try analyse(state, moment)
+    }
+
+    /// Analyses records for the moment, and saves what the analysis says is due, in the order iOS's `recompute` and `show` do:
+    /// the plan's move onto the weeks, the week's check-in, then a managed plan's change; with anything saved it's analysed once
+    /// more. However many records that saves, it's one step of `revision`, also when it fails after the first. What was read
+    /// before stands until all of it is done.
+    private func analyse(_ records: ReadState, _ moment: Moment) throws(MacroCoreError) {
+        let before = revision
+        defer { if revision > before { revision = before + 1 } }
+        var state = records
+        state.analysedOn = moment.today
+        state.zone = moment.zone
+        if state.foodLog.isStale(at: moment.now) { state.foodLog = state.foodLog.at(moment.now) }
+
+        if let plan = state.plan,
+            let moved = MacroUpkeep.planOnWeeks(
+                plan, stored: try get(PhasePlan.self, id: plan.id), onboarded: state.onboarded, today: moment.today,
+                lifeModes: state.lifeModes)
+        {
+            try save([moved])
+            state.plan = MacroReading.plan(try all(PhasePlan.self))
+        }
+
+        state.analysis = analysis(of: state, moment)
+        if let found = state.analysis, try saveDue(found, &state, moment) { state.analysis = analysis(of: state, moment) }
+        read = state
+        stale = false
+    }
+
+    /// Saves the check-in and the managed plan's change `found` has due, and reads them back into `state`. Whether it saved any.
+    private func saveDue(_ found: MacroAnalysis, _ state: inout ReadState, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        var saved = false
+        if var due = MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) {
+            try save([due])
+            // Stamped at the start of its day, it's older than a deletion made since: then it's saved from the clock.
+            if try get(CheckIn.self, id: due.id) == nil {
+                due.updatedAt = moment.now
+                try save([due])
+            }
+            state.checkIns = MacroReading.checkIns(try all(CheckIn.self))
+            saved = true
+        }
+        if found.managedUpdate != nil, let analysed = state.plan,
+            let update = MacroUpkeep.managedUpdate(
+                found, analysed: analysed, stored: try get(PhasePlan.self, id: analysed.id), onboarded: state.onboarded)
+        {
+            try save([update])
+            state.plan = MacroReading.plan(try all(PhasePlan.self))
+            saved = true
+        }
+        return saved
+    }
+
+    /// The analysis iOS makes of the same records, without what Stadig Lift publishes there: no training calendar and no
+    /// strength or measurements until the Android apps share them. Nil without a profile.
+    private func analysis(of state: ReadState, _ moment: Moment) -> MacroAnalysis? {
+        guard let profile = state.profile else { return nil }
+        return MacroAnalyst.analyse(
+            MacroState(
+                profile: profile, settings: state.settings, entries: state.foodLog.all, weighIns: state.weighIns, dayStatus: state.dayStatus,
+                plan: state.plan, lifeModes: state.lifeModes, calendar: nil, lift: nil, checkIns: state.checkIns,
+                supplements: state.supplements, supplementLogs: state.supplementLogs, water: state.water, fasts: state.fasts,
+                today: moment.today, now: moment.now),
+            calendar: moment.calendar)
+    }
+
+    private func all<Record: StoredRecord>(_ type: Record.Type) throws(MacroCoreError) -> [Record] {
+        do {
+            return try database.all(type)
+        } catch {
+            throw MacroCoreError(error)
+        }
+    }
+
+    private func get<Record: StoredRecord>(_ type: Record.Type, id: UUID) throws(MacroCoreError) -> Record? {
+        do {
+            return try database.get(type, id: id)
+        } catch {
+            throw MacroCoreError(error)
+        }
+    }
+
+    // MARK: Writing
+
+    /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted.
+    private func save<Record: StoredRecord>(_ records: [Record]) throws(MacroCoreError) {
+        beforeSave?(Record.self)
+        do {
+            try database.save(records)
+        } catch {
+            throw MacroCoreError(error)
+        }
+        revision += 1
+        stale = true
+    }
+}
+
+extension MacroCoreError {
+    /// A store's error as this bridge has it: a file from a newer version is said as such, and everything else in the store's
+    /// own words, for the log.
+    init(_ error: SystemStoreError) {
+        switch error {
+        case .newerDatabase: self = .newerData
+        default: self = .storage(String(describing: error))
+        }
+    }
+}
