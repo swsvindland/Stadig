@@ -38,3 +38,16 @@ public enum LoadReading: Equatable, Sendable {
         }
     }
 }
+
+extension LoadBasis {
+    /// Whether a set's face has a load on it: an exercise that takes none shows none, whatever weight its set carries.
+    public var showsLoad: Bool { self != .none }
+}
+
+extension LoadReading {
+    /// A set's load as its face shows it: nil for an exercise that takes none, decided before the weight is
+    /// read, where `LoadReading` reads a missing weight first.
+    public static func shown(kg: Double?, unit: WeightUnit, basis: LoadBasis) -> LoadReading? {
+        basis.showsLoad ? LoadReading(kg: kg, unit: unit, basis: basis) : nil
+    }
+}

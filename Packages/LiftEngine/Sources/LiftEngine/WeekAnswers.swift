@@ -95,3 +95,37 @@ public struct WeekAnswers: Hashable, Codable, Sendable, Identifiable {
         return copy
     }
 }
+
+extension WeekAnswers {
+    /// The newest answers saved for `week` (its Monday), or new ones: two devices can each have saved a copy.
+    public static func saved(for week: Day, in answers: [WeekAnswers]) -> WeekAnswers {
+        answers.filter { $0.week == week }.max { $0.updatedAt < $1.updatedAt } ?? WeekAnswers(week: week)
+    }
+
+    /// The answers after a tap on a session's effort: set, or taken back when it's the one given.
+    public func tapping(_ effort: SessionEffort, for session: UUID) -> WeekAnswers {
+        setting(effort == self.effort(for: session) ? nil : effort, for: session)
+    }
+
+    /// The answers after a tap on how recovering went: set, or taken back when it's the one given.
+    public func tapping(_ recovered: Recovered) -> WeekAnswers {
+        var tapped = self
+        tapped.recovered = recovered == self.recovered ? nil : recovered
+        return tapped
+    }
+
+    /// Didn't: the class is kept, once, so it isn't asked about again.
+    public func skipping(_ classDay: ClassDay) -> WeekAnswers {
+        guard !skipped.contains(classDay) else { return self }
+        var answers = self
+        answers.skipped.append(classDay)
+        return answers
+    }
+
+    /// Done: the week isn't asked about any more, answered or not.
+    public func puttingAway() -> WeekAnswers {
+        var answers = self
+        answers.putAway = true
+        return answers
+    }
+}

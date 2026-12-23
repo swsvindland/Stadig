@@ -8,11 +8,8 @@ struct CheckInView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var measuring = false
-    @State private var tests = MobilityTest.current.map(MobilityTestDraft.init)
-    @State private var benchmark: EnduranceBenchmark = .stairs10min
-    @State private var benchmarkValue: Double?
-    @State private var minutes = 8
-    @State private var seconds = 0
+    /// Opens on the benchmark last used, once the settings are read (`onAppear`).
+    @State private var draft = CheckInDraft(benchmark: .stairs10min)
 
     var body: some View {
         NavigationStack {
@@ -36,26 +33,32 @@ struct CheckInView: View {
                     } footer: {
                         Text("The full set once a block: the next block's physique priorities and the left and right check come from it.")
                     }
-                    ForEach($tests, id: \.test) { MobilityTestSection(draft: $0) }
+                    ForEach($draft.tests, id: \.test) { MobilityTestSection(draft: $0) }
                     Section {
-                        Picker("Test", selection: $benchmark) {
+                        Picker("Test", selection: Binding(get: { draft.benchmark }, set: { draft.choose($0) })) {
                             ForEach(EnduranceBenchmark.allCases) { Text($0.label).tag($0) }
                         }
                         .valueTint()
-                        Text(benchmark.instructions).font(.caption).foregroundStyle(.secondary)
-                        switch benchmark.measure {
+                        Text(draft.benchmark.instructions).font(.caption).foregroundStyle(.secondary)
+                        switch draft.benchmark.measure {
                         case .timeSeconds:
                             HStack {
                                 Text("Time")
                                 Spacer()
-                                Picker("Minutes", selection: $minutes) { ForEach(3..<30) { Text("\($0) min").tag($0) } }.labelsHidden().valueTint()
-                                Picker("Seconds", selection: $seconds) { ForEach(0..<60) { Text("\($0) s").tag($0) } }.labelsHidden().valueTint()
+                                Picker("Minutes", selection: $draft.minutes) {
+                                    ForEach(CheckInDraft.minutesRange, id: \.self) { Text("\($0) min").tag($0) }
+                                }
+                                .labelsHidden().valueTint()
+                                Picker("Seconds", selection: $draft.seconds) {
+                                    ForEach(CheckInDraft.secondsRange, id: \.self) { Text("\($0) s").tag($0) }
+                                }
+                                .labelsHidden().valueTint()
                             }
                         case .distanceMeters, .floors:
                             HStack {
-                                Text(benchmark.measure == .floors ? "Floors" : "Metres")
+                                Text(draft.benchmark.measure == .floors ? "Floors" : "Metres")
                                 Spacer()
-                                TextField("—", value: $benchmarkValue, format: .number).fieldKeyboard(.number).multilineTextAlignment(.trailing)
+                                TextField("—", value: $draft.benchmarkValue, format: .number).fieldKeyboard(.number).multilineTextAlignment(.trailing)
                                     .frame(
                                         width: 90)
                             }
@@ -63,12 +66,7 @@ struct CheckInView: View {
                         // Shows exactly what Save will do.
                         Toggle(
                             "Record it",
-                            isOn: Binding(
-                                get: { hasBenchmark },
-                                set: {
-                                    recordTime = $0
-                                    if !$0 { benchmarkValue = nil }
-                                }))
+                            isOn: Binding(get: { draft.hasBenchmark }, set: { draft.record($0) }))
                     } header: {
                         Text("Conditioning benchmark").eyebrow()
                     } footer: {
@@ -89,39 +87,22 @@ struct CheckInView: View {
                     }
                     .primaryAction()
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!canSave)
+                    .disabled(!draft.canSave)
                     .accessibilityIdentifier("checkIn.save")
                 }
             }
-            .onAppear { benchmark = model.settings.benchmark }
-            // A value for one test means nothing for another: 80 floors aren't 80 metres.
-            .onChange(of: benchmark) {
-                benchmarkValue = nil
-                recordTime = false
-            }
+            .onAppear { draft.choose(model.settings.benchmark) }
             .sheet(isPresented: $measuring) { MeasurementEditor(measurements: BodyMeasurements(day: .today)) }
         }
         .sheetFrame()
     }
 
-    @State private var recordTime = false
-
-    private var hasBenchmark: Bool { benchmark.measure == .timeSeconds ? recordTime : benchmarkValue != nil }
-
-    /// Something to save, and nothing that saving would lose: a hold still counting, or pain without a result.
-    private var canSave: Bool { (hasBenchmark || tests.contains { $0.value != nil }) && tests.allSatisfy(\.isSettled) }
-
     private func save() {
-        let results = tests.compactMap { $0.result(on: .today) }
+        let results = draft.results(day: .today)
         if !results.isEmpty { model.save(mobility: results) }
-        if hasBenchmark {
-            let value = benchmark.measure == .timeSeconds ? Double(minutes * 60 + seconds) : (benchmarkValue ?? 0)
-            model.save(benchmark: BenchmarkResult(benchmark: benchmark, day: .today, value: value))
-            if benchmark != model.settings.benchmark {
-                var s = model.settings
-                s.benchmark = benchmark
-                model.save(settings: s)
-            }
+        if let result = draft.benchmarkResult(day: .today) {
+            model.save(benchmark: result)
+            if let settings = draft.remembering(in: model.settings) { model.save(settings: settings) }
         }
         dismiss()
     }
@@ -148,7 +129,7 @@ private struct MobilityTestSection: View {
             }
             Toggle("It hurt", isOn: $draft.painful)
             // Pain is kept with a result, so it needs one: what was managed, even none.
-            if draft.painful && draft.value == nil {
+            if draft.needsResult {
                 Text(Format.painNeedsResult(test)).font(.caption).foregroundStyle(Ink.words(Ink.ok))
             }
         } header: {

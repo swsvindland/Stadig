@@ -74,11 +74,11 @@ extension LoadView {
     ///
     /// Throws `.storage` for an amount that isn't a finite number (a file or a calculation gone wrong), which JSON can't hold.
     init(kg: Double?, basis: LoadBasis, unit: WeightUnit) throws(LiftCoreError) {
-        guard basis != .none else {
+        guard let reading = LoadReading.shown(kg: kg, unit: unit, basis: basis) else {
             self.init(kind: .none, amount: nil, unit: unit.rawValue)
             return
         }
-        try self.init(LoadReading(kg: kg, unit: unit, basis: basis), unit: unit)
+        try self.init(reading, unit: unit)
     }
 
     init(_ reading: LoadReading, unit: WeightUnit) throws(LiftCoreError) {

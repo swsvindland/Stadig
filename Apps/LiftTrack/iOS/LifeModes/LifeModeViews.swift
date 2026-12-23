@@ -3,24 +3,6 @@ import LiftEngine
 import SwiftUI
 import SystemCore
 
-enum LifeModeKindChoice: String, Identifiable {
-    case vacation, crunch, injury, illness
-
-    var id: String { rawValue }
-
-    var newPeriod: LifeModePeriod {
-        let today = Day.today
-        // The length an editor gives a period that has no end yet.
-        let lastDay = LifeModePeriod.defaultDays - 1
-        return switch self {
-        case .vacation: LifeModePeriod(kind: .vacation, start: today.adding(days: 7), end: today.adding(days: 7 + lastDay), createdBy: .liftTrack)
-        case .crunch: LifeModePeriod(kind: .crunch(CrunchDials()), start: today, end: today.adding(days: lastDay), createdBy: .liftTrack)
-        case .injury: LifeModePeriod(kind: .injury(Injury(parts: [], severity: .mild)), start: today, createdBy: .liftTrack)
-        case .illness: LifeModePeriod(kind: .illness(.aboveNeck), start: today, createdBy: .liftTrack)
-        }
-    }
-}
-
 /// An active life mode, in neutral words, with what it changes.
 struct LifeModeBanner: View {
     let period: LifeModePeriod
@@ -195,7 +177,7 @@ struct LifeModeEditor: View {
         return Group {
             Section {
                 InkSegmented(
-                    options: [(value: 0, label: "None")] + [15, 20, 30, 45].map { (value: $0, label: "\($0) min") },
+                    options: LifeModeChoice.crunchMinutes.map { (value: $0, label: $0 == 0 ? "None" : "\($0) min") },
                     selection: binding.minutesAvailable
                 )
                 .accessibilityLabel("Free per session")
@@ -235,7 +217,7 @@ struct LifeModeEditor: View {
             get: {
                 if case .injury(let current) = period.kind { current } else { injury }
             }, set: { period.kind = .injury($0) })
-        let excluded = model.catalog.of(kind: .strength).filter { injury.excludes($0) }
+        let excluded = injury.setAside(from: model.catalog)
         return Group {
             Section {
                 // The joints as How was it? asks after a session: chips, the ones that hurt filled.

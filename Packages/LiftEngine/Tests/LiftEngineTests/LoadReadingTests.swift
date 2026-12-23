@@ -31,4 +31,16 @@ struct LoadReadingTests {
         #expect(LoadReading.pickWeight.amount == nil)
         #expect(LoadReading.bodyweight.amount == nil)
     }
+
+    /// Whatever weight its set carries, or none: the basis comes before the weight, where `LoadReading` reads a missing weight first.
+    @Test func aSetOfAnUnloadedExerciseShowsNoLoad() {
+        #expect(!LoadBasis.none.showsLoad)
+        for basis in [LoadBasis.external, .perHand, .bodyweightPlus, .assisted] { #expect(basis.showsLoad, "\(basis)") }
+        #expect(LoadReading.shown(kg: 40, unit: .kg, basis: .none) == nil)
+        #expect(LoadReading.shown(kg: nil, unit: .kg, basis: .none) == nil)
+        #expect(LoadReading.shown(kg: nil, unit: .kg, basis: .external) == .pickWeight)
+        #expect(LoadReading.shown(kg: 0, unit: .kg, basis: .bodyweightPlus) == .bodyweight)
+        #expect(LoadReading.shown(kg: 12, unit: .kg, basis: .perHand) == .perHand(12))
+        #expect(LoadReading.shown(kg: 20, unit: .lb, basis: .external) == LoadReading(kg: 20, unit: .lb, basis: .external))
+    }
 }

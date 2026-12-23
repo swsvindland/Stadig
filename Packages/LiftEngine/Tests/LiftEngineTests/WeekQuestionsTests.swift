@@ -92,6 +92,89 @@ struct WeekReviewTests {
     }
 }
 
+/// The taps on the week's card, each giving the answers to save, and the class Went logs.
+@Suite("The week's answers")
+struct WeekAnswersTests {
+    static let oslo = TimeZone(identifier: "Europe/Oslo") ?? .gmt
+    /// A Monday.
+    let week = Day(year: 2026, month: 12, day: 7)
+    let first = UUID()
+
+    @Test func aTapSetsTheEffort() {
+        let second = UUID()
+        let answers = WeekAnswers(week: week).tapping(.hard, for: first).tapping(.easy, for: second)
+        #expect(answers.effort(for: first) == .hard && answers.effort(for: second) == .easy)
+        #expect(answers.tapping(.easy, for: first).effort(for: first) == .easy, "another answer replaces it")
+    }
+
+    @Test func aSecondTapTakesTheEffortBack() {
+        let hard = WeekAnswers(week: week).tapping(.hard, for: first)
+        #expect(hard.tapping(.hard, for: first).effort(for: first) == nil)
+    }
+
+    @Test func recoveredTogglesTheSameWay() {
+        let mostly = WeekAnswers(week: week).tapping(.mostly)
+        #expect(mostly.recovered == .mostly)
+        #expect(mostly.tapping(.yes).recovered == .yes)
+        #expect(mostly.tapping(.mostly).recovered == nil)
+    }
+
+    @Test func didntOnceIsEnough() {
+        let tuesday = ClassDay(recurringID: UUID(), day: week.adding(days: 1))
+        let thursday = ClassDay(recurringID: tuesday.recurringID, day: week.adding(days: 3))
+        let skipped = WeekAnswers(week: week).skipping(tuesday).skipping(thursday)
+        #expect(skipped.skipped == [tuesday, thursday])
+        #expect(skipped.skipping(tuesday).skipped == [tuesday, thursday])
+    }
+
+    @Test func doneIsPutAway() {
+        let answers = WeekAnswers(week: week, recovered: .yes)
+        #expect(!answers.putAway && answers.puttingAway().putAway && answers.puttingAway().recovered == .yes)
+    }
+
+    @Test func savedIsTheNewestForTheWeek() {
+        func answers(_ hour: Int, _ recovered: Recovered, week: Day) -> WeekAnswers {
+            WeekAnswers(week: week, recovered: recovered, updatedAt: Self.today.at(hour: hour, minute: 0, timeZone: Self.oslo))
+        }
+        let ten = answers(10, .yes, week: week)
+        let eleven = answers(11, .mostly, week: week)
+        let before = answers(12, .notReally, week: week.adding(days: -7))
+        #expect(WeekAnswers.saved(for: week, in: [ten, eleven, before]) == eleven)
+        #expect(WeekAnswers.saved(for: week, in: [eleven, before, ten]) == eleven, "whatever order they're read in")
+        let new = WeekAnswers.saved(for: week, in: [before])
+        #expect(new.week == week && new.recovered == nil && new.efforts.isEmpty && new.skipped.isEmpty && !new.putAway)
+    }
+
+    /// The Tuesday after.
+    static let today = Day(year: 2026, month: 12, day: 15)
+
+    @Test func logSomethingElseStartsOnTheWeeksLastEvening() {
+        let review = WeekReview(week: week, sessions: [], classes: [], answers: WeekAnswers(week: week))
+        let sunday = Day(year: 2026, month: 12, day: 13)
+        let evening = sunday.at(hour: 18, minute: 0, timeZone: Self.oslo)
+        #expect(review.logOtherStart(now: Self.today.at(hour: 10, minute: 0, timeZone: Self.oslo), timeZone: Self.oslo) == evening)
+        let noon = sunday.at(hour: 12, minute: 0, timeZone: Self.oslo)
+        #expect(review.logOtherStart(now: noon, timeZone: Self.oslo) == noon, "still Sunday, before the evening: now")
+    }
+
+    @Test func aClassLoggedTheDayAfterCounts() {
+        let bjj = RecurringActivity(activity: .bjj, weekdays: [.thursday])
+        let thursday = Day(year: 2026, month: 12, day: 10)
+        let item = WeekReview.Class(classDay: ClassDay(recurringID: bjj.id, day: thursday), activity: bjj)
+        func isLogged(_ day: Day, _ type: ActivityType = .bjj, hour: Int = 19, minute: Int = 0, timeZone: TimeZone = Self.oslo) -> Bool {
+            let log = ActivityLog(type: type, start: day.at(hour: hour, minute: minute, timeZone: Self.oslo), minutes: 60)
+            return item.isLogged(in: [log], timeZone: timeZone)
+        }
+        #expect(isLogged(thursday) && isLogged(thursday.adding(days: 1)) && isLogged(thursday.adding(days: -1)))
+        #expect(!isLogged(thursday.adding(days: 2)) && !isLogged(thursday.adding(days: -2)))
+        #expect(!isLogged(thursday, .judo), "another kind of class isn't it")
+        #expect(!item.isLogged(in: [], timeZone: Self.oslo))
+        // Half past midnight on Saturday in Oslo is still Friday in London: the zone passed decides.
+        #expect(!isLogged(thursday.adding(days: 2), hour: 0, minute: 30))
+        #expect(isLogged(thursday.adding(days: 2), hour: 0, minute: 30, timeZone: .gmt))
+    }
+}
+
 @Suite("Sets that climb")
 struct VolumeStepsTests {
     let monday = Fixture.start

@@ -132,7 +132,7 @@ final class AppModel {
     /// What Replan would rebuild now, and what no longer fits it (`Replan.target`): the block waiting
     /// for its start, or else the one running now while it's loading. Nil while a session is under
     /// way: it's saved to the block it started in, and a replan after it starts tomorrow.
-    var replanTarget: ReplanTarget? { live == nil ? replanFound : nil }
+    var replanTarget: ReplanTarget? { Replan.offered(replanFound, sessionRunning: live != nil) }
     /// `replanTarget` as the last analysis found it, whether a session is under way or not.
     private var replanFound: ReplanTarget?
     /// The sauna or steam room sessions end with where the gym has one, and its minutes as things
@@ -572,7 +572,7 @@ final class AppModel {
 
     /// Whether Today asks about a sauna or steam room: never for a stand-in gym, whose answer
     /// would be saved as a new gym over the person's own still on its way from iCloud.
-    var asksAboutRecovery: Bool { gymIsSaved && gym.asksAboutRecovery }
+    var asksAboutRecovery: Bool { gym.asksAboutRecovery(saved: gymIsSaved) }
 
     /// Today's question about the gym: a sauna, a steam room or neither, said once.
     func answerRecovery(_ rooms: Set<Apparatus>) {
@@ -627,17 +627,14 @@ final class AppModel {
         if went {
             save(activity: item.log())
         } else {
-            var answers = review.answers
-            answers.skipped.append(item.classDay)
-            answer(answers)
+            answer(review.answers.skipping(item.classDay))
         }
     }
 
     /// Done: the week isn't asked about any more, answered or not.
     func putWeekAway() {
-        guard var answers = analysis?.week?.answers else { return }
-        answers.putAway = true
-        answer(answers)
+        guard let answers = analysis?.week?.answers else { return }
+        answer(answers.puttingAway())
     }
 
     func save(measurements m: BodyMeasurements) {
@@ -702,27 +699,15 @@ final class AppModel {
 
     /// Whether "End it now" applies: the period has started and hasn't ended. One still to come has
     /// nothing to end; deleting it calls it off.
-    func canEnd(_ period: LifeModePeriod) -> Bool {
-        period.start <= today && (period.end.map { $0 >= today } ?? true)
-    }
+    func canEnd(_ period: LifeModePeriod) -> Bool { period.canEnd(today: today) }
 
     /// Ends a period yesterday, so today is back to normal. No range ends before it starts, so one
     /// that started today is called off, except an injury or illness: that keeps today, and the ramp
     /// or the lighter week back follows from tomorrow.
     func end(lifeMode period: LifeModePeriod) {
-        var period = period
-        let yesterday = today.adding(days: -1)
-        if period.start <= yesterday {
-            period.end = yesterday
-            save(lifeMode: period)
-        } else {
-            switch period.kind {
-            case .injury, .illness:
-                period.end = period.start
-                save(lifeMode: period)
-            case .vacation, .crunch:
-                delete(lifeMode: period.id)
-            }
+        switch period.ending(today: today) {
+        case .ends(let ended): save(lifeMode: ended)
+        case .callsOff: delete(lifeMode: period.id)
         }
     }
 
@@ -808,10 +793,7 @@ final class AppModel {
     /// Takes the early deload the Fatigue Budget offers: its dates, worked out in the stored block's
     /// own dates (a vacation may have pushed the block back), so this week becomes the deload.
     func deloadNow(reason: String) {
-        guard var m = currentMesocycle, let suggested = analysis?.suggestedDeload else { return }
-        m.block.deloadStart = suggested.deloadStart
-        m.block.endOverride = suggested.endOverride
-        m.block.deloadReason = reason
+        guard let m = currentMesocycle?.deloadingNow(suggested: analysis?.suggestedDeload, reason: reason) else { return }
         save(m)
     }
 
@@ -824,12 +806,7 @@ final class AppModel {
 
     /// Whether "Plan the next block" is offered now: the assessment is done (or can finish early), or
     /// the block is over or in the last days of its deload, and no next block is waiting already.
-    var nextBlockOffered: Bool {
-        guard let analysis, let block = analysis.block, analysis.upcoming == nil else { return false }
-        let assessmentDone = analysis.assessment.map { $0.complete || $0.canFinishEarly } ?? false
-        let ending = today > block.end || block.week(of: today) == .deload && today.days(until: block.end) <= 2
-        return assessmentDone || ending
-    }
+    var nextBlockOffered: Bool { analysis?.nextBlockOffered(today: today) ?? false }
 
     /// Replacements for a slot's exercise for the rest of the block: the same movement first,
     /// filtered by the gym, any injury and the exercises set aside.
@@ -1297,9 +1274,7 @@ final class AppModel {
     }
 
     /// The sauna or steam room after a session of `minutes`: offered from an hour (`SessionLength`).
-    func heatOffer(minutes: Int) -> HeatDose.Offer? {
-        SessionLength.offersHeat(minutes: minutes) ? heatOffer : nil
-    }
+    func heatOffer(minutes: Int) -> HeatDose.Offer? { HeatDose.offered(heatOffer, afterMinutes: minutes) }
 
     /// The weeks each of a day's lifts ends in a rest-pause or drop set, by slot and then loading
     /// week, as the session planner will style them (`SetStyles.byWeek`). It's the day's few slots

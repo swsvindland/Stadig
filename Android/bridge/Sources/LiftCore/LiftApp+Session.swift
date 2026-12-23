@@ -257,7 +257,7 @@ extension LiftApp {
         let unit = context.snapshot.gym.unit
         switch action {
         case .load, .typeLoad:
-            guard controls == .strength, exercise.loadBasis != .none else { return }
+            guard controls == .strength, exercise.loadBasis.showsLoad else { return }
             if action == .load {
                 work.draft.setLoad(increments.step(work.draft.loadKg, direction: try Self.direction(request.step)))
             } else if let typed = request.text.flatMap({ TypedNumber.decimal($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
@@ -503,7 +503,7 @@ extension LiftApp {
         let unit = context.snapshot.gym.unit
         switch action {
         case .load, .typeLoad:
-            guard exercise.loadBasis != .none else { return }
+            guard exercise.loadBasis.showsLoad else { return }
             if action == .load {
                 edit.draft.correctedLoad(increments.step(edit.draft.loadKg, direction: try Self.direction(request.step)))
             } else if let typed = request.text.flatMap({ TypedNumber.decimal($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),

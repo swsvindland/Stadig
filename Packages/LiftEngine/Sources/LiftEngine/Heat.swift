@@ -100,4 +100,9 @@ public enum HeatDose {
         let plan = plan(history, room: room.id, fahrenheit: fahrenheit)
         return Offer(room: room, plan: plan, minutes: plan.minutes(at: plan.temperatureC, room: room.id))
     }
+
+    /// The sauna or steam room after a session of `minutes`: offered from an hour (`SessionLength.offersHeat`).
+    public static func offered(_ offer: Offer?, afterMinutes minutes: Int) -> Offer? {
+        SessionLength.offersHeat(minutes: minutes) ? offer : nil
+    }
 }

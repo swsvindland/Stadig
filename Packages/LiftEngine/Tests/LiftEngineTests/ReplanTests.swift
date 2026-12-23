@@ -342,4 +342,13 @@ struct ReplanTests {
         input.keepFocus = nil
         #expect(ProgramGenerator.generate(input).focus == .strength)
     }
+
+    @Test("Nothing is offered to rebuild while a session is under way: it's saved to the block it started in")
+    func noReplanWhileASessionRuns() {
+        let found = ReplanTarget(
+            mesocycle: plan(Fixture.profile(), start: monday, phases: []), start: monday, waiting: false, drift: [.supersets(minutes: 30)])
+        #expect(Replan.offered(found, sessionRunning: true) == nil)
+        #expect(Replan.offered(found, sessionRunning: false) == found)
+        #expect(Replan.offered(nil, sessionRunning: false) == nil)
+    }
 }

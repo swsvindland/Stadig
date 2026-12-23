@@ -190,6 +190,15 @@ public struct LiftAnalysis: Sendable {
     /// Each lift's best estimate in every session, oldest first, by its own load basis and `trust`
     /// (`StrengthEstimator.sessionBests`), so nothing that follows reads the whole history again.
     public var bests: [String: [(day: Day, e1rm: Double)]] = [:]
+
+    /// Whether "Plan the next block" is offered on `today`: the assessment is done (or can finish early), or
+    /// the block is over or in the last days of its deload, and no next block is waiting already.
+    public func nextBlockOffered(today: Day) -> Bool {
+        guard let block, upcoming == nil else { return false }
+        let assessmentDone = assessment.map { $0.complete || $0.canFinishEarly } ?? false
+        let ending = today > block.end || block.week(of: today) == .deload && today.days(until: block.end) <= 2
+        return assessmentDone || ending
+    }
 }
 
 public enum Analyst {

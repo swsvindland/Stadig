@@ -209,7 +209,7 @@ private struct FloorSetView: View {
             let load = Format.load(draft.load, unit: model.gym.unit, basis: exercise.loadBasis)
             let parts = load.split(separator: " ", maxSplits: 1).map(String.init)
             // A number to lift: "70 kg", "+10 kg", "15 kg each". Bodyweight is the reps alone.
-            guard exercise.loadBasis != .none, let number = parts.first, number.contains(where: \.isNumber) else {
+            guard exercise.loadBasis.showsLoad, let number = parts.first, number.contains(where: \.isNumber) else {
                 return .reps(draft.reps)
             }
             return .load(number, unit: parts.count > 1 ? parts[1] : "", reps: draft.reps)
