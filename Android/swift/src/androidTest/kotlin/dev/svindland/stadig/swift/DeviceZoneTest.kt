@@ -20,7 +20,7 @@ import java.time.ZoneId
 class DeviceZoneTest {
     @Before
     fun start() {
-        DeviceZone.start(InstrumentationRegistry.getInstrumentation().targetContext)
+        DeviceZone.start(InstrumentationRegistry.getInstrumentation().targetContext, LiftSwift)
     }
 
     @After

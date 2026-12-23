@@ -2,7 +2,15 @@ package dev.svindland.stadig.swift
 
 import android.content.Context
 import android.system.Os
-import java.io.File
+
+/** The Swift core this process runs: one an app, given to [SwiftProcess.start] before any Swift loads. */
+interface SwiftCore {
+    /** Has Foundation read the zone again; its own id for it. Call it on [SwiftThread]. */
+    fun systemZoneChanged(): String
+
+    /** The problem a screen shows for this core's own error; null when [failure] isn't one. Call it on [SwiftThread]. */
+    fun problem(failure: Exception): BridgeProblem?
+}
 
 /**
  * The environment Swift reads in an app's process, which has neither variable until this sets them. `TMPDIR` is the
@@ -19,21 +27,25 @@ object SwiftProcess {
     private var started = false
 
     /**
+     * The core this process runs: [DeviceZone.start]'s, so null before it. For tests too, which swap in a fake: no
+     * library loads on the JVM.
+     */
+    @Volatile
+    internal var core: SwiftCore? = null
+
+    /**
      * Sets `TMPDIR`, then starts [DeviceZone], which sets `TZ`, synchronously, on the calling thread: nothing else is
      * reading the environment yet. Safe to call again; only the first call sets anything, so a later one never races
-     * Foundation's `getenv` on [SwiftThread].
+     * Foundation's `getenv` on [SwiftThread]. [core] is the app's own, which every [bridgeCall] asks from then on.
      */
     @Synchronized
-    fun start(context: Context) {
+    fun start(
+        context: Context,
+        core: SwiftCore,
+    ) {
         if (started) return
         started = true
         Os.setenv("TMPDIR", context.cacheDir.path, true)
-        DeviceZone.start(context)
+        DeviceZone.start(context, core)
     }
 }
-
-/**
- * Where Stadig Lift keeps its records: `lift.sqlite` in the app's `noBackupFilesDir`, which Android's Auto Backup never
- * carries. Swift's `LiftApp` creates it on first use.
- */
-fun liftStorePath(context: Context): String = File(context.noBackupFilesDir, "lift.sqlite").path

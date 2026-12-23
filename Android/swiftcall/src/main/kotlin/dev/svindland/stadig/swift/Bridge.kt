@@ -1,7 +1,6 @@
 package dev.svindland.stadig.swift
 
 import android.util.Log
-import dev.svindland.stadig.lift.core.LiftCoreError
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -24,10 +23,10 @@ enum class BridgeProblem {
     /** Kotlin sent a word Swift has no meaning for: a bug on this side, not the person's doing. */
     InvalidInput,
 
-    /** The store couldn't be opened, read or written (LiftCoreError.storage, with SQLite's words in the log). */
+    /** The store couldn't be opened, read or written (the core's `storage` error, with SQLite's words in the log). */
     Storage,
 
-    /** The store's file was written by a newer version of the app, and is left as it was (LiftCoreError.newerData). */
+    /** The store's file was written by a newer version of the app, and is left as it was (its `newerData`). */
     NewerData,
 
     /** Anything else: a Swift error with no type, JSON that doesn't match the contract, a library that didn't load. */
@@ -46,32 +45,12 @@ val BridgeJson: Json =
     }
 
 /**
- * The problem a screen shows for LiftCore's error. Exhaustive over the generated discriminator, so a case added in
- * Swift fails this compile until it's given one. Reading the discriminator is a call into Swift: run this on
- * [SwiftThread], as [bridgeCall] does.
- */
-fun LiftCoreError.problem(): BridgeProblem =
-    when (discriminator) {
-        LiftCoreError.Discriminator.UNKNOWNRATING -> BridgeProblem.InvalidInput
-
-        LiftCoreError.Discriminator.UNKNOWNTIMEZONE -> BridgeProblem.InvalidInput
-
-        LiftCoreError.Discriminator.STORAGE -> BridgeProblem.Storage
-
-        LiftCoreError.Discriminator.NEWERDATA -> BridgeProblem.NewerData
-
-        LiftCoreError.Discriminator.INVALIDREQUEST -> BridgeProblem.InvalidInput
-
-        // Java's type allows it; the generated getter indexes the enum, so it never happens.
-        null -> BridgeProblem.Unexpected
-    }
-
-/**
- * Runs [call], a call into Swift and what reads its answer, and returns its value, or the problem it threw: LiftCore's
- * error through [problem], anything else as [BridgeProblem.Unexpected]. That includes a library that didn't load,
- * which the JVM throws as a [LinkageError] (UnsatisfiedLinkError, then NoClassDefFoundError on the next try), not an
- * Exception: caught, so the screen can offer to try again rather than the app ending at launch. Other Errors (out of
- * memory) are left to end the app. Each failure is logged under [tag], so it isn't lost when the screen shows only
+ * Runs [call], a call into Swift and what reads its answer, and returns its value, or the problem it threw: the core's
+ * own error through [SwiftCore.problem], anything else (or anything at all before [SwiftProcess.start] has named the
+ * core) as [BridgeProblem.Unexpected]. That includes a library that didn't load, which the JVM throws as a
+ * [LinkageError] (UnsatisfiedLinkError, then NoClassDefFoundError on the next try), not an Exception: caught, so the
+ * screen can offer to try again rather than the app ending at launch. Other Errors (out of memory) are left to end the
+ * app. Each failure is logged under [tag], so it isn't lost when the screen shows only
  * words. Call it on [SwiftThread], where every Swift call runs: reading the error and logging it call into Swift too.
  */
 fun <T> bridgeCall(
@@ -80,13 +59,11 @@ fun <T> bridgeCall(
 ): BridgeResult<T> =
     try {
         BridgeResult.Ok(call())
-    } catch (error: LiftCoreError) {
-        val problem = error.problem()
-        Log.w(tag, "Swift said no: ${error.discriminator}, shown as $problem", error)
-        BridgeResult.Failed(problem)
     } catch (failure: Exception) {
-        Log.w(tag, "A call into Swift failed", failure)
-        BridgeResult.Failed(BridgeProblem.Unexpected)
+        val problem = SwiftProcess.core?.problem(failure)
+        // Swift's error says its own case and words, so the log has them with the exception.
+        Log.w(tag, if (problem != null) "Swift said no, shown as $problem" else "A call into Swift failed", failure)
+        BridgeResult.Failed(problem ?: BridgeProblem.Unexpected)
     } catch (failure: LinkageError) {
         Log.w(tag, "Swift's library didn't load", failure)
         BridgeResult.Failed(BridgeProblem.Unexpected)

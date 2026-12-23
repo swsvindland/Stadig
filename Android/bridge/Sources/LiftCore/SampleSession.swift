@@ -1,10 +1,11 @@
+import BridgeSupport
 import ExerciseLibrary
 import Foundation
 import LiftEngine
 import SystemCore
 
 /// What can go wrong at the bridge: a word from the other side that LiftEngine has no meaning for, or a store that
-/// couldn't be read or written. Kotlin maps each case to a `BridgeProblem` (`Bridge.kt`'s `problem()`).
+/// couldn't be read or written. Kotlin maps each case to a `BridgeProblem` (`LiftSwift.kt`'s `problem()`).
 public enum LiftCoreError: Error, Equatable {
     /// Not one of SetRating's raw values ("green", "orange", "red").
     case unknownRating(String)
