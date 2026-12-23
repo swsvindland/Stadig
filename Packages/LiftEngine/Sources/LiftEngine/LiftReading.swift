@@ -95,6 +95,14 @@ public enum LiftReading {
         merged.live.map { $0.normalized() }
     }
 
+    /// The injuries in force today, as their periods, so an override can be saved on the right one.
+    public static func activeInjuries(_ lifeModes: [LifeModePeriod], today: Day) -> [LifeModePeriod] {
+        lifeModes.filter { period in
+            guard case .injury = period.kind else { return false }
+            return period.canEnd(today: today)
+        }
+    }
+
     /// Set up: there's a profile and the setup finished.
     public static func onboarded(profile: SharedProfile?, settings: LiftSettings) -> Bool {
         profile != nil && settings.onboardedAt != nil

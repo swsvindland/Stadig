@@ -170,9 +170,7 @@ struct HowToButton: View {
     private static let side: CGFloat = 72
 
     /// The drawing the button shows: the guide's last step, or nil when the exercise has no guide.
-    static func drawing(for exercise: Exercise) -> String? {
-        ExerciseGuide.of(exercise.id)?.steps.last?.drawing
-    }
+    static func drawing(for exercise: Exercise) -> String? { ExerciseGuide.still(of: exercise.id) }
 
     var body: some View {
         if let drawing = Self.drawing(for: exercise) {

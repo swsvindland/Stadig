@@ -129,6 +129,14 @@ final class AppModel {
     /// `recompute()` with the analysis (every change to its parts goes through `reload()`). Stored,
     /// not computed: `gymForToday` is read for every set drawn. Nil without a profile.
     private(set) var snapshot: LiftSnapshot?
+    /// `snapshot`, or before there's a profile one with nothing analysed: a stored day and an exercise
+    /// then read from the settings, the gym and the library alone.
+    var knownNow: LiftSnapshot {
+        snapshot
+            ?? LiftSnapshot(
+                profile: profile ?? SharedProfile(createdBy: .liftTrack), settings: settings, gym: gym, catalog: catalog,
+                mesocycles: mesocycles, nutrition: nutrition, analysis: nil, bodyweightKg: nil, today: today)
+    }
     /// What Replan would rebuild now, and what no longer fits it (`Replan.target`): the block waiting
     /// for its start, or else the one running now while it's loading. Nil while a session is under
     /// way: it's saved to the block it started in, and a replan after it starts tomorrow.
@@ -563,10 +571,7 @@ final class AppModel {
     }
 
     func save(settings: LiftSettings) {
-        var settings = settings
-        if settings.selfReportedPhase != self.settings.selfReportedPhase { settings.selfReportedPhaseSince = .today }
-        settings.updatedAt = Date()
-        store.save(settings)
+        store.save(settings.saved(over: self.settings, today: .today, now: Date()))
         reload()
     }
 
@@ -781,13 +786,8 @@ final class AppModel {
         profile: SharedProfile, gym: Gym, kind: BlockKind, start: Day, loadingWeeks: Int,
         phase: NutritionPhase
     ) -> GeneratorInput {
-        // Before onboarding there's no snapshot, and nothing analysed either: the parts the caller named are all it weighs.
-        let snapshot =
-            snapshot
-            ?? LiftSnapshot(
-                profile: profile, settings: settings, gym: gym, catalog: catalog, mesocycles: mesocycles, nutrition: nutrition, analysis: nil,
-                bodyweightKg: nil, today: today)
-        return snapshot.generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: loadingWeeks, phase: phase)
+        // Before onboarding nothing is analysed: the parts the caller named are all it weighs.
+        knownNow.generatorInput(profile: profile, gym: gym, kind: kind, start: start, loadingWeeks: loadingWeeks, phase: phase)
     }
 
     /// Takes the early deload the Fatigue Budget offers: its dates, worked out in the stored block's
@@ -797,12 +797,10 @@ final class AppModel {
         save(m)
     }
 
-    /// Where a block planned now starts (`Replan.nextStart`): the day after the current block while
-    /// it's still running, so its deload and check-in stay; in a deload that runs past the coming
-    /// Monday, that Monday. Today when it's over, and an assessment gives way today.
-    var nextBlockStart: Day {
-        Replan.nextStart(current: analysis?.mesocycle, block: analysis?.block, sessions: sessions, today: today)
-    }
+    /// Where a block planned now starts (`LiftAnalysis.nextBlockStart`): the day after the current
+    /// block while it's still running, so its deload and check-in stay; in a deload that runs past the
+    /// coming Monday, that Monday. Today when it's over, and an assessment gives way today.
+    var nextBlockStart: Day { analysis?.nextBlockStart(sessions: sessions, today: today) ?? today }
 
     /// Whether "Plan the next block" is offered now: the assessment is done (or can finish early), or
     /// the block is over or in the last days of its deload, and no next block is waiting already.
@@ -811,26 +809,17 @@ final class AppModel {
     /// Replacements for a slot's exercise for the rest of the block: the same movement first,
     /// filtered by the gym, any injury and the exercises set aside.
     func swapCandidates(for exerciseID: String, limit: Int = 20) -> [Exercise] {
-        Substitutions.candidates(
-            for: catalog.resolve(exerciseID), in: catalog.all, availability: gym.availability,
-            injuries: analysis?.life.injuries ?? [], avoid: settings.avoid, limit: limit)
+        knownNow.swapCandidates(for: exerciseID, limit: limit)
     }
 
     /// Swaps one slot of one day for another exercise for the rest of the block, saying why on the
     /// slot. False when the block, day or slot isn't there, or it's the exercise already.
     @discardableResult
     func swap(slot slotID: UUID, day dayID: UUID, of mesocycleID: UUID, to exerciseID: String) -> Bool {
-        guard var m = mesocycles.first(where: { $0.id == mesocycleID }), let d = m.days.firstIndex(where: { $0.id == dayID }) else { return false }
-        for b in m.days[d].blocks.indices {
-            guard let s = m.days[d].blocks[b].slots.firstIndex(where: { $0.id == slotID }) else { continue }
-            let current = catalog.resolve(m.days[d].blocks[b].slots[s].exerciseID)
-            guard current.id != exerciseID else { return false }
-            m.days[d].blocks[b].slots[s].exerciseID = exerciseID
-            m.days[d].blocks[b].slots[s].reason = "You swapped this in for \(current.name)."
-            save(m)
-            return true
-        }
-        return false
+        let stored = mesocycles.first { $0.id == mesocycleID }
+        guard let m = stored?.swapping(slot: slotID, day: dayID, to: exerciseID, catalog: catalog) else { return false }
+        save(m)
+        return true
     }
 
     /// A day of a block fitted to other minutes, for a look at it before the day comes: the same
@@ -850,26 +839,22 @@ final class AppModel {
     /// Sets an exercise aside, or allows it back. One set aside is never programmed in a new block,
     /// and today's session swaps it out of the block it's in.
     func setAside(_ exerciseID: String, _ aside: Bool) {
-        var s = settings
-        if aside { s.avoid.insert(exerciseID) } else { s.avoid.remove(exerciseID) }
-        guard s.avoid != settings.avoid else { return }
-        save(settings: s)
+        guard let changed = settings.settingAside(exerciseID, aside) else { return }
+        save(settings: changed)
+    }
+
+    /// Where an exercise stands: its part in the block, set aside, and any injury's say.
+    func standing(of exercise: Exercise) -> ExerciseStanding {
+        ExerciseStanding(exercise, block: currentMesocycle, settings: settings, lifeModes: lifeModes, today: today)
     }
 
     /// The injuries in force today, as their periods, so an override can be saved on the right one.
-    var activeInjuries: [LifeModePeriod] {
-        lifeModes.filter { period in
-            guard case .injury = period.kind else { return false }
-            return canEnd(period)
-        }
-    }
+    var activeInjuries: [LifeModePeriod] { LiftReading.activeInjuries(lifeModes, today: today) }
 
     /// Allows an exercise an injury rules out, or sets one it allows aside again: the same override
     /// the injury's own list makes, saved on that period so every app and device sees it.
     func toggleInjuryOverride(for exercise: Exercise, in periodID: UUID) {
-        guard var period = lifeModes.first(where: { $0.id == periodID }), case .injury(var injury) = period.kind else { return }
-        injury.toggleOverride(for: exercise)
-        period.kind = .injury(injury)
+        guard let period = lifeModes.first(where: { $0.id == periodID })?.togglingOverride(for: exercise) else { return }
         save(lifeMode: period)
     }
 
@@ -888,30 +873,19 @@ final class AppModel {
     }
 
     /// The person's own history with an exercise.
-    func record(for exercise: Exercise) -> ExerciseRecord {
-        ExerciseRecord.of(analysis?.history[exercise.id] ?? [], exercise: exercise, trust: analysis?.trust ?? TrustState(prior: 0.5))
-    }
+    func record(for exercise: Exercise) -> ExerciseRecord { knownNow.record(for: exercise) }
 
     /// Saves a block rebuilt by Replan (`Replan.records`): in the old block's place, or after it,
     /// cut short the day before with what was done in it.
     func replan(_ target: ReplanTarget, with rebuilt: Mesocycle) {
-        let now = Date()
-        store.save(
-            Replan.records(replacing: target, with: rebuilt).map { m in
-                var m = m
-                m.updatedAt = now
-                return m
-            })
+        store.save(Replan.stamped(Replan.records(replacing: target, with: rebuilt), now: Date()))
         reload()
     }
 
     /// Saves the next block (`Replan.records(next:current:)`). A block it starts before the end of,
     /// an assessment finished early or a deload ended on the Sunday, ends the day before.
     func accept(nextBlock m: Mesocycle) {
-        for var cut in Replan.records(next: m, current: currentMesocycle) where cut.id != m.id {
-            cut.updatedAt = Date()
-            store.save(cut)
-        }
+        store.save(Replan.stamped(Replan.records(next: m, current: currentMesocycle).filter { $0.id != m.id }, now: Date()))
         save(m)
     }
 
@@ -1266,12 +1240,7 @@ final class AppModel {
     /// then mobility while it's offered, for `minutes`, the block's length or the one it's fitted to
     /// (`PlannedDay.inSessionOrder(minutes:context:)`): the mobility is what a session now would have.
     /// No lift is paired while supersets are off, as the session runs them then. Slot ids are kept.
-    func inSessionOrder(_ day: PlannedDay, minutes: Int) -> PlannedDay {
-        let ordered =
-            snapshot?.inSessionOrder(day, minutes: minutes)
-            ?? day.inSessionOrder(minutes: minutes, settings: settings, goals: profile?.goals ?? [])
-        return ordered.showingSupersets(settings.pairsSupersets)
-    }
+    func inSessionOrder(_ day: PlannedDay, minutes: Int) -> PlannedDay { knownNow.shown(day, minutes: minutes) }
 
     /// The sauna or steam room after a session of `minutes`: offered from an hour (`SessionLength`).
     func heatOffer(minutes: Int) -> HeatDose.Offer? { HeatDose.offered(heatOffer, afterMinutes: minutes) }
@@ -1281,30 +1250,19 @@ final class AppModel {
     /// over the block's weeks, with each lift's history a lookup in what the analysis already
     /// gathered rather than a pass over the sessions, so a screen can ask once per day as it draws.
     func slotStyles(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: [Int: SetStyle]] {
-        guard let profile, let analysis else { return [:] }
-        return SetStyles.byWeek(
-            day, of: mesocycle, catalog: catalog, experience: profile.experience, settings: settings, history: analysis.history)
+        knownNow.slotStyles(for: day, of: mesocycle)
     }
 
     /// "Weeks 3–4: 2 × 12, then a drop set" for each of a day's lifts that's styled in some week, by
     /// slot.
     func styleLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
-        let styles = slotStyles(for: day, of: mesocycle)
-        var lines: [UUID: String] = [:]
-        for slot in day.strengthSlots {
-            guard let weeks = styles[slot.id] else { continue }
-            lines[slot.id] = ProgramLayout.styleLine(
-                ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: weeks), reps: slot.repRange.label)
-        }
-        return lines
+        knownNow.styleLines(for: day, of: mesocycle)
     }
 
     /// What Plan's day cards and pages say under a lift, by slot: the weeks it's styled, or "Then 2 fast
     /// sets of 3" for the lift a strength block's day ends fast (a main lift, which is never styled).
     func setLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
-        var lines = styleLines(for: day, of: mesocycle)
-        for slot in day.strengthSlots where lines[slot.id] == nil { lines[slot.id] = FastSets.line(slot) }
-        return lines
+        knownNow.setLines(for: day, of: mesocycle)
     }
 
     func finish(feedback: SessionFeedback?) {

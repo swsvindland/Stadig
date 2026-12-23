@@ -973,9 +973,7 @@ struct LevelRuler: View {
 
     /// "7 to Intermediate": the points to the next level, or nil at Elite.
     static func next(_ score: Double) -> String? {
-        let target = (score / 20).rounded(.down) * 20 + 20
-        guard target <= 100 else { return nil }
-        return "\(max(1, Int((target - score).rounded(.up)))) to \(StrengthStandards.level(for: target))"
+        LevelStep(after: score).map { "\($0.points) to \($0.level)" }
     }
 }
 

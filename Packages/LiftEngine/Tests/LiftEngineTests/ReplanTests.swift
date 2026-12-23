@@ -248,6 +248,7 @@ struct ReplanTests {
         let analysis = analyse([current], profile: profile, today: sunday)
         let start = Replan.nextStart(current: analysis.mesocycle, block: analysis.block, sessions: [], today: sunday)
         #expect(start == sunday.adding(days: 1))
+        #expect(analysis.nextBlockStart(sessions: [], today: sunday) == start)
         let next = plan(profile, start: start, phases: [], previous: current)
         let saved = Replan.records(next: next, current: current)
         #expect(saved.map(\.id) == [current.id, next.id] && saved[0].block.end == sunday)
@@ -273,6 +274,34 @@ struct ReplanTests {
         let saved = Replan.records(replacing: target, with: plan(profile, start: target.start, phases: [], previous: current))
         #expect(saved.map(\.id) == [current.id, waiting.id])
         #expect(saved[0].block.end == sunday && saved[1].block.start == sunday.adding(days: 1))
+    }
+
+    @Test("What a replan does is said once: after a deload, for a block waiting, in place, or cutting this one short")
+    func theEffectIsSaidOnce() {
+        let block = plan(Fixture.profile(), start: monday, phases: [], loadingWeeks: 4)
+        let wednesday = monday.adding(days: 2)
+        func effect(from start: Day, waiting: Bool = false, deload: Mesocycle? = nil) -> ReplanTarget.Effect {
+            ReplanTarget(mesocycle: block, start: start, waiting: waiting, drift: [], deload: deload).effect
+        }
+        #expect(effect(from: wednesday) == .cutShort)
+        #expect(effect(from: monday) == .inPlace, "it started today")
+        // A block waiting is rebuilt in place too, and the deload before one ends early.
+        #expect(effect(from: monday, waiting: true) == .waiting)
+        #expect(effect(from: monday, waiting: true, deload: block) == .afterDeload)
+        #expect(effect(from: wednesday, deload: block) == .afterDeload)
+    }
+
+    @Test("Stamped, the records are as they were but for the time they're saved")
+    func stampedKeepsTheRecordsAndSetsTheirTime() {
+        let profile = Fixture.profile()
+        let old = plan(profile, start: monday, phases: [], loadingWeeks: 4)
+        let new = plan(profile, start: old.block.end.adding(days: 1), phases: [], previous: old)
+        let now = monday.date().addingTimeInterval(9 * 3600)
+        var expected = [old, new]
+        expected[0].updatedAt = now
+        expected[1].updatedAt = now
+        #expect(Replan.stamped([old, new], now: now) == expected)
+        #expect(Replan.stamped([], now: now).isEmpty)
     }
 
     @Test("Nothing to replan in an assessment, or with no block")

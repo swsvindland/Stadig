@@ -312,28 +312,23 @@ struct InjuryOverrides: View {
                         eyebrow: "Injury", title: "Exercises",
                         detail: "What loads the injured joints is set aside. Tap one to allow it back, or to set it aside too.")
                     InkSearchField(text: $query, prompt: "Search exercises", identifier: "injury.search")
-                    let all = model.catalog.of(kind: .strength).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
                     RowCard {
-                        ForEach(all.filter { injury.affects($0) || injury.removed.contains($0.id) }) { exercise in
-                            let out = injury.excludes(exercise)
+                        ForEach(injury.exercises(in: model.catalog, matching: query), id: \.exercise.id) { row in
                             Button {
                                 // One write: separate writes through the binding would each start from the same value.
                                 var updated = injury
-                                updated.toggleOverride(for: exercise)
+                                updated.toggleOverride(for: row.exercise)
                                 injury = updated
                             } label: {
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                                        Text(
-                                            exercise.joints.filter { injury.joints.contains($0.joint) }.map {
-                                                "\($0.joint.label): \($0.stress.label.lowercased())"
-                                            }.joined(separator: ", ")
-                                        )
-                                        .font(.caption).foregroundStyle(Ink.text3)
+                                        Text(row.exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                                        Text(row.loads.map { "\($0.joint.label): \($0.stress.label.lowercased())" }.joined(separator: ", "))
+                                            .font(.caption).foregroundStyle(Ink.text3)
                                     }
                                     Spacer(minLength: 8)
-                                    Text(out ? "Set aside" : "Allowed").font(.caption.weight(.semibold)).foregroundStyle(out ? Ink.ok : Ink.good)
+                                    Text(row.out ? "Set aside" : "Allowed").font(.caption.weight(.semibold)).foregroundStyle(
+                                        row.out ? Ink.ok : Ink.good)
                                 }
                                 .contentShape(.rect)
                             }

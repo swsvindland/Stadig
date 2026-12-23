@@ -55,4 +55,7 @@ public struct ExerciseGuide: Hashable, Sendable {
 
     /// Nil for an exercise with no drawings yet.
     public static func of(_ exerciseID: String) -> ExerciseGuide? { byID[exerciseID] }
+
+    /// The drawing that stands for the whole drill: its last step's, the drill finished. Nil without a guide.
+    public static func still(of exerciseID: String) -> String? { of(exerciseID)?.steps.last?.drawing }
 }

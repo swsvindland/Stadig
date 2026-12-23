@@ -75,6 +75,24 @@ public struct ReplanTarget: Hashable, Sendable {
     /// Whether it's the next block that's planned, after the deload running now, not one already
     /// planned that's rebuilt.
     public var plansNext: Bool { deload != nil && !waiting }
+
+    /// What a replan does to the plan: which sentence its sheet says, in this order.
+    public enum Effect: String, Sendable {
+        /// The next block from `start`, the deload ending the day before.
+        case afterDeload
+        /// The waiting block, rebuilt for its start.
+        case waiting
+        /// Rebuilt from today, in the old one's place.
+        case inPlace
+        /// Rebuilt from `start`, the block running now stopping there.
+        case cutShort
+    }
+
+    public var effect: Effect {
+        if deload != nil { return .afterDeload }
+        if waiting { return .waiting }
+        return inPlace ? .inPlace : .cutShort
+    }
 }
 
 /// Rebuilding a block already planned, from the settings and Stadig Macro's plan as they are now.
@@ -204,5 +222,14 @@ public enum Replan {
         guard var old = target.deload ?? (target.inPlace ? nil : target.mesocycle), old.block.end >= target.start else { return [new] }
         old.block.endOverride = target.start.adding(days: -1)
         return [old, new]
+    }
+
+    /// Records as they're saved: each with `now` as its time.
+    public static func stamped(_ records: [Mesocycle], now: Date) -> [Mesocycle] {
+        records.map { m in
+            var m = m
+            m.updatedAt = now
+            return m
+        }
     }
 }
