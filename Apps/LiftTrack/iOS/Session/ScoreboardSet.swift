@@ -189,7 +189,7 @@ struct BoardSet: View {
     }
 
     private func hasLoad(_ exercise: Exercise) -> Bool {
-        exercise.loadBasis != .none && kind != .done && !isTimed
+        exercise.loadBasis.showsLoad && kind != .done && !isTimed
     }
 
     private func editable(_ exercise: Exercise) -> Bool { kind != .done && !isTimed }
@@ -203,7 +203,7 @@ struct BoardSet: View {
         case .rated, .warmup, .fast, .repOut:
             let load = Format.load(draft.load, unit: model.gym.unit, basis: exercise.loadBasis)
             let parts = load.split(separator: " ", maxSplits: 1).map(String.init)
-            guard exercise.loadBasis != .none, let number = parts.first, number.contains(where: \.isNumber) else {
+            guard exercise.loadBasis.showsLoad, let number = parts.first, number.contains(where: \.isNumber) else {
                 return .reps(draft.reps)
             }
             return .load(number, unit: parts.count > 1 ? parts[1] : "", reps: draft.reps)

@@ -75,6 +75,10 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
     /// Whether to ask about a sauna or steam room: never asked, and neither is ticked.
     public var asksAboutRecovery: Bool { !recoveryAnswered && !apparatus.contains(where: \.isRecovery) }
 
+    /// Whether Today asks about a sauna or steam room: never for a stand-in gym (not `saved`), whose answer
+    /// would be saved as a new gym over the person's own still on its way.
+    public func asksAboutRecovery(saved: Bool) -> Bool { saved && asksAboutRecovery }
+
     /// The gym with the person's answer: these rooms (none for neither), and asked.
     public func answeringRecovery(_ rooms: Set<Apparatus>) -> Gym {
         var gym = self

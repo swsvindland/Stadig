@@ -223,7 +223,7 @@ struct LiveSessionBuilder {
             lastTime: { number in
                 LastTime.set(analysis.history[exercise.id] ?? [], setNumber: number, today: moment.today, timeZone: moment.zone)
             })
-        let hasLoad = strength && exercise.loadBasis != .none
+        let hasLoad = strength && exercise.loadBasis.showsLoad
         // The parts filled in for this set only: another set's belong to it. So do a cardio piece's clock and numbers.
         let parts = draft.setID == set.id ? draft.parts : nil
         let cardio = controls == .conditioning && draft.cardio?.setID == set.id ? draft.cardio : nil
@@ -379,7 +379,7 @@ struct LiveSessionBuilder {
         else { return nil }
         let exercise = catalog.resolve(logged.exerciseID)
         let increments = increments(for: exercise)
-        let hasLoad = exercise.loadBasis != .none
+        let hasLoad = exercise.loadBasis.showsLoad
         var parts: PartsView?
         if let drafted = edit.draft.parts {
             parts = try partsView(drafted, firstLoad: edit.draft.loadKg, basis: exercise.loadBasis, increments: increments)

@@ -29,7 +29,7 @@ struct WeekQuestionsCard: View {
                             title: "\(session.day.weekday.short) · \(session.title)",
                             choices: SessionEffort.allCases.map { effort in
                                 AnswerChoice(id: effort.rawValue, label: effort.label, isOn: effort == chosen) {
-                                    answer(answers.setting(effort == chosen ? nil : effort, for: session.id))
+                                    answer(answers.tapping(effort, for: session.id))
                                 }
                             },
                             spoken: "How hard was \(session.day.weekday.name)'s \(session.title)", identifier: "week.effort.\(index)")
@@ -41,9 +41,7 @@ struct WeekQuestionsCard: View {
                     title: WeekAnswers.recoveredQuestion,
                     choices: Recovered.allCases.map { recovered in
                         AnswerChoice(id: recovered.rawValue, label: recovered.label, isOn: recovered == answers.recovered) {
-                            var tapped = answers
-                            tapped.recovered = recovered == answers.recovered ? nil : recovered
-                            answer(tapped)
+                            answer(answers.tapping(recovered))
                         }
                     },
                     spoken: "Did you recover between sessions", identifier: "week.recovered")
@@ -81,7 +79,7 @@ struct WeekQuestionsCard: View {
         .accessibilityIdentifier("today.week")
         .sheet(isPresented: $logOther) {
             // On the week's last day, or now if that's still to come.
-            ActivityLogSheet(start: min(Date(), review.range.end.at(hour: 18, minute: 0)))
+            ActivityLogSheet(start: review.logOtherStart(now: Date(), timeZone: .current))
         }
     }
 

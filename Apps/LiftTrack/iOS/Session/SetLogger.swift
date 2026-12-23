@@ -91,7 +91,7 @@ struct SetLogger: View {
     private func strengthControls(set: LiveSet, exercise: Exercise) -> some View {
         @Bindable var draft = draft
         let increments = model.gymForToday.increments(for: exercise)
-        let hasLoad = exercise.loadBasis != .none
+        let hasLoad = exercise.loadBasis.showsLoad
         return VStack(spacing: 12) {
             HStack(spacing: 8) {
                 if hasLoad {
@@ -571,7 +571,7 @@ struct EditSetSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         SheetHeading(eyebrow: "Correct a set", title: exercise.name)
                         HStack(spacing: 8) {
-                            if exercise.loadBasis != .none {
+                            if exercise.loadBasis.showsLoad {
                                 LoadControl(
                                     title: "Weight", load: correctedLoad, increments: increments,
                                     basis: exercise.loadBasis, identifier: "editSet.load")
@@ -582,7 +582,7 @@ struct EditSetSheet: View {
                                 },
                                 identifier: "editSet.reps"
                             )
-                            .frame(maxWidth: exercise.loadBasis != .none ? 140 : .infinity)
+                            .frame(maxWidth: exercise.loadBasis.showsLoad ? 140 : .infinity)
                         }
                         if let parts = Binding($draft.parts) {
                             SetPartsRow(

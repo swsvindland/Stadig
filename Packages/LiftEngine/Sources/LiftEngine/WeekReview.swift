@@ -41,6 +41,11 @@ public struct WeekReview: Hashable, Sendable {
                 type: activity.activity, start: day.at(hour: hour, minute: 0, timeZone: timeZone), minutes: activity.minutes,
                 intensity: activity.intensity, source: .declared(activity.id))
         }
+
+        /// Whether one of its kind is logged within a day of it, as Discipline reads a class: then it isn't asked about.
+        public func isLogged(in activities: [ActivityLog], timeZone: TimeZone) -> Bool {
+            activities.contains { $0.type == activity.activity && abs(Day($0.start, timeZone: timeZone).days(until: day)) <= 1 }
+        }
     }
 
     /// The Monday the week starts on.
@@ -53,6 +58,11 @@ public struct WeekReview: Hashable, Sendable {
 
     /// Whether "Did you recover between sessions?" is asked: there were sessions to recover between.
     public var asksRecovered: Bool { !sessions.isEmpty }
+
+    /// When "Log something else" starts: the week's last day at 18:00, or now if that's still to come.
+    public func logOtherStart(now: Date, timeZone: TimeZone) -> Date {
+        min(now, range.end.at(hour: 18, minute: 0, timeZone: timeZone))
+    }
 
     /// Every question answered: each session's effort, recovering, and no class left to ask about.
     public var complete: Bool {
@@ -75,7 +85,7 @@ public struct WeekReview: Hashable, Sendable {
     ) -> WeekReview? {
         let week = weekAsked(on: today)
         let last = min(week.adding(days: 6), today)
-        let saved = answers.filter { $0.week == week }.max { $0.updatedAt < $1.updatedAt } ?? WeekAnswers(week: week)
+        let saved = WeekAnswers.saved(for: week, in: answers)
         guard !saved.putAway else { return nil }
         let held =
             sessions
@@ -87,10 +97,9 @@ public struct WeekReview: Hashable, Sendable {
         let first = max(week, since)
         for day in first <= last ? DayRange(first, last).days : [] {
             for activity in recurring where activity.weekdays.contains(day.weekday) {
-                let classDay = ClassDay(recurringID: activity.id, day: day)
-                // Logged within a day of it counts, as Discipline reads a class.
-                let logged = activities.contains { $0.type == activity.activity && abs($0.day.days(until: day)) <= 1 }
-                if !logged, !skipped.contains(classDay) { classes.append(Class(classDay: classDay, activity: activity)) }
+                let item = Class(classDay: ClassDay(recurringID: activity.id, day: day), activity: activity)
+                // The device's own zone, the one `ActivityLog.day` reads.
+                if !item.isLogged(in: activities, timeZone: .current), !skipped.contains(item.classDay) { classes.append(item) }
             }
         }
         let review = WeekReview(week: week, sessions: held, classes: classes, answers: saved)

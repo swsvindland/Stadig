@@ -65,7 +65,7 @@ struct TodayView: View {
                     StepsPage(steps: steps)
                 } else if let status = model.analysis?.assessment {
                     let plan = model.plan()
-                    AssessmentPage(status: status, note: plan?.assessment == true ? plan?.notes.first : nil)
+                    AssessmentPage(status: status, note: TodayRows.assessmentNote(plan: plan))
                 }
             }
             #endif
@@ -99,7 +99,7 @@ struct TodayView: View {
     private func column(_ analysis: LiftAnalysis) -> some View {
         let plan = model.live == nil && analysis.next != nil ? model.plan(minutes: minutes) : nil
         // The planner puts the assessment's own note first: it goes on the assessment's page.
-        let assessmentNote = plan?.assessment == true ? plan?.notes.first : nil
+        let assessmentNote = TodayRows.assessmentNote(plan: plan)
         return VStack(alignment: .leading, spacing: 12) {
             header
             ThisWeekStrip(days: model.weekStrip)
@@ -125,7 +125,7 @@ struct TodayView: View {
     /// what's in it; the scores and the things worth doing next beside it.
     private func wide(_ analysis: LiftAnalysis) -> some View {
         let plan = model.live == nil && analysis.next != nil ? model.plan(minutes: minutes) : nil
-        let assessmentNote = plan?.assessment == true ? plan?.notes.first : nil
+        let assessmentNote = TodayRows.assessmentNote(plan: plan)
         return VStack(alignment: .leading, spacing: 12) {
             header
             HStack(alignment: .top, spacing: 16) {
@@ -277,7 +277,7 @@ struct TodayView: View {
     /// which.
     private func next(_ analysis: LiftAnalysis, plan: SessionPlan?, assessmentNote: String?) -> some View {
         // Quests the plan moved out of today's session, when they aren't the day's own already.
-        let moved = plan?.quests.filter { quest in !analysis.quests.contains { $0.id == quest.id } } ?? []
+        let moved = TodayRows.moved(plan: plan, dayQuests: analysis.quests)
         return RowCard {
             if let status = analysis.assessment {
                 NavigationLink {
@@ -288,8 +288,8 @@ struct TodayView: View {
                 .rowButton()
                 .accessibilityIdentifier("today.assessment")
             }
-            ForEach(analysis.actions.prefix(3)) { action in
-                ActionRow(action: action, actionable: actionable(action)) { perform(action) }
+            ForEach(TodayRows.actions(analysis.actions)) { action in
+                ActionRow(action: action, actionable: TodayRows.actionable(action.kind)) { perform(action) }
             }
             if let target = model.replanTarget, !target.drift.isEmpty {
                 // Plan says it all and rebuilds it; here, the first thing that moved.
@@ -320,22 +320,20 @@ struct TodayView: View {
         }
     }
 
-    private func actionable(_ action: NextAction) -> Bool { [.deloadEarly, .checkIn, .measure].contains(action.kind) }
-
     @ViewBuilder
     private func outsideRows() -> some View {
-        let declared = model.profile?.declared(on: model.today) ?? []
-        let todays = model.activities.filter { $0.day == model.today }
-        ForEach(declared) { item in
-            let logged = todays.contains { $0.type == item.activity }
+        let outside = TodayRows.outside(profile: model.profile, activities: model.activities, today: model.today, timeZone: .current)
+        ForEach(outside.declared, id: \.activity.id) { declared in
+            let item = declared.activity
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(item.activity.label) \(item.timeOfDay.label.lowercased())")
                         .font(.callout.weight(.semibold))
-                    Text(logged ? "Logged" : "Log it after class: rounds, effort, how long you lasted.").font(.caption).foregroundStyle(Ink.text2)
+                    Text(declared.logged ? "Logged" : "Log it after class: rounds, effort, how long you lasted.").font(.caption).foregroundStyle(
+                        Ink.text2)
                 }
                 Spacer()
-                if logged {
+                if declared.logged {
                     Circle().fill(Ink.good).frame(width: 8, height: 8).accessibilityLabel("Logged")
                 } else {
                     Button("Log") { logActivity = ActivityLogSheetItem(declared: item) }.secondaryAction().controlSize(.small)
@@ -343,7 +341,7 @@ struct TodayView: View {
                 }
             }
         }
-        ForEach(todays.filter { log in !declared.contains { $0.activity == log.type } }) { log in
+        ForEach(outside.others) { log in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(log.type.label).font(.callout.weight(.semibold))
@@ -583,8 +581,6 @@ struct ScoresCard: View {
     let lines: [StatLine]
     let open: () -> Void
 
-    private static let shown: [StatKind] = [.strength, .endurance, .agility, .discipline]
-
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 14) {
@@ -592,7 +588,7 @@ struct ScoresCard: View {
                 // A column at the accessibility sizes, where half the card can't hold a score's name.
                 let columns = Array(repeating: GridItem(.flexible(), spacing: 18), count: typeSize.isAccessibilitySize ? 1 : 2)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                    ForEach(Self.shown, id: \.self) { stat in
+                    ForEach(TodayRows.scores, id: \.self) { stat in
                         cell(stat, line: lines.first { $0.stat == stat })
                     }
                 }

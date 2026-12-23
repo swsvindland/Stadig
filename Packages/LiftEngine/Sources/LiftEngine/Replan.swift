@@ -118,6 +118,10 @@ public enum Replan {
             drift: drift(current, block: block, schedule: schedule, phases: phases, settings: settings))
     }
 
+    /// What the replan row offers: `target` as the last analysis found it, and nothing while a session is under
+    /// way: it's saved to the block it started in, and a replan after it starts tomorrow.
+    public static func offered(_ found: ReplanTarget?, sessionRunning: Bool) -> ReplanTarget? { sessionRunning ? nil : found }
+
     /// Where the next block starts, planned today: the day after the block running now, so its
     /// deload and check-in stay. In its deload, the coming Monday, the deload ending the Sunday
     /// before, or today when the deload ends sooner: a deload is cut short to start afresh with the

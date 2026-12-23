@@ -174,6 +174,26 @@ struct GymFloorTests {
         #expect(planned.exerciseID == offer.room.id && planned.seconds == offer.minutes * 60)
     }
 
+    @Test("the sauna is said after a session of an hour or more, where there is one")
+    func theSaunaComesAfterAnHour() throws {
+        var gym = Gym.preset(.fullGym, unit: .kg)
+        gym.apparatus.insert(.sauna)
+        let offer = try #require(HeatDose.offer(catalog: Fixture.catalog.all, availability: gym.availability, history: [], fahrenheit: false))
+        #expect(HeatDose.offered(offer, afterMinutes: 60) == offer)
+        #expect(HeatDose.offered(offer, afterMinutes: 59) == nil)
+        #expect(HeatDose.offered(nil, afterMinutes: 90) == nil)
+    }
+
+    @Test("a stand-in gym is never asked about a sauna: its answer would be saved over the person's own")
+    func onlyASavedGymNeverAnsweredIsAsked() {
+        let preset = Gym.preset(.fullGym, unit: .kg)
+        #expect(preset.asksAboutRecovery(saved: true) && !preset.asksAboutRecovery(saved: false))
+        #expect(!preset.answeringRecovery([]).asksAboutRecovery(saved: true))
+        var sauna = preset
+        sauna.apparatus.insert(.sauna)
+        #expect(!sauna.asksAboutRecovery(saved: true))
+    }
+
     @Test("a gym set up before setup asked about a sauna is asked once, and the answer sticks")
     func recoveryQuestion() throws {
         var gym = Gym.preset(.fullGym, unit: .lb)
