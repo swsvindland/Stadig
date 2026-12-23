@@ -95,6 +95,14 @@ public struct LiftSettings: Codable, Hashable, Sendable, Identifiable {
         get { setStyles ?? true }
         set { setStyles = newValue }
     }
+
+    /// As saved over `stored`: stamped, and the phase answer's day moved to today when the answer changed.
+    public func saved(over stored: LiftSettings, today: Day, now: Date) -> LiftSettings {
+        var settings = self
+        if settings.selfReportedPhase != stored.selfReportedPhase { settings.selfReportedPhaseSince = today }
+        settings.updatedAt = now
+        return settings
+    }
 }
 
 // MARK: - Programs
@@ -413,6 +421,22 @@ public struct Mesocycle: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var exerciseIDs: Set<String> { Set(days.flatMap { $0.strengthSlots.map(\.exerciseID) }) }
+
+    /// One slot of one day swapped for another exercise for the rest of the block, saying why on the slot.
+    /// Nil when the day or slot isn't there, or it's the exercise already.
+    public func swapping(slot slotID: UUID, day dayID: UUID, to exerciseID: String, catalog: ExerciseCatalog) -> Mesocycle? {
+        guard let d = days.firstIndex(where: { $0.id == dayID }) else { return nil }
+        var m = self
+        for b in m.days[d].blocks.indices {
+            guard let s = m.days[d].blocks[b].slots.firstIndex(where: { $0.id == slotID }) else { continue }
+            let current = catalog.resolve(m.days[d].blocks[b].slots[s].exerciseID)
+            guard current.id != exerciseID else { return nil }
+            m.days[d].blocks[b].slots[s].exerciseID = exerciseID
+            m.days[d].blocks[b].slots[s].reason = "You swapped this in for \(current.name)."
+            return m
+        }
+        return nil
+    }
 }
 
 // MARK: - Sessions

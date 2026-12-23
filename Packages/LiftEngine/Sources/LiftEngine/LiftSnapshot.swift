@@ -151,4 +151,53 @@ public struct LiftSnapshot: Sendable {
         return SessionPlanner.plan(
             day, of: next.mesocycle, on: today, context: context, budgetMinutes: minutesAvailable ?? next.mesocycle.minutesPerSession)
     }
+
+    // MARK: A stored day
+
+    /// A stored day as the session will run it, and as everything showing one shows it: lifts, cardio,
+    /// then mobility while it's offered, for `minutes`, the block's length or the one it's fitted to:
+    /// the mobility is what a session now would have. No lift is paired while supersets are off, as
+    /// the session runs them then. Slot ids are kept.
+    public func shown(_ day: PlannedDay, minutes: Int) -> PlannedDay {
+        inSessionOrder(day, minutes: minutes).showingSupersets(settings.pairsSupersets)
+    }
+
+    /// The weeks each of a day's lifts ends in a rest-pause or drop set, by slot and then loading
+    /// week, as the session planner will style them (`SetStyles.byWeek`). It's the day's few slots
+    /// over the block's weeks, with each lift's history a lookup in what the analysis already
+    /// gathered rather than a pass over the sessions, so a screen can ask once per day as it draws.
+    public func slotStyles(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: [Int: SetStyle]] {
+        guard let analysis else { return [:] }
+        return SetStyles.byWeek(
+            day, of: mesocycle, catalog: catalog, experience: profile.experience, settings: settings, history: analysis.history)
+    }
+
+    /// "Weeks 3–4: 2 × 12, then a drop set" for each of a day's lifts that's styled in some week, by
+    /// slot.
+    public func styleLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
+        let styles = slotStyles(for: day, of: mesocycle)
+        var lines: [UUID: String] = [:]
+        for slot in day.strengthSlots {
+            guard let weeks = styles[slot.id] else { continue }
+            lines[slot.id] = ProgramLayout.styleLine(
+                ProgramLayout.setsByWeek(slot, block: mesocycle.block, styles: weeks), reps: slot.repRange.label)
+        }
+        return lines
+    }
+
+    /// What Plan's day cards and pages say under a lift, by slot: the weeks it's styled, or "Then 2 fast
+    /// sets of 3" for the lift a strength block's day ends fast (a main lift, which is never styled).
+    public func setLines(for day: PlannedDay, of mesocycle: Mesocycle) -> [UUID: String] {
+        var lines = styleLines(for: day, of: mesocycle)
+        for slot in day.strengthSlots where lines[slot.id] == nil { lines[slot.id] = FastSets.line(slot) }
+        return lines
+    }
+
+    /// Replacements for a slot's exercise for the rest of the block: the same movement first,
+    /// filtered by the gym, any injury and the exercises set aside.
+    public func swapCandidates(for exerciseID: String, limit: Int = 20) -> [Exercise] {
+        Substitutions.candidates(
+            for: catalog.resolve(exerciseID), in: catalog.all, availability: gym.availability,
+            injuries: analysis?.life.injuries ?? [], avoid: settings.avoid, limit: limit)
+    }
 }
