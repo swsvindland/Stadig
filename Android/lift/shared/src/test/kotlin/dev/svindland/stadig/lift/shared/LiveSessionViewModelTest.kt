@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import androidx.lifecycle.SavedStateHandle
 import dev.svindland.stadig.lift.shared.LiveFixtures.START
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -50,7 +51,7 @@ class LiveSessionViewModelTest {
         }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher), alarm)
 
     private fun TestScope.viewModel(model: LiftAppModel = model()) =
-        LiveSessionViewModel(model, {
+        LiveSessionViewModel(model, SavedStateHandle(), {
             START +
                 testScheduler.currentTime
         })

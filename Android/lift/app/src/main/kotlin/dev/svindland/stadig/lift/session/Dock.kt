@@ -138,27 +138,35 @@ fun Dock(
                 )
             }
         }
-        if (announcement.text.isNotEmpty()) {
-            Box(
-                Modifier
-                    .size(1.dp)
-                    .testTag("session.announcement")
-                    // The same words said twice in a row are still a change: a zero-width mark on every other one.
-                    .semantics {
-                        liveRegion = LiveRegionMode.Polite
-                        contentDescription = announcement.text + if (announcement.count % 2 == 0) "​" else ""
-                    },
-            )
-        }
+        Said(announcement, tag = "session.announcement")
     }
 }
 
-/** What the dock last said to a screen reader, and how many times it has said something. */
-private data class Announcement(
+/** What was last said to a screen reader, and how many times something was. */
+internal data class Announcement(
     val text: String,
     val count: Int,
 ) {
     fun say(words: String) = Announcement(words, count + 1)
+}
+
+/** Says an [announcement] through a polite live region, once each time it changes; nothing until there is one. */
+@Composable
+internal fun Said(
+    announcement: Announcement,
+    tag: String,
+) {
+    if (announcement.text.isEmpty()) return
+    Box(
+        Modifier
+            .size(1.dp)
+            .testTag(tag)
+            // The same words said twice in a row are still a change: a zero-width mark on every other one.
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = announcement.text + if (announcement.count % 2 == 0) "​" else ""
+            },
+    )
 }
 
 /** The raised slab the dock sits in, at the bottom of the screen in thumb reach; it scrolls when large text makes it tall. */

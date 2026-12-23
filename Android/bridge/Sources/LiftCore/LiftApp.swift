@@ -35,6 +35,9 @@ public final class LiftApp {
     /// The correction that is open and the sauna's thermometer and timer: kept here, in memory, so a screen that is made again finds them.
     var edit: EditState?
     var heat: HeatDraft?
+    /// Which exercise the session's page shows, for as long as the requests go on naming it (`SessionRequest.look`). The screen's own,
+    /// as on iOS: never in the file.
+    var look = SessionLook()
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again

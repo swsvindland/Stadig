@@ -87,6 +87,7 @@ extension LiftApp {
         var mobility: MobilityQuestion
         var edit: EditState?
         var heat: HeatDraft?
+        var look = SessionLook()
         /// The session changed: it is written to the file and moves the revision.
         var changed = false
         var typedInvalid = false
@@ -115,7 +116,8 @@ extension LiftApp {
         -> LiveSessionScreen
     {
         let state = try current(moment)
-        var work = Working(live: live, draft: draft, mobility: mobility, edit: edit, heat: heat)
+        var work = Working(
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, look: Self.look(request.look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
 
@@ -186,8 +188,8 @@ extension LiftApp {
         var editView: EditView?
         if let live = work.live, let context {
             let builder = LiveSessionBuilder(
-                live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, snapshot: context.snapshot,
-                analysis: context.analysis, moment: moment)
+                live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, look: work.look,
+                snapshot: context.snapshot, analysis: context.analysis, moment: moment)
             view = try builder.view()
             if let edit = work.edit { editView = try builder.editView(edit) }
         }
@@ -197,6 +199,7 @@ extension LiftApp {
         mobility = work.mobility
         edit = work.edit
         heat = work.heat
+        look = work.look
         if let discarded = work.discarded { finished[discarded] = Finished(summary: nil) }
         if work.changed { revision += 1 }
         return LiveSessionScreen(status: status(moment), live: view, ended: ended?.uuidString, typedInvalid: work.typedInvalid, edit: editView)

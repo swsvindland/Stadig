@@ -41,6 +41,10 @@ struct SessionRequest: Codable, Equatable {
     var exerciseID: String?
     /// cardioStep and cardioType: which number (`CardioFieldView.field`).
     var field: String?
+    /// Any action: the exercise the page shows in place of the one in front of you (an `OtherRow.itemID`), opened by the first request
+    /// that names it. None, or one that isn't in the session, follows the session. Never saved: `LiveView.look` answers whether it
+    /// still shows.
+    var look: String?
 }
 
 /// The session screen after a request: whether there's a session and everything the page and the dock show.
@@ -85,13 +89,17 @@ struct LiveView: Codable, Equatable {
     var exercises: Int
     /// One ruler for each exercise, up to `StripFacts.rulersUpTo`; nil past it, where the bar is `progress`.
     var strip: [StripRuler]?
+    /// The exercise the page shows: the one in front of you (the last once every set is done), or the one looked at.
     var focus: FocusView?
+    /// What comes after the exercise in front of you; nil while another shows.
     var next: NextExerciseView?
+    /// What's said over and under another exercise that shows in place of the one in front of you; nil while the page follows the session.
+    var look: LookView?
     var others: [OtherRow]
     /// The plan's notes for the day.
     var notes: [String]
     var dock: DockView
-    /// The exercise in front of you's menu; nil once every set is done.
+    /// The menu of the exercise that shows; nil once every set is done and none is looked at.
     var options: ItemOptionsView?
     /// The feedback sheet's joints: `Joint.allCases`, raw value and label.
     var joints: [ChoiceOption]
@@ -102,7 +110,30 @@ struct StripRuler: Codable, Equatable {
     var skipped: Bool
 }
 
-/// The exercise in front of you: what it is, how to do it today and its sets.
+/// Another exercise than the one in front of you, opened from "The whole session" (`SessionLook`).
+struct LookView: Codable, Equatable {
+    /// The exercise that shows, which is `LiveView.focus`: what the next request names to keep it.
+    var itemID: String
+    var doNow: DoNowView?
+    var back: BackView
+}
+
+/// "Do this now" for the exercise looked at (`DoNowOffer`).
+struct DoNowView: Codable, Equatable {
+    /// Whether the button shows. Without it the words say why.
+    var offered: Bool
+    /// `DoNowOffer.words`: what waits for it, or why it isn't offered.
+    var words: String
+}
+
+/// The way back to the exercise in front of you, or to the last one once every set is done.
+struct BackView: Codable, Equatable {
+    var name: String
+    /// now, upNext (while a rest runs) or done (every set is).
+    var state: String
+}
+
+/// The exercise the page shows: what it is, how to do it today and its sets.
 struct FocusView: Codable, Equatable {
     var itemID: String
     var name: String
@@ -211,6 +242,8 @@ struct OtherRow: Codable, Equatable {
     var itemID: String
     var name: String
     var current: Bool
+    /// The one the page shows: the current one, unless another is looked at.
+    var shown: Bool
     /// Every set done, and not skipped.
     var done: Bool
     var skipped: Bool

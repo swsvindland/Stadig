@@ -220,7 +220,7 @@ private fun RoundButton(
 }
 
 /**
- * The session's menu, as iOS's: the exercise in front of you's own items by what Swift's [options] offer (swap it, add a set, do a
+ * The session's menu, as iOS's: the items of the exercise that shows, by what Swift's [options] offer (swap it, add a set, do a
  * superset separately or as straight sets, skip it), then Finish now and Discard session, which are there whatever the exercise
  * is: the menu has them even once every set is done, when [options] and [itemId] are null.
  */
@@ -290,7 +290,7 @@ private fun MenuItem(
 }
 
 /**
- * The items an exercise's menu offers by [options]: Do this now (a row's, not the exercise in front of you's), Swap exercise
+ * The items an exercise's menu offers by [options]: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
  * (which opens the swap for [itemId] through [onSwap]), Add a set, Do separately, Straight sets instead and Skip. Each other
  * sends its action for [itemId]; all of them close the menu with [dismiss].
  */
@@ -325,7 +325,7 @@ internal fun ItemMenuItems(
             modifier = Modifier.testTag(tag),
         )
     }
-    item(options.doNow, R.string.session_do_now, "session.doNow", SessionActions.DO_NOW)
+    item(options.doNow, R.string.session_do_now, "session.itemDoNow", SessionActions.DO_NOW)
     if (options.swap) {
         MenuItem(R.string.session_swap, "session.swap") {
             dismiss()

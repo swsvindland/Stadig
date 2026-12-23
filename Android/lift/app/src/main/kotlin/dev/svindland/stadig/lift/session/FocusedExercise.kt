@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -30,7 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.SpanStyle
@@ -65,6 +70,7 @@ import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
+import dev.svindland.stadig.lift.shared.LookView
 import dev.svindland.stadig.lift.shared.NextExerciseView
 import dev.svindland.stadig.lift.shared.OtherRow
 import dev.svindland.stadig.lift.shared.RowState
@@ -75,25 +81,30 @@ import dev.svindland.stadig.lift.shared.WarmupsView
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** The page's scrolling content: the exercise in front of you, the next one and the whole session. */
+/**
+ * The page's scrolling content: the exercise in front of you, the next one and the whole session. Or another one opened from the
+ * whole session with [onLook] (`LiveView.look`), with Do this now in place of what's next.
+ */
 @Composable
 internal fun SessionBody(
     live: LiveView,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
+    onLook: (OtherRow) -> Unit,
 ) {
     val resting = live.dock.kind == DockKind.Rest
-    live.focus?.let { FocusedExercise(it, resting, send) }
+    live.focus?.let { FocusedExercise(it, resting, live.look, send) }
     live.next?.let { NextLine(it) }
-    WholeSession(live, send, onSwap)
+    WholeSession(live, send, onSwap, onLook)
     Spacer(Modifier.height(12.dp))
 }
 
-/** The exercise in front of you: what it is and how to do it today, then its sets. */
+/** The exercise the page shows: what it is and how to do it today, then its sets. [look] is there when it isn't the one in front of you. */
 @Composable
 private fun FocusedExercise(
     focus: FocusView,
     resting: Boolean,
+    look: LookView?,
     send: (SessionRequest) -> Unit,
 ) {
     val strings = strings()
@@ -106,7 +117,8 @@ private fun FocusedExercise(
             Eyebrow(
                 LiveText.eyebrow(focus, strings),
                 modifier = Modifier.testTag("session.eyebrow"),
-                color = LocalAccent.current.resolve(),
+                // The accent is for the exercise in front of you.
+                color = if (look == null) LocalAccent.current.resolve() else Ink.text3.resolve(),
             )
             BasicText(
                 focus.name,
@@ -143,6 +155,13 @@ private fun FocusedExercise(
             focus.advice?.let {
                 BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
             }
+        }
+        look?.doNow?.let {
+            DoNowRow(
+                it,
+                onDoNow = { send(SessionRequest.of(SessionActions.DO_NOW, itemID = look.itemID)) },
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
         val conditioning = focus.conditioning
         if (conditioning != null) {
@@ -526,18 +545,16 @@ private fun NextLine(next: NextExerciseView) {
     }
 }
 
-/** Every exercise, with how far along it is and what can be done to it, under the plan's notes for the day. */
+/** Every exercise: a tap opens it on the page, its menu says what can be done to it. The plan's notes for the day head it. */
 @Composable
 private fun WholeSession(
     live: LiveView,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
+    onLook: (OtherRow) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Eyebrow(
-            stringResource(R.string.session_whole),
-            modifier = Modifier.padding(horizontal = 4.dp).padding(top = 14.dp),
-        )
+        WholeSessionTitle()
         if (live.notes.isNotEmpty()) {
             Column(
                 Modifier
@@ -557,8 +574,34 @@ private fun WholeSession(
         Column(Modifier.fillMaxWidth().inkCard().padding(horizontal = 14.dp)) {
             live.others.forEachIndexed { index, row ->
                 if (index > 0) Hairline()
-                OtherExerciseRow(row, send, onSwap)
+                OtherExerciseRow(row, send, onSwap, onOpen = { onLook(row) })
             }
+        }
+    }
+}
+
+/** The section's name, and what a tap on a row does; under the name at large text, where the two don't fit side by side. */
+@Composable
+private fun WholeSessionTitle() {
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 14.dp)
+    val title: @Composable (Modifier) -> Unit = {
+        Eyebrow(stringResource(R.string.session_whole), modifier = it.semantics { heading() })
+    }
+    val hint: @Composable () -> Unit = {
+        BasicText(
+            stringResource(R.string.session_whole_hint),
+            style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()),
+        )
+    }
+    if (largeText()) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            title(Modifier)
+            hint()
+        }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            title(Modifier.weight(1f))
+            hint()
         }
     }
 }
@@ -567,35 +610,77 @@ private fun WholeSession(
 private const val BACK = 0.6f
 private const val INCREASED_BACK = 0.8f
 
-/** A row of the whole session: its name, how far along, a mark for now or done, and its menu. */
+/** The wash behind the row that shows in place of the current one: how strong, how far past the row's sides, and its corners. */
+private const val WASH = 0.06f
+private val WASH_BLEED = 8.dp
+private val WASH_CORNER = 12.dp
+
+/** A row of the whole session: its name, how far along and a mark for now or done, which open it ([onOpen]), and its menu. */
 @Composable
 private fun OtherExerciseRow(
     row: OtherRow,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
+    onOpen: () -> Unit,
+) {
+    // A row that is over, finished or skipped, steps back unless it is the one that shows, as iOS's `setBack`: the engine's
+    // two facts, which iOS's `isDone` is the either of.
+    val over = (row.done || row.skipped) && !row.shown
+    val contrast = LocalIncreasedContrast.current
+    val wash = if (row.shown && !row.current) Ink.text.resolve().copy(alpha = WASH) else Color.Transparent
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val bleed = WASH_BLEED.toPx()
+                drawRoundRect(
+                    wash,
+                    topLeft = Offset(-bleed, 0f),
+                    size = Size(size.width + 2 * bleed, size.height),
+                    cornerRadius = CornerRadius(WASH_CORNER.toPx()),
+                )
+            }.alpha(
+                if (!over) {
+                    1f
+                } else if (contrast) {
+                    INCREASED_BACK
+                } else {
+                    BACK
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OpensExercise(row, onOpen, Modifier.weight(1f))
+        // A row without a menu keeps its room, so the marks and the chevrons line up.
+        if (row.options.offersAnything()) RowMenu(row, send, onSwap) else Spacer(Modifier.width(ROW_MENU))
+    }
+}
+
+/** The part of a row that opens its exercise: the row's full height, and all of it but the menu. */
+@Composable
+private fun OpensExercise(
+    row: OtherRow,
+    onOpen: () -> Unit,
+    modifier: Modifier,
 ) {
     val strings = strings()
-    // A row that is over, finished or skipped, steps back unless it is the one in front of you, as iOS's `setBack`: the engine's
-    // two facts, which iOS's `isDone` is the either of.
-    val over = (row.done || row.skipped) && !row.current
-    val contrast = LocalIncreasedContrast.current
+    // Nothing further to open on the one that shows, so nothing is said of what a tap does.
+    val hint =
+        when {
+            row.shown -> null
+            row.current -> stringResource(R.string.session_look_back_hint)
+            else -> stringResource(R.string.session_look_hint)
+        }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(
-            if (!over) {
-                1f
-            } else if (contrast) {
-                INCREASED_BACK
-            } else {
-                BACK
-            },
-        ),
+        modifier
+            .heightIn(min = 52.dp)
+            .testTag("session.exercise")
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
+            .semantics { if (row.shown) selected = true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            Modifier.weight(1f).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 row.name,
                 style =
@@ -623,11 +708,20 @@ private fun OtherExerciseRow(
         } else if (row.done && !row.skipped) {
             Tick(stringResource(R.string.session_done))
         }
-        if (row.options.offersAnything()) RowMenu(row, send, onSwap)
+        // Its room stays on the one that shows, so the column lines up.
+        Image(
+            painterResource(DesignR.drawable.ic_chevron_right),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(Ink.text3.resolve()),
+            modifier = Modifier.size(16.dp).alpha(if (row.shown) 0f else 1f),
+        )
     }
 }
 
-/** An exercise row's menu, a fingertip across. */
+/** A row's menu button: a fingertip across. */
+private val ROW_MENU = 48.dp
+
+/** An exercise row's menu. */
 @Composable
 private fun RowMenu(
     row: OtherRow,
@@ -639,7 +733,7 @@ private fun RowMenu(
     Box {
         Box(
             Modifier
-                .size(48.dp)
+                .size(ROW_MENU)
                 .testTag("session.itemOptions")
                 .clickable(role = Role.Button) { open = true }
                 .semantics { contentDescription = description },

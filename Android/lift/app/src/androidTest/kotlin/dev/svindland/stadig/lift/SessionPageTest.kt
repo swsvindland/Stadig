@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
@@ -138,7 +139,8 @@ class SessionPageTest {
                 LocalDensity provides if (fontScale == null) base else Density(base.density, fontScale),
             ) {
                 StadigTheme(accent = Ink.lift) {
-                    val session = viewModel { LiveSessionViewModel(made, System::currentTimeMillis) }
+                    val session =
+                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), System::currentTimeMillis) }
                     SessionPage(
                         session,
                         onMinimize = {},
@@ -344,6 +346,25 @@ class SessionPageTest {
         }
         assertTrue("The countdown is in the dock", exists("rest.clock"))
         assertPillShown("session.setNumber")
+    }
+
+    @Test
+    fun atTwiceTheFontAnExerciseLookedAtIsNotCutOff() {
+        hostPage(fontScale = 2f, sessionAt = "rest")
+        waitFor("rest.clock")
+        rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
+        waitFor("session.backToCurrent")
+        for (tag in listOf("session.exerciseName", "session.doNow", "session.doNowNote", "session.backToCurrent")) {
+            assertUncut(tag)
+        }
+        // The dock is out of the way of its sets, and the bar keeps the rest's countdown.
+        assertFalse("The dock is folded away", exists("session.dock"))
+        val said = words("session.backToCurrent")
+        assertTrue("The bar has no countdown: $said", Regex("""\d+:\d\d""").containsMatchIn(said))
+        assertUncut("session.exercise", index = 2)
+        rule.onNodeWithTag("session.backToCurrent").performClick()
+        waitFor("session.dock")
+        assertTrue("The rest is as it was", exists("rest.clock"))
     }
 
     /** The node's bounds sit inside the screen's, and no text in it is laid out cut off. */

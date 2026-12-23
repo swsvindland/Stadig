@@ -37,6 +37,11 @@ data class SessionRequest(
     val exerciseID: String?,
     /** cardioStep and cardioType: which number. */
     val field: CardioField?,
+    /**
+     * Any action: the exercise the page shows in place of the one in front of you ([OtherRow.itemID]). The ViewModel fills it in as
+     * it sends ([LiveSessionViewModel.look]); a page's own requests leave it null.
+     */
+    val look: String?,
 ) {
     companion object {
         /** A request with only the fields [action] reads; the rest are null. */
@@ -53,7 +58,22 @@ data class SessionRequest(
             part: Int? = null,
             exerciseID: String? = null,
             field: CardioField? = null,
-        ) = SessionRequest(action, itemID, setID, minutes, rating, reps, step, text, draft, part, exerciseID, field)
+            look: String? = null,
+        ) = SessionRequest(
+            action,
+            itemID,
+            setID,
+            minutes,
+            rating,
+            reps,
+            step,
+            text,
+            draft,
+            part,
+            exerciseID,
+            field,
+            look,
+        )
     }
 }
 
@@ -155,13 +175,17 @@ data class LiveView(
     val exercises: Int,
     /** One ruler for each exercise, up to a count Swift decides; null past it, where the bar is [progress]. */
     val strip: List<StripRuler>?,
+    /** The exercise the page shows: the one in front of you (the last once every set is done), or the one looked at. */
     val focus: FocusView?,
+    /** What comes after the exercise in front of you; null while another shows. */
     val next: NextExerciseView?,
+    /** Another exercise than the one in front of you shows; null while the page follows the session. */
+    val look: LookView?,
     val others: List<OtherRow>,
     /** The plan's notes for the day. */
     val notes: List<String>,
     val dock: DockView,
-    /** The exercise in front of you's menu; null once every set is done. */
+    /** The menu of the exercise that shows; null once every set is done and none is looked at. */
     val options: ItemOptionsView?,
     /** The feedback sheet's joints: raw value ([ChoiceOption.id]) and label. */
     val joints: List<ChoiceOption>,
@@ -173,7 +197,32 @@ data class StripRuler(
     val skipped: Boolean,
 )
 
-/** The exercise in front of you: what it is, how to do it today and its sets. */
+/** Another exercise than the one in front of you, opened from "The whole session". */
+@Serializable
+data class LookView(
+    /** The exercise that shows, which is [LiveView.focus]. */
+    val itemID: String,
+    val doNow: DoNowView?,
+    val back: BackView,
+)
+
+/** "Do this now" for the exercise looked at. */
+@Serializable
+data class DoNowView(
+    /** Whether the button shows. Without it the words say why. */
+    val offered: Boolean,
+    /** What waits for it, or why it isn't offered, in the engine's words. */
+    val words: String,
+)
+
+/** The way back to the exercise in front of you, or to the last one once every set is done. */
+@Serializable
+data class BackView(
+    val name: String,
+    val state: BackState,
+)
+
+/** The exercise the page shows: what it is, how to do it today and its sets. */
 @Serializable
 data class FocusView(
     val itemID: String,
@@ -291,6 +340,8 @@ data class OtherRow(
     val itemID: String,
     val name: String,
     val current: Boolean,
+    /** The one the page shows: the current one, unless another is looked at. */
+    val shown: Boolean,
     /** Every set done, and not skipped. */
     val done: Boolean,
     val skipped: Boolean,
@@ -611,6 +662,21 @@ enum class LineKind {
 
     @SerialName("load")
     Load,
+}
+
+/** What the exercise in front of you is to someone looking at another. */
+@Serializable
+enum class BackState {
+    @SerialName("now")
+    Now,
+
+    /** A rest runs before its next set. */
+    @SerialName("upNext")
+    UpNext,
+
+    /** Every set of the session is done. */
+    @SerialName("done")
+    Done,
 }
 
 @Serializable

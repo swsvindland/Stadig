@@ -75,6 +75,7 @@ object LiveFixtures {
         itemID = itemID,
         name = itemID,
         current = false,
+        shown = false,
         done = done,
         skipped = false,
         conditioning = null,
@@ -108,6 +109,7 @@ object LiveFixtures {
         dock: DockView,
         id: String = "session-1",
         startedMillis: Long = START,
+        look: LookView? = null,
     ) = LiveView(
         id = id,
         title = "Upper A",
@@ -118,6 +120,7 @@ object LiveFixtures {
         strip = null,
         focus = null,
         next = null,
+        look = look,
         others = emptyList(),
         notes = emptyList(),
         dock = dock,
@@ -135,6 +138,23 @@ object LiveFixtures {
         revision: Long = 1,
         startedMillis: Long = START,
     ) = screen(live(dock(DockKind.Logger), startedMillis = startedMillis), status(revision))
+
+    /** The exercise [itemID] looked at in place of the one in front, over the dock. */
+    fun lookScreen(
+        itemID: String,
+        revision: Long = 1,
+    ) = screen(
+        live(
+            dock(DockKind.Logger),
+            look =
+                LookView(
+                    itemID = itemID,
+                    doNow = DoNowView(offered = true, words = "Bench waits until it's done."),
+                    back = BackView(name = "Bench", state = BackState.Now),
+                ),
+        ),
+        status(revision),
+    )
 
     fun restScreen(
         endsAtMillis: Long,

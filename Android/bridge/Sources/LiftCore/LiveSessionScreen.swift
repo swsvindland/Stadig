@@ -15,6 +15,8 @@ struct LiveSessionBuilder {
     let mobility: MobilityQuestion
     /// The sauna's thermometer and timer, when they are the set in front's.
     let heat: HeatDraft?
+    /// Which exercise the page shows.
+    let look: SessionLook
     let snapshot: LiftSnapshot
     let analysis: LiftAnalysis
     /// The gym as today's life modes leave it: where the steps and the plates come from.
@@ -28,13 +30,14 @@ struct LiveSessionBuilder {
     var distance: DistanceUnit { snapshot.profile.units.distance }
 
     init(
-        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, snapshot: LiftSnapshot,
-        analysis: LiftAnalysis, moment: LiftApp.Moment
+        live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil,
+        look: SessionLook = SessionLook(), snapshot: LiftSnapshot, analysis: LiftAnalysis, moment: LiftApp.Moment
     ) {
         self.live = live
         self.draft = draft
         self.mobility = mobility
         self.heat = heat
+        self.look = look
         self.snapshot = snapshot
         self.analysis = analysis
         gymToday = snapshot.gymForToday
@@ -47,21 +50,22 @@ struct LiveSessionBuilder {
 
     func view() throws(LiftCoreError) -> LiveView {
         let current = live.current
-        // The exercise in front of you, or the last one once every set is done.
-        let focusIndex = current?.item ?? live.items.indices.last
+        // The one looked at, else the exercise in front of you, or the last one once every set is done.
+        let focusIndex = look.shown(in: live)
+        let looking = lookView()
         var focus: FocusView?
         if let focusIndex { focus = try self.focus(focusIndex) }
         var next: NextExerciseView?
-        if let focusIndex, let following = live.nextItem(after: focusIndex) { next = try nextLine(following) }
+        if looking == nil, let focusIndex, let following = live.nextItem(after: focusIndex) { next = try nextLine(following) }
         var others: [OtherRow] = []
-        for index in live.items.indices { others.append(try other(index, current: current?.item == index)) }
+        for index in live.items.indices { others.append(try other(index, current: current?.item == index, shown: focusIndex == index)) }
         return LiveView(
             id: live.id.uuidString, title: live.plan.title, startedMillis: Self.millis(live.startedAt), progress: live.progress,
             exercise: current.map { $0.item + 1 }, exercises: live.items.count,
             strip: live.items.count <= StripFacts.rulersUpTo
                 ? live.items.map { StripRuler(done: StripFacts.done($0), skipped: $0.skipped) } : nil,
-            focus: focus, next: next, others: others, notes: live.plan.notes, dock: try dock(),
-            options: current.map { ItemOptionsView(ItemOptions.of($0.item, in: live, current: true, catalog: catalog)) },
+            focus: focus, next: next, look: looking, others: others, notes: live.plan.notes, dock: try dock(),
+            options: shownOptions(),
             joints: Joint.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label) })
     }
 
@@ -155,11 +159,11 @@ struct LiveSessionBuilder {
     }
 
     /// One row of "The whole session": how far along it is is `ItemProgress`'s one case.
-    private func other(_ index: Int, current: Bool) throws(LiftCoreError) -> OtherRow {
+    private func other(_ index: Int, current: Bool, shown: Bool) throws(LiftCoreError) -> OtherRow {
         let item = live.items[index]
         var row = OtherRow(
-            itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, done: item.isDone && !item.skipped,
-            skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
+            itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, shown: shown,
+            done: item.isDone && !item.skipped, skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
             options: ItemOptionsView(ItemOptions.of(index, in: live, current: current, catalog: catalog)))
         switch ItemProgress.of(item, distance: distance) {
         case .skipped: row.skipped = true

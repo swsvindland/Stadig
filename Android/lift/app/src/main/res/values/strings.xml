@@ -169,11 +169,23 @@
     <string name="session_instead_of">Instead of %1$s</string>
     <string name="session_next">Next</string>
     <string name="session_whole">The whole session</string>
+    <string name="session_whole_hint">Tap one to see its sets</string>
     <string name="session_now">Now</string>
     <string name="session_up_next">Up next</string>
     <string name="session_done">Done</string>
     <string name="session_edit_hint">Edit this set</string>
     <string name="session_item_options">%1$s options</string>
+
+    <!-- Another exercise looked at in place of the one in front of you (ExerciseLook.swift). What becomes of the one in front of you
+         is the engine's sentence. The first two are what TalkBack says a row's double tap does. -->
+    <string name="session_look_hint">Show its sets</string>
+    <string name="session_look_back_hint">Go back to it</string>
+    <string name="session_showing">Showing %1$s</string>
+    <string name="session_back">Back</string>
+    <string name="session_back_to">Back to %1$s</string>
+    <!-- The exercise, and the rest's time left where the dock under the bar is folded away. -->
+    <string name="session_back_to_resting">Back to %1$s, %2$s</string>
+    <string name="session_back_hint">The exercise you\'re on</string>
 
     <!-- An exercise's menu. -->
     <string name="session_add_set">Add a set</string>

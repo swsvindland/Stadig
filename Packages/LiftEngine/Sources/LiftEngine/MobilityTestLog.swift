@@ -36,6 +36,22 @@ extension LiftState {
     public var mobilityResults: [MobilityResult] { (mobility + sessions.flatMap(\.tests)).sorted { $0.day < $1.day } }
 }
 
+extension MobilityTest {
+    /// A result of this test as it reads: its rating's word, the seconds held or the centimetres reached.
+    public func words(_ value: Double) -> String {
+        switch measure {
+        case .quality: ratings[clamp(Int(value), 0, ratings.count - 1)]
+        case .seconds: "\(value.formatted(.number.precision(.fractionLength(0)))) s"
+        case .centimetres: "\(value.formatted(.number.precision(.fractionLength(0...1)))) cm"
+        }
+    }
+}
+
+extension MobilityResult {
+    /// A session's mobility test as done: "Clean", or "35 s · it hurt".
+    public var words: String { test.words(value) + (painful ? " · it hurt" : "") }
+}
+
 extension LiveItem {
     /// The mobility test this is, nil for everything else in a session.
     public var mobilityTest: MobilityTest? { MobilityTest(exerciseID: exerciseID) }

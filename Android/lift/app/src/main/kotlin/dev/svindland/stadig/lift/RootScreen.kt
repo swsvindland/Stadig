@@ -99,6 +99,7 @@ private fun RootContent(
                         model,
                         initial = arguments.firstBackStack(),
                         sessionSheet = arguments.sessionSheet,
+                        sessionLook = arguments.sessionLook,
                         arguments = arguments,
                     )
                 } else {

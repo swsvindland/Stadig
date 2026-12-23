@@ -272,6 +272,7 @@
         },
         "setsCount" : 3,
         "setsDone" : 1,
+        "shown" : true,
         "skipped" : false
       },
       {
@@ -290,6 +291,7 @@
           "swap" : true,
           "weightSteps" : false
         },
+        "shown" : false,
         "skipped" : true
       }
     ],

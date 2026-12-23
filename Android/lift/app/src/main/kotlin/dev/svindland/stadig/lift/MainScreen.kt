@@ -59,13 +59,14 @@ fun MainScreen(
     modifier: Modifier = Modifier,
     initial: List<NavKey> = listOf(TodayKey),
     sessionSheet: String? = null,
+    sessionLook: Int? = null,
     arguments: LaunchArguments = LaunchArguments.NONE,
 ) {
     val backStack = rememberNavBackStack(*initial.toTypedArray())
     // The ids already opened: kept through a recreate, so a rotation doesn't open the same summary again.
     val opened = rememberSaveable { arrayListOf<String>() }
-    // The debug launch's `-sessionSheet` opens its sheet once, over the first session page, not again when the session is resumed.
-    var sheetLaunched by rememberSaveable { mutableStateOf(false) }
+    // The debug launch's `-sessionSheet` and `-sessionLook` open once, on the first session page, not again when the session is resumed.
+    var launched by rememberSaveable { mutableStateOf(false) }
     val state by model.state.collectAsStateWithLifecycle()
     val waiting = (state as? AppState.Ready)?.status?.summary
     LaunchedEffect(waiting) {
@@ -93,7 +94,8 @@ fun MainScreen(
                     )
                 }
                 entry<SessionKey> {
-                    val session = viewModel { LiveSessionViewModel(model, System::currentTimeMillis) }
+                    val session =
+                        viewModel { LiveSessionViewModel(model, createSavedStateHandle(), System::currentTimeMillis) }
                     SessionPage(
                         session,
                         onMinimize = { backStack.remove(SessionKey) },
@@ -106,8 +108,9 @@ fun MainScreen(
                                 backStack.add(SummaryKey(ended.id))
                             }
                         },
-                        launchSheet = sessionSheet.takeUnless { sheetLaunched },
-                        onLaunched = { sheetLaunched = true },
+                        launchSheet = sessionSheet.takeUnless { launched },
+                        launchLook = sessionLook.takeUnless { launched },
+                        onLaunched = { launched = true },
                     )
                 }
                 entry<SummaryKey> { key ->

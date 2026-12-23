@@ -135,26 +135,3 @@ struct DoNowRow: View {
         }
     }
 }
-
-extension DoNowOffer {
-    /// What's said under the button, or in its place.
-    func words(for index: Int, in live: LiveSession, catalog: ExerciseCatalog) -> String {
-        func name(_ index: Int) -> String { catalog.resolve(live.items[index].exerciseID).name }
-        let item = live.items[index]
-        switch self {
-        case .ready(let partners, let first):
-            guard let current = live.current?.item else { return "" }
-            if partners.isEmpty { return "\(name(current)) waits until it's done." }
-            let pair = partners.map(name).formatted(.list(type: .and))
-            let order = first.map { partners.count == 1 ? ", which goes first" : ". \(name($0)) goes first" } ?? ""
-            return "A superset with \(pair)\(order). \(name(current)) waits until they're done."
-        case .alternates(let partners):
-            return "A superset with \(partners.map(name).formatted(.list(type: .and))). You alternate, so it comes up by itself."
-        case .done:
-            if let result = item.mobility { return "Done: \(Format.mobility(result))." }
-            return item.sets.contains(where: item.canCorrect) ? "Done. Tap a set to correct it." : "Done."
-        case .skipped:
-            return item.takesMoreSets ? "Skipped. To do it after all, add a set from its menu." : "Skipped."
-        }
-    }
-}

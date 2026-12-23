@@ -147,6 +147,17 @@ class ContractTest {
     }
 
     @Test
+    fun theLookGoldenCarriesTheOfferAndTheWayBack() {
+        val live = live("live-session-look.json").live
+        assertEquals(live?.focus?.itemID, live?.look?.itemID)
+        assertEquals(true, live?.look?.doNow?.offered)
+        assertEquals(BackView(name = "Barbell Bench Press", state = BackState.UpNext), live?.look?.back)
+        assertEquals(listOf(false, true), live?.others?.map { it.shown })
+        // The page that follows the session has none.
+        assertEquals(null, live("live-session-logger.json").live?.look)
+    }
+
+    @Test
     fun theCardioGoldensCarryTheirStages() {
         fun cardio(file: String) =
             live(file)
@@ -467,6 +478,7 @@ class ContractTest {
             listOf(
                 "live-session-logger.json",
                 "live-session-rest.json",
+                "live-session-look.json",
                 "live-session-mobility.json",
                 "live-session-done.json",
                 "live-session-none.json",

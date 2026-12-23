@@ -20,11 +20,12 @@ extension LiftCoreSuites {
 
         static func request(
             _ action: String, set: String? = nil, item: String? = nil, rating: String? = nil, reps: Int? = nil, step: Int? = nil,
-            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil
+            text: String? = nil, minutes: Int? = nil, draft: String? = nil, part: Int? = nil, exercise: String? = nil, field: String? = nil,
+            look: String? = nil
         ) -> SessionRequest {
             SessionRequest(
                 action: action, itemID: item, setID: set, minutes: minutes, rating: rating, reps: reps, step: step, text: text, draft: draft,
-                part: part, exerciseID: exercise, field: field)
+                part: part, exerciseID: exercise, field: field, look: look)
         }
 
         @discardableResult

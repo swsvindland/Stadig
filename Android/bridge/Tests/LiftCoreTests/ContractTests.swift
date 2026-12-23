@@ -65,7 +65,7 @@ extension LiftCoreSuites {
             // Every optional is present in the file, so Kotlin's mirror has to name each of them.
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("session-request.json"))
             let request = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text", "draft", "part", "exerciseID", "field"] {
+            for key in ["itemID", "setID", "minutes", "rating", "reps", "step", "text", "draft", "part", "exerciseID", "field", "look"] {
                 #expect(request[key] != nil, "\(key)")
             }
         }
@@ -76,6 +76,10 @@ extension LiftCoreSuites {
 
         @Test func theRestScreenMatchesTheContract() throws {
             try check(LiveSessionScreen.contractRest, against: "live-session-rest.json")
+        }
+
+        @Test func anotherExerciseLookedAtMatchesTheContract() throws {
+            try check(LiveSessionScreen.contractLook, against: "live-session-look.json")
         }
 
         @Test func theMobilityQuestionMatchesTheContract() throws {
@@ -109,7 +113,7 @@ extension LiftCoreSuites {
                     array.forEach(collect)
                 }
             }
-            for name in ["logger", "rest", "mobility", "done", "none", "styled", "heat", "conditioning", "cardio", "edit"] {
+            for name in ["logger", "rest", "look", "mobility", "done", "none", "styled", "heat", "conditioning", "cardio", "edit"] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 collect(try JSONSerialization.jsonObject(with: bytes))
             }
@@ -120,7 +124,7 @@ extension LiftCoreSuites {
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
-                "noteForTheEnd", "missingNumbers", "symbol",
+                "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -230,7 +234,8 @@ extension LiftCoreSuites {
             let comparisons = Set([HeatEntry.Explanation.Comparison.hotter, .cooler].map { LiveSessionBuilder.token($0) })
             let stages = Set([CardioDraft.Stage.ready, .running, .confirming, .howFar].map(\.rawValue))
             let fields = Set(CardioDraft.Field.allCases.map(\.rawValue))
-            for name in ["logger", "rest", "mobility", "done", "styled", "heat", "conditioning", "cardio", "edit"] {
+            let backs: Set = ["now", "upNext", "done"]
+            for name in ["logger", "rest", "look", "mobility", "done", "styled", "heat", "conditioning", "cardio", "edit"] {
                 let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("live-session-\(name).json"))
                 let screen = try JSONDecoder().decode(LiveSessionScreen.self, from: bytes)
                 if let edit = screen.edit {
@@ -251,6 +256,7 @@ extension LiftCoreSuites {
                 }
                 guard let live = screen.live else { continue }
                 check("DockView.kind", live.dock.kind, in: docks)
+                check("BackView.state", live.look?.back.state, in: backs)
                 check("FocusView.style", live.focus?.style, in: styles)
                 for row in live.focus?.sets ?? [] {
                     check("SetRowView.state", row.state, in: states)
@@ -284,6 +290,7 @@ extension LiftCoreSuites {
             #expect(seen["SetLineView.kind (next)"] == ["duration"])
             #expect(seen["SetRowView.chip"] == ["asManyAsYouCan"])
             #expect(seen["PartsView.empty"] == ["nothingLighter"])
+            #expect(seen["BackView.state"] == ["upNext"])
             #expect(seen["HeatExplanationView.change"] == ["more"] && seen["HeatExplanationView.today"] == ["hotter"])
             #expect(seen["LoggerView.controls"] == ["strength", "heat", "conditioning"])
             #expect(seen["ConditioningView.stage"] == ["running", "confirming"])
@@ -487,7 +494,7 @@ extension SessionRequest {
     static let contractTyped = SessionRequest(
         action: "typeLoad", itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", setID: "32A4EB31-5FD7-41BE-A614-048F496AE840", minutes: 30,
         rating: "orange", reps: 5, step: 1, text: "82,5", draft: "edit", part: 1, exerciseID: "barbell-row",
-        field: "amount")
+        field: "amount", look: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")
 }
 
 extension FinishRequest {
@@ -541,12 +548,14 @@ extension LiveSessionScreen {
                 name: "Barbell Row", conditioning: "Level 8 until 120 floors · about 15 min", block: "Main lift", sets: 3, reps: 8,
                 styled: "2 × 12, then a drop set", load: contractLoad,
                 timed: SetLineView(kind: "duration", seconds: 600, reps: 0, load: nil, parts: [], plus: false)),
+            look: nil,
             others: [
                 OtherRow(
-                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, done: false, skipped: false,
+                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, shown: true, done: false,
+                    skipped: false,
                     conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
                 OtherRow(
-                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Stair Climber", current: false, done: false, skipped: true,
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Stair Climber", current: false, shown: false, done: false, skipped: true,
                     conditioning: "Level 8 until 120 floors · about 15 min", block: "Conditioning", setsDone: nil, setsCount: nil,
                     options: contractOptions),
             ], notes: ["Warm up the shoulders."],
@@ -574,7 +583,7 @@ extension LiveSessionScreen {
         status: contractStatus,
         live: LiveView(
             id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.5, exercise: nil,
-            exercises: 4, strip: nil, focus: nil, next: nil, others: [], notes: [],
+            exercises: 4, strip: nil, focus: nil, next: nil, look: nil, others: [], notes: [],
             dock: DockView(
                 kind: "rest", logger: nil,
                 rest: RestView(
@@ -590,12 +599,50 @@ extension LiveSessionScreen {
             options: nil, joints: []),
         ended: nil, typedInvalid: false, edit: nil)
 
+    /// A finished exercise looked at while the rest runs, with the pair behind it: `live-session-look.json`. (A finished one isn't
+    /// offered in a real screen; the file holds a logged set and the offer so both are read.)
+    static let contractLook = LiveSessionScreen(
+        status: contractStatus,
+        live: LiveView(
+            id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.5, exercise: 2,
+            exercises: 4, strip: nil,
+            focus: FocusView(
+                itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Lat Pulldown", style: nil, superset: true, block: "Accessory",
+                muscle: "Back", insteadOf: nil, supersetWarmup: nil, advice: nil, conditioning: nil, conditioningDone: nil, warmups: nil,
+                sets: [
+                    SetRowView(
+                        setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", warmup: false, fast: false, number: 1, state: "logged",
+                        line: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: false), rating: "orange",
+                        ratingLabel: "Just right", doneOn: nil, style: nil, note: nil, editable: true, chip: nil)
+                ]),
+            next: nil,
+            look: LookView(
+                itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5",
+                doNow: DoNowView(
+                    offered: true, words: "A superset with Cable Row, which goes first. Barbell Bench Press waits until they're done."),
+                back: BackView(name: "Barbell Bench Press", state: "upNext")),
+            others: [
+                OtherRow(
+                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, shown: false, done: false,
+                    skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
+                OtherRow(
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Lat Pulldown", current: false, shown: true, done: false,
+                    skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
+            ], notes: [],
+            dock: DockView(
+                kind: "rest", logger: nil,
+                rest: RestView(
+                    startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: nil, logged: nil, message: nil, next: nil,
+                    upNext: "Barbell Bench Press"), mobility: nil, undo: nil),
+            options: contractOptions, joints: []),
+        ended: nil, typedInvalid: false, edit: nil)
+
     /// The mobility question: `live-session-mobility.json`.
     static let contractMobility = LiveSessionScreen(
         status: contractStatus,
         live: LiveView(
             id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.8, exercise: nil,
-            exercises: 12, strip: nil, focus: nil, next: nil, others: [], notes: [],
+            exercises: 12, strip: nil, focus: nil, next: nil, look: nil, others: [], notes: [],
             dock: DockView(
                 kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil),
             options: nil, joints: []),
@@ -606,7 +653,7 @@ extension LiveSessionScreen {
         status: contractStatus,
         live: LiveView(
             id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 1, exercise: nil,
-            exercises: 4, strip: nil, focus: nil, next: nil, others: [], notes: [],
+            exercises: 4, strip: nil, focus: nil, next: nil, look: nil, others: [], notes: [],
             dock: DockView(
                 kind: "done", logger: nil, rest: nil, mobility: nil,
                 undo: JustLoggedView(
@@ -626,7 +673,7 @@ private let contractItemID = "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0"
 private func contractLive(focus: FocusView, logger: LoggerView) -> LiveView {
     LiveView(
         id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.25, exercise: 1,
-        exercises: 4, strip: nil, focus: focus, next: nil, others: [], notes: [],
+        exercises: 4, strip: nil, focus: focus, next: nil, look: nil, others: [], notes: [],
         dock: DockView(kind: "logger", logger: logger, rest: nil, mobility: nil, undo: nil), options: contractOptions, joints: [])
 }
 

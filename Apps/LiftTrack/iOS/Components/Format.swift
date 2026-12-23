@@ -126,18 +126,10 @@ enum Format {
     /// `AppModel.inSessionOrder(_:minutes:)`) offers none.
     static func mobilityNote(_ day: PlannedDay) -> String { mobilityExtra(minutes: day.mobilityMinutes).map { " · \($0)" } ?? "" }
 
-    static func mobility(_ value: Double, _ test: MobilityTest) -> String {
-        switch test.measure {
-        case .quality: test.ratings[clamp(Int(value), 0, test.ratings.count - 1)]
-        case .seconds: "\(number(value, digits: 0)) s"
-        case .centimetres: "\(number(value)) cm"
-        }
-    }
+    static func mobility(_ value: Double, _ test: MobilityTest) -> String { test.words(value) }
 
     /// A session's mobility test as done: "Clean", or "35 s · it hurt".
-    static func mobility(_ result: MobilityResult) -> String {
-        mobility(result.value, result.test) + (result.painful ? " · it hurt" : "")
-    }
+    static func mobility(_ result: MobilityResult) -> String { result.words }
 
     /// Why a test that hurt can't be saved yet: pain is kept with a result, so it needs one, even none.
     static func painNeedsResult(_ test: MobilityTest) -> String {

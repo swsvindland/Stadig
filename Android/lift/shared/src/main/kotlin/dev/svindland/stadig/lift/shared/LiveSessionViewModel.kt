@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeProblem
@@ -52,9 +53,14 @@ sealed interface Ended {
  * `endsAtMillis`), and the mobility question's words change by the minute from the session's start (P68). Each wait is
  * cancelled when an answer shows neither, and a new one is made for the new screen. [clock] is the moment now; Swift is
  * given it by the model with every request.
+ *
+ * Another exercise can be looked at in place of the one in front of you ([look]). It is the page's alone and never saved with the
+ * session: its id lives in [handle], so a recreate keeps it, every request names it, and each answer says whether it still shows
+ * (`LiveView.look`). Once a screen comes without it the id is dropped, so an undo doesn't bring it back.
  */
 class LiveSessionViewModel(
     private val model: LiftAppModel,
+    private val handle: SavedStateHandle,
     private val clock: () -> Long,
 ) : ViewModel() {
     private val mutableState =
@@ -66,6 +72,13 @@ class LiveSessionViewModel(
 
     /** The revision and day of the last answer this ViewModel carried: a status that matches it moved by our own request. */
     private var ownStatus: Pair<Long, String>? = null
+
+    /** The exercise looked at, by its item; null follows the session. Read as a request is sent, not as it is made. */
+    private var lookedAt: String?
+        get() = handle[LOOK_KEY]
+        set(value) {
+            handle[LOOK_KEY] = value
+        }
 
     private var wait: Job? = null
     private var waitTarget: Long? = null
@@ -85,6 +98,11 @@ class LiveSessionViewModel(
     /** Sends [request], after the ones already sent have been answered. */
     fun send(request: SessionRequest) {
         queue.trySend(Work.Request(request))
+    }
+
+    /** Shows the exercise [itemId] in place of the one in front of you, or goes back to that one with null. */
+    fun look(itemId: String?) {
+        queue.trySend(Work.Look(itemId))
     }
 
     /**
@@ -121,7 +139,12 @@ class LiveSessionViewModel(
     private suspend fun run(work: Work) {
         when (work) {
             is Work.Request -> {
-                answered(model.session(work.request))
+                ask(work.request)
+            }
+
+            is Work.Look -> {
+                lookedAt = work.itemId
+                ask(SessionRequest.of(SessionActions.SHOW))
             }
 
             // A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model
@@ -130,7 +153,7 @@ class LiveSessionViewModel(
             is Work.Moved -> {
                 val ours = work.status == ownStatus
                 val stale = work.status != currentStatus()
-                if (!ours && !stale) answered(model.session(SessionRequest.of(SessionActions.SHOW)))
+                if (!ours && !stale) ask(SessionRequest.of(SessionActions.SHOW))
             }
 
             is Work.Finish -> {
@@ -143,6 +166,9 @@ class LiveSessionViewModel(
         }
     }
 
+    /** Sends [request] with the exercise looked at now, which the answer before it may have ended. */
+    private suspend fun ask(request: SessionRequest) = answered(model.session(request.copy(look = lookedAt)))
+
     private fun currentStatus(): Pair<Long, String>? =
         (model.state.value as? AppState.Ready)?.status?.let {
             it.revision to
@@ -154,6 +180,7 @@ class LiveSessionViewModel(
             is BridgeResult.Ok -> {
                 val screen = answer.value
                 ownStatus = screen.status.revision to screen.status.today
+                lookedAt = screen.live?.look?.itemID
                 val before = mutableState.value
                 mutableState.value =
                     before.copy(screen = screen, problem = null, ended = before.ended ?: endedBy(screen))
@@ -226,6 +253,10 @@ class LiveSessionViewModel(
             val request: SessionRequest,
         ) : Work
 
+        data class Look(
+            val itemId: String?,
+        ) : Work
+
         data class Moved(
             val status: Pair<Long, String>,
         ) : Work
@@ -241,6 +272,8 @@ class LiveSessionViewModel(
     }
 
     private companion object {
+        const val LOOK_KEY = "look"
+
         /** Just after a rest ends, so Swift's answer at that moment no longer has it. */
         const val REST_GRACE_MILLIS = 50L
 

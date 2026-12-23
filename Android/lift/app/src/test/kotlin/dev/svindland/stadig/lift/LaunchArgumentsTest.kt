@@ -35,6 +35,15 @@ class LaunchArgumentsTest {
     }
 
     @Test
+    fun theLookIsTheExercisesPlace() {
+        assertEquals(3, LaunchArguments.parse(listOf("-sessionLook", "3"), debug = true).sessionLook)
+        // Not a place in the session: nothing is opened.
+        assertNull(LaunchArguments.parse(listOf("-sessionLook", "bench"), debug = true).sessionLook)
+        assertNull(LaunchArguments.parse(listOf("-startSession"), debug = true).sessionLook)
+        assertNull(LaunchArguments.parse(listOf("-sessionLook", "3"), debug = false).sessionLook)
+    }
+
+    @Test
     fun theLocaleIsTheTagAfterIt() {
         assertEquals("nb-NO", LaunchArguments.parse(listOf("-locale", "nb-NO"), debug = true).locale)
         assertNull(LaunchArguments.parse(listOf("-startSession"), debug = true).locale)

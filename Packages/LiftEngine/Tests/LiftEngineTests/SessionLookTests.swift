@@ -272,6 +272,54 @@ struct SessionLookTests {
         }
     }
 
+    // MARK: What's said about it
+
+    func words(_ index: Int, in live: LiveSession) -> String? {
+        offer(index, in: live)?.words(for: index, in: live, catalog: Fixture.catalog)
+    }
+
+    /// The button's note names the exercise that waits, and the partners that come forward with it.
+    @Test func saysWhatWaitsForIt() {
+        let live = session(groups: [nil, nil, 1, 1])
+        func name(_ index: Int) -> String { Fixture.catalog.resolve(live.items[index].exerciseID).name }
+        #expect(words(0, in: live) == nil)
+        #expect(words(1, in: live) == "\(name(0)) waits until it's done.")
+        #expect(words(2, in: live) == "A superset with \(name(3)). \(name(0)) waits until they're done.")
+        #expect(words(3, in: live) == "A superset with \(name(2)), which goes first. \(name(0)) waits until they're done.")
+        // Three in a group: the ones that come with it are listed, and the first of them is named.
+        let three = session(groups: [nil, 1, 1, 1])
+        #expect(
+            words(3, in: three) == "A superset with \(name(1)) and \(name(2)). \(name(1)) goes first. \(name(0)) waits until they're done.")
+        let pair = session(groups: [1, 1, nil, nil])
+        #expect(words(1, in: pair) == "A superset with \(name(0)). You alternate, so it comes up by itself.")
+    }
+
+    @Test func saysWhyItIsntOffered() {
+        var live = session()
+        finish(&live, item: 0)
+        live.skip(item: 2)
+        #expect(words(0, in: live) == "Done. Tap a set to correct it.")
+        #expect(words(2, in: live) == "Skipped. To do it after all, add a set from its menu.")
+    }
+
+    /// A mobility test has no set to correct: its result is said, in the test's own words.
+    @Test func saysAMobilityTestsResult() throws {
+        let test = MobilityTest.hip9090
+        var live = DockSupport.session([
+            DockSupport.item(test.exerciseID, [DockSupport.set(.working, nil, 1)], block: .cooldown),
+            DockSupport.item("cable-row", [DockSupport.set(.working, 60, 12)]),
+        ])
+        live.logMobility(item: 0, value: 2, painful: true, now: DockSupport.at(60))
+        #expect(words(0, in: live) == "Done: Mostly clean · it hurt.")
+    }
+
+    @Test func aMobilityResultReadsInItsOwnTestsWords() {
+        #expect(MobilityTest.hip9090.words(2) == "Mostly clean" && MobilityTest.toeTouch.words(9) == "Palms flat")
+        #expect(MobilityTest.deepSquatHold.words(42) == "42 s" && MobilityTest.kneeToWall.words(9.5) == "9.5 cm")
+        #expect(MobilityResult(test: .hip9090, day: Fixture.start, value: 3).words == "Clean")
+        #expect(MobilityResult(test: .deepSquatHold, day: Fixture.start, value: 35, painful: true).words == "35 s · it hurt")
+    }
+
     // MARK: What the last rating changed
 
     /// Doing another exercise during a rest: the last rating's sentence is about the exercise rested from.

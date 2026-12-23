@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -35,6 +38,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.Ended
+import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.LiveView
@@ -56,8 +60,9 @@ private val MAX_CONTENT_WIDTH = 560.dp
  *
  * The chevron is [onMinimize]: the session keeps running and Today offers Resume. Back is not handled here: Navigation's own
  * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. [onEnded]
- * is told once when there's nothing left to show: the summary to open, or no session at all. [launchSheet] is the debug launch's
- * `-sessionSheet`: the sheet to open once the session is there, and [onLaunched] says it has been.
+ * is told once when there's nothing left to show: the summary to open, or no session at all. [launchSheet] and [launchLook] are
+ * the debug launch's `-sessionSheet` and `-sessionLook`: the sheet, and the exercise by its place from 1, to open once the session
+ * is there, and [onLaunched] says they have been.
  */
 @Composable
 fun SessionPage(
@@ -66,6 +71,7 @@ fun SessionPage(
     onEnded: (Ended) -> Unit,
     modifier: Modifier = Modifier,
     launchSheet: String? = null,
+    launchLook: Int? = null,
     onLaunched: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -77,15 +83,18 @@ fun SessionPage(
         onMinimize = onMinimize,
         finish = viewModel::finish,
         swapOptions = viewModel::swapOptions,
+        look = viewModel::look,
         modifier = modifier,
         launchSheet = launchSheet,
+        launchLook = launchLook,
         onLaunched = onLaunched,
     )
 }
 
 /**
  * [SessionPage]'s content for a [state]: nothing to look up, so a test can host it directly. [finish] ends the session with how
- * it felt, and [swapOptions] asks for what an exercise can be swapped for.
+ * it felt, [swapOptions] asks for what an exercise can be swapped for, and [look] shows the exercise with that id in place of the
+ * one in front of you, or goes back to that one with null.
  */
 @Composable
 fun SessionContent(
@@ -95,16 +104,19 @@ fun SessionContent(
     onMinimize: () -> Unit,
     finish: (energy: Int, soreness: Int, joints: List<String>) -> Unit,
     swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
+    look: (itemId: String?) -> Unit,
     modifier: Modifier = Modifier,
     launchSheet: String? = null,
+    launchLook: Int? = null,
     onLaunched: () -> Unit = {},
 ) {
     val live = state.screen?.live
     // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(live != null, launchSheet) {
-        if (live != null && launchSheet != null) {
+    LaunchedEffect(live != null, launchSheet, launchLook) {
+        if (live != null && (launchSheet != null || launchLook != null)) {
             onLaunched()
+            launchLook?.let { live.others.getOrNull(it - 1) }?.let { look(it.itemID) }
             when (launchSheet) {
                 "feedback" -> {
                     sheet = SHEET_FEEDBACK
@@ -130,6 +142,19 @@ fun SessionContent(
             }
         }
     }
+    val focusManager = LocalFocusManager.current
+    // The exercise the last tap asked to see: once the page shows it, a screen reader is told.
+    var asked by remember { mutableStateOf<Asked?>(null) }
+
+    fun show(
+        itemId: String?,
+        name: String,
+    ) {
+        // A number half typed in the dock is entered first, as leaving its field does: the dock may fold away.
+        focusManager.clearFocus()
+        asked = Asked(name)
+        look(itemId)
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -154,22 +179,48 @@ fun SessionContent(
                     onDiscard = { sheet = SHEET_DISCARD },
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                 )
+                val scroll = rememberScrollState()
+                ShownExercise(live.focus, scroll, asked)
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SessionBody(live, send, onSwap = { sheet = SHEET_SWAP + it })
+                    SessionBody(
+                        live,
+                        send,
+                        onSwap = { sheet = SHEET_SWAP + it },
+                        onLook = { show(it.itemID, it.name) },
+                    )
                 }
-                Dock(
-                    live,
-                    state.screen?.typedInvalid == true,
-                    send,
-                    onFinish = { sheet = SHEET_FEEDBACK },
-                )
+                // Where the dock and the way back would cover the sets looked at, the dock goes: what it held is Swift's, so it's
+                // as it was on the way back.
+                val folds = live.look != null && (tooShort() || largeText())
+                live.look?.let {
+                    BackToCurrent(
+                        it.back,
+                        rest = live.dock.rest.takeIf { folds },
+                        onBack = { show(null, it.back.name) },
+                        modifier =
+                            Modifier.padding(
+                                start = 8.dp,
+                                end = 8.dp,
+                                top = 4.dp,
+                                bottom = if (folds) 8.dp else 4.dp,
+                            ),
+                    )
+                }
+                if (!folds) {
+                    Dock(
+                        live,
+                        state.screen?.typedInvalid == true,
+                        send,
+                        onFinish = { sheet = SHEET_FEEDBACK },
+                    )
+                }
             }
         }
         if (live != null) {
@@ -188,6 +239,38 @@ fun SessionContent(
             )
         }
     }
+}
+
+/** A tap that asked to see an exercise, by its name. Each tap is its own, so asking for the same one again is told again. */
+private class Asked(
+    val name: String,
+)
+
+/**
+ * Follows the exercise the page shows: it starts at its top whenever that is another one, and once it's the one a tap [asked] for
+ * a screen reader is told which it is. A page made again stays where it was scrolled to and says nothing.
+ */
+@Composable
+private fun ShownExercise(
+    focus: FocusView?,
+    scroll: ScrollState,
+    asked: Asked?,
+) {
+    var announcement by remember { mutableStateOf(Announcement("", 0)) }
+    var told by remember { mutableStateOf<Asked?>(null) }
+    var last by rememberSaveable { mutableStateOf(focus?.itemID) }
+    val showing = stringResource(R.string.session_showing, focus?.name.orEmpty())
+    LaunchedEffect(focus?.itemID, asked) {
+        val arrived = asked != null && asked !== told && asked.name == focus?.name
+        if (arrived) {
+            told = asked
+            announcement = announcement.say(showing)
+        }
+        val moved = last != focus?.itemID
+        last = focus?.itemID
+        if (arrived || moved) scroll.animateScrollTo(0)
+    }
+    Said(announcement, tag = "session.showing")
 }
 
 private const val SHEET_FEEDBACK = "feedback"

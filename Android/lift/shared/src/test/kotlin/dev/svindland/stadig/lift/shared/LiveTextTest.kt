@@ -293,6 +293,7 @@ class LiveTextTest {
         itemID = "o",
         name = "Row",
         current = false,
+        shown = false,
         done = false,
         skipped = skipped,
         conditioning = conditioning,
