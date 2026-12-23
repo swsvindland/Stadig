@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ## Unreleased
 
-`main` has built Stadig Lift 1.2 and Stadig Macro 1.2 since 2026-12-13.
+`main` has built Stadig Lift 1.3 and Stadig Macro 1.3 since 2026-12-23.
 
 ### Stadig Lift
 

@@ -15,9 +15,9 @@ How Stadig Lift and Stadig Macro are set up on the store. [ci-cd.md](ci-cd.md) c
 | App Privacy | Data Not Collected | the same |
 | Support URL | `https://stadig.dev/support` | the same |
 
-Stadig Lift 1.0 and Stadig Macro 1.0 were released on iOS on 2026-11-18, and both apps' 1.1 on 2026-12-10. What App Review asked, and the answers, are in `Store/listing.md`; where each platform's review stands is in [agent-docs/decisions.md](../agent-docs/decisions.md) ("The App Store").
+Stadig Lift 1.0 and Stadig Macro 1.0 were released on iOS on 2026-11-18, both apps' 1.1 on 2026-12-10, and both apps' 1.2 on 2026-12-17. What App Review asked, and the answers, are in `Store/listing.md`; where each platform's review stands is in [agent-docs/decisions.md](../agent-docs/decisions.md) ("The App Store").
 
-`main` builds 1.2 of both apps since 2026-12-13, when TestFlight stopped taking `main`'s 1.1 archives once 1.1 was approved (it built 1.1 from 2026-11-25). App Store Connect takes no new builds of a version once it's approved: `main` stayed at 1.0 for a week after the 1.0 release, and its archives from the iOS approval on 2026-11-18 to then didn't reach TestFlight. The macOS 1.0s were approved after their recordings from the Mac. The visionOS versions, rejected at 1.0, were renumbered 1.1 on 2026-12-08 to ship with the 1.1 release, so they take visionOS builds of 1.1.
+`main` builds 1.3 of both apps since 2026-12-23, as App Store Connect was refusing its 1.2 archives with 1.2 released (it built 1.2 from 2026-12-13, for the same reason, and 1.1 from 2026-11-25). App Store Connect takes no new builds of a version once it's approved: `main` stayed at 1.0 for a week after the 1.0 release, and its archives from the iOS approval on 2026-11-18 to then didn't reach TestFlight. The macOS 1.0s were approved after their recordings from the Mac. The visionOS versions, rejected at 1.0, were renumbered 1.1 on 2026-12-08 to ship with the 1.1 release, so they take visionOS builds of 1.1.
 
 ## Both apps are free
 
