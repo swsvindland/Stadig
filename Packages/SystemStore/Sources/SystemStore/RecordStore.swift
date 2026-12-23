@@ -66,6 +66,8 @@ public final class RecordStore {
     /// The newest history transaction already accounted for.
     @ObservationIgnored private var historyToken: DefaultHistoryToken?
     @ObservationIgnored private var changeObservers: [WeakChangeObservation] = []
+    /// How many times a record's rows were looked for by reading the whole table. Tests hold it still.
+    @ObservationIgnored private(set) var tableSearches = 0
 
     /// A burst of remote-change notifications (a CloudKit import posts several) waits for this much
     /// quiet before refreshing, but never longer than `remoteMaxDelay` after the first, so a long
@@ -217,15 +219,16 @@ public final class RecordStore {
     /// `all`, read from the rows.
     private func decodeAll<T: StoredRecord>(_ type: T.Type) -> DecodedKind<T> {
         var newest: [UUID: RecordVersion] = [:]
+        var decoded = DecodedKind<T>()
         for row in fetchRows(kind: T.kind) {
             let version = RecordVersion(row, kind: T.kind)
+            decoded.rowIDs[version.uuid, default: []].append(row.persistentModelID)
             if let current = newest[version.uuid], !current.precedes(version) { continue }
             newest[version.uuid] = version
         }
         let live = newest.values.filter { !$0.deleted }
         // Sorted by their places, which are quicker to move about than the records.
         let order = live.indices.map { (position: RecordOrder(live[$0]), index: $0) }.sorted { $0.position.comesBefore($1.position) }
-        var decoded = DecodedKind<T>()
         for (record, entry) in zip(Self.decodeAll(T.self, order.map { live[$0.index] }), order) {
             if let record { decoded.append(record, at: entry.position) }
         }
@@ -272,7 +275,7 @@ public final class RecordStore {
     /// One record, or nil if it doesn't exist, was deleted, or can't be read by this app version.
     public func get<T: StoredRecord>(_ type: T.Type, id: UUID) -> T? {
         _ = revision
-        guard let version = Self.newest(fetchRows(kind: T.kind, uuid: id)) else { return nil }
+        guard let version = Self.newest(rows(of: id, kind: T.kind)) else { return nil }
         return Self.decode(T.self, version, SystemJSON.decoder())
     }
 
@@ -292,7 +295,7 @@ public final class RecordStore {
         var rowsByID: [UUID: [RecordRow]] = bulk ? Dictionary(grouping: fetchRows(kind: T.kind), by: \.uuid) : [:]
         var changes = 0
         // What each record's rows now hold: the last write of it in the batch.
-        var written: [UUID: RecordVersion] = [:]
+        var written: [UUID: WrittenRecord] = [:]
         for record in records {
             var stamped = record
             stamped.updatedAt = record.updatedAt.roundedToMilliseconds
@@ -304,7 +307,7 @@ public final class RecordStore {
                     "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)")
                 continue
             }
-            let rows = rowsByID[record.id] ?? (bulk ? [] : fetchRows(kind: T.kind, uuid: record.id))
+            let rows = rowsByID[record.id] ?? (bulk ? [] : self.rows(of: record.id, kind: T.kind))
             rowsByID[record.id] = rows
             let incoming = RecordVersion(
                 kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt,
@@ -325,7 +328,7 @@ public final class RecordStore {
             rowsByID[record.id] = result.rows
             if result.changed {
                 changes += 1
-                written[record.id] = incoming
+                written[record.id] = WrittenRecord(version: incoming, rows: result.rows)
             }
         }
         // A big batch (an import, sample data) is read again in one go rather than patched in record
@@ -342,7 +345,7 @@ public final class RecordStore {
         guard let context, !records.isEmpty else { return [] }
         let encoder = SystemJSON.encoder()
         let decoder = SystemJSON.decoder()
-        var written: [RecordVersion] = []
+        var written: [WrittenRecord] = []
         var stored: [T] = []
         for record in records {
             var stamped = record
@@ -357,8 +360,7 @@ public final class RecordStore {
             }
             let version = RecordVersion(
                 kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt, schemaVersion: T.schemaVersion, payload: payload, deleted: false)
-            _ = write(version, into: [], context: context)
-            written.append(version)
+            written.append(WrittenRecord(version: version, rows: write(version, into: [], context: context).rows))
             if let saved = Self.decode(T.self, version, decoder) { stored.append(saved) }
         }
         let saved = commit(written.count, kind: T.kind, context, patch: written.count > 32 ? nil : { self.patchCache(T.self, with: written) })
@@ -376,17 +378,18 @@ public final class RecordStore {
         guard let context, !ids.isEmpty else { return }
         let bulk = ids.count > 32
         let rowsByID: [UUID: [RecordRow]] = bulk ? Dictionary(grouping: fetchRows(kind: T.kind), by: \.uuid) : [:]
-        var tombstones: [RecordVersion] = []
+        var tombstones: [WrittenRecord] = []
         var changes = 0
         for id in Set(ids) {
-            let rows = rowsByID[id] ?? (bulk ? [] : fetchRows(kind: T.kind, uuid: id))
+            let rows = rowsByID[id] ?? (bulk ? [] : self.rows(of: id, kind: T.kind))
             guard let current = Self.newest(rows), RecordRules.needsTombstone(rows.map { RecordVersion($0) }) else { continue }
             let stamp = RecordRules.deletionStamp(now: Date(), after: current)
             let tombstone = RecordVersion(
                 kind: T.kind, uuid: id, updatedAt: stamp, schemaVersion: T.schemaVersion,
                 payload: Data(), deleted: true)
-            tombstones.append(tombstone)
-            if write(tombstone, into: rows, context: context).changed { changes += 1 }
+            let result = write(tombstone, into: rows, context: context)
+            tombstones.append(WrittenRecord(version: tombstone, rows: result.rows))
+            if result.changed { changes += 1 }
         }
         commit(changes, kind: T.kind, context, patch: bulk ? nil : { self.patchCache(T.self, with: tombstones) })
     }
@@ -533,14 +536,28 @@ public final class RecordStore {
         RecordRules.newest(rows.map { RecordVersion($0) })
     }
 
-    private func fetchRows(kind: String, uuid: UUID? = nil) -> [RecordRow] {
-        guard let context else { return [] }
-        let descriptor: FetchDescriptor<RecordRow>
-        if let uuid {
-            descriptor = FetchDescriptor(predicate: #Predicate { $0.kind == kind && $0.uuid == uuid })
-        } else {
-            descriptor = FetchDescriptor(predicate: #Predicate { $0.kind == kind })
+    /// Every row of one record. `RecordRow` has no index on its id, so finding one by it reads the
+    /// whole table, most of what an edit cost over years of records; reading a kind remembers where
+    /// its rows are instead. (An index wouldn't reach stores people already have without a migration,
+    /// after which CloudKit imports everything again: agent-docs/decisions.md.)
+    ///
+    /// Searches the table for a record it doesn't know, and whenever what it remembers may be short
+    /// of a row: a row has gone, or someone else has written since the store last read their changes.
+    private func rows(of id: UUID, kind: String) -> [RecordRow] {
+        if !changedElsewhere, let ids = cache[kind]?.rowIDs[id] {
+            let rows = fetchRows(FetchDescriptor(predicate: #Predicate { ids.contains($0.persistentModelID) }), kind: kind)
+            if rows.count == ids.count { return rows }
         }
+        tableSearches += 1
+        return fetchRows(FetchDescriptor(predicate: #Predicate { $0.kind == kind && $0.uuid == id }), kind: kind)
+    }
+
+    private func fetchRows(kind: String) -> [RecordRow] {
+        fetchRows(FetchDescriptor(predicate: #Predicate { $0.kind == kind }), kind: kind)
+    }
+
+    private func fetchRows(_ descriptor: FetchDescriptor<RecordRow>, kind: String) -> [RecordRow] {
+        guard let context else { return [] }
         do {
             return try context.fetch(descriptor)
         } catch {
@@ -612,14 +629,14 @@ public final class RecordStore {
     /// place in the order (a deletion or a payload that won't decode just leaves). A saved record is
     /// decoded from the payload it was stored as, so the cache holds what a fresh read would, dates
     /// to the millisecond and all.
-    private func patchCache<T: StoredRecord>(_ type: T.Type, with versions: [RecordVersion]) {
-        patchCache(kind: T.kind, with: versions)
+    private func patchCache<T: StoredRecord>(_ type: T.Type, with written: [WrittenRecord]) {
+        patchCache(kind: T.kind, with: written)
     }
 
     /// `patchCache` for a kind known only by name, as a remote change names them.
-    private func patchCache(kind: String, with versions: [RecordVersion]) {
+    private func patchCache(kind: String, with written: [WrittenRecord]) {
         guard var decoded = cache.removeValue(forKey: kind) else { return }
-        decoded.patch(with: versions, decoder: SystemJSON.decoder())
+        decoded.patch(with: written, decoder: SystemJSON.decoder())
         cache[kind] = decoded
     }
 
@@ -702,9 +719,9 @@ public final class RecordStore {
         // A CloudKit import is usually a few records from another device. Re-reading every kind for
         // them decoded years of records on the main thread at each import, which is most of what
         // opening an app after using another device cost.
-        if case .rows(let ids) = foreign, let versions = newestVersions(ofRows: ids) {
-            for (kind, changes) in versions { patchCache(kind: kind, with: changes) }
-            changed(kinds: Set(versions.keys), cachePatched: true)
+        if case .rows(let ids) = foreign, let records = newestRecords(ofRows: ids) {
+            for (kind, changes) in records { patchCache(kind: kind, with: changes) }
+            changed(kinds: Set(records.keys), cachePatched: true)
         } else {
             changed(kinds: nil)
         }
@@ -737,20 +754,34 @@ public final class RecordStore {
         case unknown
     }
 
-    /// The nil check is spelled out because the predicate runs as SQL, where `author != x` is false
-    /// for a NULL author.
+    /// The transactions after `token` by anyone but this instance. The nil check is spelled out because
+    /// the predicate runs as SQL, where `author != x` is false for a NULL author.
+    private func foreignHistory(since token: DefaultHistoryToken?) -> HistoryDescriptor<DefaultHistoryTransaction> {
+        let author = self.author
+        guard let token else { return HistoryDescriptor(predicate: #Predicate { $0.author == nil || $0.author != author }) }
+        return HistoryDescriptor(predicate: #Predicate { $0.token > token && ($0.author == nil || $0.author != author) })
+    }
+
+    /// Whether anyone else has written to the store since it last read their changes, asked of its
+    /// history: the notification that says so waits its turn on the main queue, and comes for this
+    /// store's own saves too. CloudKit's bookkeeping counts, as telling it apart means reading it.
+    private var changedElsewhere: Bool {
+        guard let context, storeURL != nil else { return false }
+        var descriptor = foreignHistory(since: historyToken)
+        descriptor.fetchLimit = 1
+        do {
+            return try !context.fetchHistory(descriptor).isEmpty
+        } catch {
+            storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(String(describing: error), privacy: .public)")
+            return true
+        }
+    }
+
     private func foreignChanges(since token: DefaultHistoryToken?) -> ForeignChanges {
         guard let context else { return .none }
-        let author = self.author
-        let predicate: Predicate<DefaultHistoryTransaction>
-        if let token {
-            predicate = #Predicate { $0.token > token && ($0.author == nil || $0.author != author) }
-        } else {
-            predicate = #Predicate { $0.author == nil || $0.author != author }
-        }
         let transactions: [DefaultHistoryTransaction]
         do {
-            transactions = try context.fetchHistory(HistoryDescriptor(predicate: predicate))
+            transactions = try context.fetchHistory(foreignHistory(since: token))
         } catch {
             // Can't tell whose they are: refresh, the safe side.
             storeLog.error("\(self.name, privacy: .public): couldn't read the store's history: \(String(describing: error), privacy: .public)")
@@ -772,7 +803,7 @@ public final class RecordStore {
     /// The version that now speaks for each record the rows belong to, by kind, read from every row
     /// of those records (CloudKit may hold a second copy that still wins). Nil when a row can't be
     /// found any more or the store can't be read, so the caller reads everything again.
-    private func newestVersions(ofRows ids: Set<PersistentIdentifier>) -> [String: [RecordVersion]]? {
+    private func newestRecords(ofRows ids: Set<PersistentIdentifier>) -> [String: [WrittenRecord]]? {
         guard let context else { return nil }
         let wanted = Array(ids)
         do {
@@ -781,15 +812,10 @@ public final class RecordStore {
             let uuids = Array(Set(changed.map(\.uuid)))
             let keys = Set(changed.map { RowKey(kind: $0.kind, uuid: $0.uuid) })
             let rows = try context.fetch(FetchDescriptor<RecordRow>(predicate: #Predicate { uuids.contains($0.uuid) }))
-            var newest: [RowKey: RecordVersion] = [:]
-            for row in rows {
-                let key = RowKey(kind: row.kind, uuid: row.uuid)
-                guard keys.contains(key) else { continue }
-                let version = RecordVersion(row)
-                if let current = newest[key], !current.precedes(version) { continue }
-                newest[key] = version
-            }
-            return Dictionary(grouping: newest.values, by: \.kind)
+            let records = Dictionary(grouping: rows) { RowKey(kind: $0.kind, uuid: $0.uuid) }
+                .filter { keys.contains($0.key) }
+                .compactMap { _, rows in Self.newest(rows).map { WrittenRecord(version: $0, rows: rows) } }
+            return Dictionary(grouping: records, by: \.version.kind)
         } catch {
             storeLog.error("\(self.name, privacy: .public): couldn't read the changed rows: \(String(describing: error), privacy: .public)")
             return nil
@@ -816,11 +842,21 @@ public final class RecordStore {
     var storeFileURL: URL? { storeURL }
 }
 
+/// A record as the store now holds it: the version that speaks for it, and every row it's in.
+struct WrittenRecord {
+    var version: RecordVersion
+    var rows: [RecordRow]
+}
+
 /// A kind's decoded `all`, patched without knowing its record type, as a remote change does.
 protocol CachedKind {
-    /// Brings it up to date with the versions that now speak for these records: each takes its
-    /// place in the order, and a deletion or a payload that won't decode leaves.
-    mutating func patch(with versions: [RecordVersion], decoder: JSONDecoder)
+    /// Where every record of the kind is: its row, or rows when CloudKit has delivered more than
+    /// one. Deletions and records that won't decode have theirs here too.
+    var rowIDs: [UUID: [PersistentIdentifier]] { get }
+    /// Brings it up to date with these records as the store now holds them, once they're saved (a new
+    /// row's identifier is a stand-in until then): each takes its place in the order, and a deletion
+    /// or a payload that won't decode leaves.
+    mutating func patch(with written: [WrittenRecord], decoder: JSONDecoder)
 }
 
 /// One kind's `all`, with where each record sits, so a local write can patch it in place.
@@ -828,6 +864,7 @@ struct DecodedKind<T: StoredRecord>: CachedKind {
     private(set) var records: [T] = []
     /// Parallel to `records`.
     private var order: [RecordOrder] = []
+    var rowIDs: [UUID: [PersistentIdentifier]] = [:]
 
     /// Adds a record after the others; `all` builds the list in order.
     mutating func append(_ record: T, at position: RecordOrder) {
@@ -853,8 +890,10 @@ struct DecodedKind<T: StoredRecord>: CachedKind {
         order.insert(position, at: low)
     }
 
-    mutating func patch(with versions: [RecordVersion], decoder: JSONDecoder) {
-        for version in versions {
+    mutating func patch(with written: [WrittenRecord], decoder: JSONDecoder) {
+        for entry in written {
+            let version = entry.version
+            rowIDs[version.uuid] = entry.rows.map(\.persistentModelID)
             remove(version.uuid)
             if let record = RecordStore.decode(T.self, version, decoder) { insert(record, at: RecordOrder(version)) }
         }

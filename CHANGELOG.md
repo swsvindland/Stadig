@@ -62,7 +62,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
-- **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged.
+- **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged. Changing or deleting a food no longer searches your whole log to find it.
 - **Saving to Apple Health is each device's own choice.** Turning it off on one no longer turns it off on the others, and it never affects Stadig Lift.
 - Starting a fast says who shouldn't without asking a doctor first, whatever its length.
 - Advice that said more than the research does now says less: what each vitamin and mineral does, meal timing, breaks from dieting and ultra-processed food.
