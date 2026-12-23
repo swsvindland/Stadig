@@ -182,11 +182,6 @@
 			path = Catalogs;
 			sourceTree = "<group>";
 		};
-		4D2EFC6EF2F8C1C0A35A3F27 /* Records */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Records;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -285,7 +280,6 @@
 			children = (
 				4D2EB5CA610FD775F740DF09 /* iOS */,
 				4D2E41625F3B0595DEC92B9E /* Shared */,
-				4D2EFC6EF2F8C1C0A35A3F27 /* Records */,
 				4D2EAC60423EF8D6DDB414C2 /* Widgets */,
 				4D2E05FD73D299F11CB482D4 /* Watch */,
 				4D2E7C8F201585F1DC3E9A4A /* WatchShared */,
@@ -371,7 +365,6 @@
 				4D2E41625F3B0595DEC92B9E /* Shared */,
 				4D2EB5CA610FD775F740DF09 /* iOS */,
 				4D2EE759AA381145436E7D57 /* Catalogs */,
-				4D2EFC6EF2F8C1C0A35A3F27 /* Records */,
 			);
 			name = MacroTrack;
 			packageProductDependencies = (
@@ -453,7 +446,6 @@
 			fileSystemSynchronizedGroups = (
 				4D2E05FD73D299F11CB482D4 /* Watch */,
 				4D2E7C8F201585F1DC3E9A4A /* WatchShared */,
-				4D2EFC6EF2F8C1C0A35A3F27 /* Records */,
 			);
 			name = MacroTrackWatch;
 			packageProductDependencies = (

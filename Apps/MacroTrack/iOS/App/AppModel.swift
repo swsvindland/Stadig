@@ -444,7 +444,7 @@ final class AppModel {
         Task.detached(priority: .utility) { catalog.prewarm() }
     }
 
-    var onboarded: Bool { profile != nil && settings.onboardedAt != nil }
+    var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
 
     var units: UnitPreference { profile?.units ?? .regional }
 
@@ -458,23 +458,21 @@ final class AppModel {
     func reload(readingShared: Bool = true) {
         let interval = LogPath.begin("reload")
         defer { LogPath.end(interval) }
-        if needsReading(ProfileRecord.self) { profile = store.all(ProfileRecord.self).first?.profile }
-        if needsReading(MacroSettings.self) {
-            settings = MacroSettings.inForce(store.all(MacroSettings.self)) ?? MacroSettings(id: MacroSettings.singletonID)
-        }
+        if needsReading(ProfileRecord.self) { profile = MacroReading.profile(store.all(ProfileRecord.self)) }
+        if needsReading(MacroSettings.self) { settings = MacroReading.settings(store.all(MacroSettings.self)) }
         let entriesChanged = needsReading(FoodEntry.self)
         if entriesChanged {
             let reading = LogPath.begin("readEntries")
-            let all = store.all(FoodEntry.self).sorted { $0.date < $1.date }
+            let all = MacroReading.entries(store.all(FoodEntry.self))
             entriesByDay = Dictionary(grouping: all, by: \.day)
             foodLog = FoodLog(sorted: all, now: Date())
             // A food deleted from under the selection, here or on another device, leaves it.
             if !selection.isEmpty { selection.ids.formIntersection(all.map(\.id)) }
             LogPath.end(reading)
         }
-        if needsReading(WeighIn.self) { weighIns = store.all(WeighIn.self).sorted { $0.date < $1.date } }
+        if needsReading(WeighIn.self) { weighIns = MacroReading.weighIns(store.all(WeighIn.self)) }
         if needsReading(DayStatus.self) { dayStatus = store.all(DayStatus.self) }
-        if needsReading(PhasePlan.self) { plan = store.all(PhasePlan.self).first }
+        if needsReading(PhasePlan.self) { plan = MacroReading.plan(store.all(PhasePlan.self)) }
         if needsReading(CheckIn.self) { checkIns = Self.ordered(store.all(CheckIn.self)) }
         let customChanged = needsReading(CustomFoodRecord.self)
         if customChanged { customFoods = store.all(CustomFoodRecord.self) }
@@ -484,12 +482,10 @@ final class AppModel {
         }
         let favoritesChanged = needsReading(FavoriteRecord.self)
         if favoritesChanged { favorites = Set(store.all(FavoriteRecord.self).map(\.foodID)) }
-        if needsReading(Supplement.self) {
-            supplements = store.all(Supplement.self).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        }
-        if needsReading(SupplementLog.self) { supplementLogs = store.all(SupplementLog.self).sorted { $0.date < $1.date } }
-        if needsReading(WaterLog.self) { water = store.all(WaterLog.self).sorted { $0.date < $1.date } }
-        if needsReading(Fast.self) { fasts = store.all(Fast.self).sorted { $0.start < $1.start } }
+        if needsReading(Supplement.self) { supplements = MacroReading.supplements(store.all(Supplement.self)) }
+        if needsReading(SupplementLog.self) { supplementLogs = MacroReading.supplementLogs(store.all(SupplementLog.self)) }
+        if needsReading(WaterLog.self) { water = MacroReading.water(store.all(WaterLog.self)) }
+        if needsReading(Fast.self) { fasts = MacroReading.fasts(store.all(Fast.self)) }
         if needsReading(SavedMeal.self) { savedMeals = store.all(SavedMeal.self) }
         if needsReading(MealPlan.self) { reloadMealPlans() }
         applyAISetting()
@@ -519,11 +515,8 @@ final class AppModel {
         mealPlans = store.all(MealPlan.self).sorted { $0.start < $1.start }
     }
 
-    /// Check-ins by day, and within a day oldest first, as the analysis orders them: the last of a
-    /// day is the one in force (a plan started after the day's check-in, or two devices before they synced).
-    static func ordered(_ checkIns: [CheckIn]) -> [CheckIn] {
-        checkIns.sorted { $0.day != $1.day ? $0.day < $1.day : $0.updatedAt < $1.updatedAt }
-    }
+    /// Check-ins by day, and within a day oldest first (`MacroReading.checkIns`).
+    static func ordered(_ checkIns: [CheckIn]) -> [CheckIn] { MacroReading.checkIns(checkIns) }
 
     /// Picks up changes that arrived from iCloud.
     func reloadIfChanged() {
@@ -675,17 +668,15 @@ final class AppModel {
         }
     }
 
-    /// Moves a plan saved before phases ended on Sundays onto the weeks (`PhasePlan.onWeeks`), under
-    /// its id and only over the copy it was worked out from, as a managed plan's own change is saved
-    /// (`show`). It's stamped from that copy, so two devices that move the same copy write the same
-    /// record; once saved there's nothing left to move, so it happens once. A mini-cut until one of
-    /// the person's trips keeps its end, the day before the trip.
+    /// Moves a plan saved before phases ended on Sundays onto the weeks (`MacroUpkeep.planOnWeeks`).
+    /// Every recompute asks, so the store is read for its copy only once there's something to move.
     private func putPlanOnWeeks() {
-        guard onboarded, let plan, let moved = plan.onWeeks(today: today, lifeModes: lifeModes),
-            store.get(PhasePlan.self, id: plan.id) == plan
-        else { return }
+        func move(over stored: PhasePlan?) -> PhasePlan? {
+            MacroUpkeep.planOnWeeks(plan, stored: stored, onboarded: onboarded, today: today, lifeModes: lifeModes)
+        }
+        guard let plan, move(over: plan) != nil, let moved = move(over: store.get(PhasePlan.self, id: plan.id)) else { return }
         store.save(moved)
-        self.plan = store.all(PhasePlan.self).first
+        self.plan = MacroReading.plan(store.all(PhasePlan.self))
         readRevisions[PhasePlan.kind] = store.revision(of: PhasePlan.self)
     }
 
@@ -738,27 +729,21 @@ final class AppModel {
         analysis = derived.analysis
         guard var state = derived.state, let found = derived.analysis else { return }
         var saved = false
-        // The weekly check-in applies itself: small, capped steps, explained on Today.
-        if let due = found.dueCheckIn, plan != nil, onboarded {
+        // The weekly check-in applies itself (`MacroUpkeep.dueCheckIn`).
+        if let due = MacroUpkeep.dueCheckIn(found, plan: plan, onboarded: onboarded) {
             saveMade(due)
             checkIns = Self.ordered(store.all(CheckIn.self))
             readRevisions[CheckIn.kind] = store.revision(of: CheckIn.self)
             saved = true
         }
-        // So does a managed plan's change (the cut's pace, a week's break, a deload's decision), under
-        // the plan's id, and only over the copy of the plan the analysis read. One replaced or changed
-        // since (Keep cutting or Not now, here or synced in, or the change already saved from another
-        // copy) is the newer word and stays as it is; the reload that brings it analyses again from
-        // it. The change is stamped from the copy it was made from, not the clock, so two devices that
-        // make it from the same copy write the same record, and the person's own later edit, stamped
-        // from the clock, wins over one made from an older copy.
-        if let update = found.managedUpdate, onboarded, let analysed = state.plan, analysed.id == update.id,
-            store.get(PhasePlan.self, id: analysed.id) == analysed
+        // So does a managed plan's change, only over the copy of the plan the analysis read
+        // (`MacroUpkeep.managedUpdate`); the store is read for its copy only when there is one.
+        if found.managedUpdate != nil, let analysed = state.plan,
+            let update = MacroUpkeep.managedUpdate(
+                found, analysed: analysed, stored: store.get(PhasePlan.self, id: analysed.id), onboarded: onboarded)
         {
-            var update = update
-            update.updatedAt = analysed.updatedAt.addingTimeInterval(0.001)
             store.save(update)
-            plan = store.all(PhasePlan.self).first
+            plan = MacroReading.plan(store.all(PhasePlan.self))
             readRevisions[PhasePlan.kind] = store.revision(of: PhasePlan.self)
             saved = true
         }
@@ -1736,52 +1721,30 @@ final class AppModel {
         }
     }
 
-    /// A check-in for today, in place of any made today (`saveForItsDay`).
+    /// A check-in for today, in place of any made today, and next week's with it on a Sunday
+    /// (`CheckInSaves.own`).
     private func saveOwn(_ checkIn: CheckIn) {
-        saveForItsDay(checkIn)
-        // On a Sunday next week's check-in is already made, dated Monday: it follows, keeping their
-        // numbers as theirs or going back to the plan's (`OwnTargets.carried`).
-        if let next = store.all(CheckIn.self).filter({ $0.day == checkIn.day.adding(days: 1) }).max(by: { $0.updatedAt < $1.updatedAt }),
-            let carried = OwnTargets.carried(next, after: checkIn)
-        {
-            saveForItsDay(carried)
-        }
-        // Setting their own targets, or going back, the person has seen to the week's check-in: on a
-        // Monday this one takes its place, on a Sunday next week's follows, and Today has nothing
-        // more to say about it.
-        let week = weekCheckInDay
-        updateSettings { $0.checkInPutAway = week }
+        let saves = CheckInSaves.own(checkIn, stored: store.all(CheckIn.self), today: today)
+        save(saves)
+        updateSettings { $0.checkInPutAway = saves.putAway }
     }
 
-    /// The day of the week's check-in as the store has it now, to put away once the person has seen
-    /// to it: the newest (`CheckIns.newest`), next week's from the Sunday it's made; today without one.
-    private var weekCheckInDay: Day {
-        CheckIns.newest(Self.ordered(store.all(CheckIn.self)), today: today)?.day ?? today
-    }
-
-    /// Saves a check-in made with its day's id, so it replaces one made that day rather than sitting
-    /// beside it (on another device too); earlier versions gave each a random id, and those go. The
-    /// week's answers and tape are the week's, not the targets': they stay, on a copy saved later
-    /// than the one it replaces so it wins on every device.
-    private func saveForItsDay(_ checkIn: CheckIn) {
-        var checkIn = checkIn
-        let sameDay = store.all(CheckIn.self).filter { $0.day == checkIn.day }
-        if let replaced = sameDay.max(by: { $0.updatedAt < $1.updatedAt }) {
-            checkIn.answers = checkIn.answers ?? replaced.answers
-            checkIn.waist = checkIn.waist ?? replaced.waist
-            checkIn.updatedAt = max(checkIn.updatedAt, replaced.updatedAt.addingTimeInterval(0.001))
+    /// Saves check-ins a day at a time, each day's replaced ones deleted just before its own is saved.
+    private func save(_ checkIns: CheckInSaves) {
+        let days = Dictionary(store.all(CheckIn.self).map { ($0.id, $0.day) }, uniquingKeysWith: { first, _ in first })
+        for checkIn in checkIns.saves {
+            for id in checkIns.deletes where days[id] == checkIn.day { store.delete(CheckIn.self, id: id) }
+            store.save(checkIn)
         }
-        for old in sameDay where old.id != checkIn.id { store.delete(CheckIn.self, id: old.id) }
-        store.save(checkIn)
     }
 
     /// Saves the week's check-in the analysis made, stamped at the start of its day
     /// (`MacroAnalyst`), so whatever the person saves on it from the clock, here or on a device that
     /// hasn't synced yet, wins over this copy: the Mac's check-in, made before the iPhone's answers
-    /// arrived, doesn't wipe them. Not `saveForItsDay`, whose stamp goes past the stored copy's and
-    /// would undo a newer edit. A deletion of the day's check-in is stamped from the clock too, and
-    /// would keep a copy from the start of the day out, leaving the analysis to make it again on
-    /// every pass: over one, it goes in stamped now.
+    /// arrived, doesn't wipe them. Not `CheckInSaves.forItsDay`, whose stamp goes past the stored
+    /// copy's and would undo a newer edit. A deletion of the day's check-in is stamped from the clock
+    /// too, and would keep a copy from the start of the day out, leaving the analysis to make it again
+    /// on every pass: over one, it goes in stamped now.
     private func saveMade(_ due: CheckIn) {
         store.save(due)
         guard store.get(CheckIn.self, id: due.id) == nil else { return }
@@ -1793,36 +1756,20 @@ final class AppModel {
     // MARK: Plan
 
     /// Starts a plan: saves it with first targets straight from the maintenance estimate. Starting or
-    /// changing the plan is choosing it, so the person's own targets give way to its from today.
+    /// changing the plan is choosing it, so the person's own targets give way to its from today
+    /// (`PlanStart` works out what's saved).
     /// `fromPlanCheck` is the week's plan check's Use the updated plan, whose change waits for a Monday.
     func start(_ plan: PhasePlan, fromPlanCheck: Bool = false) {
         guard let analysis else { return }
-        var plan = plan
-        plan.updatedAt = Date()
-        // A plan check used midweek starts its change on the next Monday: today's phase is the one
-        // already in force, so today's targets and the week's check-in stay, and Monday's is made (or
-        // made again) for the new phase. Anything else chosen starts from today, even where today's
-        // phase carries on under its id (Replan over a cut running), as its rate may not.
-        let changesToday = !fromPlanCheck || plan.phase(on: today)?.id != self.plan?.phase(on: today)?.id
-        for old in store.all(PhasePlan.self) where old.id != plan.id { store.delete(PhasePlan.self, id: old.id) }
-        store.save(plan)
-        let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
-        if changesToday {
-            saveForItsDay(
-                CheckIns.start(
-                    plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
-                    restingKcal: analysis.restingKcal))
-        }
+        let start = PlanStart.make(
+            plan, fromPlanCheck: fromPlanCheck, analysis: analysis, latestWeighIn: latestWeighIn, storedPlans: store.all(PhasePlan.self),
+            current: self.plan, checkIns: store.all(CheckIn.self), settings: storedSettings, today: today, now: Date())
+        for id in start.replacedPlans { store.delete(PhasePlan.self, id: id) }
+        store.save(start.plan)
+        save(start.checkIns)
         // The plan is chosen, from Replan or not: Replan's offer goes with its sheet.
         showReplan = false
-        var s = storedSettings
-        s.phaseOverride = nil
-        // Choosing the plan is seeing to the week's check-in, the newest: on a Monday its first
-        // targets take the check-in's place, on a Sunday next week's is made again for it if Monday's
-        // phase changed, and Today needn't show either as the week's.
-        s.checkInPutAway = weekCheckInDay
-        s.updatedAt = Date()
-        store.save(s)
+        store.save(start.settings)
         reload()
     }
 
@@ -1864,8 +1811,8 @@ final class AppModel {
             nextPlan = nil
             return
         }
-        recommendation = plan == nil ? Self.recommended(analysis) : nil
-        nextPlan = plan.flatMap(\.phases.last).flatMap { today > $0.end ? Self.recommended(analysis) : nil }
+        recommendation = plan == nil ? analysis.recommendedPlan() : nil
+        nextPlan = plan.flatMap(\.phases.last).flatMap { today > $0.end ? analysis.recommendedPlan() : nil }
     }
 
     /// Lets go of what a new plan rules out as soon as it's set, not when its analysis lands (off the
@@ -1878,12 +1825,6 @@ final class AppModel {
         if plan != nil, recommendation != nil { recommendation = nil }
         let finished = plan.flatMap(\.phases.last).map { today > $0.end } ?? false
         if !finished, nextPlan != nil { nextPlan = nil }
-    }
-
-    /// The plan for the person's goals from today: with Leaner among them, one Stadig Macro runs to
-    /// the finish line (`ManagedPlan.recommend`); otherwise the usual one, which the person runs.
-    private static func recommended(_ analysis: MacroAnalysis) -> PhasePlan {
-        analysis.managedInput.map(ManagedPlan.recommend) ?? PhasePlanner.recommend(analysis.plannerInput)
     }
 
     // MARK: Managed plan
@@ -1989,7 +1930,7 @@ final class AppModel {
     var finishWaist: FinishWaist? { profile.map { FinishWaist(own: settings.finishWaistCm, profile: $0) } }
 
     /// The plan as the store has it now, for an edit that mustn't undo one synced in a moment before.
-    private var storedPlan: PhasePlan? { store.all(PhasePlan.self).first }
+    private var storedPlan: PhasePlan? { MacroReading.plan(store.all(PhasePlan.self)) }
 
     /// A change to the plan under its id, later than the copy it changes (one from a device whose
     /// clock runs ahead too): the newest save of the plan wins, here and once synced.

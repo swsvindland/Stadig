@@ -1,0 +1,55 @@
+import Foundation
+import SystemCore
+
+/// What starting a plan saves: the plan in place of any other, with first targets straight from the
+/// maintenance estimate. Starting or changing the plan is choosing it, so the person's own targets
+/// give way to its from today.
+public struct PlanStart: Sendable {
+    public var plan: PhasePlan
+    /// The ids of the plans it takes the place of, to delete.
+    public var replacedPlans: [UUID]
+    public var checkIns: CheckInSaves
+    public var settings: MacroSettings
+
+    /// `fromPlanCheck` is the week's plan check's Use the updated plan, whose change waits for a
+    /// Monday. `current` is the plan in force, `storedPlans`, `checkIns` and `settings` what the store
+    /// has now, and `latestWeighIn` the last the person didn't exclude.
+    public static func make(
+        _ plan: PhasePlan, fromPlanCheck: Bool, analysis: MacroAnalysis, latestWeighIn: WeighIn?, storedPlans: [PhasePlan],
+        current: PhasePlan?, checkIns: [CheckIn], settings: MacroSettings, today: Day, now: Date
+    ) -> PlanStart {
+        var plan = plan
+        plan.updatedAt = now
+        // A plan check used midweek starts its change on the next Monday: today's phase is the one
+        // already in force, so today's targets and the week's check-in stay, and Monday's is made (or
+        // made again) for the new phase. Anything else chosen starts from today, even where today's
+        // phase carries on under its id (Replan over a cut running), as its rate may not.
+        let changesToday = !fromPlanCheck || plan.phase(on: today)?.id != current?.phase(on: today)?.id
+        let weight = analysis.trend.latest?.trend ?? latestWeighIn?.kg ?? 80
+        var saves = CheckInSaves(saves: [], deletes: [])
+        if changesToday {
+            var first = CheckIns.start(
+                plan, today: today, maintenance: analysis.maintenance.kcal, weightKg: weight, referenceKg: analysis.referenceKg,
+                restingKcal: analysis.restingKcal)
+            first.updatedAt = now
+            saves = CheckInSaves.forItsDay(first, stored: checkIns)
+        }
+        // Choosing the plan is seeing to the week's check-in, the newest: on a Monday its first
+        // targets take the check-in's place, on a Sunday next week's is made again for it if Monday's
+        // phase changed, and Today needn't show either as the week's.
+        saves.putAway = CheckInSaves.weekCheckInDay(saves.over(checkIns), today: today)
+        var s = settings
+        s.phaseOverride = nil
+        s.checkInPutAway = saves.putAway
+        s.updatedAt = now
+        return PlanStart(plan: plan, replacedPlans: storedPlans.map(\.id).filter { $0 != plan.id }, checkIns: saves, settings: s)
+    }
+}
+
+extension MacroAnalysis {
+    /// The plan for the person's goals from today: with Leaner among them, one Stadig Macro runs to
+    /// the finish line (`ManagedPlan.recommend`); otherwise the usual one, which the person runs.
+    public func recommendedPlan() -> PhasePlan {
+        managedInput.map(ManagedPlan.recommend) ?? PhasePlanner.recommend(plannerInput)
+    }
+}

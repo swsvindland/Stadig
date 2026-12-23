@@ -8,8 +8,8 @@ import SystemStore
 
 // Stadig Macro's records of foods (its own, starred catalog foods and corrected ones) and of meal
 // plans, which only this app has. The rest, which the Watch app reads and writes too, are in
-// Records/MacroRecords.swift. Kinds never change once shipped; bump a schemaVersion (and teach
-// `migrate`) when a record's shape changes.
+// NutritionEngine's StoredRecords.swift. Kinds never change once shipped; bump a schemaVersion (and
+// teach `migrate`) when a record's shape changes.
 
 /// A food the person made: from a label photo, or typed in.
 nonisolated struct CustomFoodRecord: Codable, Hashable, Sendable, Identifiable {
