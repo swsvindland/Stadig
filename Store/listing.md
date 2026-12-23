@@ -149,7 +149,7 @@ Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everyt
 ```text
 Stadig Lift is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Apple Vision Pro version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
 
-1. Screen recording: attached. I don't own an Apple Vision Pro, so I can't record the app on a device; the recording is this version of the app running in Xcode's Apple Vision Pro simulator. It starts on Today and follows a training session: Start session, the warm-up sets, each set logged with one tap and rated (Easy, Just right or Missed), the rest timer between sets, Finish now from the session's menu, the check-in (energy, soreness and any joint pain), Save session, and the summary of what the session found, back on Today with the next session.
+1. Screen recording: attached. I don't own an Apple Vision Pro, so I can't record the app on a device; the recording is version 1.1 of the app, before the Sources in point 7 were added, running in Xcode's Apple Vision Pro simulator. It starts on Today and follows a training session: Start session, the warm-up sets, each set logged with one tap and rated (Easy, Just right or Missed), the rest timer between sets, Finish now from the session's menu, the check-in (energy, soreness and any joint pain), Save session, and the summary of what the session found, back on Today with the next session.
 
 2. Purpose and audience: Stadig Lift is a strength-training app for people who lift weights, from beginners to experienced lifters. It writes their training program, sets every weight, and adjusts each set to how the last one felt, so they don't have to plan their training or work out progression themselves.
 
@@ -180,7 +180,7 @@ Next week's targets on Sunday. The weekly check-in comes a day earlier, so you c
 
 Sources. The studies and guidelines behind the numbers, with links, in Settings and on the screens that use them.
 
-Also: setup asks one less question, and starting a fast says who should ask a doctor first.
+Also: setup asks one less question, starting a fast says who should ask a doctor first, and lean women with room to build muscle are no longer told to hold at maintenance.
 
 Fixed: food, drinks, supplements and weigh-ins from the last 30 days are saved when you allow Health later, deleting a food leaves nothing behind in the Health app, and a scale's weigh-ins arrive as soon as you connect.
 ```
@@ -294,7 +294,7 @@ Stadig Macro is free, with no account, no sign-in and no in-app purchases. Every
 ```text
 Stadig Macro is free, with no account, no sign-in and no in-app purchases. Everything works from the first launch. This is the native Apple Vision Pro version of the same app (one universal purchase), whose iOS version App Review approved and which has been on the App Store since November 18, 2026.
 
-1. Screen recording: attached. I don't own an Apple Vision Pro, so I can't record the app on a device; the recording is this version of the app running in Xcode's Apple Vision Pro simulator. It starts on Today: three foods logged by typing a few letters in the field at the bottom of the window, then Progress, Plan and History, then the Log tab: a logged food opened and its amount changed, and another's amount typed in grams on the keypad.
+1. Screen recording: attached. I don't own an Apple Vision Pro, so I can't record the app on a device; the recording is version 1.1 of the app, before the Sources in point 7 were added, running in Xcode's Apple Vision Pro simulator. It starts on Today: three foods logged by typing a few letters in the field at the bottom of the window, then Progress, Plan and History, then the Log tab: a logged food opened and its amount changed, and another's amount typed in grams on the keypad.
 
 2. Purpose and audience: Stadig Macro is a nutrition tracker for adults who want to lose, gain or keep their weight. It works out the person's real maintenance calories from what they log and their weigh-ins, recommends a phase (cut, bulk, maintenance, recomp or a diet break) and adjusts their calorie and protein targets each week, instead of leaving them with a guessed target.
 
