@@ -105,6 +105,21 @@ public final class RecordDatabase {
         Set(try versions(of: T.kind).filter(\.deleted).map(\.uuid))
     }
 
+    /// The ids of the records that aren't deleted, without reading their payloads: for records too big to
+    /// read all at once. In the same order every time (the ids' own). One this app version can't read is
+    /// among them, and `get` gives nil for it.
+    public func ids<T: StoredRecord>(_ type: T.Type) throws(SystemStoreError) -> [UUID] {
+        var found: [UUID] = []
+        try connection.query("SELECT uuid FROM record WHERE kind = ?1 AND tombstone = 0 ORDER BY uuid", [.text(T.kind)]) { row in
+            if let id = UUID(uuidString: row.text(0)) {
+                found.append(id)
+            } else {
+                databaseLog.error("Skipped a \(T.kind, privacy: .public) row with an id that isn't a UUID")
+            }
+        }
+        return found
+    }
+
     /// One record, or nil if it doesn't exist, was deleted, or can't be read by this app version.
     public func get<T: StoredRecord>(_ type: T.Type, id: UUID) throws(SystemStoreError) -> T? {
         guard let current = try stored(kind: T.kind, id: id) else { return nil }

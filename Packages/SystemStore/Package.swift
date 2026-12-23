@@ -13,7 +13,7 @@ let package = Package(
         .target(name: "SystemStore", dependencies: ["SystemCore", "SystemRecords"]),
         .testTarget(
             name: "SystemStoreTests",
-            dependencies: ["SystemStore", "SystemCore", .product(name: "SQLiteStore", package: "SystemRecords")]),
+            dependencies: ["SystemStore", "SystemCore", "SystemRecords", .product(name: "SQLiteStore", package: "SystemRecords")]),
     ],
     swiftLanguageModes: [.v6]
 )
