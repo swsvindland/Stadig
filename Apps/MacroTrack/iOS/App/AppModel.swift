@@ -1669,28 +1669,24 @@ final class AppModel {
         }
     }
 
-    /// Saves the shared setup answers and Stadig Macro's own, and starts the assessment. Read from
-    /// the store, not the copies in memory: when setup was already done on another device and has
-    /// just synced in, it's kept as it is (its profile, settings and assessment), not started again.
+    /// Saves the shared setup answers and Stadig Macro's own, and starts the assessment
+    /// (`MacroSetup.finishing`). Read from the store, not the copies in memory: when setup was already
+    /// done on another device and has just synced in, it's kept as it is, not started again.
     /// `own` are the person's own numbers from the starting point's "Set my own targets", with the
     /// starting point's maintenance: the assessment runs under them all the same, learning
     /// maintenance from what's eaten.
     func completeOnboarding(profile: SharedProfile, weightKg: Double?, own: (targets: MacroTargets, maintenance: Double)? = nil) {
-        let synced = MacroSettings.inForce(store.all(MacroSettings.self))
-        if synced?.onboardedAt == nil || store.all(ProfileRecord.self).isEmpty {
-            var profile = profile
-            profile.updatedAt = Date()
+        // The day as it is now, not `today`, which can still be yesterday's just past midnight.
+        let now = Date()
+        let setup = MacroSetup.finishing(
+            profile, weightKg: weightKg, hasProfile: !store.all(ProfileRecord.self).isEmpty, settings: store.all(MacroSettings.self),
+            weighIns: store.all(WeighIn.self), today: Day(now), now: now)
+        if let profile = setup.profile {
             store.save(ProfileRecord(profile))
             share(profile)
-            var s = synced ?? MacroSettings(id: MacroSettings.singletonID)
-            s.onboardedAt = Date()
-            s.assessmentStart = .today
-            s.updatedAt = Date()
-            store.save(s)
         }
-        if let weightKg, !store.all(WeighIn.self).contains(where: { $0.day == .today }) {
-            store.save(WeighIn(date: Date(), kg: weightKg))
-        }
+        if let settings = setup.settings { store.save(settings) }
+        if let weighIn = setup.weighIn { store.save(weighIn) }
         reload()
         // The maintenance under them starts where the starting point did, and there's no plan yet,
         // so none of its numbers to carry.
