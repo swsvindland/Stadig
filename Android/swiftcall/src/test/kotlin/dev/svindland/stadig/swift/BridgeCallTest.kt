@@ -3,18 +3,65 @@ package dev.svindland.stadig.swift
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /**
- * What a bridge call gives back on the JVM, without Swift: its value, or a problem a screen can say in words. A
- * LiftCoreError needs the library, so its mapping is checked on a device (SampleSessionBridgeTest).
+ * What a bridge call gives back on the JVM, without Swift: its value, or a problem a screen can say in words. The core
+ * is a fake: a LiftCoreError needs the library, so its mapping is checked on a device (SampleSessionBridgeTest).
  */
 class BridgeCallTest {
+    /** Stands in for the errors jextract generates: an exception only its own core knows. */
+    private class FakeCoreError(
+        val problem: BridgeProblem,
+    ) : Exception()
+
+    private object FakeCore : SwiftCore {
+        override fun systemZoneChanged(): String = "Europe/Oslo"
+
+        override fun problem(failure: Exception): BridgeProblem? = (failure as? FakeCoreError)?.problem
+    }
+
+    @BeforeTest
+    fun startTheCore() {
+        SwiftProcess.core = FakeCore
+    }
+
+    @AfterTest
+    fun stopTheCore() {
+        SwiftProcess.core = null
+    }
+
     @Test
     fun aValueComesBackOk() {
         assertEquals(BridgeResult.Ok(42), bridgeCall(TAG) { 42 })
+    }
+
+    @Test
+    fun theCoresErrorIsTheProblemItNames() {
+        for (problem in BridgeProblem.entries) {
+            assertEquals(BridgeResult.Failed(problem), bridgeCall(TAG) { throw FakeCoreError(problem) })
+        }
+    }
+
+    @Test
+    fun anExceptionTheCoreDoesNotKnowIsUnexpected() {
+        assertEquals(
+            BridgeResult.Failed(BridgeProblem.Unexpected),
+            bridgeCall(TAG) { throw IllegalStateException("The Swift object was closed") },
+        )
+    }
+
+    @Test
+    fun aFailureBeforeStartIsUnexpected() {
+        SwiftProcess.core = null
+        assertEquals(
+            BridgeResult.Failed(BridgeProblem.Unexpected),
+            bridgeCall(TAG) { throw FakeCoreError(BridgeProblem.Storage) },
+        )
     }
 
     @Test

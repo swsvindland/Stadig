@@ -18,16 +18,17 @@
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, failing when one ran none
-#                         (default :swift :lift:app) with Gradle's connectedDebugAndroidTest on it
+#                         (default :swift :macro:swift :lift:app) with Gradle's connectedDebugAndroidTest on it
 #   android_shot <name> [launch arg...]  launch Stadig Lift's debug build on the phone emulator with the arguments (and
 #                         -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png; FONT_SCALE, NIGHT=yes|no,
 #                         LOCALE (a language tag) and SCROLL (swipes up before the shot) set the conditions, and
 #                         what they changed is put back after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
-#   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine; args go to swift test
-#   android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]  the bridge for Android, and what an
-#                         app packs with it (the :swift Gradle module calls this)
+#   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
+#                         with args, one run with them given to swift test
+#   android_bridge_build LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]  one app's core for Android,
+#                         and what an app packs with it (the :swift and :macro:swift Gradle modules call this)
 #   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
 #   android_sqlite_update  download the pinned SQLite amalgamation (android-versions.env), check its size and SHA3-256,
 #                         and put its sqlite3.c and sqlite3.h into SystemRecords' CSQLite target
@@ -526,7 +527,7 @@ android_lint() {
 android_connected_counts() {
   local module dir file suite ran skipped total rc=0
   local -a files
-  (( $# )) || set -- :swift :lift:app
+  (( $# )) || set -- :swift :macro:swift :lift:app
   for module in "$@"; do
     dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
@@ -554,15 +555,15 @@ android_connected_counts() {
   return $rc
 }
 
-# The device tests of the modules named (default :swift and :lift:app) on this checkout's phone emulator, which is
-# booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
+# The device tests of the modules named (default :swift, :macro:swift and :lift:app) on this checkout's phone emulator,
+# which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
 # device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing.
 android_connected() {
   local serial module
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
-  (( ${#modules} )) || modules=(:swift :lift:app)
+  (( ${#modules} )) || modules=(:swift :macro:swift :lift:app)
   local -a tasks=()
   for module in $modules; do
     tasks+=("${module}:connectedDebugAndroidTest")
@@ -780,44 +781,87 @@ megabytes() { printf '%.1f MB' $(( $1 / 1e6 )) }
 
 # The bridge's Swift tests (Android/bridge), on this machine, with the host's swift as the other packages'
 # tests are (Xcode's here; on Linux the one on PATH). No JDK is needed: swift-java's plugin carries its own
-# JNI headers and looks for JAVA_HOME only to compile Java callbacks, which LiftCore doesn't use.
+# JNI headers and looks for JAVA_HOME only to compile Java callbacks, which neither core uses.
+# Each core's tests are a process of their own: both change TZ, which belongs to the whole process, and SwiftPM puts
+# every test target in one. Arguments go to a single run instead (`--filter LiftCoreTests`), so name one core's tests.
 # STRICT=1 makes warnings errors.
 android_bridge_test() {
-  local host_swift=/usr/bin/swift flags=()
+  local host_swift=/usr/bin/swift flags=() core failed=0
   [[ $OS == Linux ]] && host_swift=swift
   (( ${STRICT:-0} )) && flags=(-Xswiftc -warnings-as-errors)
-  $host_swift test --package-path Android/bridge $flags "$@"
+  if (( $# )); then
+    $host_swift test --package-path Android/bridge $flags "$@"
+    return $?
+  fi
+  for core in LiftCore MacroCore; do
+    print "== $core"
+    $host_swift test --package-path Android/bridge $flags --filter ${core}Tests || failed=1
+  done
+  return $failed
 }
 
-# Builds the bridge (Android/bridge) for one ABI with the Swift SDK for Android, in debug or release, and copies
-# what an app packs into <jni-folder>/<abi>: libLiftCore.so and the libraries it needs in turn, found from its
+# Takes the bridge's scratch folder, and keeps it until this process ends; says so when it has to wait for another
+# to finish. Gradle runs modules side by side, and :swift, :macro:swift and :swiftkit-core all send SwiftPM there. SwiftPM
+# has a lock of its own in the folder, which held except when two started together on a new checkout, with no folder yet:
+# a build and a resolve cloned the same packages at once, and the resolve failed. This one sits beside the folder, so it
+# is there first, and deleting the folder doesn't lose it.
+bridge_lock() {
+  local lock=/tmp/system-android-$(checkout_id)/bridge.lock
+  if zmodload zsh/system && mkdir -p ${lock:h} && : >>$lock; then
+    # Without a wait first: when it's taken, zsh's own words for that ("resource temporarily unavailable") read as an error.
+    zsystem flock -t 0 $lock 2>/dev/null && return 0
+    print -u2 "Waiting for another Swift build of this checkout to finish ($lock)"
+    zsystem flock $lock && return 0
+  fi
+  print -u2 "Couldn't lock $lock"
+  return 1
+}
+
+# Builds one app's core (a library of Android/bridge) for one ABI with the Swift SDK for Android, in debug or release, and
+# copies what an app packs into <jni-folder>/<abi>: lib<core>.so and the libraries it needs in turn, found from its
 # NEEDED entries as android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU,
-# libc++_shared). With a fourth argument, also copies the Java classes jextract generated into that folder.
-# The :swift Gradle module calls it, once per ABI. Every ABI and both configurations share one scratch folder,
-# so swift-java's tools for this Mac are built once. Arguments: <abi> debug|release <jni-folder> [<java-folder>]
+# libc++_shared). With a fifth argument, also copies the Java classes jextract generated into that folder.
+# The :swift (LiftCore) and :macro:swift (MacroCore) Gradle modules call it, once per ABI. Both cores, every ABI and
+# both configurations share one scratch folder, so swift-java's tools for this Mac are built once.
+# Arguments: LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]
 android_bridge_build() {
-  local abi=${1:-} config=${2:-} jni=${3:-} java=${4:-} swift_bin=$(android_swift) triple bin
+  local core=${1:-} abi=${2:-} config=${3:-} jni=${4:-} java=${5:-} swift_bin=$(android_swift) triple bin
   local scratch=/tmp/system-android-$(checkout_id)/bridge
+  [[ ($core == LiftCore || $core == MacroCore) && ($config == debug || $config == release) && -n $jni ]] \
+    || { print -u2 "Usage: android_bridge_build LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]"; return 2 }
   triple=$(android_triple $abi) || return 2
-  [[ ($config == debug || $config == release) && -n $jni ]] || { print -u2 "Usage: android_bridge_build <abi> debug|release <jni-folder> [<java-folder>]"; return 2 }
   [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  local ndk=$(ndk_home)
+  [[ -d $ndk ]] || { print -u2 "No Android NDK at $ndk: install NDK r$ANDROID_NDK_MAJOR first (Scripts/build.sh android-doctor says how)"; return 1 }
   local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
-    -c $config -Xswiftc -warnings-as-errors)
-  print "== bridge ($triple, $config)"
+    -c $config --product $core -Xswiftc -warnings-as-errors)
+  local jextract=$scratch/plugins/outputs/bridge/$core/destination/JExtractSwiftPlugin
+  bridge_lock || return 1
+  print "== $core ($triple, $config)"
   # jextract writes its Java into the plugin's folder and never clears it, so a class Swift no longer has (M1's
   # SetPrompt.java) would survive in it and be copied into the app. Cleared only when a Java folder is asked for:
   # the plugin's next run, in this build, writes it again.
-  [[ -n $java ]] && rm -rf $scratch/plugins/outputs/bridge/LiftCore/destination/JExtractSwiftPlugin
+  [[ -n $java ]] && rm -rf $jextract
   # swift-java's build runs `swift frontend -print-static-build-config`, taking swift from PATH. Building with
   # this toolchain sets DEVELOPER_DIR to it, and /usr/bin/swift, which hands over to xcrun, fails there (the
-  # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only.
-  PATH=${swift_bin:h}:$PATH $swift_bin build $args || return 1
-  bin=$(PATH=${swift_bin:h}:$PATH $swift_bin build $args --show-bin-path) || return 1
+  # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only. The build looks for
+  # an NDK by itself unless told of one: it gets the one stage_libraries and AGP use.
+  # Tried once more when it says there's no NDK: Swift Build can lose the one it already found while it runs. The likely
+  # cause, not a known one, is a cache the system empties when memory is short, and ANDROID_NDK_HOME doesn't prevent it.
+  local log=${scratch:h}/bridge-build.log attempt code
+  for attempt in 1 2; do
+    PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args 2>&1 | tee $log
+    code=$pipestatus[1]  # swift's own: the pipe's is tee's
+    (( code == 0 )) && break
+    (( attempt == 1 )) && grep -qF "No Android NDK is installed at any of the standard locations" $log || return $code
+    print -u2 "The Swift build lost the Android NDK it had found (it is at $ndk): trying once more"
+  done
+  bin=$(PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args --show-bin-path) || return 1
   rm -rf $jni/$abi && mkdir -p $jni/$abi || return 1
-  cp -f $bin/libLiftCore.so $jni/$abi/ || return 1
-  stage_libraries $triple $jni/$abi $bin/libLiftCore.so || return 1
+  cp -f $bin/lib$core.so $jni/$abi/ || return 1
+  stage_libraries $triple $jni/$abi $bin/lib$core.so || return 1
   if [[ -n $java ]]; then
-    local generated=$scratch/plugins/outputs/bridge/LiftCore/destination/JExtractSwiftPlugin/src/generated/java
+    local generated=$jextract/src/generated/java
     [[ -d $generated ]] || { print -u2 "jextract wrote no Java at $generated"; return 1 }
     rm -rf $java && mkdir -p $java && cp -R $generated/. $java/ || return 1
   fi
@@ -832,6 +876,7 @@ android_swiftkit_sources() {
   local out=${1:-} swift_bin=$(android_swift) scratch=/tmp/system-android-$(checkout_id)/bridge checkout tag
   [[ -n $out ]] || { print -u2 "Usage: android_swiftkit_sources <folder>"; return 2 }
   [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  bridge_lock || return 1
   $swift_bin package resolve --package-path Android/bridge --scratch-path $scratch || return 1
   checkout=$scratch/checkouts/swift-java
   tag=$(git -C $checkout describe --tags --exact-match 2>/dev/null)

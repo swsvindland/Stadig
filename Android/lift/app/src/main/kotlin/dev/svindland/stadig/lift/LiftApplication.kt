@@ -12,6 +12,7 @@ import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.swift.DeviceZone
+import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
 import dev.svindland.stadig.swift.liftStorePath
 import kotlinx.coroutines.MainScope
@@ -42,7 +43,7 @@ class LiftApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // TMPDIR and TZ have to be in the environment before any Swift loads (SwiftProcess says why).
-        SwiftProcess.start(this)
+        SwiftProcess.start(this, LiftSwift)
         RestChannel.create(this)
     }
 

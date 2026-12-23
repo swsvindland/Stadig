@@ -10,8 +10,8 @@ import SystemCore
 /// its one button at the foot.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
-    @State private var step = Step.welcome
-    @State private var profile = SharedProfile(goals: [], experience: .intermediate, createdBy: .macroTrack)
+    @State private var step = MacroOnboardingStep.welcome
+    @State private var profile = MacroOnboarding.fresh(units: .regional, now: Date())
     @State private var reused = false
     @State private var weightText = ""
     @State private var heightText = ""
@@ -25,7 +25,9 @@ struct OnboardingView: View {
     @State private var settingTargets = false
     @State private var ownTargets: MacroTargets?
 
-    enum Step: Int { case welcome, about, weight, health, start }
+    /// Health's step is one of them on every Apple device: the Mac, which has no Health, says there
+    /// what reaches it instead.
+    private static let asksHealth = true
 
     var body: some View {
         NavigationStack {
@@ -55,7 +57,7 @@ struct OnboardingView: View {
             // -onboardingStep about|weight|health|start opens that step, for checking it; the start
             // needs a weight, so it gets 82 kg.
             if let name = LaunchOptions.current.value(after: "-onboardingStep"),
-                let open = [Step.about, .weight, .health, .start].first(where: { "\($0)" == name })
+                let open = [MacroOnboardingStep.about, .weight, .health, .start].first(where: { "\($0)" == name })
             {
                 if open == .start, weightText.isEmpty { weightText = healthText(82) }
                 step = open
@@ -75,7 +77,8 @@ struct OnboardingView: View {
 
     /// Back, and how far through: "2 of 4".
     var progress: some View {
-        StepBar(step: step.rawValue, count: Step.start.rawValue, back: back)
+        let counted = MacroOnboarding.counted(health: Self.asksHealth)
+        return StepBar(step: (counted.firstIndex(of: step) ?? -1) + 1, count: counted.count, back: back)
             .padding(.horizontal, 16)
             .padding(.top, 8)
     }
@@ -118,7 +121,7 @@ struct OnboardingView: View {
             }
             Spacer()
             Button {
-                step = reused ? .weight : .about
+                onward(from: .welcome)
             } label: {
                 Text("Get started").frame(maxWidth: .infinity)
             }
@@ -138,11 +141,11 @@ struct OnboardingView: View {
         }
         .inkForm()
         .safeAreaInset(edge: .bottom) {
-            next(enabled: !profile.goals.isEmpty) {
+            next(enabled: canContinue(.about)) {
                 if let h = Format.parse(heightText), h > 0 {
                     profile.heightCm = profile.units.length.toCentimetres(h)
                 }
-                step = .weight
+                onward(from: .about)
             }
         }
     }
@@ -223,7 +226,7 @@ struct OnboardingView: View {
         }
         .inkForm()
         .safeAreaInset(edge: .bottom) {
-            next(enabled: !weightTyped || weightKg != nil) { step = .health }
+            next(enabled: canContinue(.weight)) { onward(from: .weight) }
         }
     }
 
@@ -263,7 +266,7 @@ struct OnboardingView: View {
                     Task {
                         await model.connectHealth()
                         connectedHealth = true
-                        onward()
+                        onward(from: .health)
                     }
                 } label: {
                     Text(connecting ? "Connecting…" : "Connect Health").frame(maxWidth: .infinity)
@@ -274,7 +277,7 @@ struct OnboardingView: View {
                 quiet("Not now", identifier: "onboarding.notNow") {
                     // The same answer as on Today's card, which then doesn't ask again.
                     model.healthLink.decline()
-                    onward()
+                    onward(from: .health)
                 }
             }
             .padding(.horizontal, 16)
@@ -288,7 +291,9 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 0) {
             title("Apple Health", HealthWords.notOnThisDevice)
             Spacer()
-            Button(action: onward) {
+            Button {
+                onward(from: .health)
+            } label: {
                 Text("Continue").frame(maxWidth: .infinity)
             }
             .buttonStyle(.solid).controlSize(.large)
@@ -389,15 +394,15 @@ struct OnboardingView: View {
 
     /// The numbers the starting point shows, from the answers and today's weight (typed, or Health's).
     var startingPoint: StartingPoint? {
-        guard let kg = weightKg ?? healthKg else { return nil }
-        var profile = profile
-        profile.birthYear = profile.birthYear ?? birthYear
-        return StartingPoint.make(profile: profile, weightKg: kg, today: model.today)
+        MacroOnboarding.startingPoint(profile: profile, weightKg: weightKg ?? healthKg, today: model.today)
     }
 
-    /// On from Health: to the starting point, or done when there's no weight to start from.
-    func onward() {
-        if startingPoint != nil { step = .start } else { finish() }
+    /// On from a step: to the next, or done when there's no weight to start from. The step is the
+    /// one whose button was pressed, not the one showing: connecting Health takes a while, and Back
+    /// still works meanwhile.
+    func onward(from pressed: MacroOnboardingStep) {
+        let next = MacroOnboarding.next(after: pressed, health: Self.asksHealth, reused: reused, hasStart: startingPoint != nil)
+        if let next { step = next } else { finish() }
     }
 
     /// A quiet way on beside the main button, as "Not now".
@@ -412,15 +417,13 @@ struct OnboardingView: View {
 
     // MARK: Helpers
 
-    /// The step before: a setup reused from another app skipped About you on the way in.
+    /// To the step before (`MacroOnboarding.before`).
     func back() {
-        switch step {
-        case .welcome: break
-        case .about: step = .welcome
-        case .weight: step = reused ? .welcome : .about
-        case .health: step = .weight
-        case .start: step = .health
-        }
+        if let before = MacroOnboarding.before(step, health: Self.asksHealth, reused: reused) { step = before }
+    }
+
+    func canContinue(_ step: MacroOnboardingStep) -> Bool {
+        MacroOnboarding.canContinue(step, goals: profile.goals, weightTyped: weightTyped, weightKg: weightKg)
     }
 
     func point(_ symbol: String, _ title: String, _ detail: String) -> some View {
@@ -450,26 +453,18 @@ struct OnboardingView: View {
 
     var weightTyped: Bool { !weightText.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// The weight typed, while it's one a person could be (the trend's own rule): a weight typed
-    /// in the wrong unit, or a typo, isn't the first weigh-in.
-    var weightKg: Double? {
-        guard let value = Format.parse(weightText) else { return nil }
-        let kg = profile.units.weight.toKilograms(value)
-        return Weight.isPlausible(kg: kg) ? kg : nil
-    }
+    /// The weight typed, while it's one a person could be.
+    var weightKg: Double? { MacroOnboarding.weightKg(Format.parse(weightText), unit: profile.units.weight) }
 
     /// Years that make someone 10 to 100 today.
     var birthYears: ClosedRange<Int> { SharedProfile.plausibleBirthYears(on: model.today) }
 
-    /// The year the picker shows: the profile's, unless there's none or it's one nobody could be
-    /// born in (bad data from another app), then 1990.
-    var birthYear: Int { profile.birthYear.flatMap { birthYears.contains($0) ? $0 : nil } ?? 1990 }
+    /// The year the picker shows.
+    var birthYear: Int { MacroOnboarding.birthYear(of: profile, today: model.today) }
 
     /// Setup done, with the person's own targets when they set some.
     func finish(own: MacroTargets? = nil) {
-        // What the picker showed is what's saved. A setup reused from another app skips the
-        // picker, so its year is kept as it is unless there's none.
-        if !reused || profile.birthYear == nil { profile.birthYear = birthYear }
+        profile = MacroOnboarding.answered(profile, reused: reused, today: model.today)
         model.completeOnboarding(
             profile: profile, weightKg: weightKg, own: own.map { ($0, startingPoint?.kcal ?? $0.kcal) })
     }

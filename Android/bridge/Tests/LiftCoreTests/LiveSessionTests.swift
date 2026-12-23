@@ -1,3 +1,4 @@
+import BridgeSupport
 import ExerciseLibrary
 import Foundation
 import LiftEngine
