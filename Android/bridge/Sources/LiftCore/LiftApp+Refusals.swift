@@ -1,51 +1,87 @@
 import Foundation
 import LiftEngine
 
-// A correction's numbers that were typed as something they can't be. iOS asks for one in an alert whose Set waits for a number it takes,
-// so nothing refused is ever behind its Save. Here a number is typed on the sheet itself, and what's in a field is sent by the tap on
-// Save, just ahead of it: so the refusal is kept, and the Save held, until the person has had it said to them.
+// Numbers typed as something they can't be, in the dock and in a correction. iOS asks for one in an alert whose Set waits for a number it
+// takes, so nothing refused is ever behind a rating or a Save. Here a number is typed where it shows, and what's in a field is sent by the
+// tap that logs or saves it, just ahead of it: so the refusal is kept, and the tap held, until the person has had it said to them.
 
-extension LiftApp.EditState {
-    /// Half a second, as `CardioDraft` gives a button that has just come up: a Save sooner after the one that was held is its double tap.
-    private static let pause: TimeInterval = 0.5
+extension LiftApp {
+    /// What was refused of one set's numbers, or one cardio piece's.
+    struct Refusals {
+        /// Half a second, as `CardioDraft` gives a button that has just come up: a tap sooner after the one that was held is its double tap.
+        private static let pause: TimeInterval = 0.5
 
-    /// A number was stepped or typed, which answers what was refused of it before. One refused now is news, so the next Save is held.
-    mutating func changed(_ number: RefusedNumber, refused isRefused: Bool) {
-        guard isRefused else {
-            refused.removeAll { $0 == number }
-            return
+        /// Each until it's stepped or typed again. The last is the one to say.
+        private(set) var numbers: [RefusedNumber] = []
+        /// How many times there has been something to say.
+        private(set) var news = 0
+        /// When there last was.
+        private var saidAt: Date?
+        /// When a tap was first held over them.
+        private var heldAt: Date?
+
+        /// A number was stepped or typed, which answers what was refused of it before. One refused now is news, so the next tap is held.
+        mutating func changed(_ number: RefusedNumber, refused: Bool, now: Date) {
+            numbers.removeAll { $0 == number }
+            guard refused else { return }
+            numbers.append(number)
+            heldAt = nil
+            say(now)
         }
-        if !refused.contains(number) { refused.append(number) }
-        heldAt = nil
-    }
 
-    /// A burst taken off took its number with it.
-    mutating func forgetPartsTakenOff() {
-        let parts = draft.parts?.parts.count ?? 0
-        refused.removeAll { ($0.part ?? -1) >= parts }
-    }
+        /// A burst taken off took its number with it.
+        mutating func forgetParts(from count: Int) {
+            numbers.removeAll { ($0.part ?? -1) >= count }
+        }
 
-    /// Whether a Save has to wait. The first one over a refused number does, however long ago it was refused, and leaves the sheet open
-    /// with the reason on it. The next saves the numbers as they show, so nobody is kept from saving by a number they've given up on.
-    /// The one that always waits is a cardio piece's that would take a good number with it.
-    mutating func holdsSave(now: Date) -> Bool {
-        guard !refused.isEmpty else { return false }
-        if dropsAGoodNumber { return true }
-        guard let heldAt else {
-            heldAt = now
+        /// Whether a tap that logs or saves the numbers has to wait. The first one over a refused number does, however long ago it was
+        /// refused, and leaves everything as it was with the reason said. The next takes the numbers as they show, so nobody is kept from
+        /// going on by a number they've given up on, and nothing is refused any more. The one that always waits is a `cardio` piece's that
+        /// would take a good number with it.
+        mutating func hold(now: Date, cardio: CardioDraft? = nil) -> Bool {
+            guard let last = numbers.last else { return false }
+            if let cardio, let holding = numbers.last(where: { Self.dropsAGoodNumber($0, of: cardio) }) {
+                // It's what has to be put right, whatever else was refused since.
+                numbers.removeAll { $0 == holding }
+                numbers.append(holding)
+                if holding != last || !isRecent(saidAt, now) { say(now) }
+                return true
+            }
+            if let heldAt, !isRecent(heldAt, now) {
+                numbers = []
+                return false
+            }
+            if heldAt == nil { heldAt = now }
+            // The tap that brought the refused number with it: it has only just been said.
+            if !isRecent(saidAt, now) { say(now) }
             return true
         }
-        // With the clock set back since, it doesn't wait for it to come round.
-        return (0..<Self.pause).contains(now.timeIntervalSince(heldAt))
+
+        private mutating func say(_ now: Date) {
+            news += 1
+            saidAt = now
+        }
+
+        /// With the clock set back since, nothing waits for it to come round.
+        private func isRecent(_ moment: Date?, _ now: Date) -> Bool {
+            moment.map { (0..<Self.pause).contains(now.timeIntervalSince($0)) } ?? false
+        }
+
+        /// A piece keeps its level and its amount together or neither (`CardioResult.numbers`). With one refused and blank, logging it would
+        /// lose the other, which is on the screen as if it were kept.
+        private static func dropsAGoodNumber(_ number: RefusedNumber, of cardio: CardioDraft) -> Bool {
+            let pair = [CardioDraft.Field.intensity, .amount]
+            return pair.contains { $0.rawValue == number.number && cardio.value($0) == nil } && pair.contains { cardio.value($0) != nil }
+        }
     }
 
-    /// A piece keeps its level and its amount together or neither (`CardioResult.numbers`). With one refused and blank, saving would
-    /// lose the other, which is on the screen as if it were kept.
-    private var dropsAGoodNumber: Bool {
-        guard let cardio = draft.cardio else { return false }
-        let pair = [CardioDraft.Field.intensity, .amount]
-        return refused.contains { number in pair.contains { $0.rawValue == number.number && cardio.value($0) == nil } }
-            && pair.contains { cardio.value($0) != nil }
+    /// What the dock keeps for the set in front beside its numbers (`SessionDraft`, `HeatDraft`). In memory only, as they are.
+    struct DockState {
+        /// The draft's: another set starts with none of it.
+        var setID: UUID?
+        var refusals = Refusals()
+        /// "How many did you get?" is up.
+        var asksMissed = false
     }
 }
 
@@ -60,4 +96,9 @@ extension RefusedNumber {
         default: return nil
         }
     }
+
+    init(_ field: CardioDraft.Field) { self.init(number: field.rawValue, part: nil) }
+
+    /// The sauna's thermometer.
+    static let temperature = RefusedNumber(number: "temperature", part: nil)
 }

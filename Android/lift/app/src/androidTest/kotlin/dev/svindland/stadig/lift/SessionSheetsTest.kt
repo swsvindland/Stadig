@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -252,6 +253,22 @@ class SessionSheetsTest {
         assertEquals("The weight is the one it was", load, words("editSet.load.entry"))
         assertEquals("Nothing is saved behind it", row, lastLoggedRow())
         // Read, Save takes the numbers as they show.
+        click("editSet.save")
+        waitGone("editSet.save")
+    }
+
+    /** Typed as the number that shows, it's an answer to the reason, though it changes nothing: one Save is enough. */
+    @Test
+    fun theNumberThatShowsTypedAgainIsTaken() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.load.entry")
+        val number = words("editSet.load.entry").substringBefore(' ')
+        for (text in listOf("82,5,0", number)) {
+            click("editSet.load.entry")
+            rule.onNodeWithTag("editSet.load.entry").performTextReplacement(text)
+            rule.onNodeWithTag("editSet.load.entry").performImeAction()
+            if (text == number) waitGone("editSet.load.error") else waitFor("editSet.load.error")
+        }
         click("editSet.save")
         waitGone("editSet.save")
     }

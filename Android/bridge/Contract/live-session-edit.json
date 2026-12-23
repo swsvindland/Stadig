@@ -46,6 +46,7 @@
         "part" : 1
       }
     ],
+    "refusedNews" : 2,
     "reps" : 12,
     "setID" : "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9"
   },
@@ -53,6 +54,7 @@
     "dock" : {
       "kind" : "logger",
       "logger" : {
+        "asksMissed" : true,
         "compactLoadTitle" : true,
         "compactRepsTitle" : false,
         "controls" : "strength",
@@ -116,6 +118,16 @@
           20,
           1.25
         ],
+        "refused" : [
+          {
+            "number" : "load",
+            "part" : 0
+          },
+          {
+            "number" : "reps"
+          }
+        ],
+        "refusedNews" : 3,
         "reps" : 5,
         "seconds" : 45,
         "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
@@ -323,6 +335,5 @@
     "revision" : 7,
     "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
     "today" : "2026-10-19"
-  },
-  "typedInvalid" : false
+  }
 }

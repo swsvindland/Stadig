@@ -723,7 +723,7 @@ private fun StepperValue(
     var typing by remember { mutableStateOf(false) }
     val type = typeLabel ?: stringResource(R.string.stepper_type)
     if (typing) {
-        StepperEntry(entry, tag = "$tag.entry", description = label) { text ->
+        StepperEntry(entry, refused = error != null, tag = "$tag.entry", description = label) { text ->
             typing = false
             if (text != null) onEntry(text)
         }
@@ -787,11 +787,12 @@ private fun StepperError(
 
 /**
  * The field the stepper's value turns into: focused at once with all of it selected, so typing replaces it, and finished by Done or
- * by leaving it (null when nothing was changed).
+ * by leaving it (null when nothing was changed). After a number was [refused], the one that shows is an answer too.
  */
 @Composable
 private fun StepperEntry(
     value: String,
+    refused: Boolean,
     tag: String,
     description: String,
     onDone: (String?) -> Unit,
@@ -805,8 +806,8 @@ private fun StepperEntry(
     fun done() {
         if (finished) return
         finished = true
-        // Nothing typed over the value is nothing to say.
-        onDone(field.text.takeIf { it != value })
+        // Nothing typed over the value is nothing to say, unless it answers what was refused.
+        onDone(field.text.takeIf { it != value || (refused && it.isNotEmpty()) })
     }
     BasicTextField(
         value = field,

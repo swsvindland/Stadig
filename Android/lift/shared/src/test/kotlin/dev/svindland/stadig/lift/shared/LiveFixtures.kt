@@ -49,6 +49,7 @@ object LiveFixtures {
         parts = null,
         missed = emptyList(),
         missedOpensSheet = false,
+        asksMissed = false,
         seconds = null,
         timerStartedMillis = null,
         unilateral = false,
@@ -56,6 +57,8 @@ object LiveFixtures {
         heat = null,
         test = null,
         testBest = null,
+        refused = emptyList(),
+        refusedNews = 0,
     )
 
     /** The session's mobility test in front. */
@@ -158,7 +161,7 @@ object LiveFixtures {
         live: LiveView?,
         status: AppStatus = status(),
         ended: String? = null,
-    ) = LiveSessionScreen(status = status, live = live, ended = ended, typedInvalid = false, edit = null)
+    ) = LiveSessionScreen(status = status, live = live, ended = ended, edit = null)
 
     fun loggerScreen(
         revision: Long = 1,

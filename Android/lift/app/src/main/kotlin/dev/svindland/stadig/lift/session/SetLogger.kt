@@ -26,9 +26,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +55,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
+import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LoadTitle
 import dev.svindland.stadig.lift.shared.LoadView
@@ -93,14 +91,15 @@ private const val CLOCK_SP = 40
 /**
  * The set in front of you: its header, then the controls its kind takes (strength, timed, conditioning, the sauna or a mobility test). Every
  * number is Swift's and every request names the set it was drawn from, so one about a set that is no longer in front changes
- * nothing. [onLogging] is told when a tap logs the set, so the dock can announce it.
+ * nothing. [onLogging] is told when a tap logs the set, so the dock can announce it. A number Swift refused says so under its
+ * stepper, which is the [refusedStepper].
  */
 @Composable
 internal fun SetLogger(
     logger: LoggerView,
-    typedInvalid: Boolean,
     send: (SessionRequest) -> Unit,
     onLogging: () -> Unit,
+    refusedStepper: BringIntoViewRequester,
 ) {
     // A number typed into a field is sent when the field loses focus, and a tap on a button in touch mode doesn't take the focus
     // from it. So every request but a typed one first lets go of the focus: what is open is sent before the tap's own request,
@@ -110,21 +109,14 @@ internal fun SetLogger(
         if (request.action !in TYPED_ACTIONS) focus.clearFocus()
         send(request)
     }
-    // Which field was last typed into: a refusal is said under that one, and a set of its own starts with none.
+    // What is open or being typed belongs to its set.
     key(logger.setID) {
-        var typed by rememberSaveable { mutableStateOf<String?>(null) }
         Column(Modifier.testTag("logger.panel"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // A cardio piece isn't a set: "Set 1 of 1" says nothing about twenty minutes on a bike. A mobility test has its own heading.
             if (logger.controls != Controls.Conditioning && logger.controls != Controls.Test) LoggerHeader(logger)
             when (logger.controls) {
                 Controls.Strength -> {
-                    StrengthControls(
-                        logger,
-                        sendCommitted,
-                        onLogging,
-                        refused = { field -> typedInvalid && typed == field },
-                        onTyped = { typed = it },
-                    )
+                    StrengthControls(logger, sendCommitted, onLogging, refusedStepper)
                 }
 
                 Controls.Timed -> {
@@ -133,27 +125,13 @@ internal fun SetLogger(
 
                 Controls.Conditioning -> {
                     logger.conditioning?.let { cardio ->
-                        CardioDock(
-                            cardio,
-                            logger,
-                            sendCommitted,
-                            onLogging,
-                            refused = { field -> typedInvalid && typed == field },
-                            onTyped = { typed = it },
-                        )
+                        CardioDock(cardio, logger, sendCommitted, onLogging, refusedStepper)
                     }
                 }
 
                 Controls.Heat -> {
                     logger.heat?.let { heat ->
-                        HeatDock(
-                            heat,
-                            logger,
-                            sendCommitted,
-                            onLogging,
-                            refused = typedInvalid && typed == "heat",
-                            onTyped = { typed = "heat" },
-                        )
+                        HeatDock(heat, logger, sendCommitted, onLogging, refusedStepper)
                     }
                 }
 
@@ -233,8 +211,7 @@ private fun about(
  * The load and the reps steppers, the dock's and the correction's: side by side as iOS keeps them, the reps at a fixed width and
  * the load taking the rest, where the room is wide enough for both at the narrower buttons; one over the other below that and at
  * large text. [request] makes the request an action is, naming the set it was drawn from. [isLoadRefused] and [areRepsRefused] say
- * whether what was typed there was refused, which makes it the [refusedStepper], and [onTyped] is told which field ("load" or "reps")
- * is being typed into.
+ * whether what was typed there was refused, which makes it the [refusedStepper].
  */
 @Composable
 internal fun LoadAndReps(
@@ -249,8 +226,7 @@ internal fun LoadAndReps(
     send: (SessionRequest) -> Unit,
     isLoadRefused: Boolean,
     areRepsRefused: Boolean,
-    onTyped: (String) -> Unit = {},
-    refusedStepper: BringIntoViewRequester? = null,
+    refusedStepper: BringIntoViewRequester,
 ) {
     val strings = strings()
     val locale = LocalConfiguration.current.locales[0]
@@ -268,10 +244,7 @@ internal fun LoadAndReps(
                     label = LiveText.loadTitle(loadTitle ?: LoadTitle.Weight, strings),
                     onMinus = { send(request(SessionActions.LOAD, -1, null)) },
                     onPlus = { send(request(SessionActions.LOAD, 1, null)) },
-                    onEntry = { text ->
-                        onTyped("load")
-                        send(request(SessionActions.TYPE_LOAD, null, text))
-                    },
+                    onEntry = { text -> send(request(SessionActions.TYPE_LOAD, null, text)) },
                     tag = "$tagPrefix.load",
                     modifier = modifier.refusedStepper(refusedStepper, isLoadRefused),
                     entry = it.amount?.let { amount -> formatLoadNumber(amount, locale) }.orEmpty(),
@@ -287,10 +260,7 @@ internal fun LoadAndReps(
                 showsLabel = showsRepsTitle,
                 onMinus = { send(request(SessionActions.REPS, -1, null)) },
                 onPlus = { send(request(SessionActions.REPS, 1, null)) },
-                onEntry = { text ->
-                    onTyped("reps")
-                    send(request(SessionActions.TYPE_REPS, null, text))
-                },
+                onEntry = { text -> send(request(SessionActions.TYPE_REPS, null, text)) },
                 tag = "$tagPrefix.reps",
                 modifier = modifier.refusedStepper(refusedStepper, areRepsRefused),
                 error = if (areRepsRefused) refusal else null,
@@ -312,24 +282,21 @@ internal fun LoadAndReps(
 }
 
 /** The load and the reps, the parts of a styled set, and what logs the set: Done, "Log N reps" or how it felt. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StrengthControls(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
     onLogging: () -> Unit,
-    refused: (String) -> Boolean,
-    onTyped: (String) -> Unit,
+    refusedStepper: BringIntoViewRequester,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
-    var askMissed by rememberSaveable { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    val refusal = stringResource(R.string.logger_refused)
 
-    fun log(rating: Rating?) {
+    fun log(
+        rating: Rating?,
+        reps: Int? = null,
+    ) {
         onLogging()
-        send(about(logger, SessionActions.LOG, rating = rating?.raw))
+        send(about(logger, SessionActions.LOG, rating = rating?.raw, reps = reps))
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LoadAndReps(
@@ -351,17 +318,17 @@ private fun StrengthControls(
             tagPrefix = "logger",
             request = { action, step, text -> about(logger, action, step = step, text = text, draft = true) },
             send = send,
-            isLoadRefused = refused("load"),
-            areRepsRefused = refused("reps"),
-            onTyped = onTyped,
+            isLoadRefused = logger.isRefused(EditNumber.Load),
+            areRepsRefused = logger.isRefused(EditNumber.Reps),
+            refusedStepper = refusedStepper,
         )
         logger.parts?.let { parts ->
             SetPartsRow(
                 parts,
                 PartsTarget.dock(logger),
                 send,
-                refused = { refused("part.$it") },
-                onTyped = { onTyped("part.$it") },
+                refused = { logger.isRefused(EditNumber.Load, part = it) },
+                refusedStepper = refusedStepper,
             )
         }
         when (logger.kind) {
@@ -401,9 +368,8 @@ private fun StrengthControls(
                 }
                 RatingButtons { rating ->
                     if (rating == Rating.Missed && logger.missedOpensSheet) {
-                        // What is typed is sent now, before the sheet's pick names the set.
-                        focus.clearFocus()
-                        askMissed = true
+                        // Swift asks, once it has taken what was typed: the sheet would cover why it didn't.
+                        send(about(logger, SessionActions.MISSED_ASK))
                     } else {
                         log(rating)
                     }
@@ -411,14 +377,14 @@ private fun StrengthControls(
             }
         }
     }
-    if (askMissed) {
+    if (logger.asksMissed) {
         MissedSheet(
             choices = logger.missed,
-            onDismiss = { askMissed = false },
+            onDismiss = { send(about(logger, SessionActions.MISSED_CLOSE)) },
             onPick = { reps ->
-                askMissed = false
-                onLogging()
-                send(about(logger, SessionActions.LOG, rating = Rating.Missed.raw, reps = reps))
+                // Closed first, so that a set that couldn't be saved leaves the page to say so.
+                send(about(logger, SessionActions.MISSED_CLOSE))
+                log(Rating.Missed, reps)
             },
         )
     }

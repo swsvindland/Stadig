@@ -115,6 +115,10 @@ object SessionActions {
     const val EDIT_RATING = "editRating"
     const val EDIT_SAVE = "editSave"
     const val EDIT_CANCEL = "editCancel"
+
+    /** Missed was tapped where it asks how many ([LoggerView.missedOpensSheet]): Swift answers with [LoggerView.asksMissed]. */
+    const val MISSED_ASK = "missedAsk"
+    const val MISSED_CLOSE = "missedClose"
     const val SKIP_ITEM = "skipItem"
     const val DO_NOW = "doNow"
     const val ADD_SET = "addSet"
@@ -157,8 +161,6 @@ data class LiveSessionScreen(
     val live: LiveView?,
     /** The id of the kept session this call closed because it was left past the window: its summary is ready. */
     val ended: String?,
-    /** The text just typed in the dock was refused, and the draft is as it was. A correction has its own ([EditView.refused]). */
-    val typedInvalid: Boolean,
     /** The correction that is open, with its numbers as they stand. */
     val edit: EditView?,
 )
@@ -186,12 +188,14 @@ data class EditView(
     val cardio: List<CardioFieldView>?,
     /**
      * The numbers typed as something they can't be, each until it's stepped or typed again. The number that shows is the one it was.
-     * While there are any, the first Save saves nothing, and the sheet says why.
+     * While there are any, the first Save saves nothing, and the sheet says why: the last one's reason.
      */
     val refused: List<RefusedNumber>,
+    /** Moves each time there is something to say of them: one was refused, or held a Save. */
+    val refusedNews: Int,
 )
 
-/** One of a correction's numbers that was refused. */
+/** A number of the dock's or a correction's that was refused. */
 @Serializable
 data class RefusedNumber(
     val number: EditNumber,
@@ -199,7 +203,7 @@ data class RefusedNumber(
     val part: Int?,
 )
 
-/** What a correction can have put right: a set's load and reps, or a cardio piece's numbers. */
+/** What can be typed into the dock or a correction: a set's load and reps, a cardio piece's numbers, or the sauna's reading. */
 @Serializable
 enum class EditNumber {
     @SerialName("load")
@@ -219,6 +223,9 @@ enum class EditNumber {
 
     @SerialName("minutes")
     Minutes,
+
+    @SerialName("temperature")
+    Temperature,
 }
 
 @Serializable
@@ -464,6 +471,8 @@ data class LoggerView(
     val missed: List<Int>,
     /** Whether Missed asks how many first. */
     val missedOpensSheet: Boolean,
+    /** The question is up. */
+    val asksMissed: Boolean,
     val seconds: Int?,
     /** A timed set's or conditioning exercise's clock. */
     val timerStartedMillis: Long?,
@@ -476,7 +485,16 @@ data class LoggerView(
     val test: MobilityTestView?,
     /** The test's result that counts in Agility today, in its words ("35 s"); null when none does. */
     val testBest: String?,
-)
+    /** As a correction's ([EditView.refused]): while there are any, the first tap that would log the set logs nothing. */
+    val refused: List<RefusedNumber>,
+    /** As a correction's ([EditView.refusedNews]). */
+    val refusedNews: Int,
+) {
+    fun isRefused(
+        number: EditNumber,
+        part: Int? = null,
+    ) = RefusedNumber(number, part) in refused
+}
 
 /** A cardio piece in front, as far as it's got: what it asks for and its clock, then its numbers and how it went. */
 @Serializable

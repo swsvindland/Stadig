@@ -129,7 +129,7 @@ extension LiftCoreSuites {
             screen = try Session.send(app, Session.request("typePartLoad", set: logger.setID, text: "12,5", part: 1))
             #expect(try Session.logger(screen).parts?.parts[1].amount == 12.5)
             screen = try Session.send(app, Session.request("typePartLoad", set: logger.setID, text: "1e2", part: 1))
-            #expect(screen.typedInvalid)
+            #expect(try Session.logger(screen).refused == [RefusedNumber(number: "load", part: 1)])
             #expect(try Session.logger(screen).parts?.parts[1].amount == 12.5)
             screen = try Session.send(app, Session.request("typePartReps", set: logger.setID, text: "11", part: 1))
             #expect(try Session.logger(screen).parts?.parts[1].reps == 11)
@@ -748,14 +748,16 @@ extension LiftCoreSuites {
             #expect(try Self.field(screen, "intensity").number == "9" && Self.field(screen, "intensity").symbol == nil)
             // Typed, with any script's digits; a slip, a blank and what the machine can't have done are refused, and change nothing.
             screen = try send("cardioType", "amount", text: " 104 ")
-            #expect(try Self.field(screen, "amount").number == "104" && Self.field(screen, "amount").typedText == "104" && !screen.typedInvalid)
+            #expect(try Self.field(screen, "amount").number == "104" && Self.field(screen, "amount").typedText == "104")
+            #expect(try Session.logger(screen).refused == [])
+            let floorsRefused = RefusedNumber(number: "amount", part: nil)
             for refused in ["10x", "", "9999", "1e2"] {
                 screen = try send("cardioType", "amount", text: refused)
-                #expect(try screen.typedInvalid && Self.field(screen, "amount").number == "104", "'\(refused)'")
+                #expect(try Session.logger(screen).refused == [floorsRefused] && Self.field(screen, "amount").number == "104", "'\(refused)'")
             }
             #expect(try Self.field(screen, "amount").accepts.hasPrefix("Between ") && Self.field(screen, "amount").accepts.hasSuffix(" floors."))
             screen = try send("cardioType", "amount", text: "١٠٥")
-            #expect(try Self.field(screen, "amount").number == "105" && !screen.typedInvalid)
+            #expect(try Self.field(screen, "amount").number == "105" && Session.logger(screen).refused == [])
             screen = try send("cardioType", "minutes", text: "12")
             #expect(try Self.field(screen, "minutes").number == "12")
             // Until it's rated only the numbers on the screen have changed: the file and the revision haven't.
@@ -901,7 +903,7 @@ extension LiftCoreSuites {
                 // A decimal comma, which an Android keypad often has in place of the point, and the Arabic mark.
                 screen = try Session.send(app, Session.request("cardioType", set: set, text: "3,5", field: "intensity"), at: Session.at(20))
                 screen = try Session.send(app, Session.request("cardioType", set: set, text: "1٫2", field: "amount"), at: Session.at(20))
-                #expect(try !screen.typedInvalid && Self.field(screen, "intensity").typedText == "3.5")
+                #expect(try Session.logger(screen).refused == [] && Self.field(screen, "intensity").typedText == "3.5")
                 screen = try Session.send(app, Session.request("cardioRate", set: set, rating: "orange"), at: Session.at(30))
                 #expect(screen.live?.focus?.conditioningDone?.summary.contains(distance) == true)
             }
@@ -954,7 +956,7 @@ extension LiftCoreSuites {
             screen = try Session.send(app, Session.request("heatType", set: logger.setID, text: "90"), at: Session.at(3))
             #expect(try Session.logger(screen).heat?.shown == 90)
             screen = try Session.send(app, Session.request("heatType", set: logger.setID, text: "9o"), at: Session.at(3))
-            #expect(screen.typedInvalid)
+            #expect(try Session.logger(screen).refused == [RefusedNumber(number: "temperature", part: nil)])
             #expect(try Session.logger(screen).heat?.shown == 90)
             screen = try Session.send(app, Session.request("heatType", set: logger.setID, text: "200"), at: Session.at(3))
             #expect(try Session.logger(screen).heat?.shown == 120)
@@ -1097,7 +1099,7 @@ extension LiftCoreSuites {
             ]
             for request in requests {
                 let screen = try Session.send(app, request)
-                #expect(screen.live == before.live && screen.edit == nil && screen.typedInvalid == false, "\(request.action)")
+                #expect(screen.live == before.live && screen.edit == nil, "\(request.action)")
                 #expect(screen.status.revision == before.status.revision, "\(request.action)")
                 #expect(try Self.session(app) == session && Data(contentsOf: Session.liveFile(folder)) == file, "\(request.action)")
             }

@@ -111,7 +111,7 @@ extension LiftCoreSuites {
             screen = try Self.refuse(sheet, correction)
             #expect(try screen.edit?.refused == [Self.number(sheet)] && Self.shown(sheet, screen) == before)
             // The dock's fields are others: nothing is said under one of them.
-            #expect(!screen.typedInvalid)
+            #expect(screen.live?.dock.logger?.refused ?? [] == [])
             // Save, in the queue right behind it, and the second of a double tap.
             for millis in [5, 200] as [Int64] {
                 screen = try correction.send("editSave", at: millis)
@@ -220,6 +220,46 @@ extension LiftCoreSuites {
             _ = try Self.type(.cardio, correction, "60", at: 61_000)
             #expect(try correction.send("editSave", at: 61_005).edit == nil)
             #expect(correction.piece?.numbers == CardioNumbers(intensity: 7, amount: 60))
+        }
+
+        /// The reason is news once for a Save that brings the refused number with it, and again for one that waits later. Refused again, a
+        /// number is the last once more, which is the one that's said.
+        @Test(arguments: Sheet.allCases) func theReasonIsNewsOnceForEachTimeItMatters(_ sheet: Sheet) throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let correction = try Self.open(sheet, in: folder)
+            func other(at millis: Int64) throws -> LiveSessionScreen {
+                sheet == .set
+                    ? try correction.send("typeReps", text: "x", at: millis)
+                    : try correction.send("cardioType", text: "x", field: "minutes", at: millis)
+            }
+            let (first, second) = (Self.number(sheet), RefusedNumber(number: sheet == .set ? "reps" : "minutes", part: nil))
+            #expect(try Self.refuse(sheet, correction).edit?.refusedNews == 1)
+            // Scrolled past, then a Save.
+            #expect(try correction.send("editSave", at: 5000).edit?.refusedNews == 2)
+            // A second one typed, and the Save that commits it.
+            #expect(try other(at: 6000).edit?.refusedNews == 3)
+            #expect(try correction.send("editSave", at: 6005).edit?.refusedNews == 3)
+            #expect(try correction.send("editSave", at: 6200).edit?.refused == [first, second])
+            let again = try Self.refuse(sheet, correction, at: 7000)
+            #expect(again.edit?.refused == [second, first] && again.edit?.refusedNews == 4)
+        }
+
+        /// The floors hold the Save, since the level would go with them, so they're what's said, not the time refused after them.
+        @Test func theNumberThatHoldsSaveIsTheOneToSay() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Tools.atCardio(in: folder)
+            let set = try Session.logger(start).setID
+            try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(10))
+            try Session.send(app, Session.request("cardioRate", set: set, rating: "green"), at: Session.at(30))
+            let correction = Correction(app: app, item: try Tools.cardioItem(app).id.uuidString, set: set, after: 100)
+            try correction.send("editOpen")
+            try correction.send("cardioType", text: "7", field: "intensity")
+            _ = try Self.refuse(.cardio, correction)
+            try correction.send("cardioType", text: "a while", field: "minutes", at: 1000)
+            let held = try correction.send("editSave", at: 1005).edit
+            #expect(held?.refused == [RefusedNumber(number: "minutes", part: nil), Self.number(.cardio)] && held?.refusedNews == 3)
         }
 
         /// A drop's weight is told from the set's own and from another drop's.

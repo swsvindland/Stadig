@@ -20,7 +20,7 @@ extension LiftApp {
     }
 
     /// One of the open correction's numbers, stepped or typed as the dock's are.
-    static func correctCardio(_ action: SessionAction, _ request: SessionRequest, _ work: inout Working) throws(LiftCoreError) {
+    static func correctCardio(_ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ moment: Moment) throws(LiftCoreError) {
         guard var edit = work.edit, names(request, edit), var cardio = edit.draft.cardio else { return }
         let field = try cardioField(request)
         var refused = false
@@ -30,7 +30,7 @@ extension LiftApp {
             refused = !cardio.type(typedNumber(request), field)
         }
         edit.draft.cardio = cardio
-        edit.changed(RefusedNumber(number: field.rawValue, part: nil), refused: refused)
+        edit.refusals.changed(RefusedNumber(field), refused: refused, now: moment.now)
         work.edit = edit
     }
 

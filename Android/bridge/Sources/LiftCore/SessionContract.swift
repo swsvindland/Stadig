@@ -16,9 +16,9 @@ import Foundation
 struct SessionRequest: Codable, Equatable {
     /// show, look, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
     /// mobilitySkip, discard; partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst; editOpen, editRating, editSave,
-    /// editCancel; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone, cardioKeepGoing, cardioStep,
-    /// cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone, heatRate; testRate,
-    /// testHurt, testStart, testStop, testSave or retakeTest.
+    /// editCancel; missedAsk, missedClose; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone,
+    /// cardioKeepGoing, cardioStep, cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone,
+    /// heatRate; testRate, testHurt, testStart, testStop, testSave or retakeTest.
     var action: String
     var itemID: String?
     /// The set the request is about. A request about a set that isn't in front changes nothing.
@@ -60,8 +60,6 @@ struct LiveSessionScreen: Codable, Equatable {
     var live: LiveView?
     /// The id of the kept session this call closed because it was left past the window: its summary is ready.
     var ended: String?
-    /// The text just typed in the dock was refused, and the draft is as it was. A correction says which of its own were (`EditView.refused`).
-    var typedInvalid: Bool
     /// The correction that is open, with its numbers as they stand.
     var edit: EditView?
 }
@@ -84,14 +82,16 @@ struct EditView: Codable, Equatable {
     var parts: PartsView?
     /// A cardio piece's numbers, in order, which are then all there is to correct but the rating: it has no load, reps or parts.
     var cardio: [CardioFieldView]?
-    /// The numbers typed as something they can't be, in the order they were, each until it's stepped or typed again. The number that
-    /// shows is the one it was. While there are any, the first Save saves nothing (`LiftApp.EditState.holdsSave`).
+    /// The numbers typed as something they can't be, each until it's stepped or typed again. The number that shows is the one it was.
+    /// While there are any, the first Save saves nothing (`LiftApp.Refusals`). The last is the one to say.
     var refused: [RefusedNumber]
+    /// Moves each time there is something to say of them: one was refused, or held a Save.
+    var refusedNews: Int
 }
 
-/// One of a correction's numbers that was refused.
+/// A number of the dock's or a correction's that was refused.
 struct RefusedNumber: Codable, Hashable {
-    /// load or reps, or a cardio piece's: intensity, amount, setting or minutes (`CardioFieldView.field`).
+    /// load or reps, a cardio piece's: intensity, amount, setting or minutes (`CardioFieldView.field`), or the sauna's temperature.
     var number: String
     /// The burst or drop it's of, from 0; nil for the set's own and a cardio piece's.
     var part: Int?
@@ -327,6 +327,8 @@ struct LoggerView: Codable, Equatable {
     var missed: [Int]
     /// Whether Missed asks how many first (`SessionDraft.missedOpensSheet`).
     var missedOpensSheet: Bool
+    /// The question is up: Missed was tapped (missedAsk), and it's neither answered nor closed (missedClose).
+    var asksMissed: Bool
     var seconds: Int?
     /// A timed set's clock, or a cardio piece's, which the session keeps (`LiveItem.cardioStarted`).
     var timerStartedMillis: Int64?
@@ -339,6 +341,11 @@ struct LoggerView: Codable, Equatable {
     var test: MobilityTestView?
     /// The test's result that counts in Agility today, in its words ("35 s"); nil when none does.
     var testBest: String?
+    /// The numbers typed as something they can't be, as a correction's (`EditView.refused`): while there are any, the first tap that
+    /// would log the set logs nothing.
+    var refused: [RefusedNumber]
+    /// As a correction's (`EditView.refusedNews`).
+    var refusedNews: Int
 }
 
 /// A cardio piece in front, as far as it's got (`CardioDraft`): what it asks for and its clock, then its numbers and how it went.

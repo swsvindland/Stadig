@@ -8,6 +8,8 @@ struct HeatDraft: Equatable {
     /// Nil until the thermometer is read: the plan's reading stands in.
     var temperatureC: Double?
     var started: Date?
+    /// When Done was first tapped, which a refused reading holds (`LiftApp.Refusals`).
+    var doneAt: Date?
     var finished: Date?
 
     init(itemID: UUID) {

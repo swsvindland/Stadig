@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -78,16 +80,16 @@ private const val DOCK_MAX_SHARE = 0.66f
 /**
  * The bottom of the session page, as iOS's `BottomPanel`: exactly one of the set to log, the rest, the question before
  * mobility, and the end. It words what [live]'s dock says and sends what the person does through [send], each request naming
- * the item and set of the view it was drawn from; it decides nothing. [typedInvalid] is Swift's: the text just typed was
- * refused and the draft is as it was. [onFinish] is Finish session, which the feedback sheet answers.
+ * the item and set of the view it was drawn from; it decides nothing. [onFinish] is Finish session, which the feedback sheet
+ * answers.
  *
  * Logging a set (or taking one back) is announced through a polite live region, as iOS announces it: the engine's message
- * for what the rating changed, or "Logged". So is each question a cardio piece comes to ([DockSpeech] says which and when).
+ * for what the rating changed, or "Logged". So is each question a cardio piece comes to ([DockSpeech] says which and when), and
+ * why a number was refused, which holds the tap that would have logged the set ([RefusalNews]).
  */
 @Composable
 fun Dock(
     live: LiveView,
-    typedInvalid: Boolean,
     send: (SessionRequest) -> Unit,
     onFinish: () -> Unit,
 ) {
@@ -102,6 +104,7 @@ fun Dock(
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     val place = DockSpeech.place(live)
     var before by remember { mutableStateOf(place) }
+    val refusedStepper = remember { BringIntoViewRequester() }
     LaunchedEffect(place, dock.kind) {
         when (DockSpeech.said(before, live, pending)) {
             DockSaying.Logged -> announcement = announcement.say(dock.rest?.message ?: logged)
@@ -117,7 +120,15 @@ fun Dock(
         when (dock.kind) {
             DockKind.Logger -> {
                 dock.logger?.let { logger ->
-                    SetLogger(logger, typedInvalid, send, onLogging = { pending = logger })
+                    key(logger.setID) {
+                        val reason = refusedReason(logger.refused, logger.conditioning?.fields)
+                        RefusalNews(logger.refusedNews, reason, refusedStepper) {
+                            // The tap that brought it here logged nothing.
+                            pending = null
+                            announcement = announcement.say(it)
+                        }
+                    }
+                    SetLogger(logger, send, onLogging = { pending = logger }, refusedStepper)
                 }
             }
 

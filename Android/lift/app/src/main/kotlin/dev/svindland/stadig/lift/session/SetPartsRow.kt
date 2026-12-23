@@ -88,7 +88,7 @@ private val PART_HEIGHT = 48.dp
  * drop's weight and reps. − and + change the reps, a tap on a drop's weight opens its stepper, and bursts are added or taken
  * off the end. A drop's reps read "about 8" until they're changed. Every number is Swift's: a tap sends what it did, to the
  * set this was drawn from, and the answer redraws the row. A drop's weight that was [refused] (by its place from 0) says so under its
- * stepper, which stays open for as long and is the [refusedStepper]. [onTyped] is told which was typed into.
+ * stepper, which stays open for as long and is the [refusedStepper].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -97,8 +97,7 @@ internal fun SetPartsRow(
     target: PartsTarget,
     send: (SessionRequest) -> Unit,
     refused: (Int) -> Boolean,
-    onTyped: (Int) -> Unit = {},
-    refusedStepper: BringIntoViewRequester? = null,
+    refusedStepper: BringIntoViewRequester,
 ) {
     val strings = strings()
     // The weight being changed: the part's place from 0, kept through a recreate.
@@ -195,7 +194,6 @@ internal fun SetPartsRow(
                                     send(it)
                                 },
                                 error = refused(index),
-                                onTyped = { onTyped(index) },
                                 modifier = Modifier.refusedStepper(refusedStepper, refused(index)),
                             )
                         }
@@ -327,7 +325,6 @@ private fun PartWeight(
     target: PartsTarget,
     send: (SessionRequest) -> Unit,
     error: Boolean,
-    onTyped: () -> Unit,
     modifier: Modifier,
 ) {
     val strings = strings()
@@ -341,10 +338,7 @@ private fun PartWeight(
         label = name,
         onMinus = { send(request(target, SessionActions.PART_LOAD, part = index, step = -1)) },
         onPlus = { send(request(target, SessionActions.PART_LOAD, part = index, step = 1)) },
-        onEntry = {
-            onTyped()
-            send(request(target, SessionActions.TYPE_PART_LOAD, part = index, text = it))
-        },
+        onEntry = { send(request(target, SessionActions.TYPE_PART_LOAD, part = index, text = it)) },
         tag = "${target.tagPrefix}.part.${index + 1}.load",
         modifier = modifier,
         entry = formatLoadNumber(amount, locale),

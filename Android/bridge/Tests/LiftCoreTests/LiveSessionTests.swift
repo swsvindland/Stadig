@@ -295,17 +295,16 @@ extension LiftCoreSuites {
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
             var screen = LiveSessionScreen(
-                status: AppStatus(onboarded: true, revision: 0, summary: nil, today: ""), live: nil, ended: nil, typedInvalid: false, edit: nil)
+                status: AppStatus(onboarded: true, revision: 0, summary: nil, today: ""), live: nil, ended: nil, edit: nil)
             for _ in 0..<7 { screen = try Self.send(app, Self.request("reps", set: id, step: -1)) }
             #expect(try Self.logger(screen).reps == 0)
             screen = try Self.send(app, Self.request("typeReps", set: id, text: "100"))
             #expect(try Self.logger(screen).reps == 100)
             screen = try Self.send(app, Self.request("typeReps", set: id, text: "250"))
             #expect(try Self.logger(screen).reps == 100)
-            #expect(screen.typedInvalid == false)
+            #expect(try Self.logger(screen).refused == [])
             screen = try Self.send(app, Self.request("typeReps", set: id, text: "1,2"))
-            let value1 = try Self.logger(screen).reps
-            #expect(screen.typedInvalid && value1 == 100)
+            #expect(try Self.logger(screen).refused == [RefusedNumber(number: "reps", part: nil)] && Self.logger(screen).reps == 100)
         }
 
         @Test func aTypedLoadReadsTheSameInEveryLocale() throws {
@@ -318,7 +317,7 @@ extension LiftCoreSuites {
                 #expect(try Self.logger(screen).load?.amount == 50)
                 screen = try Self.send(app, Self.request("typeLoad", set: id, text: typed))
                 #expect(try Self.logger(screen).load?.amount == 82.5, "\(typed)")
-                #expect(screen.typedInvalid == false, "\(typed)")
+                #expect(try Self.logger(screen).refused == [], "\(typed)")
             }
             #expect(try Self.send(app, Self.request("show")).live?.dock.logger?.load?.amount == 82.5)
         }
@@ -341,21 +340,21 @@ extension LiftCoreSuites {
             _ = try LiftAppTests.finish(app, TodayScreenTests.answers, nowMillis: Self.monday)
             let id = try Self.logger(try Self.send(app, Self.request("start"))).setID
             var screen = try Self.send(app, Self.request("typeLoad", set: id, text: "60"))
-            #expect(try Self.logger(screen).load?.amount == 60 && !screen.typedInvalid)
+            #expect(try Self.logger(screen).load?.amount == 60 && Self.logger(screen).refused == [])
+            let refused = [RefusedNumber(number: "load", part: nil)]
             for typed in ["82,5,0", "1e2", "10000", "1501", "", "kg", "-5", "8 2"] {
                 screen = try Self.send(app, Self.request("typeLoad", set: id, text: typed))
-                #expect(screen.typedInvalid, "\(typed)")
+                #expect(try Self.logger(screen).refused == refused, "\(typed)")
                 #expect(try Self.logger(screen).load?.amount == 60, "\(typed)")
             }
             // The most a gym makes is taken, and one past it isn't.
             screen = try Self.send(app, Self.request("typeLoad", set: id, text: "1500"))
-            let value2 = try Self.logger(screen).load?.amount
-            #expect(!screen.typedInvalid && value2 == 1500)
+            #expect(try Self.logger(screen).refused == [] && Self.logger(screen).load?.amount == 1500)
             screen = try Self.send(app, Self.request("typeLoad", set: id, text: "1500.01"))
-            let value3 = try Self.logger(screen).load?.amount
-            #expect(screen.typedInvalid && value3 == 1500)
-            // The next request clears the refusal.
-            #expect(try Self.send(app, Self.request("show")).typedInvalid == false)
+            #expect(try Self.logger(screen).refused == refused && Self.logger(screen).load?.amount == 1500)
+            // It stays said, for a page made again as for a rest that ends, until the number is stepped or typed again.
+            #expect(try Self.logger(try Self.send(app, Self.request("show"))).refused == refused)
+            #expect(try Self.logger(try Self.send(app, Self.request("load", set: id, step: -1))).refused == [])
         }
 
         @Test func aMissedSetLogsThePickedReps() throws {
@@ -435,7 +434,7 @@ extension LiftCoreSuites {
             for action in ["load", "reps", "log", "typeLoad", "typeReps", "startTimer", "logTimed"] {
                 let screen = try Self.send(app, Self.request(action, set: stranger, rating: "red", step: 1, text: "70"), at: Self.at(1))
                 #expect(screen.live == start.live, "\(action)")
-                #expect(screen.status.revision == start.status.revision && !screen.typedInvalid, "\(action)")
+                #expect(screen.status.revision == start.status.revision, "\(action)")
             }
             #expect(Self.loggedSets(app).isEmpty)
             // And a request with no set at all is about none.

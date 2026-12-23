@@ -17,6 +17,8 @@ struct LiveSessionBuilder {
     let heat: HeatDraft?
     /// The mobility test being taken, when it's the set in front.
     let test: MobilityTestDraft?
+    /// What was refused of its numbers, and whether Missed asks how many.
+    let dockState: LiftApp.DockState
     /// Which exercise the page shows.
     let look: SessionLook
     let snapshot: LiftSnapshot
@@ -33,13 +35,15 @@ struct LiveSessionBuilder {
 
     init(
         live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, test: MobilityTestDraft? = nil,
-        look: SessionLook = SessionLook(), snapshot: LiftSnapshot, analysis: LiftAnalysis, moment: LiftApp.Moment
+        dockState: LiftApp.DockState = LiftApp.DockState(), look: SessionLook = SessionLook(), snapshot: LiftSnapshot, analysis: LiftAnalysis,
+        moment: LiftApp.Moment
     ) {
         self.live = live
         self.draft = draft
         self.mobility = mobility
         self.heat = heat
         self.test = test
+        self.dockState = dockState
         self.look = look
         self.snapshot = snapshot
         self.analysis = analysis
@@ -251,12 +255,14 @@ struct LiveSessionBuilder {
             styled: set.prescription.style != nil,
             parts: partsShown,
             missed: strength ? SessionDraft.missedChoices(target: target) : [],
-            missedOpensSheet: strength && draft.missedOpensSheet(target: target), seconds: controls == .timed ? set.prescription.seconds : nil,
+            missedOpensSheet: strength && draft.missedOpensSheet(target: target), asksMissed: strength && dockState.asksMissed,
+            seconds: controls == .timed ? set.prescription.seconds : nil,
             timerStartedMillis: (controls == .conditioning ? cardio?.started : draft.timerStart).map(Self.millis), unilateral: exercise.unilateral,
             conditioning: cardio.flatMap { cardioView($0, item: index) },
             heat: controls == .heat ? try heatView(item) : nil,
             test: controls == .test ? test.map(MobilityTestView.init) : nil,
-            testBest: item.mobilityTest.flatMap { test in analysis.agility.counted[test].map { test.words($0.value) } })
+            testBest: item.mobilityTest.flatMap { test in analysis.agility.counted[test].map { test.words($0.value) } },
+            refused: dockState.refusals.numbers, refusedNews: dockState.refusals.news)
     }
 
     // MARK: Cardio
@@ -407,7 +413,8 @@ struct LiveSessionBuilder {
             // iOS's correction sheet titles every load "Weight", whatever the basis (the dock's logger says added, assistance, each hand).
             loadTitle: hasLoad ? "weight" : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
             kind: Self.kind(logged.kind),
-            parts: parts, cardio: edit.draft.cardio.map { Self.cardioFields($0.fields, of: $0) }, refused: edit.refused)
+            parts: parts, cardio: edit.draft.cardio.map { Self.cardioFields($0.fields, of: $0) }, refused: edit.refusals.numbers,
+            refusedNews: edit.refusals.news)
     }
 
     /// warmup, fast, repOut or rated: the same token for a prescription's kind and a logged set's.

@@ -215,7 +215,6 @@ fun SessionContent(
                     held.SaveableStateProvider("dock") {
                         Dock(
                             live,
-                            state.screen?.typedInvalid == true,
                             send,
                             onFinish = { sheet = SHEET_FEEDBACK },
                         )

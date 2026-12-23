@@ -41,36 +41,39 @@ class CorrectionRefusalTest {
 
     private val sent = mutableListOf<SessionRequest>()
 
-    private var edit by mutableStateOf(set(refused = emptyList()))
+    private var edit by mutableStateOf(set(refused = emptyList(), news = 0))
 
     private fun load(amount: Double) = LoadView(LoadKind.External, amount, WeightUnit.Kg)
 
     /** A drop set with so many drops that the sheet scrolls on any phone. */
-    private fun set(refused: List<RefusedNumber>) =
-        EditView(
-            itemID = "item",
-            setID = "set",
-            name = "Leg Extension",
-            load = load(60.0),
-            loadTitle = LoadTitle.Weight,
-            reps = 12,
-            rating = "orange",
-            kind = SetKind.Rated,
-            parts =
-                PartsView(
-                    style = SetStyle.DropSet,
-                    parts =
-                        List(DROPS) {
-                            val amount = 50.0 - it
-                            PartView(reps = 8, amount = amount, load = load(amount), guess = false)
-                        },
-                    canAddBurst = false,
-                    canRemoveBurst = false,
-                    empty = null,
-                ),
-            cardio = null,
-            refused = refused,
-        )
+    private fun set(
+        refused: List<RefusedNumber>,
+        news: Int,
+    ) = EditView(
+        itemID = "item",
+        setID = "set",
+        name = "Leg Extension",
+        load = load(60.0),
+        loadTitle = LoadTitle.Weight,
+        reps = 12,
+        rating = "orange",
+        kind = SetKind.Rated,
+        parts =
+            PartsView(
+                style = SetStyle.DropSet,
+                parts =
+                    List(DROPS) {
+                        val amount = 50.0 - it
+                        PartView(reps = 8, amount = amount, load = load(amount), guess = false)
+                    },
+                canAddBurst = false,
+                canRemoveBurst = false,
+                empty = null,
+            ),
+        cardio = null,
+        refused = refused,
+        refusedNews = news,
+    )
 
     private fun host() {
         rule.setContent {
@@ -81,8 +84,12 @@ class CorrectionRefusalTest {
         rule.waitUntil(timeoutMillis = 10_000) { exists("editSet.save") }
     }
 
-    private fun answer(refused: List<RefusedNumber>) {
-        rule.runOnIdle { edit = set(refused) }
+    /** Swift's answer: what is refused, and how many times there has been something to say of it. */
+    private fun answer(
+        refused: List<RefusedNumber>,
+        news: Int,
+    ) {
+        rule.runOnIdle { edit = set(refused, news) }
         rule.waitForIdle()
     }
 
@@ -101,7 +108,7 @@ class CorrectionRefusalTest {
     fun aDropsRefusedWeightShowsAtItsOwnStepperAndIsSaid() {
         host()
         assertFalse(exists("editSet.announcement"))
-        answer(listOf(RefusedNumber(EditNumber.Load, part = 1)))
+        answer(listOf(RefusedNumber(EditNumber.Load, part = 1)), news = 1)
         // Nothing had opened this one's stepper: the reason needs it to be under.
         rule.onNodeWithTag("editSet.part.2.load.error").assertIsDisplayed()
         assertFalse("The set's own weight is fine", exists("editSet.load.error"))
@@ -110,7 +117,7 @@ class CorrectionRefusalTest {
         // Stepped, it's put right, and stays open to go on with.
         rule.onNodeWithTag("editSet.part.2.load.minus").performClick()
         assertEquals(listOf(SessionActions.PART_LOAD to 1), sent.map { it.action to it.part })
-        answer(emptyList())
+        answer(emptyList(), news = 1)
         assertFalse(exists("editSet.part.2.load.error"))
         assertTrue(exists("editSet.part.2.load.entry"))
     }
@@ -118,18 +125,35 @@ class CorrectionRefusalTest {
     @Test
     fun aHeldSaveBringsTheReasonBackAndSaysItAgain() {
         host()
-        answer(listOf(RefusedNumber(EditNumber.Load, part = null)))
+        val load = listOf(RefusedNumber(EditNumber.Load, part = null))
+        answer(load, news = 1)
         rule.onNodeWithTag("editSet.load.error").assertIsDisplayed()
         val first = said()
         rule.onNodeWithTag("editSet.ratingOrange").performScrollTo()
         rule.onNodeWithTag("editSet.load.error").assertIsNotDisplayed()
-        // Swift's answer to a Save it holds is the correction as it was.
         rule.onNodeWithTag("editSet.save").performClick()
-        rule.waitForIdle()
+        // Swift's answer to a Save it holds is the correction as it was, and that there's news of it.
+        answer(load, news = 2)
         assertEquals(listOf(SessionActions.EDIT_SAVE), sent.map { it.action })
         rule.onNodeWithTag("editSet.load.error").assertIsDisplayed()
         assertEquals(REASON, said()?.replace(MARK, ""))
         assertFalse("Said again", first == said())
+    }
+
+    /** Two things to say in a row, in the same words, still have to be a change from the first: once each, or a reader says neither. */
+    @Test
+    fun aSaveThatBringsASecondRefusedNumberSaysItOnce() {
+        host()
+        val load = RefusedNumber(EditNumber.Load, part = null)
+        answer(listOf(load), news = 1)
+        val first = said()
+        rule.onNodeWithTag("editSet.save").performClick()
+        // The typed number and the Save it came with, answered one after the other: news once.
+        val both = listOf(load, RefusedNumber(EditNumber.Reps, part = null))
+        answer(both, news = 2)
+        answer(both, news = 2)
+        assertEquals(REASON, said()?.replace(MARK, ""))
+        assertFalse("The second one is said", first == said())
     }
 
     /** One of two put right is no news: the page stays where the person is working. */
@@ -138,10 +162,10 @@ class CorrectionRefusalTest {
         host()
         val load = RefusedNumber(EditNumber.Load, part = null)
         val reps = RefusedNumber(EditNumber.Reps, part = null)
-        answer(listOf(reps))
-        answer(listOf(reps, load))
+        answer(listOf(reps), news = 1)
+        answer(listOf(reps, load), news = 2)
         val second = said()
-        answer(listOf(reps))
+        answer(listOf(reps), news = 2)
         assertTrue(exists("editSet.reps.error"))
         assertFalse(exists("editSet.load.error"))
         assertEquals(second, said())

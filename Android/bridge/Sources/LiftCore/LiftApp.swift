@@ -38,6 +38,8 @@ public final class LiftApp {
     var heat: HeatDraft?
     /// The mobility test being taken, kept as they are: what's picked or held, until it's saved.
     var test: MobilityTestDraft?
+    /// What was refused of the dock's numbers, and whether Missed is asking how many.
+    var dockState = DockState()
     /// Which exercise the session's page shows, for as long as the requests go on naming it (`SessionRequest.look`). The screen's own,
     /// as on iOS: never in the file.
     var look = SessionLook()

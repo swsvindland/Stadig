@@ -68,6 +68,7 @@ extension LiftApp {
         case mobilityDo, mobilitySkip, discard
         case partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst
         case editOpen, editRating, editSave, editCancel
+        case missedAsk, missedClose
         case skipItem, doNow, addSet, split, straighten, swap
         case conditioningStart, conditioningDone, cardioKeepGoing, cardioStep, cardioType, cardioRate, cardioBack, cardioLog
         case heatCooler, heatHotter, heatType, heatStart, heatDone, heatRate
@@ -81,10 +82,7 @@ extension LiftApp {
         var setID: UUID
         var draft: SessionDraft
         var rating: SetRating?
-        /// The numbers typed as something they can't be, each until it's stepped or typed again (`EditView.refused`).
-        var refused: [RefusedNumber] = []
-        /// When a Save was first held over them.
-        var heldAt: Date?
+        var refusals = Refusals()
     }
 
     /// The session, draft and mobility question as a request works on them, and what it did.
@@ -95,10 +93,10 @@ extension LiftApp {
         var edit: EditState?
         var heat: HeatDraft?
         var test: MobilityTestDraft?
+        var dockState = DockState()
         var look = SessionLook()
         /// The session changed: it is written to the file and moves the revision.
         var changed = false
-        var typedInvalid = false
         /// The session this request discarded.
         var discarded: UUID?
     }
@@ -125,7 +123,7 @@ extension LiftApp {
     {
         let state = try current(moment)
         var work = Working(
-            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test,
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, test: test, dockState: dockState,
             look: Self.look(request.look, opening: action == .look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
@@ -175,14 +173,14 @@ extension LiftApp {
             // The numbers for the set in front, or for the correction that is open.
             switch try Self.draftNamed(request) {
             case .dock: try edit(action, request, &work, context, moment)
-            case .edit: try correctDraft(action, request, &work, context)
+            case .edit: try correctDraft(action, request, &work, context, moment)
             }
-        case .startTimer, .log, .logTimed:
+        case .startTimer, .log, .logTimed, .missedAsk, .missedClose:
             try edit(action, request, &work, context, moment)
         case .cardioStep, .cardioType:
             switch try Self.draftNamed(request) {
             case .dock: try cardioChange(action, request, &work, context, moment)
-            case .edit: try Self.correctCardio(action, request, &work)
+            case .edit: try Self.correctCardio(action, request, &work, moment)
             }
         case .conditioningStart, .conditioningDone, .cardioKeepGoing, .cardioRate, .cardioBack, .cardioLog:
             try cardioChange(action, request, &work, context, moment)
@@ -206,7 +204,8 @@ extension LiftApp {
         var editView: EditView?
         if let live = work.live, let context {
             let builder = LiveSessionBuilder(
-                live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, test: work.test, look: work.look,
+                live: live, draft: work.draft, mobility: work.mobility, heat: work.heat, test: work.test, dockState: work.dockState,
+                look: work.look,
                 snapshot: context.snapshot, analysis: context.analysis, moment: moment)
             view = try builder.view()
             if let edit = work.edit { editView = try builder.editView(edit) }
@@ -218,15 +217,18 @@ extension LiftApp {
         edit = work.edit
         heat = work.heat
         test = work.test
+        dockState = work.dockState
         look = work.look
         if let discarded = work.discarded { finished[discarded] = Finished(summary: nil) }
         if work.changed { revision += 1 }
-        return LiveSessionScreen(status: status(moment), live: view, ended: ended?.uuidString, typedInvalid: work.typedInvalid, edit: editView)
+        return LiveSessionScreen(status: status(moment), live: view, ended: ended?.uuidString, edit: editView)
     }
 
     /// A correction whose set is no longer logged (Undo took it back) or a sauna reading for an exercise that is no longer in front
-    /// goes away with it.
+    /// goes away with it. So does what the dock keeps for a set that isn't the draft's any more.
     static func dropWhatNoLongerApplies(_ work: inout Working) {
+        if work.dockState.setID != work.draft.setID { work.dockState = DockState(setID: work.draft.setID) }
+        work.dockState.refusals.forgetParts(from: work.draft.parts?.parts.count ?? 0)
         guard let live = work.live else {
             work.edit = nil
             work.heat = nil
@@ -273,6 +275,7 @@ extension LiftApp {
         let controls = LiveSessionBuilder.controls(of: item, exercise: exercise)
         let increments = context.increments(for: exercise)
         let unit = context.snapshot.gym.unit
+        var refused = false
         switch action {
         case .load, .typeLoad:
             guard controls == .strength, exercise.loadBasis.showsLoad else { return }
@@ -283,7 +286,7 @@ extension LiftApp {
             {
                 work.draft.setLoad(kg)
             } else {
-                work.typedInvalid = true
+                refused = true
             }
         case .reps, .typeReps:
             guard controls == .strength else { return }
@@ -294,16 +297,13 @@ extension LiftApp {
             {
                 work.draft.reps = reps
             } else {
-                work.typedInvalid = true
+                refused = true
             }
         case .partReps, .partLoad, .typePartReps, .typePartLoad, .addBurst, .removeBurst:
             // The parts belong to the set the draft was prepared for, which is the one in front.
             guard controls == .strength, work.draft.setID == set.id else { return }
-            var typedInvalid = false
             try Self.changeParts(
-                action, request, &work.draft, firstSetReps: set.prescription.targetReps, increments: increments, unit: unit,
-                typedInvalid: &typedInvalid)
-            work.typedInvalid = typedInvalid
+                action, request, &work.draft, firstSetReps: set.prescription.targetReps, increments: increments, unit: unit, refused: &refused)
         case .startTimer:
             // Started once: a second start doesn't set it back.
             guard controls == .timed, work.draft.timerStart == nil else { return }
@@ -321,12 +321,17 @@ extension LiftApp {
                 guard let reps = SessionEntry.reps(picked) else { throw .invalidRequest("\(picked) reps isn't a count") }
                 draft.reps = reps
             }
+            guard !work.dockState.refusals.hold(now: moment.now) else {
+                work.dockState.asksMissed = false
+                return
+            }
             // The parts filled in for the set in front belong to it; another set logs as planned.
             let (reps, load, parts) = draft.logArguments(for: set, basis: exercise.loadBasis)
             live.log(
                 item: position.item, set: position.set, reps: reps, loadKg: load, rating: rating, parts: parts,
                 environment: context.environment, now: moment.now)
             work.draft = draft
+            work.dockState = DockState()
             work.live = live
             work.changed = true
         case .logTimed:
@@ -338,9 +343,18 @@ extension LiftApp {
             work.draft.timerStart = nil
             work.live = live
             work.changed = true
+        case .missedAsk:
+            // The question would cover the dock and the reason in it, so it waits as the logging does.
+            guard controls == .strength, work.draft.missedOpensSheet(target: set.prescription.targetReps),
+                !work.dockState.refusals.hold(now: moment.now)
+            else { return }
+            work.dockState.asksMissed = true
+        case .missedClose:
+            work.dockState.asksMissed = false
         default:
             return
         }
+        if let number = RefusedNumber(of: action, part: request.part) { work.dockState.refusals.changed(number, refused: refused, now: moment.now) }
     }
 
     static func direction(_ step: Int?) throws(LiftCoreError) -> Int {
@@ -369,17 +383,29 @@ extension LiftApp {
         case .cardioKeepGoing:
             guard live.offersKeepGoing(cardio, item: position.item), cardio.keepGoing(now: moment.now) else { return }
             live.keepConditioningGoing(item: position.item, now: moment.now)
-        case .cardioStep:
-            cardio.step(try Self.cardioField(request), by: try Self.direction(request.step))
-        case .cardioType:
-            work.typedInvalid = !cardio.type(Self.typedNumber(request), try Self.cardioField(request))
+            // The time is the clock's again.
+            work.dockState.refusals.changed(RefusedNumber(.minutes), refused: false, now: moment.now)
+        case .cardioStep, .cardioType:
+            let field = try Self.cardioField(request)
+            var refused = false
+            if action == .cardioStep {
+                cardio.step(field, by: try Self.direction(request.step))
+            } else {
+                refused = !cardio.type(Self.typedNumber(request), field)
+            }
+            work.dockState.refusals.changed(RefusedNumber(field), refused: refused, now: moment.now)
         case .cardioRate:
             guard let raw = request.rating else { throw .invalidRequest("How it went names a rating") }
             guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
+            guard !work.dockState.refusals.hold(now: moment.now, cardio: cardio) else { return }
             logged = cardio.rate(rating, now: moment.now)
         case .cardioBack:
+            guard cardio.stage == .howFar else { return }
             cardio.back(now: moment.now)
+            // The amount is the one there was before the question.
+            work.dockState.refusals.changed(RefusedNumber(.amount), refused: false, now: moment.now)
         case .cardioLog:
+            guard !work.dockState.refusals.hold(now: moment.now, cardio: cardio) else { return }
             logged = cardio.logHowFar(now: moment.now)
         default:
             return
@@ -389,6 +415,7 @@ extension LiftApp {
             live.logConditioning(
                 item: position.item, minutes: logged.minutes, averageHeartRate: nil, zoneMinutes: [:], result: logged.result, doneAt: logged.to,
                 now: moment.now)
+            work.dockState = DockState()
         }
         work.draft.cardio = cardio
         work.live = live
@@ -414,7 +441,7 @@ extension LiftApp {
     /// there (the parts changed under the request) changes nothing.
     static func changeParts(
         _ action: SessionAction, _ request: SessionRequest, _ draft: inout SessionDraft, firstSetReps: Int, increments: GymIncrements,
-        unit: WeightUnit, typedInvalid: inout Bool
+        unit: WeightUnit, refused: inout Bool
     ) throws(LiftCoreError) {
         guard var parts = draft.parts else { return }
         switch action {
@@ -435,7 +462,7 @@ extension LiftApp {
                 {
                     parts.set(reps: reps, of: index)
                 } else {
-                    typedInvalid = true
+                    refused = true
                 }
             case .partLoad:
                 // A burst is at the first set's weight, whatever it's changed to: only a drop has a weight of its own.
@@ -448,7 +475,7 @@ extension LiftApp {
                 {
                     parts.set(loadKg: kg, of: index)
                 } else {
-                    typedInvalid = true
+                    refused = true
                 }
             }
         default:
@@ -506,7 +533,7 @@ extension LiftApp {
             work.edit = edit
         case .editCancel:
             work.edit = nil
-        case .editSave where edit.holdsSave(now: moment.now):
+        case .editSave where edit.refusals.hold(now: moment.now, cardio: edit.draft.cardio):
             work.edit = edit
         case .editSave where edit.draft.cardio != nil:
             Self.saveCardioCorrection(edit, &work, moment)
@@ -525,7 +552,9 @@ extension LiftApp {
     }
 
     /// The open correction's weight, reps and parts, changed as the dock's are.
-    private func correctDraft(_ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ context: Context?) throws(LiftCoreError) {
+    private func correctDraft(
+        _ action: SessionAction, _ request: SessionRequest, _ work: inout Working, _ context: Context?, _ moment: Moment
+    ) throws(LiftCoreError) {
         guard let context, let live = work.live, var edit = work.edit, Self.names(request, edit), edit.draft.cardio == nil,
             let index = live.item(edit.itemID),
             let logged = live.items[index].sets.first(where: { $0.id == edit.setID })?.logged
@@ -559,10 +588,10 @@ extension LiftApp {
         default:
             try Self.changeParts(
                 action, request, &edit.draft, firstSetReps: logged.targetReps ?? logged.reps, increments: increments, unit: unit,
-                typedInvalid: &refused)
+                refused: &refused)
         }
-        if let number = RefusedNumber(of: action, part: request.part) { edit.changed(number, refused: refused) }
-        edit.forgetPartsTakenOff()
+        if let number = RefusedNumber(of: action, part: request.part) { edit.refusals.changed(number, refused: refused, now: moment.now) }
+        edit.refusals.forgetParts(from: edit.draft.parts?.parts.count ?? 0)
         work.edit = edit
     }
 
@@ -632,28 +661,33 @@ extension LiftApp {
         case .heatCooler, .heatHotter:
             guard heat.finished == nil else { return }
             heat.temperatureC = HeatEntry.step(reading, fahrenheit: fahrenheit, by: action == .heatHotter ? 1 : -1)
+            work.dockState.refusals.changed(.temperature, refused: false, now: moment.now)
         case .heatType:
             guard heat.finished == nil else { return }
-            guard let typed = request.text.flatMap({ TypedNumber.decimal($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) else {
-                work.typedInvalid = true
-                return
-            }
+            let typed = request.text.flatMap { TypedNumber.decimal($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            work.dockState.refusals.changed(.temperature, refused: typed == nil, now: moment.now)
+            guard let typed else { return }
             heat.temperatureC = SessionEntry.temperature(typed, fahrenheit: fahrenheit)
         case .heatStart:
             guard heat.started == nil, heat.finished == nil else { return }
             heat.started = moment.now
         case .heatDone:
             guard heat.started != nil, heat.finished == nil else { return }
-            heat.finished = moment.now
+            // The thermometer goes with it, so it's this that waits over a refused reading. The time in the heat ended all the same.
+            let done = heat.doneAt ?? moment.now
+            heat.doneAt = done
+            if !work.dockState.refusals.hold(now: moment.now) { heat.finished = done }
         case .heatRate:
             guard let raw = request.rating else { throw .invalidRequest("How it felt names a rating") }
             guard let rating = SetRating(rawValue: raw) else { throw .unknownRating(raw) }
+            guard !work.dockState.refusals.hold(now: moment.now) else { return }
             // Logged as of when Done was tapped; without the timer, the minutes it aimed for.
             let end = heat.finished ?? moment.now
             let spent = HeatEntry.minutesSpent(started: heat.started, ended: end, aimed: plan.minutes(at: reading, room: item.exerciseID))
             live.logHeat(item: position.item, minutes: spent, temperatureC: reading, rating: rating, now: end)
             work.live = live
             work.heat = nil
+            work.dockState = DockState()
             work.changed = true
             return
         default:
@@ -793,6 +827,7 @@ extension LiftApp {
         edit = nil
         heat = nil
         test = nil
+        dockState = DockState()
         mobility.note(nil)
         revision += 1
         finished[id] = Finished(summary: ending.keeps ? id : nil)

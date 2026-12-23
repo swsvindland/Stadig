@@ -73,11 +73,10 @@ private class CardioTaps(
     private val logger: LoggerView,
     private val send: (SessionRequest) -> Unit,
     private val onLogging: () -> Unit,
-    refused: (String) -> Boolean,
-    onTyped: (String) -> Unit,
+    refusedStepper: BringIntoViewRequester,
 ) {
     val entry =
-        CardioEntry("cardio", { refused(it.name) }, { onTyped(it.name) }) { action, field, step, text ->
+        CardioEntry("cardio", { logger.isRefused(it.number()) }, refusedStepper) { action, field, step, text ->
             send(
                 SessionRequest.of(
                     action,
@@ -112,14 +111,13 @@ private class CardioTaps(
 
 /**
  * Where a cardio piece's numbers go, in the dock and in a correction alike: [screen] is what their tags begin with, as iOS's
- * identifiers do, [request] sends a number stepped or typed for what the page is about, [refused] says whether what was typed into a
- * field was refused, which makes it the [refusedStepper], and [onTyped] is told which one is being typed into.
+ * identifiers do, [request] sends a number stepped or typed for what the page is about, and [refused] says whether what was typed into
+ * a field was refused, which makes it the [refusedStepper].
  */
 internal class CardioEntry(
     private val screen: String,
     val refused: (CardioField) -> Boolean,
-    private val onTyped: (CardioField) -> Unit = {},
-    val refusedStepper: BringIntoViewRequester? = null,
+    val refusedStepper: BringIntoViewRequester,
     private val request: (action: String, field: CardioField, step: Int?, text: String?) -> Unit,
 ) {
     fun tag(field: CardioField) =
@@ -138,17 +136,13 @@ internal class CardioEntry(
     fun type(
         field: CardioField,
         text: String,
-    ) {
-        onTyped(field)
-        request(SessionActions.CARDIO_TYPE, field, null, text)
-    }
+    ) = request(SessionActions.CARDIO_TYPE, field, null, text)
 }
 
 /**
  * A cardio piece, at the stage Swift says it's at: what it asks for and its clock, then the numbers it came to and how it went,
  * and how far they got where they didn't finish. Every number, range and sentence is Swift's, and so is what a tap leads to;
- * this lays them out as iOS's `CardioControls` does. There is no heart rate line (P57). [refused] says whether what was last
- * typed into a field (by its tag) was refused, and [onTyped] is told which one is being typed into.
+ * this lays them out as iOS's `CardioControls` does. There is no heart rate line (P57).
  */
 @Composable
 internal fun CardioDock(
@@ -156,10 +150,9 @@ internal fun CardioDock(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
     onLogging: () -> Unit,
-    refused: (String) -> Boolean,
-    onTyped: (String) -> Unit,
+    refusedStepper: BringIntoViewRequester,
 ) {
-    val taps = CardioTaps(logger, send, onLogging, refused, onTyped)
+    val taps = CardioTaps(logger, send, onLogging, refusedStepper)
     when (cardio.stage) {
         CardioStage.Ready -> Ready(cardio, taps)
         CardioStage.Running -> Running(cardio, logger.timerStartedMillis, taps)

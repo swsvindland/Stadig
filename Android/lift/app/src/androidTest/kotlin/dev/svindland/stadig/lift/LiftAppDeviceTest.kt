@@ -14,6 +14,7 @@ import dev.svindland.stadig.lift.shared.OnboardingRequest
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.Rating
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
+import dev.svindland.stadig.lift.shared.RefusedNumber
 import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
@@ -224,15 +225,17 @@ class LiftAppDeviceTest {
                 val started = bridge.session(SessionRequest.of(SessionActions.START), START, OSLO).ok()
                 val setId = checkNotNull(started.live?.dock?.logger) { "The session opens on a set" }.setID
                 val request = SessionRequest.of(SessionActions.TYPE_LOAD, setID = setId, text = "82,5")
-                val typed = bridge.session(request, START + MINUTE, OSLO).ok()
-                assertFalse(typed.typedInvalid)
-                assertEquals(
-                    82.5,
-                    typed.live
+                val typed =
+                    bridge
+                        .session(request, START + MINUTE, OSLO)
+                        .ok()
+                        .live
                         ?.dock
                         ?.logger
-                        ?.load
-                        ?.amount ?: Double.NaN,
+                assertEquals(emptyList<RefusedNumber>(), typed?.refused)
+                assertEquals(
+                    82.5,
+                    typed?.load?.amount ?: Double.NaN,
                     0.0,
                 )
             } finally {

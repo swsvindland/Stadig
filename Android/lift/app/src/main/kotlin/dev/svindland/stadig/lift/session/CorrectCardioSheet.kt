@@ -26,10 +26,8 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.shared.CardioField
 import dev.svindland.stadig.lift.shared.CardioFieldView
 import dev.svindland.stadig.lift.shared.ConditioningDoneView
-import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.Rating
@@ -103,8 +101,6 @@ internal fun CorrectCardioSheet(
     send: (SessionRequest) -> Unit,
 ) {
     val refusedStepper = remember { BringIntoViewRequester() }
-    // The last one refused is the news.
-    val refused = edit.refused.lastOrNull()?.number
 
     fun tap(
         action: String,
@@ -121,8 +117,8 @@ internal fun CorrectCardioSheet(
             CorrectionSave(
                 screen = SCREEN,
                 enabled = edit.rating != null,
-                refused = edit.refused,
-                reason = numbers.find { it.field.number() == refused }?.accepts,
+                news = edit.refusedNews,
+                reason = refusedReason(edit.refused, numbers),
                 refusedStepper = refusedStepper,
                 onSave = { tap(SessionActions.EDIT_SAVE) },
             )
@@ -190,12 +186,3 @@ internal fun CorrectCardioSheet(
         }
     }
 }
-
-/** What a field is called among a correction's refused numbers. */
-private fun CardioField.number() =
-    when (this) {
-        CardioField.Intensity -> EditNumber.Intensity
-        CardioField.Amount -> EditNumber.Amount
-        CardioField.Setting -> EditNumber.Setting
-        CardioField.Minutes -> EditNumber.Minutes
-    }

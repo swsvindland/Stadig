@@ -111,6 +111,7 @@ extension LiftApp {
         edit = nil
         heat = nil
         test = work.test
+        dockState = DockState()
         revision += 1
     }
 }

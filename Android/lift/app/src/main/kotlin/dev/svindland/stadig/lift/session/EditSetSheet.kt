@@ -86,8 +86,8 @@ internal fun EditSetSheet(
             CorrectionSave(
                 screen = "editSet",
                 enabled = true,
-                refused = edit.refused,
-                reason = stringResource(R.string.logger_refused),
+                news = edit.refusedNews,
+                reason = refusedReason(edit.refused, cardio = null),
                 refusedStepper = refusedStepper,
                 // One that fails leaves the sheet here, with the problem said in it, to Save again.
                 onSave = { send(about(SessionActions.EDIT_SAVE)) },

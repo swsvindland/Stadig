@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -38,6 +39,7 @@ import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.HeatView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LoggerView
@@ -53,7 +55,7 @@ private const val HEAT_RATING_HEIGHT = 64
  * The sauna or steam room: read the thermometer, and the time follows from the last session and how it felt; afterwards, how
  * this one felt. The reading is optional: left alone it is the last one, or the usual the first time. The minutes, the end of
  * the countdown and the reading shown are Swift's (the end is its own once Start is tapped, and gone once Done is); this puts
- * them in words and sends what was tapped.
+ * them in words and sends what was tapped. A reading that was refused holds the first Done, since the thermometer goes with it.
  */
 @Composable
 internal fun HeatDock(
@@ -61,8 +63,7 @@ internal fun HeatDock(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
     onLogging: () -> Unit,
-    refused: Boolean,
-    onTyped: () -> Unit,
+    refusedStepper: BringIntoViewRequester,
 ) {
     fun ask(
         action: String,
@@ -77,6 +78,7 @@ internal fun HeatDock(
         return
     }
     val strings = strings()
+    val isRefused = logger.isRefused(EditNumber.Temperature)
     val started = heat.startedMillis
     val ends = heat.endsAtMillis
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -85,13 +87,11 @@ internal fun HeatDock(
             label = stringResource(R.string.heat_thermometer),
             onMinus = { send(ask(SessionActions.HEAT_COOLER)) },
             onPlus = { send(ask(SessionActions.HEAT_HOTTER)) },
-            onEntry = {
-                onTyped()
-                send(ask(SessionActions.HEAT_TYPE, text = it))
-            },
+            onEntry = { send(ask(SessionActions.HEAT_TYPE, text = it)) },
             tag = "heat.thermometer",
+            modifier = Modifier.refusedStepper(refusedStepper, isRefused),
             entry = heat.shown.toString(),
-            error = if (refused) stringResource(R.string.logger_refused) else null,
+            error = if (isRefused) stringResource(R.string.logger_refused) else null,
             minusLabel = stringResource(R.string.heat_cooler),
             plusLabel = stringResource(R.string.heat_hotter),
             typeLabel = stringResource(R.string.heat_type_reading),

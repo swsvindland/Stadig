@@ -176,6 +176,23 @@ class ContractTest {
     }
 
     @Test
+    fun theDocksRefusedNumbersNameTheirFields() {
+        fun logger(file: String) =
+            live(file)
+                .live
+                ?.dock
+                ?.logger
+        val set = logger("live-session-logger.json")
+        assertEquals(listOf(RefusedNumber(EditNumber.Load, 0), RefusedNumber(EditNumber.Reps, null)), set?.refused)
+        assertEquals(3 to true, set?.refusedNews to set?.asksMissed)
+        assertEquals(true, set?.isRefused(EditNumber.Load, part = 0))
+        assertEquals(false, set?.isRefused(EditNumber.Load))
+        assertEquals(true, logger("live-session-cardio.json")?.isRefused(EditNumber.Amount))
+        assertEquals(true, logger("live-session-heat.json")?.isRefused(EditNumber.Temperature))
+        assertEquals(emptyList(), logger("live-session-styled.json")?.refused)
+    }
+
+    @Test
     fun theLookGoldenCarriesTheOfferAndTheWayBack() {
         val live = live("live-session-look.json").live
         assertEquals(live?.focus?.itemID, live?.look?.itemID)

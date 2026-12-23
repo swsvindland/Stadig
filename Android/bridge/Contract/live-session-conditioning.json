@@ -3,6 +3,7 @@
     "dock" : {
       "kind" : "logger",
       "logger" : {
+        "asksMissed" : false,
         "compactLoadTitle" : false,
         "compactRepsTitle" : false,
         "conditioning" : {
@@ -69,6 +70,10 @@
         ],
         "missedOpensSheet" : false,
         "plateUnit" : "kg",
+        "refused" : [
+
+        ],
+        "refusedNews" : 0,
         "reps" : 8,
         "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
         "styled" : false,
@@ -122,6 +127,5 @@
     "revision" : 7,
     "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
     "today" : "2026-10-19"
-  },
-  "typedInvalid" : false
+  }
 }

@@ -260,6 +260,7 @@ extension LiftCoreSuites {
             let comparisons = Set([HeatEntry.Explanation.Comparison.hotter, .cooler].map { LiveSessionBuilder.token($0) })
             let stages = Set([CardioDraft.Stage.ready, .running, .confirming, .howFar].map(\.rawValue))
             let fields = Set(CardioDraft.Field.allCases.map(\.rawValue))
+            let numbers = fields.union(["load", "reps", "temperature"])
             let backs: Set = ["now", "upNext", "done"]
             for name in [
                 "logger", "rest", "look", "mobility", "done", "styled", "heat", "conditioning", "cardio", "test", "edit", "edit-cardio",
@@ -274,7 +275,7 @@ extension LiftCoreSuites {
                     check("PartsView.empty (edit)", edit.parts?.empty, in: empties)
                     check("LoadView.kind (edit)", edit.load?.kind.rawValue, in: loadKinds)
                     for field in edit.cardio ?? [] { check("CardioFieldView.field", field.field, in: fields) }
-                    for refused in edit.refused { check("RefusedNumber.number", refused.number, in: fields.union(["load", "reps"])) }
+                    for refused in edit.refused { check("RefusedNumber.number", refused.number, in: numbers) }
                 }
                 if let cardio = screen.live?.dock.logger?.conditioning {
                     check("ConditioningView.stage", cardio.stage, in: stages)
@@ -307,6 +308,7 @@ extension LiftCoreSuites {
                     check("PartsView.style", logger.parts?.style, in: styles)
                     check("PartsView.empty", logger.parts?.empty, in: empties)
                     line(logger.header.lastTime, "lastTime")
+                    for refused in logger.refused { check("RefusedNumber.number", refused.number, in: numbers) }
                 }
                 if let rest = live.dock.rest {
                     just(rest.logged)
@@ -326,7 +328,7 @@ extension LiftCoreSuites {
             #expect(seen["ConditioningView.stage"] == ["running", "confirming"])
             #expect(seen["CardioFieldView.field"] == ["intensity", "amount", "setting", "minutes"])
             #expect(seen["EditView.kind"] == ["rated"] && seen["EditView.loadTitle"] == ["weight"])
-            #expect(seen["RefusedNumber.number"] == ["load", "reps", "amount"])
+            #expect(seen["RefusedNumber.number"] == ["load", "reps", "amount", "temperature"])
             let summary = try JSONDecoder().decode(
                 SummaryScreen.self, from: Data(contentsOf: Self.contract.appendingPathComponent("summary-screen.json")))
             let tones: Set = ["good", "ok", "bad", "accent"]
@@ -603,11 +605,13 @@ extension LiveSessionScreen {
                         style: "dropSet",
                         parts: [PartView(reps: 3, amount: 70, load: LoadView(kind: .external, amount: 70, unit: "kg"), guess: true)],
                         canAddBurst: true, canRemoveBurst: true,
-                        empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, seconds: 45,
-                    timerStartedMillis: 1_792_404_030_000, unilateral: true, conditioning: nil, heat: nil), rest: nil, mobility: nil,
+                        empty: "nothingLighter"), missed: [4, 3, 2, 1, 0], missedOpensSheet: true, asksMissed: true, seconds: 45,
+                    timerStartedMillis: 1_792_404_030_000, unilateral: true, conditioning: nil, heat: nil,
+                    refused: [RefusedNumber(number: "load", part: 0), RefusedNumber(number: "reps", part: nil)], refusedNews: 3), rest: nil,
+                mobility: nil,
                 undo: nil),
             options: contractOptions, joints: [ChoiceOption(id: "knee", label: "Knee", detail: nil)]),
-        ended: nil, typedInvalid: true, edit: nil)
+        ended: nil, edit: nil)
 
     /// The rest after a set: `live-session-rest.json`.
     static let contractRest = LiveSessionScreen(
@@ -628,7 +632,7 @@ extension LiveSessionScreen {
                         target: SetLineView(kind: "load", seconds: nil, reps: 5, load: contractLoad, parts: [], plus: true),
                         platesPerSide: [20, 1.25], plateUnit: "kg", bar: 20), upNext: "Barbell Row"), mobility: nil, undo: nil),
             options: nil, joints: []),
-        ended: nil, typedInvalid: false, edit: nil)
+        ended: nil, edit: nil)
 
     /// An exercise with one of its three sets done, looked at while the rest runs, with the superset it's in to do now:
     /// `live-session-look.json`.
@@ -667,7 +671,7 @@ extension LiveSessionScreen {
                     startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: nil, logged: nil, message: nil, next: nil,
                     upNext: "Barbell Bench Press"), mobility: nil, undo: nil),
             options: contractOptions, joints: []),
-        ended: nil, typedInvalid: false, edit: nil)
+        ended: nil, edit: nil)
 
     /// The mobility question: `live-session-mobility.json`.
     static let contractMobility = LiveSessionScreen(
@@ -678,7 +682,7 @@ extension LiveSessionScreen {
             dock: DockView(
                 kind: "mobility", logger: nil, rest: nil, mobility: "You're at 0:55. Mobility is about 10 more minutes.", undo: nil),
             options: nil, joints: []),
-        ended: nil, typedInvalid: false, edit: nil)
+        ended: nil, edit: nil)
 
     /// Every set done, the last one still to undo: `live-session-done.json`.
     static let contractDone = LiveSessionScreen(
@@ -691,11 +695,11 @@ extension LiveSessionScreen {
                 undo: JustLoggedView(
                     warmup: false, fast: false, number: 2, rating: "orange", ratingLabel: "Just right", repOutReps: nil, undoable: true)),
             options: nil, joints: []),
-        ended: nil, typedInvalid: false, edit: nil)
+        ended: nil, edit: nil)
 
     /// No session, and a stale one closed by this call: `live-session-none.json`.
     static let contractNone = LiveSessionScreen(
-        status: contractStatus, live: nil, ended: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", typedInvalid: false, edit: nil)
+        status: contractStatus, live: nil, ended: "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13", edit: nil)
 }
 
 private let contractSetID = "32A4EB31-5FD7-41BE-A614-048F496AE840"
@@ -719,15 +723,17 @@ private func contractFocus(
 }
 
 private func contractLoggerView(
-    controls: String, kind: String, styled: Bool, parts: PartsView?, conditioning: ConditioningView?, heat: HeatView?
+    controls: String, kind: String, styled: Bool, parts: PartsView?, conditioning: ConditioningView?, heat: HeatView?,
+    refused: [RefusedNumber] = []
 ) -> LoggerView {
     LoggerView(
         itemID: contractItemID, setID: contractSetID, controls: controls,
         header: HeaderView(label: "work", number: 2, count: 3, reps: nil, stopAtFormBreakdown: false, style: nil, lastTime: nil),
         platesPerSide: nil, plateUnit: "kg", load: controls == "strength" ? contractLoad : nil, loadTitle: controls == "strength" ? "weight" : nil,
         reps: 8, kind: kind, compactLoadTitle: false, compactRepsTitle: kind == "repOut", styled: styled, parts: parts, missed: [],
-        missedOpensSheet: false, seconds: nil,
-        timerStartedMillis: controls == "conditioning" ? 1_792_404_030_000 : nil, unilateral: false, conditioning: conditioning, heat: heat)
+        missedOpensSheet: false, asksMissed: false, seconds: nil,
+        timerStartedMillis: controls == "conditioning" ? 1_792_404_030_000 : nil, unilateral: false, conditioning: conditioning, heat: heat,
+        refused: refused, refusedNews: refused.count)
 }
 
 /// One of a cardio piece's numbers; nil is one still blank.
@@ -751,7 +757,7 @@ extension LiveSessionScreen {
                     style: "restPause",
                     parts: [PartView(reps: 4, amount: nil, guess: false), PartView(reps: 3, amount: nil, guess: false)],
                     canAddBurst: true, canRemoveBurst: true, empty: nil), conditioning: nil, heat: nil)),
-        ended: nil, typedInvalid: false, edit: nil)
+        ended: nil, edit: nil)
 
     /// The sauna, with the thermometer read and the timer running: `live-session-heat.json`.
     static let contractHeat = LiveSessionScreen(
@@ -763,8 +769,9 @@ extension LiveSessionScreen {
                 heat: HeatView(
                     shown: 176, fahrenheit: true, minutes: 12,
                     explanation: HeatExplanationView(first: false, minutes: 10, shown: 175, change: "more", today: "hotter"),
-                    startedMillis: 1_792_404_030_000, endsAtMillis: 1_792_404_750_000, finished: false))),
-        ended: nil, typedInvalid: false, edit: nil)
+                    startedMillis: 1_792_404_030_000, endsAtMillis: 1_792_404_750_000, finished: false),
+                refused: [RefusedNumber(number: "temperature", part: nil)])),
+        ended: nil, edit: nil)
 
     /// A first time on the treadmill, its clock running. (What it logged and the logger never go together in a real screen; the
     /// file holds both so each key is named.) `live-session-conditioning.json`.
@@ -786,7 +793,7 @@ extension LiveSessionScreen {
                         contractField("minutes", "Time", "20", "min", accepts: "Between 1 and 1440 min."),
                     ], needsNumbers: true, noteForTheEnd: "Note your speed and distance at the end: next time builds on them.", missingNumbers: nil,
                     offersKeepGoing: false), heat: nil)),
-        ended: nil, typedInvalid: false, edit: nil)
+        ended: nil, edit: nil)
 
     /// A first time on the stair climber after Done, its floors still to fill in: `live-session-cardio.json`.
     static let contractCardio = LiveSessionScreen(
@@ -802,12 +809,12 @@ extension LiveSessionScreen {
                         contractField("amount", "Floors", nil, "floors", labelSaysUnit: true, accepts: "Between 10 and 500 floors."),
                         contractField("minutes", "Time", "14", "min", accepts: "Between 1 and 1440 min."),
                     ], needsNumbers: true, noteForTheEnd: nil, missingNumbers: "Fill in the floors: next time builds on them.",
-                    offersKeepGoing: true), heat: nil)),
-        ended: nil, typedInvalid: false, edit: nil)
+                    offersKeepGoing: true), heat: nil, refused: [RefusedNumber(number: "amount", part: nil)])),
+        ended: nil, edit: nil)
 
     /// A drop set being corrected, over the session: `live-session-edit.json`.
     static let contractEdit = LiveSessionScreen(
-        status: contractStatus, live: LiveSessionScreen.contractLogger.live, ended: nil, typedInvalid: false,
+        status: contractStatus, live: LiveSessionScreen.contractLogger.live, ended: nil,
         edit: EditView(
             itemID: contractItemID, setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", name: "Seated Leg Curl", load: contractLoad,
             loadTitle: "weight", reps: 12, rating: "orange", kind: "rated",
@@ -818,7 +825,7 @@ extension LiveSessionScreen {
                     PartView(reps: 7, amount: 25, load: LoadView(kind: .external, amount: 25, unit: "kg"), guess: true),
                 ],
                 canAddBurst: false, canRemoveBurst: false, empty: nil), cardio: nil,
-            refused: [RefusedNumber(number: "reps", part: nil), RefusedNumber(number: "load", part: 1)]))
+            refused: [RefusedNumber(number: "reps", part: nil), RefusedNumber(number: "load", part: 1)], refusedNews: 2))
 }
 
 extension MobilityTestDraft {
@@ -858,12 +865,12 @@ extension LiveSessionScreen {
         var logger = contractLoggerView(controls: "test", kind: "rated", styled: false, parts: nil, conditioning: nil, heat: nil)
         logger.test = MobilityTestView(.contractRated)
         logger.testBest = "Ankles"
-        return LiveSessionScreen(status: contractStatus, live: contractLive(focus: focus, logger: logger), ended: nil, typedInvalid: false, edit: nil)
+        return LiveSessionScreen(status: contractStatus, live: contractLive(focus: focus, logger: logger), ended: nil, edit: nil)
     }()
 
     /// A finished cardio piece being corrected, its floors refused: `live-session-edit-cardio.json`.
     static let contractEditCardio = LiveSessionScreen(
-        status: contractStatus, live: LiveSessionScreen.contractDone.live, ended: nil, typedInvalid: false,
+        status: contractStatus, live: LiveSessionScreen.contractDone.live, ended: nil,
         edit: EditView(
             itemID: contractItemID, setID: contractSetID, name: "Stair Climber", load: nil, loadTitle: nil, reps: 1, rating: "orange",
             kind: "rated", parts: nil,
@@ -871,7 +878,7 @@ extension LiveSessionScreen {
                 contractField("intensity", "Level", "8", nil, labelSaysUnit: true, accepts: "Between 1 and 20."),
                 contractField("amount", "Floors", "120", "floors", labelSaysUnit: true, accepts: "Between 10 and 500 floors."),
                 contractField("minutes", "Time", "14", "min", accepts: "Between 1 and 1440 min."),
-            ], refused: [RefusedNumber(number: "amount", part: nil)]))
+            ], refused: [RefusedNumber(number: "amount", part: nil)], refusedNews: 1))
 }
 
 extension SwapRequest {
