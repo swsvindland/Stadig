@@ -60,6 +60,9 @@ class MacroOnboardingViewModelTest {
 
     private val MacroOnboardingViewModel.now get() = state.value
 
+    /** A tap on the way on, as the step shown now draws it. */
+    private fun MacroOnboardingViewModel.tapNext() = next(now.screen?.step.orEmpty())
+
     @Test
     fun theFirstRequestIsForTheWelcomeOrTheStepAskedFor() {
         answer("welcome")
@@ -115,7 +118,7 @@ class MacroOnboardingViewModelTest {
     fun nextAndBackMoveAndCarryTheAnswers() {
         val model = at("about", OnboardingFixtures.ANSWERS)
         answer("weight", OnboardingFixtures.ANSWERS)
-        model.next()
+        model.tapNext()
         assertEquals(
             MacroOnboardingRequest("about", 1, OnboardingFixtures.ANSWERS, "nb-NO"),
             fake.onboardingCalls.last(),
@@ -143,8 +146,8 @@ class MacroOnboardingViewModelTest {
         val model = at("about", OnboardingFixtures.ANSWERS)
         answer("weight", OnboardingFixtures.ANSWERS)
         val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
-        model.next()
-        model.next()
+        model.tapNext()
+        model.tapNext()
         model.change { it.copy(goals = emptyList()) }
         assertTrue(model.back(), "taken, so it doesn't leave the app")
         assertEquals(2, fake.onboardingCalls.size)
@@ -157,17 +160,37 @@ class MacroOnboardingViewModelTest {
     fun theButtonThatFinishesFinishes() {
         val model = at("start", OnboardingFixtures.ANSWERS, finishes = true)
         fake.completeAnswers += onboarded
-        model.next()
+        model.tapNext()
         assertEquals(listOf(OnboardingFixtures.ANSWERS), fake.completeCalls)
         assertEquals(MacroAppState.Ready(onboarded.value), appModel.state.value)
         assertFalse(model.now.busy)
 
         // Done: the screen is on its way out, and nothing it sends counts.
-        model.next()
+        model.tapNext()
         model.change { it.copy(goals = emptyList()) }
         assertTrue(model.back())
         assertEquals(1, fake.completeCalls.size)
         assertEquals(1, fake.onboardingCalls.size)
+    }
+
+    /**
+     * The second tap of a double tap, let go of after Swift's answer and before the step it brought is drawn: it was on the step
+     * before, whose button is still what's there.
+     */
+    @Test
+    fun aTapOnTheStepBeforeIsDropped() {
+        val model = at("about", OnboardingFixtures.ANSWERS)
+        answer("weight", OnboardingFixtures.ANSWERS, finishes = true)
+        model.next(from = "about")
+        assertEquals("weight", model.now.screen?.step)
+        model.next(from = "about")
+        assertEquals(emptyList(), fake.completeCalls)
+        assertEquals(2, fake.onboardingCalls.size)
+
+        // The weight's own button does what it says.
+        fake.completeAnswers += onboarded
+        model.next(from = "weight")
+        assertEquals(listOf(OnboardingFixtures.ANSWERS), fake.completeCalls)
     }
 
     /** With no weight setup ends there; typed a moment before the button, a weight isn't in the screen shown yet, so Swift is asked. */
@@ -179,7 +202,7 @@ class MacroOnboardingViewModelTest {
         answer("start", typed, finishes = true)
         val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
         model.change { it.copy(weightText = "82") }
-        model.next()
+        model.tapNext()
         hold.complete(Unit)
         assertEquals(emptyList(), fake.completeCalls)
         assertEquals(MacroOnboardingRequest("weight", 1, typed, "nb-NO"), fake.onboardingCalls.last())
@@ -196,7 +219,7 @@ class MacroOnboardingViewModelTest {
         fake.completeAnswers += onboarded
         val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
         model.change { it.copy(weightText = "") }
-        model.next()
+        model.tapNext()
         hold.complete(Unit)
         assertEquals(listOf(cleared), fake.completeCalls)
         assertEquals(MacroAppState.Ready(onboarded.value), appModel.state.value)
@@ -211,7 +234,7 @@ class MacroOnboardingViewModelTest {
         answer("weight", refused)
         val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
         model.change { it.copy(weightText = "8") }
-        model.next()
+        model.tapNext()
         hold.complete(Unit)
         assertEquals(emptyList(), fake.completeCalls)
         assertEquals("weight", model.now.screen?.step)
@@ -223,9 +246,9 @@ class MacroOnboardingViewModelTest {
         val model = at("start", OnboardingFixtures.ANSWERS, finishes = true)
         fake.completeAnswers += onboarded
         val hold = CompletableDeferred<Unit>().also { fake.completeHold = it }
-        model.next()
+        model.tapNext()
         assertTrue(model.now.busy)
-        model.next()
+        model.tapNext()
         model.retry()
         hold.complete(Unit)
         assertEquals(1, fake.completeCalls.size)
@@ -236,7 +259,7 @@ class MacroOnboardingViewModelTest {
     fun aFinishThatFailsSaysSoAndCanBeTriedAgain() {
         val model = at("start", OnboardingFixtures.ANSWERS, finishes = true)
         fake.completeAnswers += BridgeResult.Failed(BridgeProblem.Storage)
-        model.next()
+        model.tapNext()
         assertEquals(BridgeProblem.Storage, model.now.problem)
         assertEquals("start", model.now.screen?.step)
         assertFalse(model.now.busy)
@@ -245,7 +268,7 @@ class MacroOnboardingViewModelTest {
         model.retry()
         // The button itself works too.
         fake.completeAnswers += onboarded
-        model.next()
+        model.tapNext()
         assertNull(model.now.problem)
         assertEquals(List(3) { OnboardingFixtures.ANSWERS }, fake.completeCalls)
         assertEquals(MacroAppState.Ready(onboarded.value), appModel.state.value)
@@ -277,7 +300,7 @@ class MacroOnboardingViewModelTest {
         val model = MacroOnboardingViewModel(appModel, null, { "nb-NO" })
         assertNull(model.now.screen)
         assertEquals(BridgeProblem.Storage, model.now.problem)
-        model.next()
+        model.tapNext()
         model.change { it.copy(goals = listOf("leaner")) }
         assertEquals(1, fake.onboardingCalls.size, "there's nothing to answer yet")
         answer("welcome")

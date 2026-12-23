@@ -3,15 +3,19 @@ package dev.svindland.stadig.macro.onboarding
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.R
@@ -48,7 +52,7 @@ private fun Goals(
 ) {
     RowGroup(stringResource(R.string.onboarding_goals)) {
         screen.goals.forEachIndexed { index, goal ->
-            if (index > 0) RowDivider(start = MARKED_ROW_START)
+            if (index > 0) RowDivider(start = markedRowStart())
             CheckRow(
                 goal.label,
                 goalMark(goal.id),
@@ -83,8 +87,12 @@ private fun You(
     answers: MacroOnboardingAnswers,
     viewModel: MacroOnboardingViewModel,
 ) {
-    // Saved, so a rotation with the years open keeps them open.
-    var pickingYear by rememberSaveable { mutableStateOf(false) }
+    val pickingYear by viewModel.pickingYear.collectAsStateWithLifecycle()
+    val focus = LocalFocusManager.current
+    // Read as up or down, so the page isn't composed again for every frame of the keyboard's way there.
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboardIsUp by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     RowGroup(stringResource(R.string.onboarding_you)) {
         // Units first, so numbers are typed in the units already chosen.
         MenuRow(
@@ -112,18 +120,23 @@ private fun You(
             stringResource(R.string.onboarding_born),
             year.toString(),
             testTag = "onboarding.birthYear",
-            onOpen = { pickingYear = true },
+            onOpen = {
+                // Sends the height's keyboard away, and keeps it from coming back when the sheet closes.
+                focus.clearFocus()
+                viewModel.pickYear(true)
+            },
         )
-        if (pickingYear) {
+        // Once the keyboard has gone: opened while it was still up, the sheet has now and then closed itself again.
+        if (pickingYear && !keyboardIsUp) {
             BirthYearSheet(
                 first = screen.firstYear,
                 last = screen.lastYear,
                 shown = year,
                 onPick = { picked ->
-                    pickingYear = false
+                    viewModel.pickYear(false)
                     viewModel.change { it.copy(birthYear = picked) }
                 },
-                onDismiss = { pickingYear = false },
+                onDismiss = { viewModel.pickYear(false) },
             )
         }
         RowDivider()

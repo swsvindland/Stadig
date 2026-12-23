@@ -1,11 +1,13 @@
 package dev.svindland.stadig.macro
 
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -38,6 +41,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
@@ -72,20 +78,21 @@ class OnboardingStepsTest {
         scope.cancel()
     }
 
+    private fun built(): MacroAppModel =
+        MacroAppModel(
+            RealMacroAppBridge("", inMemory = true),
+            System::currentTimeMillis,
+            DeviceZone.zone,
+            { DeviceZone.check().join() },
+            scope,
+        ).also { model = it }
+
     private fun host(
         firstStep: String,
         fontScale: Float = 1f,
         direction: LayoutDirection = LayoutDirection.Ltr,
     ) {
-        val built =
-            MacroAppModel(
-                RealMacroAppBridge("", inMemory = true),
-                System::currentTimeMillis,
-                DeviceZone.zone,
-                { DeviceZone.check().join() },
-                scope,
-            )
-        model = built
+        val built = built()
         rule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
@@ -120,6 +127,7 @@ class OnboardingStepsTest {
         rule.waitUntil(timeoutMillis = 30_000) {
             rule.onAllNodes(hasTestTag(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
+        rule.letADoubleTapPass()
         tag(name).performClick()
     }
 
@@ -183,6 +191,65 @@ class OnboardingStepsTest {
         tap("onboarding.experience")
         rule.onNodeWithTag("onboarding.experience.experienced").performClick()
         waitUntil { assertTrue(words(tag("onboarding.experience").fetchSemanticsNode()) != before) }
+    }
+
+    /**
+     * The height's keyboard is up as Born is tapped, and the sheet waits until it has gone: opened over it, the sheet has now and
+     * then closed itself again.
+     */
+    @Test
+    fun theYearsWaitForTheKeyboardToGo() {
+        lateinit var page: View
+        val built = built()
+        rule.setContent {
+            page = LocalView.current
+            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
+        }
+        waitFor("onboarding.birthYear")
+
+        // What the page is told when a keyboard comes up, and when it has gone.
+        fun keyboard(height: Int) {
+            val insets =
+                WindowInsetsCompat.Builder().setInsets(
+                    WindowInsetsCompat.Type.ime(),
+                    Insets.of(0, 0, 0, height),
+                )
+            rule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(page, insets.build()) }
+            rule.waitForIdle()
+        }
+        keyboard(height = 200)
+        tap("onboarding.birthYear")
+        rule.waitForIdle()
+        assertFalse("The years opened over the keyboard", exists("onboarding.birthYears"))
+        keyboard(height = 0)
+        waitFor("onboarding.birthYears")
+        tag("onboarding.birthYear.1990").assertIsDisplayed()
+    }
+
+    /**
+     * Android ended the process with the years open. Setup starts again at the welcome, the answers gone with the ViewModel, and
+     * what the page had saved doesn't open the years by itself when About you next shows.
+     */
+    @Test
+    fun theYearsDontOpenByThemselvesAfterTheProcessEnded() {
+        val restoration = StateRestorationTester(rule)
+        val built = built()
+        restoration.setContent {
+            // Remembered alone, so a restore makes a new one, as a new process does.
+            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, null) { "nb-NO" } }) }
+        }
+        waitFor("onboarding.getStarted")
+        press("onboarding.getStarted")
+        waitFor("onboarding.birthYear")
+        tap("onboarding.birthYear")
+        waitFor("onboarding.birthYears")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("onboarding.getStarted")
+        press("onboarding.getStarted")
+        waitFor("onboarding.birthYear")
+        rule.waitForIdle()
+        assertFalse("The years opened by themselves", exists("onboarding.birthYears"))
     }
 
     @Test

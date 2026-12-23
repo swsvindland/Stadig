@@ -92,6 +92,7 @@ class OnboardingProblemTest {
     fun aFailedMoveKeepsTheStepAndRetryMakesIt() {
         host(failing = setOf(1))
         waitFor("onboarding.getStarted")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("onboarding.getStarted").performClick()
         waitFor("onboarding.problem")
         rule.onNodeWithTag("onboarding.getStarted").assertIsDisplayed()

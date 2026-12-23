@@ -20,11 +20,15 @@ public final class MacroApp {
     /// What the store held when it was last read, and the analysis made from it. Nil until the first call needs it.
     var read: ReadState?
 
-    /// Whether this handle has saved the settings that mark the person onboarded, and whether setup's last save is in too:
-    /// between them a finish is half done. Finishing again after it saves nothing. Erasing everything, when Android can, has to
-    /// put both back to false, or the setup after it would save nothing.
+    /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
+    /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
+    /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It needs a new
+    /// `MacroOnboardingViewModel` too: the activity keeps the one that finished, and its `finished` ignores every tap.
     private var savedSettings = false
     private var finishedSetup = false
+
+    /// The weigh-in a half-done finish saved, which the next one puts right.
+    private var setupsWeighIn: UUID?
 
     /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never works from
     /// what was there before the write that did land.
@@ -74,8 +78,9 @@ public final class MacroApp {
     /// assessment, then the first weigh-in, each unless the store already has it (`MacroSetup.finishing`). Returns the status
     /// after it. Answers setup wouldn't go on with (no goal, a weight nobody has) are `.invalidRequest`, and nothing is saved.
     ///
-    /// Finishing again saves nothing more, and a finish that failed part-way carries on from where it stopped, with the answers
-    /// it's given now.
+    /// Finishing again saves nothing more. A finish that failed part-way, or whose reading after it did, carries on from where it
+    /// stopped with the answers it's given now: the profile is saved again, and a weigh-in it had saved takes the new weight (and
+    /// stays as it is when there's none now).
     public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: MacroOnboardingAnswers = try Self.decode(answersJSON)
@@ -87,18 +92,23 @@ public final class MacroApp {
             let answered = records.answered(today: moment.today)
             let setup = MacroSetup.finishing(
                 answered, weightKg: records.weightKg, hasProfile: try !all(ProfileRecord.self).isEmpty,
-                settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self), today: moment.today, now: moment.now,
-                timeZone: moment.zone)
+                settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self).filter { $0.id != setupsWeighIn },
+                today: moment.today, now: moment.now, timeZone: moment.zone)
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
             if let profile = setup.profile ?? (savedSettings ? answered : nil) { try save([ProfileRecord(profile)]) }
             if let settings = setup.settings {
                 try save([settings])
                 savedSettings = true
             }
-            if let weighIn = setup.weighIn { try save([weighIn]) }
-            finishedSetup = true
+            if var weighIn = setup.weighIn {
+                weighIn.id = setupsWeighIn ?? weighIn.id
+                try save([weighIn])
+                setupsWeighIn = weighIn.id
+            }
         }
         try refresh(moment)
+        // Not before the reading: when that fails the person is still in setup, and can change their answers.
+        finishedSetup = true
         return BridgeJSON.string(status(moment))
     }
 

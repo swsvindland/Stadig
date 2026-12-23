@@ -37,6 +37,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.StepBar
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
@@ -99,7 +100,7 @@ fun OnboardingFlow(
                 }
             }
         }
-        Footer(screen, state, onNext = viewModel::next, onRetry = viewModel::retry)
+        Footer(screen, state, onNext = { viewModel.next(screen.step) }, onRetry = viewModel::retry)
     }
 }
 
@@ -148,6 +149,8 @@ private fun Footer(
                 enabled = screen.canContinue && !(screen.step == START && state.busy),
                 testTag = tag,
                 onClick = onNext,
+                // The next step's button comes up in this one's place, and on the weight it can end setup.
+                modifier = Modifier.ignoringSecondTap(screen.step),
             )
         }
     }

@@ -2,8 +2,10 @@ package dev.svindland.stadig.macro
 
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -14,7 +16,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -56,12 +60,56 @@ class FirstRunTest {
     /** The first call loads the Swift libraries: a slow emulator takes a while. */
     private fun waitFor(tag: String) = rule.waitUntil(timeoutMillis = 30_000) { exists(tag) }
 
-    /** Presses the way on, once Swift has said the step allows it. */
+    /** Presses the way on as a person would who has seen it: once Swift has said the step allows it, and after a double tap's time. */
     private fun press(tag: String) {
+        waitUntilEnabled(tag)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag(tag).performClick()
+    }
+
+    private fun waitUntilEnabled(tag: String) =
         rule.waitUntil(timeoutMillis = 30_000) {
             rule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithTag(tag).performClick()
+
+    /** Setup on About you with a goal picked, so its button goes on. */
+    private fun launchAboutWithAGoal() {
+        launch("-inMemoryStore", "-onboardingStep", "about", "-locale", "nb-NO")
+        waitFor("onboarding.goal.leaner")
+        rule.onNodeWithTag("onboarding.goal.leaner").performScrollTo().performClick()
+        waitUntilEnabled("onboarding.continue")
+        rule.letADoubleTapPass()
+    }
+
+    /**
+     * A double tap on [button]: the second tap is on what stands in its place, [next], in the first frame that shows [step]. The
+     * clock goes a frame at a time meanwhile. Waiting for the page to be still, as a test does by itself, would run the bar's
+     * animation to its end first, which takes longer than a double tap.
+     */
+    private fun doubleTap(
+        button: String,
+        step: String,
+        next: String,
+    ) {
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag(button).performClick()
+        rule.waitUntil(timeoutMillis = 30_000) {
+            rule.mainClock.advanceTimeByFrame()
+            exists(step)
+        }
+        rule.onNodeWithTag(next).performClick()
+        rule.mainClock.autoAdvance = true
+    }
+
+    /**
+     * Setup is still on the step shown, with nothing sent since: back is taken, and brings up the step before with [tag] on it.
+     * A finish under way or done takes no back, so this fails however late Today would have come.
+     */
+    private fun assertBackShows(tag: String) {
+        assertTrue("Today shows", !exists("today.screen"))
+        rule.onNodeWithTag("onboarding.back").performClick()
+        waitFor(tag)
+        assertTrue("Today shows", !exists("today.screen"))
     }
 
     private fun words(tag: String): String =
@@ -102,6 +150,60 @@ class FirstRunTest {
         waitFor("today.screen")
     }
 
+    /** The weight's button is where About you's was, and with no weight it ends setup, which has no way back in. */
+    @Test
+    fun aDoubleTapOnAboutYouStopsAtTheWeight() {
+        launchAboutWithAGoal()
+        doubleTap("onboarding.continue", step = "onboarding.weight", next = "onboarding.continue")
+        rule.onNodeWithTag("onboarding.weight").assertIsDisplayed()
+        assertBackShows("onboarding.goal.leaner")
+    }
+
+    @Test
+    fun aDoubleTapOnTheWeightStopsAtTheStart() {
+        // From About you: without a goal Swift takes no finish, and the second tap would come to nothing by itself.
+        launchAboutWithAGoal()
+        press("onboarding.continue")
+        waitFor("onboarding.weight")
+        rule.onNodeWithTag("onboarding.weight").performTextInput("82")
+        waitUntilEnabled("onboarding.continue")
+        rule.letADoubleTapPass()
+        doubleTap("onboarding.continue", step = "onboarding.kcal", next = "onboarding.start")
+        rule.onNodeWithTag("onboarding.kcal").assertIsDisplayed()
+        assertBackShows("onboarding.weight")
+    }
+
+    /** Down before the weight was up and let go of long after: it was meant for the button that was there. */
+    @Test
+    fun aTouchHeldAcrossAStepDoesntPressTheNext() {
+        launchAboutWithAGoal()
+        rule.onNodeWithTag("onboarding.continue").performTouchInput { down(center) }
+        rule.onNodeWithTag("onboarding.continue").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("onboarding.weight")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("onboarding.continue").performTouchInput { up() }
+        assertBackShows("onboarding.goal.leaner")
+    }
+
+    @Test
+    fun aTapAfterADoubleTapsTimeMovesOn() {
+        launchAboutWithAGoal()
+        doubleTap("onboarding.continue", step = "onboarding.weight", next = "onboarding.continue")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("onboarding.continue").performClick()
+        waitFor("today.screen")
+    }
+
+    /** TalkBack's double tap is one activation, not two touches: it presses at once, however new the step. */
+    @Test
+    fun aScreenReadersPressIsTakenAtOnce() {
+        launchAboutWithAGoal()
+        rule.onNodeWithTag("onboarding.continue").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("onboarding.weight")
+        rule.onNodeWithTag("onboarding.continue").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("today.screen")
+    }
+
     @Test
     fun theStepArgumentOpensThatStep() {
         launch("-inMemoryStore", "-onboardingStep", "start", "-locale", "en-GB")
@@ -121,6 +223,13 @@ class FirstRunTest {
         press("onboarding.getStarted")
         waitFor("onboarding.goal.leaner")
         rule.onNodeWithTag("onboarding.goal.leaner").performScrollTo().performClick()
+        // The years stay open too.
+        rule.onNodeWithTag("onboarding.birthYear").performScrollTo().performClick()
+        waitFor("onboarding.birthYears")
+        launched.recreate()
+        waitFor("onboarding.birthYears")
+        rule.onNodeWithTag("onboarding.birthYear.1990").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { !exists("onboarding.birthYears") }
         rule.onNodeWithTag("onboarding.height").performScrollTo().performTextInput("180")
         launched.recreate()
         waitFor("onboarding.goal.leaner")

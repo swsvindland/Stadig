@@ -201,6 +201,29 @@ extension MacroCoreSuites {
             #expect(try profiles().map(\.goals) == [[.stronger, .healthier]])
         }
 
+        /// Everything saved, and only the read after it failed: the finish hasn't returned, so the person is still in setup, and
+        /// what they change there before trying again is what's saved.
+        @Test func answersChangedAfterAFinishWhoseReadFailedAreSaved() throws {
+            let app = try MacroApp(path: "", inMemory: true)
+            app.beforeRead = { .storage("disk I/O error") }
+            #expect(throws: MacroCoreError.storage("disk I/O error")) { try Self.finish(app) }
+
+            app.beforeRead = nil
+            #expect(try !Self.status(app).onboarded, "setup stays up for its retry")
+            var changed = Self.answers
+            changed.goals = ["stronger", "healthier"]
+            changed.weightText = "64"
+            #expect(try Self.finish(app, changed, Self.now + 60_000).onboarded)
+            #expect(try app.database.all(ProfileRecord.self).map(\.profile.goals) == [[.stronger, .healthier]])
+            #expect(try app.database.all(WeighIn.self).map(\.kg) == [64], "one weigh-in, put right")
+            #expect(try app.database.all(MacroSettings.self).map(\.onboardedAt) == [Self.date(Self.now)], "kept, not started again")
+
+            // Setup is done now: a finish that comes late changes nothing.
+            try Self.finish(app, Self.answers, Self.now + 120_000)
+            #expect(try app.database.all(ProfileRecord.self).map(\.profile.goals) == [[.stronger, .healthier]])
+            #expect(try app.database.all(WeighIn.self).map(\.kg) == [64])
+        }
+
         /// A store that says so is onboarded, whoever set it up: only this handle's own unfinished setup isn't.
         @Test func aStoreSetUpBeforeReadsAsOnboarded() throws {
             try withFolder { path in

@@ -130,7 +130,7 @@ private fun onboarding(
         setup.viewModelScope.launch {
             setup.state.first { it.screen != null }
             setup.change { it.copy(weightUnit = "kg", weightText = "82") }
-            setup.next()
+            setup.next("weight")
         }
     }
 }

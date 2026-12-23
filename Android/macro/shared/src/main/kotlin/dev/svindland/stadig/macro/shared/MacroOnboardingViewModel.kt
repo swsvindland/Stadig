@@ -46,6 +46,15 @@ class MacroOnboardingViewModel(
         MutableStateFlow(MacroOnboardingState(screen = null, answers = null, busy = true, problem = null))
     val state: StateFlow<MacroOnboardingState> = mutableState.asStateFlow()
 
+    private val mutablePickingYear = MutableStateFlow(false)
+
+    /**
+     * Whether the years to pick a birth year from are open. It's kept here with the answers, so it lasts through a recreate as
+     * they do and goes with them: saved with the page, it would outlive the process, and open the years by itself when a setup
+     * started over reached About you.
+     */
+    val pickingYear: StateFlow<Boolean> = mutablePickingYear.asStateFlow()
+
     private var newest = 0
     private var moving = false
     private var finishing = false
@@ -68,11 +77,23 @@ class MacroOnboardingViewModel(
     /**
      * One step on, or the end of setup when that's what the button on this screen does. A screen that doesn't know the latest
      * answer yet can't say, so then it asks Swift for the step after, and finishes if Swift says setup ends here after all.
+     *
+     * [from] is the step the button was drawn for. A tap let go of between Swift's answer and the next frame is still on the step
+     * before, and is dropped: on the step that has come, it would press a button the person hasn't seen.
      */
-    fun next() =
+    fun next(from: String) =
         onStep { step, answers ->
-            if (state.value.screen?.finishes == true && !screenIsBehind) finish(answers) else ask(step, 1, answers)
+            when {
+                step != from -> Unit
+                state.value.screen?.finishes == true && !screenIsBehind -> finish(answers)
+                else -> ask(step, 1, answers)
+            }
         }
+
+    /** Opens the years to pick from, or closes them. */
+    fun pickYear(open: Boolean) {
+        mutablePickingYear.value = open
+    }
 
     /** One step back. False on the welcome (nothing to go back to, so system back leaves); true when it took the press. */
     fun back(): Boolean {

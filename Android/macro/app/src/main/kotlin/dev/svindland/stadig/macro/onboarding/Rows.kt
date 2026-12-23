@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro.onboarding
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,8 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -44,7 +47,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -99,8 +101,13 @@ internal fun RowDivider(start: Dp = ROW_INSET) {
     )
 }
 
-/** Where a row with a mark has its words: the line under it starts there. */
-internal val MARKED_ROW_START = ROW_INSET + MARK_WIDTH + MARK_GAP
+/** Where a row with a mark has its words, which moves with a mark that has outgrown its column: the line under it starts there. */
+@Composable
+internal fun markedRowStart(): Dp = ROW_INSET + maxOf(MARK_WIDTH, markSize()) + MARK_GAP
+
+/** A mark's size, the text's own at any font scale. */
+@Composable
+private fun markSize(): Dp = with(LocalDensity.current) { 22.sp.toDp() }
 
 /** A decorative drawing as large as the text beside it at any font scale, centred in a column of its own. */
 @Composable
@@ -108,7 +115,7 @@ internal fun Mark(
     @DrawableRes mark: Int,
     color: Color,
 ) {
-    val size = with(LocalDensity.current) { 22.sp.toDp() }
+    val size = markSize()
     Box(Modifier.widthIn(min = MARK_WIDTH), contentAlignment = Alignment.Center) {
         Image(painterResource(mark), null, Modifier.size(size), colorFilter = ColorFilter.tint(color))
     }
@@ -256,20 +263,21 @@ internal fun StepperRow(
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             style = rowText(),
         )
-        StepButton("−", fewer, text, "$testTag.minus", enabled = value > range.first) { onChange(value - 1) }
-        StepButton("+", more, text, "$testTag.plus", enabled = value < range.last) { onChange(value + 1) }
+        StepButton(plus = false, fewer, text, "$testTag.minus", enabled = value > range.first) { onChange(value - 1) }
+        StepButton(plus = true, more, text, "$testTag.plus", enabled = value < range.last) { onChange(value + 1) }
     }
 }
 
 @Composable
 private fun StepButton(
-    symbol: String,
+    plus: Boolean,
     description: String,
     current: String,
     testTag: String,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val line = Ink.text.resolve()
     Box(
         Modifier
             .size(48.dp)
@@ -284,17 +292,14 @@ private fun StepButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            symbol,
-            // Sized by the button, not the text: a sign that outgrew its circle would be cut.
-            style =
-                TextStyle(
-                    fontSize = with(LocalDensity.current) { 24.dp.toSp() },
-                    fontWeight = FontWeight.Medium,
-                    color = Ink.text.resolve(),
-                    textAlign = TextAlign.Center,
-                ),
-        )
+        // The two marks as :design's InkStepper draws them. It isn't used here: its number can be typed in, which 0 to 7 days
+        // don't need.
+        Canvas(Modifier.size(22.dp)) {
+            val stroke = 2.5f.dp.toPx()
+            val middle = size.width / 2
+            drawLine(line, Offset(0f, middle), Offset(size.width, middle), stroke, StrokeCap.Round)
+            if (plus) drawLine(line, Offset(middle, 0f), Offset(middle, size.height), stroke, StrokeCap.Round)
+        }
     }
 }
 
