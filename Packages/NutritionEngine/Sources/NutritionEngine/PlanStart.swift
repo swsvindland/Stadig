@@ -9,6 +9,8 @@ public struct PlanStart: Sendable {
     /// The ids of the plans it takes the place of, to delete.
     public var replacedPlans: [UUID]
     public var checkIns: CheckInSaves
+    /// The settings to save after the check-ins, their `checkInPutAway` still to set: the caller does,
+    /// from the check-ins the store then holds (`CheckInSaves.weekCheckInDay`).
     public var settings: MacroSettings
 
     /// `fromPlanCheck` is the week's plan check's Use the updated plan, whose change waits for a
@@ -36,11 +38,10 @@ public struct PlanStart: Sendable {
         }
         // Choosing the plan is seeing to the week's check-in, the newest: on a Monday its first
         // targets take the check-in's place, on a Sunday next week's is made again for it if Monday's
-        // phase changed, and Today needn't show either as the week's.
-        saves.putAway = CheckInSaves.weekCheckInDay(saves.over(checkIns), today: today)
+        // phase changed, and Today needn't show either as the week's. `checkInPutAway` stays as it was
+        // here: which one that is depends on what the store takes, so the caller sets it after saving.
         var s = settings
         s.phaseOverride = nil
-        s.checkInPutAway = saves.putAway
         s.updatedAt = now
         return PlanStart(plan: plan, replacedPlans: storedPlans.map(\.id).filter { $0 != plan.id }, checkIns: saves, settings: s)
     }

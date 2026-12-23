@@ -1,9 +1,10 @@
 import Foundation
 import SystemCore
 
-/// How Stadig Macro reads its stored records, on every platform: which one counts, and the order
-/// each kind is read in. The iOS app model and the Android bridge both call these, so a person's
-/// records mean the same on either.
+/// How Stadig Macro reads its stored records: which one counts, and the order each kind is read in.
+/// The iOS app model and the Android bridge both call these, so a person's records mean the same on
+/// either. The Watch app doesn't: it has its own copies of these rules (`WristModel.reload`), so a
+/// change here has to be made there too.
 public enum MacroReading {
     /// The person's profile: the first record, as the store orders them.
     public static func profile(_ records: [ProfileRecord]) -> SharedProfile? {

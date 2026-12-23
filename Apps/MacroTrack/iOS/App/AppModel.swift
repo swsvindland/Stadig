@@ -1722,12 +1722,15 @@ final class AppModel {
     }
 
     /// A check-in for today, in place of any made today, and next week's with it on a Sunday
-    /// (`CheckInSaves.own`).
+    /// (`CheckInSaves.own`), with the week's put away.
     private func saveOwn(_ checkIn: CheckIn) {
-        let saves = CheckInSaves.own(checkIn, stored: store.all(CheckIn.self), today: today)
-        save(saves)
-        updateSettings { $0.checkInPutAway = saves.putAway }
+        save(CheckInSaves.own(checkIn, stored: store.all(CheckIn.self)))
+        let week = weekCheckInDay
+        updateSettings { $0.checkInPutAway = week }
     }
+
+    /// The day of the week's check-in as the store has it now (`CheckInSaves.weekCheckInDay`).
+    private var weekCheckInDay: Day { CheckInSaves.weekCheckInDay(store.all(CheckIn.self), today: today) }
 
     /// Saves check-ins a day at a time, each day's replaced ones deleted just before its own is saved.
     private func save(_ checkIns: CheckInSaves) {
@@ -1769,7 +1772,9 @@ final class AppModel {
         save(start.checkIns)
         // The plan is chosen, from Replan or not: Replan's offer goes with its sheet.
         showReplan = false
-        store.save(start.settings)
+        var settings = start.settings
+        settings.checkInPutAway = weekCheckInDay
+        store.save(settings)
         reload()
     }
 

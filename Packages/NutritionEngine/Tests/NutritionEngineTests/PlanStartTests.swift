@@ -4,8 +4,8 @@ import Testing
 
 @testable import NutritionEngine
 
-/// What starting a plan saves: the plan alone, its first targets from today, and the week's check-in
-/// seen to.
+/// What starting a plan saves: the plan alone, its first targets from today, and the settings with
+/// no phase of the person's own over it.
 @Suite("Starting a plan")
 struct PlanStartTests {
     let person = WeeklyCheckInTests()
@@ -28,7 +28,8 @@ struct PlanStartTests {
 
     @Test func aFirstPlanStartsToday() throws {
         let analysis = analysis()
-        let settings = MacroSettings(onboardedAt: person.start.date(), phaseOverride: .maintenance, updatedAt: person.start.date())
+        var settings = MacroSettings(onboardedAt: person.start.date(), phaseOverride: .maintenance, updatedAt: person.start.date())
+        settings.checkInPutAway = person.cutStart
         let first = plan(from: today)
         let start = PlanStart.make(
             first, fromPlanCheck: false, analysis: analysis, latestWeighIn: nil, storedPlans: [], current: nil, checkIns: [], settings: settings,
@@ -46,13 +47,12 @@ struct PlanStartTests {
             referenceKg: analysis.referenceKg, restingKcal: analysis.restingKcal)
         expected.updatedAt = now
         #expect(checkIn == expected && checkIn.day == today)
-        #expect(start.checkIns.putAway == today)
+        #expect(CheckInSaves.weekCheckInDay(start.checkIns.saves, today: today) == today)
 
         var chosen = settings
         chosen.phaseOverride = nil
-        chosen.checkInPutAway = today
         chosen.updatedAt = now
-        #expect(start.settings == chosen, "nothing else of the settings changes")
+        #expect(start.settings == chosen, "nothing else changes: the day put away waits for the save")
     }
 
     @Test func aSecondPlanReplacesTheFirst() {
@@ -82,7 +82,7 @@ struct PlanStartTests {
         let waiting = start(updated, fromPlanCheck: true)
         #expect(waiting.checkIns.saves.isEmpty && waiting.checkIns.deletes.isEmpty)
         #expect(waiting.replacedPlans == [current.id])
-        #expect(waiting.settings.checkInPutAway == week.day, "the week's check-in has been seen to")
+        #expect(CheckInSaves.weekCheckInDay([week], today: today) == week.day, "the week's check-in has been seen to")
 
         // The same plan chosen any other way starts today, though today's phase carries on.
         #expect(start(updated, fromPlanCheck: false).checkIns.saves.map(\.day) == [today])
