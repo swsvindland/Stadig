@@ -4,6 +4,23 @@ import SystemRecords
 
 let databaseLog = StadigLogger(subsystem: "dev.svindland.stadig", category: "records")
 
+/// What a write did with one record.
+public enum RecordOutcome: Hashable, Sendable {
+    case written
+    /// The stored copy is as new or newer, a deletion included.
+    case notNewer
+    /// The stored copy is from a newer version of the app.
+    case newerSchemaStored
+    /// The record couldn't be written as JSON.
+    case notEncoded
+}
+
+/// Records just made, as stored, and what happened to the ones that weren't.
+public struct RecordInsert<Record: StoredRecord>: Sendable {
+    public var stored: [Record]
+    public var skipped: [UUID: RecordOutcome]
+}
+
 /// One app's records in a SQLite file: `RecordStore`'s rows, rules and API, for Swift on Android (and
 /// any platform without SwiftData). Not thread-safe: one caller at a time (the bridge's Swift thread).
 ///
@@ -130,10 +147,13 @@ public final class RecordDatabase {
 
     /// Upserts by (kind, id). A record older than the stored copy (by `updatedAt`, to the
     /// millisecond) is ignored, as is a write over a copy saved by a newer app version. The batch is
-    /// one transaction: if the commit fails, none of it is written.
-    public func save<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) {
-        guard !records.isEmpty else { return }
+    /// one transaction: if the commit fails, this throws and none of it is written. Otherwise it answers
+    /// for every record, by id (the last one given, if an id comes twice).
+    @discardableResult
+    public func save<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> [UUID: RecordOutcome] {
+        guard !records.isEmpty else { return [:] }
         let encoder = SystemJSON.encoder()
+        var outcomes: [UUID: RecordOutcome] = [:]
         try transaction { () throws(SystemStoreError) in
             for record in records {
                 var stamped = record
@@ -145,6 +165,7 @@ public final class RecordDatabase {
                     databaseLog.error(
                         "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)"
                     )
+                    outcomes[record.id] = .notEncoded
                     continue
                 }
                 let incoming = RecordVersion(
@@ -156,29 +177,34 @@ public final class RecordDatabase {
                 case .write: break
                 case .olderThanStored:
                     databaseLog.debug("Ignored an older \(T.kind, privacy: .public) \(record.id, privacy: .public)")
+                    outcomes[record.id] = .notNewer
                     continue
                 case .newerSchemaStored:
                     databaseLog.notice(
                         "Not overwriting \(T.kind, privacy: .public) \(record.id, privacy: .public): stored at schema \(current?.schemaVersion ?? 0), this app knows \(T.schemaVersion)"
                     )
+                    outcomes[record.id] = .newerSchemaStored
                     continue
                 }
                 try write(incoming)
+                outcomes[record.id] = .written
             }
         }
+        return outcomes
     }
 
     /// Saves records just made, with ids nothing else has, and returns them as stored (dates to the
-    /// millisecond). A record whose id is somehow taken follows the same newest-wins order as an
-    /// import (the older copy loses), where `RecordStore` would keep both as duplicate rows.
+    /// millisecond). A throw means nothing of the batch was written; an answer means the rest was, and
+    /// every record is in `stored` or in `skipped`. A record whose id is somehow taken follows the same
+    /// newest-wins order as an import (the older copy loses), where `RecordStore` would keep both as
+    /// duplicate rows.
     @discardableResult
-    public func insert<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> [T] {
-        guard !records.isEmpty else { return [] }
+    public func insert<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> RecordInsert<T> {
+        var result = RecordInsert<T>(stored: [], skipped: [:])
+        guard !records.isEmpty else { return result }
         let encoder = SystemJSON.encoder()
         let decoder = SystemJSON.decoder()
-        var result: [T] = []
         try transaction { () throws(SystemStoreError) in
-            result = []
             for record in records {
                 var stamped = record
                 stamped.updatedAt = record.updatedAt.roundedToMilliseconds
@@ -189,14 +215,20 @@ public final class RecordDatabase {
                     databaseLog.error(
                         "Couldn't encode \(T.kind, privacy: .public) \(record.id, privacy: .public): \(String(describing: error), privacy: .public)"
                     )
+                    result.skipped[record.id] = .notEncoded
                     continue
                 }
                 let version = RecordVersion(
                     kind: T.kind, uuid: record.id, updatedAt: stamped.updatedAt, schemaVersion: T.schemaVersion, payload: payload,
                     deleted: false)
-                if let current = try stored(kind: T.kind, id: record.id), !RecordRules.importReplaces(version, over: current) { continue }
+                if let current = try stored(kind: T.kind, id: record.id), !RecordRules.importReplaces(version, over: current) {
+                    let fromNewerApp = !current.deleted && current.schemaVersion > T.schemaVersion
+                    result.skipped[record.id] = fromNewerApp ? .newerSchemaStored : .notNewer
+                    continue
+                }
                 try write(version)
-                if let saved = Self.decode(T.self, version, decoder) { result.append(saved) }
+                // Its row is written, so it's stored even if it somehow won't read back.
+                result.stored.append(Self.decode(T.self, version, decoder) ?? stamped)
             }
         }
         return result
@@ -302,9 +334,13 @@ public final class RecordDatabase {
             return nil
         }
         return RecordVersion(
-            kind: row.text(0), uuid: uuid, updatedAt: Date(wholeMilliseconds: row.int(2)), schemaVersion: Int(row.int(3)),
-            payload: row.blob(4), deleted: row.int(5) != 0)
+            kind: row.text(0), uuid: uuid, updatedAt: Date(wholeMilliseconds: row.int(2)),
+            schemaVersion: schemaVersion(row.int(3), as: Int.self), payload: row.blob(4), deleted: row.int(5) != 0)
     }
+
+    /// A row's schema version as an `Int`, which holds 32 bits on an `armeabi-v7a` phone. One too big for it
+    /// is the biggest there is: a newer app's, so it isn't shown, or written over by a save.
+    static func schemaVersion<I: FixedWidthInteger>(_ column: Int64, as type: I.Type) -> I { I(exactly: column) ?? .max }
 
     private func versions(of kind: String) throws(SystemStoreError) -> [RecordVersion] {
         var found: [RecordVersion] = []

@@ -28,6 +28,31 @@ struct Lift: StoredRecord, Equatable {
     }
 }
 
+/// A record with a number JSON can't always write: a weight of NaN doesn't encode.
+struct Weight: StoredRecord, Equatable {
+    static let kind = "weight"
+    static let schemaVersion = 1
+
+    var id = UUID()
+    var kilos: Double
+    var updatedAt: Date
+}
+
+/// A record that encodes and never decodes.
+struct WriteOnly: StoredRecord {
+    static let kind = "writeOnly"
+    static let schemaVersion = 1
+
+    var id = UUID()
+    var updatedAt: Date
+
+    init(updatedAt: Date) { self.updatedAt = updatedAt }
+
+    init(from decoder: any Decoder) throws {
+        throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "never decodes"))
+    }
+}
+
 /// A fixed moment, in whole milliseconds.
 let t = Date(wholeMilliseconds: 1_781_000_000_000)
 

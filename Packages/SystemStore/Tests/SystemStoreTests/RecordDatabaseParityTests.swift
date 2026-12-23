@@ -78,6 +78,38 @@ struct RecordDatabaseParityTests {
         }
     }
 
+    @Test func insertsReadTheSame() throws {
+        let store = memoryStore()
+        let database = try RecordDatabase.inMemory()
+
+        // Ids nothing else has: the same records from both, to the millisecond.
+        let fresh = [Weight(kilos: 80, updatedAt: at(10).addingTimeInterval(0.000_4)), Weight(kilos: 81, updatedAt: at(20))]
+        let made = try database.insert(fresh)
+        #expect(made.stored == store.insert(fresh))
+        #expect(made.stored.map(\.updatedAt) == [at(10), at(20)] && made.skipped.isEmpty)
+        #expect(try database.all(Weight.self) == store.all(Weight.self))
+
+        // A taken id: RecordStore answers with the record and keeps a second row, RecordDatabase says it
+        // isn't newer and keeps the one. The newest speaks for it in both, once RecordStore reads its rows:
+        // `insert` takes an id for new, so until then the cached list shows the record it was just given.
+        let late = Weight(id: fresh[1].id, kilos: 82, updatedAt: at(15))
+        #expect(store.insert([late]) == [late])
+        let over = try database.insert([late])
+        #expect(over.stored.isEmpty && over.skipped == [late.id: .notNewer])
+        #expect(store.rows(kind: Weight.kind).count == 3)
+        #expect(try records(database.exportBackup(app: .liftTrack, created: base)).count == 2)
+        #expect(try database.all(Weight.self) == store.uncachedAll(Weight.self))
+        #expect(try database.get(Weight.self, id: late.id)?.kilos == 81)
+
+        // One that can't be encoded: both store the rest.
+        let unwritable = Weight(kilos: .nan, updatedAt: at(30))
+        let rest = Weight(kilos: 83, updatedAt: at(31))
+        let mixed = try database.insert([unwritable, rest])
+        #expect(store.insert([unwritable, rest]) == [rest])
+        #expect(mixed.stored == [rest] && mixed.skipped == [unwritable.id: .notEncoded])
+        #expect(try database.all(Weight.self) == store.uncachedAll(Weight.self))
+    }
+
     @Test func backupsCrossBothWays() throws {
         let store = memoryStore()
         let a = Lift(name: "a", updatedAt: at(10))

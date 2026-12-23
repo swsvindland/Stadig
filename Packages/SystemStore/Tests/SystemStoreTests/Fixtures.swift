@@ -29,6 +29,16 @@ struct Lift: StoredRecord, Equatable {
     }
 }
 
+/// A record with a number JSON can't always write: a weight of NaN doesn't encode.
+struct Weight: StoredRecord, Equatable {
+    static let kind = "weight"
+    static let schemaVersion = 1
+
+    var id = UUID()
+    var kilos: Double
+    var updatedAt: Date
+}
+
 /// A fixed, millisecond-exact instant, so records compare equal after a round trip.
 let t0 = Date(timeIntervalSince1970: 1_760_000_000)
 
