@@ -64,7 +64,7 @@ extension LiftApp {
 
     /// What a request is asked to do.
     enum SessionAction: String {
-        case show, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip
+        case show, look, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip
         case mobilityDo, mobilitySkip, discard
         case partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst
         case editOpen, editRating, editSave, editCancel
@@ -118,12 +118,13 @@ extension LiftApp {
     {
         let state = try current(moment)
         var work = Working(
-            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat, look: Self.look(request.look, held: look, in: live))
+            live: live, draft: draft, mobility: mobility, edit: edit, heat: heat,
+            look: Self.look(request.look, opening: action == .look, held: look, in: live))
         // Nothing to run a session from until a person has set up: the screen says there is no session.
         let context = work.live == nil && action != .start ? nil : try self.context(state)
 
         switch action {
-        case .show:
+        case .show, .look:
             break
         case .start:
             guard work.live == nil else { break }

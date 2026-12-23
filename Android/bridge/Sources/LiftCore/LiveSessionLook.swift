@@ -7,11 +7,12 @@ import LiftEngine
 
 extension LiftApp {
     /// The look a request is made from. The one this handle holds, while the request still names its exercise: it knows how the session
-    /// stood when it was opened, and so ends when iOS's does. One opened now, for another exercise. None when the request names none, or
-    /// an exercise that isn't in the session: the page then follows the session, and that is no error.
-    static func look(_ named: String?, held: SessionLook, in live: LiveSession?) -> SessionLook {
+    /// stood when it was opened, and so ends when iOS's does. One opened now, for another exercise, or for the same one when a tap asks
+    /// for it (`opening`, the action `look`): iOS's tap on the row that shows opens it again. None when the request names none, or an
+    /// exercise that isn't in the session: the page then follows the session, and that is no error.
+    static func look(_ named: String?, opening: Bool, held: SessionLook, in live: LiveSession?) -> SessionLook {
         guard let live, let named, let index = live.items.firstIndex(where: { $0.id.uuidString == named }) else { return SessionLook() }
-        if held.away(in: live) == index { return held }
+        if !opening, held.away(in: live) == index { return held }
         var look = SessionLook()
         look.open(index, in: live)
         return look

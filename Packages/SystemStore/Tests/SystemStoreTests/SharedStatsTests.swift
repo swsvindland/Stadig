@@ -1,8 +1,20 @@
+import CryptoKit
 import Foundation
 import SystemCore
 import Testing
 
+@testable import SystemRecords
 @testable import SystemStore
+
+/// The same numbers every run, for texts and bytes made up in a test.
+private struct Seeded: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return state ^ (state >> 29)
+    }
+}
 
 /// What either app calls for its stats: the six fitness stats merged from what Stadig Lift and Stadig
 /// Macro publish to the shared container, each saying which app it comes from.
@@ -168,6 +180,47 @@ struct SharedStatsTests {
         #expect(ScoreDayRecord.kind == "score-day")
         #expect(ScoreDayRecord.schemaVersion == 1)
         #expect(ScoreDayRecord.id(for: monday) != ScoreDayRecord.id(for: monday.adding(days: 1)))
+    }
+
+    /// The ids iOS gives these days, first pinned with the ids still made by CryptoKit: a platform that gave a
+    /// day another id would never meet its record.
+    @Test(arguments: [
+        ("1999-12-31", "BAA7C4B0-385A-55E8-9DB5-D4C8F75F27F7"), ("2026-01-01", "B9336D3F-7E15-5CC8-9878-6949BBD3732B"),
+        ("2026-11-02", "6E424256-51D8-5A65-AB00-2E2C267777CB"), ("2026-12-16", "43E3D154-A1B4-5AE0-A6E9-B042B86AA820"),
+        ("2028-02-29", "488F70FC-A31A-5060-9BE8-042D1F1458F4"),
+    ])
+    func aDaysIdIsPinned(_ iso: String, _ id: String) throws {
+        #expect(ScoreDayRecord.id(for: try #require(Day(iso: iso))).uuidString == id)
+    }
+
+    /// Every length from none to 300 bytes, each side of every block's edge, digests as CryptoKit has it.
+    @Test func everyLengthDigestsAsCryptoKitsDoes() {
+        var random = Seeded(state: 1)
+        for length in 0...300 {
+            let message = (0..<length).map { _ in UInt8.random(in: 0...255, using: &random) }
+            #expect(SystemRecords.SHA256.digest(message) == Array(CryptoKit.SHA256.hash(data: message)), "\(length) bytes")
+        }
+    }
+
+    /// The ids as they were made before they were made for every platform, for 200 texts of any script.
+    @Test func theDigestIsCryptoKits() {
+        func before(_ text: String) -> UUID {
+            let digest = Array(CryptoKit.SHA256.hash(data: Data(text.utf8)))
+            var bytes = (
+                digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7], digest[8], digest[9],
+                digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]
+            )
+            // A version 5 (name-based) UUID, RFC 4122 variant.
+            bytes.6 = (bytes.6 & 0x0F) | 0x50
+            bytes.8 = (bytes.8 & 0x3F) | 0x80
+            return UUID(uuid: bytes)
+        }
+        var random = Seeded(state: 2)
+        let characters = Array("abcXYZ0189:-/ æøåéß漢字🏋️")
+        for _ in 0..<200 {
+            let text = String((0..<Int.random(in: 0...90, using: &random)).map { _ in characters.randomElement(using: &random) ?? "a" })
+            #expect(StableID.uuid(text) == before(text), "\(text)")
+        }
     }
 
     /// Both apps read each other's histories from the container: a line says how far it moved this

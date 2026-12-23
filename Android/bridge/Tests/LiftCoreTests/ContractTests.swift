@@ -600,8 +600,8 @@ extension LiveSessionScreen {
             options: nil, joints: []),
         ended: nil, typedInvalid: false, edit: nil)
 
-    /// A finished exercise looked at while the rest runs, with the pair behind it: `live-session-look.json`. (A finished one isn't
-    /// offered in a real screen; the file holds a logged set and the offer so both are read.)
+    /// An exercise with one of its three sets done, looked at while the rest runs, with the superset it's in to do now:
+    /// `live-session-look.json`.
     static let contractLook = LiveSessionScreen(
         status: contractStatus,
         live: LiveView(

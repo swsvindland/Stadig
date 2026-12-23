@@ -14,7 +14,7 @@ import Foundation
 
 /// What Kotlin asks of the session.
 struct SessionRequest: Codable, Equatable {
-    /// show, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
+    /// show, look, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
     /// mobilitySkip, discard; partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst; editOpen, editRating, editSave,
     /// editCancel; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone, cardioKeepGoing, cardioStep,
     /// cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone or heatRate.
@@ -42,8 +42,8 @@ struct SessionRequest: Codable, Equatable {
     /// cardioStep and cardioType: which number (`CardioFieldView.field`).
     var field: String?
     /// Any action: the exercise the page shows in place of the one in front of you (an `OtherRow.itemID`), opened by the first request
-    /// that names it. None, or one that isn't in the session, follows the session. Never saved: `LiveView.look` answers whether it
-    /// still shows.
+    /// that names it, and again by each `look`. None, or one that isn't in the session, follows the session. Never saved:
+    /// `LiveView.look` answers whether it still shows.
     var look: String?
 }
 

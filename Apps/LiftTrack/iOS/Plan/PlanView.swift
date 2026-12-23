@@ -74,7 +74,7 @@ struct PlanView: View {
                 blockCard(mesocycle, block: block, analysis: analysis)
                 nextBlockPrompt(analysis, block: block)
                 replanPrompt
-                if !mesocycle.priorities.isEmpty || mesocycle.block.kind == .standard { priorityRows(mesocycle, analysis: analysis) }
+                if PlanFacts.showsPriorities(mesocycle) { priorityRows(mesocycle, analysis: analysis) }
                 thisWeek(analysis, mesocycle: mesocycle)
             } else {
                 EmptyCard(symbol: "calendar", title: "No block yet", detail: "Finish setup to start your assessment.")
@@ -126,7 +126,7 @@ struct PlanView: View {
             Button("Plan the next block", systemImage: "sparkles") { planning = true }
         }
         // In a deload a replan plans the next block, which the item above does once it's offered.
-        if let target = model.replanTarget, !(target.plansNext && model.nextBlockOffered) {
+        if let target = model.replanTarget, PlanFacts.offersReplan(target, nextBlockOffered: model.nextBlockOffered) {
             Button(replanMenuLabel(target), systemImage: "arrow.triangle.2.circlepath") {
                 model.sheet = .replan
             }
@@ -156,8 +156,8 @@ struct PlanView: View {
     /// The block as the design draws it: its split, what it's for and the week, why, and the weeks
     /// as bars of their load.
     private func blockCard(_ mesocycle: Mesocycle, block: TrainingBlock, analysis: LiftAnalysis) -> some View {
-        let week = min(block.weeksTotal, max(1, block.start.days(until: model.today) / 7 + 1))
-        let focus = block.kind == .standard ? "\(analysis.phase.kind.label) focus" : block.kind.label
+        let week = PlanFacts.week(of: block, today: model.today)
+        let focus = PlanFacts.focus(of: block, phase: analysis.phase).map { "\($0.label) focus" } ?? block.kind.label
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -179,47 +179,33 @@ struct PlanView: View {
             if let reason = block.deloadReason {
                 Label(reason, systemImage: "arrow.down.circle").font(.footnote).foregroundStyle(Ink.text2)
             }
-            WeekStrip(block: block, today: model.today, vacations: vacations, carded: false)
+            WeekStrip(block: block, today: model.today, vacations: PlanFacts.vacations(model.lifeModes, today: model.today), carded: false)
         }
         .card(padding: 16)
     }
 
     /// What the block favours, each with its score, as rows; Focus last.
     private func priorityRows(_ mesocycle: Mesocycle, analysis: LiftAnalysis) -> some View {
-        RowCard(title: "Priorities", minHeight: 42) {
-            if mesocycle.priorities.filter({ $0.emphasis != 0 }).isEmpty {
+        let priorities = PlanFacts.priorities(mesocycle, analysis: analysis)
+        return RowCard(title: "Priorities", minHeight: 42) {
+            if priorities.isEmpty {
                 Text("Balanced: nothing lagging enough to favour.").font(.subheadline).foregroundStyle(Ink.text2)
             }
-            ForEach(mesocycle.priorities.filter { $0.emphasis != 0 }) { priority in
+            ForEach(Array(priorities.enumerated()), id: \.offset) { _, priority in
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(priority.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                        Text(
-                            priority.emphasis > 0
-                                ? priority.reason : "Less of it: \(priority.reason.prefix(1).lowercased() + priority.reason.dropFirst())"
-                        )
-                        .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
+                        Text(priority.less ? "Less of it: \(priority.reason)" : priority.reason)
+                            .font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
-                    if let score = score(of: priority, analysis: analysis) {
+                    if let score = priority.score {
                         Text("\(score)").numeral(20).foregroundStyle(Ink.text2)
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    /// The score a priority moves, when there is one.
-    private func score(of priority: TrainingPriority, analysis: LiftAnalysis) -> Int? {
-        let value: Double? =
-            switch priority.target {
-            case .category(let category): analysis.strength[category]?.score
-            case .conditioning: analysis.endurance.score
-            case .physique: analysis.physique.score
-            default: nil
-            }
-        return value.map { Int($0.rounded()) }
     }
 
     /// This week's sessions: the ones done (opening what was done), today's and the ones to come
@@ -254,9 +240,8 @@ struct PlanView: View {
 
     /// Life modes under way or to come, as rows that open them.
     private var lifeRows: some View {
-        let upcoming = model.lifeModes.filter { $0.end.map { $0 >= model.today } ?? true }
-        return RowCard(title: "Life") {
-            ForEach(upcoming) { period in
+        RowCard(title: "Life") {
+            ForEach(PlanFacts.lifeRows(model.lifeModes, today: model.today)) { period in
                 Button {
                     editing = period
                 } label: {
@@ -288,7 +273,7 @@ struct PlanView: View {
                         blockCard(mesocycle, block: block, analysis: analysis)
                         nextBlockPrompt(analysis, block: block)
                         replanPrompt
-                        if !mesocycle.priorities.isEmpty || mesocycle.block.kind == .standard { priorityRows(mesocycle, analysis: analysis) }
+                        if PlanFacts.showsPriorities(mesocycle) { priorityRows(mesocycle, analysis: analysis) }
                         lifeRows
                     }
                     .frame(maxWidth: .infinity)
@@ -331,13 +316,6 @@ struct PlanView: View {
         }
     }
 
-    private var vacations: [DayRange] {
-        model.lifeModes.compactMap { period in
-            if case .vacation = period.kind { return period.range(openUntil: model.today) }
-            return nil
-        }
-    }
-
     /// What no longer fits the plan since it was made (`ReplanTarget.drift`): the schedule changed,
     /// or Stadig Macro's plan moved. Each said, with the way to rebuild it.
     @ViewBuilder
@@ -376,7 +354,8 @@ struct PlanView: View {
 
     @ViewBuilder
     private func nextBlockPrompt(_ analysis: LiftAnalysis, block: TrainingBlock) -> some View {
-        if let upcoming = analysis.upcoming {
+        switch analysis.nextBlockPrompt(today: model.today) {
+        case .waiting(let upcoming):
             // Already planned: it waits for its start, so this block keeps its deload and check-in.
             VStack(alignment: .leading, spacing: 6) {
                 Label("Next block starts \(Format.day(upcoming.block.start))", systemImage: "calendar.badge.clock").font(.headline)
@@ -384,28 +363,29 @@ struct PlanView: View {
                 Text(upcoming.rationale.headline).font(.subheadline).foregroundStyle(.secondary)
             }
             .card()
-        } else if model.nextBlockOffered {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(
-                    analysis.assessment.map { $0.complete ? "Assessment done" : "Ready to finish the assessment early" }
-                        ?? "This block is wrapping up"
-                )
-                .font(.headline)
-                Text("Your next block is built from everything learned: scores, imbalances, recovery and your schedule.").font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Button {
-                    planning = true
-                } label: {
-                    Label("Plan the next block", systemImage: "sparkles").frame(maxWidth: .infinity)
-                }
-                .primaryAction()
-                .keyboardShortcut("p", modifiers: [.command, .shift])
-                .accessibilityIdentifier("plan.nextBlock")
-            }
-            .card()
+        case .assessmentDone: nextBlockOffer("Assessment done")
+        case .assessmentEarly: nextBlockOffer("Ready to finish the assessment early")
+        case .wrappingUp: nextBlockOffer("This block is wrapping up")
+        case nil: EmptyView()
         }
     }
 
+    private func nextBlockOffer(_ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+            Text("Your next block is built from everything learned: scores, imbalances, recovery and your schedule.").font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button {
+                planning = true
+            } label: {
+                Label("Plan the next block", systemImage: "sparkles").frame(maxWidth: .infinity)
+            }
+            .primaryAction()
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+            .accessibilityIdentifier("plan.nextBlock")
+        }
+        .card()
+    }
 }
 
 struct DayRoute: Hashable {
@@ -423,29 +403,22 @@ struct WeekStrip: View {
     var carded = true
 
     var body: some View {
-        let weeks = max(1, block.weeksTotal)
         HStack(alignment: .bottom, spacing: 8) {
-            ForEach(0..<weeks, id: \.self) { index in
-                let start = block.start.adding(weeks: index)
-                let range = DayRange(start, start.adding(days: 6))
-                let week = block.week(of: start)
-                let current = range.contains(today)
-                let done = range.end < today
-                let away = vacations.contains { $0.overlaps(range) }
+            ForEach(Array(PlanFacts.weekBars(block, today: today, vacations: vacations).enumerated()), id: \.offset) { _, bar in
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(current ? Color.accentColor : (done ? Ink.text3 : Ink.track))
-                            .frame(height: 44 * height(week))
+                            .fill(bar.current ? Color.accentColor : (bar.done ? Ink.text3 : Ink.track))
+                            .frame(height: 44 * bar.height)
                             .overlay {
-                                if away { Image(systemName: "airplane").font(.caption2).foregroundStyle(current ? Ink.onAccent : Ink.text) }
+                                if bar.away { Image(systemName: "airplane").font(.caption2).foregroundStyle(bar.current ? Ink.onAccent : Ink.text) }
                             }
                     }
                     .frame(height: 44)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(label(week, index: index)).font(.caption.weight(.semibold)).foregroundStyle(current ? Ink.text : Ink.text2)
-                        Text(state(week, current: current, done: done, away: away)).font(.caption2).foregroundStyle(Ink.text3)
+                        Text(label(bar)).font(.caption.weight(.semibold)).foregroundStyle(bar.current ? Ink.text : Ink.text2)
+                        Text(state(bar)).font(.caption2).foregroundStyle(Ink.text3)
                     }
                     .lineLimit(1)
                     // Seven weeks across a small phone leave each about 38 points.
@@ -455,7 +428,7 @@ struct WeekStrip: View {
                 .accessibilityElement(children: .combine)
                 // Its name and state, as drawn ("Week 3, Now"); a week away this week says both.
                 .accessibilityLabel(
-                    [label(week, index: index), state(week, current: current, done: done, away: away), away && current ? "this week" : ""]
+                    [label(bar), state(bar), bar.away && bar.current ? "this week" : ""]
                         .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
                         .joined(separator: ", "))
             }
@@ -465,29 +438,17 @@ struct WeekStrip: View {
         .background(carded ? Color.cardBackground : .clear, in: .rect(cornerRadius: 22, style: .continuous))
     }
 
-    /// How tall a week's bar is: its share of the block's heaviest load.
-    private func height(_ week: BlockWeek) -> Double {
-        switch week {
-        case .deload: 0.46
-        case .loading(let i): 0.55 + 0.45 * Double(i + 1) / Double(max(1, block.loadingWeeks))
-        default: 0.5
-        }
-    }
+    private func label(_ bar: PlanFacts.WeekBar) -> String { bar.deload ? "Deload" : "Week \(bar.number)" }
 
-    private func label(_ week: BlockWeek, index: Int) -> String {
-        switch week {
-        case .deload: "Deload"
-        case .loading(let i): "Week \(i + 1)"
-        default: "Week \(index + 1)"
+    /// A space where there's nothing to say, so every week's words are as tall.
+    private func state(_ bar: PlanFacts.WeekBar) -> String {
+        switch bar.state {
+        case .away: "Away"
+        case .now: "Now"
+        case .done: "Done"
+        case .heaviest: "Heaviest"
+        case nil: " "
         }
-    }
-
-    private func state(_ week: BlockWeek, current: Bool, done: Bool, away: Bool) -> String {
-        if away { return "Away" }
-        if current { return "Now" }
-        if done { return "Done" }
-        if case .loading(let i) = week, i + 1 == block.loadingWeeks, block.loadingWeeks > 1 { return "Heaviest" }
-        return " "
     }
 }
 
@@ -549,7 +510,7 @@ struct DayCard: View {
             // The sauna is no slot of the program's: each session adds it where the gym has one, so
             // it's said here from the gym. Mobility is said beside the time, as an extra after the hour.
             let extras =
-                shown.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }.map { "\($0.kind.label) \($0.minutes) min" }
+                PlanFacts.extras(shown).map { "\($0.kind.label) \($0.minutes) min" }
                 + (model.heatOffer(minutes: mesocycle.minutesPerSession).map { ["\($0.room.name) after, \($0.minutes) min"] } ?? [])
             if !extras.isEmpty {
                 Text(extras.joined(separator: " · ")).font(.caption).foregroundStyle(Ink.text3)
@@ -653,7 +614,6 @@ struct DayDetail: View {
     /// the round swap button. `setLine` says the weeks it ends in a rest-pause or drop set, or its fast sets.
     private func row(_ slot: SlotPlan, setLine: String?) -> some View {
         let exercise = model.catalog.resolve(slot.exerciseID)
-        let strength = slot.role == .main || slot.role == .accessory
         return HStack(spacing: 10) {
             Button {
                 shownExercise = slot.exerciseID
@@ -661,7 +621,7 @@ struct DayDetail: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                        if strength {
+                        if slot.isLift {
                             Text(strengthLine(slot, exercise: exercise)).font(.caption).foregroundStyle(Ink.text3)
                         }
                         if let setLine {
@@ -686,7 +646,7 @@ struct DayDetail: View {
             .buttonStyle(.plain)
             .hoverHighlight()
             .accessibilityIdentifier("day.slot")
-            if strength {
+            if slot.isLift {
                 Button {
                     swapping = slot
                 } label: {
@@ -712,26 +672,25 @@ struct DayDetail: View {
     /// "3 × 5–8" for a lift ("3–4 × 5–8" when the weeks differ), the conditioning's own summary, or
     /// a timed slot's length.
     private func amount(_ slot: SlotPlan) -> String? {
-        if let c = slot.conditioning { return c.summary }
-        if slot.role == .main || slot.role == .accessory {
-            let low = slot.sets.min() ?? slot.sets(week: 0)
-            let high = slot.sets.max() ?? low
-            return "\(low == high ? "\(low)" : "\(low)–\(high)") × \(slot.repRange.label)"
+        switch slot.amount {
+        case .conditioning(let summary): summary
+        case .sets(let low, let high, let reps): "\(low == high ? "\(low)" : "\(low)–\(high)") × \(reps)"
+        case .seconds(let seconds): Format.duration(seconds)
+        case nil: nil
         }
-        return slot.seconds.map(Format.duration)
     }
 
     /// "Sets 3/3/4/2 · rest 2:30 · fail with setup": the sets in each week of the block, when they
     /// change, then the rest and how hard it can be pushed.
     private func strengthLine(_ slot: SlotPlan, exercise: Exercise) -> String {
-        let weeks = Set(slot.sets).count > 1 ? "Sets \(slot.sets.map(String.init).joined(separator: "/")) · " : ""
+        let weeks = slot.setsWhenTheyChange.map { "Sets \($0.map(String.init).joined(separator: "/")) · " } ?? ""
         let rest = "rest \(Format.duration(slot.startingRest(exercise))) · \(exercise.safetyTier.label.lowercased())"
         return weeks.isEmpty ? rest.prefix(1).uppercased() + rest.dropFirst() : weeks + rest
     }
 
     @ViewBuilder
     private func menu(_ slot: SlotPlan) -> some View {
-        if slot.role == .main || slot.role == .accessory {
+        if slot.isLift {
             Button("Swap for the Rest of the Block…", systemImage: "arrow.triangle.2.circlepath") { swapping = slot }
         }
         if sizeClass.isWide {
@@ -865,7 +824,7 @@ struct BlockWhyPage: View {
                     }
                 }
                 .card()
-                SourcesLink(LiftSources.block, screen: "plan.why").padding(.horizontal, 4)
+                SourcesLink(.planWhy).padding(.horizontal, 4)
                 RowCard {
                     detail("Dates", Format.range(block.range))
                     detail("Split", mesocycle.split.label)

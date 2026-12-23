@@ -22,6 +22,16 @@ struct AppModelTests {
         #expect(model.arrival == nil, "a store that keeps nothing has nothing coming from iCloud to wait for")
     }
 
+    @Test("What's known before there's a profile answers from the library alone")
+    func knownNowWithoutAProfileReadsTheLibraryAlone() {
+        let model = TestApp().model()
+        #expect(model.profile == nil && model.snapshot == nil)
+        #expect(model.knownNow.analysis == nil)
+        #expect(model.knownNow.today == model.today)
+        let swaps = model.swapCandidates(for: "barbell-back-squat")
+        #expect(!swaps.isEmpty && !swaps.contains { $0.id == "barbell-back-squat" })
+    }
+
     @Test("Onboarding saves the profile, settings, gym and measurements, and starts the assessment today")
     func onboarding() throws {
         let app = TestApp()

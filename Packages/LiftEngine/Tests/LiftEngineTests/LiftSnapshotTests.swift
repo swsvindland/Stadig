@@ -115,4 +115,57 @@ struct LiftSnapshotTests {
         #expect(asked.quests.isEmpty && unasked.quests.isEmpty && shorter.quests.isEmpty)
         #expect(try #require(capped.plan(minutes: 90)).quests.isEmpty)
     }
+
+    // MARK: A stored day
+
+    @Test func aShownDayDropsPairsWithSupersetsOff() throws {
+        var snapshot = snapshot(analysed: true, profile: Fixture.profile(minutes: 30))
+        let block = snapshot.generate(kind: .standard, start: today)
+        let day = try #require(block.days.first { $0.strengthSlots.contains { $0.supersetGroup != nil } })
+        let on = snapshot.shown(day, minutes: 30)
+        #expect(on == snapshot.inSessionOrder(day, minutes: 30), "as its session runs")
+        #expect(on.slots.contains { $0.supersetGroup != nil })
+
+        snapshot.settings.pairsSupersets = false
+        let off = snapshot.shown(day, minutes: 30)
+        #expect(off.slots.allSatisfy { $0.supersetGroup == nil })
+        #expect(off.slots.map(\.id) == on.slots.map(\.id) && off.blocks.map(\.minutes) == on.blocks.map(\.minutes))
+    }
+
+    @Test func aSwapListLeavesOutWhatsSetAside() throws {
+        var snapshot = snapshot(analysed: true)
+        let before = snapshot.swapCandidates(for: "barbell-bench-press")
+        #expect(before.count == 20 && !before.contains { $0.id == "barbell-bench-press" })
+        #expect(snapshot.swapCandidates(for: "barbell-bench-press", limit: 3) == Array(before.prefix(3)))
+
+        let first = try #require(before.first)
+        snapshot.settings.avoid = [first.id]
+        let after = snapshot.swapCandidates(for: "barbell-bench-press")
+        #expect(!after.contains { $0.id == first.id })
+        #expect(Array(after.prefix(3)) == Array(before.dropFirst().prefix(3)), "the next best leads")
+    }
+
+    @Test func aDaysLinesSayItsStylesAndItsFastSets() throws {
+        let styled = try StyledDay()
+        var day = styled.day
+        let main = try #require(day.strengthSlots.first { $0.role == .main })
+        for b in day.blocks.indices {
+            for s in day.blocks[b].slots.indices where day.blocks[b].slots[s].id == main.id { day.blocks[b].slots[s].fastSets = 2 }
+        }
+        var snapshot = snapshot(analysed: true)
+        snapshot.analysis?.history = styled.context.history
+
+        let styles = snapshot.slotStyles(for: day, of: styled.mesocycle)
+        let accessory = try #require(day.strengthSlots.first { styles[$0.id]?[3] != nil }, "week 4 ends an accessory in a style")
+        #expect(styles[main.id] == nil, "a main lift is never styled")
+        let said = snapshot.styleLines(for: day, of: styled.mesocycle)
+        #expect(said[accessory.id]?.hasPrefix("Week") == true && said[main.id] == nil)
+        let lines = snapshot.setLines(for: day, of: styled.mesocycle)
+        #expect(lines[accessory.id] == said[accessory.id] && lines[main.id] == "Then 2 fast sets of 3")
+
+        // Nothing analysed: no history to style by, and the fast sets are the slot's own.
+        snapshot.analysis = nil
+        #expect(snapshot.slotStyles(for: day, of: styled.mesocycle).isEmpty && snapshot.styleLines(for: day, of: styled.mesocycle).isEmpty)
+        #expect(snapshot.setLines(for: day, of: styled.mesocycle) == [main.id: "Then 2 fast sets of 3"])
+    }
 }

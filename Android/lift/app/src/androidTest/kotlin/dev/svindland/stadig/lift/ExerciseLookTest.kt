@@ -126,6 +126,20 @@ class ExerciseLookTest {
         assertFalse(exists("session.doNow"))
     }
 
+    /** Left for Today and resumed, the session is at the exercise in front of you, as iOS's page is when it opens again. */
+    @Test
+    fun leavingAndComingBackShowsTheCurrentOne() {
+        launch("-sessionAt", "rest")
+        val current = name()
+        open(2)
+        assertNotEquals(current, name())
+        click("session.minimize")
+        click("today.resumeSession")
+        waitFor("session.exerciseName")
+        assertEquals(current, name())
+        assertFalse(exists("session.backToCurrent"))
+    }
+
     @Test
     fun aRecreateKeepsTheExerciseOpen() {
         launch("-sessionAt", "rest", "-sessionLook", "3")

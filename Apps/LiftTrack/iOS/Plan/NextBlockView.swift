@@ -140,14 +140,13 @@ struct NextBlockView: View {
     /// next block from the coming Monday, the deload ending the day before.
     private func replanDetail(_ target: ReplanTarget) -> String {
         let basis = "from your settings and Stadig Macro's plan as they are now"
-        if target.deload != nil {
-            let from = target.start == model.today ? "today" : Format.day(target.start, style: .dateTime.weekday(.wide))
-            return "Starting \(from), \(basis). The deload ends the day before, and what you've done in it stays in History."
-        }
-        if target.waiting { return "Rebuilt for its start, \(Format.day(target.start)), \(basis)." }
-        if target.inPlace { return "Rebuilt from today, \(basis)." }
         let from = target.start == model.today ? "today" : Format.day(target.start, style: .dateTime.weekday(.wide))
-        return "Rebuilt from \(from), \(basis). The block running now stops there, and what you've done in it stays in History."
+        return switch target.effect {
+        case .afterDeload: "Starting \(from), \(basis). The deload ends the day before, and what you've done in it stays in History."
+        case .waiting: "Rebuilt for its start, \(Format.day(target.start)), \(basis)."
+        case .inPlace: "Rebuilt from today, \(basis)."
+        case .cutShort: "Rebuilt from \(from), \(basis). The block running now stops there, and what you've done in it stays in History."
+        }
     }
 
     private func build(_ decision: NextBlockDecision) {

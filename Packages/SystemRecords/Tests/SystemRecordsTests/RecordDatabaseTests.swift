@@ -61,6 +61,24 @@ struct RecordDatabaseTests {
         #expect(try backup(database).records.first { $0.uuid == late.id }?.updatedAt == ms(t, 1001))
     }
 
+    @Test func idsLeaveOutTheDeleted() throws {
+        let database = try RecordDatabase.inMemory()
+        #expect(try database.ids(Lift.self).isEmpty)
+        let records = (0..<5).map { lift("\($0)", at: ms(t, Int64($0))) }
+        try database.save(records)
+        try database.save([ScoreDayRecord(day: Day(year: 2026, month: 11, day: 2), scores: [.strength: 62], updatedAt: t)])
+        try database.delete(Lift.self, ids: [records[1].id, records[3].id], now: ms(t, 100))
+        let ids = try database.ids(Lift.self)
+        #expect(ids.count == 3 && Set(ids) == Set([records[0], records[2], records[4]].map(\.id)), "this type's, and none deleted")
+        // The same order whatever was saved last.
+        var edited = records[0]
+        edited.name = "edited"
+        edited.updatedAt = ms(t, 200)
+        try database.save([edited])
+        #expect(try database.ids(Lift.self) == ids)
+        #expect(try database.ids(ScoreDayRecord.self).count == 1)
+    }
+
     @Test func aSaveInADeletionsMillisecondWins() throws {
         let database = try RecordDatabase.inMemory()
         let record = lift("first", at: t)

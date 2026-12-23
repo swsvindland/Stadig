@@ -14,7 +14,7 @@ public struct ScorePoint: Hashable, Codable, Sendable {
 
 /// The scores one app has published, day by day, so both apps can say how each has moved: "+2 this
 /// month", "+3 since August". Each app adds the day's readings whenever it publishes its stats, keeps
-/// them in its own store a record a day (SystemStore's `ScoreDayRecord`, which syncs to the person's
+/// them in its own store a record a day (SystemRecords' `ScoreDayRecord`, which syncs to the person's
 /// other devices day by day) and publishes the history they make to the shared container beside its
 /// summary (`SharedKey.scores`), for the other app.
 ///

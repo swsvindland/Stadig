@@ -3,26 +3,6 @@ import LiftEngine
 import SwiftUI
 import SystemCore
 
-nonisolated extension ExerciseKind {
-    var label: String {
-        switch self {
-        case .strength: "Strength"
-        case .conditioning: "Conditioning"
-        case .mobility: "Mobility drills"
-        case .warmup: "Warm-ups"
-        case .stretch: "Stretches"
-        case .recovery: "Recovery"
-        }
-    }
-}
-
-nonisolated extension Exercise {
-    /// "Barbell · Squat", the line under a name.
-    var kindLine: String {
-        kind == .strength ? "\(equipment.label) · \(pattern.label)" : "\(kind.label) · \(equipment.label)"
-    }
-}
-
 /// What the library knows about an exercise: the cue, muscles, joints, cost and how far it may be
 /// pushed, and its default reps and rest. The Library's detail and the Program's inspector show it.
 struct ExerciseFacts: View {
@@ -38,15 +18,13 @@ struct ExerciseFacts: View {
             if showsCueAndMuscles, !exercise.muscles.isEmpty {
                 fact("Muscles") {
                     FlowRow(
-                        items: exercise.muscles.sorted { $0.weight > $1.weight }.map { share in
-                            (share.muscle.label, share.weight >= 1 ? Ink.ok : Color.secondary)
-                        })
+                        items: exercise.worked.map { ($0.label, $0.primary ? Ink.ok : Color.secondary) })
                 }
             }
             if !exercise.joints.isEmpty {
                 fact("Joints loaded") {
                     FlowRow(
-                        items: exercise.joints.sorted { $0.stress > $1.stress }.map { load in
+                        items: exercise.jointsByStress.map { load in
                             (
                                 "\(load.joint.label) · \(load.stress.label.lowercased())",
                                 load.stress == .high ? Ink.bad : load.stress == .moderate ? Ink.ok : .secondary
@@ -57,9 +35,9 @@ struct ExerciseFacts: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 if exercise.kind == .strength {
                     row("Failure", exercise.safetyTier.label)
-                    row("Whole-body cost", level(exercise.fatigue.systemic))
-                    row("Local cost", level(exercise.fatigue.local))
-                    row("Stimulus", level(exercise.fatigue.stimulus))
+                    row("Whole-body cost", CostLevel(exercise.fatigue.systemic).label)
+                    row("Local cost", CostLevel(exercise.fatigue.local).label)
+                    row("Stimulus", CostLevel(exercise.fatigue.stimulus).label)
                     row("Reps", "\(exercise.reps.hypertrophy.label) for size · \(exercise.reps.strength.label) for strength")
                     // Heavy sets start at the same rest as any for a compound; each learns its own from there.
                     let (usual, heavy) = (exercise.rest.hypertrophy, exercise.rest.strength)
@@ -86,16 +64,6 @@ struct ExerciseFacts: View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
             Text(value)
-        }
-    }
-
-    /// A 0–1 tag in a word.
-    private func level(_ value: Double) -> String {
-        switch value {
-        case ..<0.25: "Low"
-        case ..<0.5: "Moderate"
-        case ..<0.75: "High"
-        default: "Very high"
         }
     }
 }

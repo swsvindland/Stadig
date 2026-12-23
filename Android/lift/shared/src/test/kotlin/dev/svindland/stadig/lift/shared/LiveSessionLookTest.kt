@@ -83,9 +83,9 @@ class LiveSessionLookTest {
             assertEquals(
                 listOf(
                     SessionActions.SHOW to null,
-                    SessionActions.SHOW to "row",
+                    SessionActions.LOOK to "row",
                     SessionActions.REST_MORE to "row",
-                    SessionActions.SHOW to null,
+                    SessionActions.LOOK to null,
                 ),
                 asked(),
             )
@@ -156,6 +156,75 @@ class LiveSessionLookTest {
             runCurrent()
             assertEquals("row", viewModel.shown())
             assertNull(viewModel.state.value.problem)
+        }
+
+    /** The page still shows what it did before the look that failed, so that is what the next request names: a tap on something else. */
+    @Test
+    fun anActionAfterALookThatFailedKeepsThePageWhereItIs() =
+        runTest {
+            ready()
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.look("row")
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            runCurrent()
+            assertEquals(SessionActions.REPS to null, asked().last())
+            assertNull(viewModel.state.value.problem)
+            // That one was answered, so there's no failure left to try again: the look is over, not waiting.
+            viewModel.retry()
+            runCurrent()
+            assertEquals(SessionActions.SHOW to null, asked().last())
+        }
+
+    /** The other way round: a Back that failed leaves the page on the exercise looked at, and the next request says so. */
+    @Test
+    fun aBackThatFailedStaysOnTheLook() =
+        runTest {
+            ready()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.lookScreen("row"))
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.lookScreen("row", revision = 2))
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.look("row")
+            runCurrent()
+            viewModel.look(null)
+            runCurrent()
+            assertEquals("row", viewModel.shown())
+            viewModel.send(SessionRequest.of(SessionActions.REST_MORE))
+            runCurrent()
+            assertEquals(SessionActions.REST_MORE to "row", asked().last())
+            assertEquals("row", viewModel.shown())
+            // Failed again, Try again is the way back that was asked for.
+            viewModel.look(null)
+            runCurrent()
+            viewModel.retry()
+            runCurrent()
+            assertEquals(SessionActions.LOOK to null, asked().last())
+            assertNull(viewModel.shown())
+        }
+
+    /** Another request that fails after the look did is the one Try again is about: it asks for the screen as it is. */
+    @Test
+    fun tryAgainIsAboutTheNewestFailure() =
+        runTest {
+            ready()
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val viewModel = viewModel()
+            runCurrent()
+            viewModel.look("row")
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            runCurrent()
+            viewModel.retry()
+            runCurrent()
+            assertEquals(SessionActions.SHOW to null, asked().last())
         }
 
     /** The rest's end is asked for by the ViewModel itself, and the page stays where it is. */

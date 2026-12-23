@@ -4,11 +4,7 @@ import LiftEngine
 import SwiftUI
 import SystemCore
 
-/// What Progress's changes are measured over, from the switch in its header: the month, as Today
-/// and Body have them, or the year.
-enum ProgressRange: String, CaseIterable {
-    case month, year
-
+extension ProgressRange {
     var label: String { self == .month ? "Month" : "Year" }
 }
 
@@ -142,9 +138,7 @@ struct ProgressTab: View {
 
     /// "Upper / lower · week 2 of 4".
     private func blockLine(_ analysis: LiftAnalysis) -> String? {
-        guard let mesocycle = analysis.mesocycle, let block = analysis.block else { return nil }
-        let week = min(block.weeksTotal, max(1, block.start.days(until: model.today) / 7 + 1))
-        return "\(mesocycle.split.label) · week \(week) of \(block.weeksTotal)"
+        ProgressFacts.blockWeek(analysis, today: model.today).map { "\($0.split) · week \($0.week) of \($0.weeks)" }
     }
 
     /// The phone's Progress laid out for width: Strength with each lift, your ratings and History on
@@ -229,7 +223,7 @@ struct StrengthCard: View {
                         }
                     }
                     LevelRuler(score: overall)
-                    if let next = nextLevel(overall) {
+                    if let next = nextLevel {
                         let points = Text(next.points).foregroundStyle(Ink.text).fontWeight(.semibold)
                         let fastest = Text(next.fastest.map { " \($0)" } ?? "").foregroundStyle(Ink.text2).fontWeight(.medium)
                         Text("\(points)\(fastest)")
@@ -241,7 +235,7 @@ struct StrengthCard: View {
                     Text("Scores appear once the main lifts have working weights: usually in the first two weeks.")
                         .font(.subheadline).foregroundStyle(Ink.text2)
                 }
-                SourcesLink([SystemSources.strength], screen: "progress.strength")
+                SourcesLink(.progressStrength)
             }
             .padding(.top, 2)
             .card()
@@ -249,8 +243,7 @@ struct StrengthCard: View {
                 CardTitle("By lift", detail: "Score from your best estimated max")
                 // Strongest first, so the weakest, flagged, ends the list; what isn't scored yet after.
                 VStack(spacing: 0) {
-                    ForEach(StrengthCategory.allCases.sorted { (analysis.strength[$0]?.score ?? -1) > (analysis.strength[$1]?.score ?? -1) }) {
-                        category in
+                    ForEach(ProgressFacts.liftOrder(analysis)) { category in
                         liftRow(category)
                     }
                 }
@@ -328,13 +321,16 @@ struct StrengthCard: View {
     }
 
     /// "3 points to Intermediate." and "Overhead press gets you there fastest."
-    private func nextLevel(_ overall: Double) -> (points: String, fastest: String?)? {
-        let target = (overall / 20).rounded(.down) * 20 + 20
-        guard target <= 100 else { return nil }
-        let points = max(1, Int((target - overall).rounded(.up)))
-        let name = StrengthStandards.level(for: target)
-        let fastest = analysis.strength.priorities.first?.reason ?? analysis.strength.weakest.map { "\($0.category.label) gets you there fastest." }
-        return ("\(points) \(points == 1 ? "point" : "points") to \(name).", fastest)
+    private var nextLevel: (points: String, fastest: String?)? {
+        guard let next = ProgressFacts.nextLevel(analysis) else { return nil }
+        let points = next.step.points
+        let fastest: String? =
+            switch next.fastest {
+            case .reason(let reason): reason
+            case .weakest(let lift): "\(lift) gets you there fastest."
+            case nil: nil
+            }
+        return ("\(points) \(points == 1 ? "point" : "points") to \(next.step.level).", fastest)
     }
 }
 
@@ -352,14 +348,14 @@ struct YourShape: View {
     let analysis: LiftAnalysis
     let open: (StatKind) -> Void
 
-    private var macroSetUp: Bool { lines.contains { $0.apps.contains(.macroTrack) } }
+    private var macroSetUp: Bool { ProgressFacts.macroSetUp(lines) }
 
     /// The figure beside its rows rather than over them, where there's room.
     var sideBySide = false
 
     var body: some View {
         let axes = ScoreShape.axes(lines, earlier: earlier)
-        let waiting = axes.contains { $0.score == nil && $0.stat == .vitality } && !macroSetUp
+        let waiting = ProgressFacts.waitsForMacro(lines)
         VStack(alignment: .leading, spacing: 10) {
             Text(
                 waiting
@@ -377,7 +373,7 @@ struct YourShape: View {
                 figure(axes, waiting: waiting)
                 rows.padding(.top, 4)
             }
-            SourcesLink(SystemSources.shape, screen: "progress.shape").padding(.horizontal, 4)
+            SourcesLink(.progressShape).padding(.horizontal, 4)
         }
     }
 
@@ -505,23 +501,16 @@ struct YourShape: View {
 
     /// One line on what moves the score, from what the app knows.
     private func caption(_ stat: StatKind, line: StatLine?) -> String {
-        switch stat {
-        case .strength:
-            if let weakest = analysis.strength.weakest { return "\(weakest.category.label) is the limiter" }
-        case .agility:
-            if let limiter = analysis.agility.limiter { return "\(limiter.label) is the limiter" }
-        case .endurance:
-            if let reason = analysis.endurance.laggingReason { return reason }
-            return "\(Int(analysis.endurance.weeklyConditioningMinutes)) min of cardio a week"
-        case .vitality:
-            if line?.score == nil, !macroSetUp { return "Measured by Stadig Macro. Also free." }
-        case .discipline:
-            if let line, line.score != nil, !macroSetUp { return "\(line.label). Nutrition joins with Stadig Macro" }
-        case .physique:
-            if line?.score == nil { return "Tape your waist on Body to measure it" }
+        switch ProgressFacts.caption(stat, line: line, analysis: analysis, macroSetUp: macroSetUp) {
+        case .limiter(let name): "\(name) is the limiter"
+        case .lagging(let reason): reason
+        case .cardioMinutes(let minutes): "\(minutes) min of cardio a week"
+        case .measuredByMacro: "Measured by Stadig Macro. Also free."
+        case .nutritionJoins(let label): "\(label). Nutrition joins with Stadig Macro"
+        case .tapeWaist: "Tape your waist on Body to measure it"
+        case .notMeasured: "Not measured yet"
+        case .label(let label): label
         }
-        guard let line, line.isKnown else { return "Not measured yet" }
-        return line.label
     }
 }
 
@@ -545,8 +534,9 @@ struct DisciplineCard: View {
 }
 
 struct EnduranceCard: View {
-    @Environment(AppModel.self) private var model
     let analysis: EnduranceAnalysis
+    /// What to do when it lags (`ProgressFacts.enduranceAdvice`).
+    let advice: ProgressFacts.EnduranceAdvice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -587,19 +577,16 @@ struct EnduranceCard: View {
                 }
             }
             .font(.subheadline)
-            if let reason = analysis.laggingReason {
-                // Sessions too short for cardio have no slice to raise (`SessionLength`).
-                let cardio = SessionLength.hasCardio(minutes: model.profile?.schedule.minutesPerSession ?? SessionLength.hour)
-                Label(
-                    cardio
-                        ? "\(reason): cardio after lifting can run five minutes longer."
-                        : "\(reason). Sessions of 45 minutes or more give cardio time for it.",
-                    systemImage: "arrow.right.circle"
-                )
-                .font(.footnote)
-            }
+            if let advice { Label(words(advice), systemImage: "arrow.right.circle").font(.footnote) }
         }
         .card()
+    }
+
+    private func words(_ advice: ProgressFacts.EnduranceAdvice) -> String {
+        switch advice {
+        case .longerCardio(let reason): "\(reason): cardio after lifting can run five minutes longer."
+        case .sessionsTooShort(let reason): "\(reason). Sessions of 45 minutes or more give cardio time for it."
+        }
     }
 }
 
@@ -973,9 +960,7 @@ struct LevelRuler: View {
 
     /// "7 to Intermediate": the points to the next level, or nil at Elite.
     static func next(_ score: Double) -> String? {
-        let target = (score / 20).rounded(.down) * 20 + 20
-        guard target <= 100 else { return nil }
-        return "\(max(1, Int((target - score).rounded(.up)))) to \(StrengthStandards.level(for: target))"
+        LevelStep(after: score).map { "\($0.points) to \($0.level)" }
     }
 }
 
@@ -1082,11 +1067,13 @@ struct ScoreDetailPage: View {
                 if let analysis = model.analysis {
                     switch stat {
                     case .endurance:
-                        EnduranceCard(analysis: analysis.endurance)
-                        SourcesLink([SystemSources.endurance, LiftSources.zones], screen: "progress.endurance").padding(.horizontal, 4)
+                        EnduranceCard(
+                            analysis: analysis.endurance,
+                            advice: ProgressFacts.enduranceAdvice(analysis, minutesPerSession: model.profile?.schedule.minutesPerSession))
+                        SourcesLink(.progressEndurance).padding(.horizontal, 4)
                     case .agility:
                         AgilityCard(analysis: analysis.agility)
-                        SourcesLink([SystemSources.mobility], screen: "progress.agility").padding(.horizontal, 4)
+                        SourcesLink(.progressAgility).padding(.horizontal, 4)
                     case .discipline: DisciplineCard(score: analysis.discipline)
                     default: EmptyView()
                     }
@@ -1111,7 +1098,7 @@ struct RatingsPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Progress", title: "Your ratings") }
                 RatingsCard(trust: trust)
-                SourcesLink([LiftSources.effort], screen: "progress.ratingsPage").padding(.horizontal, 4)
+                SourcesLink(.progressRatings).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
