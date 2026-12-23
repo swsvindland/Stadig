@@ -5,7 +5,7 @@ import SystemCore
 /// The foods picked out on the Log tab, and what an hour's button or a target does with them. It
 /// survives a change of day, which is how a food is taken to another one.
 struct LogSelection: Equatable {
-    enum Intent: Equatable { case move, copy }
+    typealias Intent = FoodMove.Intent
 
     var ids: Set<UUID> = []
     var intent: Intent = .move
@@ -61,32 +61,25 @@ extension AppModel {
     func placeSelection(_ placement: Placement, named name: String) {
         let chosen = selectedEntries
         guard !chosen.isEmpty else { return }
-        let dates = Placing.dates(for: chosen, placement)
-        switch selection.intent {
-        case .move:
-            move(chosen, to: dates, message: "Moved \(foods(chosen.count)) to \(name)")
-            clearSelection()
-        case .copy:
-            copy(chosen, to: dates, message: "Copied \(foods(chosen.count)) to \(name)")
-        }
+        place(FoodMove(chosen, selection.intent, to: placement, calendar: .current), count: chosen.count, named: name)
     }
 
     /// Takes the selection to chosen days, each food at its own time of day. A move goes to the
     /// first of them and leaves copies on the rest.
     func placeSelection(on days: [Day]) {
         let chosen = selectedEntries
-        guard !chosen.isEmpty, let first = days.sorted().first else { return }
-        let rest = days.sorted().dropFirst()
+        guard !chosen.isEmpty, let first = days.first else { return }
         let name = days.count == 1 ? dayName(first) : "\(days.count) days"
-        let copies = rest.flatMap { day in
-            zip(chosen, Placing.dates(for: chosen, .sameTimes(on: day))).map { LogAgain.copy($0, to: $1, source: .copied) }
-        }
-        let dates = Placing.dates(for: chosen, .sameTimes(on: first))
-        if selection.intent == .move {
-            move(chosen, to: dates, leaving: copies, message: "Moved \(foods(chosen.count)) to \(name)")
+        place(FoodMove(chosen, selection.intent, on: days, calendar: .current), count: chosen.count, named: name)
+    }
+
+    private func place(_ placed: FoodMove, count: Int, named name: String) {
+        switch selection.intent {
+        case .move:
+            move(placed, message: "Moved \(foods(count)) to \(name)")
             clearSelection()
-        } else {
-            copy(chosen, to: dates, also: copies, message: "Copied \(foods(chosen.count)) to \(name)")
+        case .copy:
+            log(placed.copies, message: "Copied \(foods(count)) to \(name)")
         }
     }
 
@@ -102,24 +95,15 @@ extension AppModel {
 
     private func foods(_ count: Int) -> String { count == 1 ? "1 food" : "\(count) foods" }
 
-    /// Moves foods, leaving `copies` on other days, with one toast for it all: its Undo puts the
+    /// Moves foods, leaving copies on other days, with one toast for it all: its Undo puts the
     /// foods back and takes the copies away. If the copies can't be saved, nothing moves.
-    private func move(_ entries: [FoodEntry], to dates: [Date], leaving copies: [FoodEntry] = [], message: String) {
+    private func move(_ placed: FoodMove, message: String) {
         let fast = fasts.last
         let before = fast.flatMap(fastRun)
-        guard copies.isEmpty || log(copies) else { return }
-        let moved = zip(entries, dates).map { entry, date in
-            var entry = entry
-            entry.date = date
-            return entry
-        }
-        update(moved, message: message)
-        toast?.undo = copies.map(\.id)
+        guard placed.copies.isEmpty || log(placed.copies) else { return }
+        update(placed.moved, message: message)
+        toast?.undo = placed.copies.map(\.id)
         noteFastChange(fast, from: before)
-    }
-
-    private func copy(_ entries: [FoodEntry], to dates: [Date], also more: [FoodEntry] = [], message: String) {
-        log(zip(entries, dates).map { LogAgain.copy($0, to: $1, source: .copied) } + more, message: message)
     }
 
     /// Says so in the toast when moving food ended a fast, or set one running again.

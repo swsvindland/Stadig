@@ -144,6 +144,14 @@ public enum SavedMeals {
         return same.first { $0.hasSameAmounts(as: entries) } ?? same.first
     }
 
+    /// A meal by name: the saved meal it is, a food alone by its whole name ("Nuts, almonds", not
+    /// "Nuts"), else its biggest foods ("Fish, potatoes and oil").
+    public static func name(of moment: Moment, in meals: [SavedMeal]) -> String {
+        if let meal = meal(for: moment.entries, in: meals) { return meal.name }
+        if moment.entries.count == 1, let only = moment.entries.first { return only.name }
+        return suggestedName(moment.entries)
+    }
+
     /// A name to start from: the three foods with the most calories, in the order eaten, by the part
     /// of their names before the first comma ("Bread, turkey and cheese +2").
     public static func suggestedName(_ foods: [FoodEntry]) -> String {

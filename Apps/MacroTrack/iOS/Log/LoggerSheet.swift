@@ -370,19 +370,19 @@ struct MethodRibbon: View {
     }
 }
 
-/// When the foods being logged were eaten: now, a little while ago, or any time of the day.
-enum LogTime {
-    /// Minutes ago offered as one tap.
-    static let recent = [30, 60, 120]
-
+/// How the logger words the time its foods were eaten.
+extension LogTime {
     @MainActor
     static func label(_ model: AppModel) -> String {
-        let date = model.logDate()
-        if model.selectedDay != model.today { return "\(Format.day(model.selectedDay, style: .dateTime.weekday(.abbreviated))) \(Format.time(date))" }
-        guard let picked = model.loggerTime else { return "Now" }
-        let minutes = Int((Date().timeIntervalSince(picked) / 60).rounded())
-        if let match = recent.first(where: { abs($0 - minutes) <= 2 }) { return ago(match) }
-        return time(model)
+        switch label(picked: model.loggerTime, day: model.selectedDay, today: model.today, now: Date(), calendar: .current) {
+        case .now: return "Now"
+        case .ago(let minutes): return ago(minutes)
+        case .at(let date): return Format.time(date)
+        case .onDay(let date):
+            // Another day's page names itself: food logged in another time zone can put the next day's hours on it.
+            let day = model.selectedDay == model.today ? Day(date) : model.selectedDay
+            return "\(Format.day(day, style: .dateTime.weekday(.abbreviated))) \(Format.time(date))"
+        }
     }
 
     /// The time foods will be logged at, with its day when that isn't the day being looked at
@@ -394,16 +394,8 @@ enum LogTime {
         return "\(Format.day(Day(date), style: .dateTime.weekday(.abbreviated))) \(Format.time(date))"
     }
 
-    /// How far back a time picked ahead of the clock can still mean last night.
-    static let lastNight: TimeInterval = 6 * 3600
-
-    /// A time picked on the wheel for today means today, even if that's later on: 7 PM picked at
-    /// noon is this evening, and so is 6:30 PM picked at 6 AM. Only a real last night is yesterday:
-    /// 11:30 PM picked just after midnight.
-    static func nearest(_ picked: Date, now: Date = Date(), calendar: Calendar = .current) -> Date {
-        guard picked > now, let yesterday = calendar.date(byAdding: .day, value: -1, to: picked) else { return picked }
-        return now.timeIntervalSince(yesterday) <= lastNight ? yesterday : picked
-    }
+    /// A time picked on the wheel for today, by this clock.
+    static func nearest(_ picked: Date) -> Date { nearest(picked, now: Date(), calendar: .current) }
 
     static func ago(_ minutes: Int) -> String { minutes < 60 ? "\(minutes) min ago" : "\(minutes / 60) h ago" }
 

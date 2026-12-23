@@ -96,20 +96,103 @@ struct RecordDatabaseTests {
     @Test func insertReturnsWhatWasStored() throws {
         let database = try RecordDatabase.inMemory()
         let exact = Date(timeIntervalSince1970: 1_781_000_000.123_456)
-        let stored = try database.insert([lift("a", at: exact)])
-        #expect(stored.count == 1)
-        #expect(stored[0].updatedAt == Date(wholeMilliseconds: 1_781_000_000_123))
-        #expect(try database.all(Lift.self) == stored)
-        #expect(try database.insert([Lift]()).isEmpty)
+        let made = try database.insert([lift("a", at: exact)])
+        #expect(made.stored.count == 1 && made.skipped.isEmpty)
+        #expect(made.stored[0].updatedAt == Date(wholeMilliseconds: 1_781_000_000_123))
+        #expect(try database.all(Lift.self) == made.stored)
+        let nothing = try database.insert([Lift]())
+        #expect(nothing.stored.isEmpty && nothing.skipped.isEmpty)
     }
 
-    @Test func aFailedCommitWritesNothing() throws {
+    /// A row as a newer version of the app would have left it.
+    private func addNewer(_ kind: String, id: UUID, at date: Date, schema: Int = 2, to database: RecordDatabase) throws {
+        let row = BackupRecord(kind: kind, uuid: id, updatedAt: date, schemaVersion: schema, payload: Data(#"{"stones":12}"#.utf8), deleted: false)
+        try database.importBackup(SystemJSON.encoder().encode(BackupFile(app: .liftTrack, created: t, records: [row])), app: .liftTrack)
+    }
+
+    @Test func everyRecordIsStoredOrSkipped() throws {
+        let database = try RecordDatabase.inMemory()
+        let taken = Weight(kilos: 80, updatedAt: ms(t, 10))
+        let newer = UUID()
+        try database.save([taken])
+        try addNewer(Weight.kind, id: newer, at: ms(t, 10), to: database)
+        let before = try backup(database).records
+
+        let fresh = Weight(kilos: 81, updatedAt: ms(t, 5))
+        let unwritable = Weight(kilos: .nan, updatedAt: ms(t, 5))
+        let made = try database.insert([
+            fresh, Weight(id: taken.id, kilos: 82, updatedAt: ms(t, 9)), Weight(id: newer, kilos: 83, updatedAt: ms(t, 9)), unwritable,
+        ])
+        #expect(made.stored == [fresh])
+        #expect(made.skipped == [taken.id: .notNewer, newer: .newerSchemaStored, unwritable.id: .notEncoded])
+        #expect(try database.all(Weight.self) == [taken, fresh])
+        #expect(
+            try backup(database).records.filter { $0.uuid != fresh.id }.map(\.payload) == before.map(\.payload), "what was skipped changed nothing")
+    }
+
+    @Test func anInsertOverALaterDeletionIsNotNewer() throws {
+        let database = try RecordDatabase.inMemory()
+        let gone = lift("gone", at: t)
+        try database.save([gone])
+        try database.delete(Lift.self, ids: [gone.id], now: ms(t, 100))
+        let made = try database.insert([lift("back", at: ms(t, 99), id: gone.id)])
+        #expect(made.stored.isEmpty)
+        #expect(made.skipped == [gone.id: .notNewer])
+        #expect(try database.deletedIDs(Lift.self) == [gone.id])
+    }
+
+    /// Its row was written, so it counts as stored whether or not it can be read back.
+    @Test func aRecordThatWontReadBackIsStillStored() throws {
+        let database = try RecordDatabase.inMemory()
+        let record = WriteOnly(updatedAt: t)
+        let made = try database.insert([record])
+        #expect(made.stored.map(\.id) == [record.id])
+        #expect(made.skipped.isEmpty)
+        #expect(try backup(database).records.map(\.uuid) == [record.id])
+    }
+
+    @Test func aSaveSaysWhatItIgnored() throws {
+        let database = try RecordDatabase.inMemory()
+        let taken = Weight(kilos: 80, updatedAt: ms(t, 10))
+        let newer = UUID()
+        #expect(try database.save([taken]) == [taken.id: .written])
+        try addNewer(Weight.kind, id: newer, at: t, to: database)
+
+        let fresh = Weight(kilos: 81, updatedAt: t)
+        let unwritable = Weight(kilos: .nan, updatedAt: t)
+        let outcomes = try database.save([
+            fresh, Weight(id: taken.id, kilos: 82, updatedAt: ms(t, 9)), Weight(id: newer, kilos: 83, updatedAt: ms(t, 50)), unwritable,
+        ])
+        #expect(outcomes == [fresh.id: .written, taken.id: .notNewer, newer: .newerSchemaStored, unwritable.id: .notEncoded])
+        #expect(try database.all(Weight.self) == [taken, fresh])
+        #expect(try database.save([Weight]()).isEmpty)
+    }
+
+    /// `Int32` stands in for the `Int` of a 32-bit phone, where such a version used to trap.
+    @Test func aVersionTooBigReadsAsNewer() throws {
+        #expect(RecordDatabase.schemaVersion(3, as: Int.self) == 3)
+        #expect(RecordDatabase.schemaVersion(.max, as: Int.self) == .max)
+        #expect(RecordDatabase.schemaVersion(.max, as: Int32.self) == .max)
+
+        let database = try RecordDatabase.inMemory()
+        let id = UUID()
+        try addNewer(Weight.kind, id: id, at: t, schema: .max, to: database)
+        #expect(try database.all(Weight.self).isEmpty)
+        #expect(try database.save([Weight(id: id, kilos: 80, updatedAt: ms(t, 10))]) == [id: .newerSchemaStored])
+    }
+
+    @Test func aFailedCommitThrowsAndWritesNothing() throws {
         let database = try RecordDatabase.inMemory()
         let before = lift("before", at: t)
         try database.save([before])
         database.nextCommitFailure = .database(code: 13, message: "full")
         #expect(throws: SystemStoreError.database(code: 13, message: "full")) {
             try database.save([lift("a", at: ms(t, 1)), lift("b", at: ms(t, 2)), lift("c", at: ms(t, 3))])
+        }
+        #expect(try database.all(Lift.self) == [before])
+        database.nextCommitFailure = .database(code: 13, message: "full")
+        #expect(throws: SystemStoreError.database(code: 13, message: "full")) {
+            try database.insert([lift("a", at: ms(t, 1)), lift("b", at: ms(t, 2))])
         }
         #expect(try database.all(Lift.self) == [before])
         let after = lift("after", at: ms(t, 4))
