@@ -831,6 +831,8 @@ android_bridge_build() {
     || { print -u2 "Usage: android_bridge_build LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]"; return 2 }
   triple=$(android_triple $abi) || return 2
   [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
+  local ndk=$(ndk_home)
+  [[ -d $ndk ]] || { print -u2 "No Android NDK at $ndk: install NDK r$ANDROID_NDK_MAJOR first (Scripts/build.sh android-doctor says how)"; return 1 }
   local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
     -c $config --product $core -Xswiftc -warnings-as-errors)
   local jextract=$scratch/plugins/outputs/bridge/$core/destination/JExtractSwiftPlugin
@@ -844,8 +846,16 @@ android_bridge_build() {
   # this toolchain sets DEVELOPER_DIR to it, and /usr/bin/swift, which hands over to xcrun, fails there (the
   # toolchain has no xcrun), so the toolchain's own swift goes first on PATH, for this command only. The build looks for
   # an NDK by itself unless told of one: it gets the one stage_libraries and AGP use.
-  local ndk=$(ndk_home)
-  PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args || return 1
+  # Tried once more when it says there's no NDK: Swift Build can lose the one it already found while it runs. The likely
+  # cause, not a known one, is a cache the system empties when memory is short, and ANDROID_NDK_HOME doesn't prevent it.
+  local log=${scratch:h}/bridge-build.log attempt code
+  for attempt in 1 2; do
+    PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args 2>&1 | tee $log
+    code=$pipestatus[1]  # swift's own: the pipe's is tee's
+    (( code == 0 )) && break
+    (( attempt == 1 )) && grep -qF "No Android NDK is installed at any of the standard locations" $log || return $code
+    print -u2 "The Swift build lost the Android NDK it had found (it is at $ndk): trying once more"
+  done
   bin=$(PATH=${swift_bin:h}:$PATH ANDROID_NDK_HOME=$ndk $swift_bin build $args --show-bin-path) || return 1
   rm -rf $jni/$abi && mkdir -p $jni/$abi || return 1
   cp -f $bin/lib$core.so $jni/$abi/ || return 1
