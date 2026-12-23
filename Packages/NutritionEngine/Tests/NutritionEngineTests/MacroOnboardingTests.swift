@@ -8,9 +8,10 @@ import Testing
 /// empty store, and over a setup that synced in from another device.
 @Suite("Stadig Macro's onboarding")
 struct MacroOnboardingTests {
-    /// A Monday.
+    /// A Monday, in New York.
     let today = Day(year: 2026, month: 12, day: 14)
-    var now: Date { today.at(hour: 8, minute: 0) }
+    let zone = TimeZone(identifier: "America/New_York") ?? .gmt
+    var now: Date { today.at(hour: 8, minute: 0, timeZone: zone) }
     let kilograms = UnitPreference(weight: .kg, length: .cm)
 
     /// A man of 180 cm born in 1990, training 4 days a week.
@@ -116,6 +117,16 @@ struct MacroOnboardingTests {
         }
     }
 
+    @Test func aHeightAboveZeroReplacesTheProfiles() {
+        #expect(MacroOnboarding.heightCm(180, unit: .cm, current: nil) == 180)
+        #expect(MacroOnboarding.heightCm(71, unit: .inch, current: 170) == LengthUnit.inch.toCentimetres(71))
+        // Empty, not a number, or none a person could have: the one there stays.
+        for typed in [nil, 0, -180] as [Double?] {
+            #expect(MacroOnboarding.heightCm(typed, unit: .cm, current: 170) == 170, "\(typed as Any)")
+            #expect(MacroOnboarding.heightCm(typed, unit: .cm, current: nil) == nil, "\(typed as Any)")
+        }
+    }
+
     @Test func theStartingPointIsMaintenanceAndItsSplit() throws {
         let point = try #require(MacroOnboarding.startingPoint(profile: man, weightKg: 82, today: today))
         #expect(point.kcal == 2_670 && point.protein == 150 && point.carbs == 340 && point.fat == 80)
@@ -148,7 +159,8 @@ struct MacroOnboardingTests {
     /// Set up on another device three weeks ago.
     var elsewhere: MacroSettings {
         let start = today.adding(days: -21)
-        return MacroSettings(onboardedAt: start.date(), assessmentStart: start, dietHistory: .bulking, updatedAt: start.date())
+        let then = start.date(timeZone: zone)
+        return MacroSettings(onboardedAt: then, assessmentStart: start, dietHistory: .bulking, updatedAt: then)
     }
 
     func finishing(weightKg: Double? = 82, hasProfile: Bool = false, settings: [MacroSettings] = [], weighIns: [WeighIn] = []) -> MacroSetup {
@@ -156,7 +168,8 @@ struct MacroOnboardingTests {
         var answers = man
         answers.updatedAt = earlier
         return MacroSetup.finishing(
-            answers, weightKg: weightKg, hasProfile: hasProfile, settings: settings, weighIns: weighIns, today: today, now: now)
+            answers, weightKg: weightKg, hasProfile: hasProfile, settings: settings, weighIns: weighIns, today: today, now: now,
+            timeZone: zone)
     }
 
     @Test func anEmptyStoreGetsAllThree() throws {
@@ -198,9 +211,22 @@ struct MacroOnboardingTests {
     }
 
     @Test func aWeighInAlreadyTodayStands() {
-        let early = WeighIn(date: today.at(hour: 0, minute: 5), kg: 81.5, updatedAt: now)
+        let early = WeighIn(date: today.at(hour: 0, minute: 5, timeZone: zone), kg: 81.5, updatedAt: now)
         #expect(finishing(weighIns: [early]).weighIn == nil)
         #expect(finishing(hasProfile: true, settings: [elsewhere], weighIns: [early]).weighIn == nil)
+    }
+
+    /// The zone given, not the process's: weighed at 09:00 UTC and finished at 10:30, which is past
+    /// midnight on Kiritimati and still the same evening in Pago Pago.
+    @Test(arguments: [("Pacific/Kiritimati", true), ("Pacific/Pago_Pago", false)])
+    func aWeighInsDayIsTheOneInTheZoneGiven(name: String, saved: Bool) throws {
+        let there = try #require(TimeZone(identifier: name))
+        let finished = today.at(hour: 10, minute: 30, timeZone: .gmt)
+        let weighed = WeighIn(date: finished.addingTimeInterval(-5_400), kg: 81.5, updatedAt: finished)
+        let setup = MacroSetup.finishing(
+            man, weightKg: 82, hasProfile: false, settings: [], weighIns: [weighed], today: Day(finished, timeZone: there), now: finished,
+            timeZone: there)
+        #expect((setup.weighIn != nil) == saved)
     }
 
     /// Settings set up elsewhere, whose profile hasn't arrived: both are saved, and the assessment
