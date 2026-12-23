@@ -6,14 +6,21 @@ import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
@@ -28,12 +35,49 @@ import kotlin.test.assertTrue
 class LiftAppModelTest {
     private val fake = FakeLiftAppBridge()
     private val alarm = FakeRestAlarm(fake.log)
-    private val zone = MutableStateFlow("Europe/Oslo")
+    private val zone = MutableStateFlow<String?>("Europe/Oslo")
     private var now = NOW
+
+    /** What the model does before every call to have [zone] be the phone's. */
+    private var checkZone: suspend () -> Unit = {}
     private var inFront = false
 
     private fun TestScope.model() =
-        LiftAppModel(fake, { now }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)), alarm, { inFront })
+        LiftAppModel(
+            fake,
+            { now },
+            zone,
+            { checkZone() },
+            CoroutineScope(StandardTestDispatcher(testScheduler)),
+            alarm,
+            { inFront },
+        )
+
+    /** The model on a clock that virtual time moves, from [from]. */
+    private fun TestScope.modelFrom(from: String): LiftAppModel {
+        now = Instant.parse(from).toEpochMilli()
+        return LiftAppModel(
+            fake,
+            { now + testScheduler.currentTime },
+            zone,
+            { checkZone() },
+            CoroutineScope(StandardTestDispatcher(testScheduler)),
+            alarm,
+            { inFront },
+        )
+    }
+
+    /** The day of the clock in the zone it was given, as Swift answers. */
+    private fun answerTheDay() {
+        fake.statusOf = { call ->
+            val day = Instant.ofEpochMilli(call.nowMillis).atZone(ZoneId.of(call.zoneId)).toLocalDate()
+            AppStatus(onboarded = true, revision = 0, summary = null, today = day.toString())
+        }
+    }
+
+    private val LiftAppModel.today get() = (state.value as? AppState.Ready)?.status?.today
+
+    private fun TestScope.follow(model: LiftAppModel): Job = launch { model.followTheClock() }
 
     private fun ok(
         onboarded: Boolean,
@@ -310,6 +354,267 @@ class LiftAppModelTest {
             assertTrue(model.state.value is AppState.Ready)
         }
 
+    // The zone and the clock
+
+    @Test
+    fun theFirstCallWaitsForSwiftsZone() =
+        runTest {
+            answerTheDay()
+            zone.value = null
+            val model = model()
+            advanceUntilIdle()
+            assertEquals(0, fake.statusCalls.size)
+            assertEquals(AppState.Opening, model.state.value)
+
+            zone.value = "Europe/Oslo"
+            advanceUntilIdle()
+            assertEquals(listOf(StatusCall(NOW, "Europe/Oslo")), fake.statusCalls)
+            assertTrue(model.state.value is AppState.Ready)
+        }
+
+    /**
+     * A first answer that failed gives the phone's own zone (`DeviceZone.askFirst`), so the read that waited goes and has a
+     * problem to say, rather than leaving the page blank. Try again checks the zone again before it reads.
+     */
+    @Test
+    fun aZoneSwiftCouldNotGiveEndsInAProblemToTryAgain() =
+        runTest {
+            zone.value = null
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = model()
+            advanceUntilIdle()
+            assertEquals(AppState.Opening, model.state.value)
+            zone.value = "Europe/Oslo"
+            advanceUntilIdle()
+            assertEquals(AppState.Failed(BridgeProblem.Unexpected), model.state.value)
+
+            answerTheDay()
+            checkZone = { zone.value = "Etc/GMT" }
+            model.refresh()
+            advanceUntilIdle()
+            assertTrue(model.state.value is AppState.Ready)
+            assertEquals("Etc/GMT", fake.statusCalls.last().zoneId)
+        }
+
+    /** A call that had to wait is for the moment it goes, not the one it was asked at. */
+    @Test
+    fun aCallThatWaitedCarriesTheMomentItGoes() =
+        runTest {
+            answerTheDay()
+            zone.value = null
+            fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = modelFrom("2026-12-13T10:00:10Z")
+            launch { model.today(null) }
+            advanceTimeBy(5_000)
+            assertTrue(fake.todayCalls.isEmpty())
+            zone.value = "Europe/Oslo"
+            advanceUntilIdle()
+            assertEquals(listOf(StatusCall(now + 5_000, "Europe/Oslo")), fake.statusCalls)
+            assertEquals(listOf(StatusCall(now + 5_000, "Europe/Oslo")), fake.todayCalls)
+        }
+
+    /** "Etc/GMT" is what Foundation answers for a zone it doesn't know: the phone's own name for it never goes to Swift. */
+    @Test
+    fun everyCallCarriesSwiftsZone() =
+        runTest {
+            answerTheDay()
+            zone.value = null
+            val model = model()
+            val failed = BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.onboardingAnswers += failed
+            fake.completeAnswers += failed
+            fake.todayAnswers += failed
+            fake.sessionAnswers += failed
+            fake.finishAnswers += failed
+            fake.summaryAnswers += failed
+            fake.swapAnswers += failed
+            fake.debugAnswers += BridgeResult.Ok(AppStatus(true, 0, null, "2026-12-12"))
+            launch {
+                model.onboarding(OnboardingRequest("welcome", 0, null, null, false, "en-US"))
+                model.completeOnboarding(ANSWERS)
+                model.today(null)
+                model.session(SessionRequest.of(SessionActions.SHOW))
+                model.finish(FinishRequest("session-1", 3, 3, emptyList()))
+                model.summary("session-1")
+                model.swapOptions(SwapRequest("item-1", ""))
+                model.debugSession(DebugSession(startSession = false, sessionAt = null, gymSauna = false))
+            }
+            advanceUntilIdle()
+            assertTrue(fake.moments.isEmpty(), "Nothing goes before Swift has said its zone")
+
+            zone.value = "Etc/GMT"
+            advanceUntilIdle()
+            assertEquals(List(8) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
+        }
+
+    /**
+     * The app slept through a flight: the zone it knows is the old one until the check has run, so a read that didn't wait
+     * would show, and act on, the old zone's day.
+     */
+    @Test
+    fun aReadOnComingBackWaitsForTheZoneToBeChecked() =
+        runTest {
+            answerTheDay()
+            now = Instant.parse("2026-12-13T12:00:00Z").toEpochMilli()
+            val model = model()
+            advanceUntilIdle()
+            assertEquals("2026-12-13", model.today)
+
+            val check = CompletableDeferred<Unit>()
+            checkZone = {
+                check.await()
+                zone.value = "Pacific/Kiritimati"
+            }
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(listOf("Europe/Oslo"), fake.statusCalls.map { it.zoneId })
+
+            check.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(setOf("Pacific/Kiritimati"), fake.statusCalls.drop(1).mapTo(mutableSetOf()) { it.zoneId })
+            assertEquals("2026-12-14", model.today)
+        }
+
+    /** What a call saves carries its zone (a session's own, setup's first day), so each goes in the zone its check found. */
+    @Test
+    fun everyCallWaitsForTheZoneToBeChecked() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            advanceUntilIdle()
+            val failed = BridgeResult.Failed(BridgeProblem.Unexpected)
+            fake.onboardingAnswers += failed
+            fake.completeAnswers += failed
+            fake.todayAnswers += failed
+            fake.sessionAnswers += failed
+            fake.finishAnswers += failed
+            fake.summaryAnswers += failed
+            fake.swapAnswers += failed
+            fake.debugAnswers += BridgeResult.Ok(AppStatus(true, 0, null, "2026-12-12"))
+            val calls =
+                listOf<suspend () -> Unit>(
+                    { model.onboarding(OnboardingRequest("welcome", 0, null, null, false, "en-US")) },
+                    { model.completeOnboarding(ANSWERS) },
+                    { model.today(null) },
+                    { model.session(SessionRequest.of(SessionActions.SHOW)) },
+                    { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
+                    { model.summary("session-1") },
+                    { model.swapOptions(SwapRequest("item-1", "")) },
+                    { model.debugSession(DebugSession(startSession = false, sessionAt = null, gymSauna = false)) },
+                )
+            // The phone is found in another zone before each.
+            val found = calls.indices.map { if (it % 2 == 0) "Asia/Tokyo" else "Europe/Oslo" }
+            calls.zip(found).forEach { (call, id) ->
+                checkZone = {
+                    delay(1_000)
+                    zone.value = id
+                }
+                launch { call() }
+                advanceUntilIdle()
+            }
+            assertEquals(found, fake.moments.map { it.zoneId })
+        }
+
+    /** The zone can change between the first read taking it and the model starting to follow it. */
+    @Test
+    fun aZoneThatChangedDuringTheFirstReadIsNotMissed() =
+        runTest {
+            answerTheDay()
+            fake.hold = CompletableDeferred()
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val model = LiftAppModel(fake, { now }, zone, {}, CoroutineScope(dispatcher), alarm, { inFront })
+            zone.value = "Pacific/Kiritimati"
+            fake.hold?.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("Europe/Oslo", "Pacific/Kiritimati"), fake.statusCalls.map { it.zoneId })
+            assertTrue(model.state.value is AppState.Ready)
+        }
+
+    @Test
+    fun theDayMovesAtMidnightWithTheAppOpen() =
+        runTest {
+            answerTheDay()
+            // 23:59:30 in Oslo.
+            val model = modelFrom("2026-12-13T22:59:30Z")
+            runCurrent()
+            assertEquals("2026-12-13", model.today)
+            val following = follow(model)
+            advanceTimeBy(30_000)
+            runCurrent()
+            assertEquals("2026-12-14", model.today)
+            following.cancelAndJoin()
+        }
+
+    @Test
+    fun aClockSetBackMovesTheDayBackWithinAMinute() =
+        runTest {
+            answerTheDay()
+            val model = modelFrom("2026-12-14T10:00:10Z")
+            runCurrent()
+            assertEquals("2026-12-14", model.today)
+            val following = follow(model)
+            runCurrent()
+            now -= 24 * 60 * 60_000L
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals("2026-12-13", model.today)
+            following.cancelAndJoin()
+        }
+
+    @Test
+    fun theClockReadsOnceAMinute() =
+        runTest {
+            answerTheDay()
+            val model = modelFrom("2026-12-13T10:00:10Z")
+            runCurrent()
+            val following = follow(model)
+            advanceTimeBy(5 * 60_000)
+            runCurrent()
+            // On the clock's minute, the first 50 seconds on.
+            assertEquals((0 until 5).map { now + 50_000 + it * 60_000L }, fake.statusCalls.drop(1).map { it.nowMillis })
+            following.cancelAndJoin()
+        }
+
+    /** "Couldn't open your data" stays as it is, with its Try again: a read by the minute would blank it each time. */
+    @Test
+    fun theClockLeavesAFailedStateToThePerson() =
+        runTest {
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.NewerData)
+            val model = modelFrom("2026-12-13T10:00:10Z")
+            runCurrent()
+            val following = follow(model)
+            advanceTimeBy(2 * 60_000)
+            runCurrent()
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(AppState.Failed(BridgeProblem.NewerData), model.state.value)
+
+            answerTheDay()
+            model.refresh()
+            advanceTimeBy(60_000)
+            runCurrent()
+            // Try again worked, and the clock is followed from there.
+            assertEquals(3, fake.statusCalls.size)
+            assertEquals("2026-12-13", model.today)
+            following.cancelAndJoin()
+        }
+
+    @Test
+    fun theClockStopsWhenItsScopeEnds() =
+        runTest {
+            answerTheDay()
+            val model = modelFrom("2026-12-13T10:00:10Z")
+            runCurrent()
+            val following = follow(model)
+            advanceTimeBy(60_000)
+            val reads = fake.statusCalls.size
+            assertEquals(2, reads)
+            following.cancelAndJoin()
+            advanceTimeBy(5 * 60_000)
+            runCurrent()
+            assertEquals(reads, fake.statusCalls.size)
+        }
+
     @Test
     fun completingSetsReady() =
         runTest {
@@ -390,8 +695,15 @@ class LiftAppModelTest {
     private fun TestScope.models(built: MutableList<Built>) =
         LiftModels { choice, _ ->
             val bridge = FakeLiftAppBridge().also { it.statusAnswers += ok(onboarded = true) }
-            LiftAppModel(bridge, { now }, zone, CoroutineScope(StandardTestDispatcher(testScheduler)), FakeRestAlarm())
-                .also { built += Built(choice, it, bridge) }
+            LiftAppModel(
+                bridge,
+                { now },
+                zone,
+                {},
+                CoroutineScope(StandardTestDispatcher(testScheduler)),
+                FakeRestAlarm(),
+                { true },
+            ).also { built += Built(choice, it, bridge) }
         }
 
     @Test

@@ -28,6 +28,7 @@ class LiftApplication : Application() {
                 bridge = RealLiftAppBridge(liftStorePath(this), inMemory = store == LiftStoreChoice.InMemory),
                 clock = System::currentTimeMillis,
                 zone = DeviceZone.zone,
+                checkZone = { DeviceZone.check().join() },
                 scope = scope,
                 // Never asked under -uiTesting: a test's rest mustn't ring on the phone it runs on.
                 restAlarm =

@@ -13,7 +13,8 @@ data class StatusCall(
 
 /**
  * A [LiftAppBridge] that answers from queues the test fills (the last answer repeats once a queue runs dry), counts
- * its calls, and can hold the status call until the test releases it.
+ * its calls, and can hold the status call until the test releases it. A status call past its queue's end answers with
+ * [statusOf] when the test has one.
  */
 class FakeLiftAppBridge(
     /** What the bridge and a [FakeRestAlarm] over the same list did, in the order they did it. */
@@ -36,6 +37,12 @@ class FakeLiftAppBridge(
     val summaryCalls = mutableListOf<String>()
     val swapCalls = mutableListOf<SwapRequest>()
     val debugCalls = mutableListOf<DebugSession>()
+
+    /** The status for the moment a call carries, once its queue is dry: for a test whose day moves with the clock. */
+    var statusOf: ((StatusCall) -> AppStatus)? = null
+
+    /** The moment every call but the status's carried, in order. */
+    val moments = mutableListOf<StatusCall>()
 
     /** The minutes each today call carried, beside [todayCalls]. */
     val todayMinutes = mutableListOf<Int?>()
@@ -74,9 +81,13 @@ class FakeLiftAppBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<AppStatus> {
-        statusCalls += StatusCall(nowMillis, zoneId)
+        val moment = StatusCall(nowMillis, zoneId)
+        statusCalls += moment
         hold?.await()
-        val answer = statusAnswers.poll() ?: checkNotNull(lastStatus) { "No status answer queued" }
+        val answer =
+            statusAnswers.poll()
+                ?: statusOf?.let { BridgeResult.Ok(it(moment)) }
+                ?: checkNotNull(lastStatus) { "No status answer queued" }
         lastStatus = answer
         return answer
     }
@@ -87,6 +98,7 @@ class FakeLiftAppBridge(
         zoneId: String,
     ): BridgeResult<OnboardingScreen> {
         onboardingCalls += request
+        moments += StatusCall(nowMillis, zoneId)
         val gate = onboardingHold
         onboardingHold = null
         val answer = checkNotNull(onboardingAnswers.poll()) { "No onboarding answer queued" }
@@ -100,6 +112,7 @@ class FakeLiftAppBridge(
         zoneId: String,
     ): BridgeResult<AppStatus> {
         completeCalls += answers
+        moments += StatusCall(nowMillis, zoneId)
         val gate = completeHold
         completeHold = null
         val answer = checkNotNull(completeAnswers.poll()) { "No complete answer queued" }
@@ -115,6 +128,7 @@ class FakeLiftAppBridge(
         log += "today"
         todayMinutes += minutes
         todayCalls += StatusCall(nowMillis, zoneId)
+        moments += StatusCall(nowMillis, zoneId)
         val gate = todayHold
         todayHold = null
         val answer = checkNotNull(todayAnswers.poll()) { "No today answer queued" }
@@ -130,6 +144,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<LiveSessionScreen> {
         log += "session:${request.action}"
         sessionCalls += request
+        moments += StatusCall(nowMillis, zoneId)
         val gate = sessionHold
         sessionHold = null
         val answer = sessionAnswers.poll() ?: checkNotNull(lastSession) { "No session answer queued" }
@@ -146,6 +161,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<FinishResult> {
         log += "finish"
         finishCalls += request
+        moments += StatusCall(nowMillis, zoneId)
         val gate = finishHold
         finishHold = null
         val answer = checkNotNull(finishAnswers.poll()) { "No finish answer queued" }
@@ -160,6 +176,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<SummaryScreen> {
         log += "summary"
         summaryCalls += sessionId
+        moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(summaryAnswers.poll()) { "No summary answer queued" }
     }
 
@@ -170,6 +187,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<SwapScreen> {
         log += "swap"
         swapCalls += request
+        moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(swapAnswers.poll()) { "No swap answer queued" }
     }
 
@@ -180,6 +198,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<AppStatus> {
         log += "debug"
         debugCalls += arguments
+        moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(debugAnswers.poll()) { "No debug answer queued" }
     }
 

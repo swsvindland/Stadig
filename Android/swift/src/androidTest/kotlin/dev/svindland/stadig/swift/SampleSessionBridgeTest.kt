@@ -28,7 +28,7 @@ class SampleSessionBridgeTest {
     /** Names the core, as the app does: a call's typed error is read through it (unknownRatingIsATypedResult). */
     @Before
     fun start() {
-        SwiftProcess.start(InstrumentationRegistry.getInstrumentation().targetContext, LiftSwift)
+        SwiftProcess.start(InstrumentationRegistry.getInstrumentation().targetContext, RefusableSwift)
     }
 
     private fun session(): SampleSession = SampleSession.init(START, ZONE, arena)

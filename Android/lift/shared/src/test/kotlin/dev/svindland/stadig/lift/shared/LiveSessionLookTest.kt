@@ -43,8 +43,10 @@ class LiveSessionLookTest {
                 fake,
                 clock,
                 MutableStateFlow("Europe/Oslo"),
+                {},
                 CoroutineScope(dispatcher),
                 FakeRestAlarm(fake.log),
+                { true },
             )
         return LiveSessionViewModel(model, handle, clock)
     }

@@ -44,7 +44,7 @@ class TodayViewModelTest {
     private fun model() =
         LiftAppModel(fake, {
             0L
-        }, MutableStateFlow("Europe/Oslo"), CoroutineScope(dispatcher), FakeRestAlarm(fake.log))
+        }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), FakeRestAlarm(fake.log), { true })
 
     @Test
     fun pullsOnStart() =
@@ -83,7 +83,7 @@ class TodayViewModelTest {
         }
 
     @Test
-    fun pullsAgainWhenTheDayMoves() =
+    fun aNewDayPullsTodayOnce() =
         runTest {
             fake.statusAnswers += status(today = "2026-10-19")
             fake.statusAnswers += status(today = "2026-10-20")
@@ -98,6 +98,11 @@ class TodayViewModelTest {
                     ?.session
                     ?.title,
             )
+            assertEquals(2, fake.todayCalls.size)
+            // The minutes after midnight read the new day again, and pull nothing.
+            model.refresh()
+            model.refresh()
+            assertEquals(4, fake.statusCalls.size)
             assertEquals(2, fake.todayCalls.size)
         }
 

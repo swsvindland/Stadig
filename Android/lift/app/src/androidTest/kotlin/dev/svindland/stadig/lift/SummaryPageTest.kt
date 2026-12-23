@@ -119,8 +119,10 @@ class SummaryPageTest {
                 if (moved) MovedSummary(real) else real,
                 System::currentTimeMillis,
                 DeviceZone.zone,
+                { DeviceZone.check().join() },
                 scope,
                 RestAlarm.None,
+                { true },
             )
         model = made
         runBlocking {

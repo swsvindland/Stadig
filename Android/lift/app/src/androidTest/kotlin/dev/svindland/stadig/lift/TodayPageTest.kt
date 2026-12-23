@@ -99,8 +99,10 @@ class TodayPageTest {
                 if (restDay) RestDayToday(real) else real,
                 System::currentTimeMillis,
                 DeviceZone.zone,
+                { DeviceZone.check().join() },
                 scope,
                 RestAlarm.None,
+                { true },
             )
         model = built
         // Onboard with the welcome's answers and the one goal "stronger", as `-skipOnboarding` does.

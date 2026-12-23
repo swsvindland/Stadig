@@ -103,7 +103,16 @@ class SessionPageTest {
     private fun built(sessionAt: String? = null): LiftAppModel {
         val wrapped = FailsNextSession(RealLiftAppBridge("", inMemory = true))
         bridge = wrapped
-        val made = LiftAppModel(wrapped, System::currentTimeMillis, DeviceZone.zone, scope, RestAlarm.None)
+        val made =
+            LiftAppModel(
+                wrapped,
+                System::currentTimeMillis,
+                DeviceZone.zone,
+                { DeviceZone.check().join() },
+                scope,
+                RestAlarm.None,
+                { true },
+            )
         model = made
         runBlocking {
             made.skipOnboarding()
