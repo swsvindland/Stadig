@@ -8,11 +8,11 @@ public struct CheckInDraft: Hashable, Sendable {
     /// The ids the tests' results are saved under, made when the sheet opens, so saving twice writes the same rows.
     public var ids: [MobilityTest: UUID]
     /// Changed with `choose(_:)`, which drops what was entered for the last one.
-    public var benchmark: EnduranceBenchmark
+    public private(set) var benchmark: EnduranceBenchmark
     /// Metres or floors, for a benchmark measured in them.
     public var benchmarkValue: Double?
     /// Whether a timed benchmark is recorded: its time always reads something, so it's said. Switched with `record(_:)`.
-    public var recordTime: Bool
+    public private(set) var recordTime: Bool
     public var minutes: Int
     public var seconds: Int
     public var benchmarkID: UUID

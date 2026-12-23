@@ -53,6 +53,9 @@ struct ActivityDraftTests {
         #expect(normalized { $0.minutes = 2 }.minutes == 5)
         #expect(normalized { $0.minutes = 301 }.minutes == 300)
         #expect(normalized { $0.minutes = 47 }.minutes == 47, "not snapped to the stepper's fives")
+        // As long or as short as a regular class can be declared, or logging one would change its minutes.
+        let declared = RecurringActivity.editorMinutes
+        #expect(ActivityDraft.minutesRange.contains(declared.lowerBound) && ActivityDraft.minutesRange.contains(declared.upperBound))
         #expect(normalized { $0.intensity = 0 }.intensity == 1)
         #expect(normalized { $0.intensity = 11 }.intensity == 10)
         #expect(normalized { $0.rounds = 31 }.rounds == 30)
