@@ -405,6 +405,60 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Failed(BridgeProblem.Unexpected), model.state.value)
         }
 
+    // The sample person
+
+    private val seed =
+        MacroDebugSeed(
+            sample = true,
+            plan = true,
+            today = false,
+            ownTargets = false,
+            imperial = false,
+            processed = false,
+            emptyYesterday = false,
+            noMeals = false,
+        )
+
+    @Test
+    fun seedingIsForTheMomentAndTheZoneAndIsTheStateAfter() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            fake.seedAnswers += ok(onboarded = true, revision = 9)
+            val model = model()
+            advanceUntilIdle()
+            model.debugSeed(seed)
+            assertEquals(listOf(seed to fake.statusCalls.last()), fake.seedCalls)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 9).value), model.state.value)
+        }
+
+    @Test
+    fun seedingThatFailsIsTheState() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            fake.seedAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
+            val model = model()
+            advanceUntilIdle()
+            model.debugSeed(seed)
+            assertEquals(MacroAppState.Failed(BridgeProblem.Unexpected), model.state.value)
+        }
+
+    @Test
+    fun aModelLetGoWhileSeedingPublishesNothing() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            fake.seedAnswers += ok(onboarded = true, revision = 9)
+            val model = model()
+            advanceUntilIdle()
+            val before = model.state.value
+            val hold = CompletableDeferred<Unit>().also { fake.seedHold = it }
+            launch { model.debugSeed(seed) }
+            runCurrent()
+            model.close()
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(before, model.state.value)
+        }
+
     // Letting go
 
     private suspend fun swiftThreadIdle() = withContext(SwiftThread.dispatcher) {}

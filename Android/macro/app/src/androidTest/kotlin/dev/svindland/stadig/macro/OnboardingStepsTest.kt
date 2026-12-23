@@ -3,8 +3,10 @@ package dev.svindland.stadig.macro
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -18,7 +20,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -53,6 +57,7 @@ import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -71,6 +76,9 @@ class OnboardingStepsTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: MacroAppModel? = null
+    private var page: View? = null
+    private var setup: MacroOnboardingViewModel? = null
+    private val watch = SetupWatch(rule, { page }, { setup })
 
     @After
     fun letGo() {
@@ -80,13 +88,18 @@ class OnboardingStepsTest {
 
     private fun built(): MacroAppModel =
         MacroAppModel(
-            RealMacroAppBridge("", inMemory = true),
+            RealMacroAppBridge("", catalogPath = { null }, inMemory = true),
             System::currentTimeMillis,
             DeviceZone.zone,
             { DeviceZone.check().join() },
             scope,
         ).also { model = it }
 
+    /**
+     * The step [firstStep] in a page of the test's own, with no keyboard: a field's focus would bring up the emulator's, and
+     * Continue rides up over it as it comes, away from a tap already aimed at it. FirstRunTest types with the real one.
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun host(
         firstStep: String,
         fontScale: Float = 1f,
@@ -94,11 +107,15 @@ class OnboardingStepsTest {
     ) {
         val built = built()
         rule.setContent {
+            page = LocalView.current
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides direction,
             ) {
-                MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, firstStep) { "nb-NO" } }) }
+                val flow = remember { MacroOnboardingViewModel(built, firstStep) { "nb-NO" }.also { setup = it } }
+                InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
+                    MacroTheme { OnboardingFlow(flow) }
+                }
             }
         }
     }
@@ -108,7 +125,7 @@ class OnboardingStepsTest {
     private fun exists(name: String) = rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty()
 
     /** The first call loads the Swift libraries: a slow emulator takes a while. */
-    private fun waitFor(name: String) = rule.waitUntil(timeoutMillis = 30_000) { exists(name) }
+    private fun waitFor(name: String) = watch.explaining { rule.waitUntil(timeoutMillis = 30_000) { exists(name) } }
 
     /** Waits for [check] to hold: what a tap changed is Swift's answer, so it shows a moment later. */
     private fun waitUntil(check: () -> Unit) {
@@ -128,6 +145,7 @@ class OnboardingStepsTest {
             rule.onAllNodes(hasTestTag(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         rule.letADoubleTapPass()
+        watch.aimingAt(name)
         tag(name).performClick()
     }
 
@@ -199,31 +217,73 @@ class OnboardingStepsTest {
      */
     @Test
     fun theYearsWaitForTheKeyboardToGo() {
-        lateinit var page: View
-        val built = built()
-        rule.setContent {
-            page = LocalView.current
-            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
-        }
-        waitFor("onboarding.birthYear")
-
-        // What the page is told when a keyboard comes up, and when it has gone.
-        fun keyboard(height: Int) {
-            val insets =
-                WindowInsetsCompat.Builder().setInsets(
-                    WindowInsetsCompat.Type.ime(),
-                    Insets.of(0, 0, 0, height),
-                )
-            rule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(page, insets.build()) }
-            rule.waitForIdle()
-        }
-        keyboard(height = 200)
+        val keyboard = aboutYouWithAKeyboard()
+        keyboard(200)
         tap("onboarding.birthYear")
         rule.waitForIdle()
         assertFalse("The years opened over the keyboard", exists("onboarding.birthYears"))
-        keyboard(height = 0)
+        keyboard(0)
         waitFor("onboarding.birthYears")
         tag("onboarding.birthYear.1990").assertIsDisplayed()
+    }
+
+    /** Born, then the height again before the keyboard has gone: the height is what's wanted now, and the years stay shut. */
+    @Test
+    fun theHeightTakenUpAgainDropsTheYears() {
+        val keyboard = aboutYouWithAKeyboard()
+        tap("onboarding.height")
+        keyboard(200)
+        tap("onboarding.birthYear")
+        tag("onboarding.height").assertIsNotFocused()
+        tap("onboarding.height")
+        tag("onboarding.height").assertIsFocused()
+        keyboard(0)
+        assertFalse("The years opened by themselves", exists("onboarding.birthYears"))
+    }
+
+    /** With no keyboard on the screen there's none to send away, and someone typing on a real one keeps their place. */
+    @Test
+    fun theYearsLeaveTheFocusWithNoKeyboardUp() {
+        val keyboard = aboutYouWithAKeyboard()
+        tap("onboarding.height")
+        keyboard(0)
+        tap("onboarding.birthYear")
+        waitFor("onboarding.birthYears")
+        tag("onboarding.height").assertIsFocused()
+    }
+
+    /**
+     * About you, and what sets how tall the keyboard over it is (0 once it has gone). The page hears of no other: a field's
+     * focus brings up none of the emulator's own, whose height would come in between.
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun aboutYouWithAKeyboard(): (Int) -> Unit {
+        lateinit var page: View
+        var tall = 0
+        val built = built()
+        rule.setContent {
+            page = LocalView.current
+            InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
+                MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, "about") { "nb-NO" } }) }
+            }
+        }
+        waitFor("onboarding.birthYear")
+        val frame = page.parent as View
+        rule.runOnUiThread {
+            ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
+                WindowInsetsCompat
+                    .Builder(insets)
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, tall))
+                    .build()
+            }
+        }
+        return { height ->
+            rule.runOnUiThread {
+                tall = height
+                ViewCompat.dispatchApplyWindowInsets(frame, WindowInsetsCompat.Builder().build())
+            }
+            rule.waitForIdle()
+        }
     }
 
     /**

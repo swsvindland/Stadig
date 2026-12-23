@@ -8,107 +8,36 @@ import OSLog
 import SystemCore
 import SystemStore
 
-/// Three and a half weeks of a believable person: logging most days, weighing in most mornings,
-/// eating a little under a true maintenance of 2,600 kcal. Debug builds only (-seedSampleData), and
-/// the same person each time: the randomness is seeded.
+/// The sample person (NutritionEngine's `SampleEater`) in the app's store, eating out of its catalog, with what only this app
+/// shows added: scores, meal plans, supplements. Debug builds only (-seedSampleData), and the same person each time.
 enum SampleData {
     @MainActor
     static func seedIfEmpty(_ model: AppModel) {
         guard model.entries.isEmpty, model.profile == nil else { return }
+        let launch = LaunchOptions.current
         // -imperial: the same person in pounds and inches, as the Watch's sample has it.
-        let imperial = LaunchOptions.current.has("-imperial")
-        var profile =
-            model.sharedProfile
-            ?? SharedProfile(
-                goals: [.biggerAndStronger, .leaner], schedule: TrainingSchedule(daysPerWeek: 4),
-                experience: .intermediate, sex: .male, birthYear: 1991, heightCm: 180,
-                units: UnitPreference(weight: imperial ? .lb : .kg, length: imperial ? .inch : .cm), createdBy: .macroTrack)
-        profile.updatedAt = Date()
-        let days = 24
-        let start = Day.today.adding(days: -days)
-        model.store.save(ProfileRecord(profile))
-        model.store.save(MacroSettings(id: MacroSettings.singletonID, onboardedAt: start.date(), assessmentStart: start, dietHistory: .none))
-
-        // What, how much, and when (hours): three meals and a couple of snacks on most days.
-        // -sampleProcessed eats the convenient way instead, for the food-quality views.
-        let menu: [(String, Double, Double)] =
-            LaunchOptions.current.has("-sampleProcessed")
-            ? [
-                ("toaster pastries", 100, 8), ("cola", 370, 8.05),
-                ("chicken nuggets", 170, 12.5), ("french fries", 130, 12.55),
-                ("pepperoni pizza", 220, 19), ("broccoli", 90, 19.05),
-                ("whey protein", 35, 15.5), ("apple", 180, 16.5),
-            ]
-            : [
-                ("oats", 80, 8), ("greek yogurt", 170, 8.05), ("banana", 120, 8.1),
-                ("chicken breast", 150, 12.5), ("white rice cooked", 200, 12.55), ("broccoli", 90, 12.6),
-                ("salmon", 160, 19), ("potato", 250, 19.05), ("olive oil", 12, 19.1),
-                ("almonds", 30, 15.5), ("apple", 180, 16.5),
-            ]
-        var foods: [String: Food] = [:]
-        for (query, _, _) in menu where foods[query] == nil {
-            if let food = model.catalog.search(query, limit: 1).first?.food { foods[query] = food }
+        let imperial = launch.has("-imperial")
+        let options = SampleEater.Options(
+            units: UnitPreference(weight: imperial ? .lb : .kg, length: imperial ? .inch : .cm), processed: launch.has("-sampleProcessed"),
+            skipsYesterday: launch.has("-sampleEmptyYesterday"), savesMeals: !launch.has("-sampleNoMeals"))
+        // Each query is searched once: the same dozen foods are eaten for weeks.
+        var foods: [String: Food?] = [:]
+        let today = Day.today
+        let sample = SampleEater.sample(profile: model.sharedProfile, today: today, now: Date(), calendar: .current, options: options) {
+            query, grams, date in
+            let food = foods[query] ?? model.catalog.search(query, limit: 1).first?.food
+            foods[query] = .some(food)
+            return food.map { entry(of: $0, grams: grams, at: date) }
         }
-
-        var rng = SampleRandom(seed: 2_600)
-        // -sampleEmptyYesterday leaves yesterday's food out, for Today's "Catch up".
-        let skipped = LaunchOptions.current.has("-sampleEmptyYesterday") ? start.adding(days: days - 1) : nil
-        var kg = 84.0
-        var entries: [FoodEntry] = []
-        var weighIns: [WeighIn] = []
-        var statuses: [DayStatus] = []
-        for i in 0..<days {
-            let day = start.adding(days: i)
-            if Double.random(in: 0...1, using: &rng) < 0.9 {
-                let water = i < 7 ? 0.8 * (1 - Double(i) / 7) : 0
-                weighIns.append(WeighIn(date: day.at(hour: 7, minute: 0), kg: kg + water + Double.random(in: -0.5...0.5, using: &rng)))
-            }
-            var eaten = 0.0
-            // The draw is made either way, so the other days stay the same person's.
-            if Double.random(in: 0...1, using: &rng) < 0.85, day != skipped {
-                for (query, grams, hour) in menu where Double.random(in: 0...1, using: &rng) < 0.85 {
-                    let date = day.at(minutes: Int((hour * 60).rounded()))
-                    let scale = Double.random(in: 0.8...1.25, using: &rng)
-                    if let food = foods[query] {
-                        let unit = PortionUnit(id: "g", label: "g", kind: .mass, amount: 1)
-                        let n = food.nutrients(for: grams * scale)
-                        eaten += n.kcal
-                        entries.append(
-                            FoodEntry(
-                                date: date, name: food.name, brand: food.brand, foodID: food.id,
-                                amountLabel: FoodUnits.label(count: (grams * scale).rounded(), unit: unit), grams: grams * scale,
-                                nutrients: n, micros: food.extras(for: grams * scale), processing: food.processing,
-                                fermented: food.fermented, source: .search, updatedAt: date))
-                    } else {
-                        let n = Nutrients(kcal: 220 * scale, protein: 15 * scale, carbs: 22 * scale, fat: 7 * scale)
-                        eaten += n.kcal
-                        entries.append(
-                            FoodEntry(
-                                date: date, name: query.capitalized, amountLabel: "\(Int(grams)) g",
-                                grams: grams, nutrients: n, source: .search, updatedAt: date))
-                    }
-                }
-                statuses.append(DayStatus(day: day, state: .complete))
-            }
-            kg += ((eaten > 0 ? eaten : 2300) - 2600) / Energy.kcalPerKg
-        }
-        model.store.save(entries)
-        model.store.save(weighIns)
-        model.store.save(statuses)
-        // Breakfast and lunch saved as meals, as the person would from the last time each was eaten whole.
-        let moments = Timeline.moments(entries)
-        for (name, queries) in [
-            ("Oats and yogurt", ["oats", "greek yogurt", "banana"]), ("Chicken and rice", ["chicken breast", "white rice cooked", "broccoli"]),
-        ] {
-            let ids = Set(queries.compactMap { foods[$0]?.id })
-            // -sampleNoMeals: for Foods' Meals with nothing saved yet.
-            guard !LaunchOptions.current.has("-sampleNoMeals"), ids.count == queries.count,
-                let moment = moments.last(where: { ids.isSubset(of: $0.entries.compactMap(\.foodID)) })
-            else { continue }
-            model.store.save(SavedMeal(name: name, from: moment.entries.filter { $0.foodID.map(ids.contains) ?? false }, updatedAt: moment.end))
-        }
+        model.store.save(ProfileRecord(sample.profile))
+        model.store.save(sample.settings)
+        model.store.save(sample.entries)
+        model.store.save(sample.weighIns)
+        model.store.save(sample.statuses)
+        model.store.save(sample.savedMeals)
         model.reload()
         // The scores day by day since they began, arriving at today's.
+        let start = sample.settings.assessmentStart ?? today
         model.store.save(scores(arrivingAt: StatsBoard.lines(shared: model.shared, today: model.today), since: start, today: model.today))
         model.recompute()
         if LaunchOptions.current.has("-seedPlan"), let plan = model.recommendation {
@@ -118,6 +47,15 @@ enum SampleData {
         if LaunchOptions.current.has("-seedMealPlan") {
             model.makeMealPlan(preferences: PlanPreferences(slots: Set(MealSlot.allCases)), start: .today.adding(days: -1))
         }
+    }
+
+    /// So many grams of a catalog food, as searching for it and typing the weight logs it.
+    private static func entry(of food: Food, grams: Double, at date: Date) -> FoodEntry {
+        let unit = PortionUnit(id: "g", label: "g", kind: .mass, amount: 1)
+        return FoodEntry(
+            date: date, name: food.name, brand: food.brand, foodID: food.id, amountLabel: FoodUnits.label(count: grams.rounded(), unit: unit),
+            grams: grams, nutrients: food.nutrients(for: grams), micros: food.extras(for: grams), processing: food.processing,
+            fermented: food.fermented, source: .search, updatedAt: date)
     }
 
     /// A coach's numbers as the person's own targets, 180 g protein, 210 g carbs and 60 g fat (2,100
@@ -366,14 +304,8 @@ enum SampleData {
     /// afternoon snacks, so an evening has dinner left to fit (-seedToday).
     @MainActor
     static func seedToday(_ model: AppModel, now: Date = Date()) {
-        let yesterday = model.today.adding(days: -1)
-        let copies = model.allEntries(on: yesterday).compactMap { entry -> FoodEntry? in
-            let clock = Calendar.current.dateComponents([.hour, .minute], from: entry.date)
-            guard (clock.hour ?? 0) < 17 else { return nil }
-            let date = model.today.at(hour: clock.hour ?? 0, minute: clock.minute ?? 0)
-            return date < now ? LogAgain.copy(entry, to: date) : nil
-        }
-        model.store.save(copies)
+        let yesterday = model.allEntries(on: model.today.adding(days: -1))
+        model.store.save(SampleEater.today(like: yesterday, today: model.today, now: now, calendar: .current))
         model.reload()
     }
 
@@ -551,21 +483,6 @@ enum SampleData {
             model.reload()
         }
         if fast, model.analysis?.fast == nil { model.startFast(goalHours: 24) }
-    }
-
-    /// The same person every launch (SplitMix64), so screens and UI tests see the same weeks.
-    struct SampleRandom: RandomNumberGenerator {
-        private var state: UInt64
-
-        init(seed: UInt64) { state = seed }
-
-        mutating func next() -> UInt64 {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            return z ^ (z >> 31)
-        }
     }
 
     @MainActor

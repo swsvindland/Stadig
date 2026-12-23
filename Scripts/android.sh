@@ -22,7 +22,8 @@
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
 #                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
-#                         conditions, and what they changed is put back after
+#                         conditions, and what they changed is put back after; WAIT=<seconds> (3) is how long the app gets
+#                         to show its page
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
@@ -609,6 +610,7 @@ android_gradle() {
 #   FONT_SCALE  the system font scale (default 1.0)      NIGHT  yes or no (default no)
 #   LOCALE      the app's language tag, such as nb-NO (default: the device's)
 #   SCROLL      swipes up before the shot, to see the bottom of a long screen (default 0)
+#   WAIT        seconds from the launch to the shot (default 3): a store being filled, or a busy Mac, takes longer than that
 #   SIZE        phone, foldable or tablet: the Pixel 9's screen, the Pixel 9 Pro Fold's inner screen or the Pixel Tablet's
 #               (default: the emulator's own, a 320 by 640 dp rectangle)
 # The font scale, night mode, screen size and app locale the device had are read first and put back afterwards, even when the
@@ -622,6 +624,9 @@ android_shot() {
     lift|macro) pkg=dev.svindland.stadig.${APP:-lift} ;;
     *) print -u2 "APP is lift or macro, not '$APP'"; return 2 ;;
   esac
+  # Told before anything on the device is changed: sleep would only say so afterwards.
+  local wait=${WAIT:-3}
+  [[ $wait == <-> ]] || { print -u2 "WAIT is a whole number of seconds, not '$wait'"; return 2 }
   serial=$(android_serial phone) || return 1
   local dir=${SHOT_DIR:-Android/build/shots}
   mkdir -p $dir || return 1
@@ -647,7 +652,7 @@ android_shot() {
     [[ -n ${LOCALE:-} ]] && { $adb -s $serial shell cmd locale set-app-locales $pkg --locales $LOCALE || return 1 }
     $adb -s $serial shell am force-stop $pkg
     $adb -s $serial shell am start -W -n $pkg/.MainActivity --esa args $args >/dev/null || return 1
-    sleep 3
+    sleep $wait
     local swipes=${SCROLL:-0} size w h
     size=$($adb -s $serial shell wm size | tr -d '\r' | sed -n 's/.*: *//p' | tail -1)
     w=${size%x*} h=${size#*x}

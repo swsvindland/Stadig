@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro
 
+import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,6 +16,36 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(onboardingStep = "weight"), debug("-onboardingStep", "weight"))
         assertEquals(none.copy(skipOnboarding = true), debug("-skipOnboarding"))
         assertEquals(none.copy(locale = "nb-NO"), debug("-locale", "nb-NO"))
+    }
+
+    @Test
+    fun eachPartOfTheSeedReadsIntoItsOwnField() {
+        val nothing =
+            MacroDebugSeed(
+                sample = false,
+                plan = false,
+                today = false,
+                ownTargets = false,
+                imperial = false,
+                processed = false,
+                emptyYesterday = false,
+                noMeals = false,
+            )
+        val parts =
+            mapOf(
+                "-seedSampleData" to nothing.copy(sample = true),
+                "-seedPlan" to nothing.copy(plan = true),
+                "-seedToday" to nothing.copy(today = true),
+                "-seedOwnTargets" to nothing.copy(ownTargets = true),
+                "-imperial" to nothing.copy(imperial = true),
+                "-sampleProcessed" to nothing.copy(processed = true),
+                "-sampleEmptyYesterday" to nothing.copy(emptyYesterday = true),
+                "-sampleNoMeals" to nothing.copy(noMeals = true),
+            )
+        for ((flag, seed) in parts) assertEquals(flag, LaunchArguments.NONE.copy(seed = seed), debug(flag))
+        val all = MacroDebugSeed(true, true, true, true, true, true, true, true)
+        assertEquals(all, debug(*parts.keys.toTypedArray()).seed)
+        assertNull("Nothing to seed", debug("-inMemoryStore").seed)
     }
 
     @Test
@@ -42,13 +73,15 @@ class LaunchArgumentsTest {
 
     @Test
     fun anUnknownArgumentIsLeftOut() {
-        assertEquals(LaunchArguments.NONE, debug("-seedSampleData", "weight"))
+        assertEquals(LaunchArguments.NONE, debug("-seedMealPlan", "weight"))
     }
 
     @Test
     fun releaseReadsNothing() {
         val args =
-            listOf("-inMemoryStore", "-uiTesting", "-onboardingStep", "weight", "-skipOnboarding", "-locale", "nb-NO")
+            listOf("-inMemoryStore", "-uiTesting", "-onboardingStep", "weight", "-skipOnboarding", "-locale", "nb-NO") +
+                listOf("-seedSampleData", "-seedPlan", "-seedToday", "-seedOwnTargets", "-imperial") +
+                listOf("-sampleProcessed", "-sampleEmptyYesterday", "-sampleNoMeals")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
 }

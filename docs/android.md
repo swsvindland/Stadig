@@ -54,7 +54,7 @@ Scripts/build.sh android-bridge-test            # the bridge's Swift tests, on t
 Scripts/build.sh android-build                  # Gradle: allowed groups, the debug build, the JVM tests, Lint
 Scripts/build.sh android-lint                   # Lint and the Kotlin formatter's check (android-gradle ktlintFormat fixes)
 Scripts/build.sh android-gradle <task>...       # any Gradle task, with the SDK and JDK the commands above use (connected*, install* and uninstall* tasks run on this checkout's phone emulator unless ANDROID_SERIAL names one)
-Scripts/build.sh android-shot <name> [arg...]   # a screenshot of the debug build on the phone emulator (SHOT_DIR, FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|foldable|tablet)
+Scripts/build.sh android-shot <name> [arg...]   # a screenshot of the debug build on the phone emulator (SHOT_DIR, FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|foldable|tablet, WAIT=<seconds before the shot, 3>)
 Scripts/build.sh android-size                   # the release bundles' download size per ABI, and the Swift's share
 ```
 

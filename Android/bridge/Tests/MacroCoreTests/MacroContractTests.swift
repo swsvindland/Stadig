@@ -61,6 +61,10 @@ extension MacroCoreSuites {
             try check(try MacroOnboardingScreen.contract(.start), against: "macro-onboarding-start.json")
             #expect(try keys("macro-onboarding-start.json")["start"] != nil)
         }
+
+        @Test func theDebugSeedMatchesTheContract() throws {
+            try check(MacroDebugSeed.contractPlanInPounds, against: "macro-debug-seed.json")
+        }
     }
 }
 
@@ -69,6 +73,12 @@ extension MacroCoreSuites {
 extension MacroAppStatus {
     /// A person who has set up, three writes in: `macro-app-status.json`, and Kotlin's fixture too.
     static let contractOnboarded = MacroAppStatus(onboarded: true, revision: 3, today: "2026-12-14")
+}
+
+extension MacroDebugSeed {
+    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals`: `macro-debug-seed.json`, and Kotlin's fixture too.
+    static let contractPlanInPounds = MacroDebugSeed(
+        sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true)
 }
 
 extension MacroOnboardingAnswers {

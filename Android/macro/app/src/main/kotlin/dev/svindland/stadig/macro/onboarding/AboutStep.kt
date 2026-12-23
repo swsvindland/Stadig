@@ -121,8 +121,9 @@ private fun You(
             year.toString(),
             testTag = "onboarding.birthYear",
             onOpen = {
-                // Sends the height's keyboard away, and keeps it from coming back when the sheet closes.
-                focus.clearFocus()
+                // Sends the height's keyboard away, and keeps it from coming back when the sheet closes. With none up there's
+                // nothing to send, and someone typing on a real keyboard would lose their place.
+                if (keyboardIsUp) focus.clearFocus()
                 viewModel.pickYear(true)
             },
         )
@@ -147,6 +148,8 @@ private fun You(
             unit = screen.lengthSymbol,
             testTag = "onboarding.height",
             refusal = null,
+            // Back to the height before its keyboard had gone: the years that were waiting for that aren't wanted now.
+            onFocus = { viewModel.pickYear(false) },
             onType = { text ->
                 viewModel.change { it.copy(heightText = text) }
                 viewModel.state.value.answers
