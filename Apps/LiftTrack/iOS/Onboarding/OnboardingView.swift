@@ -388,7 +388,7 @@ struct OnboardingView: View {
                 stage(4, "Your first block", "Then your first real block, with a plain \"Why?\" behind it.")
             }
             Text("No deficit or surplus is needed during the assessment.").font(.caption).foregroundStyle(Ink.text3).padding(.horizontal, 4)
-            SourcesLink([SystemSources.strength] + LiftSources.block, screen: "onboarding").padding(.horizontal, 4)
+            SourcesLink(.onboarding).padding(.horizontal, 4)
         }
     }
 

@@ -824,7 +824,7 @@ struct BlockWhyPage: View {
                     }
                 }
                 .card()
-                SourcesLink(LiftSources.block, screen: "plan.why").padding(.horizontal, 4)
+                SourcesLink(.planWhy).padding(.horizontal, 4)
                 RowCard {
                     detail("Dates", Format.range(block.range))
                     detail("Split", mesocycle.split.label)

@@ -545,7 +545,7 @@ struct ExerciseDetailView: View {
                             LevelRuler(score: score, height: 14, short: true)
                         }
                     }
-                    SourcesLink([SystemSources.strength], screen: "library")
+                    SourcesLink(.library)
                 }
                 .card(padding: 16)
                 .accessibilityElement(children: .contain)

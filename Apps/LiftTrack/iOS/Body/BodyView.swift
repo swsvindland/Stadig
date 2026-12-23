@@ -374,7 +374,7 @@ struct BodyView: View {
             .padding(.top, 6)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Waist to height \(Format.number(wth, digits: 2)). 0.40 to 0.49 is the healthy range.")
-            SourcesLink([SystemSources.body], screen: "body")
+            SourcesLink(.body)
         }
     }
 
@@ -504,7 +504,7 @@ struct BodyView: View {
             if model.settings.autoPrioritise == false {
                 Text("Auto-prioritisation is off, so the next block won't act on these.").font(.caption).foregroundStyle(.secondary)
             }
-            SourcesLink([SystemSources.body], screen: "body.proportions")
+            SourcesLink(.bodyProportions)
         }
         .card()
     }

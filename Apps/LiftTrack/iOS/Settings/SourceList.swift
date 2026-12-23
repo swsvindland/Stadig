@@ -9,6 +9,11 @@ extension SourceTopic {
     static var all: [SourceTopic] { LiftSources.all }
 }
 
+extension SourcesLink {
+    /// The link of a page LiftEngine lists, with that page's topics and name.
+    init(_ page: LiftSources.Page) { self.init(page.topics, screen: page.rawValue) }
+}
+
 extension View {
     func sourcesGround() -> some View { inkList() }
     func sourcesSheetSize() -> some View { sheetFrame() }

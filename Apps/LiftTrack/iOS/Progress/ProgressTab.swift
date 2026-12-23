@@ -241,7 +241,7 @@ struct StrengthCard: View {
                     Text("Scores appear once the main lifts have working weights: usually in the first two weeks.")
                         .font(.subheadline).foregroundStyle(Ink.text2)
                 }
-                SourcesLink([SystemSources.strength], screen: "progress.strength")
+                SourcesLink(.progressStrength)
             }
             .padding(.top, 2)
             .card()
@@ -377,7 +377,7 @@ struct YourShape: View {
                 figure(axes, waiting: waiting)
                 rows.padding(.top, 4)
             }
-            SourcesLink(SystemSources.shape, screen: "progress.shape").padding(.horizontal, 4)
+            SourcesLink(.progressShape).padding(.horizontal, 4)
         }
     }
 
@@ -1081,10 +1081,10 @@ struct ScoreDetailPage: View {
                     switch stat {
                     case .endurance:
                         EnduranceCard(analysis: analysis.endurance)
-                        SourcesLink([SystemSources.endurance, LiftSources.zones], screen: "progress.endurance").padding(.horizontal, 4)
+                        SourcesLink(.progressEndurance).padding(.horizontal, 4)
                     case .agility:
                         AgilityCard(analysis: analysis.agility)
-                        SourcesLink([SystemSources.mobility], screen: "progress.agility").padding(.horizontal, 4)
+                        SourcesLink(.progressAgility).padding(.horizontal, 4)
                     case .discipline: DisciplineCard(score: analysis.discipline)
                     default: EmptyView()
                     }
@@ -1109,7 +1109,7 @@ struct RatingsPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !sizeClass.isWide { DetailHeader(eyebrow: "Progress", title: "Your ratings") }
                 RatingsCard(trust: trust)
-                SourcesLink([LiftSources.effort], screen: "progress.ratingsPage").padding(.horizontal, 4)
+                SourcesLink(.progressRatings).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)

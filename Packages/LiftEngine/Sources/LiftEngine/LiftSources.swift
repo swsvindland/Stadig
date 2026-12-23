@@ -141,3 +141,39 @@ public enum LiftSources {
     /// What a block's shape and its reasons rest on.
     public static let block = [program, effort, rest, recovery, cutting]
 }
+
+extension LiftSources {
+    /// The pages with a Sources link, by the name each has in the link's identifier ("progress.strength.sources"),
+    /// and what the page's numbers rest on.
+    public enum Page: String, CaseIterable, Sendable {
+        case onboarding, heat, summary, library, program, body
+        case todaySteps = "today.steps"
+        case planWhy = "plan.why"
+        case programBlock = "program.block"
+        case progressStrength = "progress.strength"
+        case progressShape = "progress.shape"
+        case progressEndurance = "progress.endurance"
+        case progressAgility = "progress.agility"
+        case progressRatings = "progress.ratingsPage"
+        case bodyProportions = "body.proportions"
+        case injury = "lifeMode.injury"
+        case illness = "lifeMode.illness"
+
+        public var topics: [SourceTopic] {
+            switch self {
+            case .onboarding: [SystemSources.strength] + LiftSources.block
+            case .heat: [LiftSources.heat]
+            case .summary, .library, .progressStrength: [SystemSources.strength]
+            case .program: [SystemSources.strength, LiftSources.program, LiftSources.effort, LiftSources.rest]
+            case .body, .bodyProportions: [SystemSources.body]
+            case .todaySteps: [LiftSources.steps]
+            case .planWhy, .programBlock: LiftSources.block
+            case .progressShape: SystemSources.shape
+            case .progressEndurance: [SystemSources.endurance, LiftSources.zones]
+            case .progressAgility: [SystemSources.mobility]
+            case .progressRatings: [LiftSources.effort]
+            case .injury, .illness: [LiftSources.comingBack]
+            }
+        }
+    }
+}

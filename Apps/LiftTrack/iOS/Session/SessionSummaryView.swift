@@ -192,7 +192,7 @@ struct SessionSummaryView: View {
                     .accessibilityHidden(true)
                 }
             }
-            SourcesLink([SystemSources.strength], screen: "summary")
+            SourcesLink(.summary)
         }
         .inkCard()
         .accessibilityElement(children: .contain)
