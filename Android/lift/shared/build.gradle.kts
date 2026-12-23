@@ -10,7 +10,7 @@ plugins {
 android {
     namespace = "dev.svindland.stadig.lift.shared"
 
-    // The bridges (:swift's Bridge) log a failure, and android.util.Log has no body on the JVM: it does nothing there.
+    // The bridges (through :swiftcall) log a failure; android.util.Log has no body on the JVM, so it does nothing.
     testOptions.unitTests.isReturnDefaultValues = true
 
     sourceSets {
