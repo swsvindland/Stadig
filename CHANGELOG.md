@@ -10,6 +10,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Stadig Lift
 
+#### Changed
+
+- **Faster with years of training.** The app opens sooner, and saving a session, History, your records and exercise search all take a fraction of the work they did, however long you've been logging.
+- **Apple Health is each device's own.** Settings shows whether Stadig Lift is connected on the device you're holding, and you can disconnect it and connect it again. Turning it off no longer turns it off on your other devices, and it never affects Stadig Macro.
+
+#### Fixed
+
+- In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
+
+### Stadig Macro
+
+#### Added
+
+- **Disconnect Apple Health, and connect it again.** Both are in Settings. Connecting again checks your last 30 days against Health and saves whatever is missing, without saving anything twice. Foods saved without their protein, carbs or fat, because those were turned off in Health, get them once you turn them on.
+
+#### Changed
+
+- **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged. Changing or deleting a food no longer searches your whole log to find it.
+- **Saving to Apple Health is each device's own choice.** Turning it off on one no longer turns it off on the others, and it never affects Stadig Lift.
+- If only protein, carbs or fat is turned off in the Health app, Settings says which.
+- When an update can save something new to Apple Health, opening the app asks you about it.
+
+#### Fixed
+
+- Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
+
+## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
+
+### Stadig Lift
+
 #### Added
 
 - **Cardio that goes up as you get fitter.** Each piece now has a target, like "Level 8 until 120 floors, about 15 min". Afterwards, check the two numbers and say whether it was easy, just right or you didn't finish, and the next one asks for more, the same, or less: further at the same level, then a harder level for a shorter piece. The first time on a machine there's no target: do it at a level you can hold and put in what you did. Works for the stair climber, bike, rower, treadmill, walking, running and jump rope, with intervals counted in rounds.
@@ -23,8 +53,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 #### Changed
 
-- **Faster with years of training.** The app opens sooner, and saving a session, History, your records and exercise search all take a fraction of the work they did, however long you've been logging.
-- **Apple Health is each device's own.** Settings shows whether Stadig Lift is connected on the device you're holding, and you can disconnect it and connect it again. Turning it off no longer turns it off on your other devices, and it never affects Stadig Macro.
 - **Cardio no longer asks for a heart-rate zone.** Your heart rate and zone still show and are still saved. The StairMaster, Bike and Rower have dropped "Zone 2" from their names; searching for it still finds them.
 - **Agility shows progress sooner.** Each test counts its best from the last two weeks, so one stiff day no longer pulls the score down. With the new tests your score can move a little when you first take them.
 - Logging yoga no longer says it counts toward Agility. Only the mobility tests do.
@@ -50,30 +78,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Endurance judges VO₂ max by your age and sex as the research measured it. The old ranges asked too much of women and of anyone over 40, so your score may go up.
 - Endurance no longer says you did under an hour of cardio when you did more and it's your VO₂ max that's low.
 - During a superset, Next names the lift you're really going to, and the session says "Warm up both, then alternate" while you warm up. The advice in a rest is for the lift that's next, not the one you just did, and the iPad scoreboard's "Rest after" is the rest you'll really get.
-- In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
 
 ### Stadig Macro
 
 #### Added
 
-- **Disconnect Apple Health, and connect it again.** Both are in Settings. Connecting again checks your last 30 days against Health and saves whatever is missing, without saving anything twice. Foods saved without their protein, carbs or fat, because those were turned off in Health, get them once you turn them on.
 - **Connect Apple Health from Today.** A phone or iPad that got your log from iCloud was never asked about Apple Health, so nothing was saved there. Today now offers to connect it. Not now puts the offer away on that device for good, and Settings still has it.
 - **Where the numbers come from.** Sources, under your plan, your weight, food quality, nutrients, fasting and the other screens that give numbers or advice, opens the studies and guidelines behind that screen, each a link to the paper. It says which rules are our own, too. The whole list is in Settings, under Sources.
 
 #### Changed
 
-- **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged. Changing or deleting a food no longer searches your whole log to find it.
-- **Saving to Apple Health is each device's own choice.** Turning it off on one no longer turns it off on the others, and it never affects Stadig Lift.
 - Starting a fast says who shouldn't without asking a doctor first, whatever its length.
 - Advice that said more than the research does now says less: what each vitamin and mineral does, meal timing, breaks from dieting and ultra-processed food.
 - The weekly check-in comes on Sunday, with next week's targets, so you can shop and prep for them. Plans change on Mondays, and Replan shows the plan you'll get.
 - **Setup asks one less question.** It no longer asks how you've been eating lately, since the first weeks start at maintenance either way. If you're coming off months of dieting, say so in Settings → Lately.
-- **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on. If only protein, carbs or fat is turned off, it says which.
-- When an update can save something new to Apple Health, opening the app asks you about it.
+- **Settings says whether Health is really saving.** Connected, not connected, or turned off in the Health app, for the device you're holding, and where to turn it back on.
 
 #### Fixed
 
-- Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
 - If you said no to Apple Health and allow it later, the food, drinks, supplements and weigh-ins you logged in the last 30 days are saved to it, not only what you log from then on.
 - Deleting a food no longer leaves an empty entry behind in the Health app.
 - Lean women with plenty of room to build muscle are no longer told to hold at maintenance instead of gaining slowly.

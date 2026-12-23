@@ -29,7 +29,7 @@ Both apps share these:
 - **Promotional text:** Your program, written for you. Every set filled in and adjusted to how the last one felt. Free, with no account and no ads, and it works offline.
 - **Keywords:** `workout,gym,weightlifting,RPE,progressive overload,deload,program,planner,powerlifting,log,tracker`
 
-**What's New in 1.2** (iOS and macOS, from the changelog's Unreleased; visionOS has none, as it's the first release there):
+**What's New in 1.2** (iOS and macOS, from the changelog; visionOS has none, as it's the first release there):
 
 ```text
 Cardio that goes up as you get fitter. Each piece has a target, like "Level 8 until 120 floors". Say how it went, and the next one asks for more, the same or less.
