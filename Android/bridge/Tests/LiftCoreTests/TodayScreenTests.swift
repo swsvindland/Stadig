@@ -564,6 +564,34 @@ extension LiftCoreSuites {
             #expect(oslo.logged.count == 1 && london.logged.isEmpty)
         }
 
+        /// A flight that lands on the same day: Thursday's class at half past midnight in Oslo was Wednesday's in New York, a day
+        /// after Tuesday's, which is then no longer asked about. The status has to move, or no page would ask again.
+        @Test func aZoneThatKeepsTheDayMovesTheRevision() throws {
+            try LiftCoreSuites.preservingTZ {
+                func call(from zone: String) throws -> (status: AppStatus, screen: TodayScreen) {
+                    // Kotlin tells Foundation of the new zone before any call carries it (`DeviceZone`).
+                    setenv("TZ", zone, 1)
+                    _ = systemZoneChanged()
+                    let status = try LiftAppTests.status(app.statusJSON(nowMillis: Self.december16, zoneID: zone))
+                    return (status, try Self.today(app, Self.december16, zone))
+                }
+                let app = try Self.setUp(at: try Self.decemberAt(7), Self.withBJJ) { app in
+                    try app.save([try Self.log(.bjj, 10, 0, 30), try Self.log(.running, 16, 0, 30)])
+                }
+                let oslo = try call(from: Self.oslo)
+                #expect(oslo.screen.weekQuestions?.classes.map(\.day) == ["2026-12-08"] && oslo.screen.logged.count == 1)
+
+                let newYork = try call(from: "America/New_York")
+                #expect(newYork.status.today == oslo.status.today && newYork.screen.today == oslo.screen.today)
+                #expect(newYork.status.revision == oslo.status.revision + 1)
+                #expect(newYork.screen.weekQuestions == nil && newYork.screen.logged.isEmpty)
+                // Asked again from there, nothing has moved; back home, it moves again.
+                #expect(try call(from: "America/New_York").status == newYork.status)
+                let home = try call(from: Self.oslo)
+                #expect(home.status.revision == newYork.status.revision + 1 && home.screen == oslo.screen)
+            }
+        }
+
         @Test func theWeeksQuestionsAskAboutLastWeek() throws {
             let app = try Self.setUp(at: try Self.decemberAt(7), Self.withBJJ) { app in
                 try app.save([try Self.session(10, "Lower A"), try Self.session(8, "Upper A")])

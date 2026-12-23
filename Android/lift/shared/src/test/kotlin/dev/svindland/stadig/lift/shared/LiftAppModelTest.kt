@@ -219,6 +219,34 @@ class LiftAppModelTest {
             assertEquals("alarm.cancel", fake.log[finish - 1])
         }
 
+    /** A rest that ends while the zone is being checked mustn't ring for a session the person has ended. */
+    @Test
+    fun endingASessionCancelsTheAlarmBeforeItWaitsForTheZone() =
+        runTest {
+            val model = readyModel()
+            fake.finishAnswers += BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 3), "session-1"))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.noSession())
+            val endings =
+                listOf<Pair<String, suspend () -> Unit>>(
+                    "finish" to { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
+                    "session:discard" to { model.session(SessionRequest.of(SessionActions.DISCARD)) },
+                )
+            for ((call, end) in endings) {
+                val check = CompletableDeferred<Unit>()
+                checkZone = { check.await() }
+                val before = fake.log.size
+                launch { end() }
+                runCurrent()
+                assertEquals(listOf("alarm.cancel"), fake.log.drop(before), "$call, still waiting")
+                // The moment is the one it goes at, not the one it was asked at.
+                now += 2_000
+                check.complete(Unit)
+                runCurrent()
+                assertEquals(listOf("alarm.cancel", call), fake.log.drop(before).take(2))
+                assertEquals(StatusCall(now, "Europe/Oslo"), fake.moments.last())
+            }
+        }
+
     @Test
     fun aFailedFinishSetsTheAlarmAgain() =
         runTest {
@@ -573,6 +601,40 @@ class LiftAppModelTest {
             runCurrent()
             // On the clock's minute, the first 50 seconds on.
             assertEquals((0 until 5).map { now + 50_000 + it * 60_000L }, fake.statusCalls.drop(1).map { it.nowMillis })
+            following.cancelAndJoin()
+        }
+
+    /** The store fails for an hour: one snackbar, not sixty. */
+    @Test
+    fun aStoreThatGoesOnFailingSaysSoOnce() =
+        runTest {
+            answerTheDay()
+            val model = modelFrom("2026-12-13T10:00:10Z")
+            val problems = mutableListOf<BridgeProblem>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.problems.collect { problems += it }
+            }
+            runCurrent()
+            val following = follow(model)
+            repeat(3) { fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            advanceTimeBy(3 * 60_000)
+            runCurrent()
+            assertEquals(4, fake.statusCalls.size)
+            assertEquals(listOf<BridgeProblem>(BridgeProblem.Storage), problems)
+
+            // It works for a minute, then fails again: that is news.
+            advanceTimeBy(60_000)
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(6, fake.statusCalls.size)
+            assertEquals(2, problems.size)
+
+            // The person came back to the app, which reads whatever the minute is: they are told, however many failed before.
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            runCurrent()
+            assertEquals(3, problems.size)
             following.cancelAndJoin()
         }
 

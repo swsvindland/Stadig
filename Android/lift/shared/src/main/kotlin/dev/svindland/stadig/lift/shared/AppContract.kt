@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AppStatus(
     val onboarded: Boolean,
-    /** The writes the Swift handle has made, from 0: screens read again when it moves. */
+    /** The writes the Swift handle has made, from 0, and its moves to another zone: screens read again when it moves. */
     val revision: Long,
     /**
      * The finished session whose summary is waiting to be read, when one is: a session left open for hours that Swift saved

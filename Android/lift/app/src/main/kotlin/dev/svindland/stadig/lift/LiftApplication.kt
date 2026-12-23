@@ -22,11 +22,14 @@ class LiftApplication : Application() {
     // `-skipOnboarding` runs in it too, so a rotation in the middle can't leave it half done.
     internal val scope = MainScope()
 
+    /** The clock every model reads, now or later: a device test sets its own, and puts this back. */
+    @Volatile internal var clock: () -> Long = System::currentTimeMillis
+
     private val models =
         LiftModels { store, uiTesting ->
             LiftAppModel(
                 bridge = RealLiftAppBridge(liftStorePath(this), inMemory = store == LiftStoreChoice.InMemory),
-                clock = System::currentTimeMillis,
+                clock = { this.clock() },
                 zone = DeviceZone.zone,
                 checkZone = { DeviceZone.check().join() },
                 scope = scope,

@@ -81,6 +81,10 @@ class LiftAppModel(
 
     private var reading = false
     private var readAgain = false
+
+    /** Whether someone other than the clock asked for the next read: its problem is said, whatever the read before it did. */
+    private var asked = false
+    private var lastReadWorked = true
     private var closed = false
 
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
@@ -101,6 +105,11 @@ class LiftAppModel(
      * when it ends, so a zone that changed meanwhile is never missed.
      */
     fun refresh() {
+        asked = true
+        read()
+    }
+
+    private fun read() {
         if (closed) return
         if (reading) {
             readAgain = true
@@ -123,12 +132,13 @@ class LiftAppModel(
      * Reads the status on each whole minute of the clock until the caller's scope ends (P128): Swift says what today is, so a
      * day that moved (midnight, a clock set by hand) reaches the screens within a minute with the app open. A whole minute
      * since the epoch is one on the clock in every zone, as iOS's `EveryMinute` has it. A state that isn't Ready is left alone:
-     * the first read is under way, or a screen says it failed and has its own Try again. Never returns.
+     * the first read is under way, or a screen says it failed and has its own Try again. A store that goes on failing is a
+     * problem to say once, not each minute, until a read works again. Never returns.
      */
     suspend fun followTheClock(): Nothing {
         while (true) {
             delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
-            if (current.value is AppState.Ready) refresh()
+            if (current.value is AppState.Ready) read()
         }
     }
 
@@ -139,11 +149,15 @@ class LiftAppModel(
         // holding it keeps what it showed.
         if (closed) return
         readIn = zoneId
+        val byTheClock = !asked
+        asked = false
         val answer = bridge.status(clock(), zoneId).asState()
         if (closed) return
+        val alreadySaid = byTheClock && !lastReadWorked
+        lastReadWorked = answer !is AppState.Failed
         // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
         if (answer is AppState.Failed && current.value is AppState.Ready) {
-            readProblems.tryEmit(answer.problem)
+            if (!alreadySaid) readProblems.tryEmit(answer.problem)
         } else {
             current.value = answer
         }
@@ -180,13 +194,13 @@ class LiftAppModel(
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
      * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the
-     * alarm back before Swift is asked, and sets it again from the last screen if the call fails, so a discard that didn't
+     * alarm back before anything else, and sets it again from the last screen if the call fails, so a discard that didn't
      * happen leaves the rest it was in.
      */
     suspend fun session(request: SessionRequest): BridgeResult<LiveSessionScreen> {
-        val zoneId = knownZone()
         val discarding = request.action == SessionActions.DISCARD
         if (discarding) restAlarm.cancel()
+        val zoneId = knownZone()
         val at = clock()
         val result = bridge.session(request, at, zoneId)
         when (result) {
@@ -205,13 +219,13 @@ class LiftAppModel(
     }
 
     /**
-     * Finishes the session. The alarm is cancelled before Swift is asked (a rest alarm that rings after the session is over
+     * Finishes the session. The alarm is cancelled before anything else (a rest alarm that rings after the session is over
      * is the worst of the ways this can go), and set again from the last screen if the call fails, so the person is still
      * in the rest they were in. An answer sets [AppState.Ready] with its status.
      */
     suspend fun finish(request: FinishRequest): BridgeResult<FinishResult> {
-        val zoneId = knownZone()
         restAlarm.cancel()
+        val zoneId = knownZone()
         val at = clock()
         val result = bridge.finishSession(request, at, zoneId)
         when (result) {
