@@ -227,7 +227,6 @@ fun SessionContent(
             SessionSheets(
                 live = live,
                 edit = state.screen?.edit,
-                typedInvalid = state.screen?.typedInvalid == true,
                 problem = state.problem,
                 onRetry = onRetry,
                 sheet = sheet,
@@ -287,7 +286,6 @@ private const val SHEET_DISCARD = "discard"
 private fun SessionSheets(
     live: LiveView,
     edit: EditView?,
-    typedInvalid: Boolean,
     problem: BridgeProblem?,
     onRetry: () -> Unit,
     sheet: String?,
@@ -339,9 +337,9 @@ private fun SessionSheets(
         edit != null -> {
             val cardio = edit.cardio
             if (cardio == null) {
-                EditSetSheet(edit, typedInvalid, problem, onRetry, send)
+                EditSetSheet(edit, problem, onRetry, send)
             } else {
-                CorrectCardioSheet(edit, cardio, typedInvalid, problem, onRetry, send)
+                CorrectCardioSheet(edit, cardio, problem, onRetry, send)
             }
         }
     }

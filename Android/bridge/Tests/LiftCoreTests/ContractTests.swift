@@ -211,6 +211,8 @@ extension LiftCoreSuites {
             let edit = try inner(try object("live-session-edit.json"), "edit")
             for key in ["load", "loadTitle", "rating", "parts"] { #expect(edit[key] != nil, "edit.\(key)") }
             #expect(try edit["cardio"] == nil && object("live-session-none.json")["edit"] == nil)
+            // A refused number of the set's own, and a drop's.
+            #expect(try #require(edit["refused"] as? [[String: Any]]).map { $0["part"] as? Int } == [nil, 1])
             // A cardio piece's correction has its numbers and nothing of a set's.
             let cardio = try inner(try object("live-session-edit-cardio.json"), "edit")
             #expect(cardio["cardio"] != nil && cardio["rating"] != nil)
@@ -272,6 +274,7 @@ extension LiftCoreSuites {
                     check("PartsView.empty (edit)", edit.parts?.empty, in: empties)
                     check("LoadView.kind (edit)", edit.load?.kind.rawValue, in: loadKinds)
                     for field in edit.cardio ?? [] { check("CardioFieldView.field", field.field, in: fields) }
+                    for refused in edit.refused { check("RefusedNumber.number", refused.number, in: fields.union(["load", "reps"])) }
                 }
                 if let cardio = screen.live?.dock.logger?.conditioning {
                     check("ConditioningView.stage", cardio.stage, in: stages)
@@ -323,6 +326,7 @@ extension LiftCoreSuites {
             #expect(seen["ConditioningView.stage"] == ["running", "confirming"])
             #expect(seen["CardioFieldView.field"] == ["intensity", "amount", "setting", "minutes"])
             #expect(seen["EditView.kind"] == ["rated"] && seen["EditView.loadTitle"] == ["weight"])
+            #expect(seen["RefusedNumber.number"] == ["load", "reps", "amount"])
             let summary = try JSONDecoder().decode(
                 SummaryScreen.self, from: Data(contentsOf: Self.contract.appendingPathComponent("summary-screen.json")))
             let tones: Set = ["good", "ok", "bad", "accent"]
@@ -813,7 +817,8 @@ extension LiveSessionScreen {
                     PartView(reps: 8, amount: 35, load: LoadView(kind: .external, amount: 35, unit: "kg"), guess: false),
                     PartView(reps: 7, amount: 25, load: LoadView(kind: .external, amount: 25, unit: "kg"), guess: true),
                 ],
-                canAddBurst: false, canRemoveBurst: false, empty: nil)))
+                canAddBurst: false, canRemoveBurst: false, empty: nil), cardio: nil,
+            refused: [RefusedNumber(number: "reps", part: nil), RefusedNumber(number: "load", part: 1)]))
 }
 
 extension MobilityTestDraft {
@@ -856,9 +861,9 @@ extension LiveSessionScreen {
         return LiveSessionScreen(status: contractStatus, live: contractLive(focus: focus, logger: logger), ended: nil, typedInvalid: false, edit: nil)
     }()
 
-    /// A finished cardio piece being corrected, its floors just refused: `live-session-edit-cardio.json`.
+    /// A finished cardio piece being corrected, its floors refused: `live-session-edit-cardio.json`.
     static let contractEditCardio = LiveSessionScreen(
-        status: contractStatus, live: LiveSessionScreen.contractDone.live, ended: nil, typedInvalid: true,
+        status: contractStatus, live: LiveSessionScreen.contractDone.live, ended: nil, typedInvalid: false,
         edit: EditView(
             itemID: contractItemID, setID: contractSetID, name: "Stair Climber", load: nil, loadTitle: nil, reps: 1, rating: "orange",
             kind: "rated", parts: nil,
@@ -866,7 +871,7 @@ extension LiveSessionScreen {
                 contractField("intensity", "Level", "8", nil, labelSaysUnit: true, accepts: "Between 1 and 20."),
                 contractField("amount", "Floors", "120", "floors", labelSaysUnit: true, accepts: "Between 10 and 500 floors."),
                 contractField("minutes", "Time", "14", "min", accepts: "Between 1 and 1440 min."),
-            ]))
+            ], refused: [RefusedNumber(number: "amount", part: nil)]))
 }
 
 extension SwapRequest {

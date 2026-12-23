@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -231,8 +232,9 @@ private fun about(
 /**
  * The load and the reps steppers, the dock's and the correction's: side by side as iOS keeps them, the reps at a fixed width and
  * the load taking the rest, where the room is wide enough for both at the narrower buttons; one over the other below that and at
- * large text. [request] makes the request an action is, naming the set it was drawn from; [refused] says whether what was last
- * typed into a field ("load" or "reps") was refused, and [onTyped] is told which field is being typed into.
+ * large text. [request] makes the request an action is, naming the set it was drawn from. [isLoadRefused] and [areRepsRefused] say
+ * whether what was typed there was refused, which makes it the [refusedStepper], and [onTyped] is told which field ("load" or "reps")
+ * is being typed into.
  */
 @Composable
 internal fun LoadAndReps(
@@ -245,8 +247,10 @@ internal fun LoadAndReps(
     tagPrefix: String,
     request: (action: String, step: Int?, text: String?) -> SessionRequest,
     send: (SessionRequest) -> Unit,
-    refused: (String) -> Boolean,
-    onTyped: (String) -> Unit,
+    isLoadRefused: Boolean,
+    areRepsRefused: Boolean,
+    onTyped: (String) -> Unit = {},
+    refusedStepper: BringIntoViewRequester? = null,
 ) {
     val strings = strings()
     val locale = LocalConfiguration.current.locales[0]
@@ -269,9 +273,9 @@ internal fun LoadAndReps(
                         send(request(SessionActions.TYPE_LOAD, null, text))
                     },
                     tag = "$tagPrefix.load",
-                    modifier = modifier,
+                    modifier = modifier.refusedStepper(refusedStepper, isLoadRefused),
                     entry = it.amount?.let { amount -> formatLoadNumber(amount, locale) }.orEmpty(),
-                    error = if (refused("load")) refusal else null,
+                    error = if (isLoadRefused) refusal else null,
                     buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
                 )
             }
@@ -288,8 +292,8 @@ internal fun LoadAndReps(
                     send(request(SessionActions.TYPE_REPS, null, text))
                 },
                 tag = "$tagPrefix.reps",
-                modifier = modifier,
-                error = if (refused("reps")) refusal else null,
+                modifier = modifier.refusedStepper(refusedStepper, areRepsRefused),
+                error = if (areRepsRefused) refusal else null,
                 buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
             )
         }
@@ -347,7 +351,8 @@ private fun StrengthControls(
             tagPrefix = "logger",
             request = { action, step, text -> about(logger, action, step = step, text = text, draft = true) },
             send = send,
-            refused = refused,
+            isLoadRefused = refused("load"),
+            areRepsRefused = refused("reps"),
             onTyped = onTyped,
         )
         logger.parts?.let { parts ->
@@ -355,8 +360,8 @@ private fun StrengthControls(
                 parts,
                 PartsTarget.dock(logger),
                 send,
-                typedInvalid = refused("part"),
-                onTyped = { onTyped("part") },
+                refused = { refused("part.$it") },
+                onTyped = { onTyped("part.$it") },
             )
         }
         when (logger.kind) {

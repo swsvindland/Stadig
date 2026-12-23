@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -106,7 +107,7 @@ class CorrectCardioSheetTest {
         assertTrue("The answer given is the one picked", picked("editCardio.ratingJustRight"))
         assertFalse(picked("editCardio.ratingEasy"))
         val amount = words("editCardio.amount.entry")
-        // A number it can't be stays in its field and says what it can be.
+        // A number it can't be is answered with what it can be, under the number it was.
         type("editCardio.amount", "99999")
         waitFor("editCardio.amount.error")
         assertTrue(words("editCardio.amount.error").startsWith("Between "))
@@ -136,5 +137,35 @@ class CorrectCardioSheetTest {
         click("editCardio.cancel")
         waitGone("editCardio.save")
         assertEquals(saved, words("session.cardioDone"))
+    }
+
+    /** The keyboard never put away: Save sends what is typed and then itself, and has to stop at what was refused. */
+    @Test
+    fun aRefusedNumberHoldsSave() {
+        done()
+        val before = words("session.cardioDone")
+        click("session.correctCardio")
+        waitFor("editCardio.save")
+        val amount = words("editCardio.amount.entry")
+        rule.onNodeWithTag("editCardio.ratingEasy").performScrollTo().performClick()
+        rule.onNodeWithTag("editCardio.amount.entry").performScrollTo().performClick()
+        rule.onNodeWithTag("editCardio.amount.entry").performTextInput("99999")
+        rule.onNodeWithTag("editCardio.save").performClick()
+        waitFor("editCardio.amount.error")
+        rule.onNodeWithTag("editCardio.amount.error").assertIsDisplayed()
+        // It stays through a rating, which is another answer.
+        rule.onNodeWithTag("editCardio.ratingMissed").performScrollTo().performClick()
+        rule.waitUntil("Didn't finish is picked", timeoutMillis = 10_000) { picked("editCardio.ratingMissed") }
+        assertTrue("The reason still shows", exists("editCardio.amount.error"))
+        assertEquals("The number is the one it was", amount, words("editCardio.amount.entry"))
+        assertEquals("Nothing is saved behind it", before, words("session.cardioDone"))
+        // Read, Save takes the numbers as they show. The first half second is a double tap's.
+        Thread.sleep(700)
+        rule.onNodeWithTag("editCardio.save").performClick()
+        waitGone("editCardio.save")
+        assertEquals("The numbers are the ones that showed", before, words("session.cardioDone"))
+        click("session.correctCardio")
+        waitFor("editCardio.save")
+        assertTrue("The rating was saved with them", picked("editCardio.ratingMissed"))
     }
 }

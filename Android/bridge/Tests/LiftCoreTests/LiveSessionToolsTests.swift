@@ -220,11 +220,12 @@ extension LiftCoreSuites {
 
             // Typed numbers read whole, and a slip leaves the numbers as they were.
             screen = try Session.send(app, Session.request("typeReps", set: set, text: "9", draft: "edit"))
-            #expect(screen.edit?.reps == 9 && screen.typedInvalid == false)
+            #expect(screen.edit?.reps == 9 && screen.edit?.refused == [])
             screen = try Session.send(app, Session.request("typeLoad", set: set, text: "82,5,0", draft: "edit"))
-            #expect(screen.typedInvalid && screen.edit?.load?.amount == bench.step(logged.loadKg, direction: 1))
+            #expect(screen.edit?.refused == [RefusedNumber(number: "load", part: nil)])
+            #expect(screen.edit?.load?.amount == bench.step(logged.loadKg, direction: 1))
             screen = try Session.send(app, Session.request("typeLoad", set: set, text: "47,5", draft: "edit"))
-            #expect(screen.edit?.load?.amount == 47.5)
+            #expect(screen.edit?.load?.amount == 47.5 && screen.edit?.refused == [])
 
             // Save: what the engine does with those numbers, written before the answer, the correction closed.
             let before = try Self.session(app)

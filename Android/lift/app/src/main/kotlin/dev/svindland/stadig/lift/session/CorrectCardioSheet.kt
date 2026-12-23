@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -23,17 +21,19 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.CardioField
 import dev.svindland.stadig.lift.shared.CardioFieldView
 import dev.svindland.stadig.lift.shared.ConditioningDoneView
+import dev.svindland.stadig.lift.shared.EditNumber
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.Rating
+import dev.svindland.stadig.lift.shared.RefusedNumber
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.swift.BridgeProblem
@@ -98,13 +98,13 @@ internal fun CardioDoneLine(
 internal fun CorrectCardioSheet(
     edit: EditView,
     numbers: List<CardioFieldView>,
-    typedInvalid: Boolean,
     problem: BridgeProblem?,
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
-    // Which field was last typed into: a refusal is said under that one.
-    var typed by rememberSaveable { mutableStateOf<String?>(null) }
+    val refusedStepper = remember { BringIntoViewRequester() }
+    // The last one refused is the news.
+    val refused = edit.refused.lastOrNull()?.number
 
     fun tap(
         action: String,
@@ -118,16 +118,13 @@ internal fun CorrectCardioSheet(
         onDismiss = { tap(SessionActions.EDIT_CANCEL) },
         onBar = { tap(SessionActions.EDIT_CANCEL) },
         foot = {
-            val sheetFocus = LocalFocusManager.current
-            InkButton(
-                stringResource(R.string.edit_save),
+            CorrectionSave(
+                screen = SCREEN,
                 enabled = edit.rating != null,
-                testTag = "$SCREEN.save",
-                onClick = {
-                    // What is typed is sent now, in the queue before Save. The sheet stays until Swift's answer closes it.
-                    sheetFocus.clearFocus()
-                    tap(SessionActions.EDIT_SAVE)
-                },
+                refused = edit.refused,
+                reason = numbers.find { it.field.number() == refused }?.accepts,
+                refusedStepper = refusedStepper,
+                onSave = { tap(SessionActions.EDIT_SAVE) },
             )
         },
     ) {
@@ -149,8 +146,8 @@ internal fun CorrectCardioSheet(
             numbers,
             CardioEntry(
                 screen = SCREEN,
-                isRefused = { typedInvalid && typed == it },
-                onTyped = { typed = it },
+                refused = { RefusedNumber(it.number(), part = null) in edit.refused },
+                refusedStepper = refusedStepper,
             ) { action, field, step, text ->
                 // A step first sends what is open in a field.
                 if (action !in TYPED_ACTIONS) sheetFocus.clearFocus()
@@ -193,3 +190,12 @@ internal fun CorrectCardioSheet(
         }
     }
 }
+
+/** What a field is called among a correction's refused numbers. */
+private fun CardioField.number() =
+    when (this) {
+        CardioField.Intensity -> EditNumber.Intensity
+        CardioField.Amount -> EditNumber.Amount
+        CardioField.Setting -> EditNumber.Setting
+        CardioField.Minutes -> EditNumber.Minutes
+    }

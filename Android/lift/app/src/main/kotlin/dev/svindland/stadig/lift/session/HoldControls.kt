@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,10 +40,17 @@ private const val HOLD_CLOCK_SP = 40
 /** What was held is set smaller than the clock was. */
 private const val HELD_SHARE = 0.7f
 
+/** The phone's two clocks: the one that says what time it is, which can be set, and the one that only runs on. */
+internal class Clocks(
+    val wall: () -> Long = System::currentTimeMillis,
+    val steady: () -> Long = SystemClock::elapsedRealtime,
+)
+
 /**
  * A mobility hold's clock and its button, as iOS's `HoldControls`: Start, then the time counting up with Stop under it, then what was
  * held, with Again. The clock runs from the start Swift was given, so a page made again, or a minute in the background, finds it where
- * it is. It stops by itself when Swift says it ends, and says so with a haptic, since nobody in a deep squat is reading the screen.
+ * it is. It stops by itself when it has run as long as Swift says it can, and says so with a haptic, since nobody in a deep squat is
+ * reading the screen.
  *
  * It's for one [test] wherever that is shown: its buttons are "[tag].start", ".stop" and ".again", and with [prominent] off Start and
  * Stop are plain, for a page whose filled button is another.
@@ -55,6 +63,7 @@ internal fun HoldControls(
     onStop: () -> Unit,
     clockSp: Int = HOLD_CLOCK_SP,
     prominent: Boolean = true,
+    clocks: Clocks = remember { Clocks() },
 ) {
     val held = test.heldSeconds
     val started = test.holdStartedMillis
@@ -85,6 +94,7 @@ internal fun HoldControls(
                         clockSp,
                         tag,
                         prominent,
+                        clocks,
                         onStop = onStop,
                         onEnd = {
                             ranOut = true
@@ -102,7 +112,13 @@ internal fun HoldControls(
     }
 }
 
-/** The time counting up and Stop. [onEnd] is told once the clock has run out, at once for one that did while nobody was looking. */
+/**
+ * The time counting up and Stop. [onEnd] is told once the clock has run out, at once for one that did while nobody was looking; after a
+ * Stop by hand it's only that Stop asked for again, in case the first was lost.
+ *
+ * It counts on the steady clock from where the phone's stood when it came up, so a phone whose time is set back meanwhile doesn't
+ * leave them holding on. One that began later than now was set back before that, and is given its time from now.
+ */
 @Composable
 private fun Running(
     started: Long,
@@ -110,12 +126,21 @@ private fun Running(
     clockSp: Int,
     tag: String,
     prominent: Boolean,
+    clocks: Clocks,
     onStop: () -> Unit,
     onEnd: () -> Unit,
 ) {
-    val now by tickingNow(alignedTo = started, until = end)
+    val ahead = rememberSaveable { maxOf(clocks.wall(), started) - clocks.steady() }
+    var stopped by rememberSaveable { mutableStateOf(false) }
+    val now by tickingNow(alignedTo = started, until = end, clock = { clocks.steady() + ahead })
     val over = now >= end
-    LaunchedEffect(over) { if (over) onEnd() }
+    LaunchedEffect(over) {
+        when {
+            !over -> Unit
+            stopped -> onStop()
+            else -> onEnd()
+        }
+    }
     val clock = LiveText.elapsed(secondsSince(started, now.coerceAtMost(end)))
     val spoken = stringResource(R.string.logger_timer_elapsed)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -129,7 +154,10 @@ private fun Running(
                     .testTag("$tag.clock")
                     .semantics { contentDescription = "$spoken $clock" },
         )
-        HoldButton(stringResource(R.string.hold_stop), "$tag.stop", prominent, onStop)
+        HoldButton(stringResource(R.string.hold_stop), "$tag.stop", prominent, onClick = {
+            stopped = true
+            onStop()
+        })
     }
 }
 

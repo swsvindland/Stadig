@@ -34,7 +34,8 @@ struct SessionRequest: Codable, Equatable {
     /// typeLoad, typeReps, typePartReps, typePartLoad and heatType: what was typed, read whole by `TypedNumber`. cardioType: the same,
     /// read by `CardioDraft`, as a pace is minutes and seconds.
     var text: String?
-    /// load, reps, the part actions and addBurst, removeBurst: "dock" (or none) for the set in front, "edit" for the open correction.
+    /// load, reps, typeLoad, typeReps, cardioStep, cardioType, the part actions and addBurst, removeBurst: "dock" (or none) for the set in
+    /// front, "edit" for the open correction.
     var draft: String?
     /// The part actions: which burst or drop, from 0.
     var part: Int?
@@ -59,7 +60,7 @@ struct LiveSessionScreen: Codable, Equatable {
     var live: LiveView?
     /// The id of the kept session this call closed because it was left past the window: its summary is ready.
     var ended: String?
-    /// The text just typed was refused, and the draft is as it was.
+    /// The text just typed in the dock was refused, and the draft is as it was. A correction says which of its own were (`EditView.refused`).
     var typedInvalid: Bool
     /// The correction that is open, with its numbers as they stand.
     var edit: EditView?
@@ -83,6 +84,17 @@ struct EditView: Codable, Equatable {
     var parts: PartsView?
     /// A cardio piece's numbers, in order, which are then all there is to correct but the rating: it has no load, reps or parts.
     var cardio: [CardioFieldView]?
+    /// The numbers typed as something they can't be, in the order they were, each until it's stepped or typed again. The number that
+    /// shows is the one it was. While there are any, the first Save saves nothing (`LiftApp.EditState.holdsSave`).
+    var refused: [RefusedNumber]
+}
+
+/// One of a correction's numbers that was refused.
+struct RefusedNumber: Codable, Hashable {
+    /// load or reps, or a cardio piece's: intensity, amount, setting or minutes (`CardioFieldView.field`).
+    var number: String
+    /// The burst or drop it's of, from 0; nil for the set's own and a cardio piece's.
+    var part: Int?
 }
 
 struct LiveView: Codable, Equatable {

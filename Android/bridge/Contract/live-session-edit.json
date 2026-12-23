@@ -37,6 +37,15 @@
       "style" : "dropSet"
     },
     "rating" : "orange",
+    "refused" : [
+      {
+        "number" : "reps"
+      },
+      {
+        "number" : "load",
+        "part" : 1
+      }
+    ],
     "reps" : 12,
     "setID" : "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9"
   },

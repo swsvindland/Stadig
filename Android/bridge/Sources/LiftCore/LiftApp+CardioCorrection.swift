@@ -23,12 +23,14 @@ extension LiftApp {
     static func correctCardio(_ action: SessionAction, _ request: SessionRequest, _ work: inout Working) throws(LiftCoreError) {
         guard var edit = work.edit, names(request, edit), var cardio = edit.draft.cardio else { return }
         let field = try cardioField(request)
+        var refused = false
         if action == .cardioStep {
             cardio.step(field, by: try direction(request.step))
         } else {
-            work.typedInvalid = !cardio.type(typedNumber(request), field)
+            refused = !cardio.type(typedNumber(request), field)
         }
         edit.draft.cardio = cardio
+        edit.changed(RefusedNumber(number: field.rawValue, part: nil), refused: refused)
         work.edit = edit
     }
 

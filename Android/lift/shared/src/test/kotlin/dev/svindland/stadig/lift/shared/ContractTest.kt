@@ -169,7 +169,10 @@ class ContractTest {
         assertEquals(listOf("8", "120", "14"), screen.edit?.cardio?.map { it.number })
         assertEquals(Rating.JustRight.raw, screen.edit?.rating)
         assertEquals(null, screen.edit?.load)
-        assertEquals(null, live("live-session-edit.json").edit?.cardio)
+        assertEquals(listOf(RefusedNumber(EditNumber.Amount, part = null)), screen.edit?.refused)
+        val set = live("live-session-edit.json").edit
+        assertEquals(null, set?.cardio)
+        assertEquals(listOf(RefusedNumber(EditNumber.Reps, null), RefusedNumber(EditNumber.Load, 1)), set?.refused)
     }
 
     @Test

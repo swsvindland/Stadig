@@ -35,6 +35,11 @@
     "kind" : "rated",
     "name" : "Stair Climber",
     "rating" : "orange",
+    "refused" : [
+      {
+        "number" : "amount"
+      }
+    ],
     "reps" : 1,
     "setID" : "32A4EB31-5FD7-41BE-A614-048F496AE840"
   },
@@ -71,5 +76,5 @@
     "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
     "today" : "2026-10-19"
   },
-  "typedInvalid" : true
+  "typedInvalid" : false
 }

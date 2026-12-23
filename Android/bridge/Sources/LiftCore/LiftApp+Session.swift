@@ -81,6 +81,10 @@ extension LiftApp {
         var setID: UUID
         var draft: SessionDraft
         var rating: SetRating?
+        /// The numbers typed as something they can't be, each until it's stepped or typed again (`EditView.refused`).
+        var refused: [RefusedNumber] = []
+        /// When a Save was first held over them.
+        var heldAt: Date?
     }
 
     /// The session, draft and mobility question as a request works on them, and what it did.
@@ -502,6 +506,8 @@ extension LiftApp {
             work.edit = edit
         case .editCancel:
             work.edit = nil
+        case .editSave where edit.holdsSave(now: moment.now):
+            work.edit = edit
         case .editSave where edit.draft.cardio != nil:
             Self.saveCardioCorrection(edit, &work, moment)
         case .editSave:
@@ -527,6 +533,7 @@ extension LiftApp {
         let exercise = context.snapshot.catalog.resolve(logged.exerciseID)
         let increments = context.increments(for: exercise)
         let unit = context.snapshot.gym.unit
+        var refused = false
         switch action {
         case .load, .typeLoad:
             guard exercise.loadBasis.showsLoad else { return }
@@ -537,7 +544,7 @@ extension LiftApp {
             {
                 edit.draft.correctedLoad(kg)
             } else {
-                work.typedInvalid = true
+                refused = true
             }
         case .reps, .typeReps:
             if action == .reps {
@@ -547,15 +554,15 @@ extension LiftApp {
             {
                 edit.draft.reps = reps
             } else {
-                work.typedInvalid = true
+                refused = true
             }
         default:
-            var typedInvalid = false
             try Self.changeParts(
                 action, request, &edit.draft, firstSetReps: logged.targetReps ?? logged.reps, increments: increments, unit: unit,
-                typedInvalid: &typedInvalid)
-            work.typedInvalid = typedInvalid
+                typedInvalid: &refused)
         }
+        if let number = RefusedNumber(of: action, part: request.part) { edit.changed(number, refused: refused) }
+        edit.forgetPartsTakenOff()
         work.edit = edit
     }
 

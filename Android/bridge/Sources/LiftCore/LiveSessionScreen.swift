@@ -407,7 +407,7 @@ struct LiveSessionBuilder {
             // iOS's correction sheet titles every load "Weight", whatever the basis (the dock's logger says added, assistance, each hand).
             loadTitle: hasLoad ? "weight" : nil, reps: edit.draft.reps, rating: edit.rating?.rawValue,
             kind: Self.kind(logged.kind),
-            parts: parts, cardio: edit.draft.cardio.map { Self.cardioFields($0.fields, of: $0) })
+            parts: parts, cardio: edit.draft.cardio.map { Self.cardioFields($0.fields, of: $0) }, refused: edit.refused)
     }
 
     /// warmup, fast, repOut or rated: the same token for a prescription's kind and a logged set's.

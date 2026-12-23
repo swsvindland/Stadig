@@ -62,7 +62,7 @@ extension LiftCoreSuites {
             screen = try Self.send(app, "cardioStep", field: "intensity", step: 1)
             #expect(try Self.field(screen, "intensity").number == "\(Int(numbers.intensity) + 1)")
             screen = try Self.send(app, "cardioType", field: "amount", text: " 95 ")
-            #expect(try Self.field(screen, "amount").number == "95" && !screen.typedInvalid)
+            #expect(try Self.field(screen, "amount").number == "95" && screen.edit?.refused == [])
             // A second tap on Correct it keeps what's been changed.
             #expect(try Self.field(try Self.send(app, "editOpen"), "amount").number == "95")
             // "Didn't finish" doesn't ask how far here: the numbers are on the screen.
@@ -113,14 +113,15 @@ extension LiftCoreSuites {
             defer { try? FileManager.default.removeItem(at: folder) }
             let (app, _) = try Self.done(in: folder)
             let floors = try Self.field(try Self.send(app, "editOpen"), "amount").number
+            let floorsRefused = RefusedNumber(number: "amount", part: nil)
             for text in ["9000", "ninety", ""] {
                 let screen = try Self.send(app, "cardioType", field: "amount", text: text)
-                #expect(try screen.typedInvalid && Self.field(screen, "amount").number == floors)
+                #expect(try screen.edit?.refused == [floorsRefused] && Self.field(screen, "amount").number == floors)
                 #expect(try Self.field(screen, "amount").accepts == "Between 10 and 500 floors.")
             }
-            // The next answer has nothing refused, and the time takes any digits.
+            // The time takes any digits, and the floors are still refused.
             let screen = try Self.send(app, "cardioType", field: "minutes", text: "٢٠")
-            #expect(try !screen.typedInvalid && Self.field(screen, "minutes").number == "20")
+            #expect(try screen.edit?.refused == [floorsRefused] && Self.field(screen, "minutes").number == "20")
             // A set's numbers aren't its: it has no weight and no reps to put right.
             #expect(throws: LiftCoreError.invalidRequest("Unknown cardio number 'missing'")) {
                 try Session.send(

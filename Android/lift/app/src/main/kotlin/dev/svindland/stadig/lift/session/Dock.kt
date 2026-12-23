@@ -305,16 +305,18 @@ internal fun largeText(): Boolean = LocalDensity.current.fontScale >= DOCK_STACK
 
 /**
  * The moment now, kept up to date on every second of [alignedTo] (a start or an end) until [until] and no further, so a
- * countdown or a clock reads whole seconds without a frame's work. Display only: nothing here decides anything.
+ * countdown or a clock reads whole seconds without a frame's work. Display only: nothing here decides anything. [clock] is the
+ * phone's, as Swift's moments are, unless what is counted has to go on when that is set.
  */
 @Composable
 internal fun tickingNow(
     alignedTo: Long,
     until: Long? = null,
+    clock: () -> Long = System::currentTimeMillis,
 ): State<Long> =
-    produceState(initialValue = System.currentTimeMillis(), alignedTo, until) {
+    produceState(initialValue = clock(), alignedTo, until) {
         while (true) {
-            val now = System.currentTimeMillis()
+            val now = clock()
             value = now
             if (until != null && now >= until) break
             delay(MILLIS_A_SECOND - Math.floorMod(now - alignedTo, MILLIS_A_SECOND))

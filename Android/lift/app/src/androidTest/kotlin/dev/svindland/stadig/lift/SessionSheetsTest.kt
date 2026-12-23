@@ -233,6 +233,29 @@ class SessionSheetsTest {
         rule.waitUntil(timeoutMillis = 10_000) { lastLoggedRow().contains("47.5") }
     }
 
+    /** The keyboard never put away: Save sends what is typed and then itself, and has to stop at what was refused. */
+    @Test
+    fun aRefusedLoadHoldsSave() {
+        launch("-sessionAt", "rest", "-sessionSheet", "edit")
+        waitFor("editSet.load.entry")
+        val row = lastLoggedRow()
+        val load = words("editSet.load.entry")
+        click("editSet.load.entry")
+        rule.onNodeWithTag("editSet.load.entry").performTextReplacement("82,5,0")
+        click("editSet.save")
+        waitFor("editSet.load.error")
+        // It stays through a rating, which is another answer.
+        rule.onNodeWithTag("editSet.ratingGreen").performScrollTo().performClick()
+        rule.waitForIdle()
+        Thread.sleep(700)
+        assertTrue("The reason still shows", exists("editSet.load.error"))
+        assertEquals("The weight is the one it was", load, words("editSet.load.entry"))
+        assertEquals("Nothing is saved behind it", row, lastLoggedRow())
+        // Read, Save takes the numbers as they show.
+        click("editSet.save")
+        waitGone("editSet.save")
+    }
+
     @Test
     fun cancelLeavesTheSetAsItWas() {
         launch("-sessionAt", "rest", "-sessionSheet", "edit")

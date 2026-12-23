@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -76,7 +77,7 @@ private class CardioTaps(
     onTyped: (String) -> Unit,
 ) {
     val entry =
-        CardioEntry("cardio", refused, onTyped) { action, field, step, text ->
+        CardioEntry("cardio", { refused(it.name) }, { onTyped(it.name) }) { action, field, step, text ->
             send(
                 SessionRequest.of(
                     action,
@@ -111,13 +112,14 @@ private class CardioTaps(
 
 /**
  * Where a cardio piece's numbers go, in the dock and in a correction alike: [screen] is what their tags begin with, as iOS's
- * identifiers do, [request] sends a number stepped or typed for what the page is about, [isRefused] says whether what was last typed
- * into a field (by its tag) was refused, and [onTyped] is told which one is being typed into.
+ * identifiers do, [request] sends a number stepped or typed for what the page is about, [refused] says whether what was typed into a
+ * field was refused, which makes it the [refusedStepper], and [onTyped] is told which one is being typed into.
  */
 internal class CardioEntry(
     private val screen: String,
-    private val isRefused: (String) -> Boolean,
-    private val onTyped: (String) -> Unit,
+    val refused: (CardioField) -> Boolean,
+    private val onTyped: (CardioField) -> Unit = {},
+    val refusedStepper: BringIntoViewRequester? = null,
     private val request: (action: String, field: CardioField, step: Int?, text: String?) -> Unit,
 ) {
     fun tag(field: CardioField) =
@@ -128,8 +130,6 @@ internal class CardioEntry(
             CardioField.Minutes -> "$screen.time"
         }
 
-    fun refused(field: CardioField) = isRefused(tag(field))
-
     fun step(
         field: CardioField,
         by: Int,
@@ -139,7 +139,7 @@ internal class CardioEntry(
         field: CardioField,
         text: String,
     ) {
-        onTyped(tag(field))
+        onTyped(field)
         request(SessionActions.CARDIO_TYPE, field, null, text)
     }
 }
@@ -390,6 +390,7 @@ internal fun CardioFields(
                 onPlus = { entry.step(field.field, by = 1) },
                 onEntry = { entry.type(field.field, it) },
                 tag = entry.tag(field.field),
+                modifier = Modifier.refusedStepper(entry.refusedStepper, entry.refused(field.field)),
                 entry = field.typedText,
                 error = field.accepts.takeIf { entry.refused(field.field) },
                 unit = field.symbol.takeUnless { field.blank || field.labelSaysUnit },
@@ -415,7 +416,7 @@ private fun MainField(
         onPlus = { entry.step(field.field, by = 1) },
         onEntry = { entry.type(field.field, it) },
         tag = entry.tag(field.field),
-        modifier = modifier,
+        modifier = modifier.refusedStepper(entry.refusedStepper, entry.refused(field.field)),
         entry = field.typedText,
         error = field.accepts.takeIf { entry.refused(field.field) },
         buttonWidth = if (narrow) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,

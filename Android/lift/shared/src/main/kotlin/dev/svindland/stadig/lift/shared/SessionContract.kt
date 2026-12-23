@@ -157,7 +157,7 @@ data class LiveSessionScreen(
     val live: LiveView?,
     /** The id of the kept session this call closed because it was left past the window: its summary is ready. */
     val ended: String?,
-    /** The text just typed was refused, and the draft is as it was. */
+    /** The text just typed in the dock was refused, and the draft is as it was. A correction has its own ([EditView.refused]). */
     val typedInvalid: Boolean,
     /** The correction that is open, with its numbers as they stand. */
     val edit: EditView?,
@@ -184,7 +184,42 @@ data class EditView(
     val parts: PartsView?,
     /** A cardio piece's numbers, in order, which are then all there is to correct but the rating: it has no load, reps or parts. */
     val cardio: List<CardioFieldView>?,
+    /**
+     * The numbers typed as something they can't be, each until it's stepped or typed again. The number that shows is the one it was.
+     * While there are any, the first Save saves nothing, and the sheet says why.
+     */
+    val refused: List<RefusedNumber>,
 )
+
+/** One of a correction's numbers that was refused. */
+@Serializable
+data class RefusedNumber(
+    val number: EditNumber,
+    /** The burst or drop it's of, from 0; null for the set's own and a cardio piece's. */
+    val part: Int?,
+)
+
+/** What a correction can have put right: a set's load and reps, or a cardio piece's numbers. */
+@Serializable
+enum class EditNumber {
+    @SerialName("load")
+    Load,
+
+    @SerialName("reps")
+    Reps,
+
+    @SerialName("intensity")
+    Intensity,
+
+    @SerialName("amount")
+    Amount,
+
+    @SerialName("setting")
+    Setting,
+
+    @SerialName("minutes")
+    Minutes,
+}
 
 @Serializable
 data class LiveView(
