@@ -98,6 +98,44 @@ struct AppModelTests {
         #expect(model.checkIns.map(\.id) == [CheckIn.id(for: model.today)])
     }
 
+    /// The sample person over USDA's foods alone, whichever catalogs this checkout has. The draws are seeded, so the numbers are
+    /// the same on every day and device; a rebuilt USDA catalog may move the calories.
+    @Test func theSamplePersonIsTheSameEveryTime() throws {
+        let model = try sampleModel()
+        let entries = model.store.all(FoodEntry.self)
+        #expect(entries.count == 205)
+        #expect(abs(entries.map(\.nutrients.kcal).reduce(0, +) - 40_397.6) < 1)
+        #expect(entries.allSatisfy { $0.foodID != nil }, "every one of the menu's foods is in the catalog")
+        let weighIns = model.store.all(WeighIn.self).sorted { $0.date < $1.date }
+        #expect(weighIns.count == 22)
+        #expect(abs((weighIns.first?.kg ?? 0) - 84.375) < 0.01)
+        #expect(abs((weighIns.last?.kg ?? 0) - 81.415) < 0.01)
+        #expect(model.store.all(DayStatus.self).count == 22)
+        #expect(Set(model.store.all(SavedMeal.self).map(\.name)) == ["Oats and yogurt", "Chicken and rice"])
+    }
+
+    @Test func theSamplesTodayIsYesterdaysFoodFromBeforeFive() throws {
+        for (hour, count, kcal) in [(23, 8, 1_412.2), (10, 3, 586.3)] {
+            let model = try sampleModel()
+            SampleData.seedToday(model, now: model.today.at(hour: hour, minute: 0))
+            let today = model.store.all(FoodEntry.self).filter { $0.day == model.today }
+            #expect(today.count == count, "by \(hour):00")
+            #expect(abs(today.map(\.nutrients.kcal).reduce(0, +) - kcal) < 1, "by \(hour):00")
+        }
+    }
+
+    /// A model with the sample person in it, over the catalog in FoodDatabase's bundle and no other.
+    private func sampleModel() throws -> AppModel {
+        let bundle = try #require(Bundle.main.url(forResource: "FoodDatabase_FoodDatabase", withExtension: "bundle").flatMap(Bundle.init(url:)))
+        let usda = try #require(bundle.url(forResource: "usda", withExtension: "db"))
+        let environment = TestEnvironment()
+        let model = AppModel(
+            store: environment.store, shared: environment.shared, widgetURL: environment.widgetURL, defaults: nil,
+            catalog: FoodCatalog(usda: usda, off: nil, region: "us"), supplementCatalog: nil)
+        SampleData.seedIfEmpty(model)
+        return model
+    }
+
     @Test func theSupplementSampleTakesTwoWeeksOfDosesWithDrinksOn() {
         // -seedSupplements, as docs/macro.md describes it.
         let model = TestEnvironment().model()
