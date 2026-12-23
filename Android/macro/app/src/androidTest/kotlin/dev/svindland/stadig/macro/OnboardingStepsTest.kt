@@ -76,6 +76,9 @@ class OnboardingStepsTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: MacroAppModel? = null
+    private var page: View? = null
+    private var setup: MacroOnboardingViewModel? = null
+    private val watch = SetupWatch(rule, { page }, { setup })
 
     @After
     fun letGo() {
@@ -92,6 +95,11 @@ class OnboardingStepsTest {
             scope,
         ).also { model = it }
 
+    /**
+     * The step [firstStep] in a page of the test's own, with no keyboard: a field's focus would bring up the emulator's, and
+     * Continue rides up over it as it comes, away from a tap already aimed at it. FirstRunTest types with the real one.
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun host(
         firstStep: String,
         fontScale: Float = 1f,
@@ -99,11 +107,15 @@ class OnboardingStepsTest {
     ) {
         val built = built()
         rule.setContent {
+            page = LocalView.current
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalLayoutDirection provides direction,
             ) {
-                MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, firstStep) { "nb-NO" } }) }
+                val flow = remember { MacroOnboardingViewModel(built, firstStep) { "nb-NO" }.also { setup = it } }
+                InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
+                    MacroTheme { OnboardingFlow(flow) }
+                }
             }
         }
     }
@@ -113,7 +125,7 @@ class OnboardingStepsTest {
     private fun exists(name: String) = rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty()
 
     /** The first call loads the Swift libraries: a slow emulator takes a while. */
-    private fun waitFor(name: String) = rule.waitUntil(timeoutMillis = 30_000) { exists(name) }
+    private fun waitFor(name: String) = watch.explaining { rule.waitUntil(timeoutMillis = 30_000) { exists(name) } }
 
     /** Waits for [check] to hold: what a tap changed is Swift's answer, so it shows a moment later. */
     private fun waitUntil(check: () -> Unit) {
@@ -133,6 +145,7 @@ class OnboardingStepsTest {
             rule.onAllNodes(hasTestTag(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         rule.letADoubleTapPass()
+        watch.aimingAt(name)
         tag(name).performClick()
     }
 
