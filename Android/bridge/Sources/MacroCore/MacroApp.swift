@@ -305,14 +305,17 @@ public final class MacroApp {
         stale = true
     }
 
-    /// Saves check-ins a day at a time, each day's replaced ones deleted just before its own is saved (`CheckInSaves`): stopped
-    /// part-way, no day has lost its check-in to one that never came.
+    /// Saves check-ins a day at a time, each day's own first and the ones it replaces (`CheckInSaves`) deleted after, once the
+    /// store is seen to hold it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
+    /// neither does one the store passed over without a word, being older than its deletion of that id. Between the two writes
+    /// a day has both, and the new one, stamped later than what it replaces, is in force.
     func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) {
         let stored = try all(CheckIn.self)
         for checkIn in checkIns.saves {
+            try save([checkIn])
+            guard try get(CheckIn.self, id: checkIn.id) != nil else { continue }
             let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
             try delete(CheckIn.self, ids: replaced, moment)
-            try save([checkIn])
         }
     }
 

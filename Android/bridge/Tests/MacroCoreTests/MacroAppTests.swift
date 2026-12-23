@@ -397,7 +397,9 @@ extension MacroCoreSuites {
                     updatedAt: Self.date(Self.now + later))
             }
             try app.database.save(old)
-            let own = OwnTargets.record(.grams(protein: 180, carbs: 210, fat: 60), on: Self.monday, expenditure: 2_600, plan: nil)
+            var own = OwnTargets.record(.grams(protein: 180, carbs: 210, fat: 60), on: Self.monday, expenditure: 2_600, plan: nil)
+            // The engine stamps it with the clock on the wall, which these days aren't by.
+            own.updatedAt = Self.date(Self.now)
             let new = CheckInSaves.own(own, stored: old)
             try #require(new.saves.count == 2 && Set(new.deletes) == [old[0].id, old[1].id])
             return (old, new)
@@ -412,12 +414,32 @@ extension MacroCoreSuites {
             #expect(try app.database.deletedIDs(CheckIn.self) == Set(new.deletes))
         }
 
-        @Test func aFailureOnOneDayLeavesTheNextAsItWas() throws {
+        @Test func aFailureOnOneDayLeavesItAndTheNextAsTheyWere() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let (old, new) = try replacing(app)
             failSaving(CheckIn.self, of: app)
             #expect(throws: MacroCoreError.self) { try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork)) }
-            #expect(Set(try app.database.all(CheckIn.self).map(\.id)) == [old[1].id, old[2].id], "tomorrow's wait for today's")
+            let stored = try app.database.all(CheckIn.self)
+            #expect(Set(stored.map(\.id)) == Set(old.map(\.id)), "today keeps its own, and tomorrow's wait for today's")
+            #expect(stored.allSatisfy { !$0.isOwn })
+        }
+
+        /// The store passes over a save older than its deletion of the same id, and says nothing: what the save was to replace is
+        /// all the day has then.
+        @Test func aCheckInTheStoreRefusesReplacesNothing() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let (old, new) = try replacing(app)
+            // Another device made today's under the day's id and deleted it, by a clock a day ahead.
+            var theirs = old[0]
+            theirs.id = CheckIn.id(for: Self.monday)
+            try app.database.save([theirs])
+            try app.database.delete(CheckIn.self, ids: [theirs.id], now: Self.date(Self.now + Self.day))
+
+            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let stored = try app.database.all(CheckIn.self)
+            #expect(stored.filter { $0.day == Self.monday }.map(\.id) == [old[0].id])
+            // Tomorrow's was taken, and has replaced both of its own.
+            #expect(stored.filter { $0.day != Self.monday }.map(\.id) == [new.saves[1].id])
         }
 
         // MARK: When it's analysed again
