@@ -1,4 +1,5 @@
 import Foundation
+import SystemCore
 import Testing
 
 @testable import HealthBridge
@@ -35,6 +36,32 @@ import Testing
         #expect(HealthChoice(macro) == HealthChoice())
     }
 }
+
+#if canImport(HealthKit)
+@Suite struct IncompleteFoodTests {
+    @Test func aFoodSavedWithoutProteinIsIncompleteOnceProteinIsAllowed() {
+        func food(protein: Double) -> HealthFood {
+            HealthFood(id: UUID(), date: .now, name: "Oats", nutrients: Nutrients(kcal: 150, protein: protein, carbs: 27, fat: 3), version: 1)
+        }
+        func samples(_ food: HealthFood, _ keys: [String]) -> Set<String> { Set(keys.map { HealthTypes.syncIdentifier(food.id, key: $0) }) }
+        let without = food(protein: 5)
+        let whole = food(protein: 5)
+        let none = food(protein: 0)
+        let absent = food(protein: 5)
+        let held = [
+            without.id: samples(without, ["kcal", "carbs", "fat"]), whole.id: samples(whole, ["kcal", "protein", "carbs", "fat"]),
+            none.id: samples(none, ["kcal", "carbs", "fat"]),
+        ]
+        let foods = [without, whole, none, absent]
+        #expect(HealthBridge.incomplete(foods, held: held, allowed: ["kcal", "protein", "carbs", "fat"]) == [without.id])
+        #expect(HealthBridge.incomplete(foods, held: held, allowed: ["kcal", "carbs", "fat"]).isEmpty, "nothing to add while it's still off")
+    }
+
+    @Test func eachMacroHasItsSwitch() {
+        #expect(HealthMacro.allCases.allSatisfy { macro in HealthTypes.dietary.contains { $0.key == macro.rawValue } })
+    }
+}
+#endif
 
 @Suite struct SavingWhatItCanTests {
     struct Refused: Error {}

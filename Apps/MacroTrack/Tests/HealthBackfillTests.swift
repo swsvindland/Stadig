@@ -28,6 +28,11 @@ final class FakeHealth: HealthCopies {
 
     func versions(weights ids: [UUID]) async -> [UUID: Int]? { held.filter { ids.contains($0.key) } }
 
+    /// Foods held without something Health would take now.
+    var incomplete: Set<UUID> = []
+
+    func incomplete(foods: [HealthFood]) async -> Set<UUID>? { incomplete.intersection(foods.map(\.id)) }
+
     /// What Health won't take, whoever asks.
     var refuses: Set<UUID> = []
 
@@ -499,6 +504,24 @@ struct HealthBackfillTests {
         let reads = health.reads
         await relaunched.pass(now: now)
         #expect(health.reads == reads, "looked up once")
+    }
+
+    @Test("connecting again writes whole a food saved without a macro, and leaves the others")
+    func connectingAgainCompletesFoods() async {
+        let without = entry("Saved without protein")
+        let whole = entry("Whole", hour: 8)
+        store.save([without, whole])
+        let backfill = backfill()
+        await backfill.pass(now: now)
+        health.savedFoods = []
+        health.incomplete = [without.id]
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.isEmpty, "not until they connect again")
+        backfill.checkAgain()
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.map(\.id) == [without.id])
+        await backfill.pass(now: now)
+        #expect(health.savedFoods.count == 1, "once")
     }
 
     @Test("disconnected, nothing is read or written, nor counted as handled; this device's switch outranks the synced one")

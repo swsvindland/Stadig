@@ -255,6 +255,8 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: 
         #expect(await bridge.saveFoods([oats]).isEmpty, "nothing said to be saved that isn't")
         #expect(await bridge.saveWeight(id: UUID(), date: past, kg: 80, version: 1) == false)
         #expect(await bridge.trainingConnection() == .unavailable)
+        #expect(await bridge.macrosTurnedOff().isEmpty)
+        #expect(await bridge.foodsSavedIncomplete([oats]) == nil, "not read, so not known")
         await bridge.deleteFoods(ids: [UUID()])
         #expect(await bridge.weighIns(since: past, ownBundlePrefixes: []).isEmpty)
         #expect(await bridge.weighInChanges(after: nil, since: past, ownBundlePrefixes: []) == nil, "no changes, not \"everything deleted\"")
