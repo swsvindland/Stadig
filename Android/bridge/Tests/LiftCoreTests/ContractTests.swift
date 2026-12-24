@@ -213,7 +213,7 @@ extension LiftCoreSuites {
             try expect(["gassed", "declaredID"], in: activity["draft"], "activity draft")
             try expect(["done"], in: try object("activity-screen.json"), "activity screen")
             let checkIn = try object("check-in-request.json")
-            try expect(["changed", "test", "benchmark", "text", "record", "draft"], in: checkIn, "check-in")
+            try expect(["changed", "test", "text", "benchmark", "draft"], in: checkIn, "check-in")
             let draft = try #require(checkIn["draft"] as? [String: Any])
             try expect(["benchmarkValue"], in: draft, "check-in draft")
             let entries = try #require(draft["tests"] as? [[String: Any]])
@@ -1098,7 +1098,7 @@ extension CheckInDraftView {
         CheckInDraftView(
             tests: [MobilityEntryView(test: "toeTouch", rating: 1, startedMillis: nil, held: nil, painful: false), hold],
             ids: ["deepSquatHold": "0B7D2E94-6A1C-4F38-A5D0-9C4E8B73F162", "toeTouch": "E4C81F05-3B96-4D27-8A7E-51F0D6B92C3A"],
-            benchmark: "bike12min", benchmarkValue: 5400.5, recordTime: false, minutes: 8, seconds: 0,
+            benchmark: "bike12min", enteredFor: "bike12min", benchmarkValue: 5400.5, recordTime: true, minutes: 8, seconds: 0,
             benchmarkID: "93A6F1D8-27B4-4E5C-B0F9-6D1E7A84C250")
     }
 }
@@ -1106,7 +1106,7 @@ extension CheckInDraftView {
 extension CheckInRequest {
     /// A request with every optional present, which no real one has: `check-in-request.json`.
     static let contractAll = CheckInRequest(
-        save: true, changed: "value", test: "deepSquatHold", benchmark: "bike12min", text: "5400,5", record: true,
+        save: true, changed: "value", test: "deepSquatHold", text: "5400,5", benchmark: "bike12min",
         draft: .contractBike(MobilityEntryView(test: "deepSquatHold", rating: nil, startedMillis: 1_792_404_030_000, held: 35, painful: false)))
 }
 
@@ -1116,7 +1116,7 @@ extension CheckInScreen {
         draft: .contractBike(MobilityEntryView(test: "deepSquatHold", rating: nil, startedMillis: 1_792_404_030_000, held: nil, painful: true)),
         tests: Array(MobilityTestView.contractTests.prefix(2)),
         benchmarks: [ChoiceOption(id: "bike12min", label: "12-minute bike", detail: "Ride as far as you can in 12 minutes.")],
-        benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, recorded: true, minutes: Bounds(lower: 3, upper: 29, step: 1),
+        benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, minutes: Bounds(lower: 3, upper: 29, step: 1),
         seconds: Bounds(lower: 0, upper: 59, step: 1), canSave: false, done: .contractOnboarded)
 }
 

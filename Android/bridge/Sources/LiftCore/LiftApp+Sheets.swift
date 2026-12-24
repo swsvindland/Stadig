@@ -14,7 +14,7 @@ extension LiftApp {
 
     /// The life mode sheet after a `LifeModeRequest`, as `BridgeJSON` of a `LifeModeScreen`: a period opened, changed, saved, ended or
     /// deleted, as iOS's editor does it. One that can't apply isn't saved, one that can't end isn't ended, and `done` is then nil. A period
-    /// that's gone by the time it's ended or deleted is done with: the tap before did it.
+    /// that has been deleted is done with, whatever comes after for it.
     public func lifeModeJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: LifeModeRequest = try Self.decode(requestJSON)
@@ -23,8 +23,8 @@ extension LiftApp {
         let state = try current(moment)
         guard let draft = request.draft else {
             guard action == .show else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
-            let (period, isNew) = try openedLifeMode(request, state, moment)
-            return lifeModeScreen(period, openEnded: period.end == nil, isNew: isNew, done: false, moment)
+            let (period, stored) = try openedLifeMode(request, state, moment)
+            return lifeModeScreen(period, openEnded: period.end == nil, stored: stored, done: false, moment)
         }
         let id = try Self.id(draft.id, "life mode")
         let stored = state.lifeModes.first { $0.id == id }
@@ -38,37 +38,41 @@ extension LiftApp {
                 period.moveEnd(to: day)
             }
         }
+        // A Save or an End that was sent before the delete was answered: it would put a live period over the tombstone.
+        var late = false
+        if stored == nil, action == .save || action == .end { late = try isDeleted(lifeMode: id) }
         let done =
             switch action {
             case .show: false
+            case _ where late: true
             case .save: try save(lifeMode: period.edited(openEnded: draft.openEnded), moment)
             case .end: try end(lifeMode: period, stored: stored, moment)
             case .delete: try delete(lifeMode: stored, moment)
             }
-        return lifeModeScreen(period, openEnded: draft.openEnded, isNew: stored == nil, done: done, moment)
+        return lifeModeScreen(period, openEnded: draft.openEnded, stored: stored, done: done, moment)
     }
 
     private enum LifeModeAction: String { case show, save, end, delete }
     /// The two dates of a period.
     private enum LifeModeEnd: String { case start, end }
 
-    /// The period a sheet opens on: a stored one by its id, or a new one of a kind.
+    /// The period a sheet opens on, and as it's stored: one by its id, or a new one of a kind, which isn't.
     private func openedLifeMode(_ request: LifeModeRequest, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) -> (
-        LifeModePeriod, isNew: Bool
+        LifeModePeriod, stored: LifeModePeriod?
     ) {
         if let periodID = request.periodID {
             let id = try Self.id(periodID, "life mode")
             guard let period = state.lifeModes.first(where: { $0.id == id }) else { throw .invalidRequest("No life mode '\(periodID)'") }
-            return (period, false)
+            return (period, period)
         }
         let choice: LifeModeChoice = try Self.named(request.choice, "life mode")
-        return (choice.newPeriod(today: moment.today, app: .liftTrack), true)
+        return (choice.newPeriod(today: moment.today, app: .liftTrack), nil)
     }
 
-    private func lifeModeScreen(_ period: LifeModePeriod, openEnded: Bool, isNew: Bool, done: Bool, _ moment: Moment) -> String {
+    private func lifeModeScreen(_ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, done: Bool, _ moment: Moment) -> String {
         BridgeJSON.string(
             LifeModeScreen(
-                period, openEnded: openEnded, isNew: isNew, today: moment.today, catalog: catalog, done: done ? status(moment) : nil))
+                period, openEnded: openEnded, stored: stored, today: moment.today, catalog: catalog, done: done ? status(moment) : nil))
     }
 
     /// Saves a period with its dates in order, unless it's one that can't apply, as iOS's `save(lifeMode:)`. Whether it was saved.
@@ -80,14 +84,28 @@ extension LiftApp {
         return true
     }
 
-    /// Ends the period in the sheet, with what was changed in it, as iOS's `end(lifeMode:)`. Whether it's over.
+    /// What ending the period in the sheet does, with what was changed in it, as iOS's `end(lifeMode:)`; nil when it can't end. An injury
+    /// whose joints have all been unticked says nowhere, which can't be kept, and iOS's button then does nothing. Here the stored one ends,
+    /// as the person asked.
+    static func ending(_ period: LifeModePeriod, stored: LifeModePeriod?, today: Day) -> LifeModePeriod.Ending? {
+        guard let stored, period.canEnd(today: today) else { return nil }
+        let ending = period.ending(today: today)
+        if case .ends(let ended) = ending, !ended.normalized().isValid { return stored.canEnd(today: today) ? stored.ending(today: today) : nil }
+        return ending
+    }
+
+    /// Ends the period in the sheet (`ending`). Whether it's over.
     private func end(lifeMode period: LifeModePeriod, stored: LifeModePeriod?, _ moment: Moment) throws(LiftCoreError) -> Bool {
-        guard stored != nil else { return true }
-        guard period.canEnd(today: moment.today) else { return false }
-        switch period.ending(today: moment.today) {
+        switch Self.ending(period, stored: stored, today: moment.today) {
         case .ends(let ended): return try save(lifeMode: ended, moment)
         case .callsOff: return try delete(lifeMode: stored, moment)
+        case nil: return false
         }
+    }
+
+    /// Whether the store has the period's tombstone, which tells one that was deleted from a new one: neither is among those in force.
+    private func isDeleted(lifeMode id: UUID) throws(LiftCoreError) -> Bool {
+        try all(LifeModeRecord.self).contains { $0.period.id == id && $0.period.isDeleted }
     }
 
     /// Leaves a tombstone of the period as it was stored, for the delete to spread. Whether it's gone, which one that isn't there is.
@@ -156,6 +174,10 @@ extension LiftApp {
         var draft = try view.draft()
         // Another check-in's are none of this one's.
         var refusals = checkInRefusals.flatMap { $0.benchmarkID == draft.benchmarkID ? $0.refusals : nil } ?? Refusals()
+        // Picking another benchmark, or switching "Record it" off, took the number, and what was refused of it goes too.
+        if view.benchmark != view.enteredFor || (view.benchmarkValue != nil && draft.benchmarkValue == nil) {
+            refusals.changed(.benchmark, refused: false, now: moment.now)
+        }
         try change(&draft, &refusals, request, moment)
         let saves = request.save && !refusals.hold(now: moment.now) && draft.canSave
         // Kept ahead of the save, which can fail: the person has been told, so the next Save isn't held again.
@@ -164,7 +186,7 @@ extension LiftApp {
         return BridgeJSON.string(CheckInScreen(draft, refusals: refusals, done: saves ? status(moment) : nil))
     }
 
-    private enum CheckInChange: String { case benchmark, value, record, holdStart, holdStop }
+    private enum CheckInChange: String { case value, holdStart, holdStop }
 
     /// What was refused of a check-in's typed number, by the id its benchmark is saved under: made when the check-in opened, so another
     /// one has another.
@@ -180,27 +202,18 @@ extension LiftApp {
         guard let changed = request.changed else { return }
         let change: CheckInChange = try Self.named(changed, "change")
         switch change {
-        case .benchmark:
-            let benchmark: EnduranceBenchmark = try Self.named(request.benchmark, "benchmark")
-            // Picked again, the one it was keeps its value, and what was refused of it.
-            guard benchmark != draft.benchmark else { return }
-            draft.choose(benchmark)
-            refusals.changed(.benchmark, refused: false, now: moment.now)
         case .value:
             guard let text = request.text?.trimmingCharacters(in: .whitespacesAndNewlines) else {
                 throw .invalidRequest("What was typed says so, if only nothing")
             }
-            // A time isn't typed: this is the last benchmark's number, late.
-            guard draft.benchmark.measure != .timeSeconds else { return }
+            let benchmark: EnduranceBenchmark = try Self.named(request.benchmark, "benchmark")
+            guard benchmark.measure != .timeSeconds else { throw .invalidRequest("A time isn't typed: '\(benchmark.rawValue)'") }
+            // Another was picked before the number got here.
+            guard benchmark == draft.benchmark else { return }
             let typed = TypedNumber.decimal(text)
             let refused = typed == nil && !text.isEmpty
             if !refused { draft.benchmarkValue = typed }
             refusals.changed(.benchmark, refused: refused, now: moment.now)
-        case .record:
-            guard let record = request.record else { throw .invalidRequest("Whether to record it is yes or no") }
-            draft.record(record)
-            // Off clears the field, and with it what was refused there.
-            if !record { refusals.changed(.benchmark, refused: false, now: moment.now) }
         case .holdStart, .holdStop:
             guard let index = draft.tests.firstIndex(where: { $0.test.rawValue == request.test && $0.test.measure == .seconds }) else {
                 throw .invalidRequest("Not a test that's held: '\(request.test ?? "missing")'")

@@ -19,12 +19,13 @@
     "benchmark" : "bike12min",
     "benchmarkID" : "93A6F1D8-27B4-4E5C-B0F9-6D1E7A84C250",
     "benchmarkValue" : 5400.5,
+    "enteredFor" : "bike12min",
     "ids" : {
       "deepSquatHold" : "0B7D2E94-6A1C-4F38-A5D0-9C4E8B73F162",
       "toeTouch" : "E4C81F05-3B96-4D27-8A7E-51F0D6B92C3A"
     },
     "minutes" : 8,
-    "recordTime" : false,
+    "recordTime" : true,
     "seconds" : 0,
     "tests" : [
       {
@@ -44,7 +45,6 @@
     "step" : 1,
     "upper" : 29
   },
-  "recorded" : true,
   "refusedNews" : 2,
   "seconds" : {
     "lower" : 0,

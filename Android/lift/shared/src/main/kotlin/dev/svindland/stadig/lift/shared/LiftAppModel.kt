@@ -221,7 +221,12 @@ class LiftAppModel(
     /**
      * One of Today's sheets. An answer whose [done] is set was a save: it sets [AppState.Ready] with that status, whose revision
      * has the screens read again. Without one nothing was saved, and the state stays. A failure leaves the state as it was and
-     * goes out on [problems], and the sheet keeps its draft to send again: its ids make that the same save.
+     * goes out on [problems], and the sheet keeps its draft to send again.
+     *
+     * A life mode and an activity are one save each, and one that fails keeps nothing. A check-in can be three: the tests' results,
+     * the benchmark's, and the benchmark to open on next time. One that fails part way has kept those before it. Sent again, the
+     * draft's ids write over the same rows, but only for what the draft still has: a rating taken back in between leaves the
+     * result that was kept.
      */
     private suspend fun <Screen> sheet(
         done: (Screen) -> AppStatus?,

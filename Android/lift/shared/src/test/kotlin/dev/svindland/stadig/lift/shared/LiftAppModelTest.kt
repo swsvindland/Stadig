@@ -1021,9 +1021,8 @@ class LiftAppModelTest {
                 save = false,
                 changed = null,
                 test = null,
-                benchmark = null,
                 text = null,
-                record = null,
+                benchmark = null,
                 draft = null,
             )
 

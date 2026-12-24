@@ -12,10 +12,10 @@ extension LiftCoreSuites {
     @Suite("Today's check-in")
     struct CheckInSheetTests: SheetSuite {
         static func request(
-            save: Bool = false, _ changed: String? = nil, test: String? = nil, benchmark: String? = nil, text: String? = nil, record: Bool? = nil,
+            save: Bool = false, _ changed: String? = nil, test: String? = nil, text: String? = nil, benchmark: String? = nil,
             draft: CheckInDraftView? = nil
         ) -> CheckInRequest {
-            CheckInRequest(save: save, changed: changed, test: test, benchmark: benchmark, text: text, record: record, draft: draft)
+            CheckInRequest(save: save, changed: changed, test: test, text: text, benchmark: benchmark, draft: draft)
         }
 
         @discardableResult
@@ -23,13 +23,21 @@ extension LiftCoreSuites {
             try decoded(app.checkInJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
         }
 
-        /// The check-in on another benchmark than the one it opened on.
-        static func on(_ benchmark: EnduranceBenchmark, _ app: LiftApp) throws -> CheckInDraftView {
-            try checkIn(app, request("benchmark", benchmark: benchmark.rawValue, draft: checkIn(app).draft)).draft
+        /// The draft with another benchmark picked, as a screen changes it: in the draft, and nowhere else.
+        static func picked(_ benchmark: EnduranceBenchmark, _ draft: CheckInDraftView) -> CheckInDraftView {
+            with(draft) { $0.benchmark = benchmark.rawValue }
         }
 
-        static func typed(_ app: LiftApp, _ text: String, _ draft: CheckInDraftView, at millis: Int64 = now) throws -> CheckInScreen {
-            try checkIn(app, request("value", text: text, draft: draft), at: millis)
+        /// A new check-in, on another benchmark than the one it opens on.
+        static func on(_ benchmark: EnduranceBenchmark, _ app: LiftApp) throws -> CheckInDraftView {
+            try checkIn(app, request(draft: picked(benchmark, checkIn(app).draft))).draft
+        }
+
+        /// A number typed for the draft's benchmark, or for another.
+        static func typed(
+            _ app: LiftApp, _ text: String, _ draft: CheckInDraftView, for benchmark: EnduranceBenchmark? = nil, at millis: Int64 = now
+        ) throws -> CheckInScreen {
+            try checkIn(app, request("value", text: text, benchmark: benchmark?.rawValue ?? draft.benchmark, draft: draft), at: millis)
         }
 
         static func saved(_ app: LiftApp, _ draft: CheckInDraftView, at millis: Int64 = now) throws -> CheckInScreen {
@@ -64,7 +72,8 @@ extension LiftCoreSuites {
             #expect(sheet.draft.minutes == 8 && sheet.draft.seconds == 0 && sheet.draft.benchmarkValue == nil)
             #expect(sheet.benchmarks == EnduranceBenchmark.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: $0.instructions) })
             #expect(sheet.minutes == Bounds(lower: 3, upper: 29, step: 1) && sheet.seconds == Bounds(lower: 0, upper: 59, step: 1))
-            #expect(!sheet.canSave && !sheet.recorded && !sheet.benchmarkRefused && sheet.refusedNews == 0 && sheet.done == nil)
+            #expect(sheet.draft.enteredFor == "row2k" && !sheet.draft.recordTime)
+            #expect(!sheet.canSave && !sheet.benchmarkRefused && sheet.refusedNews == 0 && sheet.done == nil)
         }
 
         /// Every answer has an id for each test, the same ones each time, and a request that leaves one out is refused: a fresh id would be
@@ -94,11 +103,11 @@ extension LiftCoreSuites {
         @Test(arguments: ["5400,5", "٥٤٠٠٫٥", "5400.5", " 5400,5 "]) func aCommaValueReadsInEveryScript(_ text: String) throws {
             let app = try Today.setUp()
             let screen = try Self.typed(app, text, try Self.on(.bike12min, app))
-            #expect(screen.draft.benchmarkValue == 5400.5 && !screen.benchmarkRefused && screen.recorded && screen.canSave)
+            #expect(screen.draft.benchmarkValue == 5400.5 && !screen.benchmarkRefused && screen.draft.recordTime && screen.canSave)
             #expect(screen.benchmarkMeasure == "distanceMeters")
             // Cleared, there's nothing to save again.
             let cleared = try Self.typed(app, "", screen.draft)
-            #expect(cleared.draft.benchmarkValue == nil && !cleared.recorded && !cleared.canSave && !cleared.benchmarkRefused)
+            #expect(cleared.draft.benchmarkValue == nil && !cleared.draft.recordTime && !cleared.canSave && !cleared.benchmarkRefused)
         }
 
         @Test func aRefusedValueKeepsTheDraft() throws {
@@ -134,19 +143,20 @@ extension LiftCoreSuites {
             #expect(late.done == nil && late.refusedNews == other.refusedNews + 1)
         }
 
-        /// What was refused belongs to the check-in it was typed in, and to the benchmark.
+        /// What was refused belongs to the check-in it was typed in, to the benchmark, and to a value that's being recorded.
         @Test func aRefusalGoesWithItsNumber() throws {
             let app = try Today.setUp()
-            let refused = try Self.typed(app, "x", try Self.on(.bike12min, app))
-            #expect(refused.benchmarkRefused)
+            #expect(try Self.typed(app, "x", try Self.on(.bike12min, app)).benchmarkRefused)
             #expect(try !Self.checkIn(app).benchmarkRefused, "another check-in")
             let again = try Self.typed(app, "x", try Self.on(.bike12min, app))
-            let same = try Self.checkIn(app, Self.request("benchmark", benchmark: "bike12min", draft: again.draft))
-            #expect(same.benchmarkRefused, "the one it was, picked again")
-            let stairs = try Self.checkIn(app, Self.request("benchmark", benchmark: "stairs10min", draft: same.draft))
+            let same = try Self.checkIn(app, Self.request(draft: again.draft))
+            #expect(same.benchmarkRefused, "nothing else was picked, and there was no value to switch off")
+            let stairs = try Self.checkIn(app, Self.request(draft: Self.picked(.stairs10min, same.draft)))
             #expect(!stairs.benchmarkRefused)
-            let floors = try Self.typed(app, "x", stairs.draft)
-            #expect(try !Self.checkIn(app, Self.request("record", record: false, draft: floors.draft)).benchmarkRefused, "said not to record it")
+            let floors = try Self.typed(app, "x", try Self.typed(app, "80", stairs.draft).draft)
+            #expect(floors.benchmarkRefused && floors.draft.recordTime)
+            let off = try Self.checkIn(app, Self.request(draft: Self.with(floors.draft) { $0.recordTime = false }))
+            #expect(!off.benchmarkRefused && off.draft.benchmarkValue == nil, "said not to record it")
         }
 
         @Test func painWithoutAResultCantSave() throws {
@@ -193,8 +203,8 @@ extension LiftCoreSuites {
             }
             // A time always reads something, so it's only kept when it's said to be.
             #expect(try !Self.checkIn(app, Self.request(draft: draft)).canSave)
-            let recorded = try Self.checkIn(app, Self.request("record", record: true, draft: draft))
-            #expect(recorded.recorded && recorded.canSave)
+            let recorded = try Self.checkIn(app, Self.request(draft: Self.with(draft) { $0.recordTime = true }))
+            #expect(recorded.draft.recordTime && recorded.canSave)
             #expect(try Self.saved(app, recorded.draft).done != nil)
             #expect(try Self.benchmarks(app).map(\.value) == [452] && Self.benchmarks(app).first?.benchmark == .row2k)
             // Out of range, it's kept in it.
@@ -208,24 +218,57 @@ extension LiftCoreSuites {
             #expect(wild.draft.minutes == 29 && wild.draft.seconds == 0)
         }
 
-        @Test func changingTheBenchmarkClearsItsValue() throws {
+        /// 80 floors aren't 80 metres. The benchmark is picked in the draft, and naming it beside that, as a life mode's dates are, changes
+        /// nothing.
+        @Test(arguments: [nil, "bike12min"]) func changingTheBenchmarkClearsItsValue(_ named: String?) throws {
             let app = try Today.setUp()
             let floors = try Self.typed(app, "80", try Self.on(.stairs10min, app))
-            // The one it was, picked again, keeps it.
-            #expect(try Self.checkIn(app, Self.request("benchmark", benchmark: "stairs10min", draft: floors.draft)).draft == floors.draft)
-            let bike = try Self.checkIn(app, Self.request("benchmark", benchmark: "bike12min", draft: floors.draft))
-            #expect(bike.draft.benchmark == "bike12min" && bike.draft.benchmarkValue == nil && !bike.canSave)
-            let rowed = try Self.checkIn(app, Self.request("record", record: true, draft: try Self.on(.row2k, app)))
-            #expect(try !Self.checkIn(app, Self.request("benchmark", benchmark: "run2_4k", draft: rowed.draft)).recorded)
+            #expect(floors.draft.benchmarkValue == 80 && floors.draft.enteredFor == "stairs10min")
+            let draft = Self.picked(.bike12min, floors.draft)
+            let bike = try Self.checkIn(app, Self.request(benchmark: named, draft: draft))
+            #expect(bike.draft.benchmark == "bike12min" && bike.draft.enteredFor == "bike12min" && bike.benchmarkMeasure == "distanceMeters")
+            #expect(bike.draft.benchmarkValue == nil && !bike.draft.recordTime && !bike.canSave)
+            // Saved in the same breath, there's nothing of it to save.
+            #expect(try Self.checkIn(app, Self.request(save: true, benchmark: named, draft: draft)).done == nil)
+            #expect(try Self.benchmarks(app).isEmpty)
         }
 
+        /// Typed for the floors, and here only once the bike was picked: it isn't the bike's, nor refused for it.
+        @Test(arguments: ["80", "x"]) func aNumberTypedForAnotherBenchmarkIsLeftAlone(_ text: String) throws {
+            let app = try Today.setUp()
+            let bike = try Self.on(.bike12min, app)
+            let late = try Self.typed(app, text, bike, for: .stairs10min)
+            #expect(late.draft == bike && !late.benchmarkRefused && late.refusedNews == 0)
+            // Picked and typed for in one request, it's the new one's.
+            let stairs = Self.picked(.stairs10min, try Self.typed(app, "5400", late.draft).draft)
+            let floors = try Self.typed(app, "80", stairs)
+            #expect(floors.draft.benchmarkValue == 80 && floors.draft.enteredFor == "stairs10min")
+        }
+
+        /// As on iOS, what was entered went when the other was picked, and going back doesn't bring it back.
+        @Test func aBenchmarkPickedBackStartsEmpty() throws {
+            let app = try Today.setUp()
+            var draft = try Self.typed(app, "80", try Self.on(.stairs10min, app)).draft
+            for benchmark in [EnduranceBenchmark.bike12min, .stairs10min] {
+                draft = try Self.checkIn(app, Self.request(draft: Self.picked(benchmark, draft))).draft
+            }
+            #expect(draft.benchmark == "stairs10min" && draft.benchmarkValue == nil && !draft.recordTime)
+            // A time's switch goes too.
+            var row = try Self.checkIn(app, Self.request(draft: Self.with(try Self.on(.row2k, app)) { $0.recordTime = true }))
+            #expect(row.draft.recordTime)
+            row = try Self.checkIn(app, Self.request(draft: Self.picked(.run2400m, row.draft)))
+            #expect(!row.draft.recordTime && !row.canSave)
+        }
+
+        /// "Record it" is the draft's own switch. For metres and floors it's on once there's a value, and off takes the value.
         @Test func recordItOffClearsTheValue() throws {
             let app = try Today.setUp()
             let floors = try Self.typed(app, "80", try Self.on(.stairs10min, app))
-            let off = try Self.checkIn(app, Self.request("record", record: false, draft: floors.draft))
-            #expect(off.draft.benchmarkValue == nil && !off.recorded)
+            #expect(floors.draft.recordTime)
+            let off = try Self.checkIn(app, Self.request(draft: Self.with(floors.draft) { $0.recordTime = false }))
+            #expect(off.draft.benchmarkValue == nil && !off.draft.recordTime && !off.canSave)
             // On, with nothing typed, there's still nothing to record, and the switch says so.
-            #expect(try !Self.checkIn(app, Self.request("record", record: true, draft: off.draft)).recorded)
+            #expect(try !Self.checkIn(app, Self.request(draft: Self.with(off.draft) { $0.recordTime = true })).draft.recordTime)
         }
 
         @Test func aCheckInSavedTwiceWritesTheSameRows() throws {
@@ -271,11 +314,12 @@ extension LiftCoreSuites {
             let draft = try Self.checkIn(app).draft
             let squat = MobilityTest.deepSquatHold.rawValue
             let requests: [(String, CheckInRequest)] = [
-                ("nothing to save", Self.request(save: true)), ("nothing to change", Self.request("record", record: true)),
-                ("an unknown change", Self.request("tape", draft: draft)), ("no benchmark", Self.request("benchmark", draft: draft)),
-                ("an unknown benchmark", Self.request("benchmark", benchmark: "swim", draft: draft)),
-                ("no text", Self.request("value", draft: draft)),
-                ("on or off", Self.request("record", draft: draft)), ("no test", Self.request("holdStart", draft: draft)),
+                ("nothing to save", Self.request(save: true)), ("nothing to change", Self.request("value", text: "80", benchmark: "stairs10min")),
+                ("an unknown change", Self.request("tape", draft: draft)), ("no benchmark", Self.request("value", text: "80", draft: draft)),
+                ("an unknown benchmark", Self.request("value", text: "80", benchmark: "swim", draft: draft)),
+                ("no text", Self.request("value", benchmark: "stairs10min", draft: draft)),
+                ("a time isn't typed", Self.request("value", text: "80", benchmark: "row2k", draft: Self.picked(.row2k, draft))),
+                ("no test", Self.request("holdStart", draft: draft)),
                 ("a rated test isn't held", Self.request("holdStop", test: "toeTouch", draft: draft)),
                 ("a retired test", Self.request("holdStart", test: "kneeToWall", draft: draft)),
                 ("a test missing", Self.request(draft: Self.with(draft) { $0.tests.removeLast() })),
@@ -283,6 +327,7 @@ extension LiftCoreSuites {
                 ("a benchmark's id", Self.request(draft: Self.with(draft) { $0.benchmarkID = "one" })),
                 ("a test's id", Self.request(draft: Self.with(draft) { $0.ids[squat] = "one" })),
                 ("a draft's benchmark", Self.request(draft: Self.with(draft) { $0.benchmark = "swim" })),
+                ("whose value it was", Self.request(draft: Self.with(draft) { $0.enteredFor = "swim" })),
             ]
             try Self.expectInvalid(app, requests.map { what, request in (what, { try Self.checkIn(app, request) }) })
         }

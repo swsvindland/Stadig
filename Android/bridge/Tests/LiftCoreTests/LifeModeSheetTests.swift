@@ -184,6 +184,33 @@ extension LiftCoreSuites {
             #expect(kept.kind == .injury(Self.with(Self.knee) { $0.severity = .severe }))
         }
 
+        /// "It's better", with the joint that hurt unticked first: the injury in the sheet says nowhere, which can't be kept, so the stored
+        /// one ends. On iOS nothing happens, and nothing says so.
+        @Test(arguments: [(10, 15), (16, 16)]) func anInjuryWithNoPartLeftStillEnds(start: Int, end: Int) throws {
+            let (app, stored, sheet) = try Self.opened(.injury(Self.knee), start, nil)
+            let draft = Self.with(sheet.draft) {
+                $0.injury?.parts = []
+                $0.injury?.severity = "severe"
+            }
+            let shown = try Self.lifeMode(app, draft: draft)
+            #expect(!shown.canSave && shown.canEnd)
+            #expect(try Self.lifeMode(app, "end", draft: draft).done != nil)
+            let kept = try #require(try Self.periods(app).first)
+            #expect(kept.end == Today.december(end) && !kept.isDeleted && kept.updatedAt == Self.date(Self.now))
+            #expect(kept.kind == stored.kind && kept.start == stored.start)
+        }
+
+        /// "End it now" is only offered where it does something: with nothing in the sheet to keep, and a stored one still to come.
+        @Test func noEndIsOfferedThatWouldDoNothing() throws {
+            let (app, stored, sheet) = try Self.opened(.injury(Self.knee), 20, nil)
+            let draft = Self.with(sheet.draft) { $0.start = "2026-12-16" }
+            #expect(try Self.lifeMode(app, draft: draft, moved: "start").canEnd)
+            let nowhere = Self.with(draft) { $0.injury?.parts = [] }
+            #expect(try !Self.lifeMode(app, draft: nowhere).canEnd)
+            #expect(try Self.lifeMode(app, "end", draft: nowhere).done == nil)
+            #expect(try Self.periods(app) == [stored])
+        }
+
         @Test func oneStillToComeHasNothingToEnd() throws {
             let (app, stored, sheet) = try Self.opened(.vacation, 20, 24)
             #expect(!sheet.canEnd)
@@ -198,6 +225,31 @@ extension LiftCoreSuites {
             let done = try #require(try Self.lifeMode(app, "delete", draft: draft).done)
             #expect(try Self.periods(app) == [stored.deleted(at: Self.date(Self.now))])
             #expect(try Self.lifeMode(app, "delete", draft: draft, at: Self.now + 300).done == done)
+        }
+
+        /// A Save or an End that was already on its way when the period was deleted, or called off by its End: it stays deleted, and the sheet
+        /// closes.
+        @Test(arguments: ["delete", "end"]) func nothingBringsADeletedPeriodBack(_ off: String) throws {
+            let (app, stored, sheet) = try Self.opened(.vacation, 16, 20)
+            let done = try #require(try Self.lifeMode(app, off, draft: sheet.draft).done)
+            for (index, action) in ["save", "end", "delete"].enumerated() {
+                let late = try Self.lifeMode(app, action, draft: sheet.draft, at: Self.now + Int64(index + 1) * 300)
+                #expect(late.done == done, "\(action): closed, with nothing written")
+            }
+            #expect(try Self.periods(app) == [stored.deleted(at: Self.date(Self.now))])
+        }
+
+        /// A new period isn't stored either, and isn't one that was deleted: its first Save is what stores it.
+        @Test func aNewPeriodSavesBesideADeletedOne() throws {
+            let (app, stored, sheet) = try Self.opened(.vacation, 16, 20)
+            try Self.lifeMode(app, "delete", draft: sheet.draft)
+            let new = try Self.lifeMode(app, choice: "illness").draft
+            // Nothing to end until it's saved.
+            #expect(try Self.lifeMode(app, "end", draft: new).done == nil)
+            #expect(try Self.lifeMode(app, "save", draft: new).done != nil)
+            let periods = try Self.periods(app)
+            #expect(periods.count == 2 && periods.first { $0.id == stored.id }?.isDeleted == true)
+            #expect(periods.first { $0.id.uuidString == new.id }?.isDeleted == false)
         }
 
         @Test func aLifeModeRequestThatSaysTooLittleIsRefused() throws {

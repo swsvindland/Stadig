@@ -449,22 +449,34 @@ class LiftAppDeviceTest {
                 assertSaved("The run", saved.done)
                 assertEquals(listOf(run.id), today().logged.map { it.id })
 
-                // The check-in's number, in two scripts; and the benchmark it was for is the one it opens on next.
+                // The check-in's number, in two scripts, which another benchmark doesn't keep; and the benchmark it was for is the one it opens on next.
                 suspend fun checkIn(
                     draft: CheckInDraftView?,
                     save: Boolean = false,
-                    changed: String? = null,
-                    benchmark: String? = null,
                     text: String? = null,
                 ) = bridge
-                    .checkIn(CheckInRequest(save, changed, null, benchmark, text, null, draft), NOW, OSLO)
-                    .ok()
-                var ride = checkIn(checkIn(null).draft, changed = "benchmark", benchmark = "bike12min")
+                    .checkIn(
+                        CheckInRequest(
+                            save,
+                            changed = text?.let { "value" },
+                            test = null,
+                            text = text,
+                            benchmark = text?.let { draft?.benchmark },
+                            draft = draft,
+                        ),
+                        NOW,
+                        OSLO,
+                    ).ok()
+                val floors = checkIn(checkIn(null).draft, text = "80")
+                assertEquals("stairs10min", floors.draft.enteredFor)
+                assertEquals(80.0, floors.draft.benchmarkValue ?: Double.NaN, 0.0)
+                var ride = checkIn(floors.draft.copy(benchmark = "bike12min"))
+                assertEquals("80 floors aren't 80 metres", null, ride.draft.benchmarkValue)
                 for (text in listOf("5400,5", "٥٤٠٠٫٥")) {
-                    ride = checkIn(ride.draft.copy(benchmarkValue = null), changed = "value", text = text)
+                    ride = checkIn(ride.draft.copy(benchmarkValue = null), text = text)
                     assertEquals(text, 5400.5, ride.draft.benchmarkValue ?: Double.NaN, 0.0)
                 }
-                assertTrue(ride.recorded && ride.canSave && !ride.benchmarkRefused)
+                assertTrue(ride.draft.recordTime && ride.canSave && !ride.benchmarkRefused)
                 assertSaved("The check-in", checkIn(ride.draft, save = true).done)
                 assertEquals("bike12min", checkIn(null).draft.benchmark)
             } finally {

@@ -81,7 +81,7 @@ struct LifeModeScreen: Codable, Equatable {
     /// The end the picker shows (`LifeModePeriod.editorEnd`), while it isn't open-ended.
     var until: String
     var canSave: Bool
-    /// Whether "End it now" is offered: it's saved, has started and hasn't ended.
+    /// Whether "End it now" is offered: it's saved, has started and hasn't ended (`LiftApp.ending`).
     var canEnd: Bool
     /// How many exercises the injury sets aside; nil without a part that hurts.
     var setAside: Int?
@@ -164,22 +164,21 @@ struct ActivityScreen: Codable, Equatable {
 
 // MARK: The check-in
 
-/// What the check-in asks for. A change with a rule of its own is named, with what it takes; anything else (a rating, whether it hurt, the
-/// time's minutes and seconds) is only changed in the draft.
+/// What the check-in asks for. What Swift has to read or time is named in `changed`, with what it takes: a typed number and a hold. Anything
+/// else (a rating, whether it hurt, the benchmark, "Record it", the time's minutes and seconds) is only changed in the draft.
 struct CheckInRequest: Codable, Equatable {
     /// Save. A number that's still in its field goes ahead of it, in a request of its own, as the session's do: the first Save over one
     /// that was refused saves nothing (`LiftApp.Refusals`), and the next, once it has been said, saves what shows.
     var save: Bool
-    /// benchmark, value, record, holdStart or holdStop.
+    /// value, holdStart or holdStop.
     var changed: String?
     /// holdStart and holdStop: which test. The hold runs from, or to, the call's now.
     var test: String?
-    /// benchmark: the one picked, beside the draft's, whose value it drops.
-    var benchmark: String?
     /// value: the metres or floors as typed, read whole by `TypedNumber`; nothing typed clears them.
     var text: String?
-    /// record: "Record it", switched on or off.
-    var record: Bool?
+    /// value: the benchmark they were typed for, which isn't the draft's when another was picked before they got here. They're left alone
+    /// then: 80 floors aren't 80 metres.
+    var benchmark: String?
     /// Nil to open the check-in, and only then.
     var draft: CheckInDraftView?
 }
@@ -190,11 +189,15 @@ struct CheckInDraftView: Codable, Equatable {
     var tests: [MobilityEntryView]
     /// The id each test's result is saved under, by the test: always all of them, so that saving twice writes the same rows.
     var ids: [String: String]
-    /// An `EnduranceBenchmark` raw value.
+    /// The one picked: an `EnduranceBenchmark` raw value.
     var benchmark: String
+    /// The one `benchmarkValue` and `recordTime` were entered for: Swift's to set. When it isn't `benchmark`, another has been picked since,
+    /// and they go (`CheckInDraft.choose`).
+    var enteredFor: String
     /// Metres or floors, as last read.
     var benchmarkValue: Double?
-    /// Whether a timed benchmark is recorded. What the switch shows is `CheckInScreen.recorded`.
+    /// "Record it": whether Save keeps the benchmark. Answered on once there's a value, for one that isn't timed; switched off, the value
+    /// goes (`CheckInDraft.record`).
     var recordTime: Bool
     /// A timed benchmark's time.
     var minutes: Int
@@ -227,8 +230,6 @@ struct CheckInScreen: Codable, Equatable {
     var benchmarkRefused: Bool
     /// Moves each time there is something to say of that: it was refused, or held a Save.
     var refusedNews: Int
-    /// What "Record it" shows: whether Save keeps the benchmark.
-    var recorded: Bool
     var minutes: Bounds
     var seconds: Bounds
     var canSave: Bool
@@ -312,16 +313,16 @@ extension LifeModeDraftView {
 }
 
 extension LifeModeScreen {
-    /// The sheet for `period`, whose "Until it's better" is `openEnded`.
-    init(_ period: LifeModePeriod, openEnded: Bool, isNew: Bool, today: Day, catalog: ExerciseCatalog, done: AppStatus?) {
+    /// The sheet for `period`, whose "Until it's better" is `openEnded`, over the one that's `stored` when there is one.
+    init(_ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, today: Day, catalog: ExerciseCatalog, done: AppStatus?) {
         // What Save would store, which is what decides whether it can, and whether it has an end at all.
         let edited = period.edited(openEnded: openEnded)
         var setAside: Int?
         if case .injury(let injury) = period.kind, !injury.parts.isEmpty { setAside = injury.setAside(from: catalog).count }
         self.init(
-            draft: LifeModeDraftView(period, openEnded: edited.end == nil), isNew: isNew, title: period.kind.label,
+            draft: LifeModeDraftView(period, openEnded: edited.end == nil), isNew: stored == nil, title: period.kind.label,
             allowsOpenEnd: period.kind.allowsOpenEnd, until: period.editorEnd.iso, canSave: edited.normalized().isValid,
-            canEnd: !isNew && period.canEnd(today: today), setAside: setAside, minutes: LifeModeChoice.crunchMinutes,
+            canEnd: LiftApp.ending(period, stored: stored, today: today) != nil, setAside: setAside, minutes: LifeModeChoice.crunchMinutes,
             equipment: ChoiceOption.all(\EquipmentAccess.label), food: ChoiceOption.all(\FoodControl.label),
             joints: Joint.allCases.map { JointOption(id: $0.rawValue, label: $0.label, paired: $0.isPaired) },
             sides: ChoiceOption.all(\BodySide.label), severities: ChoiceOption.all(\InjurySeverity.label),
@@ -374,22 +375,27 @@ extension CheckInDraftView {
         self.init(
             tests: draft.tests.map(MobilityEntryView.init),
             ids: Dictionary(uniqueKeysWithValues: draft.ids.map { ($0.key.rawValue, $0.value.uuidString) }), benchmark: draft.benchmark.rawValue,
-            benchmarkValue: draft.benchmarkValue, recordTime: draft.recordTime, minutes: draft.minutes, seconds: draft.seconds,
+            enteredFor: draft.benchmark.rawValue, benchmarkValue: draft.benchmarkValue, recordTime: draft.hasBenchmark, minutes: draft.minutes,
+            seconds: draft.seconds,
             benchmarkID: draft.benchmarkID.uuidString)
     }
 
     /// The draft it is: every test offered, each with the id it's saved under. One that's missing is refused, as `CheckInDraft` would give
     /// it a new one, and the next save a second row.
+    ///
+    /// It's built on the benchmark its value was entered for, and "Record it" and the one picked are then done to it as iOS's switch and
+    /// picker do them. So the value goes when it should however the draft came to say so.
     func draft() throws(LiftCoreError) -> CheckInDraft {
-        var draft = CheckInDraft(benchmark: try LiftApp.named(benchmark, "benchmark"))
+        var draft = CheckInDraft(benchmark: try LiftApp.named(enteredFor, "benchmark"))
         for index in draft.tests.indices {
             let test = draft.tests[index].test
             guard let entry = tests.first(where: { $0.test == test.rawValue }) else { throw .invalidRequest("No \(test.rawValue) in the check-in") }
             draft.tests[index] = try entry.draft(test)
             draft.ids[test] = try LiftApp.id(ids[test.rawValue], "\(test.rawValue) result")
         }
-        draft.record(recordTime)
         draft.benchmarkValue = benchmarkValue
+        draft.record(recordTime)
+        draft.choose(try LiftApp.named(benchmark, "benchmark"))
         draft.minutes = clamp(minutes, CheckInDraft.minutesRange.lowerBound, CheckInDraft.minutesRange.upperBound)
         draft.seconds = clamp(seconds, CheckInDraft.secondsRange.lowerBound, CheckInDraft.secondsRange.upperBound)
         draft.benchmarkID = try LiftApp.id(benchmarkID, "benchmark result")
@@ -423,7 +429,7 @@ extension CheckInScreen {
         self.init(
             draft: CheckInDraftView(draft), tests: draft.tests.map(MobilityTestView.init),
             benchmarks: ChoiceOption.all(\EnduranceBenchmark.label, detail: \.instructions), benchmarkMeasure: draft.benchmark.measure.rawValue,
-            benchmarkRefused: refusals.numbers.contains(.benchmark), refusedNews: refusals.news, recorded: draft.hasBenchmark,
+            benchmarkRefused: refusals.numbers.contains(.benchmark), refusedNews: refusals.news,
             minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange), canSave: draft.canSave, done: done)
     }
 }

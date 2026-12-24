@@ -169,8 +169,8 @@ data class ActivityScreen(
 )
 
 /**
- * What the check-in asks for. A change with a rule of its own is named in [changed], with what it takes; anything else (a rating,
- * whether it hurt, the time's minutes and seconds) is only changed in the draft.
+ * What the check-in asks for. What Swift has to read or time is named in [changed], with what it takes: a typed number and a hold.
+ * Anything else (a rating, whether it hurt, the benchmark, "Record it", the time's minutes and seconds) is only changed in the draft.
  */
 @Serializable
 data class CheckInRequest(
@@ -179,16 +179,17 @@ data class CheckInRequest(
      * one that was refused saves nothing, and the next, once it has been said, saves what shows.
      */
     val save: Boolean,
-    /** "benchmark", "value", "record", "holdStart" or "holdStop". */
+    /** "value", "holdStart" or "holdStop". */
     val changed: String?,
     /** holdStart and holdStop: which test. Swift times it from the call's now. */
     val test: String?,
-    /** benchmark: the one picked, beside [draft]'s, whose value it drops. */
-    val benchmark: String?,
     /** value: the metres or floors as typed; nothing typed clears them. */
     val text: String?,
-    /** record: "Record it", switched on or off. */
-    val record: Boolean?,
+    /**
+     * value: the benchmark they were typed for, by its id. When the draft has another by the time they get to Swift, they're left
+     * alone: 80 floors aren't 80 metres.
+     */
+    val benchmark: String?,
     /** Null to open the check-in, and only then. */
     val draft: CheckInDraftView?,
 )
@@ -200,11 +201,19 @@ data class CheckInDraftView(
     val tests: List<MobilityEntryView>,
     /** The id each test's result is saved under, by the test. Sent back whole: a request without one of them is refused. */
     val ids: Map<String, String>,
-    /** One of [CheckInScreen.benchmarks]' ids. */
+    /** The one picked, one of [CheckInScreen.benchmarks]' ids. Picking another is a change to this, and to nothing else here. */
     val benchmark: String,
+    /**
+     * The one [benchmarkValue] and [recordTime] were entered for: Swift's to set, and sent back as it came. It's how Swift knows that
+     * another has been picked since, and drops them.
+     */
+    val enteredFor: String,
     /** Metres or floors, as last read. */
     val benchmarkValue: Double?,
-    /** Whether a timed benchmark is recorded. What the switch shows is [CheckInScreen.recorded]. */
+    /**
+     * "Record it", what the switch shows and what it changes: whether Save keeps the benchmark. For metres and floors Swift answers it
+     * on once there's a value; switched off, the value goes, and switched on without one it comes back off.
+     */
     val recordTime: Boolean,
     /** A timed benchmark's time. */
     val minutes: Int,
@@ -238,8 +247,6 @@ data class CheckInScreen(
     val benchmarkRefused: Boolean,
     /** Moves each time there is something to say of that: it was refused, or held a Save. */
     val refusedNews: Int,
-    /** What "Record it" shows: whether Save keeps the benchmark. */
-    val recorded: Boolean,
     val minutes: Bounds,
     val seconds: Bounds,
     val canSave: Boolean,
