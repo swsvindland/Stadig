@@ -186,22 +186,93 @@ extension MacroCoreSuites {
         }
 
         /// The names each case goes by, which Kotlin picks words and colours by: its constants are held to the same file.
+        ///
+        /// `OwnTargets.Source` has a third case that isn't here. `startingPoint` is where setup's own sheet of targets starts, and
+        /// what's analysed never has it (`MacroAnalyst` sets the plan's or the assessment's). The line under the person's own
+        /// targets is an `OwnTargetsLine`, which can't say it.
         @Test func plansNamesMatchTheContract() throws {
-            let places: [PlanPlace] = [.phase(start: HandPlan.day(0), end: HandPlan.day(6)), .assessment(day: 1, of: 21), .plan]
-            let trends: [TrendLine] = [.none, .change(0, nil, own: false), .aims(0, 0)]
-            let energies: [PhaseKind.Energy] = [.deficit, .maintenance, .surplus]
-            let verdicts: [PhasePace.Verdict] = [.onPace, .faster, .slower, .offCourse]
-            let surenesses: [MaintenanceEstimate.Sureness] = [.good, .fair, .wide]
-            let bases: [MaintenanceEstimate.Basis] = [.formula, .blended, .data]
-            let checkIns: [NextCheckInFacts.When] = [.today, .week, .later]
-            let sources: [OwnTargets.Source] = [.plan, .maintenance]
-            try check(
-                [
-                    "places": places.map { MacroPlanPlace($0).kind }, "offers": PlansOnOffer.Kind.allCases.map(\.rawValue),
-                    "energies": energies.map(\.rawValue), "trends": trends.map { MacroTrend($0, in: .kg).kind },
-                    "verdicts": verdicts.map(\.rawValue), "sureness": surenesses.map(\.rawValue), "bases": bases.map(\.rawValue),
-                    "nextCheckIns": checkIns.map(\.rawValue), "ownSources": sources.map(\.rawValue),
-                ], against: "macro-plan-names.json")
+            func cases<Case>(from first: Case, _ next: @escaping (Case) -> Case?, _ name: (Case) -> String) -> [String] {
+                sequence(first: first, next: next).map(name)
+            }
+            let places = cases(from: .phase(start: HandPlan.day(0), end: HandPlan.day(6)), Self.following) { MacroPlanPlace($0).kind }
+            let trends = cases(from: TrendLine.none, Self.following) { MacroTrend($0, in: .kg).kind }
+            let own = cases(from: .plan(kcal: 2_000, protein: 150), Self.following) { MacroOwnLine($0, since: nil).source }
+            let names = [
+                "places": places, "offers": PlansOnOffer.Kind.allCases.map(\.rawValue),
+                "energies": cases(from: PhaseKind.Energy.deficit, Self.following, \.rawValue), "trends": trends,
+                "verdicts": cases(from: PhasePace.Verdict.onPace, Self.following, \.rawValue),
+                "sureness": cases(from: MaintenanceEstimate.Sureness.good, Self.following, \.rawValue),
+                "bases": cases(from: MaintenanceEstimate.Basis.formula, Self.following, \.rawValue),
+                "nextCheckIns": cases(from: NextCheckInFacts.When.today, Self.following, \.rawValue), "ownSources": own,
+            ]
+            try check(names, against: "macro-plan-names.json")
+            #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
+        }
+
+        // As with Today's places, a new case stops these compiling until it has its turn.
+
+        static func following(_ place: PlanPlace) -> PlanPlace? {
+            switch place {
+            case .phase: .assessment(day: 1, of: 21)
+            case .assessment: .plan
+            case .plan: nil
+            }
+        }
+
+        static func following(_ trend: TrendLine) -> TrendLine? {
+            switch trend {
+            case .none: .change(0, nil, own: false)
+            case .change: .aims(0, 0)
+            case .aims: nil
+            }
+        }
+
+        static func following(_ line: OwnTargetsLine) -> OwnTargetsLine? {
+            switch line {
+            case .plan: .maintenance(kcal: 2_600)
+            case .maintenance: nil
+            }
+        }
+
+        static func following(_ energy: PhaseKind.Energy) -> PhaseKind.Energy? {
+            switch energy {
+            case .deficit: .maintenance
+            case .maintenance: .surplus
+            case .surplus: nil
+            }
+        }
+
+        static func following(_ verdict: PhasePace.Verdict) -> PhasePace.Verdict? {
+            switch verdict {
+            case .onPace: .faster
+            case .faster: .slower
+            case .slower: .offCourse
+            case .offCourse: nil
+            }
+        }
+
+        static func following(_ sureness: MaintenanceEstimate.Sureness) -> MaintenanceEstimate.Sureness? {
+            switch sureness {
+            case .good: .fair
+            case .fair: .wide
+            case .wide: nil
+            }
+        }
+
+        static func following(_ basis: MaintenanceEstimate.Basis) -> MaintenanceEstimate.Basis? {
+            switch basis {
+            case .formula: .blended
+            case .blended: .data
+            case .data: nil
+            }
+        }
+
+        static func following(_ when: NextCheckInFacts.When) -> NextCheckInFacts.When? {
+            switch when {
+            case .today: .week
+            case .week: .later
+            case .later: nil
+            }
         }
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same two files to

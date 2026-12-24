@@ -263,6 +263,18 @@ struct PlanFactsTests {
         #expect(own.saidSince(on: monday.adding(days: 1)) == monday && own.saidSince(on: monday.adding(days: 40)) == monday)
     }
 
+    @Test func underOwnTargetsTheLineSaysThePlansNumbersOrMaintenance() {
+        var analysis = PlanStartTests().analysis()
+        analysis.planNumbers = MacroTargets(kcal: 2_150, protein: 165, carbs: 230, fat: 60)
+        analysis.maintenance.kcal = 2_610
+        analysis.planSource = .plan
+        #expect(analysis.ownTargetsLine == .plan(kcal: 2_150, protein: 165))
+        analysis.planSource = .maintenance
+        #expect(analysis.ownTargetsLine == .maintenance(kcal: 2_610), "the assessment sets no calories")
+        analysis.planSource = .startingPoint
+        #expect(analysis.ownTargetsLine == .maintenance(kcal: 2_610), "nor does setup")
+    }
+
     // MARK: The history
 
     @Test func theHistoryIsTheLastEightNewestFirst() {
@@ -292,6 +304,13 @@ struct PlanFactsTests {
         #expect(line(-0.6, .slower, aim: nil) == .change(-0.6, .slower, own: false))
         #expect(line(-0.6, nil, aim: nil) == .change(-0.6, nil, own: false), "the plan's, with no phase to judge by")
         #expect(line(nil, .onPace, aim: -0.5) == .none && line(nil, nil, aim: nil) == .none)
+    }
+
+    @Test func aWeeklyChangeHasASignOnceItReadsAsOne() {
+        // Two decimals are shown, so anything up to half of the last of them is "0.00", which goes neither way.
+        #expect([0.0051, 0.44, 12].allSatisfy { TrendLine.sign(of: $0) == .plus })
+        #expect([-0.0051, -1.09, -12].allSatisfy { TrendLine.sign(of: $0) == .minus })
+        #expect([0.005, 0.004, 0, -0.0, -0.004, -0.005].allSatisfy { TrendLine.sign(of: $0) == nil })
     }
 
     @Test func theFinishLineIsSaidInACutAlone() throws {
@@ -330,6 +349,26 @@ struct PlanFactsTests {
         #expect(shown([.leaner], readsLift: false) == nil && shown([.leaner], readsLift: false, own: 86) == nil)
         #expect(shown([.leaner], readsLift: false, tape: true) == FinishWaist(own: nil, profile: profile))
         #expect(shown([.stronger], readsLift: false, tape: true) == nil)
+    }
+
+    /// Goals, height and units change in Settings, or in Stadig Lift, before the next analysis is in. Plan's line is of the
+    /// person as they are now, so it follows the profile it's given and not the one the analysis was made with.
+    @Test func theFinishLineIsForTheProfileItsGiven() throws {
+        let person = WeeklyCheckInTests()
+        var state = person.state(today: person.cutStart.adding(days: 9), strength: .onPace, checkIns: [person.checkIn(on: person.cutStart)])
+        state.profile.goals = [.leaner]
+        let leaner = MacroAnalyst.analyse(state)
+        var now = state.profile
+        now.heightCm = 200
+        now.units.length = .inch
+        // 0.46 of 200 cm is 92 cm: 36.2 inches, to the quarter.
+        #expect(leaner.finishWaist(own: nil, profile: now) == FinishWaist(value: 36.25, unit: .inch, isDefault: true))
+        #expect(leaner.finishWaist(own: nil, profile: state.profile) != leaner.finishWaist(own: nil, profile: now))
+        now.goals = [.stronger]
+        #expect(leaner.finishWaist(own: nil, profile: now) == nil, "Leaner was given up since")
+        state.profile.goals = [.stronger]
+        now.goals = [.leaner]
+        #expect(MacroAnalyst.analyse(state).finishWaist(own: nil, profile: now) != nil, "Leaner was chosen since")
     }
 
     // MARK: Maintenance

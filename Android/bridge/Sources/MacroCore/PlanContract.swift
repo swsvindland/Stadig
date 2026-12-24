@@ -6,12 +6,11 @@ import Foundation
 // its sign, to two decimals.
 
 /// The Plan tab. With a plan it has `phase`, `targets`, `year` and `nextCheckIn`; without one, the `assessment` and the
-/// `recommendation`, with the `targets` only when they're the person's own. Before setup there's the day and nothing else.
+/// `recommendation`, with the `targets` only when they're the person's own. Before setup there's none of it.
 struct MacroPlanScreen: Codable, Equatable {
     /// What the store's writes and the finished analyses had come to (`MacroAppStatus`) when this was made.
     var revision: Int
     var analysis: Int
-    var today: String
     var place: MacroPlanPlace
     /// Whether there's a plan for Replan to plan again.
     var canReplan: Bool
@@ -146,8 +145,8 @@ struct MacroNextWeek: Codable, Equatable {
 struct MacroOwnLine: Codable, Equatable {
     /// Nil when they're from today.
     var since: String?
-    /// An `OwnTargets.Source` raw value. "plan": the plan would set `kcal` and `protein`. "maintenance": the assessment sets none,
-    /// and `kcal` is maintenance so far.
+    /// An `OwnTargetsLine`. "plan": the plan would set `kcal` and `protein`. "maintenance": the assessment sets none, and `kcal` is
+    /// maintenance so far.
     var source: String
     var kcal: Int
     var protein: Int?
@@ -264,6 +263,8 @@ struct MacroPhaseKind: Codable, Equatable {
     var id: String
     var label: String
     var recommended: Bool
+    /// Whether choosing it asks how long it runs, one of the screen's `lengths`, before it starts.
+    var asksLength: Bool
 }
 
 /// How long a mini-cut can run, from today.

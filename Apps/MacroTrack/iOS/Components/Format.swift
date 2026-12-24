@@ -25,14 +25,17 @@ enum Format {
 
     /// "−0.4 kg a week"
     static func weeklyChange(_ kg: Double, unit: WeightUnit) -> String {
-        let value = unit.fromKilograms(kg)
-        let sign = value > 0.005 ? "+" : value < -0.005 ? "−" : ""
-        return "\(sign)\(abs(value).formatted(.number.precision(.fractionLength(2)))) \(unit.symbol) a week"
+        "\(signed(unit.fromKilograms(kg))) \(unit.symbol) a week"
     }
 
-    /// "−1.09", "+0.20": a change with its sign, to two places.
+    /// "−1.09", "+0.20": a change with its sign, to two places, and none on one that comes to nothing (`TrendLine.sign`).
     static func signed(_ value: Double) -> String {
-        let sign = value > 0.005 ? "+" : value < -0.005 ? "−" : ""
+        let sign =
+            switch TrendLine.sign(of: value) {
+            case .plus: "+"
+            case .minus: "−"
+            case nil: ""
+            }
         return "\(sign)\(abs(value).formatted(.number.precision(.fractionLength(2))))"
     }
 

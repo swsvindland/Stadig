@@ -9,14 +9,13 @@ import kotlinx.serialization.Serializable
 
 /**
  * The Plan tab. With a plan it has [phase], [targets], [year] and [nextCheckIn]; without one, the [assessment] and the
- * [recommendation], with the [targets] only when they're the person's own. Before setup there's the day and nothing else.
+ * [recommendation], with the [targets] only when they're the person's own. Before setup there's none of it.
  */
 @Serializable
 data class MacroPlanScreen(
     /** What the store's writes and the finished analyses had come to ([MacroAppStatus]) when this was made. */
     val revision: Long,
     val analysis: Long,
-    val today: String,
     val place: MacroPlanPlace,
     /** Whether there's a plan for Replan to plan again. */
     val canReplan: Boolean,
@@ -383,6 +382,8 @@ data class MacroPhaseKind(
     val id: String,
     val label: String,
     val recommended: Boolean,
+    /** Whether choosing it asks how long it runs, one of the screen's lengths, before it starts. */
+    val asksLength: Boolean,
 )
 
 /** How long a mini-cut can run, from today. */

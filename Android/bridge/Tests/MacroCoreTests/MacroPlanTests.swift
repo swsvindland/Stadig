@@ -139,11 +139,11 @@ extension MacroCoreSuites {
 
         // MARK: Before a plan
 
-        @Test func beforeSetupTheresOnlyTheDay() throws {
+        @Test func beforeSetupTheresNothingToShow() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             #expect(
                 try app.planJSON(nowMillis: Self.now, zoneID: HandLog.newYork)
-                    == #"{"analysis":1,"canReplan":false,"place":{"kind":"plan"},"revision":0,"today":"2026-12-14"}"#)
+                    == #"{"analysis":1,"canReplan":false,"place":{"kind":"plan"},"revision":0}"#)
             #expect(try HandPlan.replan(app) == nil)
             #expect(throws: MacroCoreError.self) { try HandPlan.chooser(app, over: UUID().uuidString) }
         }
@@ -151,7 +151,7 @@ extension MacroCoreSuites {
         @Test func theAssessmentShowsItsDayAndAnEarlyLook() throws {
             let app = try MacroTodayTests.setUp(at: HandLog.at(9, daysAgo: 8))
             let screen = try HandPlan.plan(app)
-            #expect(screen.today == HandLog.today && screen.place == MacroPlanPlace(kind: "assessment", day: 9, of: 21))
+            #expect(screen.place == MacroPlanPlace(kind: "assessment", day: 9, of: 21))
             #expect(!screen.canReplan && screen.goals == nil && screen.decision == nil && screen.check == nil && screen.next == nil)
             #expect(screen.phase == nil && screen.targets == nil && screen.year == nil && screen.nextCheckIn == nil)
 
@@ -194,8 +194,7 @@ extension MacroCoreSuites {
             // What they'd eat without their own is the maintenance to the nearest ten. The line says the maintenance itself.
             var analysis = try #require(app.analysed(at: HandLog.moment(Self.evening)).analysed.analysis)
             analysis.maintenance.kcal = 2_634
-            let own = try #require(analysis.own)
-            #expect(MacroOwnLine(own, analysis, today: Self.monday).kcal == 2_634)
+            #expect(MacroOwnLine(analysis.ownTargetsLine, since: nil).kcal == 2_634)
         }
 
         // MARK: Under a plan
@@ -365,8 +364,10 @@ extension MacroCoreSuites {
             #expect(try HandPlan.sixCentimetresToGo(imperial).phase?.progress == "2.5 in to your finish line")
         }
 
-        /// Without it there's no tape to ask for and no training to plan round, so nothing on these pages may send anyone there.
+        /// Without it there's no tape to ask for and no training to plan round, so nothing on these pages may send anyone there, or
+        /// speak of what only it has: the waist and body fat it measures, and how strength is going.
         @Test func nothingOnThePageNamesStadigLift() throws {
+            let onlyLifts = ["stadig", "lift", "deload", "waist", "tape", "measure", "body fat", "strength"]
             let finished = try HandPlan.app(HandPlan.made([(.maintenance, 4)], from: -28))
             let untaped = try HandPlan.app(HandPlan.made([(.cut, 10)], from: -28, managed: true, goals: [.leaner]))
             #expect(try HandPlan.plan(untaped).phase?.progress == nil, "nobody is asked for a tape")
@@ -379,7 +380,7 @@ extension MacroCoreSuites {
                 var pages = try app.planJSON(nowMillis: Self.now, zoneID: HandLog.newYork)
                 pages += try app.replanJSON(requestJSON: request, nowMillis: Self.now, zoneID: HandLog.newYork)
                 pages += BridgeJSON.string(try HandPlan.chooser(app, over: ""))
-                #expect(!pages.contains("Stadig") && !pages.contains("Lift") && !pages.contains("deload"), "\(pages)")
+                #expect(onlyLifts.filter(pages.lowercased().contains).isEmpty, "\(pages)")
             }
         }
     }

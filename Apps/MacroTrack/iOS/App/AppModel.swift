@@ -1799,9 +1799,6 @@ final class AppModel {
         updateSettings { $0.finishWaistCm = cm }
     }
 
-    /// The finish line's waist in the person's length unit, their own or the default.
-    var finishWaist: FinishWaist? { profile.map { FinishWaist(own: settings.finishWaistCm, profile: $0) } }
-
     /// The plan as the store has it now, for an edit that mustn't undo one synced in a moment before.
     private var storedPlan: PhasePlan? { MacroReading.plan(store.all(PhasePlan.self)) }
 

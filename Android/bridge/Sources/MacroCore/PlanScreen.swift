@@ -12,7 +12,7 @@ extension MacroPlanScreen {
         let plan = records.plan
         func card(_ offer: PlansOnOffer.Offer?) -> MacroOffer? { offer.map { MacroOffer($0, analysis, moment) } }
         self.init(
-            revision: status.revision, analysis: status.analysis, today: today.iso, place: MacroPlanPlace(analysis?.planPlace ?? .plan),
+            revision: status.revision, analysis: status.analysis, place: MacroPlanPlace(analysis?.planPlace ?? .plan),
             canReplan: plan != nil, goals: PlanEdits.goalsChange(analysis, plan: plan, nextPlan: offers.plans.nextPlan)?.text,
             decision: plan.flatMap { plan in PlanEdits.decision(of: plan, today: today).map { MacroPlanDecision($0, of: plan) } },
             check: card(offers.check), next: card(offers.next), recommendation: card(offers.recommendation))
@@ -90,7 +90,7 @@ extension MacroTargetsCard {
             hasPlan: plan != nil, kcal: targets.kcal.map(whole), allMacros: allMacros, protein: targets.protein.map(whole),
             carbs: allMacros ? targets.carbs.map(whole) : nil, fat: allMacros ? targets.fat.map(whole) : nil,
             nextWeek: analysis.nextWeek.flatMap { MacroNextWeek($0, allMacros: allMacros) },
-            own: analysis.own.map { MacroOwnLine($0, analysis, today: today) }, note: targets.noteOnPlan,
+            own: analysis.own.map { MacroOwnLine(analysis.ownTargetsLine, since: $0.saidSince(on: today)) }, note: targets.noteOnPlan,
             trend: MacroTrend(analysis.trendLine, in: unit), reasons: plan?.reasons ?? [], confidence: plan?.confidence)
     }
 }
@@ -106,11 +106,12 @@ extension MacroNextWeek {
 }
 
 extension MacroOwnLine {
-    init(_ own: OwnTargets.InForce, _ analysis: MacroAnalysis, today: Day) {
-        let plans = analysis.planSource == .plan
-        self.init(
-            since: own.saidSince(on: today)?.iso, source: analysis.planSource.rawValue,
-            kcal: whole(plans ? analysis.planNumbers.kcal : analysis.maintenance.kcal), protein: plans ? whole(analysis.planNumbers.protein) : nil)
+    /// `since` is nil when they're from today.
+    init(_ line: OwnTargetsLine, since: Day?) {
+        switch line {
+        case .plan(let kcal, let protein): self.init(since: since?.iso, source: "plan", kcal: whole(kcal), protein: whole(protein))
+        case .maintenance(let kcal): self.init(since: since?.iso, source: "maintenance", kcal: whole(kcal))
+        }
     }
 }
 
@@ -133,7 +134,12 @@ extension MacroWeight {
     /// A week's change, `kg` in the person's unit: two decimals with its sign, and none on one that comes to nothing.
     init(weekly kg: Double, in unit: WeightUnit) {
         let value = unit.fromKilograms(kg)
-        let sign = value > 0.005 ? "+" : value < -0.005 ? "-" : ""
+        let sign =
+            switch TrendLine.sign(of: value) {
+            case .plus: "+"
+            case .minus: "-"
+            case nil: ""
+            }
         self.init(text: sign + rounded(abs(value), decimals: 2...2), unit: unit.symbol)
     }
 }
@@ -175,7 +181,7 @@ extension MacroChooserScreen {
         self.init(
             over: offer.id.uuidString, own: analysis?.own != nil,
             kinds: PhaseChoice.all(over: offer.plan).map {
-                MacroPhaseKind(id: $0.kind.rawValue, label: $0.kind.label, recommended: $0.isRecommended)
+                MacroPhaseKind(id: $0.kind.rawValue, label: $0.kind.label, recommended: $0.isRecommended, asksLength: $0.asksLength)
             },
             lengths: lengths.map {
                 MacroCutLength(id: $0.id, label: $0.label, end: $0.range.end.iso, trip: $0.isTrip, chosen: $0.id == chosen?.id)

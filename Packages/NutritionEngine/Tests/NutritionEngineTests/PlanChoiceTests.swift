@@ -68,6 +68,10 @@ struct PlanChoiceTests {
         #expect(PhaseChoice.all(over: over).allSatisfy { !$0.isRecommended } && PhaseChoice.all(over: over).count == 6)
     }
 
+    @Test func onlyAMiniCutAsksForItsLength() {
+        #expect(PhaseChoice.all(over: recommended("Cut for 8 weeks.")).filter(\.asksLength).map(\.kind) == [.miniCut])
+    }
+
     @Test func theTripComesFirstAndIsChosen() {
         let trip = DayRange(monday, monday.adding(days: 19))
         let choices = MiniCutChoice.all(today: monday, trip: trip)

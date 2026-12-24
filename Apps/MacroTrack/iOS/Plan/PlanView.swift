@@ -413,7 +413,8 @@ struct TargetsCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Pill(text: "Your own", color: .accentColor)
-                Text(ownWords(own)).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+                Text(Self.ownWords(own, analysis, today: model.today)).font(.caption).foregroundStyle(Ink.text2).fixedSize(
+                    horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("plan.ownTargets")
@@ -431,14 +432,13 @@ struct TargetsCard: View {
         }
     }
 
-    func ownWords(_ own: OwnTargets.InForce) -> String {
-        let since = own.saidSince(on: model.today).map { "Since \(Format.day($0, style: .dateTime.month(.abbreviated).day()))." } ?? "From today."
-        let plan = analysis.planNumbers
-        switch analysis.planSource {
-        case .plan:
-            return "\(since) The plan would set \(Format.kcal(plan.kcal)) and \(Format.grams(plan.protein)) protein."
-        case .maintenance, .startingPoint:
-            return "\(since) The assessment sets no calories; your maintenance is about \(Format.kcal(analysis.maintenance.kcal)) so far."
+    static func ownWords(_ own: OwnTargets.InForce, _ analysis: MacroAnalysis, today: Day) -> String {
+        let since = own.saidSince(on: today).map { "Since \(Format.day($0, style: .dateTime.month(.abbreviated).day()))." } ?? "From today."
+        switch analysis.ownTargetsLine {
+        case .plan(let kcal, let protein):
+            return "\(since) The plan would set \(Format.kcal(kcal)) and \(Format.grams(protein)) protein."
+        case .maintenance(let kcal):
+            return "\(since) The assessment sets no calories; your maintenance is about \(Format.kcal(kcal)) so far."
         }
     }
 
@@ -859,7 +859,7 @@ struct PhaseChooser: View {
                     ForEach(PhaseChoice.all(over: recommended)) { choice in
                         let kind = choice.kind
                         Button {
-                            start(kind)
+                            start(choice)
                         } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -904,12 +904,12 @@ struct PhaseChooser: View {
         }
     }
 
-    private func start(_ kind: PhaseKind) {
-        guard kind != .miniCut else {
+    private func start(_ choice: PhaseChoice) {
+        guard !choice.asksLength else {
             choosingLength = true
             return
         }
-        model.choose(kind, over: recommended)
+        model.choose(choice.kind, over: recommended)
         dismiss()
     }
 }

@@ -44,7 +44,6 @@ object PlanFixtures {
         MacroPlanScreen(
             revision = 3,
             analysis = 2,
-            today = "2026-12-14",
             place = MacroPlanPlace(kind = MacroPlanPlaces.ASSESSMENT, start = null, end = null, day = 9, of = 21),
             canReplan = false,
             goals = null,
@@ -93,7 +92,6 @@ object PlanFixtures {
         MacroPlanScreen(
             revision = 6,
             analysis = 1,
-            today = "2026-12-14",
             place = MacroPlanPlace(kind = MacroPlanPlaces.PLAN, start = null, end = null, day = null, of = null),
             canReplan = false,
             goals = null,
@@ -153,7 +151,6 @@ object PlanFixtures {
         MacroPlanScreen(
             revision = 5,
             analysis = 3,
-            today = "2026-12-20",
             place =
                 MacroPlanPlace(
                     kind = MacroPlanPlaces.PHASE,
@@ -271,7 +268,6 @@ object PlanFixtures {
         MacroPlanScreen(
             revision = 4,
             analysis = 2,
-            today = "2026-12-14",
             place =
                 MacroPlanPlace(
                     kind = MacroPlanPlaces.PHASE,
@@ -402,7 +398,6 @@ object PlanFixtures {
         MacroPlanScreen(
             revision = 4,
             analysis = 2,
-            today = "2026-12-14",
             place =
                 MacroPlanPlace(
                     kind = MacroPlanPlaces.PHASE,
@@ -514,12 +509,27 @@ object PlanFixtures {
             own = false,
             kinds =
                 listOf(
-                    MacroPhaseKind(id = "cut", label = "Cut", recommended = true),
-                    MacroPhaseKind(id = "miniCut", label = "Mini-cut", recommended = false),
-                    MacroPhaseKind(id = "maintenance", label = "Maintenance", recommended = false),
-                    MacroPhaseKind(id = "reverseDiet", label = "Reverse diet", recommended = false),
-                    MacroPhaseKind(id = "recomp", label = "Recomp", recommended = false),
-                    MacroPhaseKind(id = "leanBulk", label = "Lean bulk", recommended = false),
+                    MacroPhaseKind(id = "cut", label = "Cut", recommended = true, asksLength = false),
+                    MacroPhaseKind(id = "miniCut", label = "Mini-cut", recommended = false, asksLength = true),
+                    MacroPhaseKind(
+                        id = "maintenance",
+                        label = "Maintenance",
+                        recommended = false,
+                        asksLength = false,
+                    ),
+                    MacroPhaseKind(
+                        id = "reverseDiet",
+                        label = "Reverse diet",
+                        recommended = false,
+                        asksLength = false,
+                    ),
+                    MacroPhaseKind(id = "recomp", label = "Recomp", recommended = false, asksLength = false),
+                    MacroPhaseKind(
+                        id = "leanBulk",
+                        label = "Lean bulk",
+                        recommended = false,
+                        asksLength = false,
+                    ),
                 ),
             lengths =
                 listOf(
@@ -568,12 +578,27 @@ object PlanFixtures {
             own = false,
             kinds =
                 listOf(
-                    MacroPhaseKind(id = "cut", label = "Cut", recommended = true),
-                    MacroPhaseKind(id = "miniCut", label = "Mini-cut", recommended = false),
-                    MacroPhaseKind(id = "maintenance", label = "Maintenance", recommended = false),
-                    MacroPhaseKind(id = "reverseDiet", label = "Reverse diet", recommended = false),
-                    MacroPhaseKind(id = "recomp", label = "Recomp", recommended = false),
-                    MacroPhaseKind(id = "leanBulk", label = "Lean bulk", recommended = false),
+                    MacroPhaseKind(id = "cut", label = "Cut", recommended = true, asksLength = false),
+                    MacroPhaseKind(id = "miniCut", label = "Mini-cut", recommended = false, asksLength = true),
+                    MacroPhaseKind(
+                        id = "maintenance",
+                        label = "Maintenance",
+                        recommended = false,
+                        asksLength = false,
+                    ),
+                    MacroPhaseKind(
+                        id = "reverseDiet",
+                        label = "Reverse diet",
+                        recommended = false,
+                        asksLength = false,
+                    ),
+                    MacroPhaseKind(id = "recomp", label = "Recomp", recommended = false, asksLength = false),
+                    MacroPhaseKind(
+                        id = "leanBulk",
+                        label = "Lean bulk",
+                        recommended = false,
+                        asksLength = false,
+                    ),
                 ),
             lengths =
                 listOf(

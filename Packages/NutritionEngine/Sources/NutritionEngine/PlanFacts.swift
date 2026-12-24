@@ -158,6 +158,21 @@ public enum TrendLine: Hashable, Sendable {
     /// How it's changing, and the change the person's own targets aim for (0 holds), while maintenance
     /// is still the formula's guess and there's no verdict to give.
     case aims(Double, Double)
+
+    /// Which way a week's change goes, in the unit it's shown in: nil for one that comes to nothing at the
+    /// two decimals changes are shown to, so "0.00" has no sign.
+    public static func sign(of change: Double) -> FloatingPointSign? {
+        if change > 0.005 { return .plus }
+        return change < -0.005 ? .minus : nil
+    }
+}
+
+/// What the line under the person's own targets sets them against, in kcal and grams.
+public enum OwnTargetsLine: Hashable, Sendable {
+    /// What the plan would set today.
+    case plan(kcal: Double, protein: Double)
+    /// The assessment sets no calories, so it's maintenance so far.
+    case maintenance(kcal: Double)
 }
 
 extension MacroAnalysis {
@@ -171,9 +186,18 @@ extension MacroAnalysis {
         return .change(change, pace, own: false)
     }
 
+    /// The line under the person's own targets, while they're on.
+    public var ownTargetsLine: OwnTargetsLine {
+        switch planSource {
+        case .plan: .plan(kcal: planNumbers.kcal, protein: planNumbers.protein)
+        case .maintenance, .startingPoint: .maintenance(kcal: maintenance.kcal)
+        }
+    }
+
     /// The finish line Plan shows and sets, the waist a managed cut runs to: with Leaner among the
     /// goals, and only where there's a way to tell how far it is (`FinishLine.canBeSeen`). `own` is the
-    /// waist the person set, in centimetres (`MacroSettings.finishWaistCm`).
+    /// waist the person set, in centimetres (`MacroSettings.finishWaistCm`), and `profile` theirs as it is
+    /// now, which can be newer than the one analysed.
     public func finishWaist(own: Double?, profile: SharedProfile) -> FinishWaist? {
         guard profile.goals.contains(.leaner), let managedInput, FinishLine.canBeSeen(managedInput) else { return nil }
         return FinishWaist(own: own, profile: profile)

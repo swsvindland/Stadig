@@ -1,31 +1,37 @@
 {
   "kinds" : [
     {
+      "asksLength" : false,
       "id" : "cut",
       "label" : "Cut",
       "recommended" : true
     },
     {
+      "asksLength" : true,
       "id" : "miniCut",
       "label" : "Mini-cut",
       "recommended" : false
     },
     {
+      "asksLength" : false,
       "id" : "maintenance",
       "label" : "Maintenance",
       "recommended" : false
     },
     {
+      "asksLength" : false,
       "id" : "reverseDiet",
       "label" : "Reverse diet",
       "recommended" : false
     },
     {
+      "asksLength" : false,
       "id" : "recomp",
       "label" : "Recomp",
       "recommended" : false
     },
     {
+      "asksLength" : false,
       "id" : "leanBulk",
       "label" : "Lean bulk",
       "recommended" : false

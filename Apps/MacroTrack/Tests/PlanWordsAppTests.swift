@@ -80,6 +80,36 @@ struct PlanWordsAppTests {
         #expect(said(.aims(0, -0.5)) == ["0.00 kg a week", "Yours aim for −0.50 kg a week."])
     }
 
+    @Test("A weekly change has a sign once it reads as one, to two decimals, on Plan, Week and Progress alike")
+    func signs() {
+        #expect(Format.weeklyChange(-1.09, unit: .kg) == "−1.09 kg a week" && Format.signed(-1.09) == "−1.09")
+        #expect(Format.weeklyChange(0.2, unit: .lb) == "+0.44 lb a week" && Format.signed(0.44) == "+0.44")
+        // In the unit it's said in: 0.004 kg comes to nothing, and is 0.009 lb.
+        #expect(Format.weeklyChange(0.004, unit: .kg) == "0.00 kg a week" && Format.weeklyChange(0.004, unit: .lb) == "+0.01 lb a week")
+        #expect([0.006, 0.005, 0, -0.005, -0.006].map(Format.signed) == ["+0.01", "0.00", "0.00", "0.00", "−0.01"])
+    }
+
+    @Test("Under the person's own targets Plan says what the plan would set, or in the assessment, maintenance so far")
+    func ownTargets() throws {
+        let environment = TestEnvironment()
+        let model = try ManagedPlanAppTests().cutting(environment, managed: true, on: ManagedPlanAppTests.thursday)
+        var analysis = try #require(model.analysis)
+        analysis.planNumbers = MacroTargets(kcal: 2_150.4, protein: 164.6, carbs: 230, fat: 60)
+        analysis.maintenance.kcal = 2_612.6
+        let set = OwnTargets.record(MacroTargets.grams(protein: 180, carbs: 210, fat: 60), on: monday, expenditure: 2_600, plan: nil)
+        let own = try #require(OwnTargets.inForce([set], due: nil, on: monday))
+        analysis.planSource = .plan
+        #expect(
+            TargetsCard.ownWords(own, analysis, today: monday.adding(days: 3))
+                == "Since Dec 14. The plan would set 2,150 kcal and 165 g protein.")
+        for source in [OwnTargets.Source.maintenance, .startingPoint] {
+            analysis.planSource = source
+            #expect(
+                TargetsCard.ownWords(own, analysis, today: monday)
+                    == "From today. The assessment sets no calories; your maintenance is about 2,613 kcal so far.")
+        }
+    }
+
     @Test("The next check-in is today, a weekday up to a week on, and a date after that")
     func nextCheckIn() {
         func said(_ days: Int) -> String { NextCheckInRow.day(monday.adding(days: days), today: monday) }
