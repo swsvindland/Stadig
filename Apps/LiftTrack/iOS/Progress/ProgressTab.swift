@@ -143,8 +143,7 @@ struct ProgressTab: View {
     /// "Upper / lower · week 2 of 4".
     private func blockLine(_ analysis: LiftAnalysis) -> String? {
         guard let mesocycle = analysis.mesocycle, let block = analysis.block else { return nil }
-        let week = min(block.weeksTotal, max(1, block.start.days(until: model.today) / 7 + 1))
-        return "\(mesocycle.split.label) · week \(week) of \(block.weeksTotal)"
+        return "\(mesocycle.split.label) · week \(block.weekNumber(on: model.today)) of \(block.weeksTotal)"
     }
 
     /// The phone's Progress laid out for width: Strength with each lift, your ratings and History on

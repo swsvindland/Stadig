@@ -29,7 +29,8 @@ struct BlockCalendar: View {
         .accessibilityLabel("Block calendar")
     }
 
-    private func label(_ week: BlockWeek) -> String {
+    /// Nothing on a row whose weeks are named above it.
+    private func label(_ week: BlockWeek?) -> String {
         switch week {
         case .loading(let i): "W\(i + 1)"
         case .deload: "Deload"

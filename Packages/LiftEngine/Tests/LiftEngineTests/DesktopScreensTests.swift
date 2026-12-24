@@ -144,6 +144,34 @@ struct ProgramLayoutTests {
         #expect(last.days.filter(\.inBlock).map(\.day).last == block.end)
         #expect(last.days.filter { !$0.inBlock }.allSatisfy { !$0.training })
     }
+
+    @Test("The calendar names no week of the block twice: a row takes the first of its days' weeks not named above, or none")
+    func theCalendarNamesNoWeekTwice() {
+        func rows(_ block: TrainingBlock) -> [ProgramLayout.CalendarWeek] {
+            ProgramLayout.calendar(block: block, trainingDays: [.monday], trained: [], vacations: [], today: block.start)
+        }
+        func from(_ day: Int, kind: BlockKind = .standard, loadingWeeks: Int = 5) -> TrainingBlock {
+            BlockScheduler.aligned(
+                TrainingBlock(
+                    kind: kind, start: Day(year: 2026, month: 11, day: day), loadingWeeks: loadingWeeks, deloadWeeks: kind == .assessment ? 0 : 1))
+        }
+        let loading: [BlockWeek?] = (0..<5).map(BlockWeek.loading)
+        // From a Friday, week 5's three days more share a row with the deload's first four.
+        let friday = from(6)
+        #expect(rows(friday).map(\.week) == loading + [.deload, nil])
+        // The rows are still seven days each from the block's first, for as long as it runs.
+        #expect(rows(friday).flatMap(\.days).map(\.day) == DayRange(friday.start, friday.start.adding(days: 48)).days)
+        #expect(rows(friday).flatMap(\.days).filter(\.inBlock).map(\.day) == friday.range.days)
+        // From a Thursday, week 5's row has the deload's first days, and the deload is named on its own.
+        #expect(rows(from(5)).map(\.week) == loading + [.deload])
+        #expect(rows(from(2)).map(\.week) == loading + [.deload])
+        // An assessment's days more have no name of their own.
+        #expect(rows(from(6, kind: .assessment, loadingWeeks: 4)).map(\.week) == Array(loading.prefix(4)) + [nil])
+        // A deload two weeks long is named on its first row.
+        var long = from(2)
+        long.endOverride = long.end.adding(days: 7)
+        #expect(rows(long).map(\.week) == loading + [.deload, nil])
+    }
 }
 
 @Suite("An exercise's own history")

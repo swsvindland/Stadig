@@ -23,6 +23,26 @@ struct PlanningTests {
         #expect(plan.deload == (analysis.block?.week(of: model.today) == .deload))
     }
 
+    @Test("Plan's strip has each week of a block begun on a Friday once, one of them now")
+    func theStripOfABlockFromAFriday() {
+        // Five weeks of loading, the last running on to Sunday, December 13, then the deload.
+        let block = BlockScheduler.aligned(TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 6), loadingWeeks: 5))
+        func said(on day: Int, away: [DayRange] = []) -> [String] {
+            let strip = WeekStrip(block: block, today: Day(year: 2026, month: 12, day: day), vacations: away)
+            return block.weeks.map { "\(strip.label($0.week)) \(strip.state($0))" }
+        }
+        #expect(said(on: 1) == ["Week 1 Done", "Week 2 Done", "Week 3 Done", "Week 4 Now", "Week 5 Heaviest", "Deload  "])
+        for day in 11...13 {
+            #expect(said(on: day) == ["Week 1 Done", "Week 2 Done", "Week 3 Done", "Week 4 Done", "Week 5 Now", "Deload  "], "December \(day)")
+        }
+        for day in 14...20 {
+            #expect(said(on: day) == ["Week 1 Done", "Week 2 Done", "Week 3 Done", "Week 4 Done", "Week 5 Done", "Deload Now"], "December \(day)")
+        }
+        // Two days away in week 5's last three are week 5's, not the deload's.
+        let away = DayRange(Day(year: 2026, month: 12, day: 11), Day(year: 2026, month: 12, day: 12))
+        #expect(said(on: 1, away: [away]).suffix(2) == ["Week 5 Away", "Deload  "])
+    }
+
     @Test("Short on time refits today's session to the minutes chosen")
     func refitToMinutes() throws {
         let model = TestApp().onboarded()

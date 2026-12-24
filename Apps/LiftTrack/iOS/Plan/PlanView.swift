@@ -156,7 +156,7 @@ struct PlanView: View {
     /// The block as the design draws it: its split, what it's for and the week, why, and the weeks
     /// as bars of their load.
     private func blockCard(_ mesocycle: Mesocycle, block: TrainingBlock, analysis: LiftAnalysis) -> some View {
-        let week = min(block.weeksTotal, max(1, block.start.days(until: model.today) / 7 + 1))
+        let week = block.weekNumber(on: model.today)
         let focus = block.kind == .standard ? "\(analysis.phase.kind.label) focus" : block.kind.label
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
@@ -423,29 +423,25 @@ struct WeekStrip: View {
     var carded = true
 
     var body: some View {
-        let weeks = max(1, block.weeksTotal)
         HStack(alignment: .bottom, spacing: 8) {
-            ForEach(0..<weeks, id: \.self) { index in
-                let start = block.start.adding(weeks: index)
-                let range = DayRange(start, start.adding(days: 6))
-                let week = block.week(of: start)
-                let current = range.contains(today)
-                let done = range.end < today
-                let away = vacations.contains { $0.overlaps(range) }
+            ForEach(block.weeks, id: \.week) { week in
+                let current = week.range.contains(today)
+                let done = week.range.end < today
+                let away = isAway(week)
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
                             .fill(current ? Color.accentColor : (done ? Ink.text3 : Ink.track))
-                            .frame(height: 44 * height(week))
+                            .frame(height: 44 * height(week.week))
                             .overlay {
                                 if away { Image(systemName: "airplane").font(.caption2).foregroundStyle(current ? Ink.onAccent : Ink.text) }
                             }
                     }
                     .frame(height: 44)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(label(week, index: index)).font(.caption.weight(.semibold)).foregroundStyle(current ? Ink.text : Ink.text2)
-                        Text(state(week, current: current, done: done, away: away)).font(.caption2).foregroundStyle(Ink.text3)
+                        Text(label(week.week)).font(.caption.weight(.semibold)).foregroundStyle(current ? Ink.text : Ink.text2)
+                        Text(state(week)).font(.caption2).foregroundStyle(Ink.text3)
                     }
                     .lineLimit(1)
                     // Seven weeks across a small phone leave each about 38 points.
@@ -455,7 +451,7 @@ struct WeekStrip: View {
                 .accessibilityElement(children: .combine)
                 // Its name and state, as drawn ("Week 3, Now"); a week away this week says both.
                 .accessibilityLabel(
-                    [label(week, index: index), state(week, current: current, done: done, away: away), away && current ? "this week" : ""]
+                    [label(week.week), state(week), away && current ? "this week" : ""]
                         .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
                         .joined(separator: ", "))
             }
@@ -474,21 +470,21 @@ struct WeekStrip: View {
         }
     }
 
-    private func label(_ week: BlockWeek, index: Int) -> String {
-        switch week {
-        case .deload: "Deload"
-        case .loading(let i): "Week \(i + 1)"
-        default: "Week \(index + 1)"
-        }
+    /// What a week's bar is called. The block's weeks are its loading weeks and its deload, no others.
+    func label(_ week: BlockWeek) -> String {
+        if case .loading(let i) = week { "Week \(i + 1)" } else { "Deload" }
     }
 
-    private func state(_ week: BlockWeek, current: Bool, done: Bool, away: Bool) -> String {
-        if away { return "Away" }
-        if current { return "Now" }
-        if done { return "Done" }
-        if case .loading(let i) = week, i + 1 == block.loadingWeeks, block.loadingWeeks > 1 { return "Heaviest" }
+    /// The one thing said under a week's name.
+    func state(_ week: TrainingBlock.Week) -> String {
+        if isAway(week) { return "Away" }
+        if week.range.contains(today) { return "Now" }
+        if week.range.end < today { return "Done" }
+        if case .loading(let i) = week.week, i + 1 == block.loadingWeeks, block.loadingWeeks > 1 { return "Heaviest" }
         return " "
     }
+
+    private func isAway(_ week: TrainingBlock.Week) -> Bool { vacations.contains { $0.overlaps(week.range) } }
 }
 
 struct DayCard: View {

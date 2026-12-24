@@ -79,7 +79,35 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
     /// The day benchmark tests and check-ins land: the end of the deload, when fresh.
     public var checkInDay: Day? { deloadRange?.end }
 
-    public var weeksTotal: Int { (start.days(until: end) + 1 + 6) / 7 }
+    /// One of a block's weeks: the run of days `week(of:)` gives one name.
+    public struct Week: Hashable, Sendable {
+        public var week: BlockWeek
+        public var range: DayRange
+    }
+
+    /// The block's weeks in order, each once: the loading weeks, the last with the days the block gained
+    /// (`BlockScheduler.aligned`) or cut short by an early deload or a trip, then the deload, one week
+    /// however long. Read off `week(of:)` a day at a time, not counted by sevens, so what's shown is what's
+    /// trained. A loading week the block never got to isn't one of them, and a block that ends before it
+    /// starts has none.
+    public var weeks: [Week] {
+        guard start <= end else { return [] }
+        var weeks: [Week] = []
+        for day in range.days {
+            let week = week(of: day)
+            if weeks.last?.week == week {
+                weeks[weeks.count - 1].range.end = day
+            } else {
+                weeks.append(Week(week: week, range: DayRange(day, day)))
+            }
+        }
+        return weeks
+    }
+
+    /// Which of `weeks` a day is in, counted from 1: the first before the block, the last after it.
+    public func weekNumber(on day: Day) -> Int { max(1, weeks.count { $0.range.start <= day }) }
+
+    public var weeksTotal: Int { weeks.count }
 }
 
 /// A block's length from Stadig Macro's plan (`BlockScheduler.fit`), and the phase it's planned for.

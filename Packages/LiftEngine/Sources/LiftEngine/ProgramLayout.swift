@@ -75,23 +75,29 @@ public enum ProgramLayout {
         public var inBlock: Bool { week != .before && week != .after }
     }
 
-    /// A week of the block, counted from the block's first day (as the week strip counts them).
+    /// A row of the calendar: seven days, counted from the block's first.
     public struct CalendarWeek: Hashable, Sendable, Identifiable {
         public var start: Day
-        public var week: BlockWeek
+        /// The week the row is named for: the first of its days' weeks that no row above is named for, so
+        /// no name is there twice. Nil when they all are: a last loading week or a deload over seven days
+        /// runs on into the next row.
+        public var week: BlockWeek?
         public var days: [CalendarDay]
 
         public var id: Day { start }
     }
 
-    /// The block's weeks, each its seven days from the block's start weekday: which are training
-    /// days, which were trained, the vacations, the deload, the check-in and today. A block a
-    /// vacation cut short ends early: the last week's days past the end are outside the block.
+    /// The block's days, seven to a row from the block's start weekday: which are training days,
+    /// which were trained, the vacations, the deload, the check-in and today. A block a vacation cut
+    /// short ends early: the last row's days past the end are outside the block.
     public static func calendar(
         block: TrainingBlock, trainingDays: Set<Weekday>, trained: Set<Day>, vacations: [DayRange], today: Day
     ) -> [CalendarWeek] {
         let checkIn = block.checkInDay
-        return (0..<max(1, block.weeksTotal)).map { index in
+        // By sevens, unlike the block's own weeks (`TrainingBlock.weeks`): a row is dates.
+        let rows = max(1, (block.start.days(until: block.end) + 7) / 7)
+        var named: Set<BlockWeek> = []
+        return (0..<rows).map { index in
             let start = block.start.adding(weeks: index)
             let days = (0..<7).map { offset -> CalendarDay in
                 let day = start.adding(days: offset)
@@ -102,7 +108,9 @@ public enum ProgramLayout {
                     day: day, week: week, training: inBlock && !away && trainingDays.contains(day.weekday), trained: trained.contains(day),
                     vacation: away, checkIn: day == checkIn, isToday: day == today)
             }
-            return CalendarWeek(start: start, week: block.week(of: start), days: days)
+            let week = days.first { $0.inBlock && !named.contains($0.week) }?.week
+            if let week { named.insert(week) }
+            return CalendarWeek(start: start, week: week, days: days)
         }
     }
 }
