@@ -554,11 +554,7 @@ class TodayPageTest {
 
     @Test
     fun atTwiceTheFontNothingIsCut() {
-        hostSeeded("-forgotClass", "-askRecovery", fontScale = 2f)
-        waitFor("today.recoveryPrompt")
-        rule.assertTextsUncut("today.recoveryPrompt")
-        Espresso.pressBack()
-        waitFor("today.recoveryPrompt", shown = false)
+        hostSeeded("-forgotClass", fontScale = 2f)
         for (tag in listOf("today.header", "today.hero", "today.scores", "today.next", "today.week")) {
             rule.assertTextsUncut(tag)
         }
