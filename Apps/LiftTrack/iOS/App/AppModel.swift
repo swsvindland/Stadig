@@ -628,7 +628,8 @@ final class AppModel {
     }
 
     func save(measurements m: BodyMeasurements) {
-        store.save(MeasurementRecord(m))
+        // Of two on one day the one saved last is the latest, which one that was only opened and saved as it is mustn't become.
+        if store.get(MeasurementRecord.self, id: m.id)?.measurements != m { store.save(MeasurementRecord(m)) }
         reload()
         if usesHealth { Task { await HealthBridge.shared.saveMeasurements(m) } }
     }
