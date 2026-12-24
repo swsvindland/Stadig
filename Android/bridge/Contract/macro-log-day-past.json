@@ -1,0 +1,247 @@
+{
+  "analysis" : 2,
+  "catchUpAll" : {
+    "kcal" : 720,
+    "meals" : 2
+  },
+  "day" : "2026-12-13",
+  "items" : [
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+          1797138000000,
+          1797141600000,
+          1797145200000,
+          1797148800000,
+          1797152400000,
+          1797156000000,
+          1797159600000
+        ],
+        "later" : [
+
+        ],
+        "offered" : [
+          1797163200000
+        ],
+        "shown" : [
+          1797163200000
+        ]
+      },
+      "id" : "hours-1797138000.0",
+      "kind" : "hours",
+      "timeMillis" : 1797138000000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "id" : "held-1797166800.0",
+      "kind" : "held",
+      "timeMillis" : 1797166800000,
+      "usual" : [
+        {
+          "foods" : [
+            "🥣"
+          ],
+          "fullName" : "Oatmeal",
+          "kcal" : 320,
+          "name" : "Oatmeal",
+          "sameAs" : "2026-12-12",
+          "timeMillis" : 1797166800000,
+          "title" : "Breakfast"
+        }
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+
+        ],
+        "later" : [
+
+        ],
+        "offered" : [
+          1797170400000,
+          1797174000000,
+          1797177600000
+        ],
+        "shown" : [
+          1797170400000,
+          1797174000000,
+          1797177600000
+        ]
+      },
+      "id" : "hours-1797170400.0",
+      "kind" : "hours",
+      "timeMillis" : 1797170400000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "id" : "held-1797181200.0",
+      "kind" : "held",
+      "timeMillis" : 1797181200000,
+      "usual" : [
+        {
+          "foods" : [
+            "🍲",
+            "🍞"
+          ],
+          "fullName" : "Soup and bread",
+          "kcal" : 400,
+          "name" : "Soup and bread",
+          "sameAs" : "2026-12-12",
+          "timeMillis" : 1797183000000,
+          "title" : "Lunch"
+        }
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+
+        ],
+        "later" : [
+
+        ],
+        "offered" : [
+          1797184800000,
+          1797188400000
+        ],
+        "shown" : [
+          1797184800000,
+          1797188400000
+        ]
+      },
+      "id" : "hours-1797184800.0",
+      "kind" : "hours",
+      "timeMillis" : 1797184800000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "id" : "meal-00000000-0000-0000-0000-000000000001",
+      "kind" : "meal",
+      "meal" : {
+        "carbs" : 8,
+        "fat" : 3,
+        "foods" : [
+          {
+            "caption" : "1 apple",
+            "estimate" : false,
+            "fullName" : "Apples, raw",
+            "id" : "00000000-0000-0000-0000-000000000001",
+            "kcal" : 95,
+            "later" : false,
+            "leadGrams" : 8,
+            "leadMacro" : "carbs",
+            "marker" : "🍎",
+            "name" : "Apples",
+            "timeMillis" : 1797192600000
+          }
+        ],
+        "kcal" : 95,
+        "later" : false,
+        "protein" : 4,
+        "startMillis" : 1797192600000,
+        "title" : "Snack"
+      },
+      "timeMillis" : 1797192660000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+
+        ],
+        "later" : [
+          1797213600000,
+          1797217200000,
+          1797220800000
+        ],
+        "offered" : [
+          1797195600000,
+          1797199200000,
+          1797202800000
+        ],
+        "shown" : [
+          1797195600000,
+          1797199200000,
+          1797202800000,
+          1797206400000,
+          1797210000000
+        ]
+      },
+      "id" : "hours-1797195600.0",
+      "kind" : "hours",
+      "timeMillis" : 1797195600000,
+      "usual" : [
+
+      ]
+    }
+  ],
+  "opening" : "meal-00000000-0000-0000-0000-000000000001",
+  "revision" : 3,
+  "summary" : {
+    "kcal" : 95,
+    "protein" : 146,
+    "proteinOver" : false,
+    "reading" : "eaten"
+  },
+  "today" : "2026-12-14",
+  "week" : [
+    {
+      "day" : "2026-12-09",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-10",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-11",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-12",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-13",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-14",
+      "logged" : false
+    },
+    {
+      "day" : "2026-12-15",
+      "logged" : false
+    }
+  ]
+}

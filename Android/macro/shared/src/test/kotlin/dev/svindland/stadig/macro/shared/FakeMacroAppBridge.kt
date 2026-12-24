@@ -19,6 +19,11 @@ class FakeMacroAppBridge : MacroAppBridge {
     val completeAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
     val seedAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
     val todayAnswers = ArrayDeque<BridgeResult<MacroTodayScreen>>()
+    val settleAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
+    val dayAnswers = ArrayDeque<BridgeResult<MacroLogDay>>()
+
+    /** The answers of [logAgain], [deleteFoods] and [undo], in the order they're called. */
+    val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
     /** The status for the moment a call carries, for a test whose day moves. */
     var statusOf: ((CallMoment) -> MacroAppStatus)? = null
@@ -28,6 +33,11 @@ class FakeMacroAppBridge : MacroAppBridge {
     val completeCalls = mutableListOf<MacroOnboardingAnswers>()
     val seedCalls = mutableListOf<Pair<MacroDebugSeed, CallMoment>>()
     val todayCalls = mutableListOf<CallMoment>()
+    val settleCalls = mutableListOf<CallMoment>()
+    val dayCalls = mutableListOf<Pair<MacroLogRequest, CallMoment>>()
+
+    /** What [logAgain], [deleteFoods] and [undo] were called with (a request, or a token), in order, and when. */
+    val writes = mutableListOf<Pair<Any, CallMoment>>()
 
     /** The moments of the onboarding and completing calls, in order. */
     val onboardingMoments = mutableListOf<CallMoment>()
@@ -47,6 +57,15 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next call for Today waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var todayHold: CompletableDeferred<Unit>? = null
+
+    /** The next call to settle waits for it before it returns its answer; then it clears. */
+    var settleHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for a day of the log waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var dayHold: CompletableDeferred<Unit>? = null
+
+    /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var writeHold: CompletableDeferred<Unit>? = null
 
     private var lastStatus: BridgeResult<MacroAppStatus>? = null
 
@@ -114,6 +133,61 @@ class FakeMacroAppBridge : MacroAppBridge {
         val gate = todayHold
         todayHold = null
         val answer = checkNotNull(todayAnswers.removeFirstOrNull()) { "No answer for Today queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun settle(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAppStatus> {
+        settleCalls += CallMoment(nowMillis, zoneId)
+        val gate = settleHold
+        settleHold = null
+        val answer = checkNotNull(settleAnswers.removeFirstOrNull()) { "No answer to settle queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun logDay(
+        request: MacroLogRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLogDay> {
+        dayCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = dayHold
+        dayHold = null
+        val answer = checkNotNull(dayAnswers.removeFirstOrNull()) { "No day queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun logAgain(
+        request: MacroAgainRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteFoods(
+        request: MacroFoodsRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun undo(
+        token: Int,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(token, CallMoment(nowMillis, zoneId))
+
+    private suspend fun write(
+        what: Any,
+        moment: CallMoment,
+    ): BridgeResult<MacroReceipt> {
+        writes += what to moment
+        val gate = writeHold
+        writeHold = null
+        val answer = checkNotNull(receipts.removeFirstOrNull()) { "No receipt queued" }
         gate?.await()
         return answer
     }

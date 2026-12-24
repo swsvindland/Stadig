@@ -25,11 +25,6 @@ import kotlin.test.assertFailsWith
  * adds would decode the files and encode to nothing, so [kotlinHasNoFieldTheFilesLack] checks the names too.
  */
 class MacroContractTest {
-    private fun resource(name: String): String =
-        requireNotNull(javaClass.classLoader?.getResource(name)) {
-            "$name isn't among the test resources (Android/bridge/Contract)"
-        }.readText()
-
     /** [json] with every number as a double: Swift writes a whole amount as `12` where Kotlin may write `12.0`. */
     private fun byValue(json: JsonElement): JsonElement =
         when (json) {
@@ -50,8 +45,41 @@ class MacroContractTest {
     }
 
     @Test
-    fun theStatusMatches() =
-        assertMatches("macro-app-status.json", MacroAppStatus(onboarded = true, revision = 3, today = "2026-12-14"))
+    fun theStatusMatches() = assertMatches("macro-app-status.json", LogFixtures.STATUS)
+
+    @Test
+    fun theLogsRequestsMatch() {
+        assertMatches("macro-log-request.json", LogFixtures.YESTERDAYS_REQUEST)
+        assertMatches("macro-again-request.json", LogFixtures.AGAIN)
+        assertMatches("macro-foods-request.json", LogFixtures.TWO_FOODS)
+    }
+
+    @Test
+    fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
+
+    @Test
+    fun aPastDaysLogMatches() = assertMatches("macro-log-day-past.json", LogFixtures.YESTERDAY)
+
+    @Test
+    fun theReceiptsMatch() {
+        assertMatches("macro-receipt.json", LogFixtures.EVERY_FIELD)
+        assertMatches("macro-receipt-deleted.json", LogFixtures.DELETED)
+    }
+
+    /** Every kind Swift has, by the names [MacroReceipts] and [MacroAgain] have for them, and no name Swift hasn't. */
+    @Test
+    fun theKindsMatch() {
+        assertEquals(RECEIPT_KINDS.toSet(), names(MacroReceipts::class.java))
+        val again = BridgeJson.decodeFromString<List<String>>(resource("macro-again-kinds.json"))
+        assertEquals(again.toSet(), names(MacroAgain::class.java))
+    }
+
+    /** The values of an object's string constants. */
+    private fun names(constants: Class<*>): Set<String> =
+        constants.fields
+            .filter { it.type == String::class.java }
+            .map { it.get(null) as String }
+            .toSet()
 
     @Test
     fun theRequestMatches() =
@@ -83,6 +111,8 @@ class MacroContractTest {
                 processed = false,
                 emptyYesterday = false,
                 noMeals = true,
+                upcoming = true,
+                longHistoryYears = 5,
             ),
         )
 
@@ -200,14 +230,29 @@ class MacroContractTest {
         }
     }
 
-    private companion object {
-        val GOLDENS: List<Pair<String, KType>> =
+    internal companion object {
+        private fun resource(name: String): String =
+            requireNotNull(MacroContractTest::class.java.classLoader?.getResource(name)) {
+                "$name isn't among the test resources (Android/bridge/Contract)"
+            }.readText()
+
+        /** Every kind of receipt Swift can send. */
+        val RECEIPT_KINDS: List<String> = BridgeJson.decodeFromString(resource("macro-receipt-kinds.json"))
+
+        private val GOLDENS: List<Pair<String, KType>> =
             listOf(
                 "macro-app-status.json" to typeOf<MacroAppStatus>(),
                 "macro-onboarding-request.json" to typeOf<MacroOnboardingRequest>(),
                 "macro-onboarding-screen.json" to typeOf<MacroOnboardingScreen>(),
                 "macro-onboarding-start.json" to typeOf<MacroOnboardingScreen>(),
                 "macro-debug-seed.json" to typeOf<MacroDebugSeed>(),
+                "macro-log-request.json" to typeOf<MacroLogRequest>(),
+                "macro-again-request.json" to typeOf<MacroAgainRequest>(),
+                "macro-foods-request.json" to typeOf<MacroFoodsRequest>(),
+                "macro-log-day.json" to typeOf<MacroLogDay>(),
+                "macro-log-day-past.json" to typeOf<MacroLogDay>(),
+                "macro-receipt.json" to typeOf<MacroReceipt>(),
+                "macro-receipt-deleted.json" to typeOf<MacroReceipt>(),
                 "macro-today-screen.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-first-day.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-places.json" to typeOf<List<MacroTodayPlace>>(),

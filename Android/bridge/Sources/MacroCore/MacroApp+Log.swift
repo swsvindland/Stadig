@@ -1,0 +1,272 @@
+import BridgeSupport
+import Foundation
+import NutritionEngine
+import SystemCore
+import SystemRecords
+
+// The Log tab's calls: its day (`LogDay.swift`), and logging food again, deleting it and taking either back. The rules are
+// NutritionEngine's (`UsualMeals`, `LogAgain`, `CatchUp`, `EntryEdits`); here are the records they're given, the one place new food
+// is made ready to save, and what each write is said as.
+//
+// A write answers from the records in memory and waits for no analysis: Kotlin asks for that with `settleJSON` once the writes
+// have stopped.
+
+extension MacroApp {
+    // MARK: - Calls
+
+    /// Analyses what has been logged since the last analysis, saves what that has due, and ranks what to log again. Returns the
+    /// status, as `BridgeJSON` of a `MacroAppStatus`, whose `analysis` has moved when there was anything to do. Kotlin calls it a
+    /// moment after the last of a run of writes.
+    public func settleJSON(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        try analysed(at: moment, settling: true)
+        return BridgeJSON.string(status(moment))
+    }
+
+    /// A day of the Log tab (a `MacroLogRequest`), as `BridgeJSON` of a `MacroLogDay`.
+    public func logDayJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: MacroLogRequest = try Self.decode(requestJSON)
+        let day = try Self.day(request.day, moment)
+        let (records, analysed) = try analysed(at: moment)
+        let chips = day == moment.today ? nowChips(visit: request.visit, records, moment) : nil
+        return BridgeJSON.string(
+            MacroLogDay(day: day, records: records, analysis: analysed.analysis, chips: chips, status: status(moment), moment: moment))
+    }
+
+    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. What isn't there
+    /// any more, or has been caught up meanwhile, is "nothing".
+    public func logAgainJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: MacroAgainRequest = try Self.decode(requestJSON)
+        let day = try Self.day(request.day, moment)
+        let picked = request.toMillis.map { Date(wholeMilliseconds: $0) }
+        let receipt = try once(request.action, moment) { records throws(MacroCoreError) in
+            switch MacroAgainKind(rawValue: request.kind) {
+            case .food:
+                let foods = records.entries(try Self.ids(request.ids))
+                let date = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
+                return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: date), as: .again, moment)
+            case .meal:
+                let foods = records.entries(try Self.ids(request.ids))
+                return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: picked ?? moment.now), as: .again, moment)
+            case .chip:
+                return try logChip(request.ids.first ?? "", in: nowChips(visit: request.visit, records, moment), moment)
+            case .usual: return try logUsual(records.catchUp(day, moment).filter { $0.time == picked }, records, moment)
+            case .allUsual: return try logUsual(records.catchUp(day, moment), records, moment)
+            case nil: throw .invalidRequest("There's no logging a '\(request.kind)' again")
+            }
+        }
+        return BridgeJSON.string(receipt)
+    }
+
+    /// Deletes foods (a `MacroFoodsRequest`), and says which as `BridgeJSON` of a `MacroReceipt`. Those that are gone already
+    /// aren't counted.
+    public func deleteFoodsJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: MacroFoodsRequest = try Self.decode(requestJSON)
+        let receipt = try once(request.action, moment) { records throws(MacroCoreError) in
+            let foods = records.entries(try Self.ids(request.ids))
+            guard !foods.isEmpty else { return nothing(moment) }
+            try delete(FoodEntry.self, ids: foods.map(\.id), moment)
+            let undo = actions.undoable(.deleted(foods, past: MacroActions.past(foods.map(\.updatedAt), moment)))
+            return receipt(.deleted, foods, name: foods.count == 1 ? foods[0].name : nil, undo: undo, moment)
+        }
+        return BridgeJSON.string(receipt)
+    }
+
+    /// Takes back the action whose receipt had this token, as `BridgeJSON` of a `MacroReceipt`: "undone", or "nothing" when
+    /// another action has been made since or it's been taken back already. One that failed can be tried again.
+    public func undoJSON(token: Int32, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let records = try records(at: moment)
+        guard let step = actions.step(Int(token)) else { return BridgeJSON.string(nothing(moment)) }
+        let receipt = try takeBack(step, records, moment)
+        if receipt.kind != MacroReceiptKind.notSaved.rawValue { actions.undone() }
+        return BridgeJSON.string(receipt)
+    }
+
+    // MARK: - Writing food
+
+    /// What food is logged as, for the line that says so.
+    enum Logged {
+        /// "Logged Greek yogurt", or "Logged 3 foods".
+        case foods
+        /// "Logged 3 foods again"; one alone is said as `foods`.
+        case again
+        /// "Logged Lunch", or "Logged Lunch, 2 of 3" with `of`, how many foods the meal has, when some were left out of it.
+        case meal(String, of: Int? = nil)
+        /// "Logged 3 meals".
+        case meals(Int)
+    }
+
+    /// Logs food made by any of the engine's ways of making it, as new entries (`newEntries`), in one write with one Undo.
+    func log(_ made: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        guard !made.isEmpty else { return nothing(moment) }
+        let entries = Self.newEntries(made, moment)
+        let stored = try store(entries, moment)
+        guard !stored.isEmpty else { return notSaved(entries, moment) }
+        let undo = actions.undoable(.added(stored.map(\.id)))
+        let one = stored.count == 1 ? FoodLabel.short(stored[0].name) : nil
+        let unsaved = entries.count - stored.count
+        switch what {
+        case .again where entries.count > 1: return receipt(.loggedAgain, stored, unsaved: unsaved, undo: undo, moment)
+        case .foods, .again: return receipt(.logged, stored, unsaved: unsaved, name: one, undo: undo, moment)
+        case .meal(let name, let of):
+            return receipt(
+                .loggedMeal, stored, of: of.flatMap { $0 > entries.count ? $0 : nil }, unsaved: unsaved, name: name, undo: undo, moment)
+        case .meals(let count): return receipt(.loggedMeals, stored, unsaved: unsaved, meals: count, undo: undo, moment)
+        }
+    }
+
+    /// Saves edits of foods in the log, each stamped past its own copy (`EntryEdits.edited`), and says so as `kind`. A food that's
+    /// gone meanwhile isn't brought back by an edit.
+    func update(_ edits: [FoodEntry], as kind: MacroReceiptKind, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        let before = try records(at: moment).entries(Set(edits.map(\.id)))
+        let there = Set(before.map(\.id))
+        let edited = EntryEdits.edited(edits.filter { there.contains($0.id) }, over: before, at: moment.now, calendar: moment.calendar)
+        guard !edited.isEmpty else { return nothing(moment) }
+        let stored = try store(edited, moment)
+        guard !stored.isEmpty else { return notSaved(edited, moment) }
+        let changed = Set(stored.map(\.id))
+        let undo = actions.undoable(.edited(before.filter { changed.contains($0.id) }))
+        return receipt(
+            kind, stored, unsaved: edited.count - stored.count, name: stored.count == 1 ? stored[0].name : nil, undo: undo, moment)
+    }
+
+    /// Every new entry is made ready here, whichever engine function or package made it, since most of those read the clock and
+    /// the zone of the process: an id nothing else has, the day its time falls on in the call's zone, and the call's moment as
+    /// its stamp, which is also when it was first logged. Then the batch is closed up to now, as iOS does (`LogAgain.settled`).
+    static func newEntries(_ made: [FoodEntry], _ moment: Moment) -> [FoodEntry] {
+        let entries = made.map { entry in
+            var entry = entry
+            entry.id = UUID()
+            entry.day = Day(entry.date, calendar: moment.calendar)
+            entry.updatedAt = moment.now
+            entry.loggedAt = nil
+            return entry
+        }
+        return LogAgain.settled(entries, now: moment.now, calendar: moment.calendar)
+    }
+
+    /// Saves entries in one batch, and gives back those the store took.
+    private func store(_ entries: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> [FoodEntry] {
+        let outcomes = try save(entries, moment)
+        return entries.filter { outcomes[$0.id] == .written }
+    }
+
+    private func takeBack(_ step: UndoStep, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        switch step {
+        case .added(let ids):
+            let foods = records.entries(Set(ids))
+            guard !foods.isEmpty else { return nothing(moment) }
+            try delete(FoodEntry.self, ids: foods.map(\.id), moment)
+            return receipt(.undone, foods, moment)
+        case .edited(let before):
+            let now = records.entries(Set(before.map(\.id)))
+            return try bringBack(EntryEdits.restored(before, over: now, at: moment.now, calendar: moment.calendar), moment)
+        case .deleted(let foods, let past):
+            return try bringBack(EntryEdits.broughtBack(foods, at: max(moment.now, past), calendar: moment.calendar), moment)
+        case .meal(let meal, let past):
+            let back = SavedMealEdits.stamped(meal, at: max(moment.now, past))
+            guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods, moment) }
+            return receipt(.undone, meal.foods, name: meal.name, moment)
+        }
+    }
+
+    private func bringBack(_ foods: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        let stored = try store(foods, moment)
+        return stored.isEmpty ? notSaved(foods, moment) : receipt(.undone, stored, unsaved: foods.count - stored.count, moment)
+    }
+
+    // MARK: - Logging again
+
+    private func logChip(_ id: String, in chips: NowLine, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        if let chip = chips.meals.first(where: { $0.id == id }) {
+            switch chip {
+            case .sameAs(let usual): return try log(LogAgain.copy(usual, to: moment.now), as: .again, moment)
+            case .saved(let meal): return try log(meal.entries(at: moment.now), as: .meal(meal.name), moment)
+            }
+        }
+        guard let food = chips.foods.first(where: { $0.id == id }) else { return nothing(moment) }
+        return try log([LogAgain.copy(food.template, to: moment.now)], as: .foods, moment)
+    }
+
+    /// Usual meals at their times, in one write: a day caught up.
+    private func logUsual(_ usual: [UsualMeal], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        guard let caughtUp = CatchUp(usual, savedMeals: records.savedMeals) else { return nothing(moment) }
+        let what: Logged =
+            switch caughtUp.said {
+            case .food: .foods
+            case .meal(let name): .meal(name)
+            case .meals(let count): .meals(count)
+            }
+        return try log(caughtUp.entries, as: what, moment)
+    }
+
+    // MARK: - Receipts
+
+    private func receipt(
+        _ kind: MacroReceiptKind, _ foods: [FoodEntry], of: Int? = nil, unsaved: Int = 0, name: String? = nil, meals: Int? = nil,
+        undo: Int? = nil, _ moment: Moment
+    ) -> MacroReceipt {
+        var caffeine: Int?
+        if case .caffeine(let mg) = LoggedAmount(foods) { caffeine = Int(whole: mg) }
+        return MacroReceipt(
+            kind: kind.rawValue, name: name, foods: foods.count, of: of, unsaved: unsaved > 0 ? unsaved : nil, meals: meals,
+            kcal: Int(whole: Nutrients.sum(foods.map(\.nutrients)).kcal), caffeine: caffeine, toNow: false, undo: undo,
+            status: status(moment))
+    }
+
+    func nothing(_ moment: Moment) -> MacroReceipt { receipt(.nothing, [], moment) }
+
+    /// The store took none of them. They're named in full, as iOS names what it couldn't save, and have no calories: nothing was
+    /// logged, and what can't be stored may have none that can be said.
+    private func notSaved(_ foods: [FoodEntry], _ moment: Moment) -> MacroReceipt {
+        MacroReceipt(
+            kind: MacroReceiptKind.notSaved.rawValue, name: foods.count == 1 ? foods[0].name : nil, foods: foods.count, kcal: 0, toNow: false,
+            status: status(moment))
+    }
+
+    // MARK: - Requests
+
+    /// The day a request names, or today.
+    static func day(_ iso: String?, _ moment: Moment) throws(MacroCoreError) -> Day {
+        guard let iso else { return moment.today }
+        guard let day = Day(iso: iso) else { throw .invalidRequest("'\(iso)' isn't a day") }
+        return day
+    }
+
+    static func ids(_ ids: [String]) throws(MacroCoreError) -> Set<UUID> {
+        var found: Set<UUID> = []
+        for id in ids {
+            guard let uuid = UUID(uuidString: id) else { throw .invalidRequest("'\(id)' isn't a food's id") }
+            found.insert(uuid)
+        }
+        return found
+    }
+}
+
+// MARK: - The Now row's chips
+
+/// The now line under the hour it is, as a visit to a day took it.
+struct NowChips {
+    var visit: Int
+    var day: Day
+    var line: NowLine
+}
+
+extension MacroApp {
+    /// The now line of a visit to today, taken by the first call of it.
+    func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowLine {
+        if let held = nowChips, !held.line.isDue(newVisit: held.visit != visit || held.day != moment.today) { return held.line }
+        let made = analysed?.ranking
+        let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < NowLine.rankingLasts ? $0 : nil } ?? Ranking(records, moment)
+        analysed?.ranking = ranking
+        let line = NowLine(
+            at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: records.foodLog.eaten,
+            logged: records.entries(on: moment.today), today: moment.today, calendar: moment.calendar)
+        nowChips = NowChips(visit: visit, day: moment.today, line: line)
+        return line
+    }
+}

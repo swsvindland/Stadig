@@ -20,6 +20,15 @@ android {
     }
 }
 
+// The tests of what the app says read the words from the source (XmlStrings), which Gradle can't see: untold, it answers a changed
+// string with the result it kept from before the change.
+tasks.withType<Test>().configureEach {
+    inputs
+        .dir("src/main/res/values")
+        .withPropertyName("strings")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     // The bridge (RealMacroAppBridge) calls the Swift core's generated classes, and its signatures name :swiftcall's types,
     // which :macro:swift exposes as api.

@@ -22,8 +22,24 @@ public final class MacroApp {
     /// The writes this handle has made, from 0: each batch of answers saved, and each reading that saved something.
     var revision = 0
 
-    /// What the store held when it was last read, and the analysis made from it. Nil until the first call needs it.
-    var read: ReadState?
+    /// The analyses this handle has finished, from 0. What a screen says of targets, the plan and the week moves with it, `revision`
+    /// or not: food logged for later comes due with nothing written.
+    var analyses = 0
+
+    /// The store's records, read by the first call that needs them and kept in step by the writes since. Nil until then.
+    var records: MacroRecords?
+
+    /// The last analysis. Nil until the first call that needs one.
+    var analysed: Analysed?
+
+    /// What the last analysis is worth now.
+    private var due = AnalysisDue.now
+
+    /// The last actions' answers, and what takes the last one back.
+    var actions = MacroActions()
+
+    /// The Now row's chips, as the Log tab's visit took them.
+    var nowChips: NowChips?
 
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
@@ -35,8 +51,8 @@ public final class MacroApp {
     /// The weigh-in a half-done finish saved, which the next one puts right.
     private var setupsWeighIn: UUID?
 
-    /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never works from
-    /// what was there before the write that did land.
+    /// Whether something was written that `records` isn't kept in step with, so the next call reads them all again: a retry never
+    /// works from what was there before the write that did land.
     private var stale = false
 
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
@@ -63,7 +79,7 @@ public final class MacroApp {
     /// Whether the person has set up, as `BridgeJSON` of a `MacroAppStatus`.
     public func statusJSON(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        try refresh(moment)
+        try analysed(at: moment, settling: true)
         return BridgeJSON.string(status(moment))
     }
 
@@ -104,18 +120,19 @@ public final class MacroApp {
                 settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self).filter { $0.id != setupsWeighIn },
                 today: moment.today, now: moment.now, timeZone: moment.zone)
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
-            if let profile = setup.profile ?? (savedSettings ? answered : nil) { try save([ProfileRecord(profile)]) }
+            // A profile or a weight the store has later than this one, from a clock set back since, stands.
+            if let profile = setup.profile ?? (savedSettings ? answered : nil) { _ = try save([ProfileRecord(profile)], moment) }
             if let settings = setup.settings {
-                try save([settings])
+                // Without these the person hasn't set up, and has to be told so.
+                guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
                 savedSettings = true
             }
             if var weighIn = setup.weighIn {
                 weighIn.id = setupsWeighIn ?? weighIn.id
-                try save([weighIn])
-                setupsWeighIn = weighIn.id
+                if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
             }
         }
-        try refresh(moment)
+        try analysed(at: moment, settling: true)
         // Not before the reading: when that fails the person is still in setup, and can change their answers.
         finishedSetup = true
         return BridgeJSON.string(status(moment))
@@ -151,7 +168,8 @@ public final class MacroApp {
         // Not while a finish is half done: the settings are saved and the weigh-in isn't, and a screen that read "onboarded" now
         // would leave setup before its retry. A store set up before this handle reads as it is.
         let halfDone = savedSettings && !finishedSetup
-        return MacroAppStatus(onboarded: (read?.onboarded ?? false) && !halfDone, revision: revision, today: moment.today.iso)
+        return MacroAppStatus(
+            onboarded: (records?.onboarded ?? false) && !halfDone, revision: revision, analysis: analyses, today: moment.today.iso)
     }
 
     static func decode<Value: Decodable>(_ json: String) throws(MacroCoreError) -> Value {
@@ -164,52 +182,77 @@ public final class MacroApp {
 
     // MARK: Reading the store
 
-    /// The records as they were read, and what was made of them.
-    struct ReadState {
-        var profile: SharedProfile?
-        var settings: MacroSettings
-        /// Food in date order, split at the moment it was analysed for.
-        var foodLog: FoodLog
-        var weighIns: [WeighIn]
-        var dayStatus: [DayStatus]
-        var plan: PhasePlan?
-        var checkIns: [CheckIn]
-        var supplements: [Supplement]
-        var supplementLogs: [SupplementLog]
-        var water: [WaterLog]
-        var fasts: [Fast]
-        var lifeModes: [LifeModePeriod]
+    /// The last analysis, the day and the zone it's for, and what was worth logging again then.
+    struct Analysed {
+        /// Nil without a profile.
         var analysis: MacroAnalysis?
-        /// The day `analysis` is for, and the zone it's that day in.
-        var analysedOn: Day
+        var day: Day
         var zone: TimeZone
+        var ranking: Ranking
+    }
 
-        var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
+    /// Log Again's foods and the saved meals, best first for the time they were ranked at.
+    struct Ranking {
+        var logAgain: [LogAgainItem]
+        var meals: [MealSuggestion]
+        var at: Date
 
-        /// The records as NutritionEngine takes them for `moment`, without what Stadig Lift publishes on iOS: no training calendar
-        /// and no strength or measurements until the Android apps share them. Nil without a profile.
-        func macroState(_ moment: Moment) -> MacroState? {
-            guard let profile else { return nil }
-            return MacroState(
-                profile: profile, settings: settings, entries: foodLog.all, weighIns: weighIns, dayStatus: dayStatus, plan: plan,
-                lifeModes: lifeModes, calendar: nil, lift: nil, checkIns: checkIns, supplements: supplements,
-                supplementLogs: supplementLogs, water: water, fasts: fasts, today: moment.today, now: moment.now)
+        init(_ records: MacroRecords, _ moment: Moment) {
+            let eaten = records.foodLog.eaten
+            let around = records.entries(on: moment.today.adding(days: -1)...moment.today.adding(days: 1))
+            logAgain = LogAgain.rank(eaten, now: moment.now, calendar: moment.calendar)
+            meals = SavedMeals.rank(records.savedMeals, entries: eaten, logged: around, now: moment.now, calendar: moment.calendar)
+            at = moment.now
         }
     }
 
-    /// The first read, and the analysis again once the day in the zone has moved, the zone has, or food logged for later has
-    /// come due.
-    func refresh(_ moment: Moment) throws(MacroCoreError) {
-        guard let read, !stale else { return try reload(moment) }
-        if read.analysedOn != moment.today || read.zone != moment.zone || read.foodLog.isStale(at: moment.now) {
-            try analyse(read, moment)
-        }
+    /// What the last analysis is worth now.
+    enum AnalysisDue {
+        case no
+        /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
+        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`.
+        case settle
+        /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
+        /// hang on, the plan or the profile.
+        case now
     }
 
-    /// Reads every record again, then analyses them.
-    private func reload(_ moment: Moment) throws(MacroCoreError) {
+    /// The records for a call at `moment`: read if they never were, or if something was written they don't follow, and their food
+    /// split at the moment. Nothing is analysed, which is all a write needs.
+    @discardableResult
+    func records(at moment: Moment) throws(MacroCoreError) -> MacroRecords {
+        var held: MacroRecords
+        if let records, !stale {
+            held = records
+        } else {
+            held = try read(moment)
+            stale = false
+            due = .now
+        }
+        if held.foodLog.isStale(at: moment.now) {
+            let split = held.foodLog.at(moment.now)
+            if due == .no, split.eaten.count != held.foodLog.eaten.count { due = .settle }
+            held.foodLog = split
+        }
+        records = held
+        return held
+    }
+
+    /// The records and an analysis for the moment's own day and zone. Only the food may be newer than the analysis: with `settling`
+    /// it's made again for that too. Making it can save what it says is due.
+    @discardableResult
+    func analysed(at moment: Moment, settling: Bool = false) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
+        let held = try records(at: moment)
+        if let analysed, analysed.day == moment.today, analysed.zone == moment.zone, due == .no || (due == .settle && !settling) {
+            return (held, analysed)
+        }
+        return try analyse(held, moment)
+    }
+
+    /// Reads every record.
+    private func read(_ moment: Moment) throws(MacroCoreError) -> MacroRecords {
         if let failure = beforeRead?() { throw failure }
-        let state = ReadState(
+        return MacroRecords(
             profile: MacroReading.profile(try all(ProfileRecord.self)), settings: MacroReading.settings(try all(MacroSettings.self)),
             foodLog: FoodLog(sorted: MacroReading.entries(try all(FoodEntry.self)), now: moment.now),
             weighIns: MacroReading.weighIns(try all(WeighIn.self)), dayStatus: try all(DayStatus.self),
@@ -217,63 +260,70 @@ public final class MacroApp {
             supplements: MacroReading.supplements(try all(Supplement.self)),
             supplementLogs: MacroReading.supplementLogs(try all(SupplementLog.self)), water: MacroReading.water(try all(WaterLog.self)),
             fasts: MacroReading.fasts(try all(Fast.self)),
-            lifeModes: LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)]).live, analysedOn: moment.today, zone: moment.zone)
-        try analyse(state, moment)
+            lifeModes: LifeModePeriod.merge([try all(LifeModeRecord.self).map(\.period)]).live, savedMeals: try all(SavedMeal.self))
     }
 
     /// Analyses records for the moment, and saves what the analysis says is due, in the order iOS's `recompute` and `show` do:
     /// the plan's move onto the weeks, the week's check-in, then a managed plan's change; with anything saved it's analysed once
-    /// more. However many records that saves, it's one step of `revision`, also when it fails after the first. What was read
-    /// before stands until all of it is done.
-    private func analyse(_ records: ReadState, _ moment: Moment) throws(MacroCoreError) {
+    /// more. However many records that saves, it's one step of `revision`, also when it fails after the first, and one of
+    /// `analyses` when all of it is done. The last analysis stands until then.
+    private func analyse(_ held: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let before = revision
         defer { if revision > before { revision = before + 1 } }
-        var state = records
-        state.analysedOn = moment.today
-        state.zone = moment.zone
-        if state.foodLog.isStale(at: moment.now) { state.foodLog = state.foodLog.at(moment.now) }
+        var state = held
 
         if let plan = state.plan,
             let moved = MacroUpkeep.planOnWeeks(
                 plan, stored: try get(PhasePlan.self, id: plan.id), onboarded: state.onboarded, today: moment.today,
                 lifeModes: state.lifeModes)
         {
-            try save([moved])
+            // Written or not, the store's is the one to go by.
+            _ = try save([moved], moment)
             state.plan = MacroReading.plan(try all(PhasePlan.self))
         }
 
-        state.analysis = analysis(of: state, moment)
-        if let found = state.analysis, try saveDue(found, &state, moment) { state.analysis = analysis(of: state, moment) }
-        read = state
+        var analysis = analysis(of: state, moment)
+        if let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
+        let made = Analysed(analysis: analysis, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
+        records = state
+        analysed = made
         stale = false
+        due = .no
+        analyses += 1
+        return (state, made)
     }
 
-    /// Saves the check-in and the managed plan's change `found` has due, and reads them back into `state`. Whether it saved any.
-    private func saveDue(_ found: MacroAnalysis, _ state: inout ReadState, _ moment: Moment) throws(MacroCoreError) -> Bool {
+    /// Saves the check-in and the managed plan's change `found` has due, and reads them back into `state`. Whether that changed
+    /// anything, which has to be analysed again.
+    private func saveDue(_ found: MacroAnalysis, _ state: inout MacroRecords, _ moment: Moment) throws(MacroCoreError) -> Bool {
         var saved = false
         if var due = MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) {
-            try save([due])
-            // Stamped at the start of its day, it's older than a deletion made since: then it's saved from the clock.
-            if try get(CheckIn.self, id: due.id) == nil {
+            var written = try save([due], moment)[due.id] == .written
+            // Stamped at the start of its day, it's older than a deletion made since: then it's saved from the clock. A deletion
+            // from a clock ahead of this one keeps it out until then, and it's due again the next time.
+            if !written, try get(CheckIn.self, id: due.id) == nil {
                 due.updatedAt = moment.now
-                try save([due])
+                written = try save([due], moment)[due.id] == .written
             }
-            state.checkIns = MacroReading.checkIns(try all(CheckIn.self))
-            saved = true
+            // One passed over for a later copy brings that one in.
+            let stored = MacroReading.checkIns(try all(CheckIn.self))
+            saved = written || stored != state.checkIns
+            state.checkIns = stored
         }
         if found.managedUpdate != nil, let analysed = state.plan,
             let update = MacroUpkeep.managedUpdate(
                 found, analysed: analysed, stored: try get(PhasePlan.self, id: analysed.id), onboarded: state.onboarded)
         {
-            try save([update])
-            state.plan = MacroReading.plan(try all(PhasePlan.self))
-            saved = true
+            let written = try save([update], moment)[update.id] == .written
+            let stored = MacroReading.plan(try all(PhasePlan.self))
+            saved = saved || written || stored != state.plan
+            state.plan = stored
         }
         return saved
     }
 
     /// The analysis iOS makes of the same records. Nil without a profile.
-    private func analysis(of state: ReadState, _ moment: Moment) -> MacroAnalysis? {
+    private func analysis(of state: MacroRecords, _ moment: Moment) -> MacroAnalysis? {
         state.macroState(moment).map { MacroAnalyst.analyse($0, calendar: moment.calendar) }
     }
 
@@ -295,30 +345,51 @@ public final class MacroApp {
 
     // MARK: Writing
 
-    /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted.
-    func save<Record: StoredRecord>(_ records: [Record]) throws(MacroCoreError) {
+    /// Saves one batch, counts the write and has the held records follow it. A failed commit writes none of it, and isn't counted.
+    /// What the store did with each record, by id: one it passed over (`RecordOutcome`) isn't saved, and only this says so, which
+    /// is why it can't be left unread.
+    func save<Record: StoredRecord>(_ batch: [Record], _ moment: Moment) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         beforeSave?(Record.self)
+        let outcomes: [UUID: RecordOutcome]
         do {
-            try database.save(records)
+            outcomes = try database.save(batch)
         } catch {
             throw MacroCoreError(error)
         }
         revision += 1
-        stale = true
+        follow(Record.self, saved: batch.filter { outcomes[$0.id] == .written }, deleted: [], moment)
+        // Passed over for a copy the held records may not have: they were read before it came.
+        if outcomes.values.contains(where: { $0 == .notNewer || $0 == .newerSchemaStored }) { stale = true }
+        return outcomes
+    }
+
+    /// Has the held records take in a write the store has made. It can't fail: past the commit nothing may, or a tap that logged
+    /// would be told it hadn't.
+    private func follow<Record: StoredRecord>(_ type: Record.Type, saved: [Record], deleted: Set<UUID>, _ moment: Moment) {
+        // With none held, or some already out of step, the next call reads them all.
+        guard records != nil, !stale else { return }
+        if let after = records?.take(type, saved: saved, deleted: deleted, now: moment.now) {
+            if due != .now { due = after }
+        } else {
+            stale = true
+        }
     }
 
     /// Saves check-ins a day at a time, each day's own first and the ones it replaces (`CheckInSaves`) deleted after, once the
-    /// store is seen to hold it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
-    /// neither does one the store passed over without a word, being older than its deletion of that id. Between the two writes
-    /// a day has both, and the new one, stamped later than what it replaces, is in force.
-    func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) {
+    /// store says it wrote it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
+    /// neither does one the store passed over, being older than its copy or its deletion of that id. Between the two writes a
+    /// day has both, and the new one, stamped later than what it replaces, is in force. What the store did with each day's, by id.
+    func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         let stored = try all(CheckIn.self)
+        var outcomes: [UUID: RecordOutcome] = [:]
         for checkIn in checkIns.saves {
-            try save([checkIn])
-            guard try get(CheckIn.self, id: checkIn.id) != nil else { continue }
+            let outcome = try save([checkIn], moment)[checkIn.id]
+            outcomes[checkIn.id] = outcome
+            guard outcome == .written else { continue }
             let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
             try delete(CheckIn.self, ids: replaced, moment)
         }
+        return outcomes
     }
 
     /// Deletes one batch and counts the write, as `save` does.
@@ -330,7 +401,7 @@ public final class MacroApp {
             throw MacroCoreError(error)
         }
         revision += 1
-        stale = true
+        follow(type, saved: [], deleted: Set(ids), moment)
     }
 }
 

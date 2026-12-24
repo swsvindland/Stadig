@@ -23,8 +23,9 @@ data class MacroTodayState(
 
 /**
  * Today's ViewModel. It asks Swift for the screen when it is made, and again whenever the model's ready status moves to another
- * revision (a write) or another day, and not when a read finds the same ones. Each ask has a number, and an answer to an older
- * one is dropped, so a slow answer never replaces a newer one.
+ * revision (a write), another analysis (what follows a write, or food for later that has come due) or another day, and not when
+ * a read finds the same ones. Each ask has a number, and an answer to an older one is dropped, so a slow answer never replaces a
+ * newer one.
  */
 class MacroTodayViewModel(
     private val model: MacroAppModel,
@@ -37,7 +38,7 @@ class MacroTodayViewModel(
     init {
         viewModelScope.launch {
             model.state
-                .map { (it as? MacroAppState.Ready)?.status?.let { status -> status.revision to status.today } }
+                .map { (it as? MacroAppState.Ready)?.status }
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { pull() }

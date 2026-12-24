@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What logging, repeating and deleting food say (ReceiptText), in iOS's words. -->
+<resources>
+    <!-- %1$s is a food or a meal and %2$s how much there was in it: "Logged Greek yogurt · 165 kcal". -->
+    <string name="receipt_logged">Logged %1$s · %2$s</string>
+    <plurals name="receipt_logged_foods">
+        <item quantity="one">Logged %1$d food · %2$s</item>
+        <item quantity="other">Logged %1$d foods · %2$s</item>
+    </plurals>
+    <plurals name="receipt_logged_again">
+        <item quantity="one">Logged %1$d food again · %2$s</item>
+        <item quantity="other">Logged %1$d foods again · %2$s</item>
+    </plurals>
+    <plurals name="receipt_logged_meals">
+        <item quantity="one">Logged %1$d meal · %2$s</item>
+        <item quantity="other">Logged %1$d meals · %2$s</item>
+    </plurals>
+    <!-- A meal with foods left out on purpose: "Logged Lunch, 2 of 3 · 650 kcal". %2$d is how many were logged and %3$d all of it. -->
+    <string name="receipt_logged_part">Logged %1$s, %2$d of %3$d · %4$s</string>
+    <!-- What was logged, then what the phone couldn't save of it: "Logged 2 foods · 330 kcal. Couldn't save 1 food". -->
+    <string name="receipt_some_not_saved">%1$s. %2$s</string>
+    <!-- How much there was in what was logged: calories, or the caffeine of a drink with next to none. -->
+    <string name="receipt_kcal">%1$s kcal</string>
+    <string name="receipt_caffeine">%1$s mg caffeine</string>
+    <!-- %1$s is a food, by its full name. -->
+    <string name="receipt_deleted">Deleted %1$s</string>
+    <plurals name="receipt_deleted_foods">
+        <item quantity="one">Deleted %1$d food</item>
+        <item quantity="other">Deleted %1$d foods</item>
+    </plurals>
+    <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
+    <string name="receipt_not_saved_any">Couldn\'t save that</string>
+    <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
+    <string name="receipt_not_deleted_any">Couldn\'t delete that</string>
+    <string name="receipt_not_undone">Couldn\'t undo that</string>
+    <!-- An Undo that brought back only some. %1$d didn't come back, and the quantity is all of them, %2$d. -->
+    <plurals name="receipt_not_undone_foods">
+        <item quantity="one">Couldn\'t bring back %1$d of %2$d food</item>
+        <item quantity="other">Couldn\'t bring back %1$d of %2$d foods</item>
+    </plurals>
+    <!-- %1$s is a food, by its full name, or the food or the meal that was tapped. -->
+    <string name="receipt_not_saved">Couldn\'t save %1$s</string>
+    <plurals name="receipt_not_saved_foods">
+        <item quantity="one">Couldn\'t save %1$d food</item>
+        <item quantity="other">Couldn\'t save %1$d foods</item>
+    </plurals>
+</resources>

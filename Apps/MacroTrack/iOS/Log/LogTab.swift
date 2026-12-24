@@ -411,7 +411,7 @@ struct DaySummaryLine: View {
             .padding(.horizontal, wide ? 0 : 4)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("log.left")
-            if missing.count > 1 {
+            if CatchUp.offersAll(missing) {
                 Button {
                     model.catchUpAll()
                 } label: {

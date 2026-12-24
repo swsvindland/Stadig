@@ -8,14 +8,13 @@ import SystemCore
 
 extension MacroApp {
     /// Today for the moment and zone given, as `BridgeJSON` of a `MacroTodayScreen`: the day and where it is in the plan, what's
-    /// left of its calories and macros, and its week. Before setup there's the day and nothing else. Asking reads the store as
-    /// `statusJSON` does, so it may save what the analysis has due.
+    /// left of its calories and macros, and its week. Before setup there's the day and nothing else. The food is up to date as it's
+    /// logged; what the analysis makes of it follows with `settleJSON`. The first of a day is analysed here, and may save what that
+    /// has due.
     public func todayJSON(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
-        try refresh(moment)
-        // A refresh throws or leaves something read.
-        guard let read else { throw .storage("Nothing was read") }
-        return BridgeJSON.string(MacroTodayScreen(records: read, analysis: read.analysis, moment: moment))
+        let (records, analysed) = try analysed(at: moment)
+        return BridgeJSON.string(MacroTodayScreen(records: records, analysis: analysed.analysis, moment: moment))
     }
 }
 
@@ -23,12 +22,11 @@ extension MacroTodayScreen {
     /// Today at the moment, from two things handed over apart: the `records` in memory say what's eaten and what's still planned,
     /// and an `analysis` of them the targets, the place in the plan and the note. The analysis must be for the moment's own day and
     /// zone: yesterday's would put yesterday's place beside today's date, and give yesterday's targets as today's. Only the food may
-    /// be newer than it, so what a tap has just logged can show before the analysis that follows. Nothing is read or analysed here,
-    /// and the analysis `records` holds of its own isn't looked at.
-    init(records: MacroApp.ReadState, analysis: MacroAnalysis?, moment: MacroApp.Moment) {
+    /// be newer than it, so what a tap has just logged can show before the analysis that follows. Nothing is read or analysed here.
+    init(records: MacroRecords, analysis: MacroAnalysis?, moment: MacroApp.Moment) {
         let today = moment.today
         let intake = DayIntake(
-            records.foodLog.all.filter { $0.day == today }, doses: records.supplementLogs.filter { $0.day == today }, now: moment.now)
+            records.entries(on: today), doses: records.supplementLogs.filter { $0.day == today }, now: moment.now)
         self.init(
             day: today.iso, place: MacroTodayPlace(TodayPlace(analysis, today: today)),
             hero: MacroTodayHero(TodayHeroFacts(targets: analysis?.targets, intake: intake, showAllMacros: records.settings.showAllMacros)),
@@ -37,14 +35,14 @@ extension MacroTodayScreen {
 
     /// The week `moment` is in, as iOS's `weekLog` gathers it for the week desk. The meal plan's dishes aren't in it: Android has no
     /// meal plan yet. Nor are the saved meals, which only name a day's meals, and this card has none.
-    private static func week(records: MacroApp.ReadState, analysis: MacroAnalysis?, moment: MacroApp.Moment) -> WeekBoard {
+    private static func week(records: MacroRecords, analysis: MacroAnalysis?, moment: MacroApp.Moment) -> WeekBoard {
         let days = WeekDesk.days(of: moment.today)
         var targets: [Day: DailyTargets] = [:]
         if let analysis, let state = records.macroState(moment) {
             for day in days { targets[day] = MacroAnalyst.standing(on: day, state, analysis) }
         }
         let log = WeekLog(
-            entries: records.foodLog.all.filter { days.contains($0.day) }, doses: records.supplementLogs.filter { days.contains($0.day) },
+            entries: records.entries(on: days[0]...days[days.count - 1]), doses: records.supplementLogs.filter { days.contains($0.day) },
             targets: targets, maintenance: analysis?.maintenance.kcal)
         return WeekDesk.board(log, week: moment.today, now: moment.now, calendar: moment.calendar)
     }

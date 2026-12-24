@@ -17,7 +17,7 @@ extension MacroCoreSuites {
             let request = MacroOnboardingRequest(step: step, move: move, answers: answers, localeID: locale)
             let json = try app.onboardingJSON(
                 requestJSON: BridgeJSON.string(request), nowMillis: MacroAppTests.now, zoneID: MacroAppTests.newYork)
-            #expect(app.revision == 0 && app.read == nil, "a screen reads and saves nothing")
+            #expect(app.revision == 0 && app.records == nil, "a screen reads and saves nothing")
             return try JSONDecoder().decode(MacroOnboardingScreen.self, from: Data(json.utf8))
         }
 

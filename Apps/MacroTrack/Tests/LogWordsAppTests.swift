@@ -124,7 +124,7 @@ struct LogWordsAppTests {
         model.log(foods)
         for entry in foods { model.saveMeal(named: "Just \(entry.name)", from: [entry]) }
         #expect(model.mealSuggestions.filter(\.usualNow).count == 4)
-        let line = model.workOutNowLineMeals(now: Date())
+        let line = model.nowLine(at: Date()).meals
         #expect(line.count == 4, "yesterday's meal, then three of the four saved")
         #expect(line.dropFirst().map(\.id) == model.mealSuggestions.prefix(3).map(\.meal.id.uuidString))
     }
