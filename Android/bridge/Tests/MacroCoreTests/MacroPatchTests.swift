@@ -15,11 +15,10 @@ extension MacroCoreSuites {
         private func onDisk(
             _ entries: [FoodEntry], meals: [SavedMeal] = [], _ body: (MacroApp, _ fresh: (Int64) throws -> MacroRecords) throws -> Void
         ) throws {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MacroPatchTests-\(UUID().uuidString)")
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let path = folder.appendingPathComponent("macro.sqlite").path
-            try body(try HandLog.app(entries, meals: meals, path: path)) { millis in
-                try MacroApp(path: path, catalogPath: "", inMemory: false).records(at: try HandLog.moment(millis))
+            try MacroAppTests.withFolder { path in
+                try body(try HandLog.app(entries, meals: meals, path: path)) { millis in
+                    try MacroApp(path: path, catalogPath: "", inMemory: false).records(at: try HandLog.moment(millis))
+                }
             }
         }
 
@@ -212,6 +211,33 @@ extension MacroCoreSuites {
                     #expect(outcomes.values.allSatisfy { $0 == .written })
                     #expect(app.records?.checkIns.map(\.id).last == coach.id && app.records?.checkIns.count == 2)
                 }
+            }
+        }
+
+        /// The week's check-in answered and put away, through the calls that do it. An answer reads nothing again. The settings are a kind
+        /// that is read again, by the next call.
+        @Test func anAnswerAndACheckInPutAwayAreInStepToo() throws {
+            try MacroAppTests.withFolder { path in
+                let app = try HandPlan.cutting(path: path)
+                let first = try HandPlan.checkIns(app)
+                var now = HandLog.now
+                func step(_ what: String, _ write: (Int64) throws -> MacroPlanResult) throws {
+                    now += 61_000
+                    #expect(try write(now).result == "saved")
+                    let moment = try HandLog.moment(now)
+                    var held = try app.records(at: moment)
+                    let fresh = try MacroApp(path: path, catalogPath: "", inMemory: false).records(at: moment)
+                    // There's no food in it, and it says when it was last split.
+                    held.foodLog = fresh.foodLog
+                    #expect(held == fresh, "\(what)")
+                }
+                app.beforeRead = { .storage("read again") }
+                try step("an answer") { try HandPlan.answer(app, "hunger", "aLot", at: $0) }
+                try step("one taken back") { try HandPlan.answer(app, "hunger", nil, at: $0) }
+                app.beforeRead = nil
+                #expect(app.records?.checkIns.last?.id.uuidString == first.rows.first?.id && app.records?.settings.checkInPutAway == nil)
+                try step("put away") { try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: $0) }
+                #expect(app.records?.settings.checkInPutAway == HandPlan.day(0))
             }
         }
 

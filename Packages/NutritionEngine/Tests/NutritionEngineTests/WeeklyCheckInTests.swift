@@ -25,9 +25,9 @@ struct WeeklyCheckInTests {
             reason: "Maintenance holding at about 2,600 kcal.", planCheck: planCheck, updatedAt: day.date())
     }
 
-    /// Full days at 2,600 kcal through yesterday, weighed each morning at 84 kg, the cut in force,
+    /// Full days at 2,600 kcal through yesterday, weighed each morning at 84 kg, or `gaining` kg a week from there, the cut in force,
     /// and Stadig Lift saying strength is `strength`.
-    func state(today: Day, strength: Trajectory, checkIns: [CheckIn], plan: PhasePlan? = nil) -> MacroState {
+    func state(today: Day, strength: Trajectory, checkIns: [CheckIn], plan: PhasePlan? = nil, gaining: Double = 0) -> MacroState {
         var entries: [FoodEntry] = []
         var statuses: [DayStatus] = []
         for day in DayRange(start, today.adding(days: -1)).days {
@@ -40,7 +40,9 @@ struct WeeklyCheckInTests {
             }
             statuses.append(DayStatus(day: day, state: .complete))
         }
-        let weighIns = DayRange(start, today).days.map { WeighIn(date: $0.date().addingTimeInterval(7 * 3600), kg: 84) }
+        let weighIns = DayRange(start, today).days.map {
+            WeighIn(date: $0.date().addingTimeInterval(7 * 3600), kg: 84 + gaining / 7 * Double(start.days(until: $0)))
+        }
         let lift = AppSummary(app: .liftTrack, stats: [StatReading(stat: .strength, score: 55, label: "Strength", trend: strength)])
         return MacroState(
             profile: profile(goals: [.leaner]), settings: MacroSettings(assessmentStart: start), entries: entries, weighIns: weighIns,
@@ -190,6 +192,32 @@ struct WeeklyCheckInTests {
         #expect(changed.phase(on: sunday)?.kind == .cut && changed.phase(on: monday)?.kind == .dietBreak)
         #expect(changed.phases.first?.end == sunday)
         #expect(PhasePlanner.check(changed, input: a.plannerInput, from: monday) == nil)
+    }
+
+    /// Weight rising too fast lowers the pace, and the same weeks are further over the lower one. The iPhone's app leaves a used change
+    /// on the check-in, so there it's back at once, to lower it again. `PlanEdits.usedPlanCheck` takes it off, which holds until the
+    /// next check-in looks.
+    @Test("a change that's been used comes straight back while the week's check-in still has it, and doesn't once it's off")
+    func usedComesBackUnlessTakenOff() throws {
+        let sunday = cutStart.adding(days: 20)
+        let last = checkIn(on: cutStart.adding(days: 14))
+        let bulk = PhasePlan(
+            phases: [PlannedPhase(kind: .leanBulk, ratePerWeek: 0.0025, weeks: 12, start: cutStart)], headline: "", reasons: [],
+            confidence: nil, arc: "", created: cutStart.date())
+        func analysed(_ checkIns: [CheckIn], _ plan: PhasePlan, today: Day) -> MacroAnalysis {
+            MacroAnalyst.analyse(state(today: today, strength: .onPace, checkIns: checkIns, plan: plan, gaining: 0.6))
+        }
+        func rate(_ plan: PhasePlan) -> Double { plan.phases[0].ratePerWeek }
+        let due = try #require(analysed([last], bulk, today: sunday).dueCheckIn)
+        let lower = try #require(analysed([last, due], bulk, today: sunday).planCheck)
+        #expect(rate(lower) < rate(bulk))
+        let used = try #require(PlanEdits.usedPlanCheck([last, due], today: sunday, now: sunday.date().addingTimeInterval(11 * 3600)))
+        for today in [sunday, sunday.adding(days: 1), sunday.adding(days: 3)] {
+            let back = try #require(analysed([last, due], lower, today: today).planCheck, "\(today)")
+            #expect(rate(back) < rate(lower), "\(today)")
+            let after = analysed([last, used], lower, today: today)
+            #expect(after.planCheck == nil && after.dueCheckIn == nil, "\(today)")
+        }
     }
 
     @Test("used midweek, it waits for the next Monday")

@@ -44,13 +44,24 @@ public final class MacroApp {
     /// The usual meals offered on past days.
     var usualOffers = UsualOffers()
 
+    /// The plans Plan and Replan have put before the person.
+    var offers = PlansOnOffer()
+
+    /// Changes to the plan and the week's check-in that stopped half way, by their action, with what each has left to save (`change`).
+    var unfinished: [UUID: UnfinishedChange] = [:]
+
+    /// Those that a later change has finished, as they were sent, until an answer has said so (`MacroPlanResult.finished`).
+    var finishedUnsaid: [String] = []
+
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips` and `usualOffers` as well, which hold food as it was logged and offered: an Undo, a chip or a usual meal
-    /// from before would bring some of it back. What `MacroAppModel` holds to try again has to go with them: the offers are numbered
-    /// from 1 again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the
-    /// one that finished, and its `finished` ignores every tap.
+    /// from before would bring some of it back. `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the
+    /// rest of a change to a plan that's gone. The last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap
+    /// has changed once that is erased. What `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1
+    /// again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the one that
+    /// finished, and its `finished` ignores every tap.
     private var savedSettings = false
     private var finishedSetup = false
 
@@ -66,6 +77,9 @@ public final class MacroApp {
 
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
+
+    /// Tests: the same just before a batch is deleted.
+    var beforeDelete: ((any StoredRecord.Type) -> Void)?
 
     /// Opens the store: the SQLite file at `path` (made, with its folder, if it isn't there), or a database that lives as long
     /// as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is `.newerData` and is left
@@ -130,18 +144,18 @@ public final class MacroApp {
             //
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
             if var profile = setup.profile ?? (savedSettings ? answered : nil) {
-                profile.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: ProfileRecord.self, id: ProfileRecord.singletonID))
+                profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
                 _ = try save([ProfileRecord(profile)], moment)
             }
             if var settings = setup.settings {
-                settings.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: MacroSettings.self, id: settings.id))
+                settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
                 // Without these the person hasn't set up, and has to be told so.
                 guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
                 savedSettings = true
             }
             if var weighIn = setup.weighIn {
                 weighIn.id = setupsWeighIn ?? weighIn.id
-                weighIn.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: WeighIn.self, id: weighIn.id))
+                weighIn.updatedAt = try later(than: WeighIn.self, id: weighIn.id, moment.now)
                 if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
             }
         }
@@ -227,7 +241,9 @@ public final class MacroApp {
     enum AnalysisDue {
         case no
         /// Only food, a saved meal or a day's mark has changed since, or food for later has come due. The records say what's eaten and
-        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`.
+        /// how a day is marked, so the screens are right about that already, and the rest can wait for `settle`. Or a start's first
+        /// targets failed again, which `settle` and the status try once more; a page that did would find something new each time it
+        /// asked.
         case settle
         /// There is none yet, or it's from before something it can't be shown without: a weigh-in or a check-in, which the targets
         /// hang on, the plan or the profile.
@@ -284,6 +300,10 @@ public final class MacroApp {
     /// the plan's move onto the weeks, the week's check-in, then a managed plan's change; with anything saved it's analysed once
     /// more. However many records that saves, it's one step of `revision`, also when it fails after the first, and one of
     /// `analyses` when all of it is done. The last analysis stands until then.
+    ///
+    /// A start with its first targets still to save is tried again (`saveFirstTargets`) once the day of its tap is over, or a check-in is
+    /// due. Until they're in, the check-in waits for them, and the managed plan's change with it, which is worked out as if the check-in
+    /// were made.
     private func analyse(_ held: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let before = revision
         defer { if revision > before { revision = before + 1 } }
@@ -300,12 +320,22 @@ public final class MacroApp {
         }
 
         var analysis = analysis(of: state, moment)
-        if let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
+        var waits = false
+        if let found = analysis, let tapped = firstTargetsToSave,
+            tapped < moment.today || MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) != nil
+        {
+            waits = !saveFirstTargets(moment)
+            // The plan in force is the started one, before and after.
+            state.checkIns = MacroReading.checkIns(try all(CheckIn.self))
+            state.settings = MacroReading.settings(try all(MacroSettings.self))
+            analysis = self.analysis(of: state, moment)
+        }
+        if !waits, let found = analysis, try saveDue(found, &state, moment) { analysis = self.analysis(of: state, moment) }
         let made = Analysed(analysis: analysis, day: moment.today, zone: moment.zone, ranking: Ranking(state, moment))
         records = state
         analysed = made
         stale = false
-        due = .no
+        due = waits ? .settle : .no
         analyses += 1
         return (state, made)
     }
@@ -340,7 +370,7 @@ public final class MacroApp {
     }
 
     /// The analysis iOS makes of the same records. Nil without a profile.
-    private func analysis(of state: MacroRecords, _ moment: Moment) -> MacroAnalysis? {
+    func analysis(of state: MacroRecords, _ moment: Moment) -> MacroAnalysis? {
         state.macroState(moment).map { MacroAnalyst.analyse($0, calendar: moment.calendar) }
     }
 
@@ -361,7 +391,7 @@ public final class MacroApp {
     }
 
     /// When the store's copy was written, a deletion's stamp included.
-    private func stamp<Record: StoredRecord>(of type: Record.Type, id: UUID) throws(MacroCoreError) -> Date? {
+    func stamp<Record: StoredRecord>(of type: Record.Type, id: UUID) throws(MacroCoreError) -> Date? {
         do {
             return try database.stamp(of: type, id: id)
         } catch {
@@ -401,26 +431,24 @@ public final class MacroApp {
         }
     }
 
-    /// Saves check-ins a day at a time, each day's own first and the ones it replaces (`CheckInSaves`) deleted after, once the
-    /// store says it wrote it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
-    /// neither does one the store passed over, being older than its copy or its deletion of that id. Between the two writes a
-    /// day has both, and the new one, stamped later than what it replaces, is in force. What the store did with each day's, by id.
+    /// Saves check-ins, all of them in one commit, so that no Monday has the targets of before the Sunday's. The ones they replace
+    /// (`CheckInSaves`) are deleted after, once the store says it wrote their day's. Stopped anywhere, no day is left without a
+    /// check-in: a save that failed deletes nothing, and neither does one the store passed over, being older than its copy or its
+    /// deletion of that id. Between the two writes a day has both, and the new one, stamped later than what it replaces, is in force.
+    /// What the store did with each day's, by id.
     func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         let stored = try all(CheckIn.self)
-        var outcomes: [UUID: RecordOutcome] = [:]
-        for checkIn in checkIns.saves {
-            let outcome = try save([checkIn], moment)[checkIn.id]
-            outcomes[checkIn.id] = outcome
-            guard outcome == .written else { continue }
-            let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
-            try delete(CheckIn.self, ids: replaced, moment)
-        }
+        let outcomes = try save(checkIns.saves, moment)
+        let written = Set(checkIns.saves.filter { outcomes[$0.id] == .written }.map(\.day))
+        let replaced = stored.filter { written.contains($0.day) && checkIns.deletes.contains($0.id) }.map(\.id)
+        try delete(CheckIn.self, ids: replaced, moment)
         return outcomes
     }
 
     /// Deletes one batch and counts the write, as `save` does.
     func delete<Record: StoredRecord>(_ type: Record.Type, ids: [UUID], _ moment: Moment) throws(MacroCoreError) {
         guard !ids.isEmpty else { return }
+        beforeDelete?(type)
         do {
             try database.delete(type, ids: ids, now: moment.now)
         } catch {

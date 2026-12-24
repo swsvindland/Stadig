@@ -25,8 +25,10 @@ data class LaunchArguments(
     /**
      * What to fill an empty store with before the first screen, by iOS's names for it: `-seedSampleData`, the sample person, and
      * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday`,
-     * `-sampleNoMeals` and `-seedUpcoming` (food for later); or `-seedLongHistory [years]`, a person with that many years of log,
-     * five without a number. Null when none is given. What each does, and that the others do nothing alone, is Swift's.
+     * `-sampleNoMeals` and `-seedUpcoming` (food for later); for Plan, `-seedCheckIn`, `-seedPhase <kind>`, `-seedManagedCut`,
+     * `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged` and `-seedTrip`; or `-seedLongHistory [years]`, a person with that
+     * many years of log, five without a number. Null when none is given. What each does, and that the others do nothing alone, is
+     * Swift's.
      */
     val seed: MacroDebugSeed?,
     /** `-tab log`: the tab to open on. */
@@ -64,6 +66,7 @@ data class LaunchArguments(
 
         private const val LONG_HISTORY = "-seedLongHistory"
         private const val HISTORY_YEARS = 5
+        private const val PHASE = "-seedPhase"
 
         private fun seed(args: List<String>): MacroDebugSeed? {
             if (SEEDS.none { it in args }) return null
@@ -77,6 +80,13 @@ data class LaunchArguments(
                 emptyYesterday = "-sampleEmptyYesterday" in args,
                 noMeals = "-sampleNoMeals" in args,
                 upcoming = "-seedUpcoming" in args,
+                checkIn = "-seedCheckIn" in args,
+                managedCut = "-seedManagedCut" in args,
+                cutDecision = "-seedCutDecision" in args,
+                finishLine = "-seedFinishLine" in args,
+                goalsChanged = "-seedGoalsChanged" in args,
+                trip = "-seedTrip" in args,
+                phase = valueAfter(PHASE, args),
                 longHistoryYears =
                     if (LONG_HISTORY in args) valueAfter(LONG_HISTORY, args)?.toIntOrNull() ?: HISTORY_YEARS else null,
             )
@@ -93,6 +103,13 @@ data class LaunchArguments(
                 "-sampleEmptyYesterday",
                 "-sampleNoMeals",
                 "-seedUpcoming",
+                "-seedCheckIn",
+                "-seedManagedCut",
+                "-seedCutDecision",
+                "-seedFinishLine",
+                "-seedGoalsChanged",
+                "-seedTrip",
+                PHASE,
                 LONG_HISTORY,
             )
 

@@ -58,11 +58,19 @@ fun ComposeTestRule.assertNothingIsCutIn(
     return seen.size
 }
 
-private fun assertWhole(
+private fun ComposeTestRule.assertWhole(
     text: SemanticsNodeInteraction,
     page: Rect,
 ) {
-    if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
+    val at = text.fetchSemanticsNode()
+    if (isScrolled(at)) {
+        // Scrolling to a text moves only what holds it closest, so a row that goes sideways is brought into view first.
+        sideways(at)?.let { row ->
+            val isTheRow = SemanticsMatcher("The row it's in") { it.id == row.id }
+            onNode(isTheRow, useUnmergedTree = true).performScrollTo()
+        }
+        text.performScrollTo()
+    }
     val node = text.fetchSemanticsNode()
     val results = mutableListOf<TextLayoutResult>()
     val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
@@ -71,15 +79,6 @@ private fun assertWhole(
         val said = layout.layoutInput.text.text
         assertFalse("'$said' is cut off", isCut(layout))
         val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
-        // One in a row that scrolls sideways can be scrolled to, and is whole then if it's no wider than the row.
-        val row = sidewaysRow(node)
-        if (row != null) {
-            assertTrue(
-                "'$said' doesn't fit its row: $whole in $row",
-                whole.width <= row.width && whole.top >= row.top && whole.bottom <= row.bottom,
-            )
-            continue
-        }
         val shown = node.boundsInRoot
         assertFalse(
             "'$said' is hidden in part: $shown of $whole",
@@ -114,8 +113,8 @@ private fun isScrolled(node: SemanticsNode): Boolean =
         it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
     }
 
-/** The row that [node] is in, if that's one that scrolls sideways. */
-private fun sidewaysRow(node: SemanticsNode): Rect? =
-    generateSequence(node.parent) { it.parent }
-        .firstOrNull { it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null }
-        ?.boundsInRoot
+/** What scrolls sideways and holds the node, if anything does. */
+private fun sideways(node: SemanticsNode): SemanticsNode? =
+    generateSequence(node.parent) { it.parent }.firstOrNull {
+        it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
+    }

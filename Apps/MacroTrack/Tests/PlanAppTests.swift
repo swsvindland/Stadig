@@ -126,7 +126,7 @@ struct PlanAppTests {
         let shown = try #require(model.defaultFinishWaist)
         #expect(shown == FinishWaist(value: 32.75, unit: .inch, isDefault: true))
         model.setFinishLine(typed: shown.value)
-        #expect(model.settings.finishWaistCm == nil && model.finishWaist?.isDefault == true)
+        #expect(model.settings.finishWaistCm == nil && model.leanerFinishWaist?.isDefault == true)
         #expect(environment.model().settings.finishWaistCm == nil)
         model.setFinishLine(typed: 33)
         #expect(model.settings.finishWaistCm == 33 * 2.54)
@@ -135,7 +135,7 @@ struct PlanAppTests {
         // Without Leaner among the goals, Plan has no finish line to show.
         profile.goals = [.stronger]
         model.save(profile: profile)
-        #expect(model.leanerFinishWaist == nil && model.finishWaist != nil)
+        #expect(model.leanerFinishWaist == nil && model.defaultFinishWaist != nil)
     }
 
     @Test("Replan says which goals it plans for")

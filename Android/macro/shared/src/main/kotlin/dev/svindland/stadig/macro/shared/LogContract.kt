@@ -290,7 +290,7 @@ data class MacroReceipt(
     /** Whether the action had been answered before, and this is that answer again: it has been said. */
     val repeated: Boolean,
     val status: MacroAppStatus,
-)
+) : MacroRefusal
 
 /** What a [MacroReceipt] says was done. */
 object MacroReceipts {

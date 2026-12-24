@@ -27,9 +27,11 @@ import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.plan.PlanPage
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.today.TodayPage
 import kotlinx.coroutines.flow.filterIsInstance
@@ -67,6 +69,7 @@ fun MainScreen(
         entryProvider<NavKey> {
             entry<TodayKey> { TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog) }
             entry<LogKey>(metadata = AT_ONCE) { LogPage(log) }
+            entry<PlanKey>(metadata = AT_ONCE) { PlanPage(viewModel { MacroPlanViewModel(model) }) }
         }
     val entries =
         MacroTab.entries.associateWith { tab ->

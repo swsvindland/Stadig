@@ -4,6 +4,9 @@ import NutritionEngine
 import SystemCore
 import Testing
 
+// NutritionEngine has a `PlanChange` too, for Stadig Macro's plan: here the name is what a meal request asks for.
+import struct MealPlanner.PlanChange
+
 @testable import MealPlanner
 
 /// The bundled USDA catalog, read once.

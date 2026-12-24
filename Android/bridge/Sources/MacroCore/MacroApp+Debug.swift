@@ -13,22 +13,22 @@ extension MacroApp {
     /// `MacroAppStatus`:
     /// - `sample`: three and a half weeks of the sample person, up to yesterday. Without it the rest have nobody to be for, and
     ///   nothing is saved;
-    /// - `plan`: the plan recommended is started;
-    /// - `ownTargets`: a coach's numbers are the person's own, from today over a plan, else from the start of the assessment;
+    /// - `plan`, `ownTargets`, and the others that put them on a plan (`seedPlans`);
     /// - `longHistoryYears`: without `sample`, the person with years of log the timings are measured with (`LongHistory`);
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
     ///
     /// A store with a profile or any food in it is somebody's, and is left as it is. The days of scores iOS's launch adds aren't
-    /// saved: they come with the screen that shows them.
+    /// saved: they come with the screen that shows them. A phase that isn't one is refused before anything is saved, or the launch
+    /// after, with the slip put right, would find somebody's store.
     public func debugSeed(argumentsJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: MacroDebugSeed = try Self.decode(argumentsJSON)
+        _ = try arguments.phaseKind()
         if arguments.sample || arguments.longHistoryYears != nil, try all(ProfileRecord.self).isEmpty, try all(FoodEntry.self).isEmpty {
             if arguments.sample {
                 try saveSample(arguments, moment)
-                if arguments.plan { try startRecommendedPlan(moment) }
-                if arguments.ownTargets { try setCoachsTargets(moment) }
+                try seedPlans(arguments, moment)
             } else if let years = arguments.longHistoryYears {
                 try saveLongHistory(years, moment)
             }
@@ -74,7 +74,7 @@ extension MacroApp {
     }
 
     /// Saves what a debug launch fills an empty store with: there's nothing in it for a record to be passed over for.
-    private func fill<Record: StoredRecord>(_ records: [Record], _ moment: Moment) throws(MacroCoreError) { _ = try save(records, moment) }
+    func fill<Record: StoredRecord>(_ records: [Record], _ moment: Moment) throws(MacroCoreError) { _ = try save(records, moment) }
 
     private func saveSample(_ arguments: MacroDebugSeed, _ moment: Moment) throws(MacroCoreError) {
         let options = SampleEater.Options(
@@ -92,25 +92,9 @@ extension MacroApp {
         try fill(sample.savedMeals, moment)
     }
 
-    /// `-seedPlan`: starts the plan recommended, as choosing it on Plan does on iOS.
-    private func startRecommendedPlan(_ moment: Moment) throws(MacroCoreError) {
-        let (read, analysed) = try analysed(at: moment)
-        guard let analysis = analysed.analysis else { return }
-        var plan = analysis.recommendedPlan()
-        // Stamped from the clock as it's made, and the analysis reads the day from it.
-        plan.created = moment.now
-        let start = PlanStart.make(
-            plan, fromPlanCheck: false, analysis: analysis, latestWeighIn: read.weighIns.last { !$0.excluded },
-            storedPlans: try all(PhasePlan.self), current: read.plan, checkIns: try all(CheckIn.self), settings: read.settings,
-            today: moment.today, now: moment.now)
-        try delete(PhasePlan.self, ids: start.replacedPlans, moment)
-        try fill([start.plan], moment)
-        _ = try save(start.checkIns, moment)
-        try putAwayTheWeeksCheckIn(start.settings, moment)
-    }
-
-    /// `-seedOwnTargets`: 180 g protein, 210 g carbs and 60 g fat, which is 2,100 kcal.
-    private func setCoachsTargets(_ moment: Moment) throws(MacroCoreError) {
+    /// `-seedOwnTargets`: a coach's 180 g protein, 210 g carbs and 60 g fat, which is 2,100 kcal, as the person's own: from today over
+    /// a plan, else from the start of the assessment.
+    func setCoachsTargets(_ moment: Moment) throws(MacroCoreError) {
         let (read, analysed) = try analysed(at: moment)
         guard let analysis = analysed.analysis else { return }
         let coach = MacroTargets.grams(protein: 180, carbs: 210, fat: 60)
@@ -118,7 +102,10 @@ extension MacroApp {
             var own = OwnTargets.record(coach, analysis, today: moment.today)
             own.updatedAt = moment.now
             _ = try save(CheckInSaves.own(own, stored: try all(CheckIn.self)), moment)
-            try putAwayTheWeeksCheckIn(read.settings, moment)
+            var settings = read.settings
+            settings.checkInPutAway = CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: moment.today)
+            settings.updatedAt = PlanEdits.stamp(moment.now, after: settings.updatedAt)
+            try fill([settings], moment)
         } else if let start = read.settings.assessmentStart {
             // As if set at onboarding, so the assessment ran under them.
             var own = OwnTargets.record(coach, on: start, expenditure: analysis.maintenance.formula, plan: nil)
@@ -173,13 +160,5 @@ extension MacroApp {
         let yesterday = moment.today.adding(days: -1)
         let eaten = MacroReading.entries(try all(FoodEntry.self)).filter { $0.day == yesterday }
         try fill(SampleEater.today(like: eaten, today: moment.today, now: moment.now, calendar: moment.calendar), moment)
-    }
-
-    /// Saves `settings` with the week's check-in put away: the one the store holds now, after whatever was just saved.
-    private func putAwayTheWeeksCheckIn(_ settings: MacroSettings, _ moment: Moment) throws(MacroCoreError) {
-        var settings = settings
-        settings.checkInPutAway = CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: moment.today)
-        settings.updatedAt = moment.now
-        try fill([settings], moment)
     }
 }
