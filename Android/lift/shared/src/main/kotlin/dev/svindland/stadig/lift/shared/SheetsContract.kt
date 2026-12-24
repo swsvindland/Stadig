@@ -274,6 +274,8 @@ data class MobilityEntryView(
 @Serializable
 data class CheckInScreen(
     val draft: CheckInDraftView,
+    /** The day the tape was last used, while that still counts for this week's check-in. Null: it's still to do. */
+    val measured: String?,
     /** Each of the draft's tests as the page shows it, in the same order. */
     val tests: List<MobilityTestView>,
     /** Each with how it's done, as its detail. */

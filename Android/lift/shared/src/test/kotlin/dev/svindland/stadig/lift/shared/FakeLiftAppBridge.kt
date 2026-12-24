@@ -47,6 +47,8 @@ class FakeLiftAppBridge(
     val shapeAnswers = ConcurrentLinkedQueue<BridgeResult<ShapeScreen>>()
     val scoreAnswers = ConcurrentLinkedQueue<BridgeResult<ScoreScreen>>()
 
+    val bodyAnswers = ConcurrentLinkedQueue<BridgeResult<BodyScreen>>()
+    val measurementAnswers = ConcurrentLinkedQueue<BridgeResult<MeasurementScreen>>()
     val historyAnswers = ConcurrentLinkedQueue<BridgeResult<HistoryScreen>>()
     val detailAnswers = ConcurrentLinkedQueue<BridgeResult<SessionDetailScreen>>()
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
@@ -73,6 +75,7 @@ class FakeLiftAppBridge(
     val progressCalls = mutableListOf<String>()
     val shapeCalls = mutableListOf<String>()
     val scoreCalls = mutableListOf<String>()
+    val measurementCalls = mutableListOf<MeasurementRequest>()
 
     /** How many rows each history call asked for. */
     val historyCalls = mutableListOf<Int>()
@@ -111,6 +114,10 @@ class FakeLiftAppBridge(
     var progressNow: ((String) -> BridgeResult<ProgressScreen>)? = null
     var shapeNow: ((String) -> BridgeResult<ShapeScreen>)? = null
     var scoreNow: ((String) -> BridgeResult<ScoreScreen>)? = null
+
+    /** What Body and the tape's sheet answer once their queues are dry. */
+    var bodyNow: (() -> BridgeResult<BodyScreen>)? = null
+    var measurementNow: ((MeasurementRequest) -> BridgeResult<MeasurementScreen>)? = null
 
     /** What History, a session's detail and a delete answer once their queues are dry. */
     var historyNow: ((Int) -> BridgeResult<HistoryScreen>)? = null
@@ -425,6 +432,29 @@ class FakeLiftAppBridge(
         moments += StatusCall(nowMillis, zoneId)
         return progressHeldBack(
             scoreAnswers.poll() ?: checkNotNull(scoreNow?.invoke(stat)) { "No score answer queued" },
+        )
+    }
+
+    override suspend fun body(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BodyScreen> {
+        log += "body"
+        moments += StatusCall(nowMillis, zoneId)
+        return bodyAnswers.poll() ?: checkNotNull(bodyNow?.invoke()) { "No body answer queued" }
+    }
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> {
+        log += "measurement"
+        measurementCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            measurementAnswers.poll()
+                ?: checkNotNull(measurementNow?.invoke(request)) { "No measurement answer queued" },
         )
     }
 

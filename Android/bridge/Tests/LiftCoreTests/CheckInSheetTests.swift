@@ -76,6 +76,22 @@ extension LiftCoreSuites {
             #expect(!sheet.canSave && !sheet.benchmarkRefused && sheet.refusedNews == 0 && sheet.done == nil)
         }
 
+        /// A week ago still counts, a day more doesn't, and it's said while the sheet is filled in too.
+        @Test func theCheckInSaysWhenTheTapeWasUsed() throws {
+            let app = try BodyScreenTests.setUp()
+            #expect(try Self.checkIn(app).measured == nil)
+            try app.save([MeasurementRecord(BodyMeasurements(day: Today.december(8), waistCm: 85), updatedAt: Self.date(Self.now))])
+            #expect(try Self.checkIn(app).measured == nil)
+            // Kept after it, and the older of the two.
+            try app.save([
+                MeasurementRecord(BodyMeasurements(day: Today.december(9), waistCm: 85), updatedAt: Self.date(Self.now)),
+                MeasurementRecord(BodyMeasurements(day: Today.december(2), waistCm: 86), updatedAt: Self.date(Self.now)),
+            ])
+            let opened = try Self.checkIn(app)
+            #expect(opened.measured == "2026-12-09")
+            #expect(try Self.checkIn(app, Self.request(draft: opened.draft)).measured == "2026-12-09")
+        }
+
         /// Every answer has an id for each test, the same ones each time, and a request that leaves one out is refused: a fresh id would be
         /// a second row at the second save.
         @Test func everyTestsIDIsCarried() throws {

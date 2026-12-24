@@ -537,10 +537,13 @@ class LiftAppModelTest {
         fake.lifeModeAnswers += BridgeResult.Ok(golden<LifeModeScreen>("life-mode-screen.json").copy(done = done))
         fake.activityAnswers += BridgeResult.Ok(golden<ActivityScreen>("activity-screen.json").copy(done = done))
         fake.checkInAnswers += BridgeResult.Ok(golden<CheckInScreen>("check-in-screen.json").copy(done = done))
+        val tape = golden<MeasurementScreen>("measurement-screen.json")
+        fake.measurementAnswers += BridgeResult.Ok(tape.copy(done = done))
         return listOf(
             { model.lifeMode(NEW_VACATION) },
             { model.activity(LOG_ACTIVITY) },
             { model.checkIn(OPEN_CHECK_IN) },
+            { model.measurement(NEW_MEASUREMENT) },
         )
     }
 
@@ -561,6 +564,7 @@ class LiftAppModelTest {
             assertEquals(listOf(NEW_VACATION), fake.lifeModeCalls)
             assertEquals(listOf(LOG_ACTIVITY), fake.activityCalls)
             assertEquals(listOf(OPEN_CHECK_IN), fake.checkInCalls)
+            assertEquals(listOf(NEW_MEASUREMENT), fake.measurementCalls)
         }
 
     @Test
@@ -585,9 +589,11 @@ class LiftAppModelTest {
             fake.lifeModeAnswers += failed
             fake.activityAnswers += failed
             fake.checkInAnswers += failed
+            fake.measurementAnswers += failed
             assertEquals(failed, model.lifeMode(NEW_VACATION))
             assertEquals(failed, model.activity(LOG_ACTIVITY))
             assertEquals(failed, model.checkIn(OPEN_CHECK_IN))
+            assertEquals(failed, model.measurement(NEW_MEASUREMENT))
             advanceUntilIdle()
             assertTrue(before is AppState.Ready)
             assertEquals(before, model.state.value)
@@ -811,6 +817,25 @@ class LiftAppModelTest {
 
     /** As Progress's. */
     @Test
+    fun bodyAsksForNowAndMovesNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val body = BridgeResult.Ok(golden<BodyScreen>("body-screen.json"))
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.bodyAnswers += listOf(body, failed)
+            assertEquals(body, model.body())
+            assertEquals(failed, model.body())
+            assertEquals(List(2) { StatusCall(NOW, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
+    /** As Progress's. */
+    @Test
     fun historyAndASessionInItAskForNowAndMoveNothing() =
         runTest {
             answerTheDay()
@@ -905,6 +930,8 @@ class LiftAppModelTest {
             fake.planTapAnswers += failed
             fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
+            fake.bodyAnswers += failed
+            fake.measurementAnswers += failed
             fake.historyAnswers += failed
             fake.detailAnswers += failed
             fake.recordAnswers += failed
@@ -928,6 +955,8 @@ class LiftAppModelTest {
                 model.planAnswer(START_ASSESSMENT)
                 model.exercise("barbell-bench-press")
                 model.liveBar()
+                model.body()
+                model.measurement(NEW_MEASUREMENT)
                 model.history(60)
                 model.sessionDetail("session-1")
                 model.recordAnswer(RecordRequest("delete", "session", "session-1"))
@@ -942,7 +971,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(22) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(24) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -996,6 +1025,8 @@ class LiftAppModelTest {
             fake.planTapAnswers += failed
             fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
+            fake.bodyAnswers += failed
+            fake.measurementAnswers += failed
             fake.historyAnswers += failed
             fake.detailAnswers += failed
             fake.recordAnswers += failed
@@ -1020,6 +1051,8 @@ class LiftAppModelTest {
                     { model.planAnswer(START_ASSESSMENT) },
                     { model.exercise("barbell-bench-press") },
                     { model.liveBar() },
+                    { model.body() },
+                    { model.measurement(NEW_MEASUREMENT) },
                     { model.history(60) },
                     { model.sessionDetail("session-1") },
                     { model.recordAnswer(RecordRequest("delete", "session", "session-1")) },
@@ -1404,6 +1437,9 @@ class LiftAppModelTest {
 
         val LOG_ACTIVITY =
             ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)
+
+        val NEW_MEASUREMENT =
+            MeasurementRequest(save = false, id = null, changed = null, text = null, draft = null)
 
         val SWAP_A_LIFT = ProgramSwapRequest(mesocycleID = "block-1", dayID = "day-1", slotID = "slot-1")
 

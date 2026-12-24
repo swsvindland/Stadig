@@ -170,6 +170,14 @@ class ContractTest {
     }
 
     @Test
+    fun bodyAndTheTapeDecodeAndEncodeBack() {
+        assertRoundTrips<BodyScreen>("body-screen.json")
+        assertRoundTrips<BodyScreen>("body-screen-empty.json")
+        assertRoundTrips<MeasurementRequest>("measurement-request.json")
+        assertRoundTrips<MeasurementScreen>("measurement-screen.json")
+    }
+
+    @Test
     fun aDeleteAndItsAnswerDecodeAndEncodeBack() {
         assertRoundTrips<RecordRequest>("record-request.json")
         assertRoundTrips<RecordAnswer>("record-answer.json")
@@ -646,6 +654,10 @@ class ContractTest {
                 "score-screen-endurance.json" to typeOf<ScoreScreen>(),
                 "score-screen-agility.json" to typeOf<ScoreScreen>(),
                 "score-screen-discipline.json" to typeOf<ScoreScreen>(),
+                "body-screen.json" to typeOf<BodyScreen>(),
+                "body-screen-empty.json" to typeOf<BodyScreen>(),
+                "measurement-request.json" to typeOf<MeasurementRequest>(),
+                "measurement-screen.json" to typeOf<MeasurementScreen>(),
                 "history-screen.json" to typeOf<HistoryScreen>(),
                 "history-screen-empty.json" to typeOf<HistoryScreen>(),
                 "session-detail.json" to typeOf<SessionDetailScreen>(),

@@ -1,0 +1,269 @@
+import BridgeSupport
+import Foundation
+import LiftEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import LiftCore
+@testable import SQLiteStore
+
+extension LiftCoreSuites {
+    /// A check-in with the tape (`SheetSuite`).
+    @Suite("The tape's sheet")
+    struct MeasurementTests: SheetSuite {
+        @discardableResult
+        static func sheet(_ app: LiftApp, _ request: MeasurementRequest, at millis: Int64 = now) throws -> MeasurementScreen {
+            try decoded(app.measurementJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
+        }
+
+        static func open(_ app: LiftApp, _ id: UUID? = nil) throws -> MeasurementScreen {
+            try sheet(app, MeasurementRequest(save: false, id: id?.uuidString, changed: nil, text: nil, draft: nil))
+        }
+
+        static func typed(
+            _ app: LiftApp, _ text: String, _ field: String, _ draft: MeasurementDraftView, at millis: Int64 = now
+        ) throws -> MeasurementScreen {
+            try sheet(app, MeasurementRequest(save: false, id: nil, changed: field, text: text, draft: draft), at: millis)
+        }
+
+        @discardableResult
+        static func save(_ app: LiftApp, _ draft: MeasurementDraftView, at millis: Int64 = now) throws -> MeasurementScreen {
+            try sheet(app, MeasurementRequest(save: true, id: nil, changed: nil, text: nil, draft: draft), at: millis)
+        }
+
+        static func field(_ name: String, _ screen: MeasurementScreen) throws -> MeasurementFieldView {
+            try #require(screen.fields.first { $0.field == name })
+        }
+
+        static func stored(_ app: LiftApp) throws -> [BodyMeasurements] { try app.database.all(MeasurementRecord.self).map(\.measurements) }
+
+        static let id = UUID(uuid: (0x3D, 0x81, 0x6C, 0x0E, 0x52, 0x9B, 0x4A, 0x77, 0x9E, 0x10, 0x64, 0x2F, 0x8A, 0xB3, 0xC5, 0xD1))
+
+        /// A value in every field there is, and a note, which the sheet has no field for.
+        static let full: BodyMeasurements = {
+            var measurements = BodyMeasurements(id: id, day: Today.december(10), note: "Before breakfast")
+            for (index, field) in MeasurementField.allCases.enumerated() { measurements[keyPath: field.path] = 30.05 + Double(index) }
+            return measurements
+        }()
+
+        static func kept(_ measurements: BodyMeasurements = full, _ units: (inout OnboardingAnswers) -> Void = { _ in }) throws -> LiftApp {
+            try BodyScreenTests.setUp(units, [measurements])
+        }
+
+        /// A size `BodyMeasurements` gained and the sheet doesn't know would be lost to nobody's notice.
+        @Test func theSheetHasEverySizeThereIs() throws {
+            let json = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(Self.full))
+            let keys = Set(try #require(json as? [String: Any]).keys)
+            #expect(Set(MeasurementField.allCases.map(\.rawValue)) == keys.subtracting(["id", "day", "note"]))
+        }
+
+        @Test func aNewOneOpensOnToday() throws {
+            let app = try BodyScreenTests.setUp()
+            let sheet = try Self.open(app)
+            #expect(sheet.isNew && sheet.draft.day == "2026-12-16" && sheet.latestDay == "2026-12-16" && sheet.draft.values.isEmpty)
+            #expect(UUID(uuidString: sheet.draft.id) != nil && !sheet.canSave && sheet.refusedNews == 0 && sheet.done == nil)
+            // Without those from before both sides were measured.
+            #expect(sheet.fields.map(\.field) == MeasurementField.allCases.filter { !$0.isUnsided }.map(\.rawValue))
+            #expect(sheet.fields.count == 15 && sheet.fields.allSatisfy { $0.value == nil && !$0.refused })
+            #expect(sheet.lengthUnit == "cm" && sheet.weightUnit == "kg")
+            #expect(try Self.stored(app).isEmpty)
+        }
+
+        /// The whole record, but for the one size and when it was made.
+        @Test func oneSizeChangedLeavesTheRest() throws {
+            let app = try Self.kept()
+            let sheet = try Self.open(app, Self.id)
+            #expect(!sheet.isNew && sheet.canSave && sheet.draft.day == "2026-12-10" && sheet.fields.count == 18)
+            let saved = try Self.save(app, try Self.typed(app, "104,2", "chestCm", sheet.draft).draft)
+            #expect(saved.done?.revision == app.revision)
+            var expected = Self.full
+            expected.chestCm = 104.2
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// 85.55 cm shows as 85.6. It isn't rounded by a save, nor by its own field's number coming back.
+        @Test func anUntouchedFieldKeepsItsCentimetres() throws {
+            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), waistCm: 85.55))
+            let sheet = try Self.open(app, Self.id)
+            #expect(try Self.field("waistCm", sheet).value == 85.6)
+            let same = try Self.typed(app, "85.6", "waistCm", sheet.draft)
+            #expect(same.draft == sheet.draft)
+            try Self.save(app, try Self.typed(app, "104", "chestCm", same.draft).draft)
+            let kept = try #require(try Self.stored(app).first)
+            #expect(kept.waistCm == 85.55 && kept.chestCm == 104)
+            #expect(try Self.field("waistCm", try Self.typed(app, "85.5", "waistCm", sheet.draft)).value == 85.5)
+        }
+
+        @Test(arguments: ["85,5", "٨٥٫٥", "85.5", " 85,5 "]) func aCommaAndArabicDigitsRead(_ text: String) throws {
+            let app = try BodyScreenTests.setUp()
+            let sheet = try Self.typed(app, text, "waistCm", try Self.open(app).draft)
+            #expect(sheet.draft.values == ["waistCm": 85.5] && sheet.canSave && sheet.refusedNews == 0)
+        }
+
+        @Test func poundsAndInchesThereAndBack() throws {
+            let app = try BodyScreenTests.setUp {
+                $0.lengthUnit = "inch"
+                $0.weightUnit = "lb"
+            }
+            var sheet = try Self.typed(app, "33.5", "waistCm", try Self.open(app).draft)
+            sheet = try Self.typed(app, "176.4", "weightKg", sheet.draft)
+            sheet = try Self.typed(app, "18.5", "bodyFatPercent", sheet.draft)
+            #expect(sheet.lengthUnit == "inch" && sheet.weightUnit == "lb")
+            for (field, shown) in [("waistCm", 33.5), ("weightKg", 176.4), ("bodyFatPercent", 18.5)] {
+                #expect(try Self.field(field, sheet).value == shown)
+            }
+            try Self.save(app, sheet.draft)
+            let kept = try #require(try Self.stored(app).first)
+            #expect(kept.waistCm == 33.5 * 2.54 && abs((kept.weightKg ?? 0) - 80.01) < 0.01 && kept.bodyFatPercent == 18.5)
+            let again = try Self.open(app, kept.id)
+            #expect(again.fields == sheet.fields && again.draft == sheet.draft)
+        }
+
+        @Test func clearingAFieldRemovesIt() throws {
+            let app = try Self.kept()
+            let sheet = try Self.typed(app, " ", "neckCm", try Self.open(app, Self.id).draft)
+            #expect(try Self.field("neckCm", sheet).value == nil && sheet.draft.values["neckCm"] == nil)
+            try Self.save(app, sheet.draft)
+            var expected = Self.full
+            expected.neckCm = nil
+            #expect(try Self.stored(app) == [expected])
+        }
+
+        /// The first Save says so and saves nothing, the size it was still in its field; the next takes what shows. A good one beside it is
+        /// kept all along.
+        @Test(arguments: ["8x", "0", "-3", "1200", "1,2,3"]) func aRefusedSizeHoldsTheFirstSave(_ text: String) throws {
+            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), waistCm: 85))
+            var sheet = try Self.typed(app, "104", "chestCm", try Self.open(app, Self.id).draft)
+            sheet = try Self.typed(app, text, "waistCm", sheet.draft)
+            let refused = try Self.field("waistCm", sheet)
+            #expect(refused.refused && refused.value == 85 && sheet.refusedNews == 1 && sheet.canSave)
+            #expect(try !Self.field("chestCm", sheet).refused && Self.field("chestCm", sheet).value == 104)
+
+            let held = try Self.save(app, sheet.draft, at: Self.now + 5000)
+            #expect(held.done == nil && held.refusedNews == 2 && held.draft == sheet.draft)
+            #expect(try Self.stored(app).map(\.chestCm) == [nil])
+
+            let saved = try Self.save(app, held.draft, at: Self.now + 10_000)
+            #expect(saved.done != nil)
+            let kept = try #require(try Self.stored(app).first)
+            #expect(kept.waistCm == 85 && kept.chestCm == 104)
+        }
+
+        @Test func typedAgainItsFine() throws {
+            let app = try BodyScreenTests.setUp()
+            var sheet = try Self.typed(app, "8x", "waistCm", try Self.open(app).draft)
+            #expect(try Self.field("waistCm", sheet).refused && !sheet.canSave)
+            sheet = try Self.typed(app, "85", "waistCm", sheet.draft)
+            #expect(try !Self.field("waistCm", sheet).refused)
+            #expect(try Self.save(app, sheet.draft, at: Self.now + 5000).done != nil)
+        }
+
+        /// Put right along with a Save that then failed: the next one isn't held for the number it was.
+        @Test func aSaveThatFailedIsntHeldAgain() throws {
+            let app = try BodyScreenTests.setUp()
+            let sheet = try Self.typed(app, "8x", "waistCm", try Self.open(app).draft)
+            app.database.nextCommitFailure = RecordAnswerTests.diskFull
+            let right = MeasurementRequest(save: true, id: nil, changed: "waistCm", text: "85", draft: sheet.draft)
+            #expect(throws: LiftCoreError.self) { try Self.sheet(app, right, at: Self.now + 5000) }
+            #expect(try Self.stored(app).isEmpty)
+            let draft = Self.with(sheet.draft) { $0.values["waistCm"] = 85 }
+            #expect(try Self.save(app, draft, at: Self.now + 10_000).done != nil)
+            #expect(try Self.stored(app).map(\.waistCm) == [85])
+        }
+
+        /// What was refused is that sheet's: another one, or the same opened again, has none of it.
+        @Test func anotherCheckInHasNoneOfIt() throws {
+            let app = try Self.kept()
+            let other = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft
+            _ = try Self.typed(app, "8x", "waistCm", try Self.open(app, Self.id).draft)
+            #expect(try Self.save(app, other).done != nil)
+            _ = try Self.typed(app, "8x", "waistCm", try Self.open(app, Self.id).draft)
+            let again = try Self.open(app, Self.id)
+            #expect(again.fields.allSatisfy { !$0.refused } && again.refusedNews == 0)
+            #expect(try Self.save(app, again.draft).done != nil)
+        }
+
+        /// The first's answer was lost: the read after its write failed.
+        @Test func savingTwiceKeepsOneRow() throws {
+            let app = try BodyScreenTests.setUp()
+            let draft = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft
+            app.beforeRead = { .storage("disk I/O error") }
+            _ = try? Self.save(app, draft)
+            app.beforeRead = nil
+            #expect(try Self.stored(app).count == 1)
+            let revision = app.revision
+            #expect(try Self.save(app, draft, at: Self.now + 1000).done?.revision == revision, "nothing is written for it")
+            #expect(try Self.stored(app).map(\.id.uuidString) == [draft.id])
+        }
+
+        @Test func anEmptyOneCantSave() throws {
+            let app = try BodyScreenTests.setUp()
+            let (sheet, revision) = (try Self.open(app), app.revision)
+            let saved = try Self.save(app, sheet.draft)
+            #expect(saved.done == nil && !saved.canSave && app.revision == revision)
+            #expect(try Self.stored(app).isEmpty)
+        }
+
+        /// The day moves back and not ahead: past midnight where the phone was, say.
+        @Test func aDayAheadIsToday() throws {
+            let app = try BodyScreenTests.setUp()
+            let draft = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft
+            let ahead = try Self.save(app, Self.with(draft) { $0.day = "2026-12-17" })
+            #expect(ahead.draft.day == "2026-12-16")
+            #expect(try Self.stored(app).map(\.day) == [Today.december(16)])
+            #expect(try Self.save(app, Self.with(draft) { $0.day = "2026-12-01" }).draft.day == "2026-12-01")
+            #expect(try Self.stored(app).map(\.day) == [Today.december(1)])
+        }
+
+        @Test func anOldUnsidedArmStays() throws {
+            let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), waistCm: 85, armCm: 36.5, armLeftCm: nil))
+            let sheet = try Self.open(app, Self.id)
+            #expect(try Self.field("armCm", sheet).value == 36.5 && sheet.fields.count == 16)
+            try Self.save(app, try Self.typed(app, "84", "waistCm", sheet.draft).draft)
+            #expect(try Self.stored(app).first?.armCm == 36.5)
+            // Cleared, there's no field for it any more, as on iOS.
+            #expect(try Self.typed(app, "", "armCm", sheet.draft).fields.count == 15)
+        }
+
+        /// A Save sent before the delete was answered: the delete stands, with its Undo.
+        @Test func aSaveAfterItsDeleteDoesntBringItBack() throws {
+            let app = try Self.kept()
+            let draft = try Self.open(app, Self.id).draft
+            #expect(try RecordAnswerTests.ask(app, "delete", "measurement", Self.id).done)
+            let late = try Self.save(app, draft, at: Self.now + 1000)
+            #expect(late.done != nil)
+            #expect(try Self.stored(app).isEmpty)
+            #expect(try RecordAnswerTests.ask(app, "undo", "measurement", Self.id, at: Self.now + 2000).done)
+            #expect(try Self.stored(app) == [Self.full])
+        }
+
+        @Test func aFailedSaveSaysSoAndIsTriedAgain() throws {
+            let app = try BodyScreenTests.setUp()
+            let draft = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft
+            app.database.nextCommitFailure = RecordAnswerTests.diskFull
+            #expect(throws: LiftCoreError.self) { try Self.save(app, draft) }
+            #expect(try Self.stored(app).isEmpty)
+            #expect(try Self.save(app, draft).done != nil)
+        }
+
+        @Test func aRequestThatSaysTooLittleIsRefused() throws {
+            let app = try Self.kept()
+            let draft = try Self.open(app, Self.id).draft
+            func send(_ request: MeasurementRequest) -> () throws -> Void { { try Self.sheet(app, request) } }
+            func request(
+                save: Bool = false, id: String? = nil, changed: String? = nil, text: String? = nil, _ draft: MeasurementDraftView?
+            ) -> MeasurementRequest { MeasurementRequest(save: save, id: id, changed: changed, text: text, draft: draft) }
+            try Self.expectInvalid(
+                app,
+                [
+                    ("a save of nothing", send(request(save: true, nil))), ("a size of nothing", send(request(changed: "waistCm", text: "8", nil))),
+                    ("one that isn't there", send(request(id: UUID().uuidString, nil))), ("not an id", send(request(id: "x", nil))),
+                    ("no such size", send(request(changed: "wristCm", text: "17", draft))),
+                    ("a size without its text", send(request(changed: "waistCm", draft))),
+                    ("not a day", send(request(Self.with(draft) { $0.day = "yesterday" }))),
+                    ("a size nobody knows", send(request(Self.with(draft) { $0.values["wristCm"] = 17 }))),
+                ])
+        }
+    }
+}

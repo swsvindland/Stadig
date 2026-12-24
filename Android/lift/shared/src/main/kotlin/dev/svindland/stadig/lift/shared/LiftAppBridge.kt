@@ -166,6 +166,22 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ScoreScreen>
 
+    /** Body: the scores and sizes the tape gives, and every check-in. Asking is as for [plan]. */
+    suspend fun body(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BodyScreen>
+
+    /**
+     * The tape's sheet after [request], with [MeasurementScreen.done] once it's saved. Kotlin keeps the draft; Swift's handle keeps only
+     * what was refused of the numbers typed in it. Deleting one is [recordAnswer]'s.
+     */
+    suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen>
+
     /**
      * The newest [limit] sessions and activities by month, 1 to 5000: a list that grows asks for the whole of it each time, to where it
      * has come. Asking is as for [plan].
@@ -394,6 +410,21 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<ScoreScreen> =
         swiftCall(TAG) { bridgeJson<ScoreScreen>(app.use { it.scoreJSON(stat, nowMillis, zoneId) }) }
+
+    override suspend fun body(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BodyScreen> = swiftCall(TAG) { bridgeJson<BodyScreen>(app.use { it.bodyJSON(nowMillis, zoneId) }) }
+
+    override suspend fun measurement(
+        request: MeasurementRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MeasurementScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MeasurementScreen>(app.use { it.measurementJSON(sent, nowMillis, zoneId) })
+        }
 
     override suspend fun history(
         limit: Int,

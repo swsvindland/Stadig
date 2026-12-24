@@ -417,6 +417,16 @@ class LiftAppModel(
         return bridge.score(stat, clock(), zoneId)
     }
 
+    /** Body, as [plan]. */
+    suspend fun body(): BridgeResult<BodyScreen> {
+        val zoneId = knownZone()
+        return bridge.body(clock(), zoneId)
+    }
+
+    /** The tape's sheet after [request], as [lifeMode]: over Body, or over the check-in. */
+    suspend fun measurement(request: MeasurementRequest): BridgeResult<MeasurementScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }
+
     /** The newest [limit] of History, 1 to 5000, as [plan]. A list that grows asks for the whole of it each time, to where it has come. */
     suspend fun history(limit: Int): BridgeResult<HistoryScreen> {
         val zoneId = knownZone()

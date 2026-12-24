@@ -48,7 +48,9 @@ public final class LiftApp {
     var look = SessionLook()
     /// What was refused of the check-in's typed number, for the check-in it was typed in. Its draft is Kotlin's; this is kept here, in
     /// memory, as the dock's is.
-    var checkInRefusals: CheckInRefusals?
+    var checkInRefusals: DraftRefusals?
+    /// The same of the tape's sheet, which opens over the check-in.
+    var measurementRefusals: DraftRefusals?
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again

@@ -2,6 +2,7 @@ import BridgeSupport
 import Foundation
 import LiftEngine
 import SystemCore
+import SystemRecords
 import Testing
 
 @testable import LiftCore
@@ -332,6 +333,26 @@ extension LiftCoreSuites {
             #expect(detail.cardio.contains { $0.averageBpm != nil && $0.howItWent != nil })
             let sets = detail.exercises.flatMap(\.sets)
             #expect(sets.contains { $0.number != nil && $0.rating != nil && $0.ratingLabel != nil } && sets.contains { $0.kindLabel != nil })
+        }
+
+        /// Body's two between them have every optional, and the sheet's have theirs.
+        @Test func bodysScreensMatchTheContract() throws {
+            let full = try BodyScreen.contractFull()
+            try check(full, against: "body-screen.json")
+            try check(try LiftCoreSuites.BodyScreenTests.body(try LiftCoreSuites.BodyScreenTests.setUp()), against: "body-screen-empty.json")
+            #expect(full.lastCheckIn != nil && full.waistToHeight != nil && full.waist != nil && full.physique?.change?.since != nil)
+            #expect(full.tape.contains { $0.change != nil } && full.tape.contains { $0.change == nil })
+            let proportions = try #require(full.proportions)
+            #expect(proportions.targets != nil && proportions.bodyFat != nil && proportions.ffmi != nil && proportions.waistChange != nil)
+            #expect(proportions.ratios.contains { $0.target != nil } && !proportions.sides.isEmpty && !proportions.lagging.isEmpty)
+            #expect(proportions.gaps.contains { $0.title != nil && $0.action != nil })
+            #expect(
+                full.checkIns.contains { $0.waist != nil && $0.shoulders != nil && $0.weight != nil } && full.checkIns.contains { $0.weight == nil })
+        }
+
+        @Test func theTapesSheetMatchesTheContract() throws {
+            try check(MeasurementRequest.contractAll, against: "measurement-request.json")
+            try check(MeasurementScreen.contractFull, against: "measurement-screen.json")
         }
 
         @Test func aDeleteAndItsAnswerMatchTheContract() throws {
@@ -1520,10 +1541,59 @@ extension CheckInScreen {
     /// A hold running and the last number typed refused, and yet saved, which no real one is: `check-in-screen.json`.
     static let contractFull = CheckInScreen(
         draft: .contractBike(MobilityEntryView(test: "deepSquatHold", rating: nil, startedMillis: 1_792_404_030_000, held: nil, painful: true)),
-        tests: Array(MobilityTestView.contractTests.prefix(2)),
+        measured: "2026-10-15", tests: Array(MobilityTestView.contractTests.prefix(2)),
         benchmarks: [ChoiceOption(id: "bike12min", label: "12-minute bike", detail: "Ride as far as you can in 12 minutes.")],
         benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, minutes: Bounds(lower: 3, upper: 29, step: 1),
         seconds: Bounds(lower: 0, upper: 59, step: 1), testsSettled: false, canSave: false, done: .contractOnboarded)
+}
+
+extension BodyScreen {
+    private typealias Pages = LiftCoreSuites.BodyScreenTests
+
+    /// Three check-ins, the left arm behind at two of them, and Physique's score kept in August: `body-screen.json`.
+    static func contractFull() throws -> BodyScreen {
+        func id(_ last: UInt8) -> UUID {
+            UUID(uuid: (0x6C, 0x1D, 0x2E, 0x3F, 0x40, 0x51, 0x42, 0x63, 0x94, 0x75, 0x86, 0x97, 0xA8, 0xB9, 0xCA, last))
+        }
+        let app = try Pages.setUp(
+            { _ in },
+            [
+                BodyMeasurements(
+                    id: id(1), day: Day(year: 2026, month: 10, day: 1), weightKg: 84, neckCm: 40, shouldersCm: 112, chestCm: 100, waistCm: 98,
+                    naturalWaistCm: 95, hipsCm: 96, armLeftCm: 31, armRightCm: 34),
+                BodyMeasurements(
+                    id: id(2), day: Day(year: 2026, month: 11, day: 12), shouldersCm: 112.5, waistCm: 97, armLeftCm: 31.2, armRightCm: 34.2),
+                BodyMeasurements(
+                    id: id(3), day: LiftCoreSuites.TodayScreenTests.december(13), weightKg: 82.5, bodyFatPercent: 22.5, shouldersCm: 113,
+                    waistCm: 95.5,
+                    armLeftCm: 31.5, armRightCm: 34.5, thighLeftCm: 58),
+            ])
+        let august = Day(year: 2026, month: 8, day: 20)
+        try app.save([ScoreDayRecord(day: august, scores: [.physique: 20], updatedAt: Pages.date(Pages.now))])
+        return try Pages.body(app)
+    }
+}
+
+extension MeasurementDraftView {
+    fileprivate static let contractArm = MeasurementDraftView(
+        id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-12-10", values: ["armCm": 36.5, "waistCm": 85.55, "weightKg": 80.25])
+}
+
+extension MeasurementRequest {
+    /// A request with every optional present, which no real one has: `measurement-request.json`.
+    static let contractAll = MeasurementRequest(
+        save: true, id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", changed: "waistCm", text: "85,5", draft: .contractArm)
+}
+
+extension MeasurementScreen {
+    /// A few of its fields, one of them refused, and yet saved, which no real one is: `measurement-screen.json`.
+    static let contractFull = MeasurementScreen(
+        draft: .contractArm, isNew: false,
+        fields: [
+            MeasurementFieldView(field: "neckCm", value: nil, refused: false), MeasurementFieldView(field: "waistCm", value: 85.6, refused: true),
+            MeasurementFieldView(field: "armCm", value: 36.5, refused: false), MeasurementFieldView(field: "weightKg", value: 80.3, refused: false),
+        ],
+        refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", canSave: true, done: .contractOnboarded)
 }
 
 extension HistoryScreen {
