@@ -1,4 +1,4 @@
-package dev.svindland.stadig.macro.log
+package dev.svindland.stadig.design
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animate
@@ -39,8 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.svindland.stadig.design.InkColor
-import dev.svindland.stadig.design.resolve
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -52,7 +50,7 @@ internal const val SWIPED = 0.4f
 private const val SLIDE_MILLIS = 300
 
 /** What a swipe one way does, and how that looks under the row as it goes aside: [words] and [icon] in the theme's `onPrimary`, on [color]. */
-internal class SwipeAction(
+class SwipeAction(
     val words: String,
     @param:DrawableRes val icon: Int,
     val color: InkColor,
@@ -74,7 +72,7 @@ internal class SwipeAction(
  * then, and there to be swiped again.
  */
 @Composable
-internal fun SwipedRow(
+fun SwipedRow(
     towardsStart: SwipeAction?,
     towardsEnd: SwipeAction?,
     away: Boolean,
