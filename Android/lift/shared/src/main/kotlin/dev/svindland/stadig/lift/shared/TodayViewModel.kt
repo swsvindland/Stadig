@@ -10,9 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
@@ -38,6 +36,10 @@ sealed interface TodayEvent {
  *
  * The length picked lives in [handle], so it survives the process being recreated with the screen (P81); Swift checks it and
  * plans the session for it. [start] begins the session and sends [TodayEvent.OpenSession], and one start is out at a time.
+ *
+ * The page's answers (the sauna, the week's questions, deload now) go to Swift one at a time, in the order they were tapped, and the
+ * next waits until the page shows the last. An answer means what the page said when it was tapped: "Easy" on a page with no answer
+ * yet gives it, however often it's tapped before the page has caught up, where Swift would read the second tap as taking it back.
  */
 class TodayViewModel(
     private val model: LiftAppModel,
@@ -54,18 +56,22 @@ class TodayViewModel(
     private var newest = 0
     private var starting = false
 
+    /** The model's mark when the screen shown was asked for: the page has caught up while the two are the same. */
+    private val shown = MutableStateFlow<StatusMark?>(null)
+
+    /** The taps still to be sent, oldest first. */
+    private val taps = ArrayDeque<Tap>()
+    private var answering = false
+
+    /** The last tap that wasn't saved, and what was said of it, until its question is answered. */
+    private var failed: Pair<Tap, AppProblem>? = null
+
     /** Short on time's pick, in minutes; null is the block's own length. */
     private val picked: Int?
         get() = handle[MINUTES_KEY]
 
     init {
-        viewModelScope.launch {
-            model.state
-                .map { (it as? AppState.Ready)?.status?.let { status -> status.revision to status.today } }
-                .filterNotNull()
-                .distinctUntilChanged()
-                .collect { pull() }
-        }
+        viewModelScope.launch { model.marks.collect { pull() } }
     }
 
     /** Asks again after a failure. */
@@ -81,7 +87,8 @@ class TodayViewModel(
 
     /**
      * Starts the session for the length picked. One start is out at a time (a double tap starts one session), and when the
-     * answer shows a session running it sends [TodayEvent.OpenSession]. A failure is the state's problem.
+     * answer shows a session running it sends [TodayEvent.OpenSession]. An answer without one (there was nothing to start any
+     * more) has the page read again. A failure is the state's problem.
      */
     fun start() {
         if (starting) return
@@ -89,8 +96,13 @@ class TodayViewModel(
         viewModelScope.launch {
             try {
                 when (val answer = model.session(SessionRequest.of(SessionActions.START, minutes = picked))) {
-                    is BridgeResult.Ok -> if (answer.value.live != null) channel.send(TodayEvent.OpenSession)
-                    is BridgeResult.Failed -> mutableState.value = mutableState.value.copy(problem = answer.problem)
+                    is BridgeResult.Ok -> {
+                        if (answer.value.live != null) channel.send(TodayEvent.OpenSession) else pull()
+                    }
+
+                    is BridgeResult.Failed -> {
+                        mutableState.value = mutableState.value.copy(problem = answer.problem)
+                    }
                 }
             } finally {
                 starting = false
@@ -98,8 +110,94 @@ class TodayViewModel(
         }
     }
 
+    /** The sauna question's answer: the rooms the gym has, by their ids, and none of them for Neither. */
+    fun answerRecovery(rooms: List<String>) = answer(NOTHING.copy(action = "recovery", rooms = rooms))
+
+    /** How hard a session of the week was. The answer the page shows as given is taken back. */
+    fun tapEffort(
+        week: String,
+        sessionID: String,
+        effort: String,
+    ) = answer(NOTHING.copy(action = "effort", week = week, sessionID = sessionID, effort = effort))
+
+    /** Whether the person recovered between the week's sessions, as [tapEffort]. */
+    fun tapRecovered(
+        week: String,
+        recovered: String,
+    ) = answer(NOTHING.copy(action = "recovered", week = week, recovered = recovered))
+
+    /** Went, or Didn't, for a regular class nothing was logged for. */
+    fun answerClass(
+        week: String,
+        recurringID: String,
+        day: String,
+        went: Boolean,
+    ) = answer(NOTHING.copy(action = "class", week = week, recurringID = recurringID, day = day, went = went))
+
+    /** Done: stops asking about the week. */
+    fun putWeekAway(week: String) = answer(NOTHING.copy(action = "putAway", week = week))
+
+    /** The next step that takes the deload now, by its [ActionView.id]. */
+    fun deloadNow(actionID: String) = answer(NOTHING.copy(action = "deloadNow", actionID = actionID))
+
+    private fun answer(request: TodayRequest) = queue(Tap(request, given = isGiven(request)))
+
+    private fun queue(tap: Tap) {
+        taps += tap
+        // A page that couldn't be read again shows no answer, and the taps would wait for the person to try it.
+        if (mutableState.value.problem != null) pull()
+        if (answering) return
+        answering = true
+        viewModelScope.launch {
+            try {
+                while (taps.isNotEmpty()) {
+                    shown.first { it != null && it == model.mark }
+                    send(taps.removeFirst())
+                }
+            } finally {
+                answering = false
+            }
+        }
+    }
+
+    private suspend fun send(tap: Tap) {
+        val given = isGiven(tap.request)
+        // The page shows now what the tap was for: the one before it asked the same.
+        val isIn = tap.given != null && given != null && given != tap.given
+        val answer = if (isIn) null else model.todayAnswer(tap.request)
+        if (answer is BridgeResult.Failed) {
+            val problem = AppProblem(answer.problem, write = true) { if (failed?.first === tap) queue(tap) }
+            failed = tap to problem
+            model.say(problem)
+        } else {
+            val (old, problem) = failed ?: return
+            if (old.request.question != tap.request.question) return
+            failed = null
+            model.takeBack(problem)
+        }
+    }
+
+    /** Whether the page shows [request]'s answer as the one given; null where it shows none, or no longer asks about that week. */
+    private fun isGiven(request: TodayRequest): Boolean? {
+        val asked = mutableState.value.screen?.weekQuestions
+        if (asked == null || asked.week != request.week) return null
+        if (request.recovered != null) return asked.recovered == request.recovered
+        return asked.sessions.firstOrNull { it.id == request.sessionID }?.let { it.effort == request.effort }
+    }
+
+    /** What was tapped, and whether the page showed it as the answer given then: the tap then takes it back. */
+    private class Tap(
+        val request: TodayRequest,
+        val given: Boolean?,
+    )
+
+    /** What a request answers, without the answer: two that answer the same question have the same. */
+    private val TodayRequest.question: TodayRequest
+        get() = copy(rooms = null, effort = null, recovered = null, went = null)
+
     private fun pull() {
         val mine = ++newest
+        val mark = model.mark
         viewModelScope.launch {
             val answer = model.today(picked)
             if (mine != newest) return@launch
@@ -108,10 +206,26 @@ class TodayViewModel(
                     is BridgeResult.Ok -> TodayState(answer.value, null)
                     is BridgeResult.Failed -> TodayState(mutableState.value.screen, answer.problem)
                 }
+            if (answer is BridgeResult.Ok) shown.value = mark
         }
     }
 
     private companion object {
         const val MINUTES_KEY = "minutes"
+
+        /** A tap with nothing said yet: each takes the fields it needs. */
+        val NOTHING =
+            TodayRequest(
+                action = "",
+                rooms = null,
+                week = null,
+                sessionID = null,
+                effort = null,
+                recovered = null,
+                recurringID = null,
+                day = null,
+                went = null,
+                actionID = null,
+            )
     }
 }

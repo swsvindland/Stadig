@@ -52,6 +52,12 @@ class FakeLiftAppBridge(
     /** The status for the moment a call carries, once its queue is dry: for a test whose day moves with the clock. */
     var statusOf: ((StatusCall) -> AppStatus)? = null
 
+    /** The day's page once its queue is dry: for a test whose page follows what was tapped. */
+    var todayNow: (() -> BridgeResult<TodayScreen>)? = null
+
+    /** What a tap does once its queue is dry. */
+    var tapNow: ((TodayRequest) -> BridgeResult<AppStatus>)? = null
+
     /** The moment every call but the status's carried, in order. */
     val moments = mutableListOf<StatusCall>()
 
@@ -75,6 +81,9 @@ class FakeLiftAppBridge(
 
     /** The next today call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var todayHold: CompletableDeferred<Unit>? = null
+
+    /** The next tap waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var tapHold: CompletableDeferred<Unit>? = null
 
     /** The next session call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var sessionHold: CompletableDeferred<Unit>? = null
@@ -142,7 +151,7 @@ class FakeLiftAppBridge(
         moments += StatusCall(nowMillis, zoneId)
         val gate = todayHold
         todayHold = null
-        val answer = checkNotNull(todayAnswers.poll()) { "No today answer queued" }
+        val answer = todayAnswers.poll() ?: checkNotNull(todayNow?.invoke()) { "No today answer queued" }
         gate?.await()
         return answer
     }
@@ -155,7 +164,11 @@ class FakeLiftAppBridge(
         log += "tap:${request.action}"
         tapCalls += request
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(tapAnswers.poll()) { "No answer to a tap queued" }
+        val gate = tapHold
+        tapHold = null
+        val answer = tapAnswers.poll() ?: checkNotNull(tapNow?.invoke(request)) { "No answer to a tap queued" }
+        gate?.await()
+        return answer
     }
 
     override suspend fun lifeMode(

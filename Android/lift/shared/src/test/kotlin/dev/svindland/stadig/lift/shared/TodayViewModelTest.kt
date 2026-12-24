@@ -241,6 +241,23 @@ class TodayViewModelTest {
             assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
         }
 
+    /** Swift found nothing to start: the page that offered Start is out of date, so it is read again. */
+    @Test
+    fun startWithoutASessionPullsAgain() =
+        runTest {
+            // The answer carries the status the app has already, so nothing but this asks for the page again.
+            val none = LiveFixtures.noSession()
+            fake.statusAnswers += BridgeResult.Ok(none.status)
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += screen("Lower A")
+            fake.sessionAnswers += LiveFixtures.ok(none)
+            val viewModel = TodayViewModel(model(), SavedStateHandle())
+            val before = fake.todayCalls.size
+            viewModel.start()
+            assertEquals(before + 1, fake.todayCalls.size)
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+        }
+
     @Test
     fun aSecondStartWhileOneIsOutIsIgnored() =
         runTest {
