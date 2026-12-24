@@ -472,7 +472,10 @@ extension MacroCoreSuites {
             var second = try HandLog.again(app, "food", [soup.id.uuidString], action: action.lowercased(), at: HandLog.now + 5_000)
             #expect(second.status == MacroAppStatus(onboarded: true, revision: app.revision, analysis: app.analyses, today: HandLog.today))
             #expect(second.status != first.status)
+            // It says that it's the answer given before: a line that said it then doesn't say it again.
+            #expect(second.repeated && !first.repeated)
             second.status = first.status
+            second.repeated = false
             #expect(second == first)
             #expect(try HandLog.stored(app).count == 2)
         }
@@ -497,11 +500,12 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).count == 35)
         }
 
-        /// Whatever an action answers is kept the same way, and is never given as another kind's.
-        @Test func anActionIsOneKindOfAction() throws {
+        /// Whatever an action answers is kept the same way, and is never given as another call's.
+        @Test func anActionIsOneCallsAction() throws {
             struct Noted: MacroAnswer {
                 var status: MacroAppStatus?
-                func with(_ status: MacroAppStatus) -> Noted { Noted(status: status) }
+                var wrote: Bool { true }
+                func again(with status: MacroAppStatus) -> Noted { Noted(status: status) }
             }
             let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
             let app = try HandLog.app([soup])
@@ -517,6 +521,45 @@ extension MacroCoreSuites {
             #expect(try note().status == app.status(try HandLog.moment()) && times == 1)
             #expect(throws: MacroCoreError.self) { try HandLog.again(app, "food", [soup.id.uuidString], action: action) }
             #expect(try HandLog.stored(app) == [soup])
+        }
+
+        /// Both answer with a receipt. A delete sent with a log's id is refused, and isn't told that the food was logged.
+        @Test func aLogAndADeleteDontShareAnId() throws {
+            let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
+            let app = try HandLog.app([soup])
+            let action = UUID().uuidString
+            _ = try HandLog.again(app, "food", [soup.id.uuidString], action: action)
+            #expect(throws: MacroCoreError.self) { try HandLog.delete(app, [soup.id.uuidString], action: action) }
+            #expect(try HandLog.stored(app).count == 2)
+            // The log's own answer is still there.
+            #expect(try HandLog.again(app, "food", [soup.id.uuidString], action: action).repeated)
+
+            let deleting = UUID().uuidString
+            #expect(try HandLog.delete(app, [soup.id.uuidString], action: deleting).kind == "deleted")
+            #expect(throws: MacroCoreError.self) { try HandLog.again(app, "food", [soup.id.uuidString], action: deleting) }
+        }
+
+        /// An answer that nothing was written isn't kept: the same id, sent again with what was wrong put right, is done.
+        @Test func anActionThatWroteNothingCanBeSentAgain() throws {
+            let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
+            let app = try HandLog.app([soup])
+            let action = UUID().uuidString
+            #expect(try HandLog.delete(app, [UUID().uuidString], action: action).kind == "nothing")
+            #expect(try HandLog.delete(app, [soup.id.uuidString], action: action).kind == "deleted")
+            #expect(try HandLog.stored(app).isEmpty)
+
+            var yogurt = HandLog.food("Yogurt", 100, at: HandLog.now)
+            yogurt.nutrients.kcal = .infinity
+            let save = UUID().uuidString
+            func saved() throws -> MacroReceipt {
+                let moment = try HandLog.moment()
+                return try app.once(save, moment) { _ throws(MacroCoreError) in try app.log([yogurt], as: .foods, moment) }
+            }
+            #expect(try saved().kind == "notSaved")
+            yogurt.nutrients.kcal = 100
+            #expect(try saved().kind == "logged")
+            #expect(try saved().repeated)
+            #expect(try HandLog.stored(app).map(\.name) == ["Yogurt"])
         }
 
         @Test func anActionNeedsAnIdOfItsOwn() throws {

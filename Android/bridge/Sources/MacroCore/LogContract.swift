@@ -196,6 +196,8 @@ struct MacroReceipt: Codable, Equatable {
     var weight: MacroWeight?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
+    /// Whether the action had been answered before, and this is that answer again: it has been said.
+    var repeated = false
     var status: MacroAppStatus
 }
 

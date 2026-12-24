@@ -8,6 +8,38 @@ import java.util.Locale
  * Swift's ([MacroReceipt]). `locale` is the phone's, for numbers.
  */
 object ReceiptText {
+    /** What a write came to: its receipt's line, or that it couldn't be done. */
+    fun line(
+        outcome: MacroOutcome,
+        strings: Strings,
+        locale: Locale,
+    ): String? =
+        when (outcome) {
+            is MacroOutcome.Done -> line(outcome.receipt, strings, locale)
+            is MacroOutcome.Failed -> failed(outcome.tap, strings)
+        }
+
+    private fun failed(
+        tap: MacroTap,
+        strings: Strings,
+    ): String {
+        val name = tap.name
+        return when (tap.doing) {
+            MacroDoing.SAVE -> strings.named(name, R.string.receipt_not_saved, R.string.receipt_not_saved_any)
+
+            MacroDoing.DELETE -> strings.named(name, R.string.receipt_not_deleted, R.string.receipt_not_deleted_any)
+
+            // What was taken back has gone from the page, and its name with it.
+            MacroDoing.UNDO -> strings.get(R.string.receipt_not_undone)
+        }
+    }
+
+    private fun Strings.named(
+        name: String?,
+        one: Int,
+        any: Int,
+    ): String = if (name == null) get(any) else get(one, name)
+
     /** "Logged Greek yogurt · 165 kcal". Null when there's nothing to say: nothing was done, or it was an Undo. */
     fun line(
         receipt: MacroReceipt,

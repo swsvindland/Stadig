@@ -249,6 +249,8 @@ data class MacroReceipt(
     val weight: MacroWeight?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,
+    /** Whether the action had been answered before, and this is that answer again: it has been said. */
+    val repeated: Boolean,
     val status: MacroAppStatus,
 )
 

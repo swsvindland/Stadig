@@ -141,7 +141,9 @@ class LogTimingTest {
                 for ((minute, write) in listOf(WEIGH_IN, MARK).withIndex()) {
                     val now = NOW + (100 + 2 * run + minute) * 60_000L
                     val saved = swift(write.save) { it.debugSave(write.kind, now, OSLO) }
-                    time(write.after) { swiftCall(TAG) { bridgeJson<MacroTodayScreen>(app.use { it.todayJSON(now, OSLO) }) } }
+                    time(write.after) {
+                        swiftCall(TAG) { bridgeJson<MacroTodayScreen>(app.use { it.todayJSON(now, OSLO) }) }
+                    }
                     val settled = swift(write.settle) { it.settleJSON(now, OSLO) }
                     check(saved.revision == last.revision + 1 && settled.analysis == last.analysis + 1)
                     last = settled

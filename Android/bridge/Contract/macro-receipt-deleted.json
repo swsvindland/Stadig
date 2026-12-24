@@ -3,6 +3,7 @@
   "kcal" : 165,
   "kind" : "deleted",
   "name" : "Yogurt, Greek, plain, nonfat",
+  "repeated" : false,
   "status" : {
     "analysis" : 2,
     "onboarded" : true,

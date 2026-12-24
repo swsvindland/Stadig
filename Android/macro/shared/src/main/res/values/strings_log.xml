@@ -29,6 +29,12 @@
         <item quantity="one">Deleted %1$d food</item>
         <item quantity="other">Deleted %1$d foods</item>
     </plurals>
+    <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
+    <string name="receipt_not_saved_any">Couldn\'t save that</string>
+    <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
+    <string name="receipt_not_deleted_any">Couldn\'t delete that</string>
+    <string name="receipt_not_undone">Couldn\'t undo that</string>
+    <!-- %1$s is a food, by its full name, or the food or the meal that was tapped. -->
     <string name="receipt_not_saved">Couldn\'t save %1$s</string>
     <plurals name="receipt_not_saved_foods">
         <item quantity="one">Couldn\'t save %1$d food</item>

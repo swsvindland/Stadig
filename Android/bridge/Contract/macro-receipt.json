@@ -6,6 +6,7 @@
   "meals" : 1,
   "name" : "Greek yogurt",
   "of" : 3,
+  "repeated" : true,
   "status" : {
     "analysis" : 2,
     "onboarded" : true,

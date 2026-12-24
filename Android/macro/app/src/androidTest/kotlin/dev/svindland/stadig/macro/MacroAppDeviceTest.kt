@@ -169,7 +169,8 @@ class MacroAppDeviceTest {
                 val logged = bridge.logAgain(tap, NOW, OSLO).ok()
                 assertEquals(MacroReceipts.LOGGED, logged.kind)
                 assertEquals(before.revision + 1, logged.status.revision)
-                assertEquals("Sent again, it's done once", logged, bridge.logAgain(tap, NOW, OSLO).ok())
+                val again = bridge.logAgain(tap, NOW, OSLO).ok()
+                assertEquals("Sent again, it's done once", logged.copy(repeated = true), again)
                 val after = bridge.logDay(today, NOW, OSLO).ok()
                 val new = after.foods().single { food -> before.foods().none { it.id == food.id } }
                 assertEquals(NOW, new.timeMillis)

@@ -178,7 +178,7 @@ extension MacroApp {
 
     // MARK: - Logging again
 
-    private func logChip(_ id: String, in chips: NowChips, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+    private func logChip(_ id: String, in chips: NowLine, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         if let chip = chips.meals.first(where: { $0.id == id }) {
             switch chip {
             case .sameAs(let usual): return try log(LogAgain.copy(usual, to: moment.now), as: .again, moment)
@@ -189,11 +189,16 @@ extension MacroApp {
         return try log([LogAgain.copy(food.template, to: moment.now)], as: .foods, moment)
     }
 
-    /// Usual meals at their times, in one write: a day caught up. One alone is said by its name.
+    /// Usual meals at their times, in one write: a day caught up.
     private func logUsual(_ usual: [UsualMeal], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
-        let foods = usual.flatMap { LogAgain.copy($0.latest, to: $0.time) }
-        guard usual.count < 2, let only = usual.first else { return try log(foods, as: .meals(usual.count), moment) }
-        return try log(foods, as: foods.count == 1 ? .foods : .meal(SavedMeals.name(of: only.latest, in: records.savedMeals)), moment)
+        guard let caughtUp = CatchUp(usual, savedMeals: records.savedMeals) else { return nothing(moment) }
+        let what: Logged =
+            switch caughtUp.said {
+            case .food: .foods
+            case .meal(let name): .meal(name)
+            case .meals(let count): .meals(count)
+            }
+        return try log(caughtUp.entries, as: what, moment)
     }
 
     // MARK: - Receipts
@@ -240,37 +245,25 @@ extension MacroApp {
 
 // MARK: - The Now row's chips
 
-/// The chips under the hour it is: the meals of now, then the foods.
+/// The now line under the hour it is, as a visit to a day took it.
 struct NowChips {
     var visit: Int
     var day: Day
-    var meals: [NowLineMeal]
-    var foods: [LogAgainItem]
+    var line: NowLine
 }
 
 extension MacroApp {
-    /// How long what's worth logging again stays right as the clock moves: iOS takes its order again after ten minutes away
-    /// (`AppModel.awayLimit`).
-    static let rankingLasts: TimeInterval = 10 * 60
-
-    /// The chips of a visit to today, taken by the first call of it. They hold still while they're tapped, so a food logged stays
-    /// where it was and doesn't move the next one out from under a thumb. An empty row is taken again: the first food ever logged
-    /// has no order yet.
-    func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowChips {
-        if let nowChips, nowChips.visit == visit, nowChips.day == moment.today, !nowChips.meals.isEmpty || !nowChips.foods.isEmpty {
-            return nowChips
-        }
+    /// The now line of a visit to today, taken by the first call of it.
+    func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowLine {
+        if let held = nowChips, !held.line.isDue(newVisit: held.visit != visit || held.day != moment.today) { return held.line }
         let made = analysed?.ranking
-        let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < Self.rankingLasts ? $0 : nil } ?? Ranking(records, moment)
+        let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < NowLine.rankingLasts ? $0 : nil } ?? Ranking(records, moment)
         analysed?.ranking = ranking
-        let usual = LogAgain.usual(
-            at: moment.now, entries: records.foodLog.eaten, logged: records.entries(on: moment.today), today: moment.today,
-            calendar: moment.calendar)
-        let chips = NowChips(
-            visit: visit, day: moment.today, meals: SavedMealEdits.nowLine(usual: usual, suggestions: ranking.meals),
-            foods: Array(ranking.logAgain.prefix(10)))
-        nowChips = chips
-        return chips
+        let line = NowLine(
+            at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: records.foodLog.eaten,
+            logged: records.entries(on: moment.today), today: moment.today, calendar: moment.calendar)
+        nowChips = NowChips(visit: visit, day: moment.today, line: line)
+        return line
     }
 }
 
@@ -289,7 +282,7 @@ extension MacroLogDay {
     /// `day` as the Log tab shows it, from the records in memory and the last analysis, which has to be for the moment's own day
     /// and zone. `chips` are today's.
     init(
-        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: NowChips?, status: MacroAppStatus, moment: MacroApp.Moment
+        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: NowLine?, status: MacroAppStatus, moment: MacroApp.Moment
     ) {
         let today = moment.today
         let calendar = moment.calendar
@@ -299,8 +292,8 @@ extension MacroLogDay {
         let items = DayCards.items(DayHours.groups(on: day, entries: entries, calendar: calendar), held: missing.map(\.time), now: now)
 
         let intake = DayIntake(entries, doses: records.supplementLogs.filter { $0.day == day }, now: moment.now)
-        var targets = analysis?.keptTargets(on: day, today: today)
-        if targets == nil, let analysis, let state = records.macroState(moment) { targets = MacroAnalyst.targets(on: day, state, analysis) }
+        var targets: DailyTargets?
+        if let analysis, let state = records.macroState(moment) { targets = MacroAnalyst.standing(on: day, state, analysis) }
 
         let strip = DayRange(today.adding(days: -5), today.adding(days: 1)).days
         let logged = Set(records.entries(on: strip[0]...strip[strip.count - 1]).map(\.day))
@@ -310,7 +303,7 @@ extension MacroLogDay {
             day: day.iso, today: today.iso, revision: status.revision, analysis: status.analysis,
             week: strip.map { MacroStripDay(day: $0.iso, logged: logged.contains($0)) },
             summary: MacroDaySummary(DaySummary(intake, targets: targets, day: day, today: today)),
-            catchUpAll: missing.count > 1
+            catchUpAll: CatchUp.offersAll(missing)
                 ? MacroCatchUpAll(meals: missing.count, kcal: Int(missing.map(\.latest.nutrients.kcal).reduce(0, +).rounded())) : nil,
             items: items.map { item in
                 switch item {
@@ -388,7 +381,7 @@ extension MacroUsualMeal {
     }
 }
 
-extension NowChips {
+extension NowLine {
     func contract(_ calendar: Calendar) -> [MacroNowChip] {
         meals.map { chip in
             switch chip {

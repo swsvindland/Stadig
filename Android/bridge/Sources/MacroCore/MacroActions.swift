@@ -14,33 +14,46 @@ enum UndoStep: Equatable {
     case meal(SavedMeal, past: Date)
 }
 
-/// An answer to an action, given again when the action is sent again. What it did stays as it was, and the status is the one now.
+/// An answer to an action, given again when the action is sent again.
 protocol MacroAnswer {
-    func with(_ status: MacroAppStatus) -> Self
+    /// Whether the action wrote anything.
+    var wrote: Bool { get }
+
+    /// Given again: what it did stays as it was, and the status is the one now.
+    func again(with status: MacroAppStatus) -> Self
 }
 
 extension MacroReceipt: MacroAnswer {
-    func with(_ status: MacroAppStatus) -> MacroReceipt {
+    var wrote: Bool { kind != "nothing" && kind != "notSaved" }
+
+    func again(with status: MacroAppStatus) -> MacroReceipt {
         var receipt = self
+        receipt.repeated = true
         receipt.status = status
         return receipt
     }
 }
 
-/// The last answers given, by their action's id, and what takes the last action back. In memory only: after the app has been ended
-/// there's nothing to send again and nothing to undo.
+/// The last actions that wrote something, by their id with the call each was sent to and its answer, and what takes the last one
+/// back. In memory only: after the app has been ended there's nothing to send again and nothing to undo.
 struct MacroActions {
+    struct Answered {
+        var action: UUID
+        var call: String
+        var answer: any MacroAnswer
+    }
+
     /// How many answers are kept: enough that a retry finds its own, whatever was tapped meanwhile.
     static let kept = 32
 
-    private var answers: [(action: UUID, answer: any MacroAnswer)] = []
+    private var answers: [Answered] = []
     private var last: (token: Int, step: UndoStep)?
     private var tokens = 0
 
-    func answer(to action: UUID) -> (any MacroAnswer)? { answers.first { $0.action == action }?.answer }
+    func answered(_ action: UUID) -> Answered? { answers.first { $0.action == action } }
 
-    mutating func keep(_ answer: any MacroAnswer, to action: UUID) {
-        answers.append((action, answer))
+    mutating func keep(_ answer: any MacroAnswer, to action: UUID, sentTo call: String) {
+        answers.append(Answered(action: action, call: call, answer: answer))
         if answers.count > Self.kept { answers.removeFirst() }
     }
 
@@ -68,20 +81,24 @@ struct MacroActions {
 }
 
 extension MacroApp {
-    /// Does what `action` asks for, once: sent again, it gets the answer it got, with the status as it is now. Only an answer is
-    /// kept, so one that threw can be tried again. `work` is given the records at the moment, and nothing in it may throw once it
-    /// has written.
+    /// Does what `action` asks for, once: sent again, it gets the answer it got, with the status as it is now. Only the answer to
+    /// what wrote something is kept, so one that threw can be tried again, and so can one that found nothing to do or that the
+    /// store took none of. An id is one call's: another call sent with it is refused, or a delete could be answered with a log's
+    /// receipt. `call` is the calling function's name, and isn't given. `work` is given the records at the moment, and nothing in
+    /// it may throw once it has written.
     func once<Answer: MacroAnswer>(
-        _ action: String, _ moment: Moment, _ work: (MacroRecords) throws(MacroCoreError) -> Answer
+        _ action: String, _ moment: Moment, call: String = #function, _ work: (MacroRecords) throws(MacroCoreError) -> Answer
     ) throws(MacroCoreError) -> Answer {
         guard let id = UUID(uuidString: action) else { throw .invalidRequest("An action's id is a UUID, not '\(action)'") }
         let held = try records(at: moment)
-        if let given = actions.answer(to: id) {
-            guard let given = given as? Answer else { throw .invalidRequest("The action \(action) was another kind of action") }
-            return given.with(status(moment))
+        if let given = actions.answered(id) {
+            guard given.call == call, let answer = given.answer as? Answer else {
+                throw .invalidRequest("The action \(action) was sent to \(given.call), and now to \(call)")
+            }
+            return answer.again(with: status(moment))
         }
         let answer = try work(held)
-        actions.keep(answer, to: id)
+        if answer.wrote { actions.keep(answer, to: id, sentTo: call) }
         return answer
     }
 }

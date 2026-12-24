@@ -6,7 +6,10 @@ import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -62,6 +66,17 @@ class MacroAppModel(
      * whichever screen is showing to say.
      */
     val problems: SharedFlow<BridgeProblem> = readProblems.asSharedFlow()
+
+    private val written = Channel<MacroOutcome>(OUTCOMES_BUFFER, BufferOverflow.DROP_OLDEST)
+
+    /**
+     * What every write came to, once each and in order, for the app's one line at the bottom to say: whichever page asked, and
+     * whether or not it's still there. A sheet that closes on Save would otherwise take a failure, or the Undo, with it. The page
+     * that asked gets its answer too, to close or to stay open by, and says nothing itself.
+     *
+     * One collector: each outcome goes to whoever collects first, and waits while nobody does (a rotation).
+     */
+    val outcomes: Flow<MacroOutcome> = written.receiveAsFlow()
 
     private var reading = false
     private var readAgain = false
@@ -164,14 +179,17 @@ class MacroAppModel(
 
     /**
      * Sends a [call] that writes: a tap that logs, deletes or undoes, or a sheet's Save. Its answer has the status after it
-     * ([status]), which is the state from then on. A failure leaves the state as it was, and is the caller's to say.
+     * ([status]), which is the state from then on; a failure leaves the state as it was. Either goes to [outcomes]: the answer's
+     * [receipt], if it has one, unless the action was answered before and it's been said, or that [tap] failed.
      *
-     * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done
-     * and shown even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
+     * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done,
+     * shown and said even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
      * [SETTLE_MILLIS], one for all of them.
      */
     internal suspend fun <T> write(
+        tap: MacroTap,
         status: (T) -> MacroAppStatus,
+        receipt: (T) -> MacroReceipt?,
         call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
     ): BridgeResult<T> =
         scope
@@ -181,7 +199,17 @@ class MacroAppModel(
                 settling?.cancel()
                 val result = ask(call)
                 if (!closed) {
-                    if (result is BridgeResult.Ok) current.value = MacroAppState.Ready(status(result.value))
+                    when (result) {
+                        is BridgeResult.Ok -> {
+                            current.value = MacroAppState.Ready(status(result.value))
+                            val receipt = receipt(result.value)
+                            if (receipt != null && !receipt.repeated) written.trySend(MacroOutcome.Done(receipt))
+                        }
+
+                        is BridgeResult.Failed -> {
+                            written.trySend(MacroOutcome.Failed(tap, result.problem))
+                        }
+                    }
                     if (result is BridgeResult.Ok || waiting) settleSoon()
                 }
                 result
@@ -268,6 +296,9 @@ class MacroAppModel(
 }
 
 private const val PROBLEMS_BUFFER = 8
+
+/** More than are made while the app's line is being made again; past it the oldest goes, whose Undo has passed. */
+private const val OUTCOMES_BUFFER = 8
 private const val MINUTE_MILLIS = 60_000L
 
 /** How long after the last write the analysis goes: longer than between two quick taps, and too short to be seen waiting. */

@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.shared
 
+import dev.svindland.stadig.swift.BridgeProblem
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,6 +64,37 @@ class ReceiptTextTest {
         val one = receipt(MacroReceipts.NOT_SAVED, "Yogurt, Greek, plain, nonfat")
         assertEquals("Couldn't save Yogurt, Greek, plain, nonfat", line(one))
         assertEquals("Couldn't save 3 foods", line(receipt(MacroReceipts.NOT_SAVED, foods = 3)))
+    }
+
+    /** Swift couldn't answer, so there's only what was tapped to say it by. */
+    @Test
+    fun whatFailedIsSaidByWhatWasTapped() {
+        fun line(
+            doing: MacroDoing,
+            name: String?,
+        ) = ReceiptText.line(MacroOutcome.Failed(MacroTap(doing, name), BridgeProblem.Storage), strings, Locale.US)
+        assertEquals("Couldn't save Greek yogurt", line(MacroDoing.SAVE, "Greek yogurt"))
+        assertEquals("Couldn't save that", line(MacroDoing.SAVE, null))
+        assertEquals("Couldn't delete Greek yogurt", line(MacroDoing.DELETE, "Greek yogurt"))
+        assertEquals("Couldn't delete that", line(MacroDoing.DELETE, null))
+        assertEquals("Couldn't undo that", line(MacroDoing.UNDO, null))
+    }
+
+    @Test
+    fun whatWasDoneIsSaidByItsReceipt() {
+        val yogurt = receipt(MacroReceipts.LOGGED, "Greek yogurt", kcal = 165)
+        assertEquals("Logged Greek yogurt · 165 kcal", ReceiptText.line(MacroOutcome.Done(yogurt), strings, Locale.US))
+        assertNull(ReceiptText.line(MacroOutcome.Done(receipt(MacroReceipts.UNDONE)), strings, Locale.US))
+    }
+
+    /** One has a name as a rule, and is counted when it has none. */
+    @Test
+    fun oneWithoutAName() {
+        assertEquals("Logged 1 food · 165 kcal", line(receipt(MacroReceipts.LOGGED, kcal = 165)))
+        assertEquals("Logged 1 food again · 165 kcal", line(receipt(MacroReceipts.LOGGED_AGAIN, kcal = 165)))
+        assertEquals("Logged 1 meal · 165 kcal", line(receipt(MacroReceipts.LOGGED_MEALS, kcal = 165).copy(meals = 1)))
+        assertEquals("Deleted 1 food", line(receipt(MacroReceipts.DELETED)))
+        assertEquals("Couldn't save 1 food", line(receipt(MacroReceipts.NOT_SAVED)))
     }
 
     @Test
