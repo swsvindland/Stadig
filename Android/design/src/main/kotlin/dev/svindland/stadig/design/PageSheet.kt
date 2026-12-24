@@ -190,9 +190,14 @@ fun SheetFrame(
     var room by remember { mutableIntStateOf(0) }
     val kept = keptOfEachPage(page, isFirst = onBack == null)
     if (LocalInASheet.current) CoversThePage()
+    // An answered Undo is one more thing that has gone from under a finger.
+    val there = listOf(page, step, covers.gone, LocalUndoPlaces.current?.answers)
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
+        // On all of the sheet. As what had the focus goes, Android gives it to the first thing there is: Material's handle, over the bar,
+        // and Enter there closes the sheet.
+        modifier = Modifier.ignoringSecondTap(there, fromTheFirst = false).tellsOfEnter(),
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.ground.resolve(),
@@ -205,8 +210,6 @@ fun SheetFrame(
                 .fillMaxWidth()
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
-                .ignoringSecondTap(Triple(page, step, covers.gone), fromTheFirst = false)
-                .tellsOfEnter()
                 .imePadding()
                 .navigationBarsPadding(),
         ) {

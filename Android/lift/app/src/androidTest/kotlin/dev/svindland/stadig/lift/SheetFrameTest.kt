@@ -552,7 +552,7 @@ class SheetFrameTest {
             })
         RootPage(problem = null, undo = logged.takeUnless { undone }) {
             modes = LocalInputModeManager.current
-            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = {}) {
+            SheetFrame("sheet", "Done", "sheet.bar", onBar = { told += "bar" }, onDismiss = { told += "dismissed" }) {
                 UndoPlace { Box(Modifier.testTag("rows").fillMaxSize().clickable { told += "row" }) }
             }
         }
@@ -560,11 +560,17 @@ class SheetFrameTest {
 
     private var undone by mutableStateOf(false)
 
+    /** In the sheet: until its window is in front, the page behind has it. */
+    private fun waitForUndo() {
+        val there = hasTestTag("toast.undo") and hasAnyAncestor(hasTestTag("sheet"))
+        rule.waitUntil("Undo is up in the sheet", 10_000) { rule.onAllNodes(there).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     /** The sheet tells of each Enter before the place in it hears that one, which isn't the second of itself. */
     @Test
     fun enterPressesUndoInASheetAndThenWhatsUnderIt() {
         host { LoggerWithUndo() }
-        rule.waitUntil("Undo is up", 10_000) { isThere("toast.undo") }
+        waitForUndo()
         useTheKeys()
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
@@ -581,6 +587,51 @@ class SheetFrameTest {
             rule.waitForIdle()
             assertEquals("One in good time", listOf("undo") + List(time) { "row" }, told)
         }
+    }
+
+    /**
+     * As what had the focus goes, Android gives it to the first thing in the window. In a sheet that's Material's handle, over the bar, and
+     * a press on that closes the sheet.
+     */
+    @Test
+    fun aSecondEnterOnWhatHasGoneLeavesTheSheetOpen() {
+        fun pressTwice(tag: String) {
+            useTheKeys()
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            enter(tag)
+            // Undo fades out first.
+            rule.mainClock.advanceTimeBy(160)
+            assertFalse("$tag has gone", isThere(tag))
+            // To whatever has the focus now.
+            rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+        host { LoggerWithUndo() }
+        waitForUndo()
+        pressTwice("toast.undo")
+        assertEquals("On Undo", listOf("undo"), told)
+        scenario.close()
+        told.clear()
+        host {
+            modes = LocalInputModeManager.current
+            val page = pages.lastOrNull() ?: return@host
+            val onBack = if (page == FIRST) null else ::goBack
+            SheetFrame(
+                "sheet",
+                "Done",
+                "sheet.bar",
+                onBar = {},
+                onDismiss = { pages.clear() },
+                page = page,
+                onBack = onBack,
+            ) {
+                Box(Modifier.testTag("$page's row").fillMaxSize().clickable { pages += "$page/0" })
+            }
+        }
+        pressTwice("$FIRST's row")
+        assertEquals("On a row that opens a page", listOf(FIRST, "$FIRST/0"), pages.toList())
     }
 
     @Test
