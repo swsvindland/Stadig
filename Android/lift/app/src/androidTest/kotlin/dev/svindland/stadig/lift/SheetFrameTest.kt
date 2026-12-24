@@ -22,8 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
@@ -55,6 +58,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -67,9 +71,13 @@ import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.SheetFrame
+import dev.svindland.stadig.design.SheetProblem
+import dev.svindland.stadig.design.SheetSave
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.UndoPlace
+import dev.svindland.stadig.design.ValueRow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -546,13 +554,18 @@ class SheetFrameTest {
     @Composable
     private fun LoggerWithUndo() {
         val logged =
-            UndoMessage("it", "Logged Greek yogurt", "Undo", "Dismiss", onUndo = { told += "undo" }, onGone = {
-                undone =
-                    true
-            })
+            UndoMessage(
+                "it",
+                "Logged Greek yogurt",
+                "Undo",
+                "Dismiss",
+                onUndo = { told += "undo" },
+                onGone = { undone = true },
+            )
         RootPage(problem = null, undo = logged.takeUnless { undone }) {
             modes = LocalInputModeManager.current
-            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = {}) {
+            if (pages.isEmpty()) return@RootPage
+            SheetFrame("sheet", "Done", "sheet.bar", onBar = { told += "bar" }, onDismiss = ::dismiss) {
                 UndoPlace { Box(Modifier.testTag("rows").fillMaxSize().clickable { told += "row" }) }
             }
         }
@@ -560,11 +573,17 @@ class SheetFrameTest {
 
     private var undone by mutableStateOf(false)
 
+    /** In the sheet: until its window is in front, the page behind has it. */
+    private fun waitForUndo() {
+        val there = hasTestTag("toast.undo") and hasAnyAncestor(hasTestTag("sheet"))
+        rule.waitUntil("Undo is up in the sheet", 10_000) { rule.onAllNodes(there).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     /** The sheet tells of each Enter before the place in it hears that one, which isn't the second of itself. */
     @Test
     fun enterPressesUndoInASheetAndThenWhatsUnderIt() {
         host { LoggerWithUndo() }
-        rule.waitUntil("Undo is up", 10_000) { isThere("toast.undo") }
+        waitForUndo()
         useTheKeys()
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
@@ -580,6 +599,188 @@ class SheetFrameTest {
             enter("rows")
             rule.waitForIdle()
             assertEquals("One in good time", listOf("undo") + List(time) { "row" }, told)
+        }
+    }
+
+    private fun dismiss() {
+        told += "dismissed"
+        pages.clear()
+    }
+
+    /**
+     * As what had the focus goes, or lets go of it, Android gives it to the first thing in the window. In a sheet that's Material's handle,
+     * over the bar, and a press on that closes the sheet. This presses Enter on [tag] and, within a double tap's time, on whatever has the
+     * focus by then. The last, in good time, shows that it was the handle.
+     */
+    private fun assertASecondEnterLeavesTheSheetOpen(
+        tag: String,
+        told: List<String>,
+    ) {
+        useTheKeys()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        enter(tag)
+        // Undo fades out first.
+        rule.mainClock.advanceTimeBy(160)
+        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("The second", told, this.told)
+        assertTrue("It stays", isThere("sheet"))
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals("One in good time is the handle's", told + "dismissed", this.told)
+    }
+
+    @Test
+    fun aSecondEnterOnUndoLeavesTheSheetOpen() {
+        host { LoggerWithUndo() }
+        waitForUndo()
+        assertASecondEnterLeavesTheSheetOpen("toast.undo", listOf("undo"))
+    }
+
+    @Test
+    fun aSecondEnterOnARowThatOpensAPageLeavesTheSheetOpen() {
+        host {
+            modes = LocalInputModeManager.current
+            val page = pages.lastOrNull() ?: return@host
+            val onBack = if (page == FIRST) null else ::goBack
+            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = ::dismiss, page = page, onBack = onBack) {
+                val open = {
+                    told += "from $page"
+                    pages += "$page/0"
+                }
+                Box(Modifier.testTag("$page's row").fillMaxSize().clickable(onClick = open))
+            }
+        }
+        assertASecondEnterLeavesTheSheetOpen("$FIRST's row", listOf("from $FIRST"))
+    }
+
+    /** What lets go of the focus as it's pressed, with the sheet still up after. What Save holds was refused, or can't be saved. */
+    @Composable
+    private fun Correction() {
+        modes = LocalInputModeManager.current
+        if (pages.isEmpty()) return
+        var trying by remember { mutableStateOf(false) }
+        var on by remember { mutableStateOf(false) }
+        PageSheet("sheet", "Cancel", "sheet.bar", onBar = { told += "bar" }, onDismiss = ::dismiss, foot = {
+            SheetSave("Save", "save", enabled = true) { told += "save" }
+        }) {
+            val again =
+                MessageButton("Try again", "again") {
+                    told += "again"
+                    trying = true
+                }
+            SheetProblem("it", "It wasn't saved.", "problem", trying, again)
+            SwitchRow("Record it", on, "switch") {
+                told += "switch"
+                on = it
+            }
+            ValueRow("Kind", "One", "value") { told += "value" }
+        }
+    }
+
+    private fun assertASecondEnterLeavesTheCorrection(tag: String) {
+        host { Correction() }
+        assertASecondEnterLeavesTheSheetOpen(tag, listOf(tag))
+    }
+
+    @Test
+    fun aSecondEnterOnSaveLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("save")
+
+    /** It can't be pressed while it's under way. */
+    @Test
+    fun aSecondEnterOnTryAgainLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("again")
+
+    @Test
+    fun aSecondEnterOnASwitchLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("switch")
+
+    @Test
+    fun aSecondEnterOnARowWithAValueLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("value")
+
+    /** It's Tab that took the focus to the bar's word. */
+    @Test
+    fun anotherKeyBetweenTheTwoLetsTheSecondPress() {
+        host { Correction() }
+        useTheKeys()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        enter("save")
+        rule.mainClock.advanceTimeBy(50)
+        for (key in listOf(Key.Tab, Key.Enter)) rule.onNodeWithTag("sheet").performKeyInput { pressKey(key) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(listOf("save", "bar"), told)
+    }
+
+    /** The field grows and keeps the focus: that's no other place. */
+    @Test
+    fun twoNewLinesAreBothTyped() {
+        var typed by mutableStateOf(TextFieldValue())
+        host {
+            modes = LocalInputModeManager.current
+            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = ::dismiss) {
+                BasicTextField(
+                    typed,
+                    { typed = it },
+                    Modifier.testTag("field").align(Alignment.BottomStart).fillMaxWidth(),
+                )
+            }
+        }
+        useTheKeys()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        repeat(3) {
+            enter("field")
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        }
+        assertEquals("\n\n\n", typed.text)
+    }
+
+    /** As a correction is, or a question. Its foot is a button that's another at each [step]. */
+    @Composable
+    private fun ShortSheet() {
+        if (pages.isEmpty()) return
+        val press = {
+            told += "$step"
+            step += 1
+        }
+        SheetFrame("sheet", "Cancel", "sheet.bar", onBar = {}, onDismiss = ::dismiss, step = step, foot = {
+            Box(
+                Modifier
+                    .testTag("foot")
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clickable(onClick = press),
+            )
+        }) { Box(Modifier.fillMaxWidth().height(200.dp)) }
+    }
+
+    /** What's over it is the page behind, which a tap closes the sheet by. */
+    @Test
+    fun aTapOverAShortSheetClosesIt() {
+        host { ShortSheet() }
+        assertTrue("There's room over it: ${bounds("sheet").top}", bounds("sheet").top > px(150))
+        rule.letADoubleTapPass()
+        rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("sheet"))).performTouchInput {
+            click(topCenter + Offset(0f, 60.dp.toPx()))
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("dismissed"), told)
+    }
+
+    @Test
+    fun theSecondTapAtTheFootOfAShortSheetPressesNothing() {
+        host { ShortSheet() }
+        for (tap in 0..1) {
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            repeat(2) {
+                rule.onNodeWithTag("foot").performClick()
+                repeat(3) { rule.mainClock.advanceTimeByFrame() }
+            }
+            assertEquals((0..tap).map { "$it" }, told)
         }
     }
 

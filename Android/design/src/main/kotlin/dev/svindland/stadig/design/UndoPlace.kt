@@ -77,8 +77,9 @@ internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
  *
  * It keeps clear of the bars and the keyboard as far as they reach into the place, whoever pads for them. In a place too low for it, it
  * goes up over what's above rather than be cut. The second tap of a double tap on one of its buttons isn't for what's in a place, any of
- * them: [RootPage] is one around the whole page, so that holds for what's above a low one too. A sheet has nothing around it. Where its
- * place can be too low, another goes around the whole of the sheet, the header, the low place and the field:
+ * them: [RootPage] is one around the whole page, so that holds for what's above a low one too, and a [SheetFrame] holds all of itself. Any
+ * other sheet has nothing around it. Where its place can be too low, another goes around the whole of the sheet, the header, the low place
+ * and the field:
  *
  *     UndoPlace { Column { Header(); UndoPlace(Modifier.weight(1f)) { Results() }; Field() } }
  */
