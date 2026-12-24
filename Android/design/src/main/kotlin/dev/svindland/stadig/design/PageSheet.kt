@@ -195,9 +195,8 @@ fun SheetFrame(
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
-        // On all of the sheet. As what had the focus goes, Android gives it to the first thing there is: Material's handle, over the bar,
-        // and Enter there closes the sheet.
-        modifier = Modifier.ignoringSecondTap(there, fromTheFirst = false).tellsOfEnter(),
+        // Enter for all of the sheet, its handle too, and taps for what's in it: a touch isn't told right out here.
+        modifier = Modifier.ignoringSecondEnter(there).tellsOfEnter(),
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.ground.resolve(),
@@ -210,6 +209,7 @@ fun SheetFrame(
                 .fillMaxWidth()
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
+                .ignoringSecondTap(there, fromTheFirst = false)
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
