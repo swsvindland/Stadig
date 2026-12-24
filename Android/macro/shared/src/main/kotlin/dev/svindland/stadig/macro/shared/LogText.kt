@@ -12,8 +12,8 @@ data class LogMeasure(
 
 /**
  * The Log tab's sentences, in iOS's words (LogTab.swift and MealCards.swift). What a number is, and whether it's left or over, is
- * Swift's. `locale` is the text's (`textLocale()`), for numbers. A time and a date come as the page writes them, in the same
- * locale, since whether it's "12:30" or "12:30 PM" is the phone's own setting: "Thu, Nov 12".
+ * Swift's. `locale` is the one for numbers (`numberLocale()`). A time and a date come as the page writes them, since whether
+ * it's "12:30" or "12:30 PM" is the phone's own setting: "Thu, Nov 12".
  */
 object LogText {
     // The day's line

@@ -153,8 +153,11 @@
     <string name="root_problem">Couldn\'t open your data.</string>
     <string name="root_newer_data">Your data is from a newer Stadig Lift. Update the app to open it.</string>
 
-    <!-- The root, when a read fails while the app is open: a snackbar over what is already there. -->
+    <!-- The root, when a read or a write fails while the app is open: under the page, with Dismiss and Try again.
+         Android's own: iOS has no words for either. -->
     <string name="root_read_problem">Couldn\'t read your data.</string>
+    <string name="root_write_problem">That wasn\'t saved.</string>
+    <string name="root_dismiss">Dismiss</string>
 
     <!-- The session page (SessionScreen.swift, SessionFocus.swift). -->
     <string name="session_minimize">Minimize</string>
@@ -337,6 +340,9 @@
     <!-- Android's own: iOS has no summary that fails to load. -->
     <string name="summary_problem">Couldn\'t read this summary.</string>
 
-    <!-- Android's own, under a Sources link whose studies couldn't be read (iOS has them in the app); the rest is :design's. -->
+    <!-- Android's own, under a Sources link whose studies couldn't be read (iOS has them in the app), and when they still can't be;
+         and in its place on a page that has none. The rest is :design's. -->
     <string name="sources_problem">Couldn\'t read the sources. Tap to try again.</string>
+    <string name="sources_problem_again">Still couldn\'t read the sources. Tap to try again, or close Stadig Lift and open it again.</string>
+    <string name="sources_none">There are no sources for this page.</string>
 </resources>

@@ -5,11 +5,11 @@ import SystemCore
 public struct ScoreStandings: Hashable, Sendable {
     /// This app's scores, fresh, with Stadig Macro's once it's set up too (`StatsBoard`), so both apps give
     /// the same numbers.
-    public var lines: [StatLine]
+    public private(set) var lines: [StatLine]
     /// Your shape as it stood when the look-back began (`StatsBoard.earlier`), for its dashed outline.
-    public var earlier: EarlierShape?
+    public private(set) var earlier: EarlierShape?
     /// How far Physique has moved over the look-back ("+3 since August"), for Body.
-    public var physiqueChange: ScoreChange?
+    public private(set) var physiqueChange: ScoreChange?
     /// How far each score has moved over the year ("+12 this year", or since the readings began),
     /// for Progress's Year. The month's is each line's own `change`.
     private var yearChanges: [StatKind: ScoreChange]

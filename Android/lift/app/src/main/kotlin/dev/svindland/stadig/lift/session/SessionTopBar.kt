@@ -1,16 +1,11 @@
 package dev.svindland.stadig.lift.session
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -24,15 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -46,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.MenuItem
+import dev.svindland.stadig.design.RoundButton
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.rulerFraction
@@ -59,13 +53,7 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 import kotlinx.coroutines.delay
 import dev.svindland.stadig.design.R as DesignR
 
-/** From this font scale the clock and "exercise N of M" go one over the other, as iOS stacks them at accessibility sizes. */
-private const val STACKED_FONT_SCALE = 1.5f
-
 private const val MILLIS_A_SECOND = 1000L
-
-/** The round button the bar's two ends are: a fingertip across. */
-private val ICON_BUTTON = 48.dp
 
 /**
  * Minimize, the session's name with its clock and place, and its menu, over a slim ruler for each exercise. [onSwap] opens the
@@ -191,34 +179,6 @@ private fun SessionStrip(live: LiveView) {
     }
 }
 
-/** A round button with a mark in it, [ICON_BUTTON] across, the grey the page's other circles are. */
-@Composable
-private fun RoundButton(
-    icon: Int,
-    description: String,
-    tag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier
-            .size(ICON_BUTTON)
-            .clip(CircleShape)
-            .background(Ink.surface.resolve())
-            .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painterResource(icon),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(Ink.text.resolve()),
-            modifier = Modifier.size(24.dp),
-        )
-    }
-}
-
 /**
  * The session's menu, as iOS's: the items of the exercise that shows, by what Swift's [options] offer (swap it, add a set, do a
  * superset separately or as straight sets, skip it), then Finish now and Discard session, which are there whatever the exercise
@@ -269,25 +229,6 @@ private fun ItemsMenuButton(
 
 /** Whether the exercise's own items show anything: weight steps and About are not on this page (or at all, on Android). */
 internal fun ItemOptionsView.offersAnything(): Boolean = doNow || swap || addSet || split || straighten || skip
-
-@Composable
-private fun MenuItem(
-    words: Int,
-    tag: String,
-    destructive: Boolean = false,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = {
-            BasicText(
-                stringResource(words),
-                style = TextStyle(fontSize = 16.sp, color = (if (destructive) Ink.bad else Ink.text).resolve()),
-            )
-        },
-        onClick = onClick,
-        modifier = Modifier.testTag(tag),
-    )
-}
 
 /**
  * The items an exercise's menu offers by [options]: Do this now (a row's: the page has its own button for the one it shows), Swap exercise

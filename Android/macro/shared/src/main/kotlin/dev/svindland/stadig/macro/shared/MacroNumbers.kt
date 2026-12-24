@@ -4,8 +4,8 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
- * Numbers as every screen writes them. Swift has rounded them; here they get the digits and separators of the text's locale
- * (`textLocale()`): English, as it's written where the phone is. In the phone's own, one sentence could mix two scripts.
+ * Numbers as every screen writes them. Swift has rounded them; here they get the separators of the phone's own locale in English's
+ * digits (`numberLocale()`): a Brazilian's "2.670", and no Arabic digits in an English sentence.
  */
 object MacroNumbers {
     /** A whole number as the locale writes it, "2,670": iOS's `Format.whole`. */

@@ -24,35 +24,49 @@ import kotlinx.coroutines.launch
  *
  * Only touches (and a mouse's clicks) are held back. A screen reader's press, a switch's or a key's is one activation however
  * it was made, and is always taken. It goes before the button's own modifiers, or on what holds the button.
+ *
+ * [fromTheFirst] is whether coming onto the page counts as a step's arrival. It doesn't for a page whose rows move up as others go:
+ * until the first has gone, nothing has moved under the finger.
  */
-fun Modifier.ignoringSecondTap(step: Any): Modifier = this then SecondTapElement(step)
+fun Modifier.ignoringSecondTap(
+    step: Any,
+    fromTheFirst: Boolean = true,
+): Modifier = this then SecondTapElement(step, fromTheFirst)
 
 private data class SecondTapElement(
     val step: Any,
+    val fromTheFirst: Boolean,
 ) : ModifierNodeElement<SecondTapNode>() {
-    override fun create() = SecondTapNode(step)
+    override fun create() = SecondTapNode(step, fromTheFirst)
 
     override fun update(node: SecondTapNode) = node.show(step)
 
     override fun InspectorInfo.inspectableProperties() {
         name = "ignoringSecondTap"
         properties["step"] = step
+        properties["fromTheFirst"] = fromTheFirst
     }
 }
 
+/** Before any touch, and far enough from the least there is that the time since then can be told. */
+private const val LONG_AGO = Long.MIN_VALUE / 2
+
 private class SecondTapNode(
     private var step: Any,
+    private val fromTheFirst: Boolean,
 ) : Modifier.Node(),
     PointerInputModifierNode,
     CompositionLocalConsumerModifierNode {
     /** When the step arrived, by the clock that stamps touches. */
-    private var arrived = Long.MAX_VALUE
+    private var arrived = if (fromTheFirst) Long.MAX_VALUE else LONG_AGO
     private var frame: Job? = null
 
     /** Whether the touch under way began too early, or on the step before: all of it is taken, its release too. */
     private var dropping = false
 
-    override fun onAttach() = arrive()
+    override fun onAttach() {
+        if (fromTheFirst) arrive()
+    }
 
     fun show(next: Any) {
         if (next == step) return
@@ -66,7 +80,8 @@ private class SecondTapNode(
         // Read here and now. A timer's end, or the next frame, would wait behind the same busy main thread as the touches do.
         arrived = SystemClock.uptimeMillis()
         // A Compose test stamps its touches by a clock of its own, which starts at nothing and which only its frames tell. On a
-        // phone the next frame isn't due before now, and this changes nothing.
+        // phone the next frame can be stamped up to an interval or two before now, when the main thread is late: that shortens
+        // the hold by as much, and nothing here lengthens it.
         frame?.cancel()
         frame =
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {

@@ -28,7 +28,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +48,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.numeralStyle
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -177,7 +177,7 @@ private fun SummaryContent(screen: SummaryScreen) {
 private fun Numbers(screen: SummaryScreen) {
     val strings = strings()
     // Numbers keep the device's own format (P52), as the dock's do; only words use the text language.
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val minutes: @Composable (Modifier) -> Unit = {
         Stat(
             it,
@@ -314,7 +314,7 @@ private const val UNIT_SHARE = 0.36f
 private fun WhatMoved(screen: SummaryScreen) {
     val strings = strings()
     // Numbers keep the device's own format (P52), as the dock's do; only words use the text language.
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     Column(
         Modifier
             .fillMaxWidth()

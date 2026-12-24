@@ -1,0 +1,19 @@
+package dev.svindland.stadig.lift.today
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.lift.shared.TodaySheet
+import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
+
+/** The sheet that's open over Today, one at a time. Each shows its own state in [sheets] and answers there; closing it is there too. */
+@Composable
+internal fun TodaySheets(sheets: TodaySheetsViewModel) {
+    val open by sheets.sheet.collectAsStateWithLifecycle()
+    when (open) {
+        is TodaySheet.LifeMode -> Unit
+        is TodaySheet.LogActivity -> Unit
+        TodaySheet.CheckIn -> Unit
+        null -> Unit
+    }
+}

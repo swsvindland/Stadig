@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift
 
+import dev.svindland.stadig.lift.shared.DebugSession
+import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +34,76 @@ class LaunchArgumentsTest {
         assertTrue(parsed.gymSauna)
         assertNull(parsed.sessionSheet)
         assertEquals("swap", LaunchArguments.parse(listOf("-sessionSheet", "swap"), debug = true).sessionSheet)
+    }
+
+    @Test
+    fun todaysArgumentsReadIOSNames() {
+        val parsed =
+            LaunchArguments.parse(
+                listOf(
+                    "-seedSampleData",
+                    "-forgotClass",
+                    "-askRecovery",
+                    "-sheet",
+                    "checkIn",
+                    "-todayPage",
+                    "assessment",
+                ),
+                debug = true,
+            )
+        assertTrue(parsed.seedSampleData)
+        assertTrue(parsed.forgotClass)
+        assertTrue(parsed.askRecovery)
+        assertEquals("checkIn", parsed.sheet)
+        assertEquals("assessment", parsed.todayPage)
+        assertEquals("injury", LaunchArguments.parse(listOf("-lifeMode", "injury"), debug = true).lifeMode)
+        val none = LaunchArguments.parse(listOf("-sheet", "-todayPage", "-lifeMode"), debug = true)
+        assertEquals(LaunchArguments.NONE, none)
+    }
+
+    /** `-sheet` and `-lifeMode` open one of Today's sheets; the others iOS has a name for wait for theirs. */
+    @Test
+    fun theSheetToOpenOverToday() {
+        fun sheet(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).todaySheet
+        assertEquals(TodaySheet.CheckIn, sheet("-sheet", "checkIn"))
+        assertEquals(TodaySheet.LogActivity(declaredID = null, week = null), sheet("-sheet", "logActivity"))
+        assertNull(sheet("-sheet", "measurements"))
+        for (kind in listOf("vacation", "crunch", "injury", "illness")) {
+            assertEquals(TodaySheet.LifeMode(periodID = null, choice = kind), sheet("-lifeMode", kind))
+        }
+        assertNull(sheet("-lifeMode", "holiday"))
+        assertNull(sheet("-startSession"))
+    }
+
+    /** Any one of them moves the app before the first screen; a launch with none of them asks Swift for nothing. */
+    @Test
+    fun whatMovesTheAppBeforeItOpens() {
+        fun session(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).debugSession
+        val nothing =
+            DebugSession(
+                seedSampleData = false,
+                forgotClass = false,
+                askRecovery = false,
+                startSession = false,
+                sessionAt = null,
+                gymSauna = false,
+            )
+        assertEquals(nothing.copy(seedSampleData = true), session("-seedSampleData"))
+        assertEquals(nothing.copy(forgotClass = true), session("-forgotClass"))
+        assertEquals(nothing.copy(askRecovery = true), session("-askRecovery"))
+        assertEquals(nothing.copy(startSession = true), session("-startSession"))
+        assertEquals(nothing.copy(sessionAt = "rest"), session("-sessionAt", "rest"))
+        assertEquals(nothing.copy(gymSauna = true), session("-gymSauna"))
+        assertNull(session("-inMemoryStore", "-skipOnboarding", "-sheet", "checkIn"))
+    }
+
+    /** The sample lifter is set up already, and fresh answers over them would be somebody else's. */
+    @Test
+    fun theSampleLifterSkipsNothing() {
+        fun skips(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).skipsOnboarding
+        assertTrue(skips("-skipOnboarding"))
+        assertFalse(skips("-skipOnboarding", "-seedSampleData"))
+        assertFalse(skips("-seedSampleData"))
     }
 
     @Test
@@ -73,8 +145,13 @@ class LaunchArgumentsTest {
     @Test
     fun releaseReadsNothing() {
         val args =
-            listOf("-inMemoryStore", "-onboardingStep", "goals", "-skipOnboarding", "-startSession", "-uiTesting")
-        assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
+            listOf("-inMemoryStore", "-onboardingStep", "goals", "-skipOnboarding", "-startSession", "-uiTesting") +
+                listOf("-seedSampleData", "-forgotClass", "-askRecovery") +
+                listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury")
+        val parsed = LaunchArguments.parse(args, debug = false)
+        assertEquals(LaunchArguments.NONE, parsed)
+        assertNull(parsed.debugSession)
+        assertNull(parsed.todaySheet)
     }
 
     @Test

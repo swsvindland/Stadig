@@ -127,6 +127,16 @@ class ContractTest {
     fun theTodayRequestDecodesAndEncodesBack() = assertRoundTrips<TodayRequest>("today-request.json")
 
     @Test
+    fun theSheetsDecodeAndEncodeBack() {
+        assertRoundTrips<LifeModeRequest>("life-mode-request.json")
+        assertRoundTrips<LifeModeScreen>("life-mode-screen.json")
+        assertRoundTrips<ActivityRequest>("activity-request.json")
+        assertRoundTrips<ActivityScreen>("activity-screen.json")
+        assertRoundTrips<CheckInRequest>("check-in-request.json")
+        assertRoundTrips<CheckInScreen>("check-in-screen.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -191,11 +201,23 @@ class ContractTest {
         val set = logger("live-session-logger.json")
         assertEquals(listOf(RefusedNumber(EditNumber.Load, 0), RefusedNumber(EditNumber.Reps, null)), set?.refused)
         assertEquals(3 to true, set?.refusedNews to set?.asksMissed)
-        assertEquals(true, set?.isRefused(EditNumber.Load, part = 0))
-        assertEquals(false, set?.isRefused(EditNumber.Load))
-        assertEquals(true, logger("live-session-cardio.json")?.isRefused(EditNumber.Amount))
-        assertEquals(true, logger("live-session-heat.json")?.isRefused(EditNumber.Temperature))
+        assertEquals(listOf(RefusedNumber(EditNumber.Amount, null)), logger("live-session-cardio.json")?.refused)
+        assertEquals(listOf(RefusedNumber(EditNumber.Temperature, null)), logger("live-session-heat.json")?.refused)
         assertEquals(emptyList(), logger("live-session-styled.json")?.refused)
+    }
+
+    /** What a screen reader hears "Logged" by. */
+    @Test
+    fun theDockNamesTheSetLastLogged() {
+        fun logged(file: String) =
+            live(file)
+                .live
+                ?.dock
+                ?.logged
+        assertEquals("0F7A3B5C-6E2D-4C1B-9A8E-7D6C5B4A3F21", logged("live-session-logger.json"))
+        assertEquals("32A4EB31-5FD7-41BE-A614-048F496AE840", logged("live-session-rest.json"))
+        assertEquals("32A4EB31-5FD7-41BE-A614-048F496AE840", logged("live-session-done.json"))
+        assertEquals(null, logged("live-session-styled.json"))
     }
 
     @Test
@@ -555,6 +577,12 @@ class ContractTest {
                 "today-screen.json" to typeOf<TodayScreen>(),
                 "today-screen-empty.json" to typeOf<TodayScreen>(),
                 "today-request.json" to typeOf<TodayRequest>(),
+                "life-mode-request.json" to typeOf<LifeModeRequest>(),
+                "life-mode-screen.json" to typeOf<LifeModeScreen>(),
+                "activity-request.json" to typeOf<ActivityRequest>(),
+                "activity-screen.json" to typeOf<ActivityScreen>(),
+                "check-in-request.json" to typeOf<CheckInRequest>(),
+                "check-in-screen.json" to typeOf<CheckInScreen>(),
                 "session-request.json" to typeOf<SessionRequest>(),
                 "finish-request.json" to typeOf<FinishRequest>(),
                 "finish-result.json" to typeOf<FinishResult>(),
@@ -708,7 +736,6 @@ class ContractTest {
                                 ChoiceOption("mostly", "Mostly", detail = null),
                             ),
                         classes = listOf(WeekClassView(TODAY_CLASS, "2026-10-13", "BJJ", "Evening")),
-                        logOtherStartMillis = 1_792_339_200_000,
                     ),
             )
 

@@ -116,8 +116,7 @@ object SessionActions {
     const val EDIT_SAVE = "editSave"
     const val EDIT_CANCEL = "editCancel"
 
-    /** Missed was tapped where it asks how many ([LoggerView.missedOpensSheet]): Swift answers with [LoggerView.asksMissed]. */
-    const val MISSED_ASK = "missedAsk"
+    /** The question a tap on Missed may have Swift ask ([LoggerView.asksMissed]) is closed. */
     const val MISSED_CLOSE = "missedClose"
     const val SKIP_ITEM = "skipItem"
     const val DO_NOW = "doNow"
@@ -444,6 +443,8 @@ data class DockView(
     val mobility: String?,
     /** Done: what Undo takes back. */
     val undo: JustLoggedView?,
+    /** The set last logged here, while it still is: when it changes, a set has just been logged. */
+    val logged: String?,
 )
 
 /** The set in front of you. */
@@ -469,9 +470,7 @@ data class LoggerView(
     val parts: PartsView?,
     /** "How many did you get?": the choices, from Swift. */
     val missed: List<Int>,
-    /** Whether Missed asks how many first. */
-    val missedOpensSheet: Boolean,
-    /** The question is up. */
+    /** The question is up: Missed was tapped with the reps at the target or over it, so how many they got is still to say. */
     val asksMissed: Boolean,
     val seconds: Int?,
     /** A timed set's or conditioning exercise's clock. */
@@ -489,12 +488,7 @@ data class LoggerView(
     val refused: List<RefusedNumber>,
     /** As a correction's ([EditView.refusedNews]). */
     val refusedNews: Int,
-) {
-    fun isRefused(
-        number: EditNumber,
-        part: Int? = null,
-    ) = RefusedNumber(number, part) in refused
-}
+)
 
 /** A cardio piece in front, as far as it's got: what it asks for and its clock, then its numbers and how it went. */
 @Serializable

@@ -4,6 +4,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -54,11 +55,30 @@ internal fun refusedReason(
     return cardio?.find { it.field.number() == number }?.accepts ?: stringResource(R.string.logger_refused)
 }
 
-/** On a stepper: it's the one [RefusalNews] brings into view while its number [isRefused]. */
+/**
+ * The numbers Swift refused, in the dock or in a correction ([all], the last of them the news), and the one [stepper] to scroll to.
+ * They're made anew each time the page is drawn: equal when the numbers are, so that what takes them can be skipped.
+ */
+@Stable
+internal data class RefusedNumbers(
+    val all: List<RefusedNumber>,
+    val stepper: BringIntoViewRequester,
+) {
+    fun has(
+        number: EditNumber,
+        part: Int? = null,
+    ) = RefusedNumber(number, part) in all
+}
+
+/**
+ * On the stepper of a [number]: it's the one [RefusalNews] brings into view while that number is the last of [refused], the one whose
+ * reason is said. With two refused at once, the other may be far from it.
+ */
 internal fun Modifier.refusedStepper(
-    stepper: BringIntoViewRequester,
-    isRefused: Boolean,
-) = if (isRefused) bringIntoViewRequester(stepper) else this
+    refused: RefusedNumbers,
+    number: EditNumber,
+    part: Int? = null,
+) = if (refused.all.lastOrNull() == RefusedNumber(number, part)) bringIntoViewRequester(refused.stepper) else this
 
 /** What a field is called among the refused numbers. */
 internal fun CardioField.number() =

@@ -16,7 +16,7 @@ import Foundation
 struct SessionRequest: Codable, Equatable {
     /// show, look, start, load, reps, typeLoad, typeReps, startTimer, log, logTimed, undo, restLess, restMore, restSkip, mobilityDo,
     /// mobilitySkip, discard; partReps, partLoad, typePartReps, typePartLoad, addBurst, removeBurst; editOpen, editRating, editSave,
-    /// editCancel; missedAsk, missedClose; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone,
+    /// editCancel; missedClose; skipItem, doNow, addSet, split, straighten, swap; conditioningStart, conditioningDone,
     /// cardioKeepGoing, cardioStep, cardioType, cardioRate, cardioBack, cardioLog; heatCooler, heatHotter, heatType, heatStart, heatDone,
     /// heatRate; testRate, testHurt, testStart, testStop, testSave or retakeTest.
     var action: String
@@ -299,6 +299,8 @@ struct DockView: Codable, Equatable {
     var mobility: String?
     /// Done: what Undo takes back.
     var undo: JustLoggedView?
+    /// The set last logged here, by its id, while it still is: when it changes, a set has just been logged. Nil once it's taken back.
+    var logged: String?
 }
 
 /// The set in front of you.
@@ -325,9 +327,8 @@ struct LoggerView: Codable, Equatable {
     var parts: PartsView?
     /// "How many did you get?": the target less one, down to six fewer, none under 0.
     var missed: [Int]
-    /// Whether Missed asks how many first (`SessionDraft.missedOpensSheet`).
-    var missedOpensSheet: Bool
-    /// The question is up: Missed was tapped (missedAsk), and it's neither answered nor closed (missedClose).
+    /// The question is up: Missed was tapped with the reps at the target or over it (`SessionDraft.missedOpensSheet`), and it's neither
+    /// answered (a log with its reps) nor closed (missedClose).
     var asksMissed: Bool
     var seconds: Int?
     /// A timed set's clock, or a cardio piece's, which the session keeps (`LiveItem.cardioStarted`).

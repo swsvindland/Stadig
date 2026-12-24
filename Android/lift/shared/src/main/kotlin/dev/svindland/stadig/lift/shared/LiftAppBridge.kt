@@ -46,14 +46,41 @@ interface LiftAppBridge {
     ): BridgeResult<TodayScreen>
 
     /**
-     * Saves a tap on Today: the status after it. A tap that no longer applies (the sauna answered, the class logged, no deload
-     * offered) saves nothing and gives the status as it is.
+     * Saves a tap on Today: the status after it. A tap that no longer applies (the sauna answered, Went on a class that's logged,
+     * no deload offered) saves nothing and gives the status as it is.
      */
     suspend fun todayAnswer(
         request: TodayRequest,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<AppStatus>
+
+    /**
+     * The life mode sheet after [request]: a period opened, changed, saved, ended or deleted. [LifeModeScreen.done] is the status
+     * once it's saved, ended or deleted, and null when nothing was.
+     */
+    suspend fun lifeMode(
+        request: LifeModeRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LifeModeScreen>
+
+    /** The activity sheet after [request], with [ActivityScreen.done] once it's saved. */
+    suspend fun activity(
+        request: ActivityRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityScreen>
+
+    /**
+     * The check-in after [request], with [CheckInScreen.done] once it's saved. Kotlin keeps the draft; Swift's handle keeps only
+     * what was refused of the number typed in it.
+     */
+    suspend fun checkIn(
+        request: CheckInRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CheckInScreen>
 
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
@@ -146,6 +173,36 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<AppStatus>(app.use { it.todayAnswerJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun lifeMode(
+        request: LifeModeRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LifeModeScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<LifeModeScreen>(app.use { it.lifeModeJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun activity(
+        request: ActivityRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<ActivityScreen>(app.use { it.activityJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun checkIn(
+        request: CheckInRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CheckInScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<CheckInScreen>(app.use { it.checkInJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun session(

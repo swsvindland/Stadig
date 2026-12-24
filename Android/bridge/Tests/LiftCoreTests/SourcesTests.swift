@@ -21,9 +21,8 @@ extension LiftCoreSuites {
             ("summary", [SystemSources.strength]),  // SessionSummaryView.whatMoved
         ]
 
-        @Test("every page iOS names sources on has them, in iOS's order and words")
-        func everyPlace() throws {
-            #expect(Set(Self.places.map(\.screen)) == Set(SourcesPlace.allCases.map(\.rawValue)))
+        @Test("the pages Android has get their topics in iOS's order and words")
+        func androidsPages() throws {
             for (screen, topics) in Self.places {
                 let shown = try sources(screen)
                 #expect(shown.topics.map(\.title) == topics.map(\.title), "\(screen)")
@@ -36,23 +35,30 @@ extension LiftCoreSuites {
             }
         }
 
+        @Test("every page LiftEngine names has its topics, with those Android hasn't built yet")
+        func everyPage() throws {
+            for page in LiftSources.Page.allCases {
+                #expect(try sources(page.rawValue).topics.map(\.title) == page.topics.map(\.title), "\(page)")
+            }
+        }
+
         @Test("a page's own topics and the others are the whole list, each once")
         func theOthers() throws {
-            for place in SourcesPlace.allCases {
-                let shown = try sources(place.rawValue)
-                #expect(!shown.topics.isEmpty, "\(place)")
+            for page in LiftSources.Page.allCases {
+                let shown = try sources(page.rawValue)
+                #expect(!shown.topics.isEmpty, "\(page)")
                 let own = Set(shown.topics.map(\.title))
-                #expect(shown.others.map(\.title) == LiftSources.all.map(\.title).filter { !own.contains($0) }, "\(place)")
-                #expect(shown.topics.count + shown.others.count == LiftSources.all.count, "\(place)")
+                #expect(shown.others.map(\.title) == LiftSources.all.map(\.title).filter { !own.contains($0) }, "\(page)")
+                #expect(shown.topics.count + shown.others.count == LiftSources.all.count, "\(page)")
             }
         }
 
         @Test("every link that crosses parses as a secure web address")
         func links() throws {
-            for place in SourcesPlace.allCases {
-                let shown = try sources(place.rawValue)
+            for page in LiftSources.Page.allCases {
+                let shown = try sources(page.rawValue)
                 for topic in shown.topics + shown.others {
-                    #expect(!topic.title.isEmpty && !topic.summary.isEmpty && !topic.citations.isEmpty, "\(place): \(topic.title)")
+                    #expect(!topic.title.isEmpty && !topic.summary.isEmpty && !topic.citations.isEmpty, "\(page): \(topic.title)")
                     for citation in topic.citations {
                         let url = try #require(URL(string: citation.url), "\(citation.url)")
                         #expect(url.scheme == "https" && url.host()?.isEmpty == false, "\(citation.url)")
@@ -64,7 +70,9 @@ extension LiftCoreSuites {
 
         @Test("a page that has none is refused, not answered with an empty sheet")
         func unknown() {
-            #expect(throws: LiftCoreError.self) { try sourcesJSON(screen: "today") }
+            for screen in ["today", "", "Heat", "todaySteps"] {
+                #expect(throws: LiftCoreError.self, "\(screen)") { try sourcesJSON(screen: screen) }
+            }
         }
     }
 }

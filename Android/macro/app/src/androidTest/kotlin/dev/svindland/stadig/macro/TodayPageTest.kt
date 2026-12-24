@@ -217,6 +217,17 @@ class TodayPageTest {
         assertTrue(heard("today.thisWeek.protein"), heard("today.thisWeek.protein").startsWith("1,157 g protein, "))
     }
 
+    /** The marks are the phone's own, which its English doesn't have: Android knows no English for Brazil. The days are English. */
+    @Test
+    fun aBrazilianPhonesNumbersHaveItsMarks() {
+        host(OVER, locale = Locale.forLanguageTag("pt-BR"))
+        assertEquals("12.345 kcal over", heard("today.calories"))
+        assertEquals("14.545 eaten · 1.624 planned, 2.200 target", heard("today.eatenOfTarget"))
+        assertEquals("Monday, 2.180 kcal, target 2.200", heard("today.thisWeek.day.0"))
+        assertTrue(heard("today.thisWeek.kcal"), heard("today.thisWeek.kcal").startsWith("12.981 kcal, "))
+        assertTrue(heard("today.thisWeek.protein"), heard("today.thisWeek.protein").startsWith("1.157 g protein, "))
+    }
+
     @Test
     fun proteinAloneKeepsItsThird() {
         host(OVER.copy(hero = OVER.hero.copy(macros = OVER.hero.macros.take(1))))

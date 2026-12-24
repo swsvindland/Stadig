@@ -12,7 +12,7 @@ enum SampleData {
     static func seedIfEmpty(_ model: AppModel) {
         guard model.profile == nil else { return }
         let life = SampleLifter.life(
-            today: .today, timeZone: .current, device: "iPhone", catalog: model.catalog, nutrition: model.nutrition, zones: model.heartRateZones)
+            today: .today, timeZone: .current, device: "iPhone", catalog: model.catalog, nutrition: model.nutrition, zones: nil)
         let store = model.store
         store.save(ProfileRecord(life.profile))
         store.save(life.measurements.map { MeasurementRecord($0) })
@@ -26,28 +26,8 @@ enum SampleData {
         model.steps = steps()
         model.reload()
         // The scores day by day since they began, arriving at today's.
-        store.save(scores(arrivingAt: model.stats, since: life.start, today: model.today))
+        store.save(SampleLifter.scores(arrivingAt: model.stats, since: life.start, today: model.today, timeZone: .current))
         model.recompute()
-    }
-
-    /// The scores each day from `start` to yesterday, as the lifter's store would have recorded them,
-    /// arriving at today's: Strength climbing as the assessment found working weights, Discipline
-    /// settling in, Endurance a little up, Agility steady, and Physique up a point at the second
-    /// check-in, two days ago. The same path every launch.
-    static func scores(arrivingAt lines: [StatLine], since start: Day, today: Day) -> [ScoreDayRecord] {
-        let rise: [StatKind: Double] = [.strength: 5.2, .endurance: 1.4, .agility: 0.4, .discipline: 4.3]
-        let now = lines.compactMap { line in line.sources.first { $0.app == .liftTrack }?.exact.map { (stat: line.stat, score: $0) } }
-        let span = Double(max(1, start.days(until: today)))
-        return stride(from: start.days(until: today), to: 0, by: -1).map { back in
-            let day = today.adding(days: -back)
-            var scores: [StatKind: Double] = [:]
-            for (stat, score) in now {
-                let wobble = 0.3 * sin(Double(day.ordinal + 7 * stat.rawValue.count))
-                let then = stat == .physique ? (back > 2 ? score - 1.2 : score) : score - (rise[stat] ?? 0) * Double(back) / span + wobble
-                scores[stat] = (then * 10).rounded() / 10
-            }
-            return ScoreDayRecord(day: day, scores: scores, updatedAt: day.at(hour: 21, minute: 0))
-        }
     }
 
     /// Steps when Health has none (the simulator): about 5,700 a day for ten weeks, busier at

@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,9 +37,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
@@ -51,6 +50,7 @@ import dev.svindland.stadig.swift.BridgeProblem
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** The widest the content gets: on a tablet, a desktop window or an unfolded phone it sits centred at this (iOS's readable width). */
 internal val MAX_CONTENT_WIDTH = 560.dp
@@ -92,8 +92,7 @@ private fun RootContent(
                     MainScreen(model)
                 } else {
                     // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                    val locale = LocalConfiguration.current.locales[0].toLanguageTag()
-                    OnboardingFlow(viewModel { onboarding(model, arguments.onboardingStep, locale) })
+                    OnboardingFlow(viewModel { onboarding(model, arguments) })
                 }
             }
         }
@@ -112,7 +111,7 @@ private fun RootContent(
 private fun News(model: MacroAppModel) {
     val snackbar = remember { SnackbarHostState() }
     val strings = strings()
-    val locale = textLocale()
+    val locale = numberLocale()
     val undo = stringResource(R.string.root_undo)
     LaunchedEffect(model, strings, locale) {
         model.news.collectLatest { news ->
@@ -165,16 +164,18 @@ private fun MessageHost(
 }
 
 /**
- * Setup's ViewModel, on [firstStep] when a debug launch names one. The start needs a weight, so it's reached from the weight's
+ * Setup's ViewModel, on a debug launch's step when it names one. The start needs a weight, so it's reached from the weight's
  * step with 82 kg filled in, as iOS's `-onboardingStep start` has it.
  */
 private fun onboarding(
     model: MacroAppModel,
-    firstStep: String?,
-    locale: String,
+    arguments: LaunchArguments,
 ): MacroOnboardingViewModel {
-    if (firstStep != "start") return MacroOnboardingViewModel(model, firstStep) { locale }
-    return MacroOnboardingViewModel(model, "weight") { locale }.also { setup ->
+    // The phone's own: the window's is the text's, and Swift goes by the phone's region.
+    val locale = { arguments.locale ?: Locale.getDefault().toLanguageTag() }
+    val firstStep = arguments.onboardingStep
+    if (firstStep != "start") return MacroOnboardingViewModel(model, firstStep, locale)
+    return MacroOnboardingViewModel(model, "weight", locale).also { setup ->
         setup.viewModelScope.launch {
             setup.state.first { it.screen != null }
             setup.change { it.copy(weightUnit = "kg", weightText = "82") }

@@ -54,6 +54,25 @@ struct RecordDatabaseUpgradeTests {
         #expect(row.updatedAt == t)
     }
 
+    /// `ids` lists what `all` and `get` read: an older row, which migrates, and not one from a newer app.
+    @Test func idsLeaveOutANewerRow() throws {
+        let database = try RecordDatabase.inMemory()
+        let (older, current, newer) = (UUID(), UUID(), UUID())
+        try restore(
+            [
+                BackupRecord(
+                    kind: "lift", uuid: older, updatedAt: t, schemaVersion: 1,
+                    payload: try v1Payload(id: older, title: "Squat", reps: 3, updatedAt: t),
+                    deleted: false),
+                BackupRecord(kind: "lift", uuid: newer, updatedAt: t, schemaVersion: 3, payload: Data(#"{"future":true}"#.utf8), deleted: false),
+            ], into: database)
+        try database.save([Lift(id: current, name: "Bench", updatedAt: t)])
+        let ids = try database.ids(Lift.self)
+        #expect(ids.count == 2 && Set(ids) == [older, current])
+        #expect(try Set(database.all(Lift.self).map(\.id)) == Set(ids))
+        for id in ids { #expect(try database.get(Lift.self, id: id) != nil) }
+    }
+
     @Test func aNewerFileIsRefusedAndUntouched() throws {
         let url = temporaryFile()
         do {

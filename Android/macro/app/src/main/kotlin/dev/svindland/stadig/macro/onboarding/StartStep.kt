@@ -33,9 +33,9 @@ import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.LARGE_FONT_SCALE
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroNumbers
@@ -54,7 +54,7 @@ private class Part(
 /** The starting point: the formula's maintenance for the answers given, and how it splits. */
 @Composable
 fun StartStep(start: MacroStart) {
-    val locale = textLocale()
+    val locale = numberLocale()
     val strings = strings()
     val parts =
         listOf(

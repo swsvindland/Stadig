@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -31,7 +32,6 @@ import dev.svindland.stadig.lift.shared.ConditioningDoneView
 import dev.svindland.stadig.lift.shared.EditView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.Rating
-import dev.svindland.stadig.lift.shared.RefusedNumber
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.swift.BridgeProblem
@@ -100,7 +100,7 @@ internal fun CorrectCardioSheet(
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
-    val refusedStepper = remember { BringIntoViewRequester() }
+    val refused = RefusedNumbers(edit.refused, remember { BringIntoViewRequester() })
 
     fun tap(
         action: String,
@@ -119,7 +119,7 @@ internal fun CorrectCardioSheet(
                 enabled = edit.rating != null,
                 news = edit.refusedNews,
                 reason = refusedReason(edit.refused, numbers),
-                refusedStepper = refusedStepper,
+                refusedStepper = refused.stepper,
                 onSave = { tap(SessionActions.EDIT_SAVE) },
             )
         },
@@ -140,11 +140,7 @@ internal fun CorrectCardioSheet(
         }
         CardioFields(
             numbers,
-            CardioEntry(
-                screen = SCREEN,
-                refused = { RefusedNumber(it.number(), part = null) in edit.refused },
-                refusedStepper = refusedStepper,
-            ) { action, field, step, text ->
+            CardioEntry(screen = SCREEN, refused = refused) { action, field, step, text ->
                 // A step first sends what is open in a field.
                 if (action !in TYPED_ACTIONS) sheetFocus.clearFocus()
                 send(

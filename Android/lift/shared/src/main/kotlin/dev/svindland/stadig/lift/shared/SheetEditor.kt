@@ -1,0 +1,266 @@
+package dev.svindland.stadig.lift.shared
+
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** What one of Today's sheets shows. */
+data class SheetState<out Screen>(
+    /** Swift's last answer, with the changes that are still on their way in its draft; null until it has opened. */
+    val screen: Screen?,
+    /**
+     * What failed, the newest first: a read until something gets through again, and then a save until one works. The sheet says it
+     * itself: the root's words are behind it.
+     */
+    val problem: AppProblem?,
+    /** A save, an end or a delete is on its way: the sheet's buttons wait for it. */
+    val saving: Boolean,
+)
+
+/** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */
+internal class SheetCalls<Request, Draft, Screen>(
+    val ask: suspend (Request) -> BridgeResult<Screen>,
+    val draft: (Screen) -> Draft,
+    val with: (Screen, Draft) -> Screen,
+    val done: (Screen) -> AppStatus?,
+    /** Asks for the sheet as the draft stands. */
+    val show: (Draft) -> Request,
+    /** What a save is of. One that failed is out of date once another sheet has saved, ended or deleted the same. */
+    val about: (Draft) -> Any,
+)
+
+/**
+ * One open sheet, and the changes on their way to Swift from it.
+ *
+ * Swift answers a draft as its rules leave it, and may have put something there itself: a number it read, a hold it started. A draft
+ * older than its last answer would take that away again. So a change is kept as what it does to a draft. One request is out at a time;
+ * when its answer comes, the next change is made to the draft in it, and that is sent. The sheet shows the last answer with the
+ * waiting changes made to it, so it never waits for Swift to show what was tapped.
+ *
+ * A save, an end or a delete waits its turn behind every change made before it, and nothing goes after one that worked. One that failed
+ * is said until one of the same works or the person dismisses it, whatever becomes of the sheet: closing it saves nothing.
+ */
+internal class SheetEditor<Request, Draft, Screen>(
+    private val scope: CoroutineScope,
+    private val problems: OwnProblems,
+    private val calls: SheetCalls<Request, Draft, Screen>,
+    private val opening: Request,
+    /** The last answer, or the screen a recreated process had. */
+    private var answered: Screen?,
+    /** What to show, each time it changes, while the sheet is open. */
+    private val show: (SheetState<Screen>) -> Unit,
+    /** It was saved, ended or deleted while it was open: the sheet closes. */
+    private val finished: () -> Unit,
+) {
+    private class Step<Request, Draft>(
+        val change: (Draft) -> Draft,
+        val finishes: Boolean,
+        /** Sent again when it failed. */
+        val keeps: Boolean,
+        val request: (Draft) -> Request,
+    )
+
+    /** A save, an end or a delete that failed. */
+    private class Unsaved<Request, Draft, Screen>(
+        val finish: Step<Request, Draft>,
+        /** What the sheet had when it was asked for: the last answer, and the changes that were still to go. */
+        val screen: Screen,
+        val changes: List<Step<Request, Draft>>,
+        val about: Any,
+        val problem: AppProblem,
+    )
+
+    /** What is still to be answered, oldest first. The first is the one that's out, while one is. */
+    private val steps = ArrayDeque<Step<Request, Draft>>()
+    private var sending = false
+
+    /** An answer that never came, to anything but a save. It's this sheet's own, so it's said about the editor itself. */
+    private var unread: AppProblem? = null
+    private var unsaved: Unsaved<Request, Draft, Screen>? = null
+
+    /** The sheet has gone from the screen. */
+    private var closed = false
+
+    /** Nothing more is sent: it's done, or was closed with nothing asked for, or what was asked for was let go. */
+    private var over = false
+
+    /** Shows what there is, and asks for the sheet if there's nothing. */
+    fun open() {
+        publish()
+        if (answered == null) run()
+    }
+
+    /**
+     * A change to the draft, and the request that takes it. [change] is made more than once, to the draft shown and to the one
+     * that's sent, so it does nothing else. One that's only right at the moment it's made ([keeps] is false) is let go when it
+     * fails, or one before it does, for the person to make again.
+     */
+    fun change(
+        change: (Draft) -> Draft,
+        keeps: Boolean = true,
+        request: (Draft) -> Request,
+    ) = add(Step(change, finishes = false, keeps, request))
+
+    /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
+    fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request))
+
+    /**
+     * The sheet was closed. What was changed goes with it, unless a save, an end or a delete was asked for: that still goes, and one
+     * that failed can still be tried again from the page.
+     */
+    fun close() {
+        closed = true
+        settleRead()
+        if (steps.any { it.finishes }) return
+        steps.clear()
+        over = unsaved == null
+    }
+
+    private fun add(step: Step<Request, Draft>) {
+        if (over || answered == null) return
+        if (step.finishes && steps.any { it.finishes }) return
+        steps += step
+        publish()
+        run()
+    }
+
+    private fun run() {
+        if (sending || over) return
+        sending = true
+        scope.launch {
+            try {
+                sendAll()
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    private suspend fun sendAll() {
+        if (answered == null) {
+            when (val answer = calls.ask(opening)) {
+                is BridgeResult.Ok -> took(answer.value)
+                is BridgeResult.Failed -> return failed(answer.problem)
+            }
+        }
+        while (!over) {
+            val before = answered ?: return
+            val step = steps.firstOrNull() ?: return
+            val answer = calls.ask(step.request(step.change(calls.draft(before))))
+            // Closed while it was out: nobody is waiting for the answer, and what goes next, if anything, is what Save was asked for.
+            if (steps.firstOrNull() !== step) continue
+            when (answer) {
+                is BridgeResult.Failed -> {
+                    return failed(answer.problem)
+                }
+
+                is BridgeResult.Ok -> {
+                    steps.removeFirst()
+                    took(answer.value)
+                    // Swift had something to say before it saves, and the sheet that would show it has gone.
+                    if (step.finishes && closed && !over) return wasntSaved(step, BridgeProblem.InvalidInput)
+                }
+            }
+        }
+    }
+
+    private fun took(answer: Screen) {
+        if (over) return
+        answered = answer
+        settleRead()
+        if (calls.done(answer) == null) return publish()
+        over = true
+        steps.clear()
+        unsaved?.let { problems.settle(it.about) }
+        unsaved = null
+        // What an older sheet left unsaved of the same is out of date.
+        problems.settle(calls.about(calls.draft(answer)))
+        if (!closed) finished()
+    }
+
+    /**
+     * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
+     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it. So is any that would be wrong
+     * by the next time ([Step.keeps]), here or further back.
+     */
+    private fun failed(what: BridgeProblem) {
+        if (over) return
+        val first = steps.firstOrNull()
+        val finish = steps.firstOrNull { it.finishes }
+        if (first !== finish && what == BridgeProblem.InvalidInput) steps.removeFirst()
+        steps.removeAll { !it.keeps }
+        if (finish == null) return wasntRead(what)
+        wasntSaved(finish, what)
+    }
+
+    private fun wasntRead(what: BridgeProblem) {
+        val problem = AppProblem(what, write = false, again = ::askAgain)
+        unread = problem
+        publish()
+        problems.say(this, problem)
+    }
+
+    /** What failed goes again. When it was let go there may be nothing to send: the sheet is asked for as it stands, for the words to go. */
+    private fun askAgain() {
+        if (over) return
+        if (answered != null && steps.isEmpty()) steps += Step({ it }, finishes = false, keeps = false, calls.show)
+        run()
+    }
+
+    /** [finish] is let go, so a change made from here on doesn't save by itself. */
+    private fun wasntSaved(
+        finish: Step<Request, Draft>,
+        what: BridgeProblem,
+    ) {
+        val screen = answered ?: return
+        val changes = steps.takeWhile { it !== finish }.takeIf { finish in steps }.orEmpty()
+        steps.remove(finish)
+        if (closed) steps.clear()
+        settleRead()
+        val about = calls.about(changes.fold(calls.draft(screen)) { draft, step -> step.change(draft) })
+        // The same sheet's, saved again as something else.
+        unsaved?.let { if (it.about != about) problems.settle(it.about) }
+        val problem = AppProblem(what, write = true, letGo = ::letGo, again = ::saveAgain)
+        unsaved = Unsaved(finish, screen, changes, about, problem)
+        publish()
+        problems.say(about, problem)
+    }
+
+    /** On the sheet, it saves what the sheet shows. Once that has gone, what it was asked to save, without what was changed since. */
+    private fun saveAgain() {
+        val asked = unsaved ?: return
+        if (!closed) return add(asked.finish)
+        if (over || steps.isNotEmpty()) return
+        answered = asked.screen
+        steps += asked.changes
+        steps += asked.finish
+        run()
+    }
+
+    /** The person dismissed the save that failed. */
+    private fun letGo() {
+        unsaved = null
+        if (closed) {
+            over = true
+            steps.clear()
+        }
+        publish()
+    }
+
+    /** Something got through, or nobody is asking any more. */
+    private fun settleRead() {
+        if (unread == null) return
+        unread = null
+        problems.settle(this)
+    }
+
+    private fun publish() {
+        if (closed) return
+        val shown =
+            answered?.let { screen ->
+                calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
+            }
+        show(SheetState(shown, unread ?: unsaved?.problem, saving = steps.any { it.finishes }))
+    }
+}

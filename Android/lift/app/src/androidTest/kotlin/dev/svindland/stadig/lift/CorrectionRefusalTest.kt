@@ -156,6 +156,22 @@ class CorrectionRefusalTest {
         assertFalse("The second one is said", first == said())
     }
 
+    /** The reason that's said is the last one's, so its stepper is the one to scroll to, wherever the other is. */
+    @Test
+    fun ofTwoRefusedNumbersTheOneSaidIsScrolledTo() {
+        host()
+        val first = RefusedNumber(EditNumber.Load, part = null)
+        val last = RefusedNumber(EditNumber.Load, part = DROPS - 1)
+        answer(listOf(first), news = 1)
+        answer(listOf(first, last), news = 2)
+        rule.onNodeWithTag("editSet.part.$DROPS.load.entry").assertIsDisplayed()
+        rule.onNodeWithTag("editSet.load.error").assertIsNotDisplayed()
+        // Refused again, the first is the news.
+        answer(listOf(last, first), news = 3)
+        rule.onNodeWithTag("editSet.load.entry").assertIsDisplayed()
+        rule.onNodeWithTag("editSet.part.$DROPS.load.error").assertIsNotDisplayed()
+    }
+
     /** One of two put right is no news: the page stays where the person is working. */
     @Test
     fun onePutRightLeavesTheOthersReasonUnsaid() {

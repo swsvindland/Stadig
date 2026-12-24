@@ -5,9 +5,17 @@ import android.system.Os
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.lift.core.LiftApp
+import dev.svindland.stadig.lift.shared.ActivityDraftView
+import dev.svindland.stadig.lift.shared.ActivityRequest
 import dev.svindland.stadig.lift.shared.AppStatus
+import dev.svindland.stadig.lift.shared.CheckInDraftView
+import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FinishRequest
+import dev.svindland.stadig.lift.shared.InjuredPartView
+import dev.svindland.stadig.lift.shared.InjuryDraftView
+import dev.svindland.stadig.lift.shared.LifeModeDraftView
+import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.OnboardingAnswers
 import dev.svindland.stadig.lift.shared.OnboardingRequest
@@ -19,6 +27,7 @@ import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
+import dev.svindland.stadig.lift.shared.TodayRequest
 import dev.svindland.stadig.lift.shared.TypedText
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -372,6 +381,109 @@ class LiftAppDeviceTest {
             }
         }
 
+    /**
+     * Today's tap and its three sheets over the real bridge: each opened, changed where there's a rule of Swift's to see, and saved,
+     * with what it saved read back.
+     */
+    @Test
+    fun todaysAnswerAndItsSheetsCrossTheBridge() =
+        runBlocking {
+            val bridge = RealLiftAppBridge(file.path, inMemory = true)
+            try {
+                onboard(bridge)
+                var revision = bridge.status(NOW, OSLO).ok().revision
+
+                fun assertSaved(
+                    what: String,
+                    done: AppStatus?,
+                ) {
+                    val now = checkNotNull(done) { "$what wasn't saved" }.revision
+                    assertTrue("$what saved nothing", now > revision)
+                    revision = now
+                }
+
+                suspend fun today() = bridge.today(null, NOW, OSLO).ok()
+
+                val putAway =
+                    TodayRequest(
+                        action = "putAway",
+                        rooms = null,
+                        week = "2026-11-30",
+                        sessionID = null,
+                        effort = null,
+                        recovered = null,
+                        recurringID = null,
+                        day = null,
+                        went = null,
+                        actionID = null,
+                    )
+                assertSaved("The week put away", bridge.todayAnswer(putAway, NOW, OSLO).ok())
+
+                // An injury can't be saved until it says where, and its note crosses as it was written.
+                suspend fun lifeMode(
+                    action: String,
+                    draft: LifeModeDraftView?,
+                ) = bridge.lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null), NOW, OSLO).ok()
+                val injury = lifeMode("show", null)
+                assertFalse(injury.canSave)
+                val knee = InjuryDraftView(listOf(InjuredPartView("knee", "left")), "mild", "Gikk på – 膝")
+                val hurt = lifeMode("show", injury.draft.copy(injury = knee))
+                assertTrue(hurt.canSave && (hurt.setAside ?: 0) > 0)
+                assertSaved("The injury", lifeMode("save", hurt.draft).done)
+                val banner = today().banners.single()
+                assertEquals(hurt.draft.id, banner.id)
+                val stored = LifeModeRequest("show", banner.id, choice = null, draft = null, moved = null)
+                val again = bridge.lifeMode(stored, NOW, OSLO).ok()
+                assertEquals(knee, again.draft.injury)
+
+                // "Log something else" starts on the Sunday evening of the week it's asked from, in the zone's own time.
+                suspend fun activity(
+                    save: Boolean,
+                    draft: ActivityDraftView?,
+                ) = bridge.activity(ActivityRequest(save, null, null, "2026-11-30", draft), NOW, OSLO).ok()
+                val opened = activity(false, null)
+                assertEquals(SUNDAY_EVENING, opened.draft.startMillis)
+                val run = opened.draft.copy(type = "running", startMillis = NOW - HOUR, intensity = 9)
+                val saved = activity(true, run)
+                assertEquals("allOut", saved.effort)
+                assertSaved("The run", saved.done)
+                assertEquals(listOf(run.id), today().logged.map { it.id })
+
+                // The check-in's number, in two scripts, which another benchmark doesn't keep; and the benchmark it was for is the one it opens on next.
+                suspend fun checkIn(
+                    draft: CheckInDraftView?,
+                    save: Boolean = false,
+                    text: String? = null,
+                ) = bridge
+                    .checkIn(
+                        CheckInRequest(
+                            save,
+                            changed = text?.let { "value" },
+                            test = null,
+                            text = text,
+                            benchmark = text?.let { draft?.benchmark },
+                            draft = draft,
+                        ),
+                        NOW,
+                        OSLO,
+                    ).ok()
+                val floors = checkIn(checkIn(null).draft, text = "80")
+                assertEquals("stairs10min", floors.draft.enteredFor)
+                assertEquals(80.0, floors.draft.benchmarkValue ?: Double.NaN, 0.0)
+                var ride = checkIn(floors.draft.copy(benchmark = "bike12min"))
+                assertEquals("80 floors aren't 80 metres", null, ride.draft.benchmarkValue)
+                for (text in listOf("5400,5", "٥٤٠٠٫٥")) {
+                    ride = checkIn(ride.draft.copy(benchmarkValue = null), text = text)
+                    assertEquals(text, 5400.5, ride.draft.benchmarkValue ?: Double.NaN, 0.0)
+                }
+                assertTrue(ride.draft.recordTime && ride.canSave && !ride.benchmarkRefused)
+                assertSaved("The check-in", checkIn(ride.draft, save = true).done)
+                assertEquals("bike12min", checkIn(null).draft.benchmark)
+            } finally {
+                close(bridge)
+            }
+        }
+
     @Test
     fun badRequestIsInvalidInput() =
         runBlocking {
@@ -432,6 +544,9 @@ class LiftAppDeviceTest {
         const val NOW = 1_797_066_000_000L
         const val OSLO = "Europe/Oslo"
         const val START = 1_797_066_000_000L
+
+        /** Sunday 6 December 2026, 18:00 in Oslo. */
+        const val SUNDAY_EVENING = 1_796_576_400_000L
 
         /** 2026-06-09 20:00 UTC. */
         const val TOKYO_START = 1_781_035_200_000L

@@ -19,6 +19,7 @@ struct LiveSessionBuilder {
     let test: MobilityTestDraft?
     /// What was refused of its numbers, and whether Missed asks how many.
     let dockState: LiftApp.DockState
+    let lastLogged: UUID?
     /// Which exercise the page shows.
     let look: SessionLook
     let snapshot: LiftSnapshot
@@ -35,8 +36,8 @@ struct LiveSessionBuilder {
 
     init(
         live: LiveSession, draft: SessionDraft, mobility: MobilityQuestion, heat: HeatDraft? = nil, test: MobilityTestDraft? = nil,
-        dockState: LiftApp.DockState = LiftApp.DockState(), look: SessionLook = SessionLook(), snapshot: LiftSnapshot, analysis: LiftAnalysis,
-        moment: LiftApp.Moment
+        dockState: LiftApp.DockState = LiftApp.DockState(), lastLogged: UUID? = nil, look: SessionLook = SessionLook(), snapshot: LiftSnapshot,
+        analysis: LiftAnalysis, moment: LiftApp.Moment
     ) {
         self.live = live
         self.draft = draft
@@ -44,6 +45,7 @@ struct LiveSessionBuilder {
         self.heat = heat
         self.test = test
         self.dockState = dockState
+        self.lastLogged = lastLogged
         self.look = look
         self.snapshot = snapshot
         self.analysis = analysis
@@ -191,17 +193,19 @@ struct LiveSessionBuilder {
     /// What fills the bottom, as iOS's `BottomPanel` picks it: the rest while its time runs, else the mobility question or the
     /// set in front, else Undo and Finish.
     private func dock() throws(LiftCoreError) -> DockView {
+        let logged = lastLogged?.uuidString
         if let rest = live.activeRest(now: moment.now) {
-            return DockView(kind: "rest", logger: nil, rest: try restView(rest), mobility: nil, undo: nil)
+            return DockView(kind: "rest", logger: nil, rest: try restView(rest), mobility: nil, undo: nil, logged: logged)
         }
         guard let position = live.current else {
-            return DockView(
-                kind: "done", logger: nil, rest: nil, mobility: nil, undo: JustLoggedFacts.undoable(in: live).map(JustLoggedView.init))
+            let undo = JustLoggedFacts.undoable(in: live).map(JustLoggedView.init)
+            return DockView(kind: "done", logger: nil, rest: nil, mobility: nil, undo: undo, logged: logged)
         }
         if mobility.asks(live) {
-            return DockView(kind: "mobility", logger: nil, rest: nil, mobility: mobility.text(live, now: moment.now), undo: nil)
+            return DockView(kind: "mobility", logger: nil, rest: nil, mobility: mobility.text(live, now: moment.now), undo: nil, logged: logged)
         }
-        return DockView(kind: "logger", logger: try logger(item: position.item, set: position.set), rest: nil, mobility: nil, undo: nil)
+        return DockView(
+            kind: "logger", logger: try logger(item: position.item, set: position.set), rest: nil, mobility: nil, undo: nil, logged: logged)
     }
 
     private func restView(_ rest: RestState) throws(LiftCoreError) -> RestView {
@@ -256,7 +260,7 @@ struct LiveSessionBuilder {
             styled: set.prescription.style != nil,
             parts: partsShown,
             missed: strength ? SessionDraft.missedChoices(target: target) : [],
-            missedOpensSheet: strength && draft.missedOpensSheet(target: target), asksMissed: strength && dockState.asksMissed,
+            asksMissed: strength && dockState.asksMissed,
             seconds: controls == .timed ? set.prescription.seconds : nil,
             timerStartedMillis: (controls == .conditioning ? cardio?.started : draft.timerStart).map(Self.millis), unilateral: exercise.unilateral,
             conditioning: cardio.flatMap { cardioView($0, item: index) },

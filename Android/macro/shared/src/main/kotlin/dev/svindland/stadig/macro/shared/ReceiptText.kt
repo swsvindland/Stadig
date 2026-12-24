@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * The line that says what an action did, in iOS's words. What was done, to what, and which of a drink's numbers says most are
- * Swift's ([MacroReceipt]). `locale` is the text's (`textLocale()`), for numbers.
+ * Swift's ([MacroReceipt]). `locale` is the one for numbers (`numberLocale()`).
  */
 object ReceiptText {
     /**

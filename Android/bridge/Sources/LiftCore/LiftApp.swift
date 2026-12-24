@@ -41,9 +41,14 @@ public final class LiftApp {
     var test: MobilityTestDraft?
     /// What was refused of the dock's numbers, and whether Missed is asking how many.
     var dockState = DockState()
+    /// The set last logged from the dock, while it still is (`DockView.logged`).
+    var lastLogged: UUID?
     /// Which exercise the session's page shows, for as long as the requests go on naming it (`SessionRequest.look`). The screen's own,
     /// as on iOS: never in the file.
     var look = SessionLook()
+    /// What was refused of the check-in's typed number, for the check-in it was typed in. Its draft is Kotlin's; this is kept here, in
+    /// memory, as the dock's is.
+    var checkInRefusals: CheckInRefusals?
     /// What each session this handle ended was set against, and what it taught, for its summary.
     var endings: [UUID: SummaryBaseline] = [:]
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again

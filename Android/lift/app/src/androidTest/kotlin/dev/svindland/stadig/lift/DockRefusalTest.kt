@@ -25,8 +25,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * A number typed into the dock that Swift refuses, over a real session. The keyboard is never put away: the tap that logs the set sends
- * what is typed and then itself, so it has to stop at what was refused, and say so, rather than log a number nobody typed.
+ * A number still being typed in the dock when a tap would log the set, over a real session. The tap sends what is typed and then itself. So
+ * it has to stop at what Swift refused, and say so, rather than log a number nobody typed; and what it does goes by what was typed.
  */
 class DockRefusalTest {
     @get:Rule
@@ -101,7 +101,7 @@ class DockRefusalTest {
         rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
     }
 
-    /** Swift takes a tap in the half second after the one it held as its double tap. */
+    /** Swift takes a tap in the half second after the one it held, or after the sauna's Start, as its double tap. */
     private fun passTheDoubleTap() = Thread.sleep(700)
 
     /** Every request sent by now has been answered: Swift answers them one at a time. */
@@ -115,13 +115,13 @@ class DockRefusalTest {
     fun aRatingRightBehindARefusedWeightLogsNothing() {
         at("set")
         waitFor("logger.load.entry")
-        val load = words("logger.load.entry")
+        val load = rule.drawn("logger.load.entry")
         type("logger.load.entry", "82,5,0")
         tapBehind("logger.ratingOrange")
         waitFor("logger.load.error")
         settle()
         assertFalse("Nothing is logged", exists("rest.clock") || exists("session.loggedSet"))
-        assertEquals("The weight is the one it was", load, words("logger.load.entry"))
+        assertEquals("The weight is the one it was", load, rule.drawn("logger.load.entry"))
         assertEquals("Said once, and not again with the tap it came with", REASON, said())
 
         // Read, the next logs the number that shows, and says so.
@@ -155,6 +155,34 @@ class DockRefusalTest {
         assertTrue(words("session.loggedSet"), words("session.loggedSet").contains("3"))
     }
 
+    /** The dock was drawn with the reps at the target, where Missed asks. What's typed is under it, and says how many already. */
+    @Test
+    fun missedRightBehindRepsUnderTheTargetLogsThem() {
+        at("set")
+        type("logger.reps.entry", "3")
+        tapBehind("logger.ratingRed")
+        waitFor("rest.clock")
+        waitFor("session.loggedSet")
+        val row = words("session.loggedSet")
+        assertTrue("Three reps are logged: $row", Regex("""(× 3\b|\b3 reps)""").containsMatchIn(row))
+        assertTrue("It says something", !said().isNullOrBlank())
+    }
+
+    /** And the other way round: drawn under the target, and typed back up to it. */
+    @Test
+    fun missedRightBehindRepsTypedBackToTheTargetAsks() {
+        at("set")
+        waitFor("logger.reps.entry")
+        val target = rule.drawn("logger.reps.entry").trim()
+        type("logger.reps.entry", "3")
+        rule.onNodeWithTag("logger.reps.entry").performImeAction()
+        rule.waitUntil("The reps are 3", timeoutMillis = 10_000) { rule.drawn("logger.reps.entry").trim() == "3" }
+        type("logger.reps.entry", target)
+        tapBehind("logger.ratingRed")
+        waitFor("logger.missedSheet")
+        assertFalse("Asked, nothing is logged yet", exists("rest.clock"))
+    }
+
     @Test
     fun aDropsRefusedWeightHoldsTheRatingAtItsOwnStepper() {
         at("drop-set")
@@ -186,13 +214,13 @@ class DockRefusalTest {
         click("logger.done")
         waitFor("cardio.ratingJustRight")
         passTheDoubleTap()
-        val amount = words("cardio.amount.entry")
+        val amount = rule.drawn("cardio.amount.entry")
         type("cardio.amount.entry", "99999")
         tapBehind("cardio.ratingJustRight")
         waitFor("cardio.amount.error")
         settle()
         assertTrue("How it went is still asked", exists("cardio.ratingJustRight"))
-        assertEquals("The number is the one it was", amount, words("cardio.amount.entry"))
+        assertEquals("The number is the one it was", amount, rule.drawn("cardio.amount.entry"))
         assertEquals("What it can be is said", words("cardio.amount.error"), said()?.replace(MARK, ""))
         passTheDoubleTap()
         click("cardio.ratingJustRight")
@@ -205,6 +233,7 @@ class DockRefusalTest {
         at("heat", "-gymSauna")
         click("heat.start")
         waitFor("heat.done")
+        passTheDoubleTap()
         type("heat.thermometer.entry", "1e2")
         tapBehind("heat.done")
         waitFor("heat.thermometer.error")
@@ -220,7 +249,7 @@ class DockRefusalTest {
     fun theNumberThatShowsTypedAgainIsTaken() {
         at("set")
         waitFor("logger.load.entry")
-        val number = words("logger.load.entry").substringBefore(' ')
+        val number = rule.drawn("logger.load.entry").substringBefore(' ')
         type("logger.load.entry", "82,5,0")
         rule.onNodeWithTag("logger.load.entry").performImeAction()
         waitFor("logger.load.error")

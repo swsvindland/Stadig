@@ -1,0 +1,167 @@
+package dev.svindland.stadig.design
+
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import android.view.accessibility.AccessibilityManager as AndroidAccessibilityManager
+
+/**
+ * What the last action did and the way back, for [RootPage] to say, as iOS's toast has it: [words], with [undo] on a button, or null
+ * where there's nothing to take back. [dismiss] is on another when it waits to be answered.
+ *
+ * [about] is the app's own record of what was done, and tells one message from the next: the same words about another are a new message,
+ * with a time and an Undo of its own, and one about the same is the one that's up. So each needs an id of its own: what Undo goes by
+ * won't do, since a record with nothing to take back has none, and two of those would be one. The app keeps the newest until it's told
+ * that it has gone, and makes this of it wherever that's convenient: drawn again it's the same message, and a recreated activity says it
+ * again.
+ *
+ * [onUndo] is called at the tap; what it does is the app's to run, and nothing here stops it. [onGone] is called when it has been
+ * answered or its time is up, and not when the app itself says something newer, or nothing. It's for the app to let go of [about], if
+ * that is still what it keeps.
+ */
+class UndoMessage(
+    val about: Any,
+    val words: String,
+    val undo: String?,
+    val dismiss: String,
+    val onUndo: () -> Unit,
+    val onGone: () -> Unit,
+)
+
+/** A message that's up: as it was last made, and whether it [waits] to be answered. Once it's no longer [open], a press is too late. */
+private class Showing(
+    val latest: State<UndoMessage>,
+    val waits: Boolean,
+) : SnackbarVisuals {
+    var open = true
+
+    override val message get() = latest.value.words
+    override val actionLabel get() = latest.value.undo
+    override val withDismissAction = false
+
+    // Material's own timer never ends it: UndoSnackbarHost does.
+    override val duration = SnackbarDuration.Indefinite
+}
+
+/**
+ * Shows [message], one at a time: a newer one takes the place of the one that's up, and null takes it down. [onAnswer] is called as one
+ * of its buttons is pressed, before anything comes of it.
+ *
+ * It comes up once it's [seen], and goes by itself after [timeToAct] in sight. While something covers it no time runs, and then it has
+ * all of it again: nobody knows how much of the first was seen.
+ *
+ * Where the time has no end it has a Dismiss: Undo would be the only way to be rid of it. Both are settled as it comes, so turning the
+ * reader off can't leave a message that neither goes nor can be sent away. Material's host says the words to a reader as they come, so
+ * they have no live region of their own: they would be said twice.
+ *
+ * A tap made as it comes isn't for its buttons: it was for what is under it, or for the one before it.
+ */
+@Composable
+internal fun UndoSnackbarHost(
+    message: UndoMessage?,
+    seen: Boolean,
+    onAnswer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state = remember { SnackbarHostState() }
+    val inSight by rememberUpdatedState(seen)
+    if (message != null) {
+        val context = LocalContext.current
+        val settings = LocalAccessibilityManager.current
+        key(message.about) {
+            val latest = rememberUpdatedState(message)
+            LaunchedEffect(Unit) {
+                snapshotFlow { inSight }.first { it }
+                val reader = context.getSystemService(AndroidAccessibilityManager::class.java)
+                val time = timeToAct(message.undo != null, reader.isTouchExplorationEnabled, settings)
+                val showing = Showing(latest, waits = time == Long.MAX_VALUE)
+                try {
+                    coroutineScope {
+                        val up = launch { state.showSnackbar(showing) }
+                        val clock =
+                            launch {
+                                snapshotFlow { inSight }.collectLatest {
+                                    if (it) {
+                                        delay(time)
+                                        up.cancel()
+                                    }
+                                }
+                            }
+                        up.join()
+                        clock.cancel()
+                    }
+                    if (showing.open) latest.value.onGone()
+                } finally {
+                    showing.open = false
+                }
+            }
+        }
+    }
+    // Material's host has a timer of its own, and asks Android how long that should run. The time is settled above.
+    CompositionLocalProvider(LocalAccessibilityManager provides null) {
+        SnackbarHost(state, modifier) { data ->
+            val showing = data.visuals as Showing
+            val up = showing.latest.value
+
+            fun answer(act: () -> Unit) {
+                if (!showing.open) return
+                showing.open = false
+                onAnswer()
+                act()
+                up.onGone()
+                data.dismiss()
+            }
+            val dismiss = MessageButton(up.dismiss, "toast.dismiss") { answer {} }
+            val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { answer(up.onUndo) } }
+            Message(
+                up.words,
+                listOfNotNull(dismiss.takeIf { showing.waits }, undo),
+                Modifier.ignoringSecondTap(data).testTag("toast"),
+                Modifier.testTag("toast.message"),
+            )
+        }
+    }
+}
+
+/** How long a snackbar stays by itself: Material's long duration. */
+private const val TEN_SECONDS = 10_000L
+
+/**
+ * How long a message stays, for ever being `Long.MAX_VALUE`: until it's answered, if it can be and a touch says what's under it rather
+ * than pressing it ([exploring]), and otherwise what the person's settings make of ten seconds. The first is Compose's own rule for the
+ * Androids before 10. Since then it asks Android, whose answer with TalkBack on is the ten seconds there are anyway: too few to hear the
+ * words, find the button and press it.
+ */
+private fun timeToAct(
+    canUndo: Boolean,
+    exploring: Boolean,
+    settings: AccessibilityManager?,
+): Long {
+    if (canUndo && exploring) return Long.MAX_VALUE
+    return settings?.calculateRecommendedTimeoutMillis(
+        TEN_SECONDS,
+        containsIcons = true,
+        containsText = true,
+        containsControls = canUndo,
+    ) ?: TEN_SECONDS
+}

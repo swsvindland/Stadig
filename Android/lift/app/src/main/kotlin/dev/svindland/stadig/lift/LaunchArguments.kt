@@ -1,5 +1,8 @@
 package dev.svindland.stadig.lift
 
+import dev.svindland.stadig.lift.shared.DebugSession
+import dev.svindland.stadig.lift.shared.TodaySheet
+
 /**
  * The debug launch arguments, from the intent's string-array extra `args`, with iOS's names. Release builds read none
  * of them: [parse] gives [NONE] there whatever the intent says, so no one can open a person's real store in memory, or
@@ -29,8 +32,52 @@ data class LaunchArguments(
      * comma needs it on every API level the app runs on, and the per-app language that sets it from outside is API 33 and up.
      */
     val locale: String? = null,
+    /** `-seedSampleData`: an empty store gets the sample lifter's three weeks before the first screen. */
+    val seedSampleData: Boolean = false,
+    /** `-forgotClass`: last week's class isn't logged, so the week's questions ask about it. */
+    val forgotClass: Boolean = false,
+    /** `-askRecovery`: the gym is one from before setup asked about a sauna, so Today does. */
+    val askRecovery: Boolean = false,
+    /** `-sheet <sheet>`: open that sheet over Today (`checkIn`, `logActivity`); see [todaySheet]. */
+    val sheet: String? = null,
+    /** `-todayPage <page>`: open that page over Today (`assessment`), which Today reads. */
+    val todayPage: String? = null,
+    /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`); see [todaySheet]. */
+    val lifeMode: String? = null,
 ) {
+    /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
+    val debugSession: DebugSession?
+        get() {
+            val asked =
+                seedSampleData || forgotClass || askRecovery || startSession || sessionAt != null || gymSauna
+            if (!asked) return null
+            return DebugSession(
+                seedSampleData = seedSampleData,
+                forgotClass = forgotClass,
+                askRecovery = askRecovery,
+                startSession = startSession,
+                sessionAt = sessionAt,
+                gymSauna = gymSauna,
+            )
+        }
+
+    /** Whether to finish onboarding with fresh answers. The sample lifter has been through it. */
+    val skipsOnboarding: Boolean
+        get() = skipOnboarding && !seedSampleData
+
+    /** The sheet `-sheet` or `-lifeMode` opens over Today; null for a name it has none for. */
+    val todaySheet: TodaySheet?
+        get() =
+            when {
+                sheet == "checkIn" -> TodaySheet.CheckIn
+                sheet == "logActivity" -> TodaySheet.LogActivity(declaredID = null, week = null)
+                lifeMode in LIFE_MODES -> TodaySheet.LifeMode(periodID = null, choice = lifeMode)
+                else -> null
+            }
+
     companion object {
+        private val LIFE_MODES = listOf("vacation", "crunch", "injury", "illness")
+
         val NONE =
             LaunchArguments(
                 inMemoryStore = false,
@@ -60,6 +107,12 @@ data class LaunchArguments(
                 sessionSheet = valueAfter("-sessionSheet", args),
                 sessionLook = valueAfter("-sessionLook", args)?.toIntOrNull(),
                 locale = valueAfter("-locale", args),
+                seedSampleData = "-seedSampleData" in args,
+                forgotClass = "-forgotClass" in args,
+                askRecovery = "-askRecovery" in args,
+                sheet = valueAfter("-sheet", args),
+                todayPage = valueAfter("-todayPage", args),
+                lifeMode = valueAfter("-lifeMode", args),
             )
         }
 

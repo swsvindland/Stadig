@@ -29,6 +29,10 @@ class FakeLiftAppBridge(
     /** What [todayAnswer], a tap on Today, answers with. */
     val tapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
+    val lifeModeAnswers = ConcurrentLinkedQueue<BridgeResult<LifeModeScreen>>()
+    val activityAnswers = ConcurrentLinkedQueue<BridgeResult<ActivityScreen>>()
+    val checkInAnswers = ConcurrentLinkedQueue<BridgeResult<CheckInScreen>>()
+
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
@@ -36,6 +40,9 @@ class FakeLiftAppBridge(
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val tapCalls = mutableListOf<TodayRequest>()
+    val lifeModeCalls = mutableListOf<LifeModeRequest>()
+    val activityCalls = mutableListOf<ActivityRequest>()
+    val checkInCalls = mutableListOf<CheckInRequest>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -44,6 +51,17 @@ class FakeLiftAppBridge(
 
     /** The status for the moment a call carries, once its queue is dry: for a test whose day moves with the clock. */
     var statusOf: ((StatusCall) -> AppStatus)? = null
+
+    /** The day's page once its queue is dry: for a test whose page follows what was tapped. */
+    var todayNow: (() -> BridgeResult<TodayScreen>)? = null
+
+    /** What a tap does once its queue is dry. */
+    var tapNow: ((TodayRequest) -> BridgeResult<AppStatus>)? = null
+
+    /** What a sheet answers once its queue is dry. */
+    var lifeModeNow: ((LifeModeRequest) -> BridgeResult<LifeModeScreen>)? = null
+    var activityNow: ((ActivityRequest) -> BridgeResult<ActivityScreen>)? = null
+    var checkInNow: ((CheckInRequest) -> BridgeResult<CheckInScreen>)? = null
 
     /** The moment every call but the status's carried, in order. */
     val moments = mutableListOf<StatusCall>()
@@ -68,6 +86,12 @@ class FakeLiftAppBridge(
 
     /** The next today call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var todayHold: CompletableDeferred<Unit>? = null
+
+    /** The next tap waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var tapHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for any of the sheets waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var sheetHold: CompletableDeferred<Unit>? = null
 
     /** The next session call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var sessionHold: CompletableDeferred<Unit>? = null
@@ -135,7 +159,7 @@ class FakeLiftAppBridge(
         moments += StatusCall(nowMillis, zoneId)
         val gate = todayHold
         todayHold = null
-        val answer = checkNotNull(todayAnswers.poll()) { "No today answer queued" }
+        val answer = todayAnswers.poll() ?: checkNotNull(todayNow?.invoke()) { "No today answer queued" }
         gate?.await()
         return answer
     }
@@ -148,7 +172,58 @@ class FakeLiftAppBridge(
         log += "tap:${request.action}"
         tapCalls += request
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(tapAnswers.poll()) { "No answer to a tap queued" }
+        val gate = tapHold
+        tapHold = null
+        val answer = tapAnswers.poll() ?: checkNotNull(tapNow?.invoke(request)) { "No answer to a tap queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun lifeMode(
+        request: LifeModeRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LifeModeScreen> {
+        log += "lifeMode:${request.action}"
+        lifeModeCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            lifeModeAnswers.poll() ?: checkNotNull(lifeModeNow?.invoke(request)) { "No life mode answer queued" },
+        )
+    }
+
+    override suspend fun activity(
+        request: ActivityRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityScreen> {
+        log += "activity"
+        activityCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            activityAnswers.poll() ?: checkNotNull(activityNow?.invoke(request)) { "No activity answer queued" },
+        )
+    }
+
+    override suspend fun checkIn(
+        request: CheckInRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CheckInScreen> {
+        log += "checkIn"
+        checkInCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return heldBack(
+            checkInAnswers.poll() ?: checkNotNull(checkInNow?.invoke(request)) { "No check-in answer queued" },
+        )
+    }
+
+    /** [answer], once [sheetHold] lets it go. */
+    private suspend fun <Screen> heldBack(answer: BridgeResult<Screen>): BridgeResult<Screen> {
+        val gate = sheetHold
+        sheetHold = null
+        gate?.await()
+        return answer
     }
 
     /** The last answer repeats once the queue runs dry, so a test queues only what changes. */

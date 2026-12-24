@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro.shared
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.swift.BridgeProblem
 import java.lang.reflect.Modifier
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -12,19 +13,28 @@ import kotlin.test.assertTrue
 
 /**
  * Every sentence with a number in it, on a phone set to Arabic, whose own digits are others. The text is English and so are its
- * numbers, or one sentence would have both: "١٬٦٠١ kcal · 102 g protein left".
+ * digits, or one sentence would have both: "١٬٦٠١ kcal · 102 g protein left". The marks between them stay the phone's.
  */
 class NumbersInTextTest {
-    private val phone = Locale.forLanguageTag("ar-EG")
-    private val locale = textLocale("en", phone)
-    private val strings = XmlStrings(locale)
-    private val phonesOwn = Locale.getDefault()
+    private var phone = Locale.forLanguageTag("ar-EG")
+    private val own = Locale.getDefault()
 
     @BeforeTest
     fun anArabicPhone() = Locale.setDefault(phone)
 
     @AfterTest
-    fun backAgain() = Locale.setDefault(phonesOwn)
+    fun backAgain() = Locale.setDefault(own)
+
+    private val strings by lazy { XmlStrings(textLocale("en", phone)) }
+
+    /** What the pages give for numbers, `numberLocale()`, which only a page can ask: the phone's, in English's digits. */
+    private val locale by lazy {
+        Locale
+            .Builder()
+            .setLocale(phone)
+            .setUnicodeLocaleKeyword("nu", "latn")
+            .build()
+    }
 
     private val summary =
         MacroDaySummary(1601, MacroReadings.LEFT, protein = 1102, proteinOver = false, planned = 1624, fraction = null)
@@ -70,7 +80,7 @@ class NumbersInTextTest {
             "MacroTodayText.grams" to hero.macros.map { MacroTodayText.grams(it, strings) },
             "MacroTodayText.spokenGrams" to hero.macros.map { MacroTodayText.spokenGrams(it, strings) },
             "MacroTodayText.lineNote" to listOf(MacroTodayText.lineNote(week.line, strings, locale)),
-            "MacroTodayText.day" to week.days.map { MacroTodayText.day(it, strings, locale) },
+            "MacroTodayText.day" to week.days.map { MacroTodayText.day(it, strings, textLocale("en", phone), locale) },
             "MacroTodayText.averageNote" to listOf(MacroTodayText.averageNote(week.average!!, strings)),
             "MacroTodayText.proteinNote" to listOf(MacroTodayText.proteinNote(1180, strings)),
             "MacroOnboardingText.daysAWeek" to listOf(MacroOnboardingText.daysAWeek(4, strings)),
@@ -109,12 +119,25 @@ class NumbersInTextTest {
                 assertEquals("", digits.filter { it !in '0'..'9' }, "$function: $line")
             }
         }
-        // The Arabic marks, which aren't digits.
+        // The marks aren't digits.
         assertEquals("1,601 kcal · 1,102 g protein left · 1,624 planned", said.getValue("LogText.line").single())
-        assertEquals("22%", said.getValue("MacroOnboardingText.percent").single())
+        // An Arabic percent sign has marks of direction round it, which show nothing.
+        val percent = said.getValue("MacroOnboardingText.percent").single().toString()
+        assertEquals("22%", percent.filter { it.category != CharCategory.FORMAT })
     }
 
-    /** What the phone would write, or the test above would be about nothing. */
+    /** Android has no English for Brazil, so a number that went by the text's locale would have English's marks here: "1,601.5". */
+    @Test
+    fun aBrazilianPhoneKeepsItsMarks() {
+        phone = Locale.forLanguageTag("pt-BR")
+        Locale.setDefault(phone)
+        assertEquals("1.601 kcal · 1.102 g protein left · 1.624 planned", said.getValue("LogText.line").single())
+        assertEquals("Monday, 2.180 kcal, target 2.200", said.getValue("MacroTodayText.day").first())
+        assertEquals("2.670", said.getValue("MacroNumbers.whole").single())
+        assertEquals("1.601,5", NumberFormat.getNumberInstance(locale).format(1601.5))
+    }
+
+    /** What the phone would write, or the tests above would be about nothing. */
     @Test
     fun thisPhonesOwnDigitsAreOthers() {
         assertTrue(MacroNumbers.whole(1601, Locale.getDefault()).none { it in '0'..'9' })

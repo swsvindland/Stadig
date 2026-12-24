@@ -97,6 +97,8 @@ class FirstRunTest {
     ) {
         val place = watch.bounds("onboarding.continue")
         rule.onNodeWithTag(tag).performTextInput(text)
+        // A test's text doesn't come through the keyboard: until the next frame the field still has what it had.
+        rule.onNodeWithTag(tag).assertTextContains(text)
         try {
             rule.waitUntil(timeoutMillis = 10_000) { (watch.keyboard() ?: 0) > 0 }
         } catch (_: ComposeTimeoutException) {

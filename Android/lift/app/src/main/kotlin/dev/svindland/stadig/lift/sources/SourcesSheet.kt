@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,21 +22,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SourceRow
 import dev.svindland.stadig.design.SourceTopicCard
 import dev.svindland.stadig.design.SourcesButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.session.PageSheet
 import dev.svindland.stadig.lift.session.SheetHeading
 import dev.svindland.stadig.lift.shared.SourcesView
 import dev.svindland.stadig.lift.shared.liftSources
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.design.R as DesignR
 
 /**
  * iOS's `SourcesLink`: "Sources" under the numbers of the page iOS calls [screen], opening the studies they rest on. Which those
- * are is Swift's answer to [ask], asked for on the tap; one that fails is said under the link, and the next tap asks again.
+ * are is Swift's answer to [ask], asked for on the tap; one that fails is said under the link, and the next tap asks again. A page
+ * Swift has no sources for has none however often it's asked, so that is said in the link's place.
  */
 @Composable
 internal fun SourcesLink(
@@ -45,18 +48,37 @@ internal fun SourcesLink(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     var answer by remember { mutableStateOf<BridgeResult<SourcesView>?>(null) }
+    // How many times in a row it failed: a second that said the same words would look like a tap that did nothing.
+    var failures by remember { mutableIntStateOf(0) }
     if (open) {
         LaunchedEffect(screen) {
             val got = ask(screen)
             answer = got
+            failures = if (got is BridgeResult.Failed) failures + 1 else 0
             if (got is BridgeResult.Failed) open = false
         }
     }
+    val problem = (answer as? BridgeResult.Failed)?.problem
     Column(modifier) {
-        SourcesButton(testTag = "$screen.sources", onClick = { open = true })
-        if (answer is BridgeResult.Failed) {
+        if (problem != BridgeProblem.InvalidInput) {
+            SourcesButton(
+                testTag = "$screen.sources",
+                onClick = {
+                    // The last failure's words go while it's asked again.
+                    if (problem != null) answer = null
+                    open = true
+                },
+            )
+        }
+        if (problem != null) {
             BasicText(
-                stringResource(R.string.sources_problem),
+                stringResource(
+                    when {
+                        problem == BridgeProblem.InvalidInput -> R.string.sources_none
+                        failures > 1 -> R.string.sources_problem_again
+                        else -> R.string.sources_problem
+                    },
+                ),
                 modifier =
                     Modifier
                         .padding(bottom = 8.dp)

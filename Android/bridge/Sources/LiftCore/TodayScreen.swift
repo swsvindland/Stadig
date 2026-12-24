@@ -146,8 +146,6 @@ struct WeekQuestionsView: Codable, Equatable {
     var recovered: String?
     var recoveredChoices: [ChoiceOption]
     var classes: [WeekClassView]
-    /// When "Log something else" starts (`WeekReview.logOtherStart`).
-    var logOtherStartMillis: Int64
 }
 
 struct WeekSessionView: Codable, Equatable {
@@ -280,7 +278,7 @@ extension TodayScreen {
             quests: quests.map { QuestView($0, moved: false) }
                 + TodayRows.moved(plan: plan, dayQuests: quests).map { QuestView($0, moved: true) },
             declared: outside.declared.map(DeclaredView.init), logged: outside.others.map(LoggedView.init),
-            weekQuestions: analysis?.week.map { WeekQuestionsView($0, moment: moment) })
+            weekQuestions: analysis?.week.map(WeekQuestionsView.init))
         if let plan, let next, let analysis, let catalog = state.snapshot?.catalog {
             session = TodaySession(plan: plan, next: next, catalog: catalog)
             note = DayNote.note(plan: plan, next: next, life: analysis.life).map(TodayNote.init)
@@ -357,7 +355,7 @@ extension LoggedView {
 }
 
 extension WeekQuestionsView {
-    init(_ review: WeekReview, moment: LiftApp.Moment) {
+    init(_ review: WeekReview) {
         self.init(
             week: review.range.start.iso, end: review.range.end.iso,
             sessions: review.sessions.map {
@@ -370,8 +368,7 @@ extension WeekQuestionsView {
                 WeekClassView(
                     recurringID: $0.activity.id.uuidString, day: $0.day.iso, activity: $0.activity.activity.label,
                     timeOfDay: $0.activity.timeOfDay.label)
-            },
-            logOtherStartMillis: LiveSessionBuilder.millis(review.logOtherStart(now: moment.now, timeZone: moment.zone)))
+            })
     }
 }
 

@@ -2,6 +2,7 @@
   "live" : {
     "dock" : {
       "kind" : "done",
+      "logged" : "32A4EB31-5FD7-41BE-A614-048F496AE840",
       "undo" : {
         "fast" : false,
         "number" : 2,

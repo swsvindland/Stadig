@@ -16,7 +16,8 @@ object LiveFixtures {
         kind: DockKind,
         rest: RestView? = null,
         logger: LoggerView? = null,
-    ) = DockView(kind = kind, logger = logger, rest = rest, mobility = null, undo = null)
+        logged: String? = null,
+    ) = DockView(kind = kind, logger = logger, rest = rest, mobility = null, undo = null, logged = logged)
 
     /** What's in front: a set, or with a [stage] a cardio piece. */
     fun logger(
@@ -48,7 +49,6 @@ object LiveFixtures {
         styled = false,
         parts = null,
         missed = emptyList(),
-        missedOpensSheet = false,
         asksMissed = false,
         seconds = null,
         timerStartedMillis = null,
@@ -96,32 +96,6 @@ object LiveFixtures {
             missingNumbers = null,
             offersKeepGoing = false,
         )
-
-    fun row(
-        itemID: String,
-        done: Boolean,
-    ) = OtherRow(
-        itemID = itemID,
-        name = itemID,
-        current = false,
-        shown = false,
-        done = done,
-        skipped = false,
-        conditioning = null,
-        block = null,
-        setsDone = null,
-        setsCount = null,
-        options =
-            ItemOptionsView(
-                doNow = false,
-                swap = false,
-                addSet = false,
-                weightSteps = false,
-                split = false,
-                straighten = false,
-                skip = false,
-            ),
-    )
 
     fun rest(endsAtMillis: Long) =
         RestView(

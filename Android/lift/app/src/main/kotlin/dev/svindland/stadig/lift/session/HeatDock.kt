@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -37,6 +36,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -63,8 +63,7 @@ internal fun HeatDock(
     heat: HeatView,
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
-    onLogging: () -> Unit,
-    refusedStepper: BringIntoViewRequester,
+    refused: RefusedNumbers,
 ) {
     fun ask(
         action: String,
@@ -72,14 +71,10 @@ internal fun HeatDock(
         rating: String? = null,
     ) = SessionRequest.of(action, itemID = logger.itemID, setID = logger.setID, text = text, rating = rating)
     if (heat.finished) {
-        HowWasIt { rating ->
-            onLogging()
-            send(ask(SessionActions.HEAT_RATE, rating = rating.raw))
-        }
+        HowWasIt { rating -> send(ask(SessionActions.HEAT_RATE, rating = rating.raw)) }
         return
     }
     val strings = strings()
-    val isRefused = logger.isRefused(EditNumber.Temperature)
     val started = heat.startedMillis
     val ends = heat.endsAtMillis
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -90,9 +85,9 @@ internal fun HeatDock(
             onPlus = { send(ask(SessionActions.HEAT_HOTTER)) },
             onEntry = { send(ask(SessionActions.HEAT_TYPE, text = it)) },
             tag = "heat.thermometer",
-            modifier = Modifier.refusedStepper(refusedStepper, isRefused),
+            modifier = Modifier.refusedStepper(refused, EditNumber.Temperature),
             entry = heat.shown.toString(),
-            error = if (isRefused) stringResource(R.string.logger_refused) else null,
+            error = if (refused.has(EditNumber.Temperature)) stringResource(R.string.logger_refused) else null,
             minusLabel = stringResource(R.string.heat_cooler),
             plusLabel = stringResource(R.string.heat_hotter),
             typeLabel = stringResource(R.string.heat_type_reading),
@@ -223,7 +218,7 @@ private fun HeatRating(
             .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
             .clickable(role = Role.Button) { onRate(rating) }
-            .semantics { contentDescription = spoken }
+            .spokenAs(spoken)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
