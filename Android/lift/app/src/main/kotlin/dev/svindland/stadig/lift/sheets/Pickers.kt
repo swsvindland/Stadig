@@ -55,6 +55,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.clockHas24Hours
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.DayText
@@ -276,6 +277,7 @@ internal fun PickerDialog(
                     Modifier
                         .width(PICKER_WIDTH)
                         .testTag(dialogTag)
+                        .tellsOfEnter()
                         // A moment's clock comes up where its calendar was, one OK over the other.
                         .ignoringSecondTap(dialogTag)
                         .clip(RoundedCornerShape(28.dp))

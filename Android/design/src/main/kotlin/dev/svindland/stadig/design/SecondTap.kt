@@ -10,13 +10,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyInputModifierNode
+import androidx.compose.ui.input.key.NativeKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireView
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.IntSize
@@ -31,10 +44,13 @@ import kotlinx.coroutines.launch
  * meanwhile. A touch begins when the finger comes down, however long a busy app takes to get to it.
  *
  * Only a tap can be the second half of a double tap. A scroll under way as the step arrives goes on, and one begun right after it
- * scrolls: a touch loses no more than its release, and not that once something has taken it for a drag.
+ * scrolls: a touch loses no more than its release, and not that once something has taken it for a drag. (How far it has moved doesn't say
+ * that: a button presses for a finger that slid across it.) A long press opens its menu, and a stepper's button that's held repeats.
+ * A mouse's click loses its press too, since that alone puts the caret in a field.
  *
- * Only touches (and a mouse's clicks) are held back. A screen reader's press, a switch's or a key's is one activation however
- * it was made, and is always taken. It goes before the button's own modifiers, or on what holds the button.
+ * A second press of Enter is held back as a second tap is, when the step arrived since the first: before the second came down, or before it
+ * was let go of. Any other key's press is taken: an answer can come in while someone types. So is a screen reader's or a switch's, which is
+ * one activation however it was made. It goes before the button's own modifiers, or on what holds the button.
  *
  * [fromTheFirst] is whether coming onto the page counts as a step's arrival. It doesn't for a page whose rows move up as others go:
  * until the first has gone, nothing has moved under the finger.
@@ -80,6 +96,19 @@ fun CoversThePage() {
     DisposableEffect(covers) { onDispose { if (covers != null) covers.gone++ } }
 }
 
+/**
+ * On what's in a menu, a picker or a sheet over a page. It's a window of its own, and the page hears nothing of an Enter that's pressed in
+ * it. If that closes it, the next lands on the page, which holds it back as the second of the two.
+ */
+fun Modifier.tellsOfEnter(): Modifier =
+    onPreviewKeyEvent { event ->
+        if (event.key in ENTERS && event.type == KeyEventType.KeyDown) enterOverAPage = event.nativeKeyEvent.eventTime
+        false
+    }
+
+/** When Enter was last pressed over a page. There's one keyboard, and so one of these. */
+private var enterOverAPage = LONG_AGO
+
 /** Before any touch, and far enough from the least there is that the time since then can be told. */
 private const val LONG_AGO = Long.MIN_VALUE / 2
 
@@ -88,16 +117,29 @@ private class SecondTapNode(
     private val fromTheFirst: Boolean,
 ) : Modifier.Node(),
     PointerInputModifierNode,
+    KeyInputModifierNode,
     CompositionLocalConsumerModifierNode {
     /** When the step arrived, by the clock that stamps touches. */
     private var arrived = if (fromTheFirst) Long.MAX_VALUE else LONG_AGO
     private var frame: Job? = null
 
-    /** Whether the touch under way began too early, or on the step before: its release is taken, and so it's no tap. */
-    private var dropping = false
+    /** The touches that are down and that nothing has taken for a drag, here or around it: each may still be a tap. */
+    private val still = mutableSetOf<PointerId>()
 
-    /** Whether the touch under way is being dragged by something here or around it. Its release is what ends that, with its fling. */
-    private var dragging = false
+    /** Those of them that began too early, or on the step before. Their release is taken, and so they're no taps. */
+    private val early = mutableSetOf<PointerId>()
+
+    /** When Enter was last pressed, whether something here was pressed by it, and whether the step has arrived since. */
+    private var enterAt = LONG_AGO
+    private var enterPressed = false
+    private var arrivedSinceEnter = false
+
+    /** Whether the one that's down is held back, and whether it came soon after another, so that it is if the step arrives. */
+    private var heldEnter = false
+    private var secondEnter = false
+
+    /** One that came soon after a press, until it's known whether the step arrives before it's let go of. */
+    private var keptEnter: KeyEvent? = null
 
     override fun onAttach() {
         if (fromTheFirst) arrive()
@@ -111,7 +153,8 @@ private class SecondTapNode(
     }
 
     private fun arrive() {
-        dropping = true
+        early += still
+        arrivedSinceEnter = true
         // Read here and now. A timer's end, or the next frame, would wait behind the same busy main thread as the touches do.
         arrived = SystemClock.uptimeMillis()
         // A Compose test stamps its touches by a clock of its own, which starts at nothing and which only its frames tell. On a
@@ -129,23 +172,102 @@ private class SecondTapNode(
         pass: PointerEventPass,
         bounds: IntSize,
     ) {
-        val touches = pointerEvent.changes
-        // The first pass goes from the outside in, so a release taken in it never reaches the button.
-        if (pass == PointerEventPass.Initial) {
-            val down = touches.firstOrNull { it.pressed }
-            if (down != null && touches.none { it.previousPressed }) {
-                dragging = false
-                dropping = down.uptimeMillis - arrived < currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
+        when (pass) {
+            // The first pass goes from the outside in, so what's taken in it never reaches the button.
+            PointerEventPass.Initial -> {
+                for (touch in pointerEvent.changes) {
+                    if (touch.changedToDownIgnoreConsumed()) comesDown(touch)
+                    if (touch.changedToUpIgnoreConsumed()) {
+                        still -= touch.id
+                        if (early.remove(touch.id)) touch.consume()
+                    }
+                }
             }
-            if (dropping && !dragging) touches.forEach { if (it.changedToUpIgnoreConsumed()) it.consume() }
-        }
-        // By the last, whatever drags has taken the move, the page this is in too.
-        if (pass == PointerEventPass.Final &&
-            touches.any { it.pressed && it.previousPressed && it.isConsumed }
-        ) {
-            dragging = true
+
+            PointerEventPass.Main -> {}
+
+            // By the last, whatever drags has taken the move, the page this is in too. Its release is what ends that, with its fling.
+            PointerEventPass.Final -> {
+                for (touch in pointerEvent.changes) {
+                    if (touch.pressed && touch.previousPressed && touch.isConsumed) {
+                        still -= touch.id
+                        early -= touch.id
+                    }
+                }
+            }
         }
     }
 
-    override fun onCancelPointerInput() = Unit
+    private fun comesDown(touch: PointerInputChange) {
+        still += touch.id
+        if (touch.uptimeMillis - arrived >= doubleTapTime()) return
+        early += touch.id
+        if (touch.type == PointerType.Mouse) touch.consume()
+    }
+
+    override fun onCancelPointerInput() {
+        still.clear()
+        early.clear()
+    }
+
+    /**
+     * A button is pressed by a key as it's let go of, and looks pressed from when it came down. With that release alone held back it would go
+     * on looking so until the focus left it. So where the last Enter pressed something, a second is kept as it comes down, and sent on once
+     * it's known to count. Anywhere else it goes straight on: in a field it's a new line, and the next letter may be down before it's up.
+     * (That's a field that takes a value and a callback, as all of the apps' do: it leaves the release unused.)
+     *
+     * It's for what had the focus as it came down, so it goes before any other key, which may be Tab. An app that moves the focus itself in
+     * that time, for a number that turns into a field, has it go to the field.
+     */
+    override fun onPreKeyEvent(event: KeyEvent): Boolean {
+        val enter = event.key in ENTERS
+        val comesDown = event.type == KeyEventType.KeyDown
+        if (enter && comesDown && event.nativeKeyEvent.repeatCount == 0) return enterComesDown(event)
+        if (enter || comesDown) sendKept()
+        if (!enter) return false
+        val held = heldEnter || (secondEnter && arrivedSinceEnter)
+        if (!comesDown) {
+            heldEnter = false
+            secondEnter = false
+            // Unless it comes back unused.
+            enterPressed = !held
+        }
+        return held
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.key in ENTERS && event.type == KeyEventType.KeyUp) enterPressed = false
+        return false
+    }
+
+    private fun enterComesDown(event: KeyEvent): Boolean {
+        val at = event.nativeKeyEvent.eventTime
+        // From 1: what this is on may have just told of this very one.
+        val second = listOf(enterAt, enterOverAPage).any { at - it in 1 until doubleTapTime() }
+        secondEnter = second
+        heldEnter = second && arrivedSinceEnter
+        keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }
+        if (heldEnter || keptEnter != null) return true
+        enterAt = at
+        arrivedSinceEnter = false
+        return false
+    }
+
+    private fun sendKept() {
+        val down = keptEnter?.nativeKeyEvent ?: return
+        keptEnter = null
+        heldEnter = arrivedSinceEnter
+        if (heldEnter) return
+        sentOn = down
+        requireView().dispatchKeyEvent(down)
+        sentOn = null
+    }
+
+    private fun doubleTapTime() = currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
 }
+
+/** The Enter that one hold sends on, for as long as that takes. The others it goes through hold it back or let it by, and don't keep it. */
+private var sentOn: NativeKeyEvent? = null
+
+/** The keys that press what has the focus. Space does too, and is left alone: it's typed, and an answer can come in between two of them. */
+private val ENTERS = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)

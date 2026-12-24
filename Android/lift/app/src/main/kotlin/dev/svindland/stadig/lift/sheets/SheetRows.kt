@@ -66,6 +66,7 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.shared.Bounds
 import dev.svindland.stadig.lift.today.Mark
 import kotlinx.coroutines.flow.first
@@ -257,6 +258,7 @@ internal fun <T> OptionsMenu(
     DropdownMenu(
         expanded = open,
         onDismissRequest = onClose,
+        modifier = Modifier.tellsOfEnter(),
         scrollState = scroll,
         containerColor = Ink.surface.resolve(),
     ) {
