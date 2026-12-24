@@ -456,10 +456,12 @@ class LiftAppDeviceTest {
                         draft = null,
                         moved = null,
                         toggle = null,
-                        query = null,
+                        query = "SQUAT",
                     )
                 val again = bridge.lifeMode(stored, NOW, OSLO).ok()
-                assertEquals(allowed.injury, again.draft.injury)
+                // What was tapped is the injury's own by now, and no change to it.
+                assertEquals(knee, again.draft.injury)
+                assertEquals(false, again.exercises?.single { it.exerciseID == squat }?.out)
                 // The exercise's own page says what the injury does.
                 val page = bridge.exercise(squat, NOW, OSLO).ok()
                 assertEquals(listOf(banner.id to false), page.standing?.injuries?.map { it.periodID to it.out })
