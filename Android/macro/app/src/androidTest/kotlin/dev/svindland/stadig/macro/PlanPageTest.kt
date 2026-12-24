@@ -333,6 +333,18 @@ class PlanPageTest {
         rule.waitUntil { !shown() }
     }
 
+    /** Under a trend that takes two lines too, which reach further down than Why? beside them. */
+    @Test
+    fun theReasonsKeepClearOfTheTrend() {
+        val page = sent("-seedPlan")
+        show(page, width = 320)
+        rule.onNodeWithTag("plan.why").performScrollTo().performClick()
+        val reason = rule.onNodeWithText(page.targets!!.reasons.first())
+        val trend = rule.onNodeWithTag("plan.trend").fetchSemanticsNode().boundsInRoot
+        val gap = with(rule.density) { (reason.fetchSemanticsNode().boundsInRoot.top - trend.bottom).toDp() }
+        assertTrue("$gap", gap >= 12.dp)
+    }
+
     // MARK: Everywhere
 
     /** What has no page yet isn't there: everything that takes a tap changes what the page says. */
@@ -371,12 +383,14 @@ class PlanPageTest {
     @Test
     fun atTwiceTheFontNothingIsCut() {
         show(sent("-seedPlan", "-seedOwnTargets"), fontScale = 2f, width = 320)
+        rule.onNodeWithTag("plan.why").performScrollTo().performClick()
         rule.assertNothingIsCut(atLeast = 30)
     }
 
     @Test
     fun atTwiceTheFontTheAssessmentIsWhole() {
         show(sent("-seedOwnTargets"), fontScale = 2f, width = 320)
+        rule.onNodeWithTag("plan.offer.why").performScrollTo().performClick()
         rule.assertNothingIsCut(atLeast = 30)
     }
 

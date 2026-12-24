@@ -193,7 +193,9 @@ private fun TrendAndWhy(targets: MacroTargetsCard) {
             why(Modifier)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Trend(targets.trend, Modifier.weight(1f).alignByBaseline())
+                // The button's own height is the space over the reasons, unless the trend's second line reaches down as far.
+                val over = if (open) 14.dp else 0.dp
+                Trend(targets.trend, Modifier.weight(1f).alignByBaseline().padding(bottom = over))
                 why(Modifier.alignByBaseline())
             }
         }
