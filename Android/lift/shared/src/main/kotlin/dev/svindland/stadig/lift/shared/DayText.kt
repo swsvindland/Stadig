@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Days as the screens write them, in iOS's shapes (Format.day and Format.range). A day comes from Swift as "2026-12-10", already the
@@ -18,6 +19,10 @@ import java.util.Locale
  * and the month is taken from the locale's own medium date, with its year dropped and its month spelled.
  */
 object DayText {
+    /** Made once for each shape and locale: a page of days asks for the same few on every draw. */
+    private val formatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
+    private val daysAndMonths = ConcurrentHashMap<Locale, String>()
+
     /** "Wed 10 Dec", and "Wed, Dec 10" where the month comes first. */
     fun day(
         day: String,
@@ -60,10 +65,15 @@ object DayText {
         day: String,
         pattern: String,
         locale: Locale,
-    ): String = DateTimeFormatter.ofPattern(pattern, locale).format(LocalDate.parse(day))
+    ): String =
+        formatters
+            .getOrPut(pattern to locale) { DateTimeFormatter.ofPattern(pattern, locale) }
+            .format(LocalDate.parse(day))
 
     /** "d MMM" or "MMM d", as the locale orders them. */
-    private fun dayAndMonthPattern(locale: Locale): String {
+    private fun dayAndMonthPattern(locale: Locale): String = daysAndMonths.getOrPut(locale) { orderedBy(locale) }
+
+    private fun orderedBy(locale: Locale): String {
         val medium =
             DateTimeFormatterBuilder.getLocalizedDateTimePattern(
                 FormatStyle.MEDIUM,

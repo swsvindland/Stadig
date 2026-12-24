@@ -51,9 +51,7 @@ object ActivityText {
         round: Int?,
         strings: Strings,
     ): String =
-        if (round ==
-            null
-        ) {
+        if (round == null) {
             strings.get(R.string.activity_gassed_never)
         } else {
             strings.get(R.string.activity_gassed_round, round)

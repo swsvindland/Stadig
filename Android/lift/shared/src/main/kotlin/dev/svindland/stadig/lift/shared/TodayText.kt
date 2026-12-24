@@ -161,9 +161,7 @@ object TodayText {
             "crunch" -> {
                 val minutes = banner.crunchMinutes ?: 0
                 val sentence =
-                    if (banner.exempt ==
-                        true
-                    ) {
+                    if (banner.exempt == true) {
                         R.string.today_crunch_detail_exempt
                     } else {
                         R.string.today_crunch_detail_counted

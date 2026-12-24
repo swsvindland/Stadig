@@ -25,9 +25,7 @@ object LifeModeText {
         minutes: Int,
         strings: Strings,
     ): String =
-        if (minutes ==
-            0
-        ) {
+        if (minutes == 0) {
             strings.get(R.string.life_mode_minutes_none)
         } else {
             strings.get(R.string.life_mode_minutes_some, minutes)
