@@ -1,15 +1,12 @@
 package dev.svindland.stadig.lift
 
 import android.accessibilityservice.AccessibilityServiceInfo
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -31,9 +28,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.UndoMessage
-import dev.svindland.stadig.design.UndoSnackbarHost
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The snackbar with Undo both apps have, with made-up words, called as the apps call it: the host is given the newest thing there is to
+ * The snackbar with Undo both apps have, with made-up words, called as the apps call it: the root is given the newest thing there is to
  * say, from an app that keeps it until it's told that it has gone.
  */
 class UndoSnackbarTest {
@@ -91,9 +88,7 @@ class UndoSnackbarTest {
                             },
                         )
                     }
-                Box(Modifier.requiredWidth(320.dp).fillMaxSize()) {
-                    UndoSnackbarHost(message, Modifier.align(Alignment.BottomCenter))
-                }
+                RootPage(problem = null, message, Modifier.requiredWidth(320.dp)) {}
             }
         }
     }

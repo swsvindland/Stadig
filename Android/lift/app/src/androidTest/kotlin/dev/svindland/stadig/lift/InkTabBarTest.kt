@@ -68,7 +68,7 @@ class InkTabBarTest {
 
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private var selected by mutableIntStateOf(0)
-    private var visible by mutableStateOf(true)
+    private var atRoot by mutableStateOf(true)
     private val taps = mutableListOf<Int>()
 
     /** Where the page's foot has ended, in the window's pixels, each time it moved. */
@@ -111,7 +111,7 @@ class InkTabBarTest {
                 ) {
                     StadigTheme(accent = Ink.lift) {
                         Column(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
-                            InkTabBar(TABS, selected, { taps += it }, visible, Modifier.weight(1f)) { Page() }
+                            InkTabBar(TABS, selected, { taps += it }, atRoot, Modifier.weight(1f)) { Page() }
                             under()
                         }
                     }
@@ -245,7 +245,7 @@ class InkTabBarTest {
         val tab = node("tab.today").boundsInWindow
         assertEquals("The tabs end over the system's bar", windowHeight() - BAR, tab.bottom, 1f)
         assertEquals("The page ends where the tabs start", tab.top, node("foot").boundsInWindow.bottom, 1f)
-        rule.runOnUiThread { visible = false }
+        rule.runOnUiThread { atRoot = false }
         rule.waitForIdle()
         assertFalse(shows("tab.today"))
         val foot = node("foot").boundsInWindow.bottom
@@ -258,11 +258,11 @@ class InkTabBarTest {
         val with = node("tab.today").boundsInWindow.top
         val without = windowHeight() - BAR
         rule.runOnUiThread { feet.clear() }
-        rule.runOnUiThread { visible = false }
+        rule.runOnUiThread { atRoot = false }
         rule.mainClock.advanceTimeBy(1_000)
         rule.runOnIdle { assertEquals("Hidden", listOf(without), feet) }
         rule.runOnUiThread { feet.clear() }
-        rule.runOnUiThread { visible = true }
+        rule.runOnUiThread { atRoot = true }
         rule.mainClock.advanceTimeBy(1_000)
         rule.runOnIdle { assertEquals("Shown again", listOf(with), feet) }
         assertEquals("The page is the one it was", 1, pagesMade)

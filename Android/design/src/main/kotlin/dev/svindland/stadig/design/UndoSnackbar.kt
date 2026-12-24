@@ -20,7 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import android.view.accessibility.AccessibilityManager as AndroidAccessibilityManager
 
 /**
- * What the last action did and the way back, for [UndoSnackbarHost] to say, as iOS's toast has it: [words], with [undo] on a button, or null
+ * What the last action did and the way back, for [RootPage] to say, as iOS's toast has it: [words], with [undo] on a button, or null
  * where there's nothing to take back. [dismiss] is on another when it waits to be answered.
  *
  * [about] is the app's own record of what was done, and tells one message from the next: the same words about another are a new message,
@@ -57,8 +57,8 @@ private class Showing(
 }
 
 /**
- * Shows [message], one at a time: a newer one takes the place of the one that's up, and null takes it down. [modifier] places it, over
- * the page and clear of the bars.
+ * Shows [message], one at a time: a newer one takes the place of the one that's up, and null takes it down. [onAnswer] is called as one
+ * of its buttons is pressed, before anything comes of it.
  *
  * It goes by itself after [timeToAct]. Where that has no end it has a Dismiss: Undo would be the only way to be rid of it. Both are
  * settled as it comes, so turning the reader off can't leave a message that neither goes nor can be sent away. Material's host says the
@@ -67,8 +67,9 @@ private class Showing(
  * A tap made as it comes isn't for its buttons: it was for what is under it, or for the one before it.
  */
 @Composable
-fun UndoSnackbarHost(
+internal fun UndoSnackbarHost(
     message: UndoMessage?,
+    onAnswer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = remember { SnackbarHostState() }
@@ -99,6 +100,7 @@ fun UndoSnackbarHost(
             fun answer(act: () -> Unit) {
                 if (!showing.open) return
                 showing.open = false
+                onAnswer()
                 act()
                 up.onGone()
                 data.dismiss()

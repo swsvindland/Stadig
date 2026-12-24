@@ -29,30 +29,33 @@ data class MessageButton(
 )
 
 /**
- * Says what failed with the app open (P77) for as long as the model has any of it: until it's put right, or the person dismisses it.
- * It stays while it's tried again, so a second failure isn't taken for a success, and a recreated activity shows it too. The buttons
- * go under the words where both don't fit beside them.
- *
- * [problem] is the failure itself, a new one each time something fails: a screen reader then says it again, and a tap made as it
- * comes, which was meant for what was there before it, isn't taken. What it says can stay for long, so it goes under the page and not
- * over it, and keeps clear of the system bar and the keyboard through [modifier], in the page's place. The page moves under the finger
- * as it comes and goes, so what holds the page takes [ignoringSecondTap] for the same failure: the second tap of a double tap on
- * [dismiss] would land on whatever comes down to it.
+ * Something that failed with the app open, for [RootPage] to say. [about] is the failure itself, a new one each time something fails: the
+ * same words about another are a new message.
+ */
+class RootProblem(
+    val about: Any,
+    val words: String,
+    val testTag: String,
+    val dismiss: MessageButton,
+    val tryAgain: MessageButton,
+)
+
+/**
+ * Says what failed (P77) for as long as the model has any of it: until it's put right, or the person dismisses it. It stays while it's
+ * tried again, so a second failure isn't taken for a success, and a recreated activity shows it too. The buttons go under the words
+ * where both don't fit beside them. A screen reader says each failure as it comes, and a tap made as it comes, which was meant for what
+ * was there before it, isn't taken.
  */
 @Composable
-fun ProblemBar(
-    problem: Any,
-    words: String,
-    testTag: String,
-    dismiss: MessageButton,
-    tryAgain: MessageButton,
+internal fun ProblemBar(
+    problem: RootProblem,
     modifier: Modifier = Modifier,
 ) {
-    key(problem) {
+    key(problem.about) {
         Message(
-            words,
-            listOf(dismiss, tryAgain),
-            modifier.ignoringSecondTap(problem).testTag(testTag),
+            problem.words,
+            listOf(problem.dismiss, problem.tryAgain),
+            modifier.ignoringSecondTap(problem.about).testTag(problem.testTag),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }

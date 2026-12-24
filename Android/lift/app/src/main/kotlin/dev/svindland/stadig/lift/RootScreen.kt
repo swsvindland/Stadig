@@ -5,16 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -22,13 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -43,9 +32,9 @@ import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.MessageButton
-import dev.svindland.stadig.design.ProblemBar
+import dev.svindland.stadig.design.RootPage
+import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
-import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.shared.AppProblem
@@ -85,32 +74,20 @@ private fun RootContent(
     state: AppState,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
-    val bars = WindowInsets.safeDrawing
-    Column(Modifier.fillMaxSize().background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }) {
-        // What it says can stay for long, so it has a place of its own under the page: over it, it would hide the session's dock and
-        // setup's button. Whichever of the two is lowest keeps clear of the system bar and the keyboard, and only that one.
-        val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
-        // The page moves under the finger as the message comes and goes: the second tap of a double tap on Dismiss would land on the
-        // dock and log a set.
-        val steady = Modifier.ignoringSecondTap(problem?.write ?: Unit, fromTheFirst = false)
-        var messageHeight by remember { mutableIntStateOf(0) }
-        Box(Modifier.weight(1f).consumeWindowInsets(taken).then(steady)) {
-            CompositionLocalProvider(LocalMessageHeight provides if (problem == null) 0 else messageHeight) {
-                Page(model, arguments, state)
-            }
-        }
+    val said =
         problem?.let {
-            ProblemBar(
+            RootProblem(
                 it,
                 stringResource(it.wordsRes()),
                 testTag = "root.problem",
                 dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss", model::dismiss),
                 tryAgain = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain),
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .onSizeChanged { size -> messageHeight = size.height },
             )
+        }
+    val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
+    RootPage(said, undo = null, root) { problemHeight ->
+        CompositionLocalProvider(LocalMessageHeight provides problemHeight) {
+            Page(model, arguments, state)
         }
     }
 }

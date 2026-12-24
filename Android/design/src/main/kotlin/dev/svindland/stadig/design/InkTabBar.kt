@@ -20,6 +20,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,34 +61,31 @@ data class InkTab(
  * back to that tab's root. The one shown has a mark behind its icon and a bolder word as well as the accent, since a colour alone
  * says nothing to someone who doesn't see it.
  *
- * While the bar is there it keeps clear of the system's, and what's inside [content] is told so: a page that pads for the window's
- * insets (`safeDrawing`, `ime`) ends at the bar, or at a keyboard that comes up higher than it. With [visible] false the page has the
- * bar's room and pads for the system's bar itself. It goes and comes back at once, with no motion of its own, so a page moves once.
+ * It's there [atRoot], where the page is a tab's own first one, and an app takes it away on a page pushed over that. While it's there it
+ * keeps clear of the system's bar, and what's inside [content] is told so: a page that pads for the window's insets (`safeDrawing`,
+ * `ime`) ends at the bar, or at a keyboard that comes up higher than it. Without it the page has the bar's room and pads for the
+ * system's bar itself. It goes and comes back at once, with no motion of its own, so a page moves once.
  *
- * An app hides it on a page that isn't a tab's root, and while [keyboardIsUp]. The bar then stays for the keyboard to slide over, and
- * is gone once that's up: taken away before it, the foot of the page would drop to the window's edge and come up again.
+ * It's away while the keyboard is up, too, and that is its own doing. It stays for the keyboard to slide over, and is back as soon as
+ * that starts down: taken away before the one, or brought back after the other, it would have the foot of the page move twice.
  */
 @Composable
 fun InkTabBar(
     tabs: List<InkTab>,
     selected: Int,
     onSelect: (Int) -> Unit,
-    visible: Boolean,
+    atRoot: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val rising = keyboardIsRising()
-    var there by remember { mutableStateOf(visible) }
-    if (visible) {
-        there = true
-    } else if (!rising) {
-        there = false
-    }
+    val there = atRoot && !keyboardIsUp()
 
     // What the bar takes of the page's room, worked out as they are laid out: the bar first, so the page is never a frame behind it.
     var taken by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val underThePage = remember(density) { BottomPadding { with(density) { taken.toDp() } } }
+    val root = LocalTabBarRoom.current
+    DisposableEffect(root) { onDispose { root?.intValue = 0 } }
     var clearedBelow by remember { mutableStateOf(WindowInsets()) }
     val systemBar = WindowInsets.navigationBars
     Layout(
@@ -104,6 +102,7 @@ fun InkTabBar(
         val lifted = maxOf(0, clearedBelow.getBottom(this) - systemBar.getBottom(this))
         val room = maxOf(0, (bar?.height ?: 0) - lifted)
         taken = room
+        root?.intValue = room
         val height = maxOf(0, constraints.maxHeight - room)
         val page = measurables[0].measure(Constraints.fixed(constraints.maxWidth, height))
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -205,28 +204,23 @@ private class FitTogether(
 }
 
 /**
- * Whether the keyboard is up or on its way, for an app's `visible`. It goes by where the keyboard is headed: `isImeVisible` stays true
- * until the last of it has gone, and a bar that came back only then would push up a page that had just come down.
+ * Whether the keyboard is all the way up: not on its way there, nor on its way down, which begins with where it's headed.
+ * (`isImeVisible` stays true until the last of it has gone.) Only that is read here, not each frame of the way.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun keyboardIsUp(): Boolean = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current) > 0
-
-/** Whether the keyboard is coming up, and isn't there yet. Only that is read here, not each frame of the way. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun keyboardIsRising(): Boolean {
+private fun keyboardIsUp(): Boolean {
     val now = WindowInsets.ime
-    val target = WindowInsets.imeAnimationTarget
+    val headed = WindowInsets.imeAnimationTarget
     val density = LocalDensity.current
-    val rising by remember(now, target, density) {
-        derivedStateOf { now.getBottom(density) < target.getBottom(density) }
+    val up by remember(now, headed, density) {
+        derivedStateOf { headed.getBottom(density).let { it > 0 && now.getBottom(density) >= it } }
     }
-    return rising
+    return up
 }
 
 /** Padding at the bottom alone, read as it's needed, so what reads it as it's laid out has it as it is then. */
-private class BottomPadding(
+internal class BottomPadding(
     private val bottom: () -> Dp,
 ) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp

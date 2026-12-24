@@ -1,13 +1,10 @@
 package dev.svindland.stadig.lift
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -23,7 +20,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.MessageButton
-import dev.svindland.stadig.design.ProblemBar
+import dev.svindland.stadig.design.RootPage
+import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.StadigTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -43,15 +41,15 @@ class MessageBarTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale ?: base.fontScale)) {
                 StadigTheme(accent = Ink.macro) {
-                    Box(Modifier.requiredWidth(320.dp).fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                        ProblemBar(
+                    val said =
+                        RootProblem(
                             problem,
                             WORDS,
                             testTag = "other.problem",
                             dismiss = MessageButton("Leave it", "other.leave") { taps += "leave" },
                             tryAgain = MessageButton("Send again", "other.again") { taps += "again" },
                         )
-                    }
+                    RootPage(said, undo = null, Modifier.requiredWidth(320.dp)) {}
                 }
             }
         }
