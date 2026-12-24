@@ -267,7 +267,7 @@ object LogFixtures {
                     planned = null,
                     fraction = null,
                 ),
-            catchUpAll = MacroCatchUpAll(meals = 2, kcal = 720),
+            catchUpAll = MacroCatchUpAll(ids = listOf("1", "2"), meals = 2, kcal = 720),
             items =
                 listOf(
                     open(
@@ -280,6 +280,7 @@ object LogFixtures {
                     held(
                         1_797_166_800_000,
                         MacroUsualMeal(
+                            id = "1",
                             title = "Breakfast",
                             timeMillis = 1_797_166_800_000,
                             sameAs = MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE),
@@ -293,6 +294,7 @@ object LogFixtures {
                     held(
                         1_797_181_200_000,
                         MacroUsualMeal(
+                            id = "2",
                             title = "Lunch",
                             timeMillis = 1_797_183_000_000,
                             sameAs = MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE),

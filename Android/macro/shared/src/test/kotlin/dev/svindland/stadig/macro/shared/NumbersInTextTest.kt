@@ -43,7 +43,7 @@ class NumbersInTextTest {
             "LogText.protein" to listOf(LogText.protein(summary, strings, locale)),
             "LogText.planned" to listOf(LogText.planned(summary, strings, locale)),
             "LogText.line" to listOf(LogText.line(summary, strings, locale)),
-            "LogText.logAll" to listOf(LogText.logAll(MacroCatchUpAll(12, 1840), strings, locale)),
+            "LogText.logAll" to listOf(LogText.logAll(MacroCatchUpAll(emptyList(), 12, 1840), strings, locale)),
             "LogText.usualDetail" to listOf(LogText.usualDetail(usual, "yesterday", strings, locale)),
             "LogText.chip" to chips.take(2).map { LogText.chip(it, "yesterday", strings, locale) },
             "LogText.spokenChip" to chips.take(2).map { LogText.spokenChip(it, "yesterday", strings, locale) },

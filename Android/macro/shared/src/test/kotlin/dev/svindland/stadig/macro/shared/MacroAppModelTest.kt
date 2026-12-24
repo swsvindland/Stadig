@@ -822,6 +822,11 @@ class MacroAppModelTest {
             again { model.logAgain(usual.copy(action = it), "Lunch") }
             again { model.logAgain(usual.copy(action = it, visit = it.length), "Lunch") }
             again { model.logAgain(all.copy(action = it, visit = it.length), null) }
+            // What's left of the day once some of it is in is less than what failed, and doesn't put that right.
+            fake.receipts += listOf(STORAGE, receipt(revision = 4))
+            model.logAgain(all.copy(ids = listOf("1", "2")), null)
+            model.logAgain(all.copy(action = "another", ids = listOf("1")), null)
+            model.dismiss(assertNotNull(model.problem.value))
             again { model.deleteFoods(LogFixtures.TWO_FOODS.copy(action = it), "Breakfast") }
             again { model.undo(it.length) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
@@ -1141,6 +1146,31 @@ class MacroAppModelTest {
             model.endLogVisit()
             model.endLogVisit()
             assertEquals(first + 2, model.logVisit)
+        }
+
+    /**
+     * Midnight ends the visit. It has ended by the time anyone sees the new day, or the Log tab would ask for that with the evening's
+     * number.
+     */
+    @Test
+    fun aNewDayIsANewVisit() =
+        runTest {
+            answerTheDay()
+            base = Instant.parse("2026-12-13T22:59:30Z").toEpochMilli()
+            val model = model()
+            runCurrent()
+            val seen = mutableListOf<Pair<String?, Int>>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.state.collect { seen += model.today to model.logVisit }
+            }
+            val following = follow(model)
+            advanceTimeBy(30_000)
+            runCurrent()
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(listOf<Pair<String?, Int>>("2026-12-13" to 1, "2026-12-14" to 2), seen)
+            assertEquals(2, model.logVisit, "once, and not with each read after it")
+            following.cancelAndJoin()
         }
 
     @Test

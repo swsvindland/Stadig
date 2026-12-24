@@ -122,8 +122,11 @@ class MacroLogViewModel(
         ask()
     }
 
-    /** Asks again after a failure. */
-    fun retry() = ask()
+    /** Asks again after a failure. Pressed on a page that's there, so it hasn't been left, whatever [leave] was last told. */
+    fun retry() {
+        left = false
+        ask()
+    }
 
     /** The page has opened the list for [day], a [MacroLogDay.day]. */
     fun opened(day: String) = mutableState.update { if (it.screen?.day == day) it.copy(opens = false) else it }
@@ -230,10 +233,10 @@ class MacroLogViewModel(
     }
 
     /** A usual meal, at its time. */
-    fun log(usual: MacroUsualMeal) = log(MacroAgain.USUAL, usual.fullName, toMillis = usual.timeMillis)
+    fun log(usual: MacroUsualMeal) = log(MacroAgain.USUAL, usual.fullName, listOf(usual.id))
 
     /** Everything a past day has still to catch up. */
-    fun logAllUsual() = log(MacroAgain.ALL_USUAL, name = null)
+    fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
 
     fun delete(food: MacroFoodRow) = delete(food.fullName, listOf(food.id))
 
@@ -243,12 +246,11 @@ class MacroLogViewModel(
     private fun log(
         kind: String,
         name: String?,
-        ids: List<String> = emptyList(),
-        toMillis: Long? = null,
+        ids: List<String>,
     ) {
         val screen = mutableState.value.screen ?: return
         val day = screen.day.takeIf { it != screen.today }
-        val request = MacroAgainRequest(newAction(), day, visit, kind, ids, toMillis)
+        val request = MacroAgainRequest(newAction(), day, visit, kind, ids, toMillis = null)
         viewModelScope.launch { model.logAgain(request, name) }
     }
 

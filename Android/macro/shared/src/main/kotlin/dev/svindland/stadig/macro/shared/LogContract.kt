@@ -59,6 +59,8 @@ data class MacroDaySummary(
 
 @Serializable
 data class MacroCatchUpAll(
+    /** The [MacroUsualMeal]s a tap logs. */
+    val ids: List<String>,
     val meals: Int,
     val kcal: Int,
 )
@@ -153,9 +155,11 @@ object MacroRelativeDays {
 /** A usual time with nothing logged near it yet, and what was last eaten then. */
 @Serializable
 data class MacroUsualMeal(
+    /** What says which it is to [MacroAgainRequest]. It's another once what's offered then is. */
+    val id: String,
     /** "Lunch". */
     val title: String,
-    /** Where a tap logs it, and what says which it is to [MacroAgainRequest]. */
+    /** Where a tap logs it. */
     val timeMillis: Long,
     /** The day it was last eaten. */
     val sameAs: MacroRelativeDay,
@@ -235,10 +239,10 @@ object MacroAgain {
     /** `ids` is one of the visit's [MacroNowChip]s, logged now as that visit was offered it, though it may be over. */
     const val CHIP = "chip"
 
-    /** The [MacroUsualMeal] at `toMillis`, on the day on screen. */
+    /** `ids` is the one [MacroUsualMeal], logged at its time as the page offered it, whatever its day has had since. */
     const val USUAL = "usual"
 
-    /** All the day on screen has still to catch up. */
+    /** The same for the `ids` of a [MacroCatchUpAll], in one write. Those that are in already are left alone. */
     const val ALL_USUAL = "allUsual"
 }
 

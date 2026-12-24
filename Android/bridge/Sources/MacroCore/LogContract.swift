@@ -55,6 +55,8 @@ struct MacroDaySummary: Codable, Equatable {
 }
 
 struct MacroCatchUpAll: Codable, Equatable {
+    /// The `MacroUsualMeal`s a tap logs.
+    var ids: [String]
     var meals: Int
     var kcal: Int
 }
@@ -121,9 +123,11 @@ struct MacroRelativeDay: Codable, Equatable {
 
 /// A usual time with nothing logged near it yet, and what was last eaten then.
 struct MacroUsualMeal: Codable, Equatable {
+    /// What says which it is to `logAgain`. It's another once what's offered then is.
+    var id: String
     /// "Lunch".
     var title: String
-    /// Where a tap logs it, and what says which it is to `logAgain`.
+    /// Where a tap logs it.
     var timeMillis: Int64
     /// The day it was last eaten.
     var sameAs: MacroRelativeDay
@@ -188,9 +192,9 @@ enum MacroAgainKind: String, CaseIterable {
     case meal
     /// `ids` is the one chip of the `visit`, logged now as that visit was offered it, though it may be over.
     case chip
-    /// The usual meal at `toMillis`, on the day on screen.
+    /// `ids` is the one `MacroUsualMeal`, logged at its time as the page offered it, whatever its day has had since.
     case usual
-    /// All the day on screen has still to catch up.
+    /// The same for the `ids` of a `MacroCatchUpAll`, in one write. Those that are in already are left alone.
     case allUsual
 }
 

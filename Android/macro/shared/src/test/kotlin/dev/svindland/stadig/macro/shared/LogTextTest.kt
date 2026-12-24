@@ -91,6 +91,7 @@ class LogTextTest {
 
     private val usual =
         MacroUsualMeal(
+            id = "2",
             title = "Lunch",
             timeMillis = 0,
             sameAs = MacroRelativeDay("2026-12-13", MacroRelativeDays.YESTERDAY),
@@ -116,7 +117,8 @@ class LogTextTest {
 
     @Test
     fun allThatIsMissing() {
-        assertEquals("Log all 3 · 1,840 kcal", LogText.logAll(MacroCatchUpAll(3, 1840), strings, Locale.US))
+        val all = MacroCatchUpAll(listOf("1", "2", "3"), 3, 1840)
+        assertEquals("Log all 3 · 1,840 kcal", LogText.logAll(all, strings, Locale.US))
     }
 
     // The Now row
