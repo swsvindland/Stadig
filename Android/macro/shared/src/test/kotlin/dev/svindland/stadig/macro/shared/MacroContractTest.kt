@@ -244,6 +244,9 @@ class MacroContractTest {
         /** Every kind of receipt Swift can send. */
         val RECEIPT_KINDS: List<String> = BridgeJson.decodeFromString(resource("macro-receipt-kinds.json"))
 
+        /** Those of them that no call sends yet. */
+        val UNSENT_KINDS: Set<String> = BridgeJson.decodeFromString(resource("macro-receipt-kinds-unsent.json"))
+
         private val GOLDENS: List<Pair<String, KType>> =
             listOf(
                 "macro-app-status.json" to typeOf<MacroAppStatus>(),

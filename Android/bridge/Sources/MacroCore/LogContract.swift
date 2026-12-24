@@ -260,6 +260,10 @@ enum MacroReceiptKind: String, CaseIterable {
     }
 
     var wrote: Bool { self != .nothing && canRetry == nil }
+
+    /// Those no call answers with yet, and that Kotlin has no words for: it would do them and say nothing. `once` holds the calls to
+    /// this and Kotlin's ReceiptTextTest the words, over `macro-receipt-kinds-unsent.json`. A call that brings one takes it out of here.
+    static let unsent: Set<MacroReceiptKind> = [.moved, .copied, .mealSaved, .mealUpdated, .mealDeleted, .weighedIn, .saved]
 }
 
 /// A weight as it's shown, with a point for its mark.

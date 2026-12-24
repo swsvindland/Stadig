@@ -114,14 +114,18 @@ private fun Page(
         }
 
         is MacroAppState.Ready -> {
-            if (state.status.onboarded) {
-                // Its tab bar comes up where setup's last button was, whose own guard has gone with it.
-                MainScreen(model, arguments, clock, lastTab, Modifier.ignoringSecondTap(Unit))
-            } else {
-                // Setup ends on Today, wherever the app was left before.
-                LaunchedEffect(lastTab) { lastTab.forget() }
-                // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                OnboardingFlow(viewModel { onboarding(model, arguments) })
+            val onboarded = state.status.onboarded
+            // The tab bar comes up where setup's last button was, whose own guard has gone with it. Around both, this one holds only
+            // as setup gives way, and never as the app opens.
+            Box(Modifier.fillMaxSize().ignoringSecondTap(onboarded, fromTheFirst = false)) {
+                if (onboarded) {
+                    MainScreen(model, arguments, clock, lastTab)
+                } else {
+                    // Setup ends on Today, wherever the app was left before.
+                    LaunchedEffect(lastTab) { lastTab.forget() }
+                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
+                    OnboardingFlow(viewModel { onboarding(model, arguments) })
+                }
             }
         }
     }

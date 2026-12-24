@@ -151,6 +151,8 @@ extension MacroCoreSuites {
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
+            // Kotlin's ReceiptTextTest has words for all but these.
+            try check(MacroReceiptKind.allCases.filter(MacroReceiptKind.unsent.contains).map(\.rawValue), against: "macro-receipt-kinds-unsent.json")
             try check(MacroAgainKind.allCases.map(\.rawValue), against: "macro-again-kinds.json")
         }
 

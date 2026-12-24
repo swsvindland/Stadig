@@ -36,8 +36,8 @@ extension MacroApp {
                 day: day, records: records, analysis: analysed.analysis, chips: chips, usual: usual, status: status(moment), moment: moment))
     }
 
-    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. A usual meal that
-    /// has been logged already is "nothing", and food that isn't there any more is "tooLate".
+    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. A usual meal
+    /// is "nothing" only when all of it is in the log already (`UsualOffers.isIn`). Food that isn't there any more is "tooLate".
     public func logAgainJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAgainRequest = try Self.decode(requestJSON)

@@ -115,9 +115,9 @@ suspend fun MacroAppModel.logAgain(
 }
 
 /**
- * Another tap on a food or a chip logs another, so each is about itself. A usual meal is caught up once, however often it's tapped,
- * so it's about its row: the day and the time, whatever is offered there by then ([MacroAgainRequest.ids]). A whole day is about
- * the day.
+ * Another tap on a food or a chip logs another, so each is about itself. Another on a usual meal is for the same row, and logs nothing
+ * while all of it is in, so it's about the row: the day and the time, whatever is offered there by then ([MacroAgainRequest.ids]). A
+ * whole day is about the day.
  */
 private val MacroAgainRequest.about: Any
     get() =

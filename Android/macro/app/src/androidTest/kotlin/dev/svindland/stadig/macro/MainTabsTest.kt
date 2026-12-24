@@ -33,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
@@ -54,6 +55,8 @@ class MainTabsTest {
     private val screen by lazy { StateRestorationTester(rule) }
     private val scenario get() = rule.activityRule.scenario
 
+    /** Before a test too: one that was killed forgot nothing. */
+    @Before
     @After
     fun forgetTheTab() = preferences.edit(commit = true) { clear() }
 
@@ -86,9 +89,7 @@ class MainTabsTest {
             }
         }
 
-    /** A tap straight after the app opens could be the second of a double tap on setup's last button, and isn't taken. */
     private fun choose(tab: String) {
-        rule.letADoubleTapPass()
         rule.onNodeWithTag(tab).performClick()
         waitFor(if (tab == "tab.today") "today.screen" else "log.date")
     }
@@ -117,7 +118,6 @@ class MainTabsTest {
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.VerticalScrollAxisRange]
                 .value()
-        rule.letADoubleTapPass()
         rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
         rule.waitForIdle()
         val place = scrolled()
@@ -178,7 +178,6 @@ class MainTabsTest {
     fun aTabLeftAndChosenAtOnceIsOnToday() {
         openOnMonday()
         waitFor("log.left")
-        rule.letADoubleTapPass()
         val choose =
             checkNotNull(
                 rule
@@ -209,7 +208,6 @@ class MainTabsTest {
         assertEquals(MacroTab.TODAY, left.read())
     }
 
-    /** The tab alone: the day that was chosen on it isn't. */
     @Test
     fun aLaunchOpensOnTheTabItWasLeftOn() {
         left.keep(MacroTab.LOG)

@@ -127,11 +127,7 @@ class FirstRunTest {
         rule.letADoubleTapPass()
     }
 
-    /**
-     * A double tap on [button]: the second tap is on what stands in its place, [next], in the first frame that shows [step]. The
-     * clock goes a frame at a time meanwhile. Waiting for the page to be still, as a test does by itself, would run the bar's
-     * animation to its end first, which takes longer than a double tap.
-     */
+    /** A double tap on [button]: the second tap is on what stands in its place, [next], in the first frame that shows [step]. */
     private fun doubleTap(
         button: String,
         step: String,
@@ -140,13 +136,25 @@ class FirstRunTest {
         rule.mainClock.autoAdvance = false
         watch.aimingAt(button)
         rule.onNodeWithTag(button).performClick()
+        tapAsItComes(next, step)
+    }
+
+    /**
+     * A tap on [button] in the first frame that shows [step]. The clock goes a frame at a time until then. Waiting for the page to be
+     * still, as a test does by itself, would run the bar's animation to its end first, which takes longer than a double tap.
+     */
+    private fun tapAsItComes(
+        button: String,
+        step: String,
+    ) {
+        rule.mainClock.autoAdvance = false
         watch.explaining {
             rule.waitUntil(timeoutMillis = 30_000) {
                 rule.mainClock.advanceTimeByFrame()
                 exists(step)
             }
         }
-        rule.onNodeWithTag(next).performClick()
+        rule.onNodeWithTag(button).performClick()
         rule.mainClock.autoAdvance = true
     }
 
@@ -220,6 +228,16 @@ class FirstRunTest {
         doubleTap("onboarding.continue", step = "onboarding.kcal", next = "onboarding.start")
         rule.onNodeWithTag("onboarding.kcal").assertIsDisplayed()
         assertBackShows("onboarding.weight")
+    }
+
+    /** Nothing has been tapped yet for it to be the second of. */
+    @Test
+    fun aTapAsTheTabsComeUpIsTaken() {
+        launch("-inMemoryStore", "-seedSampleData", "-seedPlan")
+        tapAsItComes("tab.log", step = "today.screen")
+        rule.waitForIdle()
+        rule.onNodeWithTag("tab.log").assertIsSelected()
+        waitFor("log.date")
     }
 
     /** The tab bar comes up where setup's last button was. */
