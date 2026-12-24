@@ -2,14 +2,21 @@ package dev.svindland.stadig.lift
 
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import dev.svindland.stadig.lift.activities.activityMark
 import dev.svindland.stadig.lift.shared.ActivityRequest
 import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.After
@@ -18,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
 
 /** An activity logged from Today, over the real Swift: what the sheet asks for each kind, and what Today shows of it after. */
 class ActivityLogSheetTest {
@@ -145,6 +153,85 @@ class ActivityLogSheetTest {
         assertEquals(1, saves().size)
     }
 
+    /** Which of a sheet's days or moments it's for: the row says it, and is behind it. */
+    @Test
+    fun theCalendarAndTheClockSayWhatTheyreFor() {
+        host.page(open = now)
+        host.tap("logActivity.when")
+        host.waitFor("logActivity.when.calendar")
+        assertTitle("When", of = "logActivity.when.calendar")
+        host.tap("logActivity.when.ok")
+        host.waitFor("logActivity.when.clock")
+        assertTitle("When", of = "logActivity.when.clock")
+    }
+
+    private fun assertTitle(
+        title: String,
+        of: String,
+    ) {
+        rule.onNode(hasText(title) and isHeading() and hasAnyAncestor(hasTestTag(of))).assertIsDisplayed()
+    }
+
+    /** The sheet is left open, the calendar too, and it's another day. */
+    @Test
+    fun theCalendarOffersTheDayThatHasBegun() {
+        host.page(open = now)
+        host.tap("logActivity.when")
+        host.waitFor("logActivity.when.calendar")
+        val tomorrow = rule.onNode(hasText("December 17, 2026", substring = true))
+        tomorrow.assertIsNotEnabled()
+        host.tapDay("December 14, 2026")
+        host.goOnTo(Instant.parse("2026-12-16T23:10:00Z").toEpochMilli())
+        host.waitUntil("It's the 17th") { SemanticsProperties.Disabled !in tomorrow.fetchSemanticsNode().config }
+        host.tap("logActivity.when.ok")
+        host.tap("logActivity.when.ok")
+        host.waitUntil("What was picked before midnight stays") {
+            "Dec 14, 2026" in rule.rowWords("logActivity.when").words.last()
+        }
+    }
+
+    /** Noon in Oslo, on a phone that has landed in New York. */
+    @Test
+    fun whenIsReadWhereThePhoneIs() {
+        host.page(open = now)
+        host.waitFor("logActivity.when")
+        assertTrue("12:00" in rule.rowWords("logActivity.when").words.last())
+        host.zone.value = "America/New_York"
+        host.waitUntil("It's six there") { "6:00" in rule.rowWords("logActivity.when").words.last() }
+    }
+
+    /** There are more activities than a small phone has room for. */
+    @Test
+    fun aMenuOpensOnWhatIsPicked() {
+        host.page(open = now)
+        host.tap("logActivity.activity")
+        host.waitFor("logActivity.activityOther")
+        rule.onNodeWithTag("logActivity.activityOther").performScrollTo()
+        host.tap("logActivity.activityOther")
+        host.waitUntil("It's something else") { "Other" in rule.rowWords("logActivity.activity").words }
+        host.tap("logActivity.activity")
+        // It's laid out first, and moved to what's picked after.
+        host.waitUntil("The one that's picked shows") {
+            host.exists("logActivity.activityOther") && rule.onNodeWithTag("logActivity.activityOther").isDisplayed()
+        }
+    }
+
+    /** As iOS's symbols: one each but for those that look alike, which share theirs. */
+    @Test
+    fun everyActivityHasItsMark() {
+        host.page(open = now)
+        host.waitFor("logActivity.activity")
+        val activities =
+            checkNotNull(
+                host.sheets.activity.value
+                    ?.screen,
+            ).activities.map { it.id }
+        assertEquals(25, activities.size)
+        val without = activities.filter { activityMark(it) == activityMark("a new one") }
+        assertEquals("Only what's nothing else has the mark for that", listOf("other"), without)
+        assertEquals(20, activities.map(::activityMark).distinct().size)
+    }
+
     /** The clock comes up where the calendar was, its OK where the calendar's was. */
     @Test
     fun aDoubleTapOnTheDayDoesntPickTheHour() {
@@ -162,6 +249,21 @@ class ActivityLogSheetTest {
         assertTrue("The hour is still to pick", host.exists("logActivity.when.clock"))
         host.tap("logActivity.when.ok")
         host.waitFor("logActivity.when.clock", shown = false)
+    }
+
+    /** The clock's OK is the last there is, and what it was over is under the finger. */
+    @Test
+    fun aDoubleTapOnTheHourTapsNothingUnderIt() {
+        host.page(open = now)
+        host.waitFor("logActivity.minutes.up")
+        val before = rule.drawn("logActivity.sheet")
+        host.tap("logActivity.when")
+        host.tap("logActivity.when.ok")
+        host.waitFor("logActivity.when.clock")
+        rule.doubleTap("logActivity.when.ok", under = "logActivity.minutes.up") {
+            !host.exists("logActivity.when.clock")
+        }
+        assertEquals("The second tap made it longer", before, rule.drawn("logActivity.sheet"))
     }
 
     @Test

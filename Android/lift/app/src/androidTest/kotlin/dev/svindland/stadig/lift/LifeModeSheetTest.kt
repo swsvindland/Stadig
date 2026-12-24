@@ -1,12 +1,18 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import dev.svindland.stadig.lift.shared.InjuredPartView
 import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
@@ -184,6 +190,29 @@ class LifeModeSheetTest {
         assertEquals(listOf("start", "end"), requests("show").mapNotNull { it.moved })
     }
 
+    /** The whole of a card is the row's to tap: Save under it is as wide as the card. */
+    @Test
+    fun aRowIsTappedOutToItsCardsEdges() {
+        host.page(open = new("vacation"))
+        host.waitFor("lifeMode.from")
+        val (row, card) =
+            listOf("lifeMode.from", "lifeMode.save").map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals(card.left to card.right, row.left to row.right)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("lifeMode.from").performTouchInput { click(centerLeft + Offset(4f, 0f)) }
+        host.waitFor("lifeMode.from.calendar")
+    }
+
+    /** One of a few, and of what. */
+    @Test
+    fun theEquipmentIsAGroupWithAName() {
+        host.page(open = new("crunch"))
+        host.waitFor("lifeMode.save")
+        rule
+            .onNode(keyIsDefined(SemanticsProperties.SelectableGroup) and hasContentDescription("Equipment"))
+            .assertExists()
+    }
+
     @Test
     fun editsSurviveARecreate() {
         host.launch("-lifeMode", "crunch")
@@ -280,6 +309,10 @@ class LifeModeSheetTest {
         host.tap("lifeMode.jointKnee")
         host.waitFor("lifeMode.sideKneeLeft")
         rule.assertTextsUncut("lifeMode.sheet")
+        // One under the other, what's picked is told by more than its colour.
+        val picked = rule.onAllNodesWithTag("lifeMode.severityPicked", useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(1, picked.size)
+        assertTrue("It's on what's picked", checkNotNull(picked.single().parent).config[SemanticsProperties.Selected])
         rule.onNodeWithTag("lifeMode.injuryExercises").performScrollTo()
         host.assertReachedOverTheKeyboard("lifeMode.note", "Twisted it", save = "lifeMode.save")
     }

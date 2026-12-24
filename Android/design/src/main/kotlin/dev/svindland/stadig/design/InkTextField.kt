@@ -9,11 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +79,9 @@ fun InkTextField(
  * The field's one semantics node holds the label, the typed text (its editable text) and, when refused, its error, so
  * TalkBack reads "label, value" and the reason. The label and the unit are drawn in the decoration, which a text field
  * merges into its node; the label is the one a reader speaks, so the unit's text is left out of what it reads twice.
+ *
+ * Compose keeps a field in view as the keyboard takes the sheet around it. One with its label over it can be taller than what's left,
+ * and then it's the top that stays: here it's what is typed.
  */
 @Composable
 private fun Field(
@@ -86,6 +96,10 @@ private fun Field(
     placeholder: String,
     onFocusChange: (Boolean) -> Unit,
 ) {
+    val typed = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val room = LocalSheetRoom.current
+    LaunchedEffect(room) { if (focused) typed.bringIntoView() }
     val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BasicTextField(
         value = value,
@@ -96,7 +110,10 @@ private fun Field(
                 .heightIn(min = 48.dp)
                 .testTag(testTag)
                 .semantics { if (error != null) error(error) }
-                .onFocusChanged { onFocusChange(it.isFocused) },
+                .onFocusChanged {
+                    focused = it.isFocused
+                    onFocusChange(it.isFocused)
+                },
         singleLine = true,
         textStyle =
             TextStyle(
@@ -114,6 +131,7 @@ private fun Field(
             val input: @Composable (Modifier) -> Unit = { m ->
                 Box(
                     m
+                        .bringIntoViewRequester(typed)
                         .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Ink.raised.resolve())

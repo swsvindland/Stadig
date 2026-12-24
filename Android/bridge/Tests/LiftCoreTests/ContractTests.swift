@@ -1425,7 +1425,7 @@ extension CheckInScreen {
         tests: Array(MobilityTestView.contractTests.prefix(2)),
         benchmarks: [ChoiceOption(id: "bike12min", label: "12-minute bike", detail: "Ride as far as you can in 12 minutes.")],
         benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, minutes: Bounds(lower: 3, upper: 29, step: 1),
-        seconds: Bounds(lower: 0, upper: 59, step: 1), canSave: false, done: .contractOnboarded)
+        seconds: Bounds(lower: 0, upper: 59, step: 1), testsSettled: false, canSave: false, done: .contractOnboarded)
 }
 
 extension SummaryScreen {

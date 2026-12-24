@@ -1,7 +1,6 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -81,8 +80,7 @@ internal fun isScrolled(node: SemanticsNode): Boolean =
     }
 
 /** Where the node sits and how large it is laid out, whatever holds it clips: its own place, not the part still shown. */
-internal fun unclipped(node: SemanticsNode): Rect =
-    Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
+internal fun unclipped(node: SemanticsNode): Rect = Rect(node.positionInRoot, node.size.toSize())
 
 /**
  * Whether something holding the node (a scroll, a clip) hides part of it: `boundsInRoot` is the node's place cut to its

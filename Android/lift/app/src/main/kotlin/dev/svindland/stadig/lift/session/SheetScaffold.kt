@@ -63,7 +63,7 @@ internal fun SectionEyebrow(
     detail: String? = null,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Eyebrow(title, modifier = Modifier.weight(1f))
+        Eyebrow(title, modifier = Modifier.weight(1f).semantics { heading() })
         if (detail != null) Eyebrow(detail)
     }
 }
@@ -83,6 +83,7 @@ internal fun DiscardSheet(
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onCancel) },
         sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.surface.resolve(),
     ) {
         Column(

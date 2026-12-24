@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Someone going up a stair: an activity's mark, drawn in black for the screen to tint (P49: no icon library). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M9.8,7.4 L8.8,12.4 M9.8,7.8 L12.4,9.8 L15,8.8 M8.8,12.4 L12.8,12.6 L12.8,15.6 M8.8,12.4 L7.6,16 L5.4,19.2"
+        android:strokeWidth="2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M2.6,21.6 L8.6,21.6 L8.6,17.8 L15,17.8 L15,14 L21.4,14"
+        android:strokeWidth="1.6"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M8.3,3.6 a2.1,2.1 0 1 0 4.2,0 a2.1,2.1 0 1 0 -4.2,0 Z" />
+</vector>

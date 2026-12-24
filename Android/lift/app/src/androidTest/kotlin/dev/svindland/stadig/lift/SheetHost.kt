@@ -9,7 +9,9 @@ import android.os.ParcelFileDescriptor
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
@@ -110,6 +112,12 @@ internal class SheetHost(
     private var largeText = false
     private var inLanguage = false
 
+    /** What [page] shows, for the activity that's made in place of its own. */
+    private var content: (@Composable () -> Unit)? = null
+
+    /** Where the phone is, for [page]. */
+    val zone = MutableStateFlow("Europe/Oslo")
+
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)
 
@@ -141,7 +149,7 @@ internal class SheetHost(
             LiftAppModel(
                 bridge,
                 { if (onThePhonesClock) System.currentTimeMillis() else clock.addAndGet(1_000) },
-                MutableStateFlow("Europe/Oslo"),
+                zone,
                 {},
                 scope,
                 RestAlarm.None,
@@ -153,22 +161,21 @@ internal class SheetHost(
         val today = TodayViewModel(built, SavedStateHandle())
         sheets = TodaySheetsViewModel(built, SavedStateHandle())
         if (open != null) rule.runOnUiThread { sheets.open(open) }
-        scenario =
-            ActivityScenario.launch(ComponentActivity::class.java).onActivity { activity ->
-                activity.setContent {
-                    StadigTheme(accent = Ink.lift) {
-                        TodayPage(
-                            today,
-                            sheets,
-                            onOpenSession = { openedSession.value = true },
-                            onOpenAssessment = {},
-                            arguments = LaunchArguments.NONE.copy(uiTesting = true),
-                            asksRecovery = true,
-                            onRecoveryAsked = {},
-                        )
-                    }
-                }
+        val page: @Composable () -> Unit = {
+            StadigTheme(accent = Ink.lift) {
+                TodayPage(
+                    today,
+                    sheets,
+                    onOpenSession = { openedSession.value = true },
+                    onOpenAssessment = {},
+                    arguments = LaunchArguments.NONE.copy(uiTesting = true),
+                    asksRecovery = true,
+                    onRecoveryAsked = {},
+                )
             }
+        }
+        content = page
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity(::show)
         waitFor("today.scores", timeout = 30_000)
         return built
     }
@@ -197,8 +204,18 @@ internal class SheetHost(
         waitFor("today.scores", timeout = 30_000)
     }
 
+    /** [page]'s clock goes on to [millis], and the app reads what day it is, as it does by the minute. */
+    fun goOnTo(millis: Long) {
+        clock.set(millis)
+        rule.runOnUiThread { checkNotNull(model).refresh() }
+    }
+
+    /** Puts [content] in [activity]. What a page keeps is found again by the place it was made in, so it's this one for each activity. */
+    private fun show(activity: Activity) = (activity as ComponentActivity).setContent { content?.invoke() }
+
     fun recreate() {
-        checkNotNull(scenario).recreate()
+        val made = checkNotNull(scenario).recreate()
+        if (content != null) made.onActivity(::show)
         waitFor("today.scores", timeout = 30_000)
     }
 
@@ -330,7 +347,7 @@ internal class SheetHost(
         rule.waitForTheKeyboard(checkNotNull(scenario), save)
     }
 
-    /** Types [text] in [field]: what's typed and Save are both on the screen over the keyboard, whole. */
+    /** Types [text] in [field]: what's typed and Save are both on the screen over the keyboard. */
     fun assertReachedOverTheKeyboard(
         field: String,
         text: String,
@@ -344,9 +361,14 @@ internal class SheetHost(
         }
         for (tag in listOf(field, save)) {
             val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
-            assertFalse(
-                "$tag is cut (${node.boundsInRoot} of ${unclipped(node)}), the keyboard's top being $top",
-                isClippedByAncestor(node),
+            val whole = unclipped(node)
+            val shown = node.boundsInRoot
+            // The first keyboard after the text size is changed has a strip over it that says so, and can leave less than a field takes.
+            // What's typed is at its foot, and stays.
+            val room = roomFor(node)?.toFloat() ?: whole.height
+            assertTrue(
+                "$tag is cut ($shown of $whole, with room for $room), the keyboard's top being $top",
+                shown.bottom >= whole.bottom - 1 && shown.height >= minOf(whole.height, room) - 1,
             )
             assertTrue(
                 "$tag at ${node.boundsInWindow} is under the keyboard at $top",
@@ -354,6 +376,13 @@ internal class SheetHost(
             )
         }
     }
+
+    /** How tall what [node] scrolls in is; null for one that doesn't. */
+    private fun roomFor(node: SemanticsNode): Int? =
+        generateSequence(node.parent) { it.parent }
+            .firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config }
+            ?.size
+            ?.height
 
     private fun speak(languages: LocaleList) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {

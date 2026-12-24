@@ -1,9 +1,19 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.CheckInRequest
+import dev.svindland.stadig.lift.shared.CheckInText
 import dev.svindland.stadig.lift.shared.TodaySheet
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -12,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.Locale
 
 /**
  * The check-in taken from Today, over the real Swift: the holds and ratings, which are the session's own controls, and the benchmark. A
@@ -79,6 +90,88 @@ class CheckInSheetTest {
         host.tap("checkIn.deepSquatHold.stop")
         host.waitFor("checkIn.deepSquatHold.held")
         host.waitFor("checkIn.problem", shown = false)
+    }
+
+    /** What was held takes less room than the clock and its Stop did, and "It hurt" comes up under the finger. */
+    @Test
+    fun aDoubleTapOnStopIsntPain() {
+        host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
+        host.tap("checkIn.deepSquatHold.start")
+        host.waitFor("checkIn.deepSquatHold.clock")
+        rule.onNodeWithTag("checkIn.deepSquatHold.stop").performScrollTo()
+        rule.doubleTapInPlace("checkIn.deepSquatHold.stop", within = "checkIn.sheet") {
+            host.exists("checkIn.deepSquatHold.held")
+        }
+        assertFalse("The second tap said it hurt", host.isOn("checkIn.deepSquatHold.hurt"))
+        assertTrue("And started it again", host.exists("checkIn.deepSquatHold.held"))
+        // A moment later it's a tap as any other.
+        host.tap("checkIn.deepSquatHold.hurt")
+        host.waitUntil("It hurt") { host.isOn("checkIn.deepSquatHold.hurt") }
+    }
+
+    /** Stop comes up where Start was, or near it. */
+    @Test
+    fun aDoubleTapOnStartIsntAHoldOfNothing() {
+        host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
+        host.waitFor("checkIn.deepSquatHold.start")
+        rule.onNodeWithTag("checkIn.deepSquatHold.hurt").performScrollTo()
+        rule.doubleTap("checkIn.deepSquatHold.start", under = "checkIn.deepSquatHold.stop") {
+            host.exists("checkIn.deepSquatHold.stop")
+        }
+        assertTrue("It runs", host.exists("checkIn.deepSquatHold.clock"))
+    }
+
+    /** The menu has gone by the second tap, which lands on what it was over. */
+    @Test
+    fun aDoubleTapOnAnOptionTapsNothingUnderIt() {
+        host.page(open = TodaySheet.CheckIn)
+        host.waitFor("checkIn.toeTouch")
+        rule.onNodeWithTag("checkIn.toeTouch.hurt").performScrollTo()
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("checkIn.toeTouch").performClick()
+        host.waitFor("checkIn.toeTouch.2")
+        rule.doubleTap("checkIn.toeTouch.2", under = "checkIn.toeTouch.hurt") { !host.exists("checkIn.toeTouch.2") }
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+        assertFalse("The second tap said it hurt", host.isOn("checkIn.toeTouch.hurt"))
+    }
+
+    /** A menu on its way out is still there to be tapped, on another of its options. */
+    @Test
+    fun aMenuThatIsGoingPicksNothingMore() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.toeTouch")
+        host.waitFor("checkIn.toeTouch.2")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("checkIn.toeTouch.2").performClick()
+        rule.mainClock.advanceTimeBy(32)
+        assertTrue("It's still on its way out", host.exists("checkIn.toeTouch.1"))
+        rule.onNodeWithTag("checkIn.toeTouch.1").performClick()
+        rule.mainClock.autoAdvance = true
+        host.waitFor("checkIn.toeTouch.1", shown = false)
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+    }
+
+    /** Each test and the benchmark is a part of its own to go to: their "It hurt" and "Result" sound alike. */
+    @Test
+    fun itsPartsAreHeadings() {
+        host.page(open = TodaySheet.CheckIn)
+        host.waitFor("checkIn.toeTouch")
+        val headings =
+            rule
+                .onAllNodes(isHeading() and hasAnyAncestor(hasTestTag("checkIn.sheet")))
+                .fetchSemanticsNodes()
+                .map { node ->
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        .orEmpty()
+                        .joinToString { it.text }
+                }
+        assertEquals("The page's own and seven parts: $headings", 8, headings.size)
+        assertTrue(
+            "They are $headings",
+            headings.containsAll(listOf("TOE TOUCH", "DEEP SQUAT HOLD", "CONDITIONING BENCHMARK")),
+        )
     }
 
     @Test
@@ -157,7 +250,22 @@ class CheckInSheetTest {
         assertTrue(saved().recordTime)
     }
 
-    /** A Norwegian phone's number has a comma, and is written back with one. */
+    /** Try again is a Save too: what's in the field goes ahead of it. */
+    @Test
+    fun tryAgainTakesTheNumberStillBeingTyped() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.bridge.failing = { it is CheckInRequest && it.save }
+        host.tap("checkIn.save")
+        host.waitFor("checkIn.problem")
+        type("5600")
+        host.tap("checkIn.retry")
+        host.waitFor("checkIn.sheet", shown = false)
+        assertEquals(5600.0, saved().benchmarkValue)
+    }
+
+    /** A Norwegian phone's number has a comma, and is written back as the app's other numbers are there. */
     @Test
     fun aCommaIsReadAsThePhoneWritesIt() {
         host.launch("-sheet", "checkIn", language = "nb-NO")
@@ -166,10 +274,92 @@ class CheckInSheetTest {
         // It's off while the number is in its field. Tapped on, it's the number that's recorded, which goes first.
         assertFalse(host.isOn("checkIn.record"))
         host.tap("checkIn.record")
-        host.waitUntil("It's read") { host.typed("checkIn.benchmarkValue") == "5400,5" }
+        val written = CheckInText.value(5400.5, textLocale("en", Locale.forLanguageTag("nb-NO")))
+        host.waitUntil("It's read, and written $written") { host.typed("checkIn.benchmarkValue") == written }
         host.waitUntil("It's recorded") { host.isOn("checkIn.record") }
         host.tap("checkIn.save")
         host.waitFor("checkIn.sheet", shown = false)
+    }
+
+    /** Every decimal that was typed, with the thousands apart; without that while it's typed in, and nothing's sent for a look. */
+    @Test
+    fun aValueReadsAsItWasTyped() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400.125")
+        host.tap("checkIn.record")
+        host.waitUntil("It's read") { host.typed("checkIn.benchmarkValue") == "5,400.125" }
+        host.tap("checkIn.benchmarkValue")
+        host.waitUntil("It can be typed in") { host.typed("checkIn.benchmarkValue") == "5400.125" }
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        host.waitUntil("As it was") { host.typed("checkIn.benchmarkValue") == "5,400.125" }
+        assertEquals(listOf("5400.125"), requests().filter { it.changed == "value" }.map { it.text })
+    }
+
+    /** A number that's being typed may be all there is to save, but none makes up for a hold that's still running, or for no number. */
+    @Test
+    fun aNumberBeingTypedLightsSaveOnlyWhereItCanSave() {
+        host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
+        pickBenchmark("Bike12min")
+        host.tap("checkIn.deepSquatHold.start")
+        host.waitFor("checkIn.deepSquatHold.clock")
+        type("5400")
+        rule.waitForIdle()
+        assertFalse("A hold is running", host.isEnabled("checkIn.save"))
+        host.tap("checkIn.deepSquatHold.stop")
+        host.waitFor("checkIn.deepSquatHold.held")
+        host.waitForEnabled("checkIn.save")
+    }
+
+    @Test
+    fun anEmptiedFieldHasNothingToSave() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.waitForEnabled("checkIn.save")
+        host.tap("checkIn.record")
+        host.waitUntil("It's recorded") { host.isOn("checkIn.record") }
+        type("")
+        host.waitForEnabled("checkIn.save", enabled = false)
+        host.waitUntil("It isn't recorded") { !host.isOn("checkIn.record") }
+    }
+
+    /** It goes with the next Try again, so it's there to be seen. */
+    @Test
+    fun whatWasTappedShowsThoughItFailed() {
+        host.page(open = TodaySheet.CheckIn)
+        host.bridge.failing = { it is CheckInRequest && it.draft != null }
+        host.tap("checkIn.toeTouch")
+        host.tap("checkIn.toeTouch.2")
+        host.waitFor("checkIn.problem")
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+        host.bridge.failing = { it is CheckInRequest && it.draft != null }
+        host.tap("checkIn.toeTouch.hurt")
+        host.waitUntil("It failed too") { host.bridge.failing == null }
+        rule.waitForIdle()
+        assertTrue(host.isOn("checkIn.toeTouch.hurt"))
+        host.tap("checkIn.retry")
+        host.waitFor("checkIn.problem", shown = false)
+        assertTrue(host.isOn("checkIn.toeTouch.hurt"))
+    }
+
+    /** It couldn't be sent, and the phone is turned: what was typed is still what shows, and goes with Try again. */
+    @Test
+    fun aNumberSwiftHasntReadIsThereAfterARecreate() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.bridge.failing = { it is CheckInRequest && it.changed == "value" }
+        // A menu that's opened takes the field's focus, and picked from it would send the number again.
+        host.tap("checkIn.toeTouch")
+        host.waitFor("checkIn.problem")
+        assertEquals("5400", host.typed("checkIn.benchmarkValue"))
+        host.recreate()
+        host.waitFor("checkIn.benchmarkValue")
+        assertEquals("5400", host.typed("checkIn.benchmarkValue"))
+        host.tap("checkIn.retry")
+        host.waitUntil("It's read") { host.typed("checkIn.benchmarkValue") == "5,400" }
     }
 
     /** The first Save says it couldn't be read and saves nothing; the next saves what shows. */
@@ -228,7 +418,7 @@ class CheckInSheetTest {
         host.recreate()
         host.waitUntil("What was typed is there") {
             host.exists("checkIn.benchmarkValue") &&
-                host.typed("checkIn.benchmarkValue") == "5400"
+                host.typed("checkIn.benchmarkValue") == "5,400"
         }
         assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
         host.waitUntil("Swift has it") { host.isOn("checkIn.record") }

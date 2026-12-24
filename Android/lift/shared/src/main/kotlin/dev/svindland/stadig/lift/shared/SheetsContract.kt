@@ -286,6 +286,8 @@ data class CheckInScreen(
     val refusedNews: Int,
     val minutes: Bounds,
     val seconds: Bounds,
+    /** No hold is running, and no pain is without a result. While one is, [canSave] is off whatever is still being typed. */
+    val testsSettled: Boolean,
     val canSave: Boolean,
     /** The status after a save: the sheet closes. */
     val done: AppStatus?,

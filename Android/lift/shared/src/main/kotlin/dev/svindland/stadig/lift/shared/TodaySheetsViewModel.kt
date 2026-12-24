@@ -7,6 +7,8 @@ import dev.svindland.stadig.swift.BridgeJson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import java.time.Instant
@@ -33,6 +35,13 @@ sealed interface TodaySheet {
     @Serializable
     data object CheckIn : TodaySheet
 }
+
+/** What was typed for a benchmark, and which. */
+@Serializable
+private data class TypedValue(
+    val text: String,
+    val benchmark: String,
+)
 
 /**
  * The sheets Today opens: a life mode, an activity and the check-in, one at a time. Each keeps the rules in [SheetEditor]: a change is
@@ -63,9 +72,18 @@ class TodaySheetsViewModel(
     private var checkInEditor: SheetEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
 
     private val problems = OwnProblems(model)
+    private val place = MutableStateFlow(model.zone.value?.let(ZoneId::of) ?: ZoneId.systemDefault())
+
+    /** Where the person is: what a moment's day and hour are read in, as Swift reads them. */
+    val zone: StateFlow<ZoneId> = place.asStateFlow()
 
     init {
+        // On its way to Swift as the process went. The sheet, once it's back, has nothing on its way, and lets go of it.
+        val typed = saved<TypedValue>(TYPED_KEY)
         saved<TodaySheet>(SHEET_KEY)?.let(::start)
+        typed?.let { typeBenchmark(it.text, it.benchmark) }
+        viewModelScope.launch { model.marks.collect { dayIs(it.today) } }
+        viewModelScope.launch { model.zone.filterNotNull().collect { place.value = ZoneId.of(it) } }
     }
 
     /**
@@ -164,8 +182,11 @@ class TodaySheetsViewModel(
     /** Swift sees that the value was entered for another, and drops it. */
     fun pickBenchmark(id: String) = editCheckIn { it.copy(benchmark = id) }
 
-    /** "Record it". */
-    fun recordIt(on: Boolean) = editCheckIn { it.copy(recordTime = on) }
+    /** "Record it". Off, a number that's still to be read is left out with the rest: read again, it would switch it on. */
+    fun recordIt(on: Boolean) {
+        if (!on) handle.remove<String>(TYPED_KEY)
+        editCheckIn { it.copy(recordTime = on) }
+    }
 
     fun setMinutes(minutes: Int) = editCheckIn { it.copy(minutes = minutes) }
 
@@ -174,11 +195,17 @@ class TodaySheetsViewModel(
     /**
      * What is in the metres' or floors' field, as typed; nothing clears it. [benchmark] is the one the field was for when it was
      * typed in. A field that's still being typed in sends it before [saveCheckIn].
+     *
+     * It's in no draft until Swift has read it, so it's kept beside the one there is for a process that's made again.
      */
     fun typeBenchmark(
         text: String,
         benchmark: String,
-    ) = changeCheckIn(CHECK_IN.copy(changed = "value", text = text, benchmark = benchmark))
+    ) {
+        if (checkInEditor == null) return
+        handle[TYPED_KEY] = BridgeJson.encodeToString(TypedValue(text, benchmark))
+        changeCheckIn(CHECK_IN.copy(changed = "value", text = text, benchmark = benchmark))
+    }
 
     fun saveCheckIn() {
         checkInEditor?.finish { CHECK_IN.copy(save = true, draft = it) }
@@ -262,12 +289,19 @@ class TodaySheetsViewModel(
         }
     }
 
-    /** Where the person is: what a moment's day and hour are read in, as Swift reads them. */
-    val zone: ZoneId
-        get() = model.currentZone?.let(ZoneId::of) ?: ZoneId.systemDefault()
+    /** What Swift says of a draft goes by the day, so a sheet that's open on another than it was asked for on is asked for again. */
+    private fun dayIs(today: String) {
+        val before = handle.get<String>(DAY_KEY)
+        if (before == today) return
+        handle[DAY_KEY] = today
+        if (before == null) return
+        lifeModeEditor?.ask()
+        activityEditor?.ask()
+        checkInEditor?.ask()
+    }
 
     /** The day a moment falls on; the draft's own day, as Swift logs it. */
-    private fun day(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+    private fun day(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone.value).toLocalDate()
 
     private inline fun <Request, Draft, reified Screen> editor(
         calls: SheetCalls<Request, Draft, Screen>,
@@ -283,6 +317,7 @@ class TodaySheetsViewModel(
         show = { shown ->
             state.value = shown
             shown.screen?.let { handle[SCREEN_KEY] = BridgeJson.encodeToString(it) }
+            if (!shown.waiting) handle.remove<String>(TYPED_KEY)
         },
         finished = {
             // If the process goes before the sheet is down, there's nothing to come back to.
@@ -307,6 +342,7 @@ class TodaySheetsViewModel(
         checkInEditor = null
         handle.remove<String>(SHEET_KEY)
         handle.remove<String>(SCREEN_KEY)
+        handle.remove<String>(TYPED_KEY)
     }
 
     override fun onCleared() = problems.letGo()
@@ -322,6 +358,8 @@ class TodaySheetsViewModel(
     private companion object {
         const val SHEET_KEY = "sheet"
         const val SCREEN_KEY = "sheetScreen"
+        const val DAY_KEY = "sheetDay"
+        const val TYPED_KEY = "sheetTyped"
 
         /** A request with nothing named: it opens the check-in, and with a draft it takes a plain change. */
         val CHECK_IN =

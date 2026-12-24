@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -39,8 +40,10 @@ class TodaySheetsViewModelTest {
     /** What was saved, ended or deleted, in order. */
     private val kept = mutableListOf<Any>()
     private var revision = 1L
+    private var today = "2026-12-16"
+    private val zone = MutableStateFlow<String?>("Europe/Oslo")
 
-    private fun status() = AppStatus(onboarded = true, revision = revision, summary = null, today = "2026-12-16")
+    private fun status() = AppStatus(onboarded = true, revision = revision, summary = null, today = today)
 
     private fun saved(draft: Any): AppStatus {
         kept += draft
@@ -128,7 +131,7 @@ class TodaySheetsViewModelTest {
         LiftAppModel(
             fake,
             { 0L },
-            MutableStateFlow("Europe/Oslo"),
+            zone,
             {},
             CoroutineScope(dispatcher),
             FakeRestAlarm(fake.log),
@@ -994,6 +997,81 @@ class TodaySheetsViewModelTest {
             after.saveCheckIn()
             assertEquals(3, (kept.single() as CheckInDraftView).entry("toeTouch").rating)
             assertNull(sheets().sheet.value)
+        }
+
+    /**
+     * What was typed is in no draft until Swift has read it. It couldn't be, and the app went from memory before Try again: it's sent
+     * again, once.
+     */
+    @Test
+    fun aNumberSwiftHasntReadOutlivesTheProcess() =
+        runTest {
+            val before = opened(TodaySheet.CheckIn)
+            fake.checkInAnswers += failed
+            before.typeBenchmark("80", benchmark = "stairs10min")
+            assertNull(before.taken.benchmarkValue)
+
+            val after = sheets()
+            assertEquals(80.0 to true, after.taken.benchmarkValue to after.taken.recordTime)
+            val asked = fake.checkInCalls.size
+            assertEquals(80.0, sheets().taken.benchmarkValue)
+            assertEquals(asked, fake.checkInCalls.size)
+        }
+
+    /** "Record it" was switched off after it: read now, it would be switched on again. */
+    @Test
+    fun aNumberLeftOutSinceIsntSentAgain() =
+        runTest {
+            val before = opened(TodaySheet.CheckIn)
+            fake.checkInAnswers += failed
+            before.typeBenchmark("80", benchmark = "stairs10min")
+            before.recordIt(false)
+            assertNull(sheets().taken.benchmarkValue)
+        }
+
+    /** The one sheet's is no other's. */
+    @Test
+    fun aNumberSwiftHasntReadGoesWithItsSheet() =
+        runTest {
+            val before = opened(TodaySheet.CheckIn)
+            fake.checkInAnswers += failed
+            before.typeBenchmark("80", benchmark = "stairs10min")
+            before.close()
+            before.open(TodaySheet.CheckIn)
+            assertNull(sheets().taken.benchmarkValue)
+        }
+
+    /** Open past midnight, a sheet is asked for again as it stands: what Swift offers and says of it goes by the day. */
+    @Test
+    fun aSheetIsAskedForAgainOnANewDay() =
+        runTest {
+            val sheets = opened(BJJ)
+            sheets.editActivity { it.copy(minutes = 75) }
+            val asked = fake.activityCalls.size
+            model.refresh()
+            assertEquals(asked, fake.activityCalls.size, "The same day")
+            today = "2026-12-17"
+            model.refresh()
+            assertEquals(asked + 1, fake.activityCalls.size)
+            assertEquals(false to 75, fake.activityCalls.last().let { it.save to it.draft?.minutes })
+            // The process went, and comes back another day later.
+            today = "2026-12-18"
+            model.refresh()
+            val after = fake.activityCalls.size
+            sheets()
+            assertEquals(after, fake.activityCalls.size, "The same day")
+            handle["sheetDay"] = "2026-12-17"
+            sheets()
+            assertEquals(after + 1, fake.activityCalls.size)
+        }
+
+    @Test
+    fun aSheetsMomentsAreReadWhereThePhoneIs() =
+        runTest {
+            val sheets = opened(BJJ)
+            assertEquals(ZoneId.of("Europe/Oslo"), sheets.zone.value)
+            zone.value = "America/New_York"
+            assertEquals(ZoneId.of("America/New_York"), sheets.zone.value)
         }
 
     /** The process went while a saved sheet was going down: there's nothing to come back to. */

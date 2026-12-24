@@ -39,12 +39,15 @@ internal val SheetState<*>.isEnding: Boolean
  *
  * However it goes down, by a swipe, Back, Cancel or being done, [onClose] is told once it has: until then the page takes it to be open,
  * and asks about the sauna only after.
+ *
+ * [step] is what of the sheet, as it changes, puts other rows under the finger that changed it.
  */
 @Composable
 internal fun <Screen> TodaySheetPage(
     state: SheetState<Screen>,
     name: String,
     onClose: () -> Unit,
+    step: (Screen) -> Any = {},
     foot: @Composable (Screen) -> Unit,
     content: @Composable ColumnScope.(Screen) -> Unit,
 ) {
@@ -58,6 +61,7 @@ internal fun <Screen> TodaySheetPage(
         onBar = onClose,
         onDismiss = onClose,
         done = state.done,
+        step = screen?.let(step) ?: Unit,
         foot = { if (screen != null) foot(screen) },
     ) {
         if (problem != null) SheetProblem(problem, name, trying = state.isEnding)
@@ -72,6 +76,7 @@ private fun SheetProblem(
     name: String,
     trying: Boolean,
 ) {
+    val focus = LocalFocusManager.current
     val place = remember { BringIntoViewRequester() }
     LaunchedEffect(problem, trying) { if (!trying) place.bringIntoView() }
     Column(Modifier.bringIntoViewRequester(place), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -84,7 +89,11 @@ private fun SheetProblem(
             stringResource(SharedR.string.try_again),
             testTag = "$name.retry",
             enabled = !trying,
-            onClick = problem.again,
+            // As Save: what's typed in a field goes ahead of what is tried again.
+            onClick = {
+                focus.clearFocus()
+                problem.again()
+            },
         )
     }
 }

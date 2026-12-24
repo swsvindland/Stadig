@@ -115,6 +115,11 @@ internal class SheetEditor<Request, Draft, Screen>(
     /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
     fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request))
 
+    /** Asks for the sheet as it stands: what Swift says of the same draft has moved. What's on its way brings that back itself. */
+    fun ask() {
+        if (steps.isEmpty()) add(asItStands())
+    }
+
     /**
      * The sheet was closed. What was changed goes with it, unless a save, an end or a delete was asked for: that still goes, and one
      * that failed can still be tried again from the page.
@@ -214,9 +219,11 @@ internal class SheetEditor<Request, Draft, Screen>(
     /** What failed goes again. When it was let go there may be nothing to send: the sheet is asked for as it stands, for the words to go. */
     private fun askAgain() {
         if (over) return
-        if (answered != null && steps.isEmpty()) steps += Step({ it }, finishes = false, keeps = false, calls.show)
+        if (answered != null && steps.isEmpty()) steps += asItStands()
         run()
     }
+
+    private fun asItStands(): Step<Request, Draft> = Step({ it }, finishes = false, keeps = false, calls.show)
 
     /** [finish] is let go, so a change made from here on doesn't save by itself. */
     private fun wasntSaved(

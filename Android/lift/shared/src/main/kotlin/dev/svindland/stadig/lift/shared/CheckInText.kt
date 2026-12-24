@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
+import java.util.Locale
 
 /** The check-in's words that depend on what Swift sent, iOS's (CheckInView.swift). */
 object CheckInText {
@@ -22,6 +23,21 @@ object CheckInText {
                 else -> R.string.check_in_metres
             },
         )
+
+    /** iOS's `.number` writes six decimals at most. */
+    private const val VALUE_DIGITS = 6
+
+    /** The benchmark's metres or floors, as iOS's `.number` has them: "5,400.5"; nothing for none. */
+    fun value(
+        value: Double?,
+        locale: Locale,
+    ): String = value?.let { formatNumber(it, VALUE_DIGITS, locale) }.orEmpty()
+
+    /** The same in a field that's being typed in, "5400.5": Swift reads a mark between the thousands as a decimal's. */
+    fun typing(
+        value: Double?,
+        locale: Locale,
+    ): String = value?.let { numberFormat(locale, VALUE_DIGITS, grouped = false).format(it) }.orEmpty()
 
     /** "8 min". */
     fun minutes(

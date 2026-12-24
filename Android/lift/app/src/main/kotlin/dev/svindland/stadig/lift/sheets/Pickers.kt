@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DatePicker
@@ -28,6 +29,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -40,9 +42,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.ignoringSecondTap
@@ -81,7 +89,7 @@ internal fun DayRow(
     var open by rememberSaveable { mutableStateOf(false) }
     ValueRow(label, DayText.date(day, textLocale()), tag) { open = true }
     if (open) {
-        DayPicker(day, tag, first, last, onClose = { open = false }) {
+        DayPicker(label, day, tag, first, last, onClose = { open = false }) {
             open = false
             onPick(it)
         }
@@ -124,7 +132,7 @@ internal fun MomentRow(
                         .toLocalDate()
                         .toString()
                 }
-            DayPicker(now.toLocalDate().toString(), tag, first = null, last = last, onClose = { step = null }) {
+            DayPicker(label, now.toLocalDate().toString(), tag, first = null, last = last, onClose = { step = null }) {
                 day = it
                 step = MomentStep.Clock
             }
@@ -132,7 +140,7 @@ internal fun MomentRow(
 
         MomentStep.Clock -> {
             val clock = rememberTimePickerState(now.hour, now.minute, hours24)
-            PickerDialog("$tag.clock", tag, onClose = { step = null }, onOk = {
+            PickerDialog(label, "$tag.clock", tag, onClose = { step = null }, onOk = {
                 step = null
                 onPick(DayText.millis(day, clock.hour, clock.minute, zone))
             }) {
@@ -174,10 +182,11 @@ private fun clockColors(): TimePickerColors {
     )
 }
 
-/** The calendar, on [day]'s month. */
+/** The calendar, on [day]'s month, under a [title] that says what the day is for. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DayPicker(
+    title: String,
     day: String,
     tag: String,
     first: String?,
@@ -185,7 +194,9 @@ internal fun DayPicker(
     onClose: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    val offered = Offered(first?.toCalendar(), last?.toCalendar())
+    val offered = remember { Offered() }
+    offered.first = first?.toCalendar()
+    offered.last = last?.toCalendar()
     val locale = textLocale()
     val state =
         rememberSaveable(saver = calendarSaver(locale, offered)) {
@@ -194,6 +205,7 @@ internal fun DayPicker(
         }
     val picked = state.selectedDateMillis
     PickerDialog(
+        title,
         "$tag.calendar",
         tag,
         onClose,
@@ -201,27 +213,31 @@ internal fun DayPicker(
         enabled = picked != null,
     ) {
         // The month and its days, as iOS's: the row behind says which is picked, and a day is quicker tapped than typed.
-        DatePicker(
-            state,
-            title = null,
-            headline = null,
-            showModeToggle = false,
-            colors = DatePickerDefaults.colors(containerColor = Ink.surface.resolve()),
-        )
+        //
+        // A day begins while it's open, and is offered. Material asks once whether each day is, so it's drawn anew; what's picked stays.
+        key(first, last) {
+            DatePicker(
+                state,
+                title = null,
+                headline = null,
+                showModeToggle = false,
+                colors = DatePickerDefaults.colors(containerColor = Ink.surface.resolve()),
+            )
+        }
     }
 }
 
-/** The days from [first] to [last], both offered; no end where there's none. */
+/** The days from [first] to [last], both offered; no end where there's none. The calendar keeps it, and the days move under it. */
 @OptIn(ExperimentalMaterial3Api::class)
-private data class Offered(
-    val first: Long?,
-    val last: Long?,
-) : SelectableDates {
+private class Offered : SelectableDates {
+    var first: Long? = null
+    var last: Long? = null
+
     override fun isSelectableDate(utcTimeMillis: Long) =
-        (first == null || utcTimeMillis >= first) && (last == null || utcTimeMillis <= last)
+        utcTimeMillis >= (first ?: Long.MIN_VALUE) && utcTimeMillis <= (last ?: Long.MAX_VALUE)
 
     override fun isSelectableYear(year: Int) =
-        (first == null || year >= first.toDay().year) && (last == null || year <= last.toDay().year)
+        year >= (first?.toDay()?.year ?: Int.MIN_VALUE) && year <= (last?.toDay()?.year ?: Int.MAX_VALUE)
 }
 
 /** Keeps the day picked and the month on show through a recreate. Material's own does too, and takes the device's language with it. */
@@ -235,12 +251,14 @@ private fun calendarSaver(
 )
 
 /**
- * A calendar or a clock over a sheet, with Cancel and OK. Material draws either [PICKER_WIDTH] wide, and cuts it off where there's less
- * (a small phone, or a large display size): there it's drawn smaller, and whole. What is taller than the window scrolls over the buttons.
+ * A calendar or a clock over a sheet, with [title] over it, which says what it's for, and Cancel and OK. Material draws either
+ * [PICKER_WIDTH] wide, and cuts it off where there's less (a small phone, or a large display size): there it's drawn smaller, and whole.
+ * What is taller than the window scrolls over the buttons.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickerDialog(
+    title: String,
     dialogTag: String,
     tag: String,
     onClose: () -> Unit,
@@ -248,6 +266,7 @@ internal fun PickerDialog(
     enabled: Boolean = true,
     picker: @Composable () -> Unit,
 ) {
+    CoversThePage()
     BasicAlertDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
             val density = LocalDensity.current
@@ -267,7 +286,22 @@ internal fun PickerDialog(
                     Column(
                         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                    ) { picker() }
+                    ) {
+                        BasicText(
+                            title,
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 24.dp, top = 12.dp, end = 24.dp)
+                                .semantics { heading() },
+                            style =
+                                TextStyle(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink.text.resolve(),
+                                ),
+                        )
+                        picker()
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),

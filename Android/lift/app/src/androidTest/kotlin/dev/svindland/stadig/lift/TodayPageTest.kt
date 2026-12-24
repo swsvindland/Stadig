@@ -26,6 +26,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -390,6 +392,34 @@ class TodayPageTest {
         rule.onNodeWithTag("week.done").assertExists()
         tap("week.done")
         waitFor("today.week", shown = false)
+    }
+
+    /**
+     * Only a tap can be the second half of a double tap: a swipe made as soon as the class has gone is the page's. The week is the last
+     * there is, so the page goes back up.
+     */
+    @Test
+    fun aSwipeRightAfterWentScrolls() {
+        hostSeeded("-forgotClass")
+        waitFor("week.class.0.went")
+        rule.onNodeWithTag("week.class.0.went").performScrollTo()
+        rule.letADoubleTapPass()
+
+        fun scroll() =
+            rule.onNodeWithTag("today.screen").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("week.class.0.went").performClick()
+        rule.waitUntil("The class goes", timeoutMillis = 15_000) {
+            rule.mainClock.advanceTimeByFrame()
+            !exists("week.class.0.went")
+        }
+        val before = scroll().value()
+        assertTrue("There's more of the page above", before > 200)
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.8f) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("It's at ${scroll().value()}, and was at $before", scroll().value() < before - 100)
+        rule.onNodeWithTag("today.week").assertExists()
     }
 
     @Test

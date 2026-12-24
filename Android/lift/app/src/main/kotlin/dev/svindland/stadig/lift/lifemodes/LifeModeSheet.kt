@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,12 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.session.Choices
@@ -150,9 +154,12 @@ private fun VacationLine(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    val ink = Ink.text.resolve()
-    Mark(icon, ink, 22.sp)
-    BasicText(words, Modifier.weight(1f), style = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = ink))
+    Mark(icon, LocalAccent.current.resolve(), 22.sp)
+    BasicText(
+        words,
+        Modifier.weight(1f),
+        style = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, color = Ink.text.resolve()),
+    )
 }
 
 /** The dials: the time there is, what there is to train with, the food, and whether Discipline leaves it out. */
@@ -178,10 +185,14 @@ private fun Crunch(
         )
     }
     SheetCard {
-        SectionEyebrow(stringResource(SharedR.string.life_mode_equipment))
+        val title = stringResource(SharedR.string.life_mode_equipment)
+        SectionEyebrow(title)
         // Two across, as iOS has them; at large text a name takes the width.
         val columns = if (stacksForLargeText()) 1 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.selectableGroup().semantics { contentDescription = title },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             for (row in screen.equipment.chunked(columns)) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (access in row) {

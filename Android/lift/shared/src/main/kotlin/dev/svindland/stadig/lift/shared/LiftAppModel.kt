@@ -61,7 +61,8 @@ val AppStatus.mark: StatusMark
 class LiftAppModel(
     private val bridge: LiftAppBridge,
     private val clock: () -> Long,
-    private val zone: StateFlow<String?>,
+    /** The zone every call goes in, which is what a day is a day in; null before Swift has said it. */
+    val zone: StateFlow<String?>,
     private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
     private val restAlarm: RestAlarm,
@@ -111,10 +112,6 @@ class LiftAppModel(
     private var asked = false
     private var lastReadWorked = true
     private var closed = false
-
-    /** The zone every call goes in, which is what a day is a day in; null before Swift has said it. */
-    val currentZone: String?
-        get() = zone.value
 
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null

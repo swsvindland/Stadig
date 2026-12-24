@@ -261,6 +261,8 @@ struct CheckInScreen: Codable, Equatable {
     var refusedNews: Int
     var minutes: Bounds
     var seconds: Bounds
+    /// No hold is running, and no pain is without a result. While one is, `canSave` is off whatever is still being typed.
+    var testsSettled: Bool
     var canSave: Bool
     /// The status after a save: the sheet closes.
     var done: AppStatus?
@@ -491,6 +493,7 @@ extension CheckInScreen {
             draft: CheckInDraftView(draft), tests: draft.tests.map(MobilityTestView.init),
             benchmarks: ChoiceOption.all(\EnduranceBenchmark.label, detail: \.instructions), benchmarkMeasure: draft.benchmark.measure.rawValue,
             benchmarkRefused: refusals.numbers.contains(.benchmark), refusedNews: refusals.news,
-            minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange), canSave: draft.canSave, done: done)
+            minutes: Bounds(CheckInDraft.minutesRange), seconds: Bounds(CheckInDraft.secondsRange),
+            testsSettled: draft.tests.allSatisfy(\.isSettled), canSave: draft.canSave, done: done)
     }
 }
