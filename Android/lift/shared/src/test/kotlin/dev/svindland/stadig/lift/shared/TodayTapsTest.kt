@@ -415,6 +415,89 @@ class TodayTapsTest {
             assertNull(model.problem.value)
         }
 
+    @Test
+    fun aDismissedAnswerIsntSentWithTheNextOne() =
+        runTest {
+            val today = viewModel()
+            repeat(3) { fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            today.tapEffort(WEEK, UPPER, "easy")
+            today.tapEffort(WEEK, LOWER, "hard")
+            model.dismiss()
+            assertNull(model.problem.value)
+            today.tapRecovered(WEEK, "yes")
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals(emptyMap(), efforts)
+            assertEquals("yes", recovered)
+            assertEquals(4, fake.tapCalls.size)
+        }
+
+    /** Tried again on a page that still can't be read, it waits for it. Dismissed meanwhile, it isn't sent when the page comes back. */
+    @Test
+    fun anAnswerDismissedWhileItWaitsIsntSentLater() =
+        runTest {
+            val today = viewModel()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "easy")
+            revision += 1
+            repeat(2) { fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            model.refresh()
+            assertNotNull(today.state.value.problem)
+            model.tryAgain()
+            assertEquals(1, fake.tapCalls.size)
+            model.dismiss()
+            today.retry()
+            assertNull(today.state.value.problem)
+            assertNull(today.effort(UPPER))
+            assertEquals(1, fake.tapCalls.size)
+            // The person can still give it.
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertEquals("easy", today.effort(UPPER))
+        }
+
+    /** Another answer to the same question waits behind it: that one still goes, and is said when it fails. */
+    @Test
+    fun dismissingAnAnswerLeavesTheOneGivenSince() =
+        runTest {
+            val today = viewModel()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "easy")
+            revision += 1
+            // Trying again and tapping both read the page again first.
+            repeat(3) { fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            model.refresh()
+            model.tryAgain()
+            today.tapEffort(WEEK, UPPER, "hard")
+            assertEquals(1, fake.tapCalls.size)
+            model.dismiss()
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.retry()
+            assertEquals(2, fake.tapCalls.size)
+            assertEquals(true, model.problem.value?.write)
+            model.tryAgain()
+            assertEquals("hard", today.effort(UPPER))
+            assertNull(model.problem.value)
+        }
+
+    /** Out already when it's dismissed, it can't be called back; but the person has let go of it, so nothing more is said of it. */
+    @Test
+    fun anAnswerDismissedOnItsWayIsntSaidAgain() =
+        runTest {
+            val today = viewModel()
+            repeat(2) { fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            today.tapEffort(WEEK, UPPER, "easy")
+            val hold = CompletableDeferred<Unit>()
+            fake.tapHold = hold
+            model.tryAgain()
+            model.dismiss()
+            fake.tapHold = null
+            hold.complete(Unit)
+            assertEquals(2, fake.tapCalls.size)
+            assertNull(model.problem.value)
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertEquals("easy", today.effort(UPPER))
+        }
+
     /** Its question was answered another way, and that's on its way: Try again doesn't put the older answer over it. */
     @Test
     fun tryAgainLeavesAnAnswerGivenSinceAlone() =

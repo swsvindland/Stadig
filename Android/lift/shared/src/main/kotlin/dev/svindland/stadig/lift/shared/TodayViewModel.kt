@@ -188,7 +188,17 @@ class TodayViewModel(
         if (last[question] !== tap) return
         // It can be tapped again at once.
         last.remove(question)
-        problems.say(question, AppProblem(answer.problem, write = true) { sendAgain(tap) })
+        if (tap.dismissed) return
+        problems.say(question, AppProblem(answer.problem, write = true, letGo = { letGo(tap) }) { sendAgain(tap) })
+    }
+
+    /**
+     * Dismissed. Tried again before that, it may still be waiting for the page, and doesn't go. Another answer to its question given
+     * since does.
+     */
+    private fun letGo(tap: Tap) {
+        tap.dismissed = true
+        if (taps.remove(tap) && last[tap.request.question] === tap) last.remove(tap.request.question)
     }
 
     /** Try again. With an answer to the same question on its way, this one pressed twice or a newer one, it would undo that. */
@@ -222,7 +232,10 @@ class TodayViewModel(
         val takesBack: Boolean,
         /** What the question's answer is to be after it, null for none. Nothing for a request that isn't a choice. */
         val wanted: String?,
-    )
+    ) {
+        /** The person let go of it after it failed: if it's out again already and fails, that isn't said. */
+        var dismissed = false
+    }
 
     /** The answer of the two requests that Swift takes back when it's the one given already. */
     private val TodayRequest.toggled: String?

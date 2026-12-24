@@ -401,6 +401,47 @@ class LiftAppModelTest {
             assertNull(model.problem.value)
         }
 
+    /** Dismiss lets go of all that "That wasn't saved." stood for, and what fails after it is said and sent by itself. */
+    @Test
+    fun whatIsDismissedIsNeverSent() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            for (what in listOf("effort", "sauna")) {
+                val problem = AppProblem(BridgeProblem.Storage, write = true, letGo = { gone += what }) { sent += what }
+                model.say(what, problem)
+            }
+            model.dismiss()
+            assertNull(model.problem.value)
+            assertEquals(listOf("effort", "sauna"), gone)
+            model.tryAgain()
+            assertEquals(emptyList(), sent)
+
+            model.say("class", unsaved(sent, "class"))
+            model.tryAgain()
+            assertEquals(listOf("class"), sent)
+            // Nothing to dismiss is nothing done.
+            model.settle("class")
+            model.dismiss()
+            assertEquals(2, gone.size)
+        }
+
+    /** They are two messages: the person has only seen the first, and the read is still to be made. */
+    @Test
+    fun dismissingWhatWasntSavedLeavesTheFailedRead() =
+        runTest {
+            val model = readyModel()
+            model.say("effort", unsaved(mutableListOf(), "effort"))
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            advanceUntilIdle()
+            model.dismiss()
+            assertEquals(false, model.problem.value?.write)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
     @Test
     fun aModelLetGoSaysNothing() =
         runTest {

@@ -110,6 +110,10 @@ class LiftAppModel(
     private var lastReadWorked = true
     private var closed = false
 
+    /** The zone every call goes in, which is what a day is a day in; null before Swift has said it. */
+    val currentZone: String?
+        get() = zone.value
+
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null
     private val watchingTheZone: Job
@@ -123,9 +127,9 @@ class LiftAppModel(
     }
 
     /**
-     * Keeps [problem] as what there is to say, until [settle] is called with the same [about]: what it was the person did, or what was
-     * read. A newer problem about the same takes the older one's place. The model says its own failed reads; a tap's or a sheet's is
-     * its ViewModel's to say, through [OwnProblems].
+     * Keeps [problem] as what there is to say, until [settle] is called with the same [about] or the person dismisses it. [about] is
+     * what it was the person did, or what was read. A newer problem about the same takes the older one's place. The model says its own
+     * failed reads; a tap's or a sheet's is its ViewModel's to say, through [OwnProblems].
      */
     fun say(
         about: Any,
@@ -146,6 +150,18 @@ class LiftAppModel(
     fun tryAgain() {
         val (unsaved, unread) = unresolved.values.partition { it.write }
         (unsaved + unread).forEach { it.again() }
+    }
+
+    /**
+     * The person has let go of what [problem] says, which is all that wasn't saved, or else what wasn't read: none of it is sent
+     * later. With both, the read is said next.
+     */
+    fun dismiss() {
+        val shown = said.value ?: return
+        val gone = unresolved.filterValues { it.write == shown.write }
+        gone.keys.forEach(unresolved::remove)
+        gone.values.forEach { it.letGo() }
+        saySo()
     }
 
     private fun saySo() {

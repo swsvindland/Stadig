@@ -11,6 +11,8 @@ class AppProblem(
     val problem: BridgeProblem,
     /** Something the person did wasn't saved. Else it was only a read that failed. */
     val write: Boolean,
+    /** The person dismissed it: whatever of it still waits to be sent is let go. What is out already can't be called back. */
+    val letGo: () -> Unit = {},
     /** What trying again does with this one: sends the same answer again, or reads again. */
     val again: () -> Unit,
 )
