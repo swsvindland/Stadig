@@ -79,6 +79,10 @@ private fun ComposeTestRule.assertWhole(
         val said = layout.layoutInput.text.text
         assertFalse("'$said' is cut off", isCut(layout))
         val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
+        // One further along a row that goes sideways can still be past its end: it can be scrolled to, and is whole then if it's no
+        // wider than the row.
+        val row = sideways(node)?.boundsInRoot
+        if (row != null && whole.width <= row.width && whole.top >= row.top && whole.bottom <= row.bottom) continue
         val shown = node.boundsInRoot
         assertFalse(
             "'$said' is hidden in part: $shown of $whole",
