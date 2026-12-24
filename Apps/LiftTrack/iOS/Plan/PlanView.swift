@@ -547,8 +547,8 @@ struct DayDetail: View {
                         DetailHeader(
                             eyebrow: "Plan · \(day.minutes) min\(Format.mobilityNote(day)) · \(day.strengthSlots.count) lifts", title: day.name)
                     }
-                    // Mobility is optional and after the hour, so it reads as the sauna's card does; with no minutes there's no card.
-                    ForEach(day.blocks.filter { $0.kind != .cooldown || $0.minutes > 0 }) { block in
+                    // Mobility is optional and after the hour, so it reads as the sauna's card does.
+                    ForEach(PlanFacts.cards(day)) { block in
                         RowCard(
                             title: block.kind.label, detail: block.kind == .cooldown ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
                             minHeight: 48

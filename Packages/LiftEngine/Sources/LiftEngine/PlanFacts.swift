@@ -136,6 +136,12 @@ public enum PlanFacts {
     public static func extras(_ day: PlannedDay) -> [SessionBlockPlan] {
         day.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }
     }
+
+    /// The parts of a day that have a card on its page. Mobility is optional and after the hour, so with no
+    /// minutes there's no card.
+    public static func cards(_ day: PlannedDay) -> [SessionBlockPlan] {
+        day.blocks.filter { $0.kind != .cooldown || $0.minutes > 0 }
+    }
 }
 
 extension Mesocycle {
