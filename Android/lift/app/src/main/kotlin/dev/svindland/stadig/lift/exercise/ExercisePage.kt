@@ -385,7 +385,8 @@ private fun BestSet(best: BestSetView) {
             .heightIn(min = 36.dp)
             .testTag("library.bestSet")
             .semantics(mergeDescendants = true) {}
-            .then(if (largeText()) Modifier.padding(vertical = 6.dp) else Modifier),
+            // Inside the 36 dp: a line of the ordinary size is no taller for it, and a date under its set keeps clear of the next.
+            .padding(vertical = 6.dp),
     ) {
         BasicText(day, style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()))
     }

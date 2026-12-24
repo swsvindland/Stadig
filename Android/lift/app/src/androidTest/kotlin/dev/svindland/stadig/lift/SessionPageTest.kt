@@ -576,7 +576,7 @@ class SessionPageTest {
         }
     }
 
-    /** Every one of [EVERYDAY_SETS] in every row, on each phone: whole, on one line, and no smaller than 0.7 while the text isn't large. */
+    /** Every one of [EVERYDAY_SETS] in every row, on each phone: whole, on one line, and no smaller than [leastFigure]. */
     private fun ordinarySetsAreOneLine(vararg scales: Float) {
         val phone = mutableStateOf(Phone(320, 1f, scales.first()))
         hostPage(sessionAt = "rest", phone = phone, showing = { withSets(it, EVERYDAY_SETS) })
@@ -591,10 +591,9 @@ class SessionPageTest {
                 for (index in 0 until count) {
                     val value = value(tag, index)
                     val said = value.layoutInput.text.text
-                    val scale = value.layoutInput.style.fontSize.value / 20f
                     if (value.lineCount > 1) wrong += "$on, $tag $index: ${brokenWords(value).ifEmpty { listOf(said) }}"
                     if (isCut(value)) wrong += "$on, $tag $index: '$said' is cut"
-                    if (on.fontScale < 1.5f && scale < 0.699f) wrong += "$on, $tag $index: '$said' at $scale"
+                    if (!isAtLeast(value, leastFigure(on.fontScale))) wrong += "$on, $tag $index: '$said' is small"
                 }
             }
         }

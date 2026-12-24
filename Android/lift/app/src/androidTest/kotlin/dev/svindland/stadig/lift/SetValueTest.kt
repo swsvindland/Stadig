@@ -63,7 +63,9 @@ class SetValueTest {
                     val layout = laidOut("value.$index")
                     val at = "$width dp at $density: "
                     brokenWords(layout).mapTo(wrong) { at + it }
-                    if (isCut(layout)) wrong += "$at'${layout.layoutInput.text.text}' is cut"
+                    val said = layout.layoutInput.text.text
+                    if (isCut(layout)) wrong += "$at'$said' is cut"
+                    if (width >= LEAST_ROOM && !isAtLeast(layout, leastFigure(2f))) wrong += "$at'$said' is small"
                 }
             }
         }
@@ -81,5 +83,10 @@ class SetValueTest {
         }
         walk(rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
         return results.single()
+    }
+
+    private companion object {
+        /** About what a session's row has for a value on a phone 320 dp wide. */
+        const val LEAST_ROOM = 206
     }
 }
