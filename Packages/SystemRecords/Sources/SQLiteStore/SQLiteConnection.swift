@@ -81,6 +81,16 @@ final class SQLiteConnection {
         self.handle = nil
     }
 
+    /// False from `close()` on.
+    var isOpen: Bool { handle != nil }
+
+    /// Whether a transaction is open. A failure doesn't say: SQLite ends the transaction itself on some, and leaves it
+    /// open on others.
+    var isInTransaction: Bool {
+        guard let handle else { return false }
+        return sqlite3_get_autocommit(handle) == 0
+    }
+
     /// Runs statements that return no rows (several, separated by semicolons, are fine).
     func exec(_ sql: String) throws(SystemStoreError) {
         let handle = try open()

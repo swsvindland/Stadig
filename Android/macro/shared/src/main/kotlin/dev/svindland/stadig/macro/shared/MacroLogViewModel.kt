@@ -29,7 +29,53 @@ data class MacroLogState(
     val problem: BridgeProblem?,
     /** Whether the list has yet to be opened at [MacroLogDay.opening]: once for each day, and when today is asked for again. */
     val opens: Boolean,
-)
+    /**
+     * The foods being deleted: from which revision of the log each is gone, which none is ([Long.MAX_VALUE]) until that's known. A
+     * delete that failed has its foods taken out again.
+     */
+    val deleted: Map<String, Long> = emptyMap(),
+    /** The [MacroDayItem.id]s of cards that go by another than their own ([key]). */
+    private val cards: Map<String, String> = emptyMap(),
+) {
+    /**
+     * What the page tells the pieces of [screen] apart by. A card's id is its first food's, and another once that has gone or one is
+     * eaten before it. It's the same card all the while, and keeps its place and the finger that's on it.
+     */
+    fun key(item: MacroDayItem): String = cards[item.id] ?: item.id
+
+    /** This with [next] on the page, its cards known by what they were for as long as one of their foods is left. */
+    internal fun with(next: MacroLogDay): MacroLogState {
+        val known = HashMap<String, String>()
+        for (item in screen?.items.orEmpty()) {
+            for (food in item.meal?.foods.orEmpty()) known[food.id] = key(item)
+        }
+        val taken = HashSet<String>()
+        val keys = HashMap<String, String>()
+        for (item in next.items) {
+            val was =
+                item.meal
+                    ?.foods
+                    .orEmpty()
+                    .mapNotNull { known[it.id] }
+                    .firstOrNull(taken::add)
+            if (was != null) keys[item.id] = was
+        }
+        for (item in next.items) {
+            if (item.id in keys) continue
+            // Its first food was another card's, and that has its id still.
+            var key = item.id
+            while (!taken.add(key)) key += "'"
+            keys[item.id] = key
+        }
+        return copy(screen = next, cards = keys.filter { (id, key) -> id != key })
+    }
+
+    /**
+     * Whether [food] is on its way out of the log, though [screen] has it still: that's a day from before it was gone, asked for by
+     * something else. In a day from after that it's back in the log, by an Undo.
+     */
+    fun isGoing(food: MacroFoodRow): Boolean = screen != null && screen.revision < (deleted[food.id] ?: return false)
+}
 
 /** The days over the page, to choose from: a day's own ([MacroLogDay.week]), whichever day it was sent with. */
 data class MacroLogStrip(
@@ -194,7 +240,7 @@ class MacroLogViewModel(
                     mutableState.update {
                         val opens = it.opens || opensAgain || it.screen?.day != answer.value.day
                         val strip = MacroLogStrip(answer.value.today, answer.value.week)
-                        MacroLogState(request.day, answer.value, strip, problem = null, opens)
+                        it.with(answer.value).copy(day = request.day, strip = strip, problem = null, opens = opens)
                     }
                     opensAgain = false
                 }
@@ -235,8 +281,13 @@ class MacroLogViewModel(
     /** Everything a past day has still to catch up. */
     fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
 
-    fun delete(food: MacroFoodRow) = delete(food.fullName, listOf(food.id))
+    /** Takes a food out of the log. It [isGoing][MacroLogState.isGoing] from now until the page has a day without it. */
+    fun delete(food: MacroFoodRow) {
+        // Swiped again before its row had heard that it's going.
+        if (!state.value.isGoing(food)) delete(food.fullName, listOf(food.id))
+    }
 
+    /** The same for a meal's foods. */
     fun delete(meal: MacroMealCard) = delete(meal.title, meal.foods.map { it.id })
 
     /** It's for the day the tap was made on, which is the one shown and not yet another that has been chosen. */
@@ -257,7 +308,25 @@ class MacroLogViewModel(
         ids: List<String>,
     ) {
         val request = MacroFoodsRequest(newAction(), ids)
-        viewModelScope.launch { model.deleteFoods(request, name) }
+        mutableState.update { it.copy(deleted = it.deleted + ids.associateWith { Long.MAX_VALUE }) }
+        viewModelScope.launch {
+            val gone =
+                when (val answer = model.deleteFoods(request, name)) {
+                    is BridgeResult.Ok -> {
+                        answer.value
+                            .takeIf { it.canRetry == null }
+                            ?.status
+                            ?.revision
+                    }
+
+                    is BridgeResult.Failed -> {
+                        null
+                    }
+                }
+            mutableState.update {
+                it.copy(deleted = if (gone == null) it.deleted - ids else it.deleted + ids.associateWith { gone })
+            }
+        }
     }
 
     private fun newAction() = UUID.randomUUID().toString()

@@ -82,8 +82,8 @@ object ReceiptText {
     ): String = if (name == null) get(any) else get(one, name)
 
     /**
-     * "Logged Greek yogurt · 165 kcal", and how many the store passed over when it took only some. Null when there's nothing to
-     * say.
+     * "Logged Greek yogurt · 165 kcal", and how many the store passed over when it took only some, which is said whatever was done.
+     * Null when there's nothing to say.
      */
     fun line(
         receipt: MacroReceipt,
@@ -95,8 +95,8 @@ object ReceiptText {
             val all = receipt.foods + unsaved
             return strings.plural(R.plurals.receipt_not_undone_foods, all, unsaved, all)
         }
-        val done = done(receipt, strings, locale) ?: return null
         val not = strings.plural(R.plurals.receipt_not_saved_foods, unsaved, unsaved)
+        val done = done(receipt, strings, locale) ?: return not
         return strings.get(R.string.receipt_some_not_saved, done, not)
     }
 

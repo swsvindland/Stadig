@@ -270,6 +270,21 @@ struct HealthBackfillTests {
         #expect(backfill.ledger.count == oddTimes.count * 4 && backfill.ledger.values.allSatisfy { !$0.written })
     }
 
+    @Test("a real date's version is its milliseconds, and a damaged one's is beaten by the next edit's")
+    func versionsOfAnyDate() {
+        for days in 0..<4_000 {
+            for part in [0, 0.000_4, 0.000_5, 0.123_456_7, 0.999_6] {
+                let date = Date(timeIntervalSince1970: Double(days) * 10 * 86_400 + part)
+                #expect(date.healthVersion == Int((date.timeIntervalSince1970 * 1000).rounded()))
+            }
+        }
+        for milliseconds in [1e300, -1e300, 9_223_372_036_854_775_808] {
+            let damaged = Date(timeIntervalSince1970: milliseconds / 1000).healthVersion
+            #expect(damaged == 0)
+            #expect(!HealthBackfill.isCurrent(damaged, now.healthVersion), "an edit made now is written over it")
+        }
+    }
+
     @Test("samples an earlier version wrote with a truncated version aren't written again")
     func truncatedVersionsAreCurrent() async {
         for time in oddTimes {

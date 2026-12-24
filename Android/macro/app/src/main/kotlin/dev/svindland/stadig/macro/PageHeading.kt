@@ -53,7 +53,19 @@ internal fun PageHeading(
 internal fun shortDate(
     day: String,
     locale: Locale,
+): String = date(day, "EEEMMMd", locale)
+
+/** "Monday, December 14", for a screen reader. */
+internal fun longDate(
+    day: String,
+    locale: Locale,
+): String = date(day, "EEEEMMMMd", locale)
+
+private fun date(
+    day: String,
+    skeleton: String,
+    locale: Locale,
 ): String =
     DateTimeFormatter
-        .ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale)
+        .ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
         .format(LocalDate.parse(day))

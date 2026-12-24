@@ -132,7 +132,8 @@ public enum BodyFacts {
         public var change: Double
         /// How much it moves in a week, whichever way.
         public var perWeek: Double
-        /// What a chart of it covers: the first mark to the last, every point inside.
+        /// What a chart of it covers: the first mark to the last, every point inside but for the rounding error an
+        /// inch kept in centimetres comes back with.
         public var domain: ClosedRange<Double>
         /// Two to four round values to draw lines at, lowest first.
         public var marks: [Double]
@@ -155,12 +156,17 @@ public enum BodyFacts {
 
     /// Round values around a line from its lowest to its highest: the finest steps of 0.5, 1, 2, 5, 10 and
     /// so on that take four marks or fewer. They start near the line, not at zero, where a waist's change
-    /// couldn't be seen. A line that's flat on a mark gets one either side.
+    /// couldn't be seen. Only a lowest value under one step starts them there, and that takes a highest over
+    /// twice the lowest (1.8 beside 86, a slip of the tape), or a waist of half a unit: no real one does.
+    /// A line that's flat on a mark gets one either side.
     static func marks(from lowest: Double, to highest: Double) -> [Double] {
         var step = 0.5
         var decade = 1.0
         var next = 0
-        func ends() -> (low: Double, high: Double) { ((lowest / step).rounded(.down), (highest / step).rounded(.up)) }
+        // A hair past a mark is on it: 26 in is kept as 66.04 cm and comes back as 26.000000000000004, and the
+        // mark above that would leave a flat line on the chart's edge.
+        let hair = 1e-9
+        func ends() -> (low: Double, high: Double) { ((lowest / step + hair).rounded(.down), (highest / step - hair).rounded(.up)) }
         while ends().high - ends().low > 3 {
             step = [1, 2, 5][next] * decade
             next += 1

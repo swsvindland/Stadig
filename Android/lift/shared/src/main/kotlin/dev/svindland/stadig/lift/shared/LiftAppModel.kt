@@ -315,6 +315,62 @@ class LiftAppModel(
     }
 
     /**
+     * Plan, with the clock and zone of now. The state doesn't move: asking changes nothing the person has. What Swift puts in order on
+     * its first call it does for the status this model reads as it's made, and that answer sets the state.
+     */
+    suspend fun plan(): BridgeResult<PlanScreen> {
+        val zoneId = knownZone()
+        return bridge.plan(clock(), zoneId)
+    }
+
+    /** A day of the block [mesocycleId] in full, as [plan]. An answer without a day closes its page: the block or the day has gone. */
+    suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+    ): BridgeResult<PlanDayScreen> {
+        val zoneId = knownZone()
+        return bridge.planDay(mesocycleId, dayId, clock(), zoneId)
+    }
+
+    /** What a lift can be swapped for until the block ends, as [plan]. */
+    suspend fun programSwap(request: ProgramSwapRequest): BridgeResult<ProgramSwapScreen> {
+        val zoneId = knownZone()
+        return bridge.programSwap(request, clock(), zoneId)
+    }
+
+    /**
+     * The next block's sheet after [request], with the clock and zone of now. Every answer sets [AppState.Ready] with its status, not
+     * only a start's: the phase question's is saved before there's a plan to start. A failure leaves the state as it was and is the
+     * caller's to [say]. The same start can then be made again: it saves the plan once.
+     */
+    suspend fun nextBlock(request: NextBlockRequest): BridgeResult<NextBlockScreen> {
+        val zoneId = knownZone()
+        val result = bridge.nextBlock(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
+
+    /** A tap on Plan or an exercise's page that writes, as [todayAnswer]. One that fails can be taken again. */
+    suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.planAnswer(answer, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** The page of the exercise [exerciseId], as [plan]. What its buttons change goes through [planAnswer], and it's asked again after. */
+    suspend fun exercise(exerciseId: String): BridgeResult<ExerciseScreen> {
+        val zoneId = knownZone()
+        return bridge.exercise(exerciseId, clock(), zoneId)
+    }
+
+    /** The session in progress for the bar over the tabs, as [plan]. */
+    suspend fun liveBar(): BridgeResult<LiveBarScreen> {
+        val zoneId = knownZone()
+        return bridge.liveBar(clock(), zoneId)
+    }
+
+    /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
      * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the

@@ -76,6 +76,28 @@ public struct ReplanTarget: Hashable, Sendable {
     /// planned that's rebuilt.
     public var plansNext: Bool { deload != nil && !waiting }
 
+    /// Whether the plan is out of step: something Stadig Lift can tell has moved since. Plan's card and
+    /// Today's row are there only then.
+    public var outOfStep: Bool { !drift.isEmpty }
+
+    /// Whether the rebuilt block starts today, not on a later day.
+    public func startsToday(_ today: Day) -> Bool { start == today }
+
+    /// What a replan is offered as, wherever it's named: a menu, or its sheet's title.
+    public enum Offer: String, Sendable {
+        /// The next block, already planned, rebuilt.
+        case waiting
+        /// The next block, planned to start before the deload running now would end.
+        case startNext
+        /// The block running now, rebuilt.
+        case thisBlock
+    }
+
+    public var offer: Offer {
+        if waiting { return .waiting }
+        return plansNext ? .startNext : .thisBlock
+    }
+
     /// What a replan does to the plan: which sentence its sheet says, in this order.
     public enum Effect: String, Sendable {
         /// The next block from `start`, the deload ending the day before.

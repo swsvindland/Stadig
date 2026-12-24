@@ -3,4 +3,6 @@
 *.bin binary
 
 # SQLite's amalgamation, vendored unedited (Scripts/android.sh android_sqlite_update): not reviewed or diffed.
-Packages/SystemRecords/Sources/CSQLite/** linguist-vendored -diff
+# The two files by name, so anything else that turns up in the folder shows in a diff.
+Packages/SystemRecords/Sources/CSQLite/sqlite3.c linguist-vendored -diff
+Packages/SystemRecords/Sources/CSQLite/include/sqlite3.h linguist-vendored -diff

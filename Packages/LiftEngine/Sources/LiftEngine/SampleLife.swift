@@ -58,21 +58,18 @@ extension SampleLifter {
                     profile: profile, settings: settings, gym: gym, catalog: catalog, sessions: sessions, activities: activities,
                     measurements: measurements, mesocycles: mesocycles, nutrition: nutrition, today: today, now: setUp))
         }
-        // The apps move a block's end to a Sunday when they read it.
-        func aligned(_ mesocycle: Mesocycle) -> Mesocycle { LiftReading.weekAligned([mesocycle], today: today).first ?? mesocycle }
-
-        // The assessment as finishing setup today starts it, then moved back to the first day.
+        // The assessment as finishing setup on the first day starts it, read as the apps read it today. Made for today and moved back,
+        // it would keep an end four weeks from today.
         let atSetup = LiftSnapshot(
             profile: profile, settings: settings, gym: gym, catalog: catalog, mesocycles: [], nutrition: nutrition, analysis: analyse([]),
             bodyweightKg: 82, today: today)
-        var block = aligned(atSetup.generate(kind: .assessment, start: today))
+        var block = atSetup.generate(kind: .assessment, start: start)
+        block = LiftReading.weekAligned([block], today: today).first ?? block
         measurements.append(
             BodyMeasurements(
                 day: today.adding(days: -2), neckCm: 39, shouldersCm: 116.5, chestCm: 104.5, waistCm: 85,
                 naturalWaistCm: 81, hipsCm: 93.5, glutesCm: 100, armLeftCm: 35.6, armRightCm: 37.4,
                 thighLeftCm: 58.5, thighRightCm: 58.6, calfLeftCm: 38.1, calfRightCm: 38.2))
-        block.block.start = start
-        block = aligned(block)
         block.createdAt = setUp
         block.updatedAt = setUp
         settings.assessmentStart = start

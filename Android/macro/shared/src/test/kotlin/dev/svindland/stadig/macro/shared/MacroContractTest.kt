@@ -55,6 +55,21 @@ class MacroContractTest {
     }
 
     @Test
+    fun theComposersRequestsMatch() {
+        assertMatches("macro-composer-request.json", ComposerFixtures.TYPED_ON)
+        assertMatches("macro-composer-log.json", ComposerFixtures.LOG)
+    }
+
+    @Test
+    fun whatsTypedMatches() {
+        assertMatches("macro-composer.json", ComposerFixtures.TYPED)
+        assertMatches("macro-composer-logged.json", ComposerFixtures.LOGGED)
+    }
+
+    @Test
+    fun anEmptyFieldMatches() = assertMatches("macro-composer-empty.json", ComposerFixtures.EMPTY)
+
+    @Test
     fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
 
     @Test
@@ -67,8 +82,8 @@ class MacroContractTest {
     }
 
     /**
-     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain] and [MacroRelativeDays] have for them, and no name Swift
-     * hasn't.
+     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays] and [MacroNamedDays] have for them, and
+     * no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -77,6 +92,8 @@ class MacroContractTest {
         assertEquals(again.toSet(), names(MacroAgain::class.java))
         val days = BridgeJson.decodeFromString<List<String>>(resource("macro-relative-days.json"))
         assertEquals(days.toSet(), names(MacroRelativeDays::class.java))
+        val named = BridgeJson.decodeFromString<List<String>>(resource("macro-named-days.json"))
+        assertEquals(named.toSet(), names(MacroNamedDays::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -333,6 +350,9 @@ class MacroContractTest {
         /** Every kind of receipt Swift can send. */
         val RECEIPT_KINDS: List<String> = BridgeJson.decodeFromString(resource("macro-receipt-kinds.json"))
 
+        /** Those of them that no call sends yet. */
+        val UNSENT_KINDS: Set<String> = BridgeJson.decodeFromString(resource("macro-receipt-kinds-unsent.json"))
+
         private val GOLDENS: List<Pair<String, KType>> =
             listOf(
                 "macro-app-status.json" to typeOf<MacroAppStatus>(),
@@ -366,6 +386,11 @@ class MacroContractTest {
                 "macro-today-first-day.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-places.json" to typeOf<List<MacroTodayPlace>>(),
                 "macro-week-lines.json" to typeOf<List<MacroWeekLine>>(),
+                "macro-composer-request.json" to typeOf<MacroComposerRequest>(),
+                "macro-composer.json" to typeOf<MacroComposerScreen>(),
+                "macro-composer-empty.json" to typeOf<MacroComposerScreen>(),
+                "macro-composer-log.json" to typeOf<MacroComposerLog>(),
+                "macro-composer-logged.json" to typeOf<MacroComposerLogged>(),
             )
     }
 }

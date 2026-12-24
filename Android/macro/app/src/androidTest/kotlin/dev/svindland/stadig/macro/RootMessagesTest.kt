@@ -20,6 +20,7 @@ import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -166,11 +167,13 @@ class RootMessagesTest {
     /** What Swift can do and this app has no words for yet. Kept, it would be there to be said for as long as the app is open. */
     @Test
     fun whatThereAreNoWordsForIsLetGo() {
-        val before = foods().size
+        val kinds = CopyOnWriteArrayList<String?>()
+        // In place, as each is set: one that came and went between two of its turns would be missed.
+        app.scope.launch(Dispatchers.Unconfined) { model.news.collect { kinds += it?.receipt?.kind } }
         bridge.nextKind.set("somethingNewer")
         delete()
-        rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().size < before }
-        rule.waitUntil(timeoutMillis = 10_000) { model.news.value == null }
+        rule.waitUntil(timeoutMillis = 10_000) { kinds.size == 3 }
+        assertEquals(listOf(null, "somethingNewer", null), kinds)
         assertEquals(0, count("toast"))
     }
 

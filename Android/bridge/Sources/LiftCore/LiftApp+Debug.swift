@@ -4,15 +4,18 @@ import Foundation
 import LiftEngine
 import SystemCore
 
-// The debug entry Android's `-seedSampleData`, `-forgotClass`, `-gymSauna`, `-askRecovery`, `-startSession` and `-sessionAt` launch
-// arguments use: the same states iOS's debug launch reaches, by the same names, so a screen can be looked at without living three
-// weeks or playing a session to it (`SampleLifter` does both; its rules are LiftEngine's). Kotlin calls it in debug builds only (P72);
-// a release build never does.
+// The debug entry Android's `-seedSampleData`, `-outOfStep`, `-strengthBlock`, `-forgotClass`, `-gymSauna`, `-askRecovery`,
+// `-startSession` and `-sessionAt` launch arguments use: the same states iOS's debug launch reaches, by the same names, so a screen can
+// be looked at without living three weeks or playing a session to it (`SampleLifter` does both; its rules are LiftEngine's). Kotlin
+// calls it in debug builds only (P72); a release build never does.
 
 extension LiftApp {
     /// Moves the app to the states a debug launch asks for (a `DebugSession`), in iOS's order, and returns the status as `BridgeJSON`
     /// of an `AppStatus`:
     /// - `seedSampleData`: the sample lifter's three weeks (`SampleLifter.life`), in a store with nobody in it;
+    /// - `outOfStep`: a training block in the assessment's place from today, then a schedule of a day a week more, so Plan and Today say
+    ///   it's out of step;
+    /// - `strengthBlock`: a block for strength alone in the assessment's place from today, for its effort and its fast sets;
     /// - `forgotClass`: the Thursday class of the week Today asks about is unlogged, and setup dated three weeks back so it's asked about;
     /// - `gymSauna`: the gym gets a sauna;
     /// - `askRecovery`: the gym is one from before setup asked about a sauna, with neither room, so Today asks;
@@ -24,6 +27,8 @@ extension LiftApp {
         let arguments: DebugSession = try Self.decode(argumentsJSON)
         try restoreLive(moment)
         if arguments.seedSampleData { try seedSampleLifter(moment) }
+        if arguments.outOfStep { try fallOutOfStep(moment) }
+        if arguments.strengthBlock { try startStrengthBlock(moment) }
         if arguments.forgotClass { try forgetClass(moment) }
         if arguments.gymSauna { try addSauna(moment) }
         if arguments.askRecovery { try unanswerRecovery(moment) }
@@ -53,6 +58,39 @@ extension LiftApp {
         try save(life.activities.map { ActivityRecord(log: $0, updatedAt: moment.now) })
         try save(life.mobility.map { MobilityRecord($0, updatedAt: moment.now) })
         try save([BenchmarkRecord(life.benchmark, updatedAt: moment.now)])
+        try reload(moment)
+    }
+
+    /// `-outOfStep`: the block first, planned for the days there were.
+    private func fallOutOfStep(_ moment: Moment) throws(LiftCoreError) {
+        guard try inAssessment(moment) else { return }
+        try replaceAssessment(moment)
+        try editProfile(moment) { $0.schedule.daysPerWeek = min(7, $0.schedule.daysPerWeek + 1) }
+    }
+
+    /// `-strengthBlock`: the goal first, for the block to be planned for it.
+    private func startStrengthBlock(_ moment: Moment) throws(LiftCoreError) {
+        guard try inAssessment(moment) else { return }
+        try editProfile(moment) { $0.goals = [.stronger] }
+        try replaceAssessment(moment)
+    }
+
+    private func inAssessment(_ moment: Moment) throws(LiftCoreError) -> Bool {
+        try current(moment).analysis?.mesocycle?.block.kind == .assessment
+    }
+
+    /// A training block from today, as iOS's launch accepts one: for the phase the analysis has, not the one the sheet would ask about.
+    private func replaceAssessment(_ moment: Moment) throws(LiftCoreError) {
+        guard let snapshot = try current(moment).snapshot else { return }
+        try accept(next: generated(.standard, from: moment.today, snapshot, moment), moment)
+        try reload(moment)
+    }
+
+    private func editProfile(_ moment: Moment, _ change: (inout SharedProfile) -> Void) throws(LiftCoreError) {
+        guard var profile = try current(moment).profile else { return }
+        change(&profile)
+        profile.updatedAt = moment.now
+        try save([ProfileRecord(profile)])
         try reload(moment)
     }
 

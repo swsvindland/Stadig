@@ -137,6 +137,32 @@ class ContractTest {
     }
 
     @Test
+    fun thePlanScreensDecodeAndEncodeBack() {
+        assertRoundTrips<PlanScreen>("plan-screen.json")
+        assertRoundTrips<PlanScreen>("plan-screen-empty.json")
+        assertRoundTrips<PlanDayScreen>("plan-day-screen.json")
+        assertRoundTrips<ProgramSwapRequest>("program-swap-request.json")
+        assertRoundTrips<ProgramSwapScreen>("program-swap-screen.json")
+    }
+
+    @Test
+    fun theExerciseScreensDecodeAndEncodeBack() {
+        assertRoundTrips<ExerciseScreen>("exercise-screen.json")
+        assertRoundTrips<ExerciseScreen>("exercise-screen-drill.json")
+        assertRoundTrips<ExerciseScreen>("exercise-screen-injured.json")
+    }
+
+    @Test
+    fun whatPlanChangesDecodesAndEncodesBack() {
+        assertRoundTrips<NextBlockRequest>("next-block-request.json")
+        assertRoundTrips<NextBlockScreen>("next-block-question.json")
+        assertRoundTrips<NextBlockScreen>("next-block-plan.json")
+        assertRoundTrips<NextBlockScreen>("next-block-nothing.json")
+        assertRoundTrips<PlanAnswer>("plan-answer.json")
+        assertRoundTrips<LiveBarScreen>("live-bar.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -583,6 +609,20 @@ class ContractTest {
                 "activity-screen.json" to typeOf<ActivityScreen>(),
                 "check-in-request.json" to typeOf<CheckInRequest>(),
                 "check-in-screen.json" to typeOf<CheckInScreen>(),
+                "plan-screen.json" to typeOf<PlanScreen>(),
+                "plan-screen-empty.json" to typeOf<PlanScreen>(),
+                "plan-day-screen.json" to typeOf<PlanDayScreen>(),
+                "program-swap-request.json" to typeOf<ProgramSwapRequest>(),
+                "program-swap-screen.json" to typeOf<ProgramSwapScreen>(),
+                "exercise-screen.json" to typeOf<ExerciseScreen>(),
+                "exercise-screen-drill.json" to typeOf<ExerciseScreen>(),
+                "exercise-screen-injured.json" to typeOf<ExerciseScreen>(),
+                "next-block-request.json" to typeOf<NextBlockRequest>(),
+                "next-block-question.json" to typeOf<NextBlockScreen>(),
+                "next-block-plan.json" to typeOf<NextBlockScreen>(),
+                "next-block-nothing.json" to typeOf<NextBlockScreen>(),
+                "plan-answer.json" to typeOf<PlanAnswer>(),
+                "live-bar.json" to typeOf<LiveBarScreen>(),
                 "session-request.json" to typeOf<SessionRequest>(),
                 "finish-request.json" to typeOf<FinishRequest>(),
                 "finish-result.json" to typeOf<FinishResult>(),
@@ -673,6 +713,7 @@ class ContractTest {
                             actionable = false,
                         ),
                     ),
+                replan = TodayReplanView(waiting = false, reason = "Planned for 4 days a week; you now train 5."),
                 recovery =
                     RecoveryQuestionView(
                         rooms =
@@ -808,6 +849,7 @@ class ContractTest {
                 scores = emptyList(),
                 assessment = null,
                 actions = emptyList(),
+                replan = null,
                 recovery = null,
                 quests = emptyList(),
                 declared = emptyList(),

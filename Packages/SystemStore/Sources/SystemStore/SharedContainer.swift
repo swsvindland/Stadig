@@ -171,7 +171,8 @@ public struct SharedContainer: Sendable {
     }
 
     /// Restores files from a backup, merging: a file whose copy on disk is newer (a later
-    /// `writtenAt`, or a newer schema version) is left alone; everything else is written. Throws,
+    /// `writtenAt`, or a newer schema version) is left alone; everything else is written. One that says a damaged date is
+    /// older than any real one (`Date.asStamp`), so it's replaced, and never replaces. Throws,
     /// writing nothing, if any path is empty, absolute or climbs out of the container.
     public func restore(_ files: [String: Data]) throws {
         try merge(files)
@@ -190,7 +191,7 @@ public struct SharedContainer: Sendable {
                 if let existing = try? Data(contentsOf: url) {
                     if existing == target.data { return }
                     if let onDisk = EnvelopeHeader.read(existing), let incoming = EnvelopeHeader.read(target.data),
-                        onDisk.schemaVersion > incoming.schemaVersion || onDisk.writtenAt > incoming.writtenAt
+                        onDisk.schemaVersion > incoming.schemaVersion || onDisk.writtenAt.asStamp > incoming.writtenAt.asStamp
                     {
                         return
                     }
@@ -310,7 +311,7 @@ public struct SharedKey<T: Codable & Sendable>: Sendable {
         guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw SystemStoreError.payloadNotAnObject(kind: path)
         }
-        for version in header.schemaVersion..<schemaVersion {
+        for version in RecordCoding.steps(from: header.schemaVersion, to: schemaVersion) {
             try migrate?(&json, version)
             json["schemaVersion"] = version + 1
         }

@@ -84,25 +84,27 @@ class ReceiptTextTest {
     }
 
     /**
-     * Every kind Swift can send is said, or silent on purpose, or here until it has its words: the edit sheet's, the moves' and
-     * copies', the meals' and the weigh-in's come with their screens (Tasks 11 and 12). One that isn't would be done and not said.
+     * Every kind Swift sends is said, or silent on purpose: any other would be done and not said. Those it has no call for yet are in
+     * a list of its own, which it holds its calls to (`MacroReceiptKind.unsent`): what comes off that list needs its words here.
      */
     @Test
-    fun everyKindHasItsWordsOrOwesThem() {
-        val owed =
-            setOf(
-                MacroReceipts.MOVED,
-                MacroReceipts.COPIED,
-                MacroReceipts.MEAL_SAVED,
-                MacroReceipts.MEAL_UPDATED,
-                MacroReceipts.MEAL_DELETED,
-                MacroReceipts.WEIGHED_IN,
-                MacroReceipts.SAVED,
-            )
+    fun everyKindThatIsSentHasItsWords() {
         // A refusal is said as what failed.
         val unsaid = MacroContractTest.RECEIPT_KINDS.filter { line(receipt(it, "Lunch")) == null }.toSet()
-        assertEquals(owed + ReceiptText.SILENT + REFUSALS, unsaid)
+        assertEquals(ReceiptText.SILENT + REFUSALS, unsaid - MacroContractTest.UNSENT_KINDS)
         for (kind in REFUSALS) assertNotNull(failed(MacroDoing.SAVE, "Lunch", receipt(kind)), kind)
+    }
+
+    /** Done in part, it's never let go of unsaid: not even by a kind that is silent, or that there are no words for. */
+    @Test
+    fun whatWasNotSavedIsSaidWhateverWasDone() {
+        assertEquals("Couldn't save 1 food", line(receipt("somethingNewer", foods = 2).copy(unsaved = 1)))
+        assertEquals("Couldn't save 2 foods", line(receipt(MacroReceipts.NOTHING, foods = 0).copy(unsaved = 2)))
+        for (kind in MacroContractTest.RECEIPT_KINDS - REFUSALS) {
+            val some = receipt(kind, foods = 2).copy(unsaved = 1)
+            assertNotNull(line(some), kind)
+            assertFalse(some.isSilent, kind)
+        }
     }
 
     @Test

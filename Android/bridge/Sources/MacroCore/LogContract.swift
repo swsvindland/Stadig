@@ -17,6 +17,9 @@ struct MacroLogRequest: Codable, Equatable {
 /// A day of the Log tab: the strip of days over it, its line, and its cards in order.
 struct MacroLogDay: Codable, Equatable {
     var day: String
+    /// How the composer names it, as in "Add food to Tuesday": a `NearDay` raw value, "today", "weekday" or, for one said by its date,
+    /// "date".
+    var named: String
     var today: String
     /// Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers.
     var past: Bool
@@ -260,6 +263,10 @@ enum MacroReceiptKind: String, CaseIterable {
     }
 
     var wrote: Bool { self != .nothing && canRetry == nil }
+
+    /// Those no call answers with yet, and that Kotlin has no words for: it would do them and say nothing. `once` holds the calls to
+    /// this and Kotlin's ReceiptTextTest the words, over `macro-receipt-kinds-unsent.json`. A call that brings one takes it out of here.
+    static let unsent: Set<MacroReceiptKind> = [.moved, .copied, .mealSaved, .mealUpdated, .mealDeleted, .weighedIn, .saved]
 }
 
 /// A weight as it's shown, with a point for its mark.

@@ -40,11 +40,17 @@ public struct ExercisePage: Sendable {
     public var domain: ClosedRange<Double>
     /// The days under the line: the first, the middle and the last. Empty for a single day.
     public var scale: [Day]
+    /// Whether the last of them is today, and is said so.
+    public var endsToday: Bool
     public var substitutes: [Exercise]
 
-    public init(_ exercise: Exercise, snapshot: LiftSnapshot) {
+    /// One session is a point, not a line.
+    public var drawsLine: Bool { points.count >= 2 }
+
+    /// The days are the time zone's: a session late in the evening is another day's somewhere else.
+    public init(_ exercise: Exercise, snapshot: LiftSnapshot, timeZone: TimeZone = .current) {
         let unit = snapshot.gym.unit
-        let record = snapshot.record(for: exercise)
+        let record = snapshot.record(for: exercise, timeZone: timeZone)
         self.record = record
         let sentence = record.trendSentence(unit: unit)
         self.sentence = sentence
@@ -70,6 +76,7 @@ public struct ExercisePage: Sendable {
         } else {
             scale = []
         }
+        endsToday = scale.last == snapshot.today
         substitutes = snapshot.swapCandidates(for: exercise.id, limit: 8)
     }
 
@@ -82,8 +89,9 @@ public struct ExercisePage: Sendable {
 
 extension LiftSnapshot {
     /// The person's own history with an exercise.
-    public func record(for exercise: Exercise) -> ExerciseRecord {
-        ExerciseRecord.of(analysis?.history[exercise.id] ?? [], exercise: exercise, trust: analysis?.trust ?? TrustState(prior: 0.5))
+    public func record(for exercise: Exercise, timeZone: TimeZone = .current) -> ExerciseRecord {
+        ExerciseRecord.of(
+            analysis?.history[exercise.id] ?? [], exercise: exercise, trust: analysis?.trust ?? TrustState(prior: 0.5), timeZone: timeZone)
     }
 }
 
@@ -113,6 +121,8 @@ public struct ExerciseStanding: Sendable {
 
     /// Set aside or an injury's say comes before the numbers; where it is in the block, after them.
     public var comesFirst: Bool { aside || !injuries.isEmpty }
+    /// Whether there's anything to say of it at all.
+    public var saysAnything: Bool { comesFirst || !days.isEmpty }
 
     public init(_ exercise: Exercise, block: Mesocycle?, settings: LiftSettings, lifeModes: [LifeModePeriod], today: Day) {
         let roles = Set(block?.days.flatMap(\.strengthSlots).filter { $0.exerciseID == exercise.id }.map(\.role) ?? [])

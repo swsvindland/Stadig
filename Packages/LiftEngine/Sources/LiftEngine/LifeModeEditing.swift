@@ -8,6 +8,17 @@ public enum LifeModeChoice: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
+    /// The choice a period of this kind was made from.
+    public init(_ kind: LifeModeKind) {
+        self =
+            switch kind {
+            case .vacation: .vacation
+            case .crunch: .crunch
+            case .injury: .injury
+            case .illness: .illness
+            }
+    }
+
     /// A new period as its editor opens: a vacation a week from `today` for a week; a crunch from today for a
     /// week, with the default dials; an injury (no part yet, mild) or a head cold from today, open-ended.
     public func newPeriod(today: Day, app: AppID) -> LifeModePeriod {

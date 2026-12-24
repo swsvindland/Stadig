@@ -147,6 +147,28 @@ extension MacroCoreSuites {
             #expect(try keys("macro-receipt-deleted.json")["toDay"] == nil, "left out, not null")
         }
 
+        @Test func theComposersRequestsMatchTheContract() throws {
+            try check(MacroComposerRequest.contractTypedOn, against: "macro-composer-request.json")
+            try check(MacroComposerLog.contractEveryField, against: "macro-composer-log.json")
+            let all = try keys("macro-composer-log.json")
+            #expect(all.count == Mirror(reflecting: MacroComposerLog.contractEveryField).children.count, "every field is in the file")
+        }
+
+        @Test func whatsTypedMatchesTheContract() throws {
+            let typed = MacroComposerScreen.contractTyped
+            try check(typed, against: "macro-composer.json")
+            // Every field of each type has a value somewhere in it, so the file names them all.
+            let types: [Any] = [typed, typed.matches[0], typed.earlier[0], typed.tiles[0], typed.header]
+            for child in types.flatMap({ Mirror(reflecting: $0).children }) { #expect(!"\(child.value)".hasPrefix("nil"), "\(child.label ?? "")") }
+            try check(MacroComposerLogged.contractEveryField, against: "macro-composer-logged.json")
+        }
+
+        @Test func anEmptyFieldMatchesTheContract() throws {
+            let screen = try MacroComposerScreen.contractEmpty()
+            #expect(screen.tiles.count == 2 && screen.goesWith == nil && screen.header.after == nil)
+            try check(screen, against: "macro-composer-empty.json")
+        }
+
         /// Plan at the five times there are: in the assessment, ready to start, in a cut's decision week on its Sunday, in a slow gain
         /// under the person's own targets with a change to it found, and ill the day after the plan is over.
         @Test func planMatchesTheContract() throws {
@@ -300,10 +322,13 @@ extension MacroCoreSuites {
         }
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
-        /// `MacroReceipts`, `MacroAgain` and `MacroRelativeDays`.
+        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays` and `MacroNamedDays`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
+            try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
             try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
+            // Kotlin's ReceiptTextTest has words for all but these.
+            try check(MacroReceiptKind.allCases.filter(MacroReceiptKind.unsent.contains).map(\.rawValue), against: "macro-receipt-kinds-unsent.json")
             try check(MacroAgainKind.allCases.map(\.rawValue), against: "macro-again-kinds.json")
         }
 
@@ -359,6 +384,60 @@ extension MacroReceipt {
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
         kind: "deleted", name: "Yogurt, Greek, plain, nonfat", foods: 1, kcal: 165, toNow: false, undo: 8, status: .contractOnboarded)
+}
+
+extension MacroComposerRequest {
+    /// Typed on for yesterday while two foods were logged, one of them nothing: `macro-composer-request.json`, and Kotlin's fixture too.
+    static let contractTypedOn = MacroComposerRequest(
+        text: "2 eggs, flurbx, ban", day: "2026-12-13", search: true, submitted: "2 eggs, flurbx", keeping: "flurbx")
+}
+
+extension MacroComposerLog {
+    /// `macro-composer-log.json`, and Kotlin's fixture too. No tap is on a match and a tile; this one is, so that the file names every
+    /// field.
+    static let contractEveryField = MacroComposerLog(
+        action: "5C0E7B1A-94D2-4F3B-8A6E-1D2F60C9B7E4", text: "300 kcal, greek", day: "2026-12-13", pick: "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465",
+        tile: "00000000-0000-0000-0000-000000000001-1765537500000")
+}
+
+extension MacroComposerLogged {
+    /// `macro-composer-logged.json`, and Kotlin's fixture too.
+    static let contractEveryField = MacroComposerLogged(receipt: .contractEveryField, keeping: "flurbx, t", find: "flurbx")
+}
+
+extension MacroComposerScreen {
+    /// A match and a food before it of each kind, and tiles: `macro-composer.json`, and Kotlin's fixture too. No answer has all of this;
+    /// this one does, so that the file names every field.
+    static let contractTyped = MacroComposerScreen(
+        text: "2 eggs, 300 kcal, flurbx, toast, greek", searching: true, hasCatalog: true,
+        matches: [
+            MacroMatch(
+                id: "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465", kind: "food", name: "Greek yogurt, lowfat", rest: "plain",
+                fullName: "Yogurt, Greek, plain, lowfat", amount: "1 container · 200 g", kcal: 146, protein: 20, marker: "🥣"),
+            MacroMatch(id: "2C9D4E77-61B0-4F0A-8E35-A7D1C6B09F12", kind: "quickAdd", name: "Quick add", fullName: "Quick add", kcal: 90, protein: 0),
+            MacroMatch(id: "E05B8A3D-9F46-4C2B-B1D7-3A6C8E4F7012", kind: "unmatched", name: "flurbx", fullName: "flurbx", kcal: 0, protein: 0),
+        ],
+        earlier: [
+            MacroComposerPart(text: "2 eggs", name: "Eggs", amount: "2 eggs", marker: "🥚", kcal: 180, unmatched: false),
+            MacroComposerPart(text: "300 kcal", kcal: 300, unmatched: false),
+            MacroComposerPart(text: "flurbx", unmatched: true),
+            MacroComposerPart(text: "toast", unmatched: false),
+        ],
+        tiles: [
+            MacroTile(
+                id: "00000000-0000-0000-0000-000000000001-1765537500000", name: "Apples", spokenName: "Apples, raw", fullName: "Apples, raw",
+                amount: "1 apple", kcal: 95, marker: "🍎")
+        ],
+        goesWith: "chicken",
+        header: MacroTypingHeader(reading: "left", now: 1_601, after: 975, fraction: 0.5625, protein: 82, carbs: 168, fat: 54), foods: 3)
+
+    /// Nothing typed on Monday, December 14, 2026 at 09:00, with what's usual then to tap: `macro-composer-empty.json`, and Kotlin's
+    /// fixture too.
+    static func contractEmpty() throws -> MacroComposerScreen {
+        var usual = (2...6).map { HandLog.food("Oatmeal", 320, at: HandLog.at(9, daysAgo: $0), id: contractID($0)) }
+        usual.append(HandLog.food("Apples, raw", 95, at: HandLog.at(9, 5, daysAgo: 6), id: contractID(7)))
+        return try HandLog.compose(try HandLog.app(usual), "")
+    }
 }
 
 /// An id that's the same in every run: "00000000-0000-0000-0000-000000000001".

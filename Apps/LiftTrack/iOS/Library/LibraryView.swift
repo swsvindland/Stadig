@@ -403,15 +403,14 @@ struct ExerciseDetailView: View {
 
     private func header(_ standing: ExerciseStanding) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(eyebrow(standing)).eyebrow(.accentColor)
+            Text(Self.eyebrow(exercise, standing)).eyebrow(.accentColor)
             Text(exercise.name)
                 .font(.system(size: nameSize, weight: .bold)).tracking(-0.8)
                 .foregroundStyle(Ink.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            // The steps say how to do it where there are any; the one-line cue is for the rest.
-            if !exercise.cue.isEmpty && guide == nil {
-                Text(exercise.cue).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+            if let cue = Self.cue(exercise) {
+                Text(cue).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             let worked = exercise.worked
             if !worked.isEmpty {
@@ -429,14 +428,19 @@ struct ExerciseDetailView: View {
     }
 
     /// "Main lift · Barbell" when the block uses it, else what it is: "Squat · Barbell", "Mobility drills · Band".
-    private func eyebrow(_ standing: ExerciseStanding) -> String {
+    static func eyebrow(_ exercise: Exercise, _ standing: ExerciseStanding) -> String {
         let first =
             switch standing.role {
             case .main: "Main lift"
             case .accessory: "Accessory"
-            default: exercise.kind == .strength ? exercise.pattern.label : exercise.kind.label
+            default: exercise.what
             }
         return "\(first) · \(exercise.equipment.label)"
+    }
+
+    /// The steps say how to do it where there are any; the one-line cue is for the rest.
+    static func cue(_ exercise: Exercise) -> String? {
+        exercise.cueWithoutSteps
     }
 
     @ViewBuilder
@@ -454,10 +458,12 @@ struct ExerciseDetailView: View {
         }
     }
 
+    static func hasStatus(_ standing: ExerciseStanding) -> Bool { standing.saysAnything }
+
     /// Set aside, ruled out by an injury, or in this block, with what to do about it.
     @ViewBuilder
     private func status(_ standing: ExerciseStanding) -> some View {
-        if standing.comesFirst || !standing.days.isEmpty {
+        if Self.hasStatus(standing) {
             VStack(alignment: .leading, spacing: 10) {
                 if !standing.days.isEmpty {
                     Label("In this block on \(standing.days.joined(separator: ", ")).", systemImage: "calendar")
@@ -519,7 +525,7 @@ struct ExerciseDetailView: View {
                             ratio(shown)
                         }
                     }
-                    if shown.record.trend.count >= 2 {
+                    if shown.drawsLine {
                         EstimateLine(points: shown.points, domain: shown.domain)
                             .accessibilityLabel("\(exercise.name) estimated one-rep max over time")
                             .accessibilityValue(shown.sentence ?? "")
@@ -752,7 +758,7 @@ struct ExerciseDetailContent {
         page = ExercisePage(exercise, snapshot: model.knownNow)
         points = page.points.map { Point(date: $0.day.date(), value: $0.value) }
         let dates = page.scale.map { Format.day($0, style: .dateTime.day().month(.abbreviated)) }
-        scale = page.scale.last == model.today ? dates.dropLast() + ["Today"] : dates
+        scale = page.endsToday ? dates.dropLast() + ["Today"] : dates
     }
 
     var record: ExerciseRecord { page.record }
@@ -761,6 +767,7 @@ struct ExerciseDetailContent {
     var bodyweightRatio: Double? { page.bodyweightRatio }
     /// The range the line is drawn over.
     var domain: ClosedRange<Double> { page.domain }
+    var drawsLine: Bool { page.drawsLine }
     var substitutes: [Exercise] { page.substitutes }
 
     /// Up in the good colour, down in the caution one, level and one session quiet.

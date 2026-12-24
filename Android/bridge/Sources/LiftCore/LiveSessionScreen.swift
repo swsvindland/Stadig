@@ -102,11 +102,11 @@ struct LiveSessionBuilder {
             for row in list.rows { rows.append(try setRow(row, of: item)) }
         }
         return FocusView(
-            itemID: item.id.uuidString, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
+            itemID: item.id.uuidString, exerciseID: item.exerciseID, name: exercise.name, style: facts.style?.rawValue, superset: facts.superset,
             block: facts.block.singular, muscle: facts.muscle, insteadOf: facts.insteadOf,
             supersetWarmup: live.supersetWarmupLine(item: index), advice: facts.advice,
             conditioning: item.plan.conditioning?.summary,
-            conditioningDone: conditioningDone(index), instructions: item.mobilityTest?.instructions,
+            conditioningDone: conditioningDone(index), instructions: item.mobilityTest?.instructions, howTo: facts.still,
             warmups: warmups, sets: rows)
     }
 
@@ -174,7 +174,7 @@ struct LiveSessionBuilder {
     private func other(_ index: Int, current: Bool, shown: Bool) throws(LiftCoreError) -> OtherRow {
         let item = live.items[index]
         var row = OtherRow(
-            itemID: item.id.uuidString, name: catalog.resolve(item.exerciseID).name, current: current, shown: shown,
+            itemID: item.id.uuidString, exerciseID: item.exerciseID, name: catalog.resolve(item.exerciseID).name, current: current, shown: shown,
             done: item.isDone && !item.skipped, skipped: false, conditioning: nil, block: nil, setsDone: nil, setsCount: nil,
             options: ItemOptionsView(ItemOptions.of(index, in: live, current: current, catalog: catalog)))
         switch ItemProgress.of(item, distance: distance) {
@@ -212,7 +212,8 @@ struct LiveSessionBuilder {
         let next = NextSetFacts.after(rest, in: live, catalog: catalog, increments: { increments(for: $0) })
         return RestView(
             startedMillis: Self.millis(rest.started), endsAtMillis: Self.millis(rest.endsAt),
-            filler: rest.filler.map { catalog.resolve($0).name }, logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
+            filler: rest.filler.map { catalog.resolve($0).name }, fillerID: rest.filler,
+            logged: JustLoggedFacts.after(rest, in: live).map(JustLoggedView.init),
             message: live.nextSetMessage, next: try next.map { facts throws(LiftCoreError) in try nextSet(facts) },
             upNext: live.current.map { catalog.resolve(live.items[$0.item].exerciseID).name })
     }

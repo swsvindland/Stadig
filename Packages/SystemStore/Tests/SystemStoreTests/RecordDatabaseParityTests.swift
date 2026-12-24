@@ -17,6 +17,19 @@ struct RecordDatabaseParityTests {
 
     private func records(_ data: Data) throws -> [BackupRecord] { try BackupFile(data: data).records }
 
+    /// A backup holding a lift an older app stored (`old`), and one from an app newer than this (`newer`).
+    private func olderAndNewer(_ old: UUID, _ newer: UUID) throws -> Data {
+        let backup = BackupFile(
+            app: .liftTrack, created: base,
+            records: [
+                BackupRecord(
+                    kind: "lift", uuid: old, updatedAt: at(40), schemaVersion: 1,
+                    payload: try v1Payload(id: old, title: "old d", reps: 3, updatedAt: at(40)), deleted: false),
+                BackupRecord(kind: "lift", uuid: newer, updatedAt: at(50), schemaVersion: 3, payload: Data(#"{"x":1}"#.utf8), deleted: false),
+            ])
+        return try SystemJSON.encoder().encode(backup)
+    }
+
     @Test func sameWritesReadTheSame() throws {
         let store = memoryStore()
         let database = try RecordDatabase.inMemory()
@@ -50,15 +63,7 @@ struct RecordDatabaseParityTests {
         store.delete(Lift.self, ids: [c.id])
         try database.delete(Lift.self, ids: [c.id], now: Date())
 
-        let backup = BackupFile(
-            app: .liftTrack, created: base,
-            records: [
-                BackupRecord(
-                    kind: "lift", uuid: d, updatedAt: at(40), schemaVersion: 1,
-                    payload: try v1Payload(id: d, title: "old d", reps: 3, updatedAt: at(40)), deleted: false),
-                BackupRecord(kind: "lift", uuid: e, updatedAt: at(50), schemaVersion: 3, payload: Data(#"{"x":1}"#.utf8), deleted: false),
-            ])
-        let data = try SystemJSON.encoder().encode(backup)
+        let data = try olderAndNewer(d, e)
         let storeSummary = try store.importBackup(data, app: .liftTrack, shared: nil)
         let databaseSummary = try database.importBackup(data, app: .liftTrack)
 
@@ -76,6 +81,70 @@ struct RecordDatabaseParityTests {
             #expect(x.kind == y.kind && x.uuid == y.uuid && x.updatedAt == y.updatedAt)
             #expect(x.schemaVersion == y.schemaVersion && x.payload == y.payload && x.deleted == y.deleted)
         }
+    }
+
+    /// A backup of one lift with a stamp the app can't write, as text.
+    private func backup(_ name: String, _ id: UUID, stamp: String) -> Data {
+        Data(
+            (#"{"format":"system-backup","formatVersion":1,"app":"liftTrack","created":0,"records":[{"kind":"lift","uuid":"\#(id)","#
+                + #""updatedAt":\#(stamp),"schemaVersion":2,"deleted":false,"#
+                + #""payload":{"id":"\#(id)","name":"\#(name)","notes":"","reps":5,"updatedAt":\#(stamp)}}]}"#).utf8)
+    }
+
+    /// Both stores after the same backups, in turn: what's kept, as the next backup has it.
+    private func kept(_ backups: [Data], then change: (RecordStore, RecordDatabase) throws -> Void = { _, _ in }) throws -> [BackupRecord] {
+        let store = memoryStore()
+        let database = try RecordDatabase.inMemory()
+        for data in backups {
+            #expect(try store.importBackup(data, app: .liftTrack, shared: nil) == database.importBackup(data, app: .liftTrack))
+        }
+        try change(store, database)
+        #expect(try database.all(Lift.self) == store.all(Lift.self) && database.all(Lift.self) == store.uncachedAll(Lift.self))
+        let fromStore = try records(store.exportBackup(app: .liftTrack, shared: nil))
+        let fromDatabase = try records(database.exportBackup(app: .liftTrack, created: base))
+        #expect(fromStore.map { RecordVersion($0) } == fromDatabase.map { RecordVersion($0) })
+        return fromStore
+    }
+
+    /// A stamp that can't be written counts as the oldest there is, in both: it's restored, loses to any real copy, and never
+    /// holds up a save or a delete.
+    @Test(arguments: ["1e300", "-1e300"]) func damagedStampsSettleTheSame(stamp: String) throws {
+        let id = UUID()
+        let damaged = backup("Damaged", id, stamp: stamp)
+        let real = backup("Real", id, stamp: "1000")
+        func name(_ record: BackupRecord?) throws -> String { try SystemJSON.decoder().decode(Lift.self, from: #require(record).payload).name }
+
+        #expect(try name(kept([damaged]).first) == "Damaged")
+        #expect(try name(kept([damaged, real]).first) == "Real")
+        #expect(try name(kept([real, damaged]).first) == "Real")
+
+        let other = backup("Other", id, stamp: stamp == "1e300" ? "-1e300" : "1e300")
+        let either = try kept([damaged, other])
+        let turned = try kept([other, damaged])
+        #expect(either.map { RecordVersion($0) } == turned.map { RecordVersion($0) })
+        #expect(either.map(\.updatedAt) == [Date(timeIntervalSince1970: 0)])
+
+        var changed = Lift(id: id, name: "Changed", updatedAt: at(0))
+        let saved = try kept([damaged]) { store, database in
+            store.save([changed])
+            try database.save([changed], allOrNone: true)
+        }
+        #expect(try name(saved.first) == "Changed")
+        // Read, renamed and saved without a new stamp, as nothing should.
+        let again = try kept([damaged]) { store, database in
+            changed = try #require(store.get(Lift.self, id: id))
+            changed.name = "Kept"
+            store.save([changed])
+            try database.save([changed], allOrNone: true)
+        }
+        #expect(try name(again.first) == "Kept" && again.first?.updatedAt == Date(timeIntervalSince1970: 0))
+        let gone = try kept([damaged]) { store, database in
+            store.delete(Lift.self, ids: [id])
+            // `RecordStore` stamps it with the clock's time, which is given here, so both have the one.
+            let stamp = try #require(store.rows(kind: Lift.kind).first).updatedAt
+            try database.delete(Lift.self, ids: [id], now: stamp)
+        }
+        #expect(gone.map(\.deleted) == [true] && gone.map(\.updatedAt) != [Date(timeIntervalSince1970: 0)])
     }
 
     @Test func insertsReadTheSame() throws {
@@ -116,6 +185,11 @@ struct RecordDatabaseParityTests {
         let b = Lift(name: "b", updatedAt: at(20))
         store.save([a, b])
         store.delete(Lift.self, ids: [b.id])
+        let c = Lift(name: "c", updatedAt: at(30))
+        #expect(store.insert([c]) == [c])
+        let d = UUID()
+        let e = UUID()
+        try store.importBackup(olderAndNewer(d, e), app: .liftTrack, shared: nil)
         let fromStore = try store.exportBackup(app: .liftTrack, shared: nil)
 
         let database = try RecordDatabase.inMemory()
@@ -135,12 +209,23 @@ struct RecordDatabaseParityTests {
                         && $0.payload == $1.payload && $0.deleted == $1.deleted
                 }
         }
-        #expect(try records(fromStore).count == 2)
+        #expect(try records(fromStore).count == 5)
         #expect(try same(fromStore, fromDatabase))
         #expect(try same(fromDatabase, fromAgain))
         #expect(intoDatabase == intoStore)
-        #expect(intoDatabase.records == 1)
-        #expect(try database.all(Lift.self) == [a])
-        #expect(again.all(Lift.self) == [a])
+        #expect(intoDatabase.records == 4)
+        // The old one migrated, and the newer app's carried across without being shown.
+        let migrated = Lift(id: d, name: "old d", reps: 3, notes: "", updatedAt: at(40))
+        #expect(try database.all(Lift.self) == [migrated, c, a])
+        #expect(again.all(Lift.self) == [migrated, c, a])
+        #expect(try database.get(Lift.self, id: e) == nil && again.get(Lift.self, id: e) == nil)
+
+        // One made on Android after the restore, going back to the iPhone.
+        let f = Lift(name: "f", updatedAt: at(60))
+        #expect(try database.insert([f]).stored == [f])
+        let summary = try again.importBackup(database.exportBackup(app: .liftTrack, created: base), app: .liftTrack, shared: nil)
+        #expect(summary.records == 1)
+        #expect(again.all(Lift.self) == [f, migrated, c, a])
+        #expect(try same(database.exportBackup(app: .liftTrack, created: base), again.exportBackup(app: .liftTrack, shared: nil)))
     }
 }

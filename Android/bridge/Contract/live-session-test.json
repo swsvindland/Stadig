@@ -51,6 +51,8 @@
     "exercises" : 4,
     "focus" : {
       "block" : "Mobility",
+      "exerciseID" : "mobility-test-toeTouch",
+      "howTo" : "wall-slides-2",
       "instructions" : "Stand with your feet together and knees straight. Fold forward slowly and see how far down your fingertips reach.",
       "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
       "name" : "Toe touch",

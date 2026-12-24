@@ -205,6 +205,20 @@ struct PlanFactsTests {
         #expect(PlanFacts.extras(day).map(\.kind) == [.conditioning, .recovery])
     }
 
+    /// Only mobility goes: it's offered after the hour, and with no minutes there's nothing to offer.
+    @Test func aDaysPageHasNoCardForMobilityWithNoMinutes() {
+        func day(mobility: Int) -> PlannedDay {
+            PlannedDay(
+                name: "Full body A", focus: .full,
+                blocks: [
+                    SessionBlockPlan(kind: .main, minutes: 40, slots: []), SessionBlockPlan(kind: .conditioning, minutes: 0, slots: []),
+                    SessionBlockPlan(kind: .cooldown, minutes: mobility, slots: []),
+                ])
+        }
+        #expect(PlanFacts.cards(day(mobility: 9)).map(\.kind) == [.main, .conditioning, .cooldown])
+        #expect(PlanFacts.cards(day(mobility: 0)).map(\.kind) == [.main, .conditioning])
+    }
+
     private func slot(_ role: SlotRole, sets: [Int] = [], seconds: Int? = nil, conditioning: ConditioningPlan? = nil) -> SlotPlan {
         SlotPlan(
             exerciseID: "barbell-back-squat", role: role, sets: sets, repRange: RepRange(5, 8), restSeconds: 120, seconds: seconds,

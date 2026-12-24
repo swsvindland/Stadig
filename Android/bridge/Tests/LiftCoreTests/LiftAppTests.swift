@@ -149,6 +149,45 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        /// The app was closed on a finish that had saved the profile and the weight, or the gym too: sent again on a new handle, it goes over
+        /// what the first try kept.
+        @Test func aFinishSentAgainAfterARelaunchKeepsOneOfEach() throws {
+            for failing in [Gym.kind, LiftSettings.kind] {
+                try withFolder { path in
+                    let app = try LiftApp(path: path, inMemory: false)
+                    app.beforeSave = { type in
+                        if type.kind == failing { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+                    }
+                    #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+
+                    var answers = Self.answers
+                    (answers.bodyweightKg, answers.equipment) = (82, "homeGym")
+                    let reopened = try LiftApp(path: path, inMemory: false)
+                    #expect(try Self.finish(reopened, answers, nowMillis: Self.noon + 60_000).onboarded)
+                    let weights = try reopened.database.all(MeasurementRecord.self).map(\.measurements.weightKg)
+                    #expect(weights == [82], "Cut off at the \(failing)")
+                    let gyms = try reopened.database.all(Gym.self)
+                    #expect(gyms.count == 1, "Cut off at the \(failing)")
+                    #expect(gyms.first?.apparatus == Gym.preset(.homeGym, unit: .kg).apparatus)
+                    #expect(reopened.read?.settings.gymID == gyms.first?.id)
+                }
+            }
+        }
+
+        /// The first try was yesterday's: its weight was right then, and today's is today's.
+        @Test func aFinishSentAgainTheNextDayKeepsBothWeights() throws {
+            try withFolder { path in
+                let app = try LiftApp(path: path, inMemory: false)
+                app.beforeSave = { type in
+                    if type.kind == Gym.kind { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+                }
+                #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+                let reopened = try LiftApp(path: path, inMemory: false)
+                #expect(try Self.finish(reopened, nowMillis: Self.noon + 86_400_000).onboarded)
+                #expect(reopened.read?.measurements.map(\.day) == [Self.december12, Self.december12.adding(days: 1)])
+            }
+        }
+
         @Test func theStatusIsNotOnboardedWhileAFinishIsHalfDone() throws {
             let app = try LiftApp(path: "", inMemory: true)
             app.beforeSave = { type in
@@ -195,6 +234,28 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        /// A finish that was cut off left its profile, and the clock has been set back since.
+        @Test func aFinishGoesOverAProfileFromAheadOfTheClock() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let ahead = Self.noonDate.addingTimeInterval(60)
+            try app.database.save([ProfileRecord(SharedProfile(createdBy: .liftTrack, createdAt: ahead, updatedAt: ahead))])
+            #expect(try Self.finish(app).onboarded)
+            let stored = try #require(app.database.all(ProfileRecord.self).first)
+            #expect(stored.profile.goals == app.read?.profile?.goals && !stored.profile.goals.isEmpty)
+            #expect(stored.updatedAt > ahead && stored.profile.updatedAt == stored.updatedAt)
+        }
+
+        /// The same record saved twice before the store is read again, the second time by a clock that's behind the first.
+        @Test func aSecondSaveBeatsThisHandlesFirst() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            var settings = LiftSettings(id: LiftSettings.singletonID, updatedAt: Self.noonDate.addingTimeInterval(60))
+            try app.save([settings])
+            settings.autoPrioritise = false
+            settings.updatedAt = Self.noonDate
+            try app.save([settings])
+            #expect(try app.database.all(LiftSettings.self).map(\.autoPrioritise) == [false])
+        }
+
         @Test func aStoreSetUpBeforeGetsNoSecondBlock() throws {
             let app = try LiftApp(path: "", inMemory: true)
             // Another device finished first: its settings are here, and its block has not arrived yet.
@@ -203,6 +264,25 @@ extension LiftCoreSuites {
             let status = try Self.finish(app)
             #expect(status.onboarded)
             #expect(try app.database.all(Mesocycle.self).isEmpty)
+        }
+
+        /// The app was closed before the finish was answered, and what was sent then arrives again: the person is set up, and may have
+        /// changed their profile since.
+        @Test func aFinishThatArrivesAfterSetupChangesNothing() throws {
+            try withFolder { path in
+                let app = try LiftApp(path: path, inMemory: false)
+                _ = try Self.finish(app)
+                var profile = try #require(app.read?.profile)
+                profile.goals = [.leaner]
+                profile.updatedAt = Self.noonDate.addingTimeInterval(60)
+                try app.save([ProfileRecord(profile)])
+                let stored = try app.database.exportBackup(app: .liftTrack, created: Self.noonDate)
+
+                let reopened = try LiftApp(path: path, inMemory: false)
+                let status = try Self.finish(reopened, nowMillis: Self.noon + 120_000)
+                #expect(status.onboarded && status.revision == 0)
+                #expect(try reopened.database.exportBackup(app: .liftTrack, created: Self.noonDate) == stored)
+            }
         }
 
         @Test func aNewerFileIsNewerData() throws {

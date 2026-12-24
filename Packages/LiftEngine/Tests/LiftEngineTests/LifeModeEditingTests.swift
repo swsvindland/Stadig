@@ -33,6 +33,13 @@ struct LifeModeEditingTests {
         }
     }
 
+    @Test func everyKindIsTheChoiceItWasMadeFrom() {
+        #expect(LifeModeChoice(.vacation) == .vacation)
+        #expect(LifeModeChoice(.crunch(CrunchDials(minutesAvailable: 0))) == .crunch)
+        #expect(LifeModeChoice(.injury(knee)) == .injury)
+        #expect(LifeModeChoice(.illness(.systemic)) == .illness)
+    }
+
     @Test func onlyAStartedPeriodCanEnd() {
         #expect(period(.vacation, from: 10, to: 20).canEnd(today: today))
         #expect(period(.vacation, from: 16, to: 20).canEnd(today: today), "from its first day")

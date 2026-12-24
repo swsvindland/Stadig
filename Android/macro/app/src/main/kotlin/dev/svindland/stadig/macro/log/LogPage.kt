@@ -2,20 +2,29 @@ package dev.svindland.stadig.macro.log
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -27,78 +36,192 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
-import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
-import dev.svindland.stadig.macro.shared.LogText
+import dev.svindland.stadig.macro.shared.MacroDayItem
+import dev.svindland.stadig.macro.shared.MacroDayItems
+import dev.svindland.stadig.macro.shared.MacroFoodRow
+import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
-import dev.svindland.stadig.macro.shortDate
 
-/** The Log tab: a day, and what's left of it. */
+/** With less height than this (a phone on its side), the week and the day's line would leave the day itself next to none. */
+private val ROOM_FOR_THE_WEEK = 480.dp
+
+private val SIDE = 16.dp
+
+/**
+ * The Log tab: a day as its meals, with what's waiting at a time between them, under the days of the week and what's left of it.
+ *
+ * [onAdd] opens the logger at a time. Without it, which is until there is one, nothing that would open it is drawn: the open hours, and
+ * every + but a usual meal's own.
+ */
 @Composable
 fun LogPage(
     model: MacroLogViewModel,
     modifier: Modifier = Modifier,
+    onAdd: ((Long) -> Unit)? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
-    LogContent(state, onRetry = model::retry, modifier = modifier)
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(choosing) { model.midway = choosing }
+
+    val format = logFormat()
+    val day = state.day ?: state.strip?.today
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        // On a phone it stands over the day, as the title does. Where it would leave no room for the day, it goes with it.
+        val pinned = maxHeight >= ROOM_FOR_THE_WEEK && LocalDensity.current.fontScale < STACKED_FONT_SCALE
+        val week: @Composable (Modifier) -> Unit = { WeekAndLine(state, model, format, it) }
+        Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize()) {
+            if (day != null) {
+                LogHeading(
+                    day,
+                    format,
+                    onToday = if (state.day != null) model::showToday else null,
+                    onChoose = { choosing = true },
+                    Modifier.padding(horizontal = SIDE).padding(top = 8.dp, bottom = 12.dp),
+                )
+            }
+            if (state.problem != null) {
+                Problem(model::retry, Modifier.padding(horizontal = SIDE).padding(bottom = 12.dp))
+            }
+            if (pinned) week(Modifier.padding(horizontal = SIDE).padding(bottom = 4.dp))
+            DayList(state, model, format, onAdd, over = week.takeUnless { pinned })
+        }
+    }
+    if (choosing && day != null) {
+        DayChooser(
+            day,
+            onPick = {
+                choosing = false
+                model.show(it)
+            },
+            onClose = { choosing = false },
+        )
+    }
 }
 
-/** [LogPage]'s content for a [state]: nothing to look up, so a test or a preview can host it directly. */
+/** The day couldn't be read. What's under it is the day as it was before, if that is there. */
 @Composable
-fun LogContent(
-    state: MacroLogState,
+private fun Problem(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Ink.ground.resolve()),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier
-                .safeDrawingPadding()
-                .widthIn(max = MAX_CONTENT_WIDTH)
-                .fillMaxSize()
-                .testTag("log.list")
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // What has no card of its own stands a little further in than the cards do.
-            val inset = Modifier.padding(horizontal = 4.dp)
-            state.day.let { it ?: state.strip?.today }?.let { day ->
-                val locale = textLocale()
-                val date = remember(day, locale) { shortDate(day, locale) }
-                PageHeading(date, eyebrowTag = "log.date", stringResource(R.string.log_title), inset)
-            }
-            if (state.problem != null) {
-                BasicText(
-                    stringResource(R.string.log_problem),
-                    modifier = inset.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
-                )
-                InkButton(
-                    stringResource(R.string.try_again),
-                    enabled = true,
-                    testTag = "log.retry",
-                    onClick = onRetry,
-                )
-            }
-            state.screen?.let { screen ->
-                BasicText(
-                    LogText.line(screen.summary, strings(), numberLocale()),
-                    modifier = inset.testTag("log.left"),
-                    style = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, color = Ink.text.resolve()),
-                )
-            }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BasicText(
+            stringResource(R.string.log_problem),
+            modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
+        )
+        InkButton(stringResource(R.string.try_again), enabled = true, testTag = "log.retry", onClick = onRetry)
+    }
+}
+
+/** The strip of days, and the line of the day on screen with what it has to catch up. */
+@Composable
+private fun WeekAndLine(
+    state: MacroLogState,
+    model: MacroLogViewModel,
+    format: LogFormat,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        state.strip?.let { WeekStrip(it, state.day ?: it.today, format, onChoose = model::show) }
+        state.screen?.let { screen ->
+            DayLine(screen.summary, format)
+            screen.catchUpAll?.let { all -> LogAll(all, format, onLog = { model.log(all) }) }
         }
     }
 }
+
+/**
+ * The day's meals, and what's waiting between them, opened at the hour the day opens on. [over] is what goes with the list where it
+ * has no room to stand over it.
+ */
+@Composable
+private fun DayList(
+    state: MacroLogState,
+    model: MacroLogViewModel,
+    format: LogFormat,
+    onAdd: ((Long) -> Unit)?,
+    over: (@Composable (Modifier) -> Unit)?,
+) {
+    val screen = state.screen
+    val adds = onAdd != null
+    val items = remember(screen, adds) { screen?.drawn(adds).orEmpty() }
+    val list = rememberLazyListState()
+    if (screen != null && state.opens) {
+        val opening = remember(screen, items) { screen.openingIn(items) }
+        val place =
+            when {
+                over == null -> opening
+
+                // Today opens at the hour it is. On another day only open hours come first, and the strip that chose it stays.
+                opening == 0 || screen.day != screen.today -> 0
+
+                else -> opening + 1
+            }
+        // Before the new day is laid out, so that it's never seen anywhere else first.
+        SideEffect {
+            list.requestScrollToItem(place)
+            model.opened(screen.day)
+        }
+    }
+    // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
+    val step = remember(items) { items.flatMap { it.pieces() } }
+    val steady = if (screen == null) Modifier else Modifier.ignoringSecondTap(step, fromTheFirst = false)
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .testTag("log.list")
+            .then(steady),
+        state = list,
+        contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (over != null) item("over") { over(Modifier) }
+        items(items, key = state::key, contentType = { it.kind }) { item ->
+            Piece(item, state::isGoing, model, format, onAdd)
+        }
+    }
+}
+
+/** One piece of the day. */
+@Composable
+private fun Piece(
+    item: MacroDayItem,
+    isGoing: (MacroFoodRow) -> Boolean,
+    model: MacroLogViewModel,
+    format: LogFormat,
+    onAdd: ((Long) -> Unit)?,
+) {
+    item.meal?.let { MealCard(it, isGoing, model, format) }
+    if (item.usual.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onAdd = onAdd)
+        }
+    }
+    if (item.kind == MacroDayItems.NOW) NowRow(item, format, onChip = model::log, onAdd = onAdd)
+    val hours = item.hours
+    if (hours != null && onAdd != null) HourSlots(hours, format, onAdd)
+}
+
+/** The pieces there's something to draw of: open hours are only a way into the logger. */
+private fun MacroLogDay.drawn(adds: Boolean) = items.filter { adds || it.kind != MacroDayItems.HOURS }
+
+/** Where the day opens in [drawn]: at its opening, or what comes next where that isn't drawn. */
+private fun MacroLogDay.openingIn(drawn: List<MacroDayItem>): Int {
+    val opening = items.indexOfFirst { it.id == opening }
+    if (opening < 0) return 0
+    val next = items.drop(opening).firstOrNull { it in drawn } ?: return maxOf(drawn.lastIndex, 0)
+    return drawn.indexOf(next)
+}
+
+private fun MacroDayItem.pieces(): List<String> =
+    listOf(id) + meal?.foods.orEmpty().map { it.id } + usual.map { it.id } + chips.map { it.id }

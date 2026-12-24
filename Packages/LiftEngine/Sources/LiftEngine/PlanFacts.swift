@@ -36,7 +36,7 @@ public enum PlanFacts {
 
     /// The block's weeks: rising through the loading weeks, short for the deload.
     public static func weekBars(_ block: TrainingBlock, today: Day, vacations: [DayRange]) -> [WeekBar] {
-        (0..<max(1, block.weeksTotal)).map { index in
+        (0..<block.countedWeeks).map { index in
             let start = block.start.adding(weeks: index)
             let range = DayRange(start, start.adding(days: 6))
             let week = block.week(of: start)
@@ -135,6 +135,12 @@ public enum PlanFacts {
     /// What a day's card names under its lifts: not main, accessory or mobility.
     public static func extras(_ day: PlannedDay) -> [SessionBlockPlan] {
         day.blocks.filter { $0.kind != .main && $0.kind != .accessory && $0.kind != .cooldown }
+    }
+
+    /// The parts of a day that have a card on its page. Mobility is optional and after the hour, so with no
+    /// minutes there's no card.
+    public static func cards(_ day: PlannedDay) -> [SessionBlockPlan] {
+        day.blocks.filter { $0.kind != .cooldown || $0.minutes > 0 }
     }
 }
 

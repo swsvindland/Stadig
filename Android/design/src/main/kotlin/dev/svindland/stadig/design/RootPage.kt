@@ -28,8 +28,9 @@ import androidx.compose.ui.layout.onSizeChanged
  * of the two is lowest keeps clear of the system's bar and the keyboard, and only that one: a page pads for `safeDrawing` whatever is
  * under it. It's told the problem's height, 0 while there's none, for what goes by the window's.
  *
- * What was done is said on a snackbar, which stands on the tab bar or, without one, on the page's own foot. It knows nothing of what else
- * is there: a page with a field at its foot, or a sheet over the page, says where it stands with an [UndoPlace].
+ * What was done is said on a snackbar, which stands on the tabs, on an app's row over them, or on the page's own foot where there are
+ * neither. It knows nothing of what else is there: a page with a field at its foot, or a sheet over the page, says where it stands with
+ * an [UndoPlace].
  *
  * What a button was over comes under the finger as its message goes: the dock or a tab for the problem's Dismiss, a row for Undo. The
  * second tap of a double tap would press it, so nothing here takes one then.

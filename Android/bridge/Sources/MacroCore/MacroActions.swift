@@ -19,12 +19,31 @@ protocol MacroAnswer {
     /// Whether the action wrote anything.
     var wrote: Bool { get }
 
+    /// What the line about it says was done; nil for an answer that has none. One with a receipt in it gives that one's.
+    var said: MacroReceiptKind? { get }
+
     /// Given again: what it did stays as it was, and the status is the one now.
     func again(with status: MacroAppStatus) -> Self
 }
 
+extension MacroAnswer {
+    var said: MacroReceiptKind? { nil }
+}
+
+extension MacroComposerLogged: MacroAnswer {
+    var wrote: Bool { receipt.wrote }
+    var said: MacroReceiptKind? { receipt.said }
+
+    func again(with status: MacroAppStatus) -> MacroComposerLogged {
+        var logged = self
+        logged.receipt = receipt.again(with: status)
+        return logged
+    }
+}
+
 extension MacroReceipt: MacroAnswer {
-    var wrote: Bool { MacroReceiptKind(rawValue: kind)?.wrote ?? false }
+    var wrote: Bool { said?.wrote ?? false }
+    var said: MacroReceiptKind? { MacroReceiptKind(rawValue: kind) }
 
     func again(with status: MacroAppStatus) -> MacroReceipt {
         var receipt = self
@@ -116,6 +135,7 @@ extension MacroApp {
             assert(revision == before, "\(call) wrote and then threw")
             throw error
         }
+        assert(!(answer.said.map(MacroReceiptKind.unsent.contains) ?? false), "\(call) answers with a kind that Kotlin has no words for")
         if answer.wrote { actions.keep(answer, to: id, sentTo: call) }
         return answer
     }

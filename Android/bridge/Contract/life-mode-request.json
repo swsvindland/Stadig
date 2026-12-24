@@ -12,6 +12,9 @@
     "id" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
     "illness" : "aboveNeck",
     "injury" : {
+      "allowed" : [
+        "leg-press"
+      ],
       "note" : "Slipped on the stairs",
       "parts" : [
         {
@@ -23,6 +26,9 @@
           "side" : "both"
         }
       ],
+      "removed" : [
+        "db-curl"
+      ],
       "severity" : "moderate"
     },
     "kind" : "injury",
@@ -30,5 +36,7 @@
     "start" : "2026-12-10"
   },
   "moved" : "end",
-  "periodID" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21"
+  "periodID" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+  "query" : "squat",
+  "toggle" : "barbell-back-squat"
 }

@@ -298,7 +298,7 @@ public final class RecordStore {
         var written: [UUID: WrittenRecord] = [:]
         for record in records {
             var stamped = record
-            stamped.updatedAt = record.updatedAt.roundedToMilliseconds
+            stamped.updatedAt = record.updatedAt.asStamp.roundedToMilliseconds
             let payload: Data
             do {
                 payload = try encoder.encode(stamped)
@@ -349,7 +349,7 @@ public final class RecordStore {
         var stored: [T] = []
         for record in records {
             var stamped = record
-            stamped.updatedAt = record.updatedAt.roundedToMilliseconds
+            stamped.updatedAt = record.updatedAt.asStamp.roundedToMilliseconds
             let payload: Data
             do {
                 payload = try encoder.encode(stamped)

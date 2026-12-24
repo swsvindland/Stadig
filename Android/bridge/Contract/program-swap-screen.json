@@ -1,0 +1,14 @@
+{
+  "current" : "Barbell Bench Press",
+  "options" : [
+    {
+      "exerciseID" : "db-bench-press",
+      "name" : "Dumbbell Bench Press",
+      "reason" : "Same muscles, easier on the shoulders"
+    },
+    {
+      "exerciseID" : "machine-chest-press",
+      "name" : "Machine Chest Press"
+    }
+  ]
+}

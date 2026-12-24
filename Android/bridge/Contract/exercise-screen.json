@@ -1,0 +1,144 @@
+{
+  "action" : "setAside",
+  "best" : {
+    "last" : "2026-12-16",
+    "sessions" : 3,
+    "sets" : [
+      {
+        "day" : "2026-12-16",
+        "line" : {
+          "kind" : "load",
+          "load" : {
+            "amount" : 82.5,
+            "kind" : "external",
+            "unit" : "kg"
+          },
+          "parts" : [
+
+          ],
+          "plus" : false,
+          "reps" : 1
+        }
+      },
+      {
+        "day" : "2026-12-09",
+        "line" : {
+          "kind" : "reps",
+          "parts" : [
+
+          ],
+          "plus" : false,
+          "reps" : 12
+        }
+      }
+    ]
+  },
+  "cue" : "Shoulder blades back and down.",
+  "done" : true,
+  "equipment" : "Barbell",
+  "estimate" : {
+    "amount" : 110,
+    "beside" : true,
+    "endsToday" : true,
+    "line" : [
+      {
+        "x" : 0,
+        "y" : 0.125
+      },
+      {
+        "x" : 0.5,
+        "y" : 0.5
+      },
+      {
+        "x" : 1,
+        "y" : 0.875
+      }
+    ],
+    "ratio" : 1.375,
+    "scale" : [
+      "2026-12-02",
+      "2026-12-09",
+      "2026-12-16"
+    ],
+    "score" : {
+      "fraction" : 0.5275,
+      "level" : "Novice",
+      "nextLevel" : "Intermediate",
+      "points" : 8,
+      "score" : 53
+    },
+    "sentence" : "Up 10 kg in 2 weeks",
+    "tone" : "good",
+    "unit" : "kg"
+  },
+  "exerciseID" : "barbell-bench-press",
+  "facts" : {
+    "aliases" : [
+      "Bench",
+      "Flat Bench"
+    ],
+    "failure" : "Fail with setup",
+    "heavyRestSeconds" : 180,
+    "helps" : [
+
+    ],
+    "joints" : [
+      {
+        "joint" : "Shoulder",
+        "stress" : "high",
+        "stressLabel" : "high"
+      },
+      {
+        "joint" : "Elbow",
+        "stress" : "moderate",
+        "stressLabel" : "moderate"
+      },
+      {
+        "joint" : "Wrist",
+        "stress" : "low",
+        "stressLabel" : "low"
+      }
+    ],
+    "local" : "High",
+    "oneSide" : false,
+    "repsForSize" : "6–10",
+    "repsForStrength" : "3–6",
+    "restSeconds" : 120,
+    "stimulus" : "Very high",
+    "wholeBody" : "Moderate"
+  },
+  "muscles" : [
+    {
+      "label" : "Chest",
+      "primary" : true
+    },
+    {
+      "label" : "Triceps",
+      "primary" : false
+    }
+  ],
+  "name" : "Barbell Bench Press",
+  "role" : "main",
+  "standing" : {
+    "aside" : false,
+    "days" : [
+      "Upper A",
+      "Upper B"
+    ],
+    "injuries" : [
+
+    ]
+  },
+  "standingFirst" : false,
+  "steps" : [
+
+  ],
+  "substitutes" : [
+    {
+      "exerciseID" : "db-bench-press",
+      "kindLine" : "Dumbbells · Horizontal push",
+      "name" : "Dumbbell Bench Press"
+    }
+  ],
+  "what" : "Horizontal push"
+}

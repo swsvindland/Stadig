@@ -1,0 +1,79 @@
+{
+  "earlier" : [
+    {
+      "amount" : "2 eggs",
+      "kcal" : 180,
+      "marker" : "🥚",
+      "name" : "Eggs",
+      "text" : "2 eggs",
+      "unmatched" : false
+    },
+    {
+      "kcal" : 300,
+      "text" : "300 kcal",
+      "unmatched" : false
+    },
+    {
+      "text" : "flurbx",
+      "unmatched" : true
+    },
+    {
+      "text" : "toast",
+      "unmatched" : false
+    }
+  ],
+  "foods" : 3,
+  "goesWith" : "chicken",
+  "hasCatalog" : true,
+  "header" : {
+    "after" : 975,
+    "carbs" : 168,
+    "fat" : 54,
+    "fraction" : 0.5625,
+    "now" : 1601,
+    "protein" : 82,
+    "reading" : "left"
+  },
+  "matches" : [
+    {
+      "amount" : "1 container · 200 g",
+      "fullName" : "Yogurt, Greek, plain, lowfat",
+      "id" : "7F2A9C10-3B5E-4D61-9A84-C0E1B2D3F465",
+      "kcal" : 146,
+      "kind" : "food",
+      "marker" : "🥣",
+      "name" : "Greek yogurt, lowfat",
+      "protein" : 20,
+      "rest" : "plain"
+    },
+    {
+      "fullName" : "Quick add",
+      "id" : "2C9D4E77-61B0-4F0A-8E35-A7D1C6B09F12",
+      "kcal" : 90,
+      "kind" : "quickAdd",
+      "name" : "Quick add",
+      "protein" : 0
+    },
+    {
+      "fullName" : "flurbx",
+      "id" : "E05B8A3D-9F46-4C2B-B1D7-3A6C8E4F7012",
+      "kcal" : 0,
+      "kind" : "unmatched",
+      "name" : "flurbx",
+      "protein" : 0
+    }
+  ],
+  "searching" : true,
+  "text" : "2 eggs, 300 kcal, flurbx, toast, greek",
+  "tiles" : [
+    {
+      "amount" : "1 apple",
+      "fullName" : "Apples, raw",
+      "id" : "00000000-0000-0000-0000-000000000001-1765537500000",
+      "kcal" : 95,
+      "marker" : "🍎",
+      "name" : "Apples",
+      "spokenName" : "Apples, raw"
+    }
+  ]
+}

@@ -58,6 +58,8 @@ class NumbersInTextTest {
             "LogText.chip" to chips.take(2).map { LogText.chip(it, "yesterday", strings, locale) },
             "LogText.spokenChip" to chips.take(2).map { LogText.spokenChip(it, "yesterday", strings, locale) },
             "LogText.spokenMeal" to listOf(LogText.spokenMeal(meal, "8:00 AM", strings, locale)),
+            "LogText.grams" to listOf(LogText.grams(MacroKinds.CARBS, 1040, strings, locale)),
+            "LogText.spokenRow" to listOf(LogText.spokenRow(food, strings, locale)),
             "LogText.foodCalories" to listOf(LogText.foodCalories(food, strings, locale)),
             "LogText.spokenCalories" to listOf(LogText.spokenCalories(food, strings, locale)),
             "ReceiptText.line" to
@@ -142,6 +144,7 @@ class NumbersInTextTest {
             "LogText.relative",
             "LogText.mealTime",
             "LogText.spokenFood",
+            "LogText.spokenDay",
             "ReceiptText.refused",
             "MacroTodayText.caloriesUnit",
             "MacroTodayText.macro",

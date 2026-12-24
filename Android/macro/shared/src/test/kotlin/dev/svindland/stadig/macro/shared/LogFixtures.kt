@@ -74,6 +74,7 @@ object LogFixtures {
     val TODAY =
         MacroLogDay(
             day = "2026-12-14",
+            named = MacroNamedDays.TODAY,
             today = "2026-12-14",
             past = false,
             revision = 4,
@@ -253,6 +254,7 @@ object LogFixtures {
     val YESTERDAY =
         MacroLogDay(
             day = "2026-12-13",
+            named = MacroNamedDays.WEEKDAY,
             today = "2026-12-14",
             past = true,
             revision = 4,

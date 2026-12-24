@@ -1,0 +1,82 @@
+{
+  "action" : "allowBack",
+  "best" : {
+    "last" : "2026-12-14",
+    "sessions" : 1,
+    "sets" : [
+      {
+        "day" : "2026-12-14",
+        "line" : {
+          "kind" : "duration",
+          "parts" : [
+
+          ],
+          "plus" : false,
+          "reps" : 0,
+          "seconds" : 60
+        }
+      }
+    ]
+  },
+  "cue" : "A straight line head to heel.",
+  "done" : true,
+  "equipment" : "Bodyweight",
+  "exerciseID" : "plank",
+  "facts" : {
+    "aliases" : [
+      "Front Plank"
+    ],
+    "failure" : "Safe to fail",
+    "heavyRestSeconds" : 75,
+    "helps" : [
+
+    ],
+    "joints" : [
+      {
+        "joint" : "Lower back",
+        "stress" : "low",
+        "stressLabel" : "low"
+      }
+    ],
+    "local" : "Low",
+    "oneSide" : false,
+    "repsForSize" : "1",
+    "repsForStrength" : "1",
+    "restSeconds" : 60,
+    "stimulus" : "High",
+    "wholeBody" : "Low"
+  },
+  "muscles" : [
+    {
+      "label" : "Abs",
+      "primary" : true
+    }
+  ],
+  "name" : "Plank",
+  "standing" : {
+    "aside" : true,
+    "days" : [
+
+    ],
+    "injuries" : [
+      {
+        "out" : true,
+        "periodID" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+        "summary" : "Lower back, severe"
+      },
+      {
+        "out" : false,
+        "periodID" : "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+        "summary" : "Left shoulder, mild"
+      }
+    ]
+  },
+  "standingFirst" : true,
+  "steps" : [
+
+  ],
+  "substitutes" : [
+
+  ],
+  "what" : "Core"
+}

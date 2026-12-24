@@ -15,6 +15,17 @@ extension SessionLength {
 }
 
 extension TrainingBlock {
+    /// The most weeks gone through one by one, ten years of them. The scheduler makes blocks of four to eight; a damaged
+    /// backup can hold any number, under none or in the billions, and a page that went through those would never be drawn.
+    static let mostWeeks = 520
+    /// `loadingWeeks` to go through one by one.
+    var countedLoadingWeeks: Int { Self.counted(loadingWeeks) }
+    /// `weeksTotal` to go through one by one, one at least. A block with an end of its own is as long as its days say: a
+    /// far-off trip stretches it past any number here.
+    var countedWeeks: Int { endOverride == nil ? max(1, Self.counted(weeksTotal)) : max(1, weeksTotal) }
+
+    static func counted(_ weeks: Int) -> Int { clamp(weeks, 0, mostWeeks) }
+
     /// The loading week whose sets `date` trains: the first before the block, the last from its deload on.
     func loadingWeek(of date: Day) -> Int {
         switch week(of: date) {

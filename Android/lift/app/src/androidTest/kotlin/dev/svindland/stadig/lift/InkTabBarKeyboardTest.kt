@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,11 +28,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTab
@@ -39,6 +44,7 @@ import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.TabPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,11 +57,16 @@ import dev.svindland.stadig.design.R as DesignR
  * until the keyboard has come as far, and then on top of it, so that it moves only as that does.
  */
 class InkTabBarKeyboardTest {
-    /** A frame as it was drawn: the page's foot, the window's as the keyboard leaves it, both in its pixels, and whether the tabs are there. */
+    /**
+     * A frame as it was drawn: the page's foot, the window's as the keyboard leaves it, both in its pixels, whether the tabs are there,
+     * where the bars begin when they have a row, and the foot of a page over the tabs while there is one.
+     */
     private data class Drawn(
         val foot: Float,
         val left: Float,
         val tabs: Boolean,
+        val bars: Float,
+        val over: Float?,
     )
 
     private var scenario: ActivityScenario<ComponentActivity>? = null
@@ -66,6 +77,14 @@ class InkTabBarKeyboardTest {
             InkTab("Log", DesignR.drawable.ic_pencil, "tab.log"),
         )
     private var atRoot by mutableStateOf(true)
+
+    /** With a row over the tabs, and the page the tab's own, in a stack that has others over it. */
+    private var withARow = false
+    private var rowHeight by mutableStateOf(52.dp)
+    private var bars = 0f
+    private val stack = mutableStateListOf(TAB)
+
+    @Volatile private var over: Float? = null
     private var foot = 0f
     private var left = 0f
 
@@ -94,7 +113,16 @@ class InkTabBarKeyboardTest {
                     Box(Modifier.fillMaxSize().imePadding().onGloballyPositioned { left = it.boundsInWindow().bottom })
                     RootPage(problem.takeIf { message }, undo = null) { problemHeight ->
                         under = problemHeight
-                        InkTabBar(tabs, selected = 1, onSelect = {}, atRoot) { Page() }
+                        if (withARow) {
+                            val row = @Composable { Row() }
+                            InkTabBar(tabs, selected = 1, onSelect = {}, atRoot && stack.size == 1, row = row) {
+                                NavDisplay(stack, onBack = {}) { key ->
+                                    NavEntry(key) { if (key == TAB) TabPage { Page() } else PageOver() }
+                                }
+                            }
+                        } else {
+                            InkTabBar(tabs, selected = 1, onSelect = {}, atRoot) { Page() }
+                        }
                     }
                 }
             }
@@ -103,7 +131,7 @@ class InkTabBarKeyboardTest {
             val compose = checkNotNull(window.compose())
             window.viewTreeObserver.addOnDrawListener(
                 ViewTreeObserver.OnDrawListener {
-                    window.handler.postAtFrontOfQueue { frames += Drawn(foot, left, compose.showsTabs()) }
+                    window.handler.postAtFrontOfQueue { frames += Drawn(foot, left, compose.showsTabs(), bars, over) }
                 },
             )
         }
@@ -121,6 +149,22 @@ class InkTabBarKeyboardTest {
         semanticsOwner
             .getAllSemanticsNodes(mergingEnabled = true)
             .any { it.config.getOrNull(SemanticsProperties.TestTag) == "tab.today" }
+
+    @Composable
+    private fun Row() {
+        Box(Modifier.fillMaxWidth().height(rowHeight).onGloballyPositioned { bars = it.positionInWindow().y })
+    }
+
+    @Composable
+    private fun PageOver() {
+        DisposableEffect(Unit) { onDispose { over = null } }
+        Box(
+            Modifier.fillMaxSize().safeDrawingPadding().onGloballyPositioned {
+                over =
+                    it.positionInWindow().y + it.size.height
+            },
+        )
+    }
 
     @Composable
     private fun Page() {
@@ -223,6 +267,51 @@ class InkTabBarKeyboardTest {
         movesWithTheKeyboard()
     }
 
+    /** The row goes and comes back with the tabs, and the page has the room of both. */
+    @Test
+    fun soItDoesWithARowOverTheTabs() {
+        withARow = true
+        for (message in listOf(false, true)) {
+            host(message)
+            movesWithTheKeyboard()
+            scenario?.close()
+        }
+    }
+
+    /** No keyboard here, but the phone's clock all the same: a page that hears of the row a frame late is drawn with its foot under it. */
+    @Test
+    fun aRowThatComesOrGrowsMovesThePageInTheSameFrame() {
+        withARow = true
+        host(message = false)
+        for (height in listOf(0.dp, 52.dp, 90.dp, 52.dp)) {
+            val before = foot
+            scenario?.onActivity { rowHeight = height }
+            settle(up = false)
+            val moves = moves()
+            assertTrue("The page moved: $moves", foot != before)
+            assertEquals("The foot, with a row of $height", moves.map { it.copy(foot = it.bars) }, moves)
+        }
+    }
+
+    /** `TabPagesTest` goes by a held clock, which has a layout settled before it's drawn. Here each frame is as a person gets it. */
+    @Test
+    fun aPageOpensAndClosesOverTheTabsAndNeitherMoves() {
+        withARow = true
+        host(message = false)
+        val rest = foot
+        for (open in listOf(true, false)) {
+            scenario?.onActivity { if (open) stack += "over" else stack.removeAt(1) }
+            val end = SystemClock.uptimeMillis() + 10_000
+            // As the display has it: the page that goes is there until its motion is over.
+            while ((over != null) != open) assertTrue("It's done", SystemClock.uptimeMillis() < end)
+            settle(up = false)
+            val moves = moves()
+            assertEquals("The tab's page, opening: $open", listOf(rest), moves.map { it.foot }.distinct())
+            assertEquals("The one over it", listOf(left), moves.mapNotNull { it.over }.distinct())
+            assertEquals("The tabs", !open, moves.last().tabs)
+        }
+    }
+
     @Test
     fun soItDoesOnAPushedPageWhichHasNoTabs() {
         atRoot = false
@@ -249,5 +338,9 @@ class InkTabBarKeyboardTest {
         assertEquals("Gone back from", listOf(over to false), moves().map { it.foot to it.tabs }.distinct())
         assertTrue("The tabs are back with the keyboard away", type(up = false).last().tabs)
         assertEquals(rest, foot)
+    }
+
+    private companion object {
+        const val TAB = "tab"
     }
 }

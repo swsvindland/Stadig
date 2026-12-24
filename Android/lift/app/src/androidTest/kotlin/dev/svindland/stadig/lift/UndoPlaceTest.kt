@@ -85,6 +85,8 @@ class UndoPlaceTest {
     private var amountPage by mutableStateOf(false)
     private var menu by mutableStateOf(false)
     private var low by mutableStateOf(false)
+
+    /** The keyboard's height, in pixels. */
     private var keyboard = 0
 
     /** Which of the windows are in front, as each says itself. */
@@ -106,7 +108,7 @@ class UndoPlaceTest {
                 WindowInsetsCompat
                     .Builder(insets)
                     .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px(BAR)))
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px(keyboard)))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
                     .build()
             }
             activity.setContent { StadigTheme(accent = Ink.macro) { App() } }
@@ -231,6 +233,7 @@ class UndoPlaceTest {
         rule.waitForIdle()
     }
 
+    /** Has the keyboard [height] pixels tall. */
     private fun type(height: Int) {
         keyboard = height
         scenario?.onActivity { ViewCompat.requestApplyInsets(it.findViewById(android.R.id.content)) }
@@ -263,16 +266,12 @@ class UndoPlaceTest {
 
     private fun bounds(tag: String) = node(tag).boundsInRoot
 
-    /** The page's window, in dp as all else here. */
-    private fun rootHeight(): Int {
-        val root = rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("page"))).fetchSemanticsNode()
-        return with(rule.density) {
-            root.size.height
-                .toDp()
-                .value
-                .toInt()
-        }
-    }
+    /** The page's window, in pixels: on most phones it isn't a whole number of dp. */
+    private fun rootHeight(): Int =
+        rule
+            .onNode(isRoot() and hasAnyDescendant(hasTestTag("page")))
+            .fetchSemanticsNode()
+            .size.height
 
     /** Up for eight seconds more, and gone three after that: all of its ten, from now. */
     private fun assertHasItsFullTime(id: Int) {
@@ -291,12 +290,12 @@ class UndoPlaceTest {
         log(1, "page")
         for (foot in listOf(false, true)) {
             set { footPads = foot }
-            for (height in listOf(0, KEYBOARD, 0)) {
+            for (height in listOf(0, px(KEYBOARD), 0)) {
                 type(height)
                 val field = bounds("page.field")
                 val whose = "keyboard at $height, the foot pads: $foot, the field at $field"
                 assertEquals(whose, field.top, bounds("toast").bottom, 1f)
-                assertTrue(whose, field.bottom <= px(rootHeight() - maxOf(height, BAR)) + 1)
+                assertTrue(whose, field.bottom <= rootHeight() - maxOf(height, px(BAR)))
             }
         }
     }
@@ -306,7 +305,7 @@ class UndoPlaceTest {
         twice = true
         host()
         log(1, "page")
-        for (height in listOf(0, KEYBOARD)) {
+        for (height in listOf(0, px(KEYBOARD))) {
             type(height)
             assertEquals("With the keyboard at $height", bounds("page.field").top, bounds("toast").bottom, 1f)
             rule.assertUncut("toast.message")
@@ -319,7 +318,7 @@ class UndoPlaceTest {
     fun withNoRoomOverTheFieldItIsWholeAllTheSame() {
         host()
         log(1, "page")
-        type(rootHeight() - HEADER - 100)
+        type(rootHeight() - px(HEADER + 100))
         val rows = bounds("page.rows")
         assertTrue("There's room for it: $rows", rows.height < bounds("toast.undo").height)
         assertEquals(bounds("page.field").top, bounds("toast").bottom, 1f)

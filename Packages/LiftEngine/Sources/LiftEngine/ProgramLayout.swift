@@ -21,7 +21,7 @@ public enum ProgramLayout {
     /// `styles` are the slot's from `SetStyles.byWeek`, by loading week; a deload is never styled.
     public static func setsByWeek(_ slot: SlotPlan, block: TrainingBlock, styles: [Int: SetStyle] = [:]) -> [WeekSets] {
         guard slot.role == .main || slot.role == .accessory else { return [] }
-        let loading = (0..<block.loadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0), style: styles[$0]) }
+        let loading = (0..<block.countedLoadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0), style: styles[$0]) }
         guard block.deloadWeeks > 0 || block.deloadStart != nil else { return loading }
         return loading + [WeekSets(week: .deload, sets: deloadSets(lastLoadingWeek: slot.sets(week: block.loadingWeeks - 1)))]
     }
@@ -91,7 +91,7 @@ public enum ProgramLayout {
         block: TrainingBlock, trainingDays: Set<Weekday>, trained: Set<Day>, vacations: [DayRange], today: Day
     ) -> [CalendarWeek] {
         let checkIn = block.checkInDay
-        return (0..<max(1, block.weeksTotal)).map { index in
+        return (0..<block.countedWeeks).map { index in
             let start = block.start.adding(weeks: index)
             let days = (0..<7).map { offset -> CalendarDay in
                 let day = start.adding(days: offset)

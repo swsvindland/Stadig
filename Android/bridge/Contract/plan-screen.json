@@ -1,0 +1,182 @@
+{
+  "block" : {
+    "bars" : [
+      {
+        "away" : false,
+        "current" : false,
+        "deload" : false,
+        "done" : true,
+        "height" : 0.64,
+        "number" : 1,
+        "state" : "done"
+      },
+      {
+        "away" : false,
+        "current" : false,
+        "deload" : false,
+        "done" : true,
+        "height" : 0.76,
+        "number" : 2,
+        "state" : "done"
+      },
+      {
+        "away" : false,
+        "current" : true,
+        "deload" : false,
+        "done" : false,
+        "height" : 0.88,
+        "number" : 3,
+        "state" : "now"
+      },
+      {
+        "away" : false,
+        "current" : false,
+        "deload" : false,
+        "done" : false,
+        "height" : 1,
+        "number" : 4,
+        "state" : "heaviest"
+      },
+      {
+        "away" : true,
+        "current" : false,
+        "deload" : true,
+        "done" : false,
+        "height" : 0.46,
+        "number" : 5,
+        "state" : "away"
+      }
+    ],
+    "confidence" : "Built on three weeks of sessions, so expect changes.",
+    "days" : [
+      {
+        "dayID" : "3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16",
+        "extras" : [
+          {
+            "label" : "Conditioning",
+            "minutes" : 25
+          }
+        ],
+        "heat" : {
+          "exerciseID" : "sauna",
+          "minutes" : 10,
+          "name" : "Sauna"
+        },
+        "lifts" : [
+          {
+            "line" : "Then 2 fast sets of 3",
+            "name" : "Barbell Bench Press",
+            "reps" : "3–6",
+            "sets" : 3
+          },
+          {
+            "name" : "Barbell Row",
+            "reps" : "5–8",
+            "sets" : 3
+          }
+        ],
+        "minutes" : 57,
+        "mobilityMinutes" : 8,
+        "name" : "Upper A",
+        "next" : true
+      },
+      {
+        "dayID" : "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28",
+        "extras" : [
+
+        ],
+        "lifts" : [
+          {
+            "name" : "Barbell Back Squat",
+            "reps" : "3–6",
+            "sets" : 3
+          }
+        ],
+        "minutes" : 59,
+        "name" : "Lower A",
+        "next" : false
+      }
+    ],
+    "deloadReason" : "Your vacation lands near the planned deload, so it becomes the deload.",
+    "end" : "2027-01-03",
+    "headline" : "Conditioning first: your engine lags your lifts.",
+    "id" : "8F4C2A17-5B9E-4D36-9C81-2A7E6F0B3D54",
+    "kind" : "Training block",
+    "minutes" : 60,
+    "nextDayID" : "3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16",
+    "phase" : "Maintenance",
+    "reasons" : [
+      "Upper \/ lower, 4 days a week, about 60 minutes each."
+    ],
+    "split" : "Upper \/ lower",
+    "start" : "2026-11-30",
+    "week" : 3,
+    "weeks" : 5
+  },
+  "canStartAssessment" : false,
+  "life" : [
+    {
+      "end" : "2027-01-03",
+      "kind" : "vacation",
+      "periodID" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+      "start" : "2026-12-28"
+    }
+  ],
+  "options" : {
+    "autoPrioritise" : true,
+    "planNextBlock" : false,
+    "replan" : "waiting"
+  },
+  "priorities" : [
+    {
+      "label" : "Conditioning",
+      "less" : false,
+      "reason" : "Your engine lags your lifts.",
+      "score" : 38
+    },
+    {
+      "label" : "Chest",
+      "less" : true,
+      "reason" : "it leads the rest."
+    }
+  ],
+  "prompt" : {
+    "headline" : "Your chest gets the extra sets.",
+    "kind" : "waiting",
+    "start" : "2027-01-04"
+  },
+  "replan" : {
+    "fromToday" : false,
+    "reasons" : [
+      "Planned for 4 days a week; you now train 5."
+    ],
+    "waiting" : true
+  },
+  "week" : {
+    "done" : 1,
+    "planned" : 4,
+    "rows" : [
+      {
+        "day" : "2026-12-14",
+        "minutes" : 62,
+        "sessionID" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+        "state" : "done",
+        "title" : "Lower B"
+      },
+      {
+        "day" : "2026-12-16",
+        "dayID" : "3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16",
+        "minutes" : 57,
+        "state" : "today",
+        "title" : "Upper A"
+      },
+      {
+        "day" : "2026-12-18",
+        "dayID" : "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28",
+        "minutes" : 59,
+        "state" : "planned",
+        "title" : "Lower A"
+      }
+    ]
+  }
+}

@@ -22,9 +22,9 @@ extension LiftApp {
         try restoreLive(moment)
         let state = try current(moment)
         guard let draft = request.draft else {
-            guard action == .show else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
+            guard action == .show, request.toggle == nil else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
             let (period, stored) = try openedLifeMode(request, state, moment)
-            return lifeModeScreen(period, openEnded: period.end == nil, stored: stored, done: false, moment)
+            return lifeModeScreen(period, openEnded: period.end == nil, stored: stored, query: request.query, done: false, moment)
         }
         let id = try Self.id(draft.id, "life mode")
         let stored = state.lifeModes.first { $0.id == id }
@@ -38,6 +38,12 @@ extension LiftApp {
                 period.moveEnd(to: day)
             }
         }
+        if let toggle = request.toggle {
+            guard action == .show, request.moved == nil else { throw .invalidRequest("A tap in the injury's list goes by itself") }
+            guard let exercise = catalog[toggle] else { throw .invalidRequest("No exercise '\(toggle)'") }
+            guard let tapped = period.togglingOverride(for: exercise) else { throw .invalidRequest("Only an injury has exercises") }
+            period = tapped
+        }
         // A Save or an End that was sent before the delete was answered: it would put a live period over the tombstone.
         var late = false
         if stored == nil, action == .save || action == .end { late = try isDeleted(lifeMode: id) }
@@ -49,7 +55,7 @@ extension LiftApp {
             case .end: try end(lifeMode: period, stored: stored, moment)
             case .delete: try delete(lifeMode: stored, moment)
             }
-        return lifeModeScreen(period, openEnded: draft.openEnded, stored: stored, done: done, moment)
+        return lifeModeScreen(period, openEnded: draft.openEnded, stored: stored, query: request.query, done: done, moment)
     }
 
     private enum LifeModeAction: String { case show, save, end, delete }
@@ -69,14 +75,16 @@ extension LiftApp {
         return (choice.newPeriod(today: moment.today, app: .liftTrack), nil)
     }
 
-    private func lifeModeScreen(_ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, done: Bool, _ moment: Moment) -> String {
+    private func lifeModeScreen(_ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, query: String?, done: Bool, _ moment: Moment)
+        -> String
+    {
         BridgeJSON.string(
             LifeModeScreen(
-                period, openEnded: openEnded, stored: stored, today: moment.today, catalog: catalog, done: done ? status(moment) : nil))
+                period, openEnded: openEnded, stored: stored, today: moment.today, catalog: catalog, query: query, done: done ? status(moment) : nil))
     }
 
     /// Saves a period with its dates in order, unless it's one that can't apply, as iOS's `save(lifeMode:)`. Whether it was saved.
-    private func save(lifeMode period: LifeModePeriod, _ moment: Moment) throws(LiftCoreError) -> Bool {
+    func save(lifeMode period: LifeModePeriod, _ moment: Moment) throws(LiftCoreError) -> Bool {
         var period = period.normalized()
         guard period.isValid else { return false }
         period.updatedAt = moment.now
