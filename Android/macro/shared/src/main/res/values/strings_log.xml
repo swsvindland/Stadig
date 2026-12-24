@@ -15,11 +15,10 @@
         <item quantity="one">Logged %1$d meal · %2$s</item>
         <item quantity="other">Logged %1$d meals · %2$s</item>
     </plurals>
-    <!-- Some of them couldn't be saved. The quantity is all of them, %2$d. -->
-    <plurals name="receipt_logged_some">
-        <item quantity="one">Logged %1$d of %2$d food · %3$s</item>
-        <item quantity="other">Logged %1$d of %2$d foods · %3$s</item>
-    </plurals>
+    <!-- A meal with foods left out on purpose: "Logged Lunch, 2 of 3 · 650 kcal". %2$d is how many were logged and %3$d all of it. -->
+    <string name="receipt_logged_part">Logged %1$s, %2$d of %3$d · %4$s</string>
+    <!-- What was logged, then what the phone couldn't save of it: "Logged 2 foods · 330 kcal. Couldn't save 1 food". -->
+    <string name="receipt_some_not_saved">%1$s. %2$s</string>
     <!-- How much there was in what was logged: calories, or the caffeine of a drink with next to none. -->
     <string name="receipt_kcal">%1$s kcal</string>
     <string name="receipt_caffeine">%1$s mg caffeine</string>
@@ -34,6 +33,11 @@
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
     <string name="receipt_not_deleted_any">Couldn\'t delete that</string>
     <string name="receipt_not_undone">Couldn\'t undo that</string>
+    <!-- An Undo that brought back only some. %1$d didn't come back, and the quantity is all of them, %2$d. -->
+    <plurals name="receipt_not_undone_foods">
+        <item quantity="one">Couldn\'t bring back %1$d of %2$d food</item>
+        <item quantity="other">Couldn\'t bring back %1$d of %2$d foods</item>
+    </plurals>
     <!-- %1$s is a food, by its full name, or the food or the meal that was tapped. -->
     <string name="receipt_not_saved">Couldn\'t save %1$s</string>
     <plurals name="receipt_not_saved_foods">

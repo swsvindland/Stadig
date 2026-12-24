@@ -831,7 +831,8 @@ bridge_lock() {
 # Builds one app's core (a library of Android/bridge) for one ABI with the Swift SDK for Android, in debug or release or as a
 # release that keeps DEBUG (`optimized`: the speed of what ships, with the seeds a measurement starts from), and copies what
 # an app packs into <jni-folder>/<abi>: lib<core>.so and the libraries it needs in turn, found from its NEEDED entries as
-# android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU, libc++_shared). With a fifth argument, also copies the Java classes jextract generated into that folder.
+# android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU, libc++_shared). With a fifth
+# argument, also copies the Java classes jextract generated into that folder.
 # The :swift (LiftCore) and :macro:swift (MacroCore) Gradle modules call it, once per ABI. Both cores, every ABI and
 # debug and release share one scratch folder, so swift-java's tools for this Mac are built once; `optimized` has its own, or a
 # release would be packed from objects built with DEBUG.

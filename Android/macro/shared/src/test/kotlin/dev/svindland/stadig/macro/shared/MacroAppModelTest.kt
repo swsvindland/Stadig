@@ -552,6 +552,17 @@ class MacroAppModelTest {
             assertEquals(listOf<MacroOutcome>(MacroOutcome.Done(first)), outcomes)
         }
 
+    /** A page made again asks the model which visit it is, and isn't given the morning's chips under the first visit's number. */
+    @Test
+    fun aVisitIsCountedAsLongAsTheModelLives() =
+        runTest {
+            val model = readyModel()
+            val first = model.logVisit
+            model.endLogVisit()
+            model.endLogVisit()
+            assertEquals(first + 2, model.logVisit)
+        }
+
     /** While the app's one line is being made again (a rotation), nobody collects. */
     @Test
     fun anOutcomeWaitsForWhoeverSaysIt() =

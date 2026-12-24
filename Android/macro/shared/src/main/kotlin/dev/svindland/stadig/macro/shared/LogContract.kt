@@ -10,10 +10,7 @@ import kotlinx.serialization.Serializable
 data class MacroLogRequest(
     /** Null is today, whichever day that is by now. */
     val day: String?,
-    /**
-     * Raised each time the tab is left or the app goes to the background: the Now row's chips are taken once for each, and hold
-     * still until the next.
-     */
+    /** [MacroAppModel.logVisit]: the Now row's chips are taken once for each, and hold still until the next. */
     val visit: Int,
 )
 
@@ -145,6 +142,8 @@ data class MacroUsualMeal(
     val kcal: Int,
     /** What it was: the saved meal's name, the food's when it was one, else its biggest foods ("Fish, potatoes and oil"). */
     val name: String,
+    /** The same for a screen reader, and for a [MacroTap]: a food alone as the catalog has it. */
+    val fullName: String,
     /** The markers of its first three foods. */
     val foods: List<String>,
 )
@@ -192,6 +191,7 @@ data class MacroAgainRequest(
     val action: String,
     /** The day on screen; null is today. */
     val day: String?,
+    /** The [MacroLogRequest.visit] the day was asked for with. */
     val visit: Int,
     /** One of [MacroAgain]. */
     val kind: String,
@@ -235,8 +235,10 @@ data class MacroReceipt(
     val name: String?,
     /** How many foods it did this to, or for [MacroReceipts.NOT_SAVED] how many it didn't. */
     val foods: Int,
-    /** How many there were to do, when the store passed over some of them. */
+    /** How many the meal has, when some of them were left out on purpose. */
     val of: Int?,
+    /** How many more there were to do that the store passed over, when it took the rest. */
+    val unsaved: Int?,
     val meals: Int?,
     val kcal: Int,
     /** Milligrams, in place of the calories of a drink with next to none. */

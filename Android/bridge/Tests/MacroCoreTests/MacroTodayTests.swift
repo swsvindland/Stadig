@@ -123,7 +123,7 @@ extension MacroCoreSuites {
             var settings = try #require(try app.database.all(MacroSettings.self).first)
             settings.showAllMacros = false
             settings.updatedAt = MacroAppTests.date(Self.morning + 1)
-            try app.save([settings], .init(nowMillis: Self.morning, zoneID: Self.newYork))
+            try app.put([settings], .init(nowMillis: Self.morning, zoneID: Self.newYork))
             #expect(try Self.today(app).hero.macros.map(\.kind) == ["protein"])
         }
 
@@ -131,7 +131,7 @@ extension MacroCoreSuites {
         @Test func foodForLaterIsEatenOnceItsTimeComes() throws {
             let app = try Self.setUp()
             let seven = Self.morning + 10 * Self.hour
-            try app.save(
+            try app.put(
                 [Self.food(500, at: Self.morning), Self.food(700, at: seven)], .init(nowMillis: Self.morning, zoneID: Self.newYork))
             let noon = try Self.today(app, Self.morning + 3 * Self.hour).hero
             #expect(noon.eaten == 500 && noon.planned == 700 && noon.calories == 1_200 && noon.reading == "logged")

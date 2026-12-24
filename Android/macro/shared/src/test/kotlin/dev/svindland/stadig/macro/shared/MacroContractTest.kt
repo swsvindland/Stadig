@@ -25,11 +25,6 @@ import kotlin.test.assertFailsWith
  * adds would decode the files and encode to nothing, so [kotlinHasNoFieldTheFilesLack] checks the names too.
  */
 class MacroContractTest {
-    private fun resource(name: String): String =
-        requireNotNull(javaClass.classLoader?.getResource(name)) {
-            "$name isn't among the test resources (Android/bridge/Contract)"
-        }.readText()
-
     /** [json] with every number as a double: Swift writes a whole amount as `12` where Kotlin may write `12.0`. */
     private fun byValue(json: JsonElement): JsonElement =
         when (json) {
@@ -70,6 +65,21 @@ class MacroContractTest {
         assertMatches("macro-receipt.json", LogFixtures.EVERY_FIELD)
         assertMatches("macro-receipt-deleted.json", LogFixtures.DELETED)
     }
+
+    /** Every kind Swift has, by the names [MacroReceipts] and [MacroAgain] have for them, and no name Swift hasn't. */
+    @Test
+    fun theKindsMatch() {
+        assertEquals(RECEIPT_KINDS.toSet(), names(MacroReceipts::class.java))
+        val again = BridgeJson.decodeFromString<List<String>>(resource("macro-again-kinds.json"))
+        assertEquals(again.toSet(), names(MacroAgain::class.java))
+    }
+
+    /** The values of an object's string constants. */
+    private fun names(constants: Class<*>): Set<String> =
+        constants.fields
+            .filter { it.type == String::class.java }
+            .map { it.get(null) as String }
+            .toSet()
 
     @Test
     fun theRequestMatches() =
@@ -220,8 +230,16 @@ class MacroContractTest {
         }
     }
 
-    private companion object {
-        val GOLDENS: List<Pair<String, KType>> =
+    internal companion object {
+        private fun resource(name: String): String =
+            requireNotNull(MacroContractTest::class.java.classLoader?.getResource(name)) {
+                "$name isn't among the test resources (Android/bridge/Contract)"
+            }.readText()
+
+        /** Every kind of receipt Swift can send. */
+        val RECEIPT_KINDS: List<String> = BridgeJson.decodeFromString(resource("macro-receipt-kinds.json"))
+
+        private val GOLDENS: List<Pair<String, KType>> =
             listOf(
                 "macro-app-status.json" to typeOf<MacroAppStatus>(),
                 "macro-onboarding-request.json" to typeOf<MacroOnboardingRequest>(),

@@ -49,6 +49,7 @@
           "foods" : [
             "🥣"
           ],
+          "fullName" : "Oatmeal",
           "kcal" : 320,
           "name" : "Oatmeal",
           "sameAs" : "2026-12-12",
@@ -99,6 +100,7 @@
             "🍲",
             "🍞"
           ],
+          "fullName" : "Soup and bread",
           "kcal" : 400,
           "name" : "Soup and bread",
           "sameAs" : "2026-12-12",

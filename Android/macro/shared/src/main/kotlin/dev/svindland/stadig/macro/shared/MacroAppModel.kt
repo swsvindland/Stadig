@@ -48,6 +48,10 @@ sealed interface MacroAppState {
  * the time it is read: a phone that slept through a flight still has the old one here, and reading the status can save a
  * check-in, which for a day read in the old zone would be the wrong day's. [scope] is the application's (the main thread's):
  * the model's own state is touched only from it, and Swift's calls hop to SwiftThread inside the bridge.
+ *
+ * A status is never replaced by an older one, and nothing here checks: Swift's one thread answers a call at a time in the order
+ * they were asked, the answers come back to [scope]'s one thread in that order, and each is published where it's received, with
+ * nothing to wait for in between. A bridge with two threads, or a wait put before a publication, would need the check.
  */
 class MacroAppModel(
     private val bridge: MacroAppBridge,
@@ -77,6 +81,19 @@ class MacroAppModel(
      * One collector: each outcome goes to whoever collects first, and waits while nobody does (a rotation).
      */
     val outcomes: Flow<MacroOutcome> = written.receiveAsFlow()
+
+    /**
+     * Which visit to the Log tab this is ([MacroLogRequest.visit]). It's counted here because Swift holds the Now row's chips by it
+     * for as long as this model lives: a page's own count would start again with the page, and find the morning's chips under the
+     * number they were taken for.
+     */
+    var logVisit: Int = 1
+        private set
+
+    /** The Log tab has been left, or the app has gone to the background: the Now row is taken again for the hour it is then. */
+    fun endLogVisit() {
+        logVisit += 1
+    }
 
     private var reading = false
     private var readAgain = false

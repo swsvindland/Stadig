@@ -107,6 +107,51 @@ extension MacroCoreSuites {
             #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 120_000).kind == "undone")
         }
 
+        /// The store has a later copy of one of the two.
+        @Test func anUndoOfSomeOfItSaysHowManyWerent() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString, Self.eggs.id.uuidString])
+            var theirs = Self.soup
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
+            try app.database.save([theirs])
+            let undone = try HandLog.undo(app, deleted.undo, at: HandLog.now + 1_000)
+            #expect(undone.kind == "undone" && undone.foods == 1 && undone.unsaved == 1 && undone.of == nil)
+            #expect(try HandLog.day(app, HandLog.yesterday).summary.kcal == 520, "theirs is read, and is there")
+        }
+
+        /// Done at 23:59 and taken back at 00:01: it's of that action, and that action's day.
+        @Test func anUndoAfterMidnightIsOfTheDayBefore() throws {
+            let app = try HandLog.app([Self.soup])
+            let late = HandLog.at(23, 59)
+            let after = HandLog.at(0, 1, daysAgo: -1)
+            let logged = try HandLog.again(app, "food", [Self.soup.id.uuidString], at: late)
+            #expect(try HandLog.day(app, HandLog.today, at: after).summary.kcal == 310)
+            let undone = try HandLog.undo(app, logged.undo, at: after)
+            #expect(undone.kind == "undone" && undone.status.today == "2026-12-15")
+            #expect(try HandLog.stored(app) == [Self.soup])
+            #expect(try HandLog.day(app, HandLog.today, at: after).summary.kcal == 0)
+
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString], at: after)
+            #expect(try HandLog.undo(app, deleted.undo, at: after + 1_000).kind == "undone")
+            let back = try #require(try HandLog.stored(app).first)
+            #expect(back.day.iso == HandLog.yesterday && back.date == Self.soup.date)
+        }
+
+        /// Something else is saved before the Undo is tapped: a weigh-in, or a kind after which everything is read again.
+        @Test(arguments: [false, true]) func anUndoStandsThroughAnotherSave(readsAgain: Bool) throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            let moment = try HandLog.moment(HandLog.now + 1_000)
+            if readsAgain {
+                try app.put([WaterLog(date: moment.now, day: moment.today, ml: 300, updatedAt: moment.now)], moment)
+            } else {
+                try app.put([WeighIn(date: moment.now, kg: 81.4, updatedAt: moment.now)], moment)
+            }
+            #expect(try HandLog.day(app, HandLog.yesterday, at: HandLog.now + 2_000).summary.kcal == 210)
+            #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 3_000).kind == "undone")
+            #expect(try HandLog.day(app, HandLog.yesterday, at: HandLog.now + 4_000).summary.kcal == 520)
+        }
+
         /// Past midnight and back again: the food is on the day it was on, though its time is another zone's.
         @Test func undoOfAnEditPutsItBack() throws {
             var soup = Self.soup
@@ -116,7 +161,7 @@ extension MacroCoreSuites {
             var moved = soup
             moved.date = MacroAppTests.date(HandLog.at(1))
             moved.nutrients.kcal = 400
-            let receipt = try app.update([moved], as: "saved", try HandLog.moment())
+            let receipt = try app.update([moved], as: .saved, try HandLog.moment())
             #expect(receipt.kind == "saved" && receipt.name == "Soup" && receipt.foods == 1 && receipt.kcal == 400)
             let edited = try #require(try HandLog.stored(app).first)
             #expect(edited.day.iso == HandLog.today && edited.nutrients.kcal == 400 && edited.loggedAt == soup.updatedAt)
@@ -129,7 +174,7 @@ extension MacroCoreSuites {
 
         @Test func aFoodGoneMeanwhileIsntEdited() throws {
             let app = try HandLog.app([Self.soup])
-            #expect(try app.update([Self.eggs], as: "saved", try HandLog.moment()).kind == "nothing")
+            #expect(try app.update([Self.eggs], as: .saved, try HandLog.moment()).kind == "nothing")
             #expect(try HandLog.stored(app) == [Self.soup])
         }
 

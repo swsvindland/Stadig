@@ -120,6 +120,8 @@ struct MacroUsualMeal: Codable, Equatable {
     var kcal: Int
     /// What it was: the saved meal's name, the food's when it was one, else its biggest foods ("Fish, potatoes and oil").
     var name: String
+    /// The same for a screen reader, and for saying that it couldn't be saved: a food alone as the catalog has it.
+    var fullName: String
     /// The markers of its first three foods.
     var foods: [String]
 }
@@ -157,12 +159,25 @@ struct MacroAgainRequest: Codable, Equatable {
     /// The day on screen; nil is today.
     var day: String?
     var visit: Int
-    /// "food": `ids` are foods, logged on the day on screen. "meal": they are a meal's, logged now. "chip": the one chip of the
-    /// `visit`. "usual": the usual meal at `toMillis`, on the day. "allUsual": all the day has still to catch up.
+    /// A `MacroAgainKind` raw value.
     var kind: String
     var ids: [String]
     /// When it was eaten. Nil is now, or for a food on another day that day at this time.
     var toMillis: Int64?
+}
+
+/// What a `MacroAgainRequest` logs. Kotlin's names for them are `MacroAgain`, and `macro-again-kinds.json` holds the two to one list.
+enum MacroAgainKind: String, CaseIterable {
+    /// `ids` are foods, logged on the day on screen.
+    case food
+    /// `ids` are a meal's foods, logged now.
+    case meal
+    /// `ids` is the one chip of the `visit`, logged now.
+    case chip
+    /// The usual meal at `toMillis`, on the day on screen.
+    case usual
+    /// All the day on screen has still to catch up.
+    case allUsual
 }
 
 /// Foods to delete.
@@ -174,16 +189,16 @@ struct MacroFoodsRequest: Codable, Equatable {
 
 /// What an action did, for the line that says so, and what takes it back.
 struct MacroReceipt: Codable, Equatable {
-    /// "logged", "loggedAgain", "loggedMeal", "loggedMeals", "moved", "copied", "deleted", "mealSaved", "mealUpdated",
-    /// "mealDeleted", "weighedIn", "saved" or "undone"; "nothing" when there was nothing to do; "notSaved" when the store took
-    /// none of it.
+    /// A `MacroReceiptKind` raw value.
     var kind: String
     /// The one food's or the meal's; nil for several foods.
     var name: String?
     /// How many foods it did this to, or for "notSaved" how many it didn't.
     var foods: Int
-    /// How many there were to do, when the store passed over some of them.
+    /// How many the meal has, when some of them were left out on purpose.
     var of: Int?
+    /// How many more there were to do that the store passed over, when it took the rest.
+    var unsaved: Int?
     var meals: Int?
     var kcal: Int
     /// Milligrams, in place of the calories of a drink with next to none.
@@ -199,6 +214,17 @@ struct MacroReceipt: Codable, Equatable {
     /// Whether the action had been answered before, and this is that answer again: it has been said.
     var repeated = false
     var status: MacroAppStatus
+}
+
+/// What an action did. Kotlin's names for them are `MacroReceipts`, and `macro-receipt-kinds.json` holds the two to one list.
+enum MacroReceiptKind: String, CaseIterable {
+    case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn, saved, undone
+    /// There was nothing to do.
+    case nothing
+    /// The store took none of it, and trying again wouldn't change that.
+    case notSaved
+
+    var wrote: Bool { self != .nothing && self != .notSaved }
 }
 
 /// A weight as it's shown, with a point for its mark.

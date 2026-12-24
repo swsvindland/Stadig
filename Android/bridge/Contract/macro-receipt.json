@@ -18,6 +18,7 @@
   "toMillis" : 1797357600000,
   "toNow" : false,
   "undo" : 7,
+  "unsaved" : 1,
   "weight" : {
     "text" : "81.4",
     "unit" : "kg"

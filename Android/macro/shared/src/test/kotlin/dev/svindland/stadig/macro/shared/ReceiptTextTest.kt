@@ -42,15 +42,52 @@ class ReceiptTextTest {
         assertEquals("Logged 3 meals · 1.840 kcal", line(day, Locale.GERMANY))
     }
 
-    /** Whatever it was logged as, what wasn't saved is what there is to say. */
+    /** Some of the meal left out in the logger, which is iOS's line. */
     @Test
-    fun someOfItSaved() {
-        val some = receipt(MacroReceipts.LOGGED, foods = 2, kcal = 330).copy(of = 3)
-        assertEquals("Logged 2 of 3 foods · 330 kcal", line(some))
+    fun aMealWithFoodsLeftOut() {
+        val lunch = receipt(MacroReceipts.LOGGED_MEAL, "Lunch", foods = 2, kcal = 650).copy(of = 3)
+        assertEquals("Logged Lunch, 2 of 3 · 650 kcal", line(lunch))
+    }
+
+    /** What the store passed over is said after what it took, whatever that was logged as. */
+    @Test
+    fun someOfItNotSaved() {
+        val some = receipt(MacroReceipts.LOGGED, foods = 2, kcal = 330).copy(unsaved = 1)
+        assertEquals("Logged 2 foods · 330 kcal. Couldn't save 1 food", line(some))
+        val eggs = some.copy(name = "Eggs", foods = 1, unsaved = 2)
+        assertEquals("Logged Eggs · 330 kcal. Couldn't save 2 foods", line(eggs))
         val lunch = some.copy(kind = MacroReceipts.LOGGED_MEAL, name = "Lunch")
-        assertEquals("Logged 2 of 3 foods · 330 kcal", line(lunch))
-        assertEquals("Logged 2 of 3 foods · 330 kcal", line(some.copy(kind = MacroReceipts.LOGGED_MEALS, meals = 2)))
-        assertEquals("Logged 1 of 3 foods · 330 kcal", line(some.copy(kind = MacroReceipts.LOGGED_AGAIN, foods = 1)))
+        assertEquals("Logged Lunch · 330 kcal. Couldn't save 1 food", line(lunch))
+        assertEquals("Logged Lunch, 2 of 4 · 330 kcal. Couldn't save 1 food", line(lunch.copy(of = 4)))
+        val day = some.copy(kind = MacroReceipts.LOGGED_MEALS, meals = 2)
+        assertEquals("Logged 2 meals · 330 kcal. Couldn't save 1 food", line(day))
+    }
+
+    @Test
+    fun someOfItNotBroughtBack() {
+        val undone = receipt(MacroReceipts.UNDONE, foods = 2)
+        assertEquals("Couldn't bring back 1 of 3 foods", line(undone.copy(unsaved = 1)))
+        assertNull(line(undone))
+    }
+
+    /**
+     * Every kind Swift can send is said, or silent on purpose, or here until it has its words: the edit sheet's, the moves' and
+     * copies', the meals' and the weigh-in's come with their screens (Tasks 11 and 12). One that isn't would be done and not said.
+     */
+    @Test
+    fun everyKindHasItsWordsOrOwesThem() {
+        val owed =
+            setOf(
+                MacroReceipts.MOVED,
+                MacroReceipts.COPIED,
+                MacroReceipts.MEAL_SAVED,
+                MacroReceipts.MEAL_UPDATED,
+                MacroReceipts.MEAL_DELETED,
+                MacroReceipts.WEIGHED_IN,
+                MacroReceipts.SAVED,
+            )
+        val unsaid = MacroContractTest.RECEIPT_KINDS.filter { line(receipt(it, "Lunch")) == null }.toSet()
+        assertEquals(owed + ReceiptText.SILENT, unsaid)
     }
 
     @Test
