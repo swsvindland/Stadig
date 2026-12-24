@@ -296,10 +296,10 @@ struct MacroPlanStart: Codable, Equatable {
 enum MacroPlanResultKind: String, CaseIterable {
     /// The change is in force.
     case saved
-    /// There was nothing to do: it's in force already, or nothing was on offer by that id.
+    /// There was nothing to do: it's what last started, and it's in force.
     case nothing
-    /// What was tapped isn't what's on offer any more, after a new day, another zone or other numbers. Nothing was saved, and the
-    /// page has what is.
+    /// What was tapped isn't what's on offer any more, after a new day, another zone, other numbers or another plan, or since the app
+    /// was ended. Nothing was saved, and the page has what is.
     case changed
     /// The store has a copy of the plan from a newer version of the app, and kept it. Trying again would come to the same.
     case notSaved

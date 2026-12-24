@@ -47,8 +47,9 @@ extension MacroApp {
 
     /// Starts what's on offer, or a phase chosen over it (a `MacroPlanStart`), as `BridgeJSON` of a `MacroPlanResult`: the plan in
     /// place of any other, its first targets from today, and the week's check-in put away. What was tapped starts, or nothing does:
-    /// an offer the page had and that's since been overtaken is `changed`. A phase the person picked starts whatever has become of
-    /// the recommendation under it, since the phase is what they read.
+    /// an offer that isn't held any more is `changed`, also one from before the app was ended. A phase the person picked starts
+    /// whatever has become of the recommendation under it, since the phase is what they read. `nothing` is for a second tap on what
+    /// last started, and for that alone: it closes the sheet as a start does.
     ///
     /// When it throws, the plan may be in force already with the rest still to save (`change`): read the status again, and send the
     /// same request to finish.
@@ -61,24 +62,25 @@ extension MacroApp {
     }
 
     /// What `request` starts, from the numbers as they are now. The analysis comes first: it makes the week's check-in if that's due,
-    /// so the plan starts over it rather than before it, and moves the offers on, which remember what they overtook.
+    /// so the plan starts over it rather than before it, and moves the offers on.
     private func starting(_ request: MacroPlanStart, _ moment: Moment) throws(MacroCoreError) -> PlanChangeAsked {
         let (records, analysed) = try analysed(at: moment, settling: true)
         offers.follow(analysed.analysis, number: analyses, records, moment)
+        let tap = PlansOnOffer.Tap(offer: request.offer, choice: request.choice)
+        if offers.started == tap { return .nothing }
+        let offer = offers.offer(request.offer)
         guard let analysis = analysed.analysis, analysis.recommendationIsReady else {
-            if offers.wasOffered(request.offer) { return .changed }
+            // The page has no Start by an early look. One by a plan that was ready was tapped before the day or the numbers moved.
+            guard offer != nil else { return .changed }
             throw .invalidRequest("There's nothing to start until the assessment is over")
         }
         guard let choice = request.choice else {
-            guard let offer = offers.offer(request.offer) else { return offers.wasOffered(request.offer) ? .changed : .nothing }
-            return .steps(try steps(toStart: offer.plan, fromPlanCheck: offer.kind == .check, records, analysis, moment))
+            guard let offer else { return .changed }
+            return .steps(try steps(toStart: offer.plan, by: tap, fromPlanCheck: offer.kind == .check, records, analysis, moment))
         }
-        // Only an offer that went by itself has another worked out in its place. After a start there's none, or a second tap would
-        // start the same phase over again.
-        if offers.over(request.offer) == nil, offers.wasOffered(request.offer) { offers.replan(analysis, records, moment) }
-        guard let over = offers.over(request.offer) else { return .nothing }
-        guard let plan = try chosen(choice, over: over.plan, records, moment) else { return .changed }
-        return .steps(try steps(toStart: plan, fromPlanCheck: false, records, analysis, moment))
+        if offers.over(request.offer) == nil { offers.replan(analysis, records, moment) }
+        guard let over = offers.over(request.offer), let plan = try chosen(choice, over: over.plan, records, moment) else { return .changed }
+        return .steps(try steps(toStart: plan, by: tap, fromPlanCheck: false, records, analysis, moment))
     }
 
     /// The plan `choice` makes from today, by the lists as they are today. Nil for "until your trip" once it isn't one of the lengths:
@@ -106,6 +108,12 @@ extension MacroApp {
 /// The plans' `created` and `updatedAt` are the device's clock from when they were worked out. Nothing on a screen is read from them,
 /// and starting one has to set both.
 struct PlansOnOffer {
+    /// What a tap on Start names: an offer, and what was chosen over it.
+    struct Tap: Equatable {
+        var offer: String
+        var choice: String?
+    }
+
     enum Kind: String, CaseIterable {
         case recommended, early, finished, check, replan
     }
@@ -130,12 +138,9 @@ struct PlansOnOffer {
     /// Replan's, from the sheet being opened until a plan starts.
     private(set) var replan: Offer?
 
-    /// The ids of the last offers that went without the plan being changed, oldest first. A tap can be sent before the page has read
-    /// what took its offer's place, and is told that what it was for has changed, not that there was nothing to do.
-    private var overtaken: [UUID] = []
-
-    /// How many: more than go between a page being read and a tap on it.
-    static let remembered = 16
+    /// The tap that put the plan in force there, while it's the last change there was. The same one again has nothing to do. Any
+    /// other on an offer that's gone, another phase over the same one included, is for something that isn't in force.
+    private(set) var started: Tap?
 
     /// The analysis they're from (`MacroApp.analyses`), and the plan then in force.
     private var analysis: Int?
@@ -152,35 +157,23 @@ struct PlansOnOffer {
 
     private var held: [Offer] { [recommendation, next, check, replan].compactMap { $0 } }
 
-    /// Keeps the ids of those of `before` that aren't on offer any more.
-    private mutating func remember(_ before: [Offer]) {
-        let now = Set(held.map(\.id))
-        overtaken = (overtaken + before.map(\.id).filter { !now.contains($0) }).suffix(Self.remembered)
-    }
-
-    /// Whether this id was an offer's until something other than a change to the plan took it away.
-    func wasOffered(_ id: String) -> Bool { overtaken.contains { $0.uuidString == id } }
-
     /// What a phase is chosen over: the offer with this id, or the one there is now when that one's gone.
     func over(_ id: String) -> Offer? { offer(id) ?? recommendation ?? next ?? replan }
 
-    /// The plan in force is `plan` now, started or changed under its own id. What was on offer was worked out for the one before, and
-    /// goes at once, not when the next analysis lands (`PlanOffers.dropRuledOut`): a second tap finds nothing to start, and isn't
-    /// told that anything has changed, since what it asked for is done.
-    mutating func planChanged(to plan: PhasePlan, today: Day) {
+    /// The plan in force is `plan` now, started or changed under its own id, by `tap` when it was one on Start. What was on offer was
+    /// worked out for the one before, and goes at once, not when the next analysis lands (`PlanOffers.dropRuledOut`).
+    mutating func planChanged(to plan: PhasePlan, by tap: Tap?, today: Day) {
         plans.dropRuledOut(plan: plan, today: today)
         if plans.recommendation == nil { recommendation = nil }
         if plans.nextPlan == nil { next = nil }
         check = nil
         replan = nil
-        overtaken = []
+        started = tap
     }
 
     /// Has the offers be those of the last analysis, the `number`th, which is for the moment's own day and zone.
     mutating func follow(_ found: MacroAnalysis?, number: Int, _ records: MacroRecords, _ moment: MacroApp.Moment) {
         guard analysis != number else { return }
-        let before = held
-        defer { remember(before) }
         workedOut += 1
         plans = PlanOffers(found, plan: records.plan, today: moment.today)
         let change = found?.planChange(nextPlan: plans.nextPlan)
@@ -205,8 +198,6 @@ struct PlansOnOffer {
 
     /// Plans again, as opening Replan does.
     mutating func replan(_ found: MacroAnalysis?, _ records: MacroRecords, _ moment: MacroApp.Moment) {
-        let before = held
-        defer { remember(before) }
         workedOut += 1
         replan = kept(replan, .replan, PlanOffers.replan(records.plan, analysis: found, goals: records.profile?.goals), moment)
     }

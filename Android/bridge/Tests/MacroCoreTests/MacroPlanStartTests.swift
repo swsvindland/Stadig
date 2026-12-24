@@ -258,7 +258,7 @@ extension MacroCoreSuites {
             _ = try HandPlan.plan(app, at: Self.tap + 60_000)
             #expect(try HandPlan.start(app, offer.id, choice, at: Self.tap + 120_000).result == "nothing")
             #expect(try PlanStored(app) == stored)
-            #expect(try HandPlan.start(app, "", at: Self.tap).result == "nothing", "no offer had that id")
+            #expect(try HandPlan.start(app, UUID().uuidString, choice, at: Self.tap + 180_000).result == (choice == nil ? "changed" : "saved"))
         }
 
         // MARK: What's gone
@@ -312,7 +312,9 @@ extension MacroCoreSuites {
             let midnight = HandLog.at(0, 30)
             let offer = try #require(try HandPlan.plan(app, at: midnight).recommendation)
             #expect(offer.kind == "recommended")
-            #expect(try HandPlan.start(app, offer.id, at: midnight, zone: "America/Chicago").result == "changed")
+            for choice in [nil, "maintenance"] {
+                #expect(try HandPlan.start(app, offer.id, choice, at: midnight, zone: "America/Chicago").result == "changed")
+            }
             #expect(try HandPlan.plan(app, at: midnight, zone: "America/Chicago").recommendation?.kind == "early")
             #expect(try PlanStored(app).plans.isEmpty)
         }
@@ -340,16 +342,39 @@ extension MacroCoreSuites {
             #expect(try HandPlan.plan(app, at: tomorrow).phase?.label == PhaseKind.maintenance.label)
         }
 
-        /// Every id it had is remembered for a while, and none after a start.
-        @Test func onlyTheLastOffersAreRemembered() throws {
+        /// "Nothing to do" closes the sheet, so it's only for what is in force already: the offer and the choice that last started. An
+        /// offer nobody knows (a sheet Android restored after the app was ended) isn't, and nor is another phase over the same one.
+        @Test func nothingIsForWhatLastStartedAlone() throws {
+            let app = try HandPlan.cutting()
+            let cut = try PlanStored(app)
+            #expect(try HandPlan.start(app, UUID().uuidString, at: Self.tap).result == "changed")
+            #expect(try PlanStored(app).plans == cut.plans)
+            let offer = try #require(try HandPlan.replan(app, at: Self.tap))
+            func phase() throws -> PhaseKind? { try PlanStored(app).plans.first?.phases.first?.kind }
+            #expect(try HandPlan.start(app, offer.id, "maintenance", at: Self.tap).result == "saved")
+            #expect(try phase() == .maintenance)
+            #expect(try HandPlan.start(app, offer.id, at: Self.tap).result == "changed", "the offer itself didn't start")
+            #expect(try HandPlan.start(app, offer.id, "recomp", at: Self.tap + 1_000).result == "saved")
+            #expect(try phase() == .recomp)
+            let stored = try PlanStored(app)
+            #expect(try HandPlan.start(app, offer.id, "recomp", at: Self.tap + 2_000).result == "nothing")
+            #expect(try PlanStored(app) == stored && stored.plans.count == 1)
+
+            // The app ended and opened again, with the sheet still up.
+            app.records = nil
+            app.offers = PlansOnOffer()
+            #expect(try HandPlan.start(app, offer.id, at: Self.tap + 3_000).result == "changed")
+            #expect(try HandPlan.start(app, offer.id, "maintenance", at: Self.tap + 3_000).result == "saved")
+            #expect(try phase() == .maintenance)
+        }
+
+        /// However many have come since.
+        @Test func anOfferFromLongAgoHasChanged() throws {
             let app = try HandPlan.app()
             let first = try #require(try HandPlan.plan(app).recommendation)
-            for hour in 1...Int64(PlansOnOffer.remembered) {
-                _ = try HandPlan.plan(app, at: Self.now, zone: hour.isMultiple(of: 2) ? HandLog.newYork : "America/Chicago")
-            }
-            #expect(app.offers.wasOffered(first.id))
-            _ = try HandPlan.plan(app, at: Self.now, zone: "America/Denver")
-            #expect(!app.offers.wasOffered(first.id), "sixteen since")
+            for turn in 1...40 { _ = try HandPlan.plan(app, at: Self.now, zone: turn.isMultiple(of: 2) ? HandLog.newYork : "America/Chicago") }
+            #expect(try HandPlan.start(app, first.id).result == "changed")
+            #expect(try PlanStored(app).plans.isEmpty)
         }
 
         // MARK: What can be chosen
@@ -419,8 +444,10 @@ extension MacroCoreSuites {
             #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer.id, "maintenance") }
             #expect(throws: MacroCoreError.self) { try HandPlan.chooser(app, over: offer.id) }
             #expect(try PlanStored(app).plans.isEmpty)
+            // An offer nobody knows, with nothing to plan from in its place.
             let nobody = try MacroApp(path: "", catalogPath: "", inMemory: true)
-            #expect(throws: MacroCoreError.self) { try HandPlan.start(nobody, offer.id) }
+            for choice in [nil, "maintenance"] { #expect(try HandPlan.start(nobody, offer.id, choice).result == "changed") }
+            #expect(try PlanStored(nobody).plans.isEmpty)
         }
     }
 }

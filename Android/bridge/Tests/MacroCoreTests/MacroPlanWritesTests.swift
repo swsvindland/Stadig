@@ -177,17 +177,17 @@ extension MacroCoreSuites {
         }
 
         /// A second plan started while the first was still half done: what was left of the first is let go, or trying it again would
-        /// put its targets over the second's.
-        @Test func anotherStartLetsGoOfWhatWasLeft() throws {
+        /// put its targets over the second's. Nor does a phase start over again, as one chosen over an offer nobody knows would.
+        @Test(arguments: [nil, "recomp"]) func anotherStartLetsGoOfWhatWasLeft(choice: String?) throws {
             let (app, offer, _) = try replanning()
             let first = UUID().uuidString
             app.breakWrites(of: CheckIn.self)
-            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer.id, action: first, at: Self.tap) }
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer.id, choice, action: first, at: Self.tap) }
             app.mend()
             let again = try #require(try HandPlan.replan(app, at: Self.tap))
             #expect(try HandPlan.start(app, again.id, "maintenance", at: Self.tap + 5_000).result == "saved")
             let stored = try PlanStored(app)
-            #expect(try HandPlan.start(app, offer.id, action: first, at: Self.retry).result == "nothing")
+            #expect(try HandPlan.start(app, offer.id, choice, action: first, at: Self.retry).result == "changed")
             #expect(try PlanStored(app) == stored && stored.plans.first?.phases.first?.kind == .maintenance)
         }
 
@@ -314,7 +314,7 @@ extension MacroCoreSuites {
             #expect(try HandPlan.start(app, check.id).result == "saved")
             #expect(app.offers.replan == nil && app.offers.check == nil)
             let after = try PlanStored(app)
-            #expect(try HandPlan.start(app, replan.id).result == "nothing")
+            #expect(try HandPlan.start(app, replan.id).result == "changed")
             #expect(try PlanStored(app) == after)
         }
 

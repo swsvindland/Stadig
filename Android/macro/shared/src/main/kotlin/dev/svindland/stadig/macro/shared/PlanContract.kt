@@ -427,10 +427,10 @@ object MacroPlanResults {
     /** The change is in force. */
     const val SAVED = "saved"
 
-    /** There was nothing to do: it's in force already, or nothing was on offer by that id. */
+    /** There was nothing to do: it's what last started, and it's in force. A sheet closes on it as on [SAVED]. */
     const val NOTHING = "nothing"
 
-    /** What was tapped isn't what's on offer any more. Nothing was saved, and Plan has what is. */
+    /** What was tapped isn't what's on offer any more, or is from before the app was ended. Nothing was saved, and Plan has what is. */
     const val CHANGED = "changed"
 
     /** The store has a copy of the plan from a newer version of the app, and kept it. Trying again would come to the same. */

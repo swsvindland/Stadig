@@ -42,14 +42,17 @@ struct PlanSteps {
         var isThePlan: Bool { if case .plan = self { true } else { false } }
     }
 
+    /// The tap on Start it's for. Nil for a change that isn't one.
+    let tap: PlansOnOffer.Tap?
     /// The day of the tap, which a second try can come after: what's left is still for the check-ins of that day.
     let day: Day
     private(set) var left: [Step]
     /// Whether the first is in the store.
     private(set) var begun = false
 
-    init(_ steps: [Step], on day: Day) {
+    init(_ steps: [Step], by tap: PlansOnOffer.Tap?, on day: Day) {
         left = steps
+        self.tap = tap
         self.day = day
     }
 
@@ -61,7 +64,7 @@ struct PlanSteps {
 
 /// What a tap that changes the plan comes to, before anything is saved.
 enum PlanChangeAsked {
-    /// It's done already, or there's nothing on offer that it names.
+    /// It's what last started.
     case nothing
     /// What it names isn't on offer any more.
     case changed
@@ -119,7 +122,7 @@ extension MacroApp {
         while let step = steps.left.first {
             let landed: Bool
             do throws(MacroCoreError) {
-                landed = try take(step, on: steps.day, moment)
+                landed = try take(step, of: steps, moment)
             } catch {
                 if steps.begun { unfinished[id] = UnfinishedChange(asked: asked, steps: steps) }
                 throw error
@@ -131,8 +134,7 @@ extension MacroApp {
                 }
                 Self.planLog.error("The store kept its own \(step.name, privacy: .public) over a change to the plan")
             }
-            // What an earlier change had left was for the plan and the targets as they were.
-            if !steps.begun { unfinished = [:] }
+            if !steps.begun { letGoOfWhatWasLeft(moment) }
             steps.done()
         }
         unfinished[id] = nil
@@ -147,16 +149,23 @@ extension MacroApp {
         return result
     }
 
-    /// Saves one step of a change made on `day`. Whether the store has it now.
-    private func take(_ step: PlanSteps.Step, on day: Day, _ moment: Moment) throws(MacroCoreError) -> Bool {
+    /// Lets go of what earlier changes had left to save, which was for the plan and the targets as they were. Tried again, each is
+    /// told that things have changed. Worked out again, a phase chosen for the earlier one would start in place of this one.
+    private func letGoOfWhatWasLeft(_ moment: Moment) {
+        for (id, change) in unfinished { actions.keep(MacroPlanResult(.changed, status(moment)), to: id, sentTo: change.asked) }
+        unfinished = [:]
+    }
+
+    /// Saves one step of `steps`, as of the day of its tap. Whether the store has it now.
+    private func take(_ step: PlanSteps.Step, of steps: PlanSteps, _ moment: Moment) throws(MacroCoreError) -> Bool {
         switch step {
         case .planCheckUsed:
             let checkIns = MacroReading.checkIns(try all(CheckIn.self))
-            guard let used = PlanEdits.usedPlanCheck(checkIns, today: day, now: moment.now) else { return true }
+            guard let used = PlanEdits.usedPlanCheck(checkIns, today: steps.day, now: moment.now) else { return true }
             return try save([used], moment)[used.id] == .written
         case .plan(let plan):
             guard try save([plan], moment)[plan.id] == .written else { return false }
-            offers.planChanged(to: plan, today: day)
+            offers.planChanged(to: plan, by: steps.tap, today: steps.day)
             return true
         case .replaced(let ids):
             try delete(PhasePlan.self, ids: ids, moment)
@@ -167,7 +176,7 @@ extension MacroApp {
             return try save(CheckInSaves.forItsDay(first, stored: try all(CheckIn.self)), moment)[first.id] == .written
         case .settings:
             let stored = MacroReading.settings(try all(MacroSettings.self))
-            var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: day, now: moment.now)
+            var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: steps.day, now: moment.now)
             settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
             return try save([settings], moment)[settings.id] == .written
         }
@@ -185,7 +194,8 @@ extension MacroApp {
     /// The plan is stamped past every other in the store, since the newest is the one in force: over one stamped ahead of the clock
     /// it would be passed over by the reading, though the store had taken it.
     func steps(
-        toStart plan: PhasePlan, fromPlanCheck: Bool, _ records: MacroRecords, _ analysis: MacroAnalysis, _ moment: Moment
+        toStart plan: PhasePlan, by tap: PlansOnOffer.Tap?, fromPlanCheck: Bool, _ records: MacroRecords, _ analysis: MacroAnalysis,
+        _ moment: Moment
     ) throws(MacroCoreError) -> PlanSteps {
         let stored = try all(PhasePlan.self)
         let start = PlanStart.make(
@@ -199,6 +209,6 @@ extension MacroApp {
         var steps: [PlanSteps.Step] = fromPlanCheck ? [.planCheckUsed] : []
         steps += [.plan(started), .replaced(start.replacedPlans)]
         steps += start.checkIns.saves.map(PlanSteps.Step.firstTargets)
-        return PlanSteps(steps + [.settings], on: moment.today)
+        return PlanSteps(steps + [.settings], by: tap, on: moment.today)
     }
 }

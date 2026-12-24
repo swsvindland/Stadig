@@ -51,7 +51,7 @@ extension MacroApp {
     /// Starts `plan` as `startPlanJSON` does.
     private func start(_ plan: PhasePlan, _ records: MacroRecords, _ analysis: MacroAnalysis, _ moment: Moment) throws(MacroCoreError) {
         _ = try change(UUID().uuidString, asked: "debugSeed", moment) { () throws(MacroCoreError) in
-            .steps(try steps(toStart: plan, fromPlanCheck: false, records, analysis, moment))
+            .steps(try steps(toStart: plan, by: nil, fromPlanCheck: false, records, analysis, moment))
         }
     }
 
