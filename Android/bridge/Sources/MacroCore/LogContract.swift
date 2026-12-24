@@ -180,7 +180,8 @@ struct MacroAgainRequest: Codable, Equatable {
     /// A `MacroAgainKind` raw value.
     var kind: String
     var ids: [String]
-    /// When it was eaten. Nil is now, or for a food on another day that day at this time.
+    /// When it was eaten. Nil is now, or for a food on another day that day at this time. For a `usual` it's the meal's own time, and only
+    /// Kotlin reads it: here the meal goes by its id, at the time it was offered for.
     var toMillis: Int64?
 }
 
@@ -192,10 +193,10 @@ enum MacroAgainKind: String, CaseIterable {
     case meal
     /// `ids` is the one chip of the `visit`, logged now as that visit was offered it, though it may be over.
     case chip
-    /// `ids` is the one `MacroUsualMeal`, logged at its time as the page offered it, whatever its day has had since. `toMillis` is that
-    /// time, for Kotlin to tell its row by.
+    /// `ids` is the one `MacroUsualMeal`, logged at its time as the page offered it, whatever its day has had since. Kotlin sends that
+    /// time as `toMillis`, to tell its row by, and Swift doesn't read it.
     case usual
-    /// The same for the `ids` of a `MacroCatchUpAll`, in one write. Those that are in already are left alone.
+    /// The same for the `ids` of a `MacroCatchUpAll`, in one write. Those that are all in already are left alone.
     case allUsual
 }
 

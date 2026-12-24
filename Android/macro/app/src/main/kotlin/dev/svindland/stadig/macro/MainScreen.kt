@@ -42,19 +42,23 @@ private val AT_ONCE =
 
 /**
  * The main screen: the tabs, and the page of the one that's shown. Each tab has a Navigation 3 back stack of its own ([MainTabs]), and
- * each of its entries its saveable state and its own ViewModel store, for as long as it's on that stack, shown or not. So a tab is
- * found as it was left.
+ * each of its entries its saveable state and a ViewModel store, for as long as it's on that stack, shown or not. So a tab is found as
+ * it was left.
+ *
+ * The stores are the activity's, by the text of each entry's key: the same key on two tabs would have one between them, which goes when
+ * either tab's page does. A page that can be opened from two tabs needs a `contentKey` with the tab in it.
  */
 @Composable
 fun MainScreen(
     model: MacroAppModel,
     arguments: LaunchArguments,
     clock: () -> Long,
+    lastTab: LastTab,
     modifier: Modifier = Modifier,
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
-    val tabs = rememberMainTabs(arguments.firstTab, log)
+    val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
 
@@ -104,11 +108,6 @@ private fun TellOfTimeAway(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { log.cameToFront(clock()) }
 }
-
-/** The tab a debug launch's `-tab` names, and Today otherwise. */
-private val LaunchArguments.firstTab get() =
-    MacroTab.entries.firstOrNull { it.name.equals(tab, ignoreCase = true) }
-        ?: MacroTab.TODAY
 
 /** A debug launch's `-daysAgo`: that day on the Log tab, once, and not again as the screen is made again. */
 @Composable

@@ -224,7 +224,10 @@ data class MacroAgainRequest(
     /** One of [MacroAgain]. */
     val kind: String,
     val ids: List<String>,
-    /** When it was eaten. Null is now, or for a food on another day that day at this time. */
+    /**
+     * When it was eaten. Null is now, or for a food on another day that day at this time. For a [MacroAgain.USUAL] it's the meal's own
+     * time, and only the model here reads it, to tell its row by: Swift goes by the meal's id, at the time it was offered for.
+     */
     val toMillis: Long?,
 )
 
@@ -241,11 +244,11 @@ object MacroAgain {
 
     /**
      * `ids` is the one [MacroUsualMeal], logged at its time as the page offered it, whatever its day has had since. `toMillis` is
-     * that time, by which the model tells its row.
+     * that time, by which the model tells its row; Swift doesn't read it.
      */
     const val USUAL = "usual"
 
-    /** The same for the `ids` of a [MacroCatchUpAll], in one write. Those that are in already are left alone. */
+    /** The same for the `ids` of a [MacroCatchUpAll], in one write. Those that are all in already are left alone. */
     const val ALL_USUAL = "allUsual"
 }
 

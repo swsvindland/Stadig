@@ -37,6 +37,12 @@ enum class MacroTab(
 ) {
     TODAY(TodayKey, R.string.tab_today, R.drawable.ic_tab_today, "tab.today"),
     LOG(LogKey, R.string.tab_log, R.drawable.ic_tab_log, "tab.log"),
+    ;
+
+    companion object {
+        /** The tab with this name, in capitals or not; null when there's none. */
+        fun named(name: String?): MacroTab? = entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
 }
 
 /**
@@ -50,6 +56,7 @@ class MainTabs(
     shown: MutableState<MacroTab>,
     private val stacks: Map<MacroTab, NavBackStack<NavKey>>,
     private val log: MacroLogViewModel,
+    private val lastTab: LastTab,
 ) {
     var shown by shown
         private set
@@ -80,17 +87,22 @@ class MainTabs(
     private fun show(tab: MacroTab) {
         if (shown == MacroTab.LOG) log.leave()
         shown = tab
+        lastTab.keep(tab)
         if (tab == MacroTab.LOG) log.arrive()
     }
 }
 
-/** The tabs, on [first] to begin with. The one shown and every tab's pages come through a recreate, and the process being ended. */
+/**
+ * The tabs, on [asked] to begin with, and otherwise on the one the app was left on, or Today. The one shown and every tab's pages come
+ * through a recreate, and the process being ended.
+ */
 @Composable
 fun rememberMainTabs(
-    first: MacroTab,
+    asked: MacroTab?,
     log: MacroLogViewModel,
+    lastTab: LastTab,
 ): MainTabs {
-    val shown = rememberSaveable { mutableStateOf(first) }
+    val shown = rememberSaveable { mutableStateOf(asked ?: lastTab.read() ?: MacroTab.TODAY) }
     val stacks = MacroTab.entries.associateWith { key(it) { rememberNavBackStack(it.root) } }
-    return remember(log) { MainTabs(shown, stacks, log) }
+    return remember(log, lastTab) { MainTabs(shown, stacks, log, lastTab) }
 }

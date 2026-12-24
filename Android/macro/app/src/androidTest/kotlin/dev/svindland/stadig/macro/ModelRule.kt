@@ -13,6 +13,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.UUID
 
 /** The first call loads the Swift libraries: a slow emulator takes a while. */
@@ -30,9 +32,14 @@ class ModelRule(
     private val catalog = CatalogFile(folder, "test") { context.assets.open("usda.db") }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** 16 December 2026, 17:00 UTC, to begin with: a Wednesday in every zone an emulator is likely to be in. */
+    /** Noon on Wednesday 16 December 2026, to begin with, by the clock of the device: the same day and hour in any zone. */
     @Volatile
-    var now = 1_797_440_400_000L
+    var now =
+        LocalDateTime
+            .of(2026, 12, 16, 12, 0)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
 
     val model by lazy {
         val real = RealMacroAppBridge("", catalogPath = catalog::path, inMemory = true)

@@ -1,7 +1,10 @@
 package dev.svindland.stadig.macro
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,7 +18,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.deleteFoods
@@ -23,12 +28,17 @@ import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
+
+private fun preferences(name: String): SharedPreferences =
+    InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences(name, Context.MODE_PRIVATE)
 
 /** The app's tabs, over the real Swift core with the sample person's log: where each is left, and where Back goes. */
 class MainTabsTest {
@@ -38,8 +48,14 @@ class MainTabsTest {
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    /** The app's own preferences are the person's, on a phone that's also used. */
+    private val preferences = preferences("main-tabs-test")
+    private val left = LastTab(preferences)
     private val screen by lazy { StateRestorationTester(rule) }
     private val scenario get() = rule.activityRule.scenario
+
+    @After
+    fun forgetTheTab() = preferences.edit(commit = true) { clear() }
 
     private fun open(
         vararg arguments: String,
@@ -47,7 +63,7 @@ class MainTabsTest {
     ) {
         app.seed("-seedSampleData", "-seedPlan", "-seedToday")
         val parsed = LaunchArguments.parse(arguments.toList(), debug = true)
-        screen.setContent { MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) } }
+        screen.setContent { MacroTheme { RootScreen(app.model, parsed, left, clock = { app.now }) } }
         waitFor(waitFor)
     }
 
@@ -70,7 +86,9 @@ class MainTabsTest {
             }
         }
 
+    /** A tap straight after the app opens could be the second of a double tap on setup's last button, and isn't taken. */
     private fun choose(tab: String) {
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tab).performClick()
         waitFor(if (tab == "tab.today") "today.screen" else "log.date")
     }
@@ -99,6 +117,7 @@ class MainTabsTest {
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.VerticalScrollAxisRange]
                 .value()
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
         rule.waitForIdle()
         val place = scrolled()
@@ -152,6 +171,79 @@ class MainTabsTest {
         assertEquals("Leaving ends the visit", visit + 1, app.model.logVisit)
         choose("tab.log")
         waitForDay(TODAY)
+    }
+
+    /** Left and chosen again before a frame is drawn, the page has never gone: nothing but being chosen has it ask for today. */
+    @Test
+    fun aTabLeftAndChosenAtOnceIsOnToday() {
+        openOnMonday()
+        waitFor("log.left")
+        rule.letADoubleTapPass()
+        val choose =
+            checkNotNull(
+                rule
+                    .onNodeWithTag("tab.log")
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick]
+                    .action,
+            )
+        rule.runOnUiThread {
+            rule.activity.onBackPressedDispatcher.onBackPressed()
+            choose()
+        }
+        waitForDay(TODAY)
+        waitFor("log.left")
+        rule.onNodeWithTag("tab.log").assertIsSelected()
+    }
+
+    // MARK: The tab it was left on
+
+    @Test
+    fun theTabItsLeftOnIsKept() {
+        open(waitFor = "today.screen")
+        assertNull("It opened there by itself", left.read())
+        choose("tab.log")
+        assertEquals(MacroTab.LOG, left.read())
+        back()
+        waitFor("today.screen")
+        assertEquals(MacroTab.TODAY, left.read())
+    }
+
+    /** The tab alone: the day that was chosen on it isn't. */
+    @Test
+    fun aLaunchOpensOnTheTabItWasLeftOn() {
+        left.keep(MacroTab.LOG)
+        open(waitFor = "log.date")
+        rule.onNodeWithTag("tab.log").assertIsSelected()
+        waitForDay(TODAY)
+        back()
+        waitFor("today.screen")
+    }
+
+    @Test
+    fun aLaunchThatNamesATabOpensOnThatOne() {
+        left.keep(MacroTab.LOG)
+        open("-tab", "today", waitFor = "today.screen")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+    }
+
+    /** A tab of a newer version, or one that has gone since. */
+    @Test
+    fun aTabThatIsntThereIsToday() {
+        preferences.edit(commit = true) { putString(LastTab.KEY, "SUPPLEMENTS") }
+        assertNull(left.read())
+        open(waitFor = "today.screen")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+    }
+
+    @Test
+    fun setupEndsOnToday() {
+        left.keep(MacroTab.LOG)
+        screen.setContent { MacroTheme { RootScreen(app.model, LaunchArguments.NONE, left, clock = { app.now }) } }
+        waitFor("onboarding.getStarted")
+        rule.runOnUiThread { app.scope.launch { app.model.skipOnboarding() } }
+        waitFor("today.screen")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
     }
 
     @Test
