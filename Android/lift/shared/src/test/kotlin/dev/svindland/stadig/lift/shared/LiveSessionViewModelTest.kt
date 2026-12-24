@@ -226,6 +226,127 @@ class LiveSessionViewModelTest {
             )
         }
 
+    private fun TestScope.correcting(vararg then: BridgeResult<LiveSessionScreen>): LiveSessionViewModel {
+        fake.statusAnswers += readyStatus()
+        fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.correctionScreen("set"))
+        fake.sessionAnswers += then
+        return viewModel().also { runCurrent() }
+    }
+
+    private val cancel = SessionRequest.of(SessionActions.EDIT_CANCEL, itemID = "item", setID = "set")
+    private val open = SessionRequest.of(SessionActions.EDIT_OPEN, itemID = "item", setID = "set")
+
+    private fun LiveSessionViewModel.correction() =
+        state.value.screen
+            ?.edit
+            ?.setID
+
+    /** Its sheet has gone down by the time Swift is told, so it's over whatever comes of that. */
+    @Test
+    fun aCorrectionWhoseCancelFailedIsOver() =
+        runTest {
+            val viewModel = correcting(BridgeResult.Failed(BridgeProblem.Storage))
+            assertEquals("set", viewModel.correction())
+            viewModel.send(cancel)
+            runCurrent()
+            assertNull(viewModel.correction())
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+        }
+
+    /** Swift still has it open with the numbers that were cancelled, and would open it again with those. */
+    @Test
+    fun aCancelThatFailedGoesAheadOfTheNextRequest() =
+        runTest {
+            val viewModel =
+                correcting(
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2)),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set")),
+                )
+            viewModel.send(cancel)
+            viewModel.send(open)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    SessionActions.SHOW,
+                    SessionActions.EDIT_CANCEL,
+                    SessionActions.EDIT_CANCEL,
+                    SessionActions.EDIT_OPEN,
+                ),
+                fake.sessionCalls.map { it.action },
+            )
+            assertEquals("set", viewModel.correction())
+            assertNull(viewModel.state.value.problem)
+            // It has it now, and isn't told again.
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            runCurrent()
+            assertEquals(SessionActions.REPS, fake.sessionCalls.last().action)
+            assertEquals(2, fake.sessionCalls.count { it.action == SessionActions.EDIT_CANCEL })
+        }
+
+    /** Something else that goes through brings a screen with the correction still in it, which isn't shown, and Try again tells Swift again. */
+    @Test
+    fun aCorrectionWhoseCancelFailsAgainStaysOver() =
+        runTest {
+            val viewModel =
+                correcting(
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 2)),
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 3)),
+                )
+            viewModel.send(cancel)
+            viewModel.send(SessionRequest.of(SessionActions.REPS, step = 1))
+            runCurrent()
+            assertNull(viewModel.correction())
+            viewModel.retry()
+            runCurrent()
+            assertEquals(3, fake.sessionCalls.count { it.action == SessionActions.EDIT_CANCEL })
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** The field lets go of a half typed number once the sheet is down, which is after Cancel was sent. */
+    @Test
+    fun aNumberLeftInACancelledCorrectionIsntSent() =
+        runTest {
+            val viewModel = correcting(BridgeResult.Failed(BridgeProblem.Storage))
+            viewModel.send(cancel)
+            viewModel.send(
+                SessionRequest.of(
+                    SessionActions.TYPE_LOAD,
+                    itemID = "item",
+                    setID = "set",
+                    text = "9",
+                    draft = SessionActions.DRAFT_EDIT,
+                ),
+            )
+            runCurrent()
+            assertEquals(SessionActions.EDIT_CANCEL, fake.sessionCalls.last().action)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+        }
+
+    /** The same set would open with the numbers that were cancelled, or not at all: it waits, with the failure said, for the next tap. */
+    @Test
+    fun nothingIsOpenedWhileACancelKeepsFailing() =
+        runTest {
+            val viewModel =
+                correcting(
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    BridgeResult.Failed(BridgeProblem.Storage),
+                    LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2)),
+                    LiveFixtures.ok(LiveFixtures.correctionScreen("set", revision = 3)),
+                )
+            viewModel.send(cancel)
+            viewModel.send(open)
+            runCurrent()
+            assertEquals(SessionActions.EDIT_CANCEL, fake.sessionCalls.last().action)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
+            viewModel.send(open)
+            runCurrent()
+            assertEquals("set", viewModel.correction())
+            assertNull(viewModel.state.value.problem)
+        }
+
     @Test
     fun aFailedFinishKeepsThePageAndLetsItBeTriedAgain() =
         runTest {
