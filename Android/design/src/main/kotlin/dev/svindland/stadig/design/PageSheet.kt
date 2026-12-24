@@ -3,7 +3,6 @@ package dev.svindland.stadig.design
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -41,11 +39,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -217,14 +210,7 @@ fun SheetFrame(
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
                 .ignoringSecondTap(there, fromTheFirst = false)
-                .tellsOfEnter()
-                .onKeyEvent { event ->
-                    // Material's sheet hears Back alone. Whatever would take that here takes this: something in the sheet can ask first.
-                    val isEscape = event.key == Key.Escape
-                    if (isEscape && event.type == KeyEventType.KeyUp) back?.onBackPressed()
-                    isEscape
-                }.focusGroup()
-                .imePadding()
+                .sheetKeys(back)
                 .navigationBarsPadding(),
         ) {
             LostFocusPlace()

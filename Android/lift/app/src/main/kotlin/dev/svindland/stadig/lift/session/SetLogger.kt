@@ -49,12 +49,13 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
+import dev.svindland.stadig.design.SheetContent
+import dev.svindland.stadig.design.handleTakesNoFocus
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -390,49 +391,51 @@ private fun MissedSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Its few rows show whole at once, as the dialog's did: not half the screen to drag up.
+        modifier = Modifier.handleTakesNoFocus(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Ink.surface.resolve(),
     ) {
-        Column(
-            Modifier
-                .testTag("logger.missedSheet")
-                .tellsOfEnter()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            BasicText(
-                stringResource(R.string.logger_missed_title),
-                modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
-                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
-            )
-            for (reps in choices) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .testTag("logger.missed.$reps")
-                        .clickable(role = Role.Button) { onPick(reps) },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    BasicText(
-                        LiveText.missedReps(reps, strings),
-                        style =
-                            TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink.text.resolve(),
-                            ),
-                    )
+        SheetContent {
+            Column(
+                Modifier
+                    .testTag("logger.missedSheet")
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                BasicText(
+                    stringResource(R.string.logger_missed_title),
+                    modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
+                )
+                for (reps in choices) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("logger.missed.$reps")
+                            .clickable(role = Role.Button) { onPick(reps) },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicText(
+                            LiveText.missedReps(reps, strings),
+                            style =
+                                TextStyle(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink.text.resolve(),
+                                ),
+                        )
+                    }
                 }
+                BasicText(
+                    stringResource(R.string.logger_missed_message),
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.text2.resolve()),
+                )
             }
-            BasicText(
-                stringResource(R.string.logger_missed_message),
-                modifier = Modifier.padding(top = 8.dp),
-                style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.text2.resolve()),
-            )
         }
     }
 }
