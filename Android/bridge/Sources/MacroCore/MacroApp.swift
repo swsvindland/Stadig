@@ -252,9 +252,8 @@ public final class MacroApp {
     private func saveDue(_ found: MacroAnalysis, _ state: inout ReadState, _ moment: Moment) throws(MacroCoreError) -> Bool {
         var saved = false
         if var due = MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) {
-            try save([due])
             // Stamped at the start of its day, it's older than a deletion made since: then it's saved from the clock.
-            if try get(CheckIn.self, id: due.id) == nil {
+            if try save([due])[due.id] != .written, try get(CheckIn.self, id: due.id) == nil {
                 due.updatedAt = moment.now
                 try save([due])
             }
@@ -295,27 +294,30 @@ public final class MacroApp {
 
     // MARK: Writing
 
-    /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted.
-    func save<Record: StoredRecord>(_ records: [Record]) throws(MacroCoreError) {
+    /// Saves one batch and counts the write. A failed commit writes none of it, and isn't counted. What the store did with each
+    /// record, by id: one it passed over (`RecordOutcome`) isn't saved, and only this says so.
+    @discardableResult
+    func save<Record: StoredRecord>(_ records: [Record]) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         beforeSave?(Record.self)
+        let outcomes: [UUID: RecordOutcome]
         do {
-            try database.save(records)
+            outcomes = try database.save(records)
         } catch {
             throw MacroCoreError(error)
         }
         revision += 1
         stale = true
+        return outcomes
     }
 
     /// Saves check-ins a day at a time, each day's own first and the ones it replaces (`CheckInSaves`) deleted after, once the
-    /// store is seen to hold it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
-    /// neither does one the store passed over without a word, being older than its deletion of that id. Between the two writes
-    /// a day has both, and the new one, stamped later than what it replaces, is in force.
+    /// store says it wrote it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
+    /// neither does one the store passed over, being older than its copy or its deletion of that id. Between the two writes a
+    /// day has both, and the new one, stamped later than what it replaces, is in force.
     func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) {
         let stored = try all(CheckIn.self)
         for checkIn in checkIns.saves {
-            try save([checkIn])
-            guard try get(CheckIn.self, id: checkIn.id) != nil else { continue }
+            guard try save([checkIn])[checkIn.id] == .written else { continue }
             let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
             try delete(CheckIn.self, ids: replaced, moment)
         }

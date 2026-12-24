@@ -442,6 +442,23 @@ extension MacroCoreSuites {
             #expect(stored.filter { $0.day != Self.monday }.map(\.id) == [new.saves[1].id])
         }
 
+        /// A copy of the day's own that is newer than the save is there to be read afterwards, though the save wrote nothing: it's
+        /// what the store says it did that counts.
+        @Test func aCheckInOlderThanTheStoresOwnReplacesNothing() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let (old, new) = try replacing(app)
+            var theirs = old[0]
+            theirs.id = CheckIn.id(for: Self.monday)
+            theirs.updatedAt = Self.date(Self.now + Self.day)
+            try app.database.save([theirs])
+
+            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let stored = try app.database.all(CheckIn.self)
+            #expect(Set(stored.filter { $0.day == Self.monday }.map(\.id)) == [old[0].id, theirs.id])
+            #expect(stored.first { $0.id == theirs.id } == theirs)
+            #expect(stored.filter { $0.day != Self.monday }.map(\.id) == [new.saves[1].id])
+        }
+
         // MARK: When it's analysed again
 
         @Test func theDayMovingAnalysesAgain() throws {
