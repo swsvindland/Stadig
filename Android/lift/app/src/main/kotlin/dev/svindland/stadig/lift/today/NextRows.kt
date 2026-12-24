@@ -49,6 +49,7 @@ import dev.svindland.stadig.lift.shared.AssessmentView
 import dev.svindland.stadig.lift.shared.DeclaredView
 import dev.svindland.stadig.lift.shared.LoggedView
 import dev.svindland.stadig.lift.shared.QuestView
+import dev.svindland.stadig.lift.shared.TodayReplanView
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayText
 import dev.svindland.stadig.design.R as DesignR
@@ -62,14 +63,15 @@ private class NextRow(
 
 /**
  * The few things worth doing next, as rows in one card: the assessment ([onAssessment] opens its page), the next steps ([onAction] does
- * one), the gym's sauna question ([onRooms]), what's later today, and outside the gym the classes declared for today ([onLog] logs one)
- * and what's logged. Nothing to show is no card.
+ * one), that the plan is out of step ([onReplan] rebuilds it), the gym's sauna question ([onRooms]), what's later today, and outside the
+ * gym the classes declared for today ([onLog] logs one) and what's logged. Nothing to show is no card.
  */
 @Composable
 internal fun NextRows(
     screen: TodayScreen,
     onAssessment: () -> Unit,
     onAction: (ActionView) -> Unit,
+    onReplan: () -> Unit,
     onRooms: (List<String>) -> Unit,
     onLog: (DeclaredView) -> Unit,
 ) {
@@ -79,6 +81,7 @@ internal fun NextRows(
             for (action in screen.actions) {
                 add(NextRow("action ${action.id}") { ActionRow(action) { onAction(action) } })
             }
+            screen.replan?.let { add(NextRow("replan") { ReplanRow(it, onReplan) }) }
             screen.recovery?.let { add(NextRow("recovery") { RecoveryQuestionRow(it, onRooms) }) }
             for (quest in screen.quests) add(NextRow("quest ${quest.id}") { QuestRow(quest) })
             for (declared in screen.declared) {
@@ -195,6 +198,16 @@ private fun ActionRow(
         RowWords(action.title, step, Modifier.weight(1f))
         if (action.actionable) Chevron()
     }
+}
+
+/** The plan no longer fits. Plan says all of it; here it's the first thing that moved. */
+@Composable
+private fun ReplanRow(
+    replan: TodayReplanView,
+    onReplan: () -> Unit,
+) = CardRow(Modifier.testTag("today.replan").clickable(role = Role.Button, onClick = onReplan)) {
+    RowWords(TodayText.replan(replan, strings()), replan.reason, Modifier.weight(1f))
+    Chevron()
 }
 
 @Composable

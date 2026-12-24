@@ -136,7 +136,6 @@
     <!-- Today (TodayView.swift's words). -->
     <string name="today_title">Today</string>
     <string name="today_minutes">~%1$d min</string>
-    <string name="today_no_block">No block yet</string>
     <string name="today_week">This week</string>
     <string name="today_problem">Couldn\'t load Today.</string>
     <string name="plan_problem">Couldn\'t load Plan.</string>

@@ -180,6 +180,20 @@ class PlanDayViewModelTest {
             assertNull(day.swap.value?.problem)
         }
 
+    /** There's nothing on the sheet to have picked from. */
+    @Test
+    fun nothingIsSwappedBeforeTheOptionsAreRead() =
+        runTest {
+            val day = viewModel()
+            val hold = CompletableDeferred<Unit>()
+            fake.planHold = hold
+            day.openSwap(BENCH)
+            day.swapTo("db-bench-press")
+            hold.complete(Unit)
+            assertEquals("barbell-bench-press", slots[BENCH])
+            assertEquals(false, day.swap.value?.done)
+        }
+
     @Test
     fun aFailedSwapKeepsTheSheet() =
         runTest {

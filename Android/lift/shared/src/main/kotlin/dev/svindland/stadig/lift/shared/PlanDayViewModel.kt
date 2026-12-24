@@ -80,7 +80,7 @@ class PlanDayViewModel(
      */
     fun swapTo(exerciseID: String) {
         val open = opening ?: return
-        if (sheet.value?.run { saving || done } != false) return
+        if (sheet.value?.run { screen == null || saving || done } != false) return
         val answer =
             NO_PLAN_ANSWER.copy(
                 action = "swap",

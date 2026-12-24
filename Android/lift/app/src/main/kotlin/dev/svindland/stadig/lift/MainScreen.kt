@@ -34,6 +34,7 @@ import dev.svindland.stadig.lift.exercise.ExerciseEntry
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.plan.BlockDaysPage
 import dev.svindland.stadig.lift.plan.BlockWhyPage
+import dev.svindland.stadig.lift.plan.NextBlockSheet
 import dev.svindland.stadig.lift.plan.PlanDayPage
 import dev.svindland.stadig.lift.plan.PlanPage
 import dev.svindland.stadig.lift.session.Announcement
@@ -45,6 +46,7 @@ import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.NextBlockViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.shared.SessionNews
@@ -54,6 +56,7 @@ import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 
 /** Today's place on the back stack. */
@@ -107,7 +110,7 @@ fun MainScreen(
     val opened = rememberSaveable { arrayListOf<String>() }
     // The debug launch's `-sessionSheet` and `-sessionLook` open once, on the first session page, not again when the session is resumed.
     var launched by rememberSaveable { mutableStateOf(false) }
-    // The same for `-sheet` and `-lifeMode`, over Today.
+    // The same for `-sheet` and `-lifeMode`.
     var sheetLaunched by rememberSaveable { mutableStateOf(false) }
     // The sauna question pops up once a visit to Today (P138). Another page over it ends the visit; a rotation doesn't.
     var recoveryAsked by rememberSaveable { mutableStateOf(false) }
@@ -129,8 +132,26 @@ fun MainScreen(
     val today = viewModel { TodayViewModel(model, createSavedStateHandle()) }
     // Plan and the two pages drawn from the same screen: one ViewModel, so a page has it as it opens.
     val plan = viewModel { PlanViewModel(model) }
-    // `-planPage day` opens once too, when Plan knows which day is next.
+    // `-planPage day` opens once too, when Plan knows which day is next, and `-planPage swap` its first lift's swap after it.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
+    var swapLaunched by rememberSaveable { mutableStateOf(false) }
+    // The next block's sheet is over whichever tab asks for it.
+    val nextBlock = viewModel { NextBlockViewModel(model, createSavedStateHandle()) }
+    LaunchedEffect(nextBlock) {
+        val replans = arguments.nextBlockReplans
+        if (replans != null && !sheetLaunched) {
+            sheetLaunched = true
+            nextBlock.open(replans)
+        }
+    }
+
+    // A page that's still to be read again offers what it did before the plan was started, and a tap there would plan another.
+    fun planNextBlock(
+        replan: Boolean,
+        page: StateFlow<Boolean?>,
+    ) {
+        if (page.value != null) nextBlock.open(replan)
+    }
     val bar = viewModel { LiveBarViewModel(model, clock) }
     // Swift closes a session left for hours as the app opens again. Its page hears so by itself, unless an exercise's was put back over it;
     // and one with nothing in it has no summary to say so.
@@ -196,6 +217,7 @@ fun MainScreen(
                             viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
                             onOpenSession = { if (stacks.top == TodayKey) openSession() },
                             onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
+                            onReplan = { planNextBlock(replan = true, today.read) },
                             arguments = arguments,
                             launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
                             onLaunched = { sheetLaunched = true },
@@ -219,11 +241,15 @@ fun MainScreen(
                     TabPage {
                         PlanPage(
                             plan,
+                            viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
                             onWhy = { stacks.open(PlanWhyKey, from = PlanKey) },
                             onEveryDay = { stacks.open(PlanDaysKey, from = PlanKey) },
                             onDay = { block, day -> stacks.open(PlanDayKey(block, day), from = PlanKey) },
+                            onNextBlock = { planNextBlock(it, plan.read) },
                             launchDay = arguments.planPage in listOf("day", "swap") && !dayLaunched,
                             onLaunched = { dayLaunched = true },
+                            launchSheet = arguments.planSheet.takeUnless { sheetLaunched },
+                            onSheetLaunched = { sheetLaunched = true },
                             onRetry = {
                                 plan.retry()
                                 bar.refresh()
@@ -244,6 +270,8 @@ fun MainScreen(
                         viewModel { PlanDayViewModel(model, key.mesocycleID, key.dayID, createSavedStateHandle()) },
                         onBack = { stacks.close(key) },
                         onExercise = { stacks.open(ExerciseKey(it), from = key) },
+                        launchSwap = arguments.planPage == "swap" && !swapLaunched,
+                        onLaunched = { swapLaunched = true },
                     )
                 }
                 entry<ExerciseKey> { ExerciseEntry(model, stacks, it) }
@@ -298,7 +326,10 @@ fun MainScreen(
         modifier = modifier.ignoringSecondTap(stacks.top to covers.gone, fromTheFirst = false),
         row = { SessionBar(bar, onResume = ::openSession, clock) },
     ) {
-        CompositionLocalProvider(LocalCovers provides covers) { NavDisplay(entries, onBack = stacks::back) }
+        CompositionLocalProvider(LocalCovers provides covers) {
+            NavDisplay(entries, onBack = stacks::back)
+            NextBlockSheet(nextBlock)
+        }
     }
     Said(ranOut, tag = "session.holdRanOut")
 }

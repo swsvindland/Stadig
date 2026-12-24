@@ -117,6 +117,8 @@
     <string name="next_block_each_week">Each week</string>
     <string name="next_block_start">Start this block</string>
     <string name="next_block_use">Use this plan</string>
+    <!-- Over a plan that took the place of the one that was to start. Android's own: iOS plans and saves in one go. -->
+    <string name="next_block_another">Your block has changed since you opened this, so here\'s a new plan. Nothing has started yet.</string>
     <!-- With no block to rebuild (RootView.swift). -->
     <string name="next_block_nothing">Nothing to replan</string>
     <string name="next_block_nothing_detail">An assessment isn\'t replanned: the next block is planned from your settings when it comes.</string>

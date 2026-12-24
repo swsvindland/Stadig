@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -220,3 +221,35 @@ internal fun CardTitle(
             color = Ink.text.resolve(),
         ),
 )
+
+/** Where there's no block: that there's none, what to do about it and, where there's a way from here, its button ([way]). iOS's `EmptyCard`. */
+@Composable
+internal fun NoBlockCard(
+    tag: String,
+    detail: String,
+    way: @Composable () -> Unit = {},
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+            .inkCard()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Mark(R.drawable.ic_welcome_calendar, 32.dp, Ink.text3.resolve())
+        CardTitle(stringResource(SharedR.string.plan_no_block))
+        BasicText(
+            detail,
+            style =
+                TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center,
+                    color = Ink.text2.resolve(),
+                ),
+        )
+        way()
+    }
+}
