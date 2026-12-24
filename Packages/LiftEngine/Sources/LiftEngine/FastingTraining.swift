@@ -33,6 +33,8 @@ public enum FastingTraining {
         fast: PublishedFast?, next: NextSession?, deload: Bool, trainedToday: Bool, usualStart: Date?, now: Date
     ) -> NextAction? {
         guard let fast, let next, next.scheduledToday, !next.day.strengthSlots.isEmpty, !deload, !trainedToday else { return nil }
+        // A damaged shared file can hold a start that's no date, and its hours are too many for the words below.
+        guard fast.start.storedMilliseconds != nil else { return nil }
         let nowHours = fast.hours(at: now)
         let session = max(now, usualStart ?? now)
         let sessionHours = fast.hours(at: session)
