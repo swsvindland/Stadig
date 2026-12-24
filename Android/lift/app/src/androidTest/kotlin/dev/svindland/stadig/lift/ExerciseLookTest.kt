@@ -41,8 +41,8 @@ class ExerciseLookTest {
             Intent(context, MainActivity::class.java)
                 .putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", "-startSession", *args))
         scenario = ActivityScenario.launch(intent)
-        // The first call loads the Swift libraries: a slow emulator takes a while.
-        waitFor("session.exerciseName", timeout = 30_000)
+        rule.waitForTheSession()
+        waitFor("session.exerciseName")
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -146,12 +146,14 @@ class ExerciseLookTest {
         waitFor("session.backToCurrent")
         val looked = name()
         checkNotNull(scenario).recreate()
+        rule.waitForTheSession()
         waitFor("session.backToCurrent")
         assertEquals(looked, name())
         // Back is back for good: made again, the page doesn't return to it, nor does the launch argument open it twice.
         click("session.backToCurrent")
         waitGone("session.backToCurrent")
         checkNotNull(scenario).recreate()
+        rule.waitForTheSession()
         waitFor("session.exerciseName")
         assertFalse(exists("session.backToCurrent"))
         assertNotEquals(looked, name())

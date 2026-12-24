@@ -50,6 +50,7 @@ class DockTest {
                 MainActivity::class.java,
             ).putExtra("args", arrayOf("-uiTesting", "-skipOnboarding", "-startSession", *args))
         scenario = ActivityScenario.launch(intent)
+        rule.waitForTheSession()
     }
 
     private fun at(

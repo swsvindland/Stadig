@@ -200,6 +200,7 @@ class RowsReadOnceTest {
     @Test
     fun aSaunasRatingIsItsNameAndWhatItMeans() {
         launch("-skipOnboarding", "-startSession", "-sessionAt", "heat", "-gymSauna")
+        rule.waitForTheSession()
         click("heat.start")
         waitFor("heat.done")
         passTheDoubleTap()
@@ -211,6 +212,7 @@ class RowsReadOnceTest {
     @Test
     fun keepGoingSaysWhatItGoesBackTo() {
         launch("-skipOnboarding", "-startSession", "-sessionAt", "cardio")
+        rule.waitForTheSession()
         click("logger.startTimer")
         waitFor("logger.timer")
         passTheDoubleTap()

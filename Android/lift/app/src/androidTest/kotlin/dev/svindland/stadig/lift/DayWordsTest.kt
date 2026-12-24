@@ -17,6 +17,11 @@ class DayWordsTest {
                 "en-IN" to ("Mon, 7 Dec" to "7 Dec 2026"),
                 "en-BE" to ("Mon, 7 Dec" to "7 Dec 2026"),
                 "en-US" to ("Mon, Dec 7" to "Dec 7, 2026"),
+                // Whose own calendar isn't the Gregorian one, which the days here are in: no era after the year. Some versions of
+                // Android go by the region, and all by the calendar a locale names.
+                "en-TH" to ("Mon, Dec 7" to "Dec 7, 2026"),
+                "en-SA" to ("Mon, Dec 7" to "Dec 7, 2026"),
+                "en-US-u-ca-buddhist" to ("Mon, Dec 7" to "Dec 7, 2026"),
             )
         for ((tag, words) in days) {
             val locale = Locale.forLanguageTag(tag)

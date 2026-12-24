@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
@@ -64,9 +65,12 @@ import dev.svindland.stadig.design.LocalIncreasedContrast
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.exercise.GuideDrawing
 import dev.svindland.stadig.lift.shared.DockKind
+import dev.svindland.stadig.lift.shared.ExerciseText
 import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.LiveText
 import dev.svindland.stadig.lift.shared.LiveView
@@ -83,7 +87,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * The page's scrolling content: the exercise in front of you, the next one and the whole session. Or another one opened from the
- * whole session with [onLook] (`LiveView.look`), with Do this now in place of what's next.
+ * whole session with [onLook] (`LiveView.look`), with Do this now in place of what's next. [onExercise] opens an exercise's own page.
  */
 @Composable
 internal fun SessionBody(
@@ -91,11 +95,12 @@ internal fun SessionBody(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onLook: (OtherRow) -> Unit,
+    onExercise: ((String) -> Unit)?,
 ) {
     val resting = live.dock.kind == DockKind.Rest
-    live.focus?.let { FocusedExercise(it, resting, live.look, send) }
+    live.focus?.let { FocusedExercise(it, resting, live.look, send, onExercise) }
     live.next?.let { NextLine(it) }
-    WholeSession(live, send, onSwap, onLook)
+    WholeSession(live, send, onSwap, onLook, onExercise)
     Spacer(Modifier.height(12.dp))
 }
 
@@ -106,55 +111,19 @@ private fun FocusedExercise(
     resting: Boolean,
     look: LookView?,
     send: (SessionRequest) -> Unit,
+    onExercise: ((String) -> Unit)?,
 ) {
-    val strings = strings()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // While resting the dock is tall: the name is smaller (the advice waits for the set, which Swift sends as none).
-        Column(
-            Modifier.padding(horizontal = 4.dp).padding(top = if (resting) 2.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (resting) 3.dp else 4.dp),
-        ) {
-            Eyebrow(
-                LiveText.eyebrow(focus, strings),
-                modifier = Modifier.testTag("session.eyebrow"),
-                // The accent is for the exercise in front of you.
-                color = if (look == null) LocalAccent.current.resolve() else Ink.text3.resolve(),
-            )
-            BasicText(
-                focus.name,
-                modifier = Modifier.testTag("session.exerciseName").semantics { heading() },
-                style =
-                    TextStyle(
-                        fontSize = if (resting) 28.sp else 32.sp,
-                        lineHeight = if (resting) 32.sp else 36.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.8).sp,
-                        color = Ink.text.resolve(),
-                    ),
-            )
-            focus.insteadOf?.let {
-                BasicText(
-                    stringResource(R.string.session_instead_of, it),
-                    modifier = Modifier.testTag("session.insteadOf"),
-                    style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
-                )
+        // The drill's drawing, which Swift gives none of while resting: the dock is tall.
+        val drawing = focus.howTo
+        val still: (@Composable () -> Unit)? =
+            if (drawing == null || onExercise == null) {
+                null
+            } else {
+                { HowToStill(focus.name, drawing) { onExercise(focus.exerciseID) } }
             }
-            focus.supersetWarmup?.let {
-                BasicText(
-                    it,
-                    modifier = Modifier.testTag("session.supersetWarmup"),
-                    style =
-                        TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink.text.resolve(),
-                        ),
-                )
-            }
-            focus.advice?.let {
-                BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
-            }
+        BesideStill(still, Modifier.padding(horizontal = 4.dp).padding(top = if (resting) 2.dp else 8.dp)) {
+            WhatItIs(focus, resting, inFront = look == null, it)
         }
         look?.doNow?.let {
             DoNowRow(
@@ -174,6 +143,106 @@ private fun FocusedExercise(
             SetList(focus, send)
         }
     }
+}
+
+/** Which exercise it is, and what to know of it today: its block, its name, what it's instead of and the advice. */
+@Composable
+private fun WhatItIs(
+    focus: FocusView,
+    resting: Boolean,
+    inFront: Boolean,
+    modifier: Modifier,
+) {
+    val strings = strings()
+    // While resting the dock is tall: the name is smaller (the advice waits for the set, which Swift sends as none).
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (resting) 3.dp else 4.dp)) {
+        Eyebrow(
+            LiveText.eyebrow(focus, strings),
+            modifier = Modifier.testTag("session.eyebrow"),
+            // The accent is for the exercise in front of you.
+            color = if (inFront) LocalAccent.current.resolve() else Ink.text3.resolve(),
+        )
+        BasicText(
+            focus.name,
+            modifier = Modifier.testTag("session.exerciseName").semantics { heading() },
+            style =
+                TextStyle(
+                    fontSize = if (resting) 28.sp else 32.sp,
+                    lineHeight = if (resting) 32.sp else 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.8).sp,
+                    color = Ink.text.resolve(),
+                ),
+        )
+        focus.insteadOf?.let {
+            BasicText(
+                stringResource(R.string.session_instead_of, it),
+                modifier = Modifier.testTag("session.insteadOf"),
+                style = TextStyle(fontSize = 12.sp, color = Ink.text2.resolve()),
+            )
+        }
+        focus.supersetWarmup?.let {
+            BasicText(
+                it,
+                modifier = Modifier.testTag("session.supersetWarmup"),
+                style =
+                    TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink.text.resolve(),
+                    ),
+            )
+        }
+        focus.advice?.let {
+            BasicText(it, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
+        }
+    }
+}
+
+/** The exercise's name and advice with its [still] beside them, or under them where the text is large. */
+@Composable
+private fun BesideStill(
+    still: (@Composable () -> Unit)?,
+    modifier: Modifier,
+    words: @Composable (Modifier) -> Unit,
+) {
+    if (still == null) {
+        words(modifier)
+    } else if (largeText()) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            words(Modifier)
+            still()
+        }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            words(Modifier.weight(1f))
+            still()
+        }
+    }
+}
+
+private val STILL = 72.dp
+private val STILL_CORNER = RoundedCornerShape(18.dp)
+
+/** One of the drawings that show how the drill [name] is done. A tap opens its page, with every step. */
+@Composable
+private fun HowToStill(
+    name: String,
+    drawing: String,
+    onOpen: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(STILL)
+            .testTag("session.howTo")
+            .clip(STILL_CORNER)
+            .background(Ink.surface.resolve())
+            .clickable(role = Role.Button, onClick = onOpen)
+            .spokenAs(ExerciseText.howTo(name, strings()))
+            .padding(6.dp),
+        contentAlignment = Alignment.Center,
+    ) { GuideDrawing(drawing) }
 }
 
 /** A cardio piece's plan, and once it's logged what was done, to put right: it has no set list. */
@@ -430,7 +499,7 @@ private fun SetRow(
  * that shrinks (to 0.7, as iOS's) rather than wrapping. The words and where they split are [LiveText.setLineRuns]'s.
  */
 @Composable
-private fun Value(
+internal fun Value(
     runs: List<LiveText.Run>,
     quiet: Boolean,
     modifier: Modifier,
@@ -559,6 +628,7 @@ private fun WholeSession(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onLook: (OtherRow) -> Unit,
+    onExercise: ((String) -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WholeSessionTitle()
@@ -581,7 +651,7 @@ private fun WholeSession(
         Column(Modifier.fillMaxWidth().inkCard().padding(horizontal = 14.dp)) {
             live.others.forEachIndexed { index, row ->
                 if (index > 0) Hairline()
-                OtherExerciseRow(row, send, onSwap, onOpen = { onLook(row) })
+                OtherExerciseRow(row, send, onSwap, onOpen = { onLook(row) }, onExercise = onExercise)
             }
         }
     }
@@ -629,6 +699,7 @@ private fun OtherExerciseRow(
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
     onOpen: () -> Unit,
+    onExercise: ((String) -> Unit)?,
 ) {
     // A row that is over, finished or skipped, steps back unless it is the one that shows, as iOS's `setBack`: the engine's
     // two facts, which iOS's `isDone` is the either of.
@@ -659,7 +730,11 @@ private fun OtherExerciseRow(
     ) {
         OpensExercise(row, onOpen, Modifier.weight(1f))
         // A row without a menu keeps its room, so the marks and the chevrons line up.
-        if (row.options.offersAnything()) RowMenu(row, send, onSwap) else Spacer(Modifier.width(ROW_MENU))
+        if (onExercise != null || row.options.offersAnything()) {
+            RowMenu(row, send, onSwap, onExercise)
+        } else {
+            Spacer(Modifier.width(ROW_MENU))
+        }
     }
 }
 
@@ -734,6 +809,7 @@ private fun RowMenu(
     row: OtherRow,
     send: (SessionRequest) -> Unit,
     onSwap: (String) -> Unit,
+    onExercise: ((String) -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     val description = stringResource(R.string.session_item_options, row.name)
@@ -755,8 +831,13 @@ private fun RowMenu(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ItemMenuItems(row.options, row.itemID, skipWords = R.string.session_skip, send = send, onSwap = onSwap) {
-                open =
-                    false
+                open = false
+            }
+            if (onExercise != null) {
+                AboutItem {
+                    open = false
+                    onExercise(row.exerciseID)
+                }
             }
         }
     }

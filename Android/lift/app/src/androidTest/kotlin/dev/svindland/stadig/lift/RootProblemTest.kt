@@ -438,6 +438,7 @@ class RootInsetsTest {
         rule.waitUntil(timeoutMillis = 30_000) {
             rule.onAllNodesWithTag(waitingFor).fetchSemanticsNodes().isNotEmpty()
         }
+        rule.letADoubleTapPass()
     }
 
     private fun model() =

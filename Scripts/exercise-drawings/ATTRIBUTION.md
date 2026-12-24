@@ -1,6 +1,6 @@
 # Exercise drawings
 
-The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Assets.xcassets/Guides`) and the files in [source](source) they're made from are **not** under the repo's GNU General Public License. They're under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) (CC BY-SA 4.0): share and adapt them, commercially too, if you credit the artists, link the licence, say what you changed and keep your versions under the same licence.
+The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Assets.xcassets/Guides`, which the Android app is built from too) and the files in [source](source) they're made from are **not** under the repo's GNU General Public License. They're under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) (CC BY-SA 4.0): share and adapt them, commercially too, if you credit the artists, link the licence, say what you changed and keep your versions under the same licence.
 
 ## Whose they are
 
@@ -21,6 +21,6 @@ The drawings on Stadig Lift's exercise pages (`Apps/LiftTrack/iOS/Resources/Asse
 
 [main.swift](main.swift) has each change exactly. `Scripts/exercise-drawings.sh` makes them again.
 
-A new drawing gets a row here. Only use art this licence, or a freer one, covers. Check who made each source file (the set's `manifest.json` says) and name them here and in Settings ▸ Credits.
+A new drawing gets a row here. Only use art this licence, or a freer one, covers. Check who made each source file (the set's `manifest.json` says) and name them here, in Settings ▸ Credits and in Android's credit (`exercise_drawing_credit` in `Android/lift/app`'s `strings.xml`).
 
 The licence doesn't allow copy protection that restricts what it permits, so every drawing the app shows is also in this repo as plain SVG, for anyone to take and use under it.

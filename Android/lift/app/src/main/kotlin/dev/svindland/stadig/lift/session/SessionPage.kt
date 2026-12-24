@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
@@ -64,6 +65,9 @@ private val MAX_CONTENT_WIDTH = 560.dp
  * is told once when there's nothing left to show: the summary to open, or no session at all. [launchSheet] and [launchLook] are
  * the debug launch's `-sessionSheet` and `-sessionLook`: the sheet, and the exercise by its place from 1, to open once the session
  * is there, and [onLaunched] says they have been.
+ *
+ * [onExercise] opens an exercise's page over this one, with the session and its rest going on under it. Without it nothing here
+ * offers to.
  */
 @Composable
 fun SessionPage(
@@ -71,6 +75,7 @@ fun SessionPage(
     onMinimize: () -> Unit,
     onEnded: (Ended) -> Unit,
     modifier: Modifier = Modifier,
+    onExercise: ((String) -> Unit)? = null,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
@@ -86,6 +91,7 @@ fun SessionPage(
         swapOptions = viewModel::swapOptions,
         look = viewModel::look,
         modifier = modifier,
+        onExercise = onExercise,
         launchSheet = launchSheet,
         launchLook = launchLook,
         onLaunched = onLaunched,
@@ -94,8 +100,8 @@ fun SessionPage(
 
 /**
  * [SessionPage]'s content for a [state]: nothing to look up, so a test can host it directly. [finish] ends the session with how
- * it felt, [swapOptions] asks for what an exercise can be swapped for, and [look] shows the exercise with that id in place of the
- * one in front of you, or goes back to that one with null.
+ * it felt, [swapOptions] asks for what an exercise can be swapped for, [look] shows the exercise with that id in place of the
+ * one in front of you, or goes back to that one with null, and [onExercise] opens an exercise's own page.
  */
 @Composable
 fun SessionContent(
@@ -107,6 +113,7 @@ fun SessionContent(
     swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
     look: (itemId: String?) -> Unit,
     modifier: Modifier = Modifier,
+    onExercise: ((String) -> Unit)? = null,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
@@ -114,6 +121,15 @@ fun SessionContent(
     val live = state.screen?.live
     // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    // A number half typed in the dock is entered first, as leaving its field does: the page goes out of sight under the exercise's.
+    val openExercise: ((String) -> Unit)? =
+        onExercise?.let { open ->
+            { id ->
+                focusManager.clearFocus()
+                open(id)
+            }
+        }
     LaunchedEffect(live != null, launchSheet, launchLook) {
         if (live != null && (launchSheet != null || launchLook != null)) {
             onLaunched()
@@ -125,6 +141,10 @@ fun SessionContent(
 
                 "swap" -> {
                     live.focus?.itemID?.let { sheet = SHEET_SWAP + it }
+                }
+
+                "about" -> {
+                    live.focus?.let { openExercise?.invoke(it.exerciseID) }
                 }
 
                 // Android's own, for a shot of Discard's question: iOS has no sheet to open for it.
@@ -143,7 +163,6 @@ fun SessionContent(
             }
         }
     }
-    val focusManager = LocalFocusManager.current
     // The exercise the last tap asked to see: once the page shows it, a screen reader is told.
     var asked by remember { mutableStateOf<Asked?>(null) }
 
@@ -156,7 +175,9 @@ fun SessionContent(
     Box(
         modifier
             .fillMaxSize()
-            .background(Ink.ground.resolve()),
+            .background(Ink.ground.resolve())
+            // Minimize is where an exercise's page has Close: the second tap of a double one on it would leave the session too.
+            .ignoringSecondTap(Unit),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -175,6 +196,7 @@ fun SessionContent(
                     onSwap = { sheet = SHEET_SWAP + it },
                     onFinishNow = { sheet = SHEET_FEEDBACK },
                     onDiscard = { sheet = SHEET_DISCARD },
+                    onExercise = openExercise,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                 )
                 val scroll = rememberScrollState()
@@ -192,6 +214,7 @@ fun SessionContent(
                         send,
                         onSwap = { sheet = SHEET_SWAP + it },
                         onLook = { show(it.itemID) },
+                        onExercise = openExercise,
                     )
                 }
                 // Where the dock and the way back would cover the sets looked at, the dock goes, and comes back as it was: its
@@ -223,6 +246,7 @@ fun SessionContent(
                                 live,
                                 send,
                                 onFinish = { sheet = SHEET_FEEDBACK },
+                                onExercise = openExercise,
                             )
                         }
                     }

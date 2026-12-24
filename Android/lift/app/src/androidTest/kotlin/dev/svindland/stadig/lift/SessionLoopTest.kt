@@ -64,6 +64,7 @@ class SessionLoopTest {
         click("today.startSession")
 
         // 2. Each warm-up of the first lift is logged as it stands, and its rest skipped, until the work set is in front.
+        rule.waitForTheSession()
         waitFor("session.dock")
         var steps = 0
         while (!exists("logger.ratingOrange")) {
