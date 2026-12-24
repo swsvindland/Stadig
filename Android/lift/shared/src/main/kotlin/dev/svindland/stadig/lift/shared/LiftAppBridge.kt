@@ -125,6 +125,16 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<AppStatus>
 
+    /**
+     * The page of the exercise [exerciseId]: what it is, the person's record with it and where it stands. Any id has one, also an
+     * exercise the library doesn't know. Its buttons go through [planAnswer]. Asking saves nothing, as for [plan].
+     */
+    suspend fun exercise(
+        exerciseId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ExerciseScreen>
+
     /** The session in progress for the bar over the tabs, with no [LiveBarScreen.live] without one. Asking saves nothing, as for [plan]. */
     suspend fun liveBar(
         nowMillis: Long,
@@ -298,6 +308,13 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(answer)
             bridgeJson<AppStatus>(app.use { it.planAnswerJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun exercise(
+        exerciseId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ExerciseScreen> =
+        swiftCall(TAG) { bridgeJson<ExerciseScreen>(app.use { it.exerciseJSON(exerciseId, nowMillis, zoneId) }) }
 
     override suspend fun liveBar(
         nowMillis: Long,

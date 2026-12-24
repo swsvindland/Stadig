@@ -532,6 +532,63 @@ extension LiftCoreSuites {
             #expect(next.platesPerSide == [10, 1.25] && next.plateUnit == "kg" && next.bar == 20)
         }
 
+        // MARK: The way to an exercise's page
+
+        /// A session whose third exercise is a drill with steps, its first the one in front.
+        static func startedWithADrill(in folder: URL) throws -> (app: LiftApp, drill: String) {
+            let (app, _) = try started(in: folder)
+            app.live?.items[2].exerciseID = "wall-slides"
+            return (app, try #require(app.live).items[2].id.uuidString)
+        }
+
+        @Test func aDrillWithStepsShowsItsStill() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, drill) = try Self.startedWithADrill(in: folder)
+            let front = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live?.focus)
+            #expect(front.exerciseID == "barbell-bench-press" && front.howTo == nil)
+            // Looked at, as when it's in front.
+            let looked = try #require(try Self.send(app, Self.request("show", look: drill), at: Self.at(1)).live?.focus)
+            #expect(looked.exerciseID == "wall-slides" && looked.howTo == "wall-slides-2")
+            app.live?.items.swapAt(0, 2)
+            let shown = try #require(try Self.send(app, Self.request("show"), at: Self.at(2)).live?.focus)
+            #expect(shown.itemID == drill && shown.howTo == "wall-slides-2")
+        }
+
+        @Test func noStillWhileResting() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, drill) = try Self.startedWithADrill(in: folder)
+            let first = try Self.logger(try Self.send(app, Self.request("show"), at: Self.at(1)))
+            #expect(try Self.send(app, Self.request("log", set: first.setID), at: Self.at(10)).live?.dock.kind == "rest")
+            let resting = try #require(try Self.send(app, Self.request("show", look: drill), at: Self.at(11)).live?.focus)
+            #expect(resting.exerciseID == "wall-slides" && resting.howTo == nil)
+            _ = try Self.send(app, Self.request("restSkip"), at: Self.at(12))
+            #expect(try Self.send(app, Self.request("show", look: drill), at: Self.at(13)).live?.focus?.howTo == "wall-slides-2")
+        }
+
+        @Test func theFillerCarriesItsId() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, screen) = try Self.started(in: folder)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(screen).setID), at: Self.at(10))
+            app.live?.rest?.filler = "wall-slides"
+            let rest = try #require(try Self.send(app, Self.request("show"), at: Self.at(11)).live?.dock.rest)
+            #expect(rest.fillerID == "wall-slides" && rest.filler == app.catalog.resolve("wall-slides").name)
+            app.live?.rest?.filler = nil
+            let bare = try #require(try Self.send(app, Self.request("show"), at: Self.at(12)).live?.dock.rest)
+            #expect(bare.fillerID == nil && bare.filler == nil)
+        }
+
+        @Test func everyRowNamesItsExercise() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, _) = try Self.startedWithADrill(in: folder)
+            let rows = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
+            #expect(rows.map(\.exerciseID) == app.live?.items.map(\.exerciseID) && rows.last?.exerciseID == "wall-slides")
+            #expect(rows.map(\.name) == rows.map { app.catalog.resolve($0.exerciseID).name })
+        }
+
         // MARK: Mobility
 
         @Test func mobilityIsAskedThenDoIt() throws {

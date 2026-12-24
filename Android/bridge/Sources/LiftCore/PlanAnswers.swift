@@ -50,17 +50,18 @@ extension LiftApp {
         try startAssessment(snapshot, moment)
     }
 
+    /// The exercise whose page was tapped. One the library doesn't have has a page too, and what its buttons save is its id.
     private func exercise(_ request: PlanAnswer) throws(LiftCoreError) -> Exercise {
-        guard let exercise = request.exerciseID.flatMap({ catalog[$0] }) else {
-            throw .invalidRequest("No exercise '\(request.exerciseID ?? "missing")'")
-        }
-        return exercise
+        guard let id = request.exerciseID else { throw .invalidRequest("No exercise 'missing'") }
+        return catalog.resolve(id)
     }
 
     private func swapForTheBlock(_ request: PlanAnswer, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
         let (blockID, dayID) = (try Self.id(request.mesocycleID, "block"), try Self.id(request.dayID, "day"))
         let slotID = try Self.id(request.slotID, "slot")
         let exercise = try exercise(request)
+        // A block only takes on what the library knows how to plan.
+        guard catalog[exercise.id] != nil else { throw .invalidRequest("No exercise '\(exercise.id)'") }
         let stored = state.mesocycles.first { $0.id == blockID }
         guard var block = stored?.swapping(slot: slotID, day: dayID, to: exercise.id, catalog: catalog) else { return }
         block.updatedAt = moment.now

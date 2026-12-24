@@ -40,6 +40,7 @@ class FakeLiftAppBridge(
 
     /** What [planAnswer], a tap on Plan, answers with. */
     val planTapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val exerciseAnswers = ConcurrentLinkedQueue<BridgeResult<ExerciseScreen>>()
     val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
 
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
@@ -58,6 +59,7 @@ class FakeLiftAppBridge(
     val programSwapCalls = mutableListOf<ProgramSwapRequest>()
     val nextBlockCalls = mutableListOf<NextBlockRequest>()
     val planTapCalls = mutableListOf<PlanAnswer>()
+    val exerciseCalls = mutableListOf<String>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -293,6 +295,17 @@ class FakeLiftAppBridge(
         planTapCalls += answer
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(planTapAnswers.poll()) { "No answer to a tap on Plan queued" }
+    }
+
+    override suspend fun exercise(
+        exerciseId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ExerciseScreen> {
+        log += "exercise"
+        exerciseCalls += exerciseId
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(exerciseAnswers.poll()) { "No exercise answer queued" }
     }
 
     override suspend fun liveBar(

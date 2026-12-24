@@ -358,6 +358,12 @@ class LiftAppModel(
         return result
     }
 
+    /** The page of the exercise [exerciseId], as [plan]. What its buttons change goes through [planAnswer], and it's asked again after. */
+    suspend fun exercise(exerciseId: String): BridgeResult<ExerciseScreen> {
+        val zoneId = knownZone()
+        return bridge.exercise(exerciseId, clock(), zoneId)
+    }
+
     /** The session in progress for the bar over the tabs, as [plan]. */
     suspend fun liveBar(): BridgeResult<LiveBarScreen> {
         val zoneId = knownZone()

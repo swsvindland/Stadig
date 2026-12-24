@@ -295,6 +295,8 @@ data class BackView(
 @Serializable
 data class FocusView(
     val itemID: String,
+    /** The exercise whose page About and the still open. */
+    val exerciseID: String,
     val name: String,
     /** The style of an open styled set. */
     val style: SetStyle?,
@@ -312,6 +314,8 @@ data class FocusView(
     val conditioningDone: ConditioningDoneView?,
     /** How a mobility test is done, which has no set list either. */
     val instructions: String?,
+    /** The drawing beside the name of a drill that has steps, which opens its page; null while a rest runs. */
+    val howTo: String?,
     /** The warm-ups folded into one line; null when they aren't folded. */
     val warmups: WarmupsView?,
     /** The rows to draw: none for a conditioning exercise or a mobility test. */
@@ -411,6 +415,8 @@ data class NextExerciseView(
 @Serializable
 data class OtherRow(
     val itemID: String,
+    /** The exercise whose page the row's About opens. */
+    val exerciseID: String,
     val name: String,
     val current: Boolean,
     /** The one the page shows: the current one, unless another is looked at. */
@@ -592,6 +598,8 @@ data class RestView(
     val endsAtMillis: Long,
     /** The drill to use the rest, by name. */
     val filler: String?,
+    /** The same drill, whose page the line opens. */
+    val fillerID: String?,
     val logged: JustLoggedView?,
     /** What the last rating changed. */
     val message: String?,

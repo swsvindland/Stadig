@@ -732,12 +732,17 @@ class LiftAppModelTest {
             fake.planAnswers += plan
             fake.planDayAnswers += day
             fake.programSwapAnswers += swap
+            val lift = BridgeResult.Ok(golden<ExerciseScreen>("exercise-screen.json"))
+            fake.exerciseAnswers += lift
             assertEquals(plan, model.plan())
             now = NOW + 1_000
             assertEquals(day, model.planDay("block-1", "day-1"))
             now = NOW + 2_000
             assertEquals(swap, model.programSwap(SWAP_A_LIFT))
-            assertEquals(listOf(0, 1_000, 2_000).map { StatusCall(NOW + it, "Pacific/Kiritimati") }, fake.moments)
+            now = NOW + 3_000
+            assertEquals(lift, model.exercise("barbell-bench-press"))
+            assertEquals(listOf("barbell-bench-press"), fake.exerciseCalls)
+            assertEquals(List(4) { StatusCall(NOW + it * 1_000, "Pacific/Kiritimati") }, fake.moments)
             assertEquals(listOf("block-1" to "day-1"), fake.planDayCalls)
             assertEquals(listOf(SWAP_A_LIFT), fake.programSwapCalls)
 
@@ -815,6 +820,7 @@ class LiftAppModelTest {
             fake.programSwapAnswers += failed
             fake.nextBlockAnswers += failed
             fake.planTapAnswers += failed
+            fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
@@ -834,6 +840,7 @@ class LiftAppModelTest {
                 model.programSwap(SWAP_A_LIFT)
                 model.nextBlock(NextBlockRequest("show", false, null, null))
                 model.planAnswer(START_ASSESSMENT)
+                model.exercise("barbell-bench-press")
                 model.liveBar()
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
@@ -846,7 +853,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(18) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(19) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -898,6 +905,7 @@ class LiftAppModelTest {
             fake.programSwapAnswers += failed
             fake.nextBlockAnswers += failed
             fake.planTapAnswers += failed
+            fake.exerciseAnswers += failed
             fake.liveBarAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
@@ -918,6 +926,7 @@ class LiftAppModelTest {
                     { model.programSwap(SWAP_A_LIFT) },
                     { model.nextBlock(NextBlockRequest("show", false, null, null)) },
                     { model.planAnswer(START_ASSESSMENT) },
+                    { model.exercise("barbell-bench-press") },
                     { model.liveBar() },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
@@ -1288,7 +1297,15 @@ class LiftAppModelTest {
             )
 
         val NEW_VACATION =
-            LifeModeRequest(action = "show", periodID = null, choice = "vacation", draft = null, moved = null)
+            LifeModeRequest(
+                action = "show",
+                periodID = null,
+                choice = "vacation",
+                draft = null,
+                moved = null,
+                toggle = null,
+                query = null,
+            )
 
         val LOG_ACTIVITY =
             ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)

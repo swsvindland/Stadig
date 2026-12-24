@@ -168,7 +168,15 @@ class TodaySheetsViewModelTest {
         runTest {
             val sheets = opened(NEW_VACATION)
             val asked =
-                LifeModeRequest(action = "show", periodID = null, choice = "vacation", draft = null, moved = null)
+                LifeModeRequest(
+                    action = "show",
+                    periodID = null,
+                    choice = "vacation",
+                    draft = null,
+                    moved = null,
+                    toggle = null,
+                    query = null,
+                )
             assertEquals(listOf(asked), fake.lifeModeCalls)
             assertEquals(NEW_VACATION, sheets.sheet.value)
             assertNotNull(sheets.lifeMode.value?.screen)

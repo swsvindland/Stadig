@@ -76,6 +76,7 @@
     "focus" : {
       "block" : "Accessory",
       "conditioning" : "15 minutes at a level you can hold",
+      "exerciseID" : "stairmaster-zone-2",
       "itemID" : "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0",
       "name" : "Stair Climber",
       "sets" : [

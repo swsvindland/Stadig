@@ -1,0 +1,38 @@
+{
+  "done" : false,
+  "equipment" : "Bodyweight",
+  "exerciseID" : "couch-stretch",
+  "facts" : {
+    "aliases" : [
+
+    ],
+    "eachSetSeconds" : 45,
+    "helps" : [
+      "Hips",
+      "Knees"
+    ],
+    "joints" : [
+
+    ],
+    "oneSide" : true
+  },
+  "muscles" : [
+
+  ],
+  "name" : "Couch Stretch",
+  "standingFirst" : false,
+  "steps" : [
+    {
+      "drawing" : "couch-stretch-1",
+      "text" : "Back knee in the corner."
+    },
+    {
+      "drawing" : "couch-stretch-2",
+      "text" : "Come up tall."
+    }
+  ],
+  "substitutes" : [
+
+  ],
+  "what" : "Stretches"
+}
