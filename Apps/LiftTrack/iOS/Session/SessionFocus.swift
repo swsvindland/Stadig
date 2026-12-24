@@ -164,7 +164,7 @@ struct FocusedExercise: View {
                     Text(line).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .howToBeside(exercise, resting: resting)
+            .howToBeside(exercise, shown: facts.still != nil)
             .padding(.horizontal, 4)
             .padding(.top, resting ? 2 : 8)
             if looking { DoNowRow(live: live, index: index).padding(.horizontal, 4) }

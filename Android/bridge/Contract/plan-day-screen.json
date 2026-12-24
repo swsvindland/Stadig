@@ -1,0 +1,109 @@
+{
+  "day" : {
+    "blocks" : [
+      {
+        "label" : "Main lifts",
+        "minutes" : 24,
+        "optional" : false,
+        "slots" : [
+          {
+            "amount" : {
+              "high" : 4,
+              "low" : 2,
+              "reps" : "3–6"
+            },
+            "exerciseID" : "barbell-bench-press",
+            "filler" : "Couch Stretch",
+            "line" : "Then 2 fast sets of 3",
+            "name" : "Barbell Bench Press",
+            "reason" : "Your chest lags.",
+            "restSeconds" : 120,
+            "safety" : "fail with setup",
+            "slotID" : "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092",
+            "swaps" : true,
+            "weekSets" : [
+              3,
+              3,
+              4,
+              4,
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "label" : "Accessories",
+        "minutes" : 8,
+        "optional" : false,
+        "slots" : [
+          {
+            "amount" : {
+              "high" : 3,
+              "low" : 3,
+              "reps" : "12–20"
+            },
+            "exerciseID" : "db-lateral-raise",
+            "name" : "Dumbbell Lateral Raise",
+            "restSeconds" : 75,
+            "safety" : "safe to fail",
+            "slotID" : "E72F4B08-3C6D-4A95-8E1B-9F0D7A2C5B34",
+            "swaps" : true
+          }
+        ]
+      },
+      {
+        "label" : "Conditioning",
+        "minutes" : 25,
+        "optional" : false,
+        "slots" : [
+          {
+            "amount" : {
+              "text" : "25 min in zone 2"
+            },
+            "exerciseID" : "bike-zone-2",
+            "name" : "Bike",
+            "slotID" : "0D6B8A3E-7F51-4C29-A4E6-C85D1B9F2073",
+            "swaps" : false
+          }
+        ]
+      },
+      {
+        "label" : "Mobility",
+        "minutes" : 8,
+        "optional" : true,
+        "slots" : [
+          {
+            "amount" : {
+              "seconds" : 45
+            },
+            "exerciseID" : "couch-stretch",
+            "name" : "Couch Stretch",
+            "slotID" : "B31C7F92-4E8A-4D05-96B7-2F5E0A6D8C41",
+            "swaps" : false
+          },
+          {
+            "exerciseID" : "toe-touch-test",
+            "name" : "Toe Touch",
+            "slotID" : "6F0E9D24-B5A7-4183-8C3D-7A1B4E6F9250",
+            "swaps" : false
+          }
+        ]
+      }
+    ],
+    "dayID" : "3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16",
+    "heat" : {
+      "exerciseID" : "sauna",
+      "minutes" : 10,
+      "name" : "Sauna"
+    },
+    "liftCount" : 2,
+    "mesocycleID" : "8F4C2A17-5B9E-4D36-9C81-2A7E6F0B3D54",
+    "minutes" : 57,
+    "mobilityMinutes" : 8,
+    "name" : "Upper A",
+    "overflow" : [
+      "Easy cardio, 20 min"
+    ],
+    "recoveryLabel" : "Recovery"
+  }
+}

@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkStepper
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -233,7 +233,7 @@ private fun PartControl(
     modifier: Modifier,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val number = index + 1
     val drop = style == SetStyle.DropSet
     // Swift reads the drop's weight as the exercise's basis words it.
@@ -330,7 +330,7 @@ private fun PartWeight(
     modifier: Modifier,
 ) {
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val amount = part.amount ?: return
     val weight = part.load ?: return
     val style = SetStyle.DropSet

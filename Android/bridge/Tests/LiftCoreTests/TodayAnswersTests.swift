@@ -313,7 +313,8 @@ extension LiftCoreSuites {
         @discardableResult
         static func debug(_ app: LiftApp, at millis: Int64 = now, _ ask: (inout DebugSession) -> Void) throws -> AppStatus {
             var arguments = DebugSession(
-                seedSampleData: false, forgotClass: false, askRecovery: false, startSession: false, sessionAt: nil, gymSauna: false)
+                seedSampleData: false, outOfStep: false, strengthBlock: false, forgotClass: false, askRecovery: false, startSession: false,
+                sessionAt: nil, gymSauna: false)
             ask(&arguments)
             return try LiftAppTests.status(
                 app.debugSession(argumentsJSON: BridgeJSON.string(arguments), nowMillis: millis, zoneID: Today.oslo))

@@ -41,6 +41,8 @@ data class TodayScreen(
     val assessment: AssessmentView?,
     /** "Do this next": the first three. */
     val actions: List<ActionView>,
+    /** A row after them: the plan is out of step, and a tap replans. Null when it isn't, and while a session runs. */
+    val replan: TodayReplanView?,
     /** The gym's sauna question, until it's answered. Null too for a gym that isn't saved. */
     val recovery: RecoveryQuestionView?,
     /** Later today: the day's own, then what moved out of today's session ([QuestView.moved]). */
@@ -104,6 +106,15 @@ data class ActionView(
     val action: String,
     /** Whether Today does it itself when it's tapped. */
     val actionable: Boolean,
+)
+
+/** The plan is out of step. Plan's card says all of it; here, the first thing that moved. */
+@Serializable
+data class TodayReplanView(
+    /** It's the next block that is, not the one running now. */
+    val waiting: Boolean,
+    /** In the engine's words. */
+    val reason: String,
 )
 
 /** The sauna question. */

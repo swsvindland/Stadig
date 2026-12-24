@@ -131,6 +131,8 @@ class SummaryPageTest {
             made.debugSession(
                 DebugSession(
                     seedSampleData = false,
+                    outOfStep = false,
+                    strengthBlock = false,
                     forgotClass = false,
                     askRecovery = false,
                     startSession = true,

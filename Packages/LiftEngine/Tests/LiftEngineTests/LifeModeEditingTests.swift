@@ -33,6 +33,13 @@ struct LifeModeEditingTests {
         }
     }
 
+    @Test func everyKindIsTheChoiceItWasMadeFrom() {
+        #expect(LifeModeChoice(.vacation) == .vacation)
+        #expect(LifeModeChoice(.crunch(CrunchDials(minutesAvailable: 0))) == .crunch)
+        #expect(LifeModeChoice(.injury(knee)) == .injury)
+        #expect(LifeModeChoice(.illness(.systemic)) == .illness)
+    }
+
     @Test func onlyAStartedPeriodCanEnd() {
         #expect(period(.vacation, from: 10, to: 20).canEnd(today: today))
         #expect(period(.vacation, from: 16, to: 20).canEnd(today: today), "from its first day")
@@ -86,5 +93,44 @@ struct LifeModeEditingTests {
         let others = Fixture.catalog.all.filter { $0.kind != .strength && severe.excludes($0) }
         #expect(!others.isEmpty)
         for exercise in severe.setAside(from: Fixture.catalog) { #expect(exercise.kind == .strength, "\(exercise.id)") }
+    }
+
+    // MARK: Changes to its exercises that aren't saved yet
+
+    let squat = "barbell-back-squat"
+
+    private func change(_ id: String, out: Bool) -> Injury.Change { Injury.Change(exerciseID: id, out: out) }
+
+    @Test func changesGoOverTheListsThereAre() {
+        var stored = knee
+        (stored.allowed, stored.removed) = (["leg-press", "a"], ["db-curl", "b"])
+        #expect(stored.applying([]) == stored)
+        let changed = stored.applying([change(squat, out: false), change("db-curl", out: false), change("leg-press", out: true)])
+        #expect(changed.allowed == ["a", squat, "db-curl"] && changed.removed == ["b", "leg-press"])
+        #expect(changed.applying([change(squat, out: false)]).allowed.count == 3, "one that's so already is there once")
+        #expect(changed.parts == stored.parts && changed.severity == stored.severity)
+    }
+
+    @Test func aTapTurnsWhatTheListShows() throws {
+        let (lift, spared) = (try #require(Fixture.catalog[squat]), try #require(Fixture.catalog["barbell-bench-press"]))
+        let once = knee.tapping(lift, after: [])
+        #expect(once == [change(squat, out: false)], "the filter had it out")
+        #expect(knee.tapping(spared, after: once) == [change(squat, out: false), change(spared.id, out: true)])
+        // Tapped again it's set aside by hand, as it is on iOS, and there's one change for it.
+        #expect(knee.tapping(lift, after: knee.tapping(spared, after: once)) == [change(spared.id, out: true), change(squat, out: true)])
+        var allowed = knee
+        allowed.allowed = [squat]
+        #expect(allowed.tapping(lift, after: []) == [change(squat, out: true)], "over what's stored")
+    }
+
+    /// Taps end up as the same two lists that iOS's editor makes of them at once.
+    @Test func tapsEndAsTheEditorsDo() throws {
+        let taps = try [squat, "leg-press", "barbell-bench-press", squat, "leg-press", squat].map { try #require(Fixture.catalog[$0]) }
+        var (editor, changes) = (knee, [Injury.Change]())
+        for exercise in taps {
+            editor.toggleOverride(for: exercise)
+            changes = knee.tapping(exercise, after: changes)
+            #expect(knee.applying(changes) == editor)
+        }
     }
 }

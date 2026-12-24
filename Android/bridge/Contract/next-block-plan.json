@@ -1,0 +1,49 @@
+{
+  "done" : true,
+  "kind" : "plan",
+  "phases" : [
+
+  ],
+  "plan" : {
+    "confidence" : "Based on three weeks of sessions.",
+    "days" : [
+      {
+        "lifts" : [
+          "Barbell Bench Press",
+          "Cable Row"
+        ],
+        "minutes" : 57,
+        "mobilityMinutes" : 8,
+        "name" : "Upper A"
+      },
+      {
+        "lifts" : [
+          "Back Squat"
+        ],
+        "minutes" : 60,
+        "name" : "Lower A"
+      }
+    ],
+    "headline" : "Four days, upper and lower.",
+    "loadingWeeks" : 5,
+    "minutes" : 60,
+    "previewID" : "7E1F4A93-2C5B-4D80-9E37-3B8C5E7A0214",
+    "reasons" : [
+      "Four days fit an upper and lower split.",
+      "Your pull lags, so it gets more."
+    ],
+    "split" : "Upper \/ lower"
+  },
+  "reason" : "Planned for cutting, as you said.",
+  "replan" : {
+    "effect" : "cutShort",
+    "start" : "2026-12-17",
+    "startsToday" : false,
+    "title" : "thisBlock"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 7,
+    "today" : "2026-12-16"
+  }
+}

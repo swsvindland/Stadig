@@ -23,7 +23,9 @@ struct ExercisePageTests {
         }
     }
 
-    private func page(_ id: String, _ sets: [LoggedSet], unit: WeightUnit = .kg, bodyweightKg: Double = 80) throws -> ExercisePage {
+    private func page(
+        _ id: String, _ sets: [LoggedSet], unit: WeightUnit = .kg, bodyweightKg: Double = 80, timeZone: TimeZone = .current
+    ) throws -> ExercisePage {
         let profile = Fixture.profile()
         let gym = Gym.preset(profile.equipment, unit: unit)
         let state = LiftState(
@@ -35,7 +37,7 @@ struct ExercisePageTests {
         let snapshot = LiftSnapshot(
             profile: profile, settings: LiftSettings(), gym: gym, catalog: Fixture.catalog, mesocycles: [], nutrition: nil, analysis: analysis,
             bodyweightKg: 80, today: today)
-        return ExercisePage(try exercise(id), snapshot: snapshot)
+        return ExercisePage(try exercise(id), snapshot: snapshot, timeZone: timeZone)
     }
 
     private func close(_ range: ClosedRange<Double>, _ lower: Double, _ upper: Double) -> Bool {
@@ -69,6 +71,48 @@ struct ExercisePageTests {
         #expect(line.scale == [first, Day(year: 2026, month: 12, day: 6), today])
         #expect(try page("barbell-bench-press", singles("barbell-bench-press", [(today, 100)])).scale.isEmpty)
         #expect(try page("barbell-bench-press", []).scale.isEmpty)
+    }
+
+    @Test func aLineTakesTwoSessions() throws {
+        #expect(try !page("barbell-bench-press", []).drawsLine)
+        #expect(try !weekly([100]).drawsLine)
+        #expect(try weekly([100, 100]).drawsLine)
+    }
+
+    @Test func theScaleEndsTodayOnlyWhenTheLineDoes() throws {
+        #expect(try weekly([100, 110]).endsToday)
+        let days = [today.adding(days: -8), today.adding(days: -1)]
+        #expect(try !page("barbell-bench-press", singles("barbell-bench-press", [(days[0], 100), (days[1], 110)])).endsToday)
+        #expect(try !weekly([100]).endsToday, "no line, no dates under it")
+    }
+
+    /// Half past eleven at night in London is the next day in Oslo. The record's days are the zone's it's read in.
+    @Test func theDaysAreTheTimeZones() throws {
+        let zones = try ["Europe/London", "Europe/Oslo"].map { try #require(TimeZone(identifier: $0)) }
+        let late = Day(year: 2026, month: 12, day: 15).at(hour: 23, minute: 30, timeZone: zones[0])
+        let sets = [late.addingTimeInterval(-7 * 86_400), late].map {
+            LoggedSet(exerciseID: "barbell-bench-press", date: $0, kind: .working, loadKg: 100, reps: 1)
+        }
+        let (london, oslo) = (
+            try page("barbell-bench-press", sets, timeZone: zones[0]), try page("barbell-bench-press", sets, timeZone: zones[1])
+        )
+        #expect(london.points.map(\.day) == [today.adding(days: -8), today.adding(days: -1)] && !london.endsToday)
+        #expect(london.record.lastDone == today.adding(days: -1))
+        #expect(oslo.points.map(\.day) == [today.adding(days: -7), today] && oslo.endsToday)
+        #expect(oslo.record.lastDone == today)
+    }
+
+    /// The last three days it was done: two sessions on one day in London leave room for the week's best before them, and on two days in
+    /// Oslo they don't.
+    @Test func theEstimatesDaysAreTheTimeZonesToo() throws {
+        let zones = try ["Europe/London", "Europe/Oslo"].map { try #require(TimeZone(identifier: $0)) }
+        let evening = Day(year: 2026, month: 12, day: 14).at(hour: 19, minute: 30, timeZone: zones[0])
+        let done: [(hours: Double, kg: Double)] = [(-7 * 24, 130), (-3 * 24, 100), (0, 100), (4, 100)]
+        let sets = done.map {
+            LoggedSet(exerciseID: "barbell-bench-press", date: evening.addingTimeInterval($0.hours * 3600), kind: .working, loadKg: $0.kg, reps: 1)
+        }
+        let estimates = try zones.map { try #require(try page("barbell-bench-press", sets, timeZone: $0).record.current) }
+        #expect(zip(estimates, [130, 100]).allSatisfy { abs($0 - $1) < 0.0001 }, "\(estimates)")
     }
 
     @Test func aRatioNeedsABarOrTheBody() throws {
@@ -173,6 +217,13 @@ struct ExercisePageTests {
         #expect(!planned.comesFirst && planned.days == ["Lower"])
     }
 
+    @Test func oneThatsNowhereSaysNothing() throws {
+        #expect(try !standing("barbell-back-squat").saysAnything)
+        #expect(try standing("barbell-back-squat", block: block([("Lower", [("barbell-back-squat", .main)])])).saysAnything)
+        #expect(try standing("barbell-back-squat", avoid: ["barbell-back-squat"]).saysAnything)
+        #expect(try standing("barbell-back-squat", lifeModes: [injury(.knee)]).saysAnything)
+    }
+
     @Test func anInjuryThatIsOverHasNoSay() throws {
         let yesterday = today.adding(days: -1)
         #expect(try standing("barbell-back-squat", lifeModes: [injury(.knee, end: yesterday)]).injuries.isEmpty)
@@ -236,6 +287,17 @@ struct ExercisePageTests {
         let order = Fixture.catalog.all.map(\.id)
         let places = listed.compactMap { order.firstIndex(of: $0.exercise.id) }
         #expect(places == places.sorted(), "as the library has them")
+    }
+
+    /// Folded as the library's own search folds, so the phone's language has no say in what's found.
+    @Test func theInjurysSearchFoldsAsTheLibrarysDoes() {
+        let back = Injury(parts: [InjuredPart(.lowerBack)], severity: .moderate)
+        func found(_ query: String) -> [String] { back.exercises(in: Fixture.catalog, matching: query).map(\.exercise.name) }
+        for query in ["t-bar row", "t bar", "T\u{2011}BAR", " t-bar ", "t-bár"] {
+            #expect(found(query) == ["T-Bar Row", "Chest-Supported T-Bar Row"], "\(query)")
+        }
+        #expect(found(" ") == found("") && !found("").isEmpty, "nothing typed yet")
+        #expect(found("ж").isEmpty && found("bar t").isEmpty, "part of the name, as it's written")
     }
 
     @Test func theSearchIgnoresCase() {

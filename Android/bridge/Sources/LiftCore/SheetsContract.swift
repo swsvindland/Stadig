@@ -26,6 +26,13 @@ struct LifeModeRequest: Codable, Equatable {
     var draft: LifeModeDraftView?
     /// The date in the draft that was just moved, "start" or "end", for the other to give way.
     var moved: String?
+    /// An exercise tapped in the injury's list, by its id: allowed if it was set aside, and set aside if it was allowed. Only the draft
+    /// changes, and Save keeps it. A tap goes by itself, with show, and in its turn: two that are merged, or one that's sent again, aren't
+    /// the taps that were made.
+    var toggle: String?
+    /// What's typed in the list's search, "" for nothing yet. The list is open while there is one: without it the answer has no
+    /// `LifeModeScreen.exercises`.
+    var query: String?
 }
 
 /// A period as the sheet has it.
@@ -61,6 +68,16 @@ struct InjuryDraftView: Codable, Equatable {
     /// An `InjurySeverity` raw value.
     var severity: String
     var note: String
+    /// What was tapped in the list of exercises since the sheet opened: Swift's to change (`LifeModeRequest.toggle`). A save makes these
+    /// changes to the lists the store has by then, and leaves the rest of them alone.
+    var changes: [InjuryChangeView]
+}
+
+/// An exercise set aside or allowed by hand, in a draft.
+struct InjuryChangeView: Codable, Equatable {
+    var exerciseID: String
+    /// Set aside; else allowed.
+    var out: Bool
 }
 
 struct InjuredPartView: Codable, Equatable {
@@ -85,6 +102,8 @@ struct LifeModeScreen: Codable, Equatable {
     var canEnd: Bool
     /// How many exercises the injury sets aside; nil without a part that hurts.
     var setAside: Int?
+    /// The injury's exercises, while their list is open (`LifeModeRequest.query`); nil otherwise, and for any other kind.
+    var exercises: [InjuryExerciseView]?
     /// "Free per session"'s choices, 0 for none.
     var minutes: [Int]
     var equipment: [ChoiceOption]
@@ -96,6 +115,16 @@ struct LifeModeScreen: Codable, Equatable {
     var illnesses: [ChoiceOption]
     /// The status after a save, an end or a delete: the sheet closes. Nil while there is still something to do in it.
     var done: AppStatus?
+}
+
+/// A row of the injury's list: an exercise that loads a joint that hurts, or was set aside by hand.
+struct InjuryExerciseView: Codable, Equatable {
+    var exerciseID: String
+    var name: String
+    /// How hard it loads the joints that hurt: none for one set aside by hand that loads none of them.
+    var loads: [JointLoadView]
+    /// Set aside; else allowed.
+    var out: Bool
 }
 
 struct JointOption: Codable, Equatable {
@@ -255,34 +284,32 @@ extension Bounds {
 }
 
 extension LifeModeDraftView {
-    init(_ period: LifeModePeriod, openEnded: Bool) {
+    /// The draft of `period`, whose injury has been given `changes` that aren't saved.
+    init(_ period: LifeModePeriod, openEnded: Bool, changes: [InjuryChangeView]) {
         self.init(
-            id: period.id.uuidString, kind: LifeModeChoice.vacation.rawValue, start: period.start.iso, end: period.end?.iso, openEnded: openEnded,
+            id: period.id.uuidString, kind: LifeModeChoice(period.kind).rawValue, start: period.start.iso, end: period.end?.iso, openEnded: openEnded,
             crunch: nil, injury: nil, illness: nil)
         switch period.kind {
         case .vacation: break
         case .crunch(let dials):
-            kind = LifeModeChoice.crunch.rawValue
             crunch = CrunchView(
                 minutes: dials.minutesAvailable, equipment: dials.equipment.rawValue, food: dials.food.rawValue, exempt: dials.exemptFromDiscipline)
         case .injury(let injury):
-            kind = LifeModeChoice.injury.rawValue
             self.injury = InjuryDraftView(
                 parts: injury.parts.map { InjuredPartView(joint: $0.joint.rawValue, side: $0.side.rawValue) }, severity: injury.severity.rawValue,
-                note: injury.note)
+                note: injury.note, changes: changes)
         case .illness(let illness):
-            kind = LifeModeChoice.illness.rawValue
             self.illness = illness.rawValue
         }
     }
 
-    /// The period the draft says, over the one that's `stored` when there is one: what the sheet has no part in (an injury's exercises
-    /// allowed and set aside by hand, the app that made the period) stays as it is there.
+    /// The period the draft says, over the one that's `stored` when there is one: what the sheet has no part in (the app that made the
+    /// period) stays as it is there.
     func period(over stored: LifeModePeriod?, id: UUID, now: Date) throws(LiftCoreError) -> LifeModePeriod {
         let start = try LiftApp.day(start, "life mode")
         var last: Day?
         if let end { last = try LiftApp.day(end, "life mode") }
-        let kind = try kind(over: stored?.kind)
+        let kind = try editedKind(over: stored)
         guard var period = stored else { return LifeModePeriod(id: id, kind: kind, start: start, end: last, createdBy: .liftTrack, updatedAt: now) }
         period.kind = kind
         period.start = start
@@ -290,7 +317,13 @@ extension LifeModeDraftView {
         return period
     }
 
-    private func kind(over stored: LifeModeKind?) throws(LiftCoreError) -> LifeModeKind {
+    /// A tap on `exercise` in the injury's list, over the one that's `stored` when there is one.
+    mutating func tap(_ exercise: Exercise, over stored: LifeModePeriod?) throws(LiftCoreError) {
+        guard kind == LifeModeChoice.injury.rawValue, let injury else { throw .invalidRequest("Only an injury has exercises") }
+        self.injury?.changes = try injury.unchanged(over: stored).tapping(exercise, after: injury.made).map(InjuryChangeView.init)
+    }
+
+    private func editedKind(over stored: LifeModePeriod?) throws(LiftCoreError) -> LifeModeKind {
         let choice: LifeModeChoice = try LiftApp.named(kind, "life mode")
         switch choice {
         case .vacation: return .vacation
@@ -302,33 +335,61 @@ extension LifeModeDraftView {
                     food: try LiftApp.named(crunch.food, "food"), exemptFromDiscipline: crunch.exempt))
         case .injury:
             guard let injury else { throw .invalidRequest("An injury says where and how bad it is") }
-            var parts: [InjuredPart] = []
-            for part in injury.parts {
-                parts.append(InjuredPart(try LiftApp.named(part.joint, "joint"), side: try LiftApp.named(part.side, "side")))
-            }
-            var edited = Injury(parts: parts, severity: try LiftApp.named(injury.severity, "severity"), note: injury.note)
-            if case .injury(let before) = stored { (edited.allowed, edited.removed) = (before.allowed, before.removed) }
-            return .injury(edited)
+            return .injury(try injury.unchanged(over: stored).applying(injury.made))
         case .illness: return .illness(try LiftApp.named(illness, "illness"))
         }
     }
 }
 
+extension InjuryDraftView {
+    /// The injury the draft says, with the exercises that are allowed and set aside in the one that's `stored`, if it is, and none of the
+    /// draft's own changes to them.
+    fileprivate func unchanged(over stored: LifeModePeriod?) throws(LiftCoreError) -> Injury {
+        var hurt: [InjuredPart] = []
+        for part in parts { hurt.append(InjuredPart(try LiftApp.named(part.joint, "joint"), side: try LiftApp.named(part.side, "side"))) }
+        var injury = Injury(parts: hurt, severity: try LiftApp.named(severity, "severity"), note: note)
+        if case .injury(let kept) = stored?.kind { (injury.allowed, injury.removed) = (kept.allowed, kept.removed) }
+        return injury
+    }
+
+    fileprivate var made: [Injury.Change] { changes.map { Injury.Change(exerciseID: $0.exerciseID, out: $0.out) } }
+}
+
+extension InjuryChangeView {
+    fileprivate init(_ change: Injury.Change) { self.init(exerciseID: change.exerciseID, out: change.out) }
+}
+
 extension LifeModeScreen {
-    /// The sheet for `period`, whose "Until it's better" is `openEnded`, over the one that's `stored` when there is one.
-    init(_ period: LifeModePeriod, openEnded: Bool, stored: LifeModePeriod?, today: Day, catalog: ExerciseCatalog, done: AppStatus?) {
+    /// The sheet for `period`, whose "Until it's better" is `openEnded`, over the one that's `stored` when there is one. `changes` are
+    /// those its injury has that aren't saved. The injury's exercises are found while there's a `query` for them.
+    init(
+        _ period: LifeModePeriod, openEnded: Bool, changes: [InjuryChangeView], stored: LifeModePeriod?, today: Day, catalog: ExerciseCatalog,
+        query: String?, done: AppStatus?
+    ) {
         // What Save would store, which is what decides whether it can, and whether it has an end at all.
         let edited = period.edited(openEnded: openEnded)
         var setAside: Int?
-        if case .injury(let injury) = period.kind, !injury.parts.isEmpty { setAside = injury.setAside(from: catalog).count }
+        var exercises: [InjuryExerciseView]?
+        if case .injury(let injury) = period.kind {
+            if !injury.parts.isEmpty { setAside = injury.setAside(from: catalog).count }
+            exercises = query.map { injury.exercises(in: catalog, matching: $0).map(InjuryExerciseView.init) }
+        }
         self.init(
-            draft: LifeModeDraftView(period, openEnded: edited.end == nil), isNew: stored == nil, title: period.kind.label,
+            draft: LifeModeDraftView(period, openEnded: edited.end == nil, changes: changes), isNew: stored == nil, title: period.kind.label,
             allowsOpenEnd: period.kind.allowsOpenEnd, until: period.editorEnd.iso, canSave: edited.normalized().isValid,
-            canEnd: LiftApp.ending(period, stored: stored, today: today) != nil, setAside: setAside, minutes: LifeModeChoice.crunchMinutes,
+            canEnd: LiftApp.ending(period, stored: stored, today: today) != nil, setAside: setAside, exercises: exercises,
+            minutes: LifeModeChoice.crunchMinutes,
             equipment: ChoiceOption.all(\EquipmentAccess.label), food: ChoiceOption.all(\FoodControl.label),
             joints: Joint.allCases.map { JointOption(id: $0.rawValue, label: $0.label, paired: $0.isPaired) },
             sides: ChoiceOption.all(\BodySide.label), severities: ChoiceOption.all(\InjurySeverity.label),
             illnesses: ChoiceOption.all(\IllnessKind.label, detail: \.detail), done: done)
+    }
+}
+
+extension InjuryExerciseView {
+    fileprivate init(_ listed: Injury.Listed) {
+        self.init(
+            exerciseID: listed.exercise.id, name: listed.exercise.name, loads: listed.loads.map(JointLoadView.init), out: listed.out)
     }
 }
 

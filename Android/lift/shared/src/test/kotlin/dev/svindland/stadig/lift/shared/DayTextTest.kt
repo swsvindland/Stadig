@@ -14,9 +14,9 @@ class DayTextTest {
 
     @Test
     fun aDayWithItsMonth() {
-        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", uk))
-        assertEquals("Thu, Dec 10", DayText.day("2026-12-10", us))
-        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", Locale.forLanguageTag("en-NO")))
+        assertEquals("Thu 10 Dec", DayText.day("2026-12-10", DAY_FIRST, uk))
+        assertEquals("Thu, Dec 10", DayText.day("2026-12-10", MONTH_FIRST, us))
+        assertEquals("Thu, 10 Dec", DayText.day("2026-12-10", DAY_FIRST_WITH_COMMA, Locale.forLanguageTag("en-NO")))
     }
 
     @Test
@@ -42,6 +42,14 @@ class DayTextTest {
         assertEquals(Instant.parse("2026-03-29T01:30:00Z").toEpochMilli(), DayText.millis("2026-03-29", 2, 30, oslo))
     }
 
+    /** With no weekday: when the block ends, and the days under an estimate's line. */
+    @Test
+    fun aDayAndItsMonthAlone() {
+        assertEquals("20 Dec", DayText.dayAndMonth("2026-12-20", DAY_FIRST, uk))
+        assertEquals("Dec 20", DayText.dayAndMonth("2026-12-20", MONTH_FIRST, us))
+        assertEquals("4 Nov", DayText.dayAndMonth("2026-11-04", DAY_FIRST_WITH_COMMA, Locale.forLanguageTag("en-NO")))
+    }
+
     @Test
     fun theLastDayOfAPeriod() {
         assertEquals("Sun 20", DayText.until("2026-12-20", uk))
@@ -50,9 +58,9 @@ class DayTextTest {
 
     @Test
     fun aWeekFromItsMondayToItsSunday() {
-        assertEquals("7 Dec – 13 Dec", DayText.range("2026-12-07", "2026-12-13", strings, uk))
-        assertEquals("Dec 7 – Dec 13", DayText.range("2026-12-07", "2026-12-13", strings, us))
-        assertEquals("28 Dec – 3 Jan", DayText.range("2026-12-28", "2027-01-03", strings, uk))
+        assertEquals("7 Dec – 13 Dec", DayText.range("2026-12-07", "2026-12-13", strings, DAY_FIRST, uk))
+        assertEquals("Dec 7 – Dec 13", DayText.range("2026-12-07", "2026-12-13", strings, MONTH_FIRST, us))
+        assertEquals("28 Dec – 3 Jan", DayText.range("2026-12-28", "2027-01-03", strings, DAY_FIRST, uk))
     }
 
     @Test
@@ -61,3 +69,8 @@ class DayTextTest {
         assertEquals("Monday", DayText.weekdayName("2026-12-07", uk))
     }
 }
+
+/** What the phone's own shapes for a day and its month are: in the United Kingdom, in Norway, and in the United States. */
+internal val DAY_FIRST = DayPatterns(dayAndMonth = "d MMM", weekday = "EEE d MMM")
+internal val DAY_FIRST_WITH_COMMA = DayPatterns(dayAndMonth = "d MMM", weekday = "EEE, d MMM")
+internal val MONTH_FIRST = DayPatterns(dayAndMonth = "MMM d", weekday = "EEE, MMM d")

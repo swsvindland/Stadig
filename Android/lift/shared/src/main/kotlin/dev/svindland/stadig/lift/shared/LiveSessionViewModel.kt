@@ -291,12 +291,6 @@ class LiveSessionViewModel(
     private companion object {
         const val LOOK_KEY = "look"
 
-        /** Just after a rest ends, so Swift's answer at that moment no longer has it. */
-        const val REST_GRACE_MILLIS = 50L
-
-        /** Never asks again sooner than this: a clock that disagrees with Swift's for a moment can't make a busy loop. */
-        const val MIN_WAIT_MILLIS = 50L
-
         const val MINUTE_MILLIS = 60_000L
 
         /** The next whole minute after [now] counted from [startedMillis]: when the mobility question's clock moves on. */
@@ -306,3 +300,9 @@ class LiveSessionViewModel(
         ): Long = startedMillis + (Math.floorDiv(now - startedMillis, MINUTE_MILLIS) + 1) * MINUTE_MILLIS
     }
 }
+
+/** Just after a rest ends, so Swift's answer at that moment no longer has it. */
+internal const val REST_GRACE_MILLIS = 50L
+
+/** Never asks again sooner than this: a clock that disagrees with Swift's for a moment can't make a busy loop. */
+internal const val MIN_WAIT_MILLIS = 50L

@@ -49,6 +49,15 @@ public enum ExerciseSearch {
         return out.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Tells the exercises whose name has the query in it, for a list that's narrowed as it's typed and not ranked. A hyphen counts as
+    /// the space it's often typed as, so "t bar" is in "T-Bar Row"; "tbar" isn't, and neither is shorthand or a slip. With nothing typed
+    /// every name does, and with nothing in it that a name is made of ("-", "ж"), none.
+    public static func names(_ query: String) -> (Exercise) -> Bool {
+        guard query.contains(where: { !$0.isWhitespace }) else { return { _ in true } }
+        let wanted = fold(query)
+        return { !wanted.isEmpty && fold($0.name).contains(wanted) }
+    }
+
     /// A light plural stemmer, applied to both sides of a match so it only has to be consistent.
     static func stem(_ word: String) -> String {
         if word.count > 4, word.hasSuffix("ies") { return String(word.dropLast(3)) + "y" }

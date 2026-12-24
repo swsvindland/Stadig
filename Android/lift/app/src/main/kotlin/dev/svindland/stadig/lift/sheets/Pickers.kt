@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -53,6 +52,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.clockHas24Hours
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.textLocale
@@ -117,7 +117,7 @@ internal fun MomentRow(
     // What the calendar was left on, for the clock.
     var day by rememberSaveable { mutableStateOf("") }
     val locale = textLocale()
-    val hours24 = DateFormat.is24HourFormat(LocalContext.current)
+    val hours24 = clockHas24Hours()
     val pattern =
         remember(locale, hours24) { DateFormat.getBestDateTimePattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
     val now = remember(millis, zone) { Instant.ofEpochMilli(millis).atZone(zone) }

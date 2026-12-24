@@ -38,10 +38,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTextField
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
-import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.session.CorrectionSave
 import dev.svindland.stadig.lift.session.HoldControls
@@ -296,7 +296,7 @@ private fun BenchmarkValue(
     modifier: Modifier,
 ) {
     val draft = screen.draft
-    val locale = textLocale()
+    val locale = numberLocale()
     // Until a pick is answered the value is still the one before's.
     val value = draft.benchmarkValue.takeIf { draft.enteredFor == draft.benchmark }
     // Typed before the page was made again: nobody is in the field any more.

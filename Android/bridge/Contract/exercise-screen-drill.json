@@ -1,0 +1,85 @@
+{
+  "done" : false,
+  "equipment" : "Bodyweight",
+  "exerciseID" : "couch-stretch",
+  "facts" : {
+    "aliases" : [
+      "Rear-Foot-Elevated Hip Flexor Stretch"
+    ],
+    "eachSetSeconds" : 45,
+    "helps" : [
+      "Hips"
+    ],
+    "joints" : [
+      {
+        "joint" : "Knee",
+        "stress" : "low",
+        "stressLabel" : "low"
+      },
+      {
+        "joint" : "Hip",
+        "stress" : "low",
+        "stressLabel" : "low"
+      }
+    ],
+    "oneSide" : true
+  },
+  "muscles" : [
+
+  ],
+  "name" : "Couch Stretch",
+  "standingFirst" : false,
+  "steps" : [
+    {
+      "drawing" : "couch-stretch-1",
+      "text" : "Back knee in the corner, shin up the wall, front foot flat. Lean forward to start."
+    },
+    {
+      "drawing" : "couch-stretch-2",
+      "text" : "Squeeze your back glute and come up tall, ribs down. Feel it down the front of your back thigh."
+    }
+  ],
+  "substitutes" : [
+    {
+      "exerciseID" : "pigeon-stretch",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Pigeon Stretch"
+    },
+    {
+      "exerciseID" : "half-kneeling-adductor-stretch",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Half-Kneeling Adductor Stretch"
+    },
+    {
+      "exerciseID" : "elevated-calf-stretch",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Elevated Calf Stretch"
+    },
+    {
+      "exerciseID" : "bent-knee-calf-stretch",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Bent-Knee Calf Stretch"
+    },
+    {
+      "exerciseID" : "sleeper-stretch",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Sleeper Stretch"
+    },
+    {
+      "exerciseID" : "deep-squat-pry",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Deep Squat Pry"
+    },
+    {
+      "exerciseID" : "puppy-pose",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Puppy Pose"
+    },
+    {
+      "exerciseID" : "hip-airplanes",
+      "kindLine" : "Mobility drills · Bodyweight",
+      "name" : "Hip Airplanes"
+    }
+  ],
+  "what" : "Mobility drills"
+}

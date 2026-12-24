@@ -40,6 +40,14 @@ public enum RecordRules {
         Date(wholeMilliseconds: max(now.wholeMilliseconds, current.updatedAt.wholeMilliseconds + 1))
     }
 
+    /// A changed record's stamp: `now`, or a millisecond past the copy it was changed from when that is later: a clock can have been set
+    /// back since, and a save older than the stored copy is ignored. Give it the copy that was read, not whatever is stored by then: a
+    /// change made without having seen a newer copy isn't the later one.
+    public static func changeStamp(now: Date, after read: Date?) -> Date {
+        guard let read else { return now }
+        return Date(wholeMilliseconds: max(now.wholeMilliseconds, read.wholeMilliseconds + 1))
+    }
+
     /// An imported version replaces the stored one only when the stored one precedes it.
     public static func importReplaces(_ incoming: RecordVersion, over current: RecordVersion?) -> Bool {
         guard let current else { return true }

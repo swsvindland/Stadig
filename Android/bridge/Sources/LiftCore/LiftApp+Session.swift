@@ -760,7 +760,7 @@ extension LiftApp {
     }
 
     /// Removes the live file of a session that is over. A failure is logged and tried again on the next call: by now the record
-    /// is saved, and throwing would keep the app from opening.
+    /// is saved, and throwing would keep the app from opening, or say that a finish wasn't kept.
     private func removeStaleFile() {
         do {
             try writeLive(nil)
@@ -773,8 +773,9 @@ extension LiftApp {
     static let log = StadigLogger(subsystem: "dev.svindland.stadig.lift", category: "bridge")
 
     /// Picks up the session left open when the app was closed, on the first call that has a moment (P62). One left past the window
-    /// was over: what was logged is kept, ending at the last thing done, and its id is `AppStatus.summary`. One that can't be read
-    /// was set aside (never deleted). Returns the id of a kept session this call closed.
+    /// was over: what was logged is kept, ending at the last thing done, and its id is `AppStatus.summary`. So is the id of one that was
+    /// over already, whose file stayed (`over`). One that can't be read was set aside (never deleted). Returns the id of a kept session
+    /// this call closed or found over.
     @discardableResult
     func restoreLive(_ moment: Moment) throws(LiftCoreError) -> UUID? {
         guard !restored else {
@@ -787,35 +788,67 @@ extension LiftApp {
             return nil
         }
         var closed: UUID?
-        switch LiveSessionFile.read(liveURL, now: moment.now) {
+        let found = LiveSessionFile.read(liveURL, now: moment.now)
+        switch found {
         case .nothing:
             break
         case .unreadable(let reason, let setAside):
             Self.log.error("Couldn't read the session left open: \(reason)")
             if !setAside { Self.log.error("Couldn't move the unreadable session aside") }
-        case .open(let session):
-            live = session
-            mobility.note(live)
-        case .left(let session):
-            let state = try current(moment)
-            let ending = SessionEnding.closing(
-                session, timeZone: moment.zone, zones: Self.zones(state, moment), strength: state.analysis?.strength.overall)
-            // The record first, then the file, the other way round from iOS (which removes the file first). Here the record is the
-            // one thing that can't be lost: it upserts by id and `SessionEnding.closing` gives the same record again, so a crash
-            // between the two steps saves the same row on the next launch, where file-first would lose the session if the save
-            // then failed. Once the record is kept a file that won't go is logged, not thrown, so the app still opens.
-            if ending.keeps { try save([ending.record]) }
-            removeStaleFile()
-            revision += 1
-            finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
-            if ending.keeps {
-                try keep(ending, moment)
-                pendingSummary = session.id.uuidString
-                closed = session.id
+        case .open(let session), .left(let session):
+            if let over = try over(session.id, moment) {
+                // Only its file is left, however long ago that was written. Its summary is the one thing that may still be to come: the
+                // app was most likely closed before the finish was answered. What it's set against (`keep`) was in memory, so it's read
+                // from the record alone, as after any relaunch. A finish that asks for it again is answered from the store (`finish`).
+                removeStaleFile()
+                pendingSummary = over.summary?.uuidString
+                closed = over.summary
+            } else if case .left = found {
+                closed = try close(session, moment)
+            } else {
+                live = session
+                mobility.note(live)
             }
         }
         restored = true
         return closed
+    }
+
+    /// How a session the store already has ended, nil for one it hasn't. Its record is saved once, as it ends, and its file goes after
+    /// that, so a file can stay behind a session that's over: the app was closed between the two, or the file wouldn't go. The record then
+    /// stands. It has the answers and the end the file never had, and one made from the file would be stamped past it (`write`). A record
+    /// deleted since stays deleted.
+    private func over(_ id: UUID, _ moment: Moment) throws(LiftCoreError) -> Finished? {
+        if try current(moment).sessions.contains(where: { $0.id == id }) { return Finished(summary: id) }
+        do {
+            return try database.deletedIDs(SessionRecord.self).contains(id) ? Finished(summary: nil) : nil
+        } catch {
+            throw LiftCoreError(error)
+        }
+    }
+
+    /// Closes a session left past the window, which isn't over in the store (`over`). Returns its id when it's kept.
+    private func close(_ session: LiveSession, _ moment: Moment) throws(LiftCoreError) -> UUID? {
+        let state = try current(moment)
+        let ending = SessionEnding.closing(
+            session, timeZone: moment.zone, zones: Self.zones(state, moment), strength: state.analysis?.strength.overall)
+        // The record first, then the file, the other way round from iOS (which removes the file first): the record is the one thing that
+        // can't be lost, and file-first would lose the session if the save then failed. If the app is closed between the two, the next
+        // launch finds the record and only removes the file.
+        if ending.keeps, let refusal = try write([ending.record]) {
+            // Not a deletion, which `over` has seen, whatever the store calls it: it says "not newer" of a newer app version's copy too. So
+            // the file may be the only copy that can be read. It stays for the next launch to try again, and the app opens. A session
+            // started before then is written over it.
+            Self.log.error("The session left open isn't kept, and its file stays: \(refusal)")
+            return nil
+        }
+        removeStaleFile()
+        revision += 1
+        finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
+        guard ending.keeps else { return nil }
+        try keep(ending, moment)
+        pendingSummary = session.id.uuidString
+        return session.id
     }
 
     // MARK: Finishing
@@ -831,8 +864,15 @@ extension LiftApp {
         let ending = SessionEnding.finish(
             session, feedback: feedback, now: moment.now, timeZone: moment.zone, zones: Self.zones(state, moment),
             strength: state.analysis?.strength.overall)
-        if ending.keeps { try save([ending.record]) }
-        try writeLive(nil)
+        if ending.keeps {
+            try save([ending.record])
+            // Over from here, whether or not the file goes: one that stays is never opened or saved again (`over`), so what was logged after
+            // a finish that failed for the file's sake would be lost.
+            removeStaleFile()
+        } else {
+            // The store has nothing to say this one is over, so its file has to go, as for a discard: one that stayed would be opened again.
+            try writeLive(nil)
+        }
         live = nil
         draft = SessionDraft()
         edit = nil

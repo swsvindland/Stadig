@@ -126,6 +126,7 @@ private val REST_DAY =
         scores = emptyList(),
         assessment = null,
         actions = emptyList(),
+        replan = null,
         recovery = null,
         quests = emptyList(),
         declared = emptyList(),
@@ -522,7 +523,16 @@ class TodayPageTest {
         val built = checkNotNull(model)
         val until =
             runBlocking {
-                val show = LifeModeRequest("show", periodID = null, choice = "crunch", draft = null, moved = null)
+                val show =
+                    LifeModeRequest(
+                        "show",
+                        periodID = null,
+                        choice = "crunch",
+                        draft = null,
+                        moved = null,
+                        toggle = null,
+                        query = null,
+                    )
                 val screen = (built.lifeMode(show) as BridgeResult.Ok).value
                 val save = show.copy(action = "save", choice = null, draft = screen.draft)
                 assertTrue("It's saved", built.lifeMode(save) is BridgeResult.Ok)

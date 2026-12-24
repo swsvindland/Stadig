@@ -13,6 +13,7 @@ import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.DockKind
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.InjuredPartView
+import dev.svindland.stadig.lift.shared.InjuryChangeView
 import dev.svindland.stadig.lift.shared.InjuryDraftView
 import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
@@ -423,18 +424,47 @@ class LiftAppDeviceTest {
                 suspend fun lifeMode(
                     action: String,
                     draft: LifeModeDraftView?,
-                ) = bridge.lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null), NOW, OSLO).ok()
+                    toggle: String? = null,
+                    query: String? = null,
+                ) = bridge
+                    .lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null, toggle, query), NOW, OSLO)
+                    .ok()
                 val injury = lifeMode("show", null)
                 assertFalse(injury.canSave)
-                val knee = InjuryDraftView(listOf(InjuredPartView("knee", "left")), "mild", "Gikk på – 膝")
+                val knee =
+                    InjuryDraftView(
+                        parts = listOf(InjuredPartView("knee", "left")),
+                        severity = "mild",
+                        note = "Gikk på – 膝",
+                        changes = emptyList(),
+                    )
                 val hurt = lifeMode("show", injury.draft.copy(injury = knee))
                 assertTrue(hurt.canSave && (hurt.setAside ?: 0) > 0)
-                assertSaved("The injury", lifeMode("save", hurt.draft).done)
+                // A tap in its list changes the draft alone, whatever case the search is in.
+                val listed = checkNotNull(lifeMode("show", hurt.draft, query = "SQUAT").exercises)
+                val squat = listed.first { it.out }.exerciseID
+                val allowed = lifeMode("show", hurt.draft, toggle = squat, query = "SQUAT").draft
+                assertEquals(knee.copy(changes = listOf(InjuryChangeView(squat, out = false))), allowed.injury)
+                assertSaved("The injury", lifeMode("save", allowed).done)
                 val banner = today().banners.single()
                 assertEquals(hurt.draft.id, banner.id)
-                val stored = LifeModeRequest("show", banner.id, choice = null, draft = null, moved = null)
+                val stored =
+                    LifeModeRequest(
+                        "show",
+                        banner.id,
+                        choice = null,
+                        draft = null,
+                        moved = null,
+                        toggle = null,
+                        query = "SQUAT",
+                    )
                 val again = bridge.lifeMode(stored, NOW, OSLO).ok()
+                // What was tapped is the injury's own by now, and no change to it.
                 assertEquals(knee, again.draft.injury)
+                assertEquals(false, again.exercises?.single { it.exerciseID == squat }?.out)
+                // The exercise's own page says what the injury does.
+                val page = bridge.exercise(squat, NOW, OSLO).ok()
+                assertEquals(listOf(banner.id to false), page.standing?.injuries?.map { it.periodID to it.out })
 
                 // "Log something else" starts on the Sunday evening of the week it's asked from, in the zone's own time.
                 suspend fun activity(

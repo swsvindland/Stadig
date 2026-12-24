@@ -101,9 +101,11 @@ struct LiftCommands: Commands {
 
     /// Replan's item, named for what it does now: in a deload it starts the next block.
     private var replanTitle: String {
-        guard let target = model?.replanTarget else { return "Replan This Block…" }
-        if target.waiting { return "Replan Next Block…" }
-        return target.plansNext ? "Start Next Block…" : "Replan This Block…"
+        switch model?.replanTarget?.offer {
+        case .waiting: "Replan Next Block…"
+        case .startNext: "Start Next Block…"
+        case .thisBlock, nil: "Replan This Block…"
+        }
     }
 
     private func present(_ sheet: AppSheet) {

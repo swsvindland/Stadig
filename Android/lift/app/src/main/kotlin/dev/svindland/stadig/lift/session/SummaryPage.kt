@@ -28,7 +28,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,11 +48,13 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.numeralStyle
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.shared.LessonTone
 import dev.svindland.stadig.lift.shared.LessonView
 import dev.svindland.stadig.lift.shared.StrengthMoveView
@@ -150,7 +151,7 @@ private fun SummaryContent(screen: SummaryScreen) {
     val locale = textLocale()
     Column(Modifier.padding(horizontal = 4.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Eyebrow(
-            SummaryText.eyebrow(screen.title, screen.day, strings, locale),
+            SummaryText.eyebrow(screen.title, screen.day, strings, dayPatterns(), locale),
             modifier = Modifier.testTag("summary.eyebrow"),
             color = LocalAccent.current.resolve(),
         )
@@ -177,7 +178,7 @@ private fun SummaryContent(screen: SummaryScreen) {
 private fun Numbers(screen: SummaryScreen) {
     val strings = strings()
     // Numbers keep the device's own format (P52), as the dock's do; only words use the text language.
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     val minutes: @Composable (Modifier) -> Unit = {
         Stat(
             it,
@@ -314,7 +315,7 @@ private const val UNIT_SHARE = 0.36f
 private fun WhatMoved(screen: SummaryScreen) {
     val strings = strings()
     // Numbers keep the device's own format (P52), as the dock's do; only words use the text language.
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = numberLocale()
     Column(
         Modifier
             .fillMaxWidth()

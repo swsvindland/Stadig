@@ -102,6 +102,7 @@ object LiveFixtures {
             startedMillis = endsAtMillis - 90_000,
             endsAtMillis = endsAtMillis,
             filler = null,
+            fillerID = null,
             logged = null,
             message = null,
             next = null,

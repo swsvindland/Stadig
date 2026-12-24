@@ -94,6 +94,8 @@ class LiftAppModel(
      */
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
+    private val planTaps = PlanTaps(scope, this)
+
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
@@ -135,7 +137,7 @@ class LiftAppModel(
     /**
      * Keeps [problem] as what there is to say, until [settle] is called with the same [about] or the person dismisses it. [about] is
      * what it was the person did, or what was read. A newer problem about the same takes the older one's place. The model says its own
-     * failed reads; a tap's or a sheet's is its ViewModel's to say, through [OwnProblems].
+     * failed reads and Plan's taps ([tap]); a sheet's and Today's are their ViewModel's to say, through [OwnProblems].
      */
     fun say(
         about: Any,
@@ -318,6 +320,68 @@ class LiftAppModel(
         val result = call(clock(), zoneId)
         (result as? BridgeResult.Ok)?.let { done(it.value) }?.let(::ready)
         return result
+    }
+
+    /**
+     * Plan, with the clock and zone of now. The state doesn't move: asking changes nothing the person has. What Swift puts in order on
+     * its first call it does for the status this model reads as it's made, and that answer sets the state.
+     */
+    suspend fun plan(): BridgeResult<PlanScreen> {
+        val zoneId = knownZone()
+        return bridge.plan(clock(), zoneId)
+    }
+
+    /** A day of the block [mesocycleId] in full, as [plan]. An answer without a day closes its page: the block or the day has gone. */
+    suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+    ): BridgeResult<PlanDayScreen> {
+        val zoneId = knownZone()
+        return bridge.planDay(mesocycleId, dayId, clock(), zoneId)
+    }
+
+    /** What a lift can be swapped for until the block ends, as [plan]. */
+    suspend fun programSwap(request: ProgramSwapRequest): BridgeResult<ProgramSwapScreen> {
+        val zoneId = knownZone()
+        return bridge.programSwap(request, clock(), zoneId)
+    }
+
+    /**
+     * The next block's sheet after [request], with the clock and zone of now. Every answer sets [AppState.Ready] with its status, not
+     * only a start's: the phase question's is saved before there's a plan to start. A failure leaves the state as it was and is the
+     * caller's to [say]. The same start can then be made again: it saves the plan once.
+     */
+    suspend fun nextBlock(request: NextBlockRequest): BridgeResult<NextBlockScreen> {
+        val zoneId = knownZone()
+        val result = bridge.nextBlock(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
+
+    /**
+     * A tap on Plan or an exercise's page that saves at once. It's the model's from here, and the page can go: what fails is said by
+     * [problem], and can be tried again there, until one about the same works or the person dismisses it. A double tap goes once.
+     */
+    fun tap(answer: PlanAnswer): PlanTap = planTaps.send(answer)
+
+    /** What [tap] asks, as [todayAnswer]. One that fails can be asked again. */
+    suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.planAnswer(answer, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** The page of the exercise [exerciseId], as [plan]. What its buttons change goes through [planAnswer], and it's asked again after. */
+    suspend fun exercise(exerciseId: String): BridgeResult<ExerciseScreen> {
+        val zoneId = knownZone()
+        return bridge.exercise(exerciseId, clock(), zoneId)
+    }
+
+    /** The session in progress for the bar over the tabs, as [plan]. */
+    suspend fun liveBar(): BridgeResult<LiveBarScreen> {
+        val zoneId = knownZone()
+        return bridge.liveBar(clock(), zoneId)
     }
 
     /**

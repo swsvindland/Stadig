@@ -48,9 +48,18 @@ class LifeModeSheetTest {
         change: (LifeModeDraftView) -> LifeModeDraftView = { it },
     ): String =
         runBlocking {
-            val show = LifeModeRequest("show", periodID = null, choice = kind, draft = null, moved = null)
+            val show =
+                LifeModeRequest(
+                    "show",
+                    periodID = null,
+                    choice = kind,
+                    draft = null,
+                    moved = null,
+                    toggle = null,
+                    query = null,
+                )
             val draft = change((lifeMode(show) as BridgeResult.Ok).value.draft)
-            val saved = lifeMode(LifeModeRequest("save", periodID = null, choice = null, draft = draft, moved = null))
+            val saved = lifeMode(show.copy(action = "save", choice = null, draft = draft))
             assertTrue("It's saved", (saved as BridgeResult.Ok).value.done != null)
             draft.id
         }

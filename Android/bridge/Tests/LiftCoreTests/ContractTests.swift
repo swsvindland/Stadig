@@ -127,7 +127,7 @@ extension LiftCoreSuites {
                 "styled", "timed", "setsDone", "setsCount", "logger", "rest", "mobility", "undo", "platesPerSide", "loadTitle", "parts",
                 "timerStartedMillis", "empty", "lastTime", "number", "count", "filler", "logged", "message", "upNext", "repOutReps", "bar",
                 "exercise", "edit", "conditioningDone", "averageHeartRate", "heat", "startedMillis", "endsAtMillis", "shown", "change", "today",
-                "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow", "instructions", "test", "testBest", "cardio",
+                "noteForTheEnd", "missingNumbers", "symbol", "look", "doNow", "instructions", "test", "testBest", "cardio", "howTo", "fillerID",
             ]
             for key in optionals { #expect(keys.contains(key), "No golden carries \(key)") }
         }
@@ -205,9 +205,9 @@ extension LiftCoreSuites {
                 for key in keys { #expect(object[key] != nil, "\(what).\(key)") }
             }
             let lifeMode = try object("life-mode-request.json")
-            try expect(["periodID", "choice", "draft", "moved"], in: lifeMode, "life mode")
+            try expect(["periodID", "choice", "draft", "moved", "toggle", "query"], in: lifeMode, "life mode")
             try expect(["end", "crunch", "injury", "illness"], in: lifeMode["draft"], "life mode draft")
-            try expect(["setAside", "done"], in: try object("life-mode-screen.json"), "life mode screen")
+            try expect(["setAside", "exercises", "done"], in: try object("life-mode-screen.json"), "life mode screen")
             let activity = try object("activity-request.json")
             try expect(["declaredID", "startMillis", "week", "draft"], in: activity, "activity")
             try expect(["gassed", "declaredID"], in: activity["draft"], "activity draft")
@@ -220,6 +220,97 @@ extension LiftCoreSuites {
             #expect(
                 entries.map { entry in ["rating", "startedMillis", "held"].filter { entry[$0] != nil } } == [["rating"], ["startedMillis", "held"]])
             try expect(["done"], in: try object("check-in-screen.json"), "check-in screen")
+        }
+
+        /// Between them the files have every optional, so Kotlin's mirror has to name each of them.
+        @Test func thePlanScreensMatchTheContract() throws {
+            try check(PlanScreen.contractFull, against: "plan-screen.json")
+            try check(PlanScreen.contractEmpty, against: "plan-screen-empty.json")
+            try check(PlanDayScreen.contractFull, against: "plan-day-screen.json")
+            try check(ProgramSwapRequest.contractLift, against: "program-swap-request.json")
+            try check(ProgramSwapScreen.contractTwo, against: "program-swap-screen.json")
+
+            func object(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            }
+            func expect(_ keys: [String], in value: Any?, _ what: String) throws {
+                let object = try #require(value as? [String: Any], "\(what)")
+                for key in keys { #expect(object[key] != nil, "\(what).\(key)") }
+            }
+            let plan = try object("plan-screen.json")
+            try expect(["block", "prompt", "replan", "priorities", "week"], in: plan, "plan")
+            try expect(["phase", "deloadReason", "nextDayID", "confidence"], in: plan["block"], "block")
+            try expect(["start", "headline"], in: plan["prompt"], "prompt")
+            try expect(["replan"], in: plan["options"], "options")
+            try expect(["planned"], in: plan["week"], "week")
+            // Nothing planned: left out rather than written as null, and the life modes are still there.
+            let empty = try object("plan-screen-empty.json")
+            #expect(Set(empty.keys) == ["canStartAssessment", "life", "options"])
+            #expect(try #require(empty["life"] as? [[String: Any]]).map { $0["end"] == nil } == [true])
+            let day = try #require(try object("plan-day-screen.json")["day"] as? [String: Any])
+            try expect(["mobilityMinutes", "heat"], in: day, "day")
+            // A lift's slot has all of it, and the four between them each kind of amount.
+            let slots = try #require(day["blocks"] as? [[String: Any]]).flatMap { ($0["slots"] as? [[String: Any]]) ?? [] }
+            try expect(["weekSets", "restSeconds", "safety", "line", "reason", "filler", "amount"], in: slots.first, "slot")
+            #expect(
+                slots.map { ($0["amount"] as? [String: Any]).map { Set($0.keys) } } == [
+                    ["low", "high", "reps"], ["low", "high", "reps"], ["text"], ["seconds"], nil,
+                ])
+        }
+
+        /// Between them the files have every optional, so Kotlin's mirror has to name each of them.
+        @Test func theExerciseScreensMatchTheContract() throws {
+            let files = ["exercise-screen.json", "exercise-screen-drill.json", "exercise-screen-injured.json"]
+            let screens = [try ExerciseScreen.contractLift(), try ExerciseScreen.contractDrill(), try ExerciseScreen.contractInjured()]
+            for (screen, file) in zip(screens, files) { try check(screen, against: file) }
+
+            func keys(_ path: String...) throws -> Set<String> {
+                var keys: Set<String> = []
+                for file in files {
+                    var value = try JSONSerialization.jsonObject(with: try Data(contentsOf: Self.contract.appendingPathComponent(file)))
+                    for step in path { value = (value as? [String: Any])?[step] ?? [:] }
+                    keys.formUnion((value as? [String: Any] ?? [:]).keys)
+                }
+                return keys
+            }
+            #expect(try keys().isSuperset(of: ["role", "cue", "action", "standing", "estimate", "best"]))
+            #expect(try keys("estimate").isSuperset(of: ["sentence", "ratio", "score"]))
+            #expect(try keys("estimate", "score").isSuperset(of: ["points", "nextLevel"]))
+            #expect(try keys("best").contains("last"))
+            #expect(
+                try keys("facts").isSuperset(of: [
+                    "failure", "wholeBody", "local", "stimulus", "repsForSize", "repsForStrength", "restSeconds", "heavyRestSeconds",
+                    "eachSetSeconds",
+                ]))
+        }
+
+        /// Between them the files have every optional, as Plan's own do.
+        @Test func whatPlanChangesMatchesTheContract() throws {
+            try check(NextBlockRequest.contractAll, against: "next-block-request.json")
+            try check(NextBlockScreen.contractQuestion, against: "next-block-question.json")
+            try check(NextBlockScreen.contractPlan, against: "next-block-plan.json")
+            try check(NextBlockScreen.contractNothing, against: "next-block-nothing.json")
+            try check(PlanAnswer.contractAll, against: "plan-answer.json")
+            try check(LiveBarScreen.contractResting, against: "live-bar.json")
+
+            func object(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            }
+            #expect(Set(try object("next-block-request.json").keys) == ["action", "replan", "phase", "previewID"])
+            let plan = try object("next-block-plan.json")
+            #expect(Set(plan.keys) == ["kind", "phases", "reason", "replan", "plan", "status", "done"])
+            let block = try #require(plan["plan"] as? [String: Any])
+            #expect(block["confidence"] != nil)
+            #expect(try #require(block["days"] as? [[String: Any]]).map { $0["mobilityMinutes"] != nil } == [true, false])
+            // No plan is left out, not written as null.
+            for name in ["next-block-question.json", "next-block-nothing.json"] {
+                #expect(Set(try object(name).keys) == ["kind", "phases", "status", "done"], "\(name)")
+            }
+            #expect(
+                Set(try object("plan-answer.json").keys) == ["action", "mesocycleID", "dayID", "slotID", "exerciseID", "periodID", "on"])
+            #expect(Set(try #require(object("live-bar.json")["live"] as? [String: Any]).keys) == ["restEndsAtMillis", "next"])
         }
 
         @Test func theDebugSessionMatchesTheContract() throws {
@@ -533,6 +624,7 @@ extension TodayScreen {
                 id: "measure", kind: "measure", title: "Measurements due", detail: "No tape measurements yet.",
                 action: "Two minutes with a tape.", actionable: false),
         ],
+        replan: TodayReplanView(waiting: false, reason: "Planned for 4 days a week; you now train 5."),
         recovery: RecoveryQuestionView(
             rooms: [ChoiceOption(id: "sauna", label: "Sauna", detail: nil), ChoiceOption(id: "steamRoom", label: "Steam room", detail: nil)],
             popUp: true),
@@ -575,7 +667,7 @@ extension TodayScreen {
         today: "2026-12-12",
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
         banners: [], reentry: false, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil, scores: [],
-        assessment: nil, actions: [], recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
+        assessment: nil, actions: [], replan: nil, recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
 }
 
 extension OnboardingAnswers {
@@ -662,10 +754,9 @@ extension LiveSessionScreen {
             id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.25, exercise: 1,
             exercises: 4, strip: [StripRuler(done: 0.5, skipped: false), StripRuler(done: 0, skipped: true)],
             focus: FocusView(
-                itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", style: "dropSet", superset: true, block: "Main lift",
-                muscle: "Chest", insteadOf: "Dumbbell Press", supersetWarmup: "Warm up both, then alternate",
-                advice: "Add a set when the last one was easy.", conditioning: nil,
-                conditioningDone: nil,
+                itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", exerciseID: "barbell-bench-press", name: "Barbell Bench Press", style: "dropSet",
+                superset: true, block: "Main lift", muscle: "Chest", insteadOf: "Dumbbell Press", supersetWarmup: "Warm up both, then alternate",
+                advice: "Add a set when the last one was easy.", conditioning: nil, conditioningDone: nil,
                 warmups: WarmupsView(sets: [ShortView(amount: 20, reps: 5), ShortView(amount: nil, reps: 3)], done: true),
                 sets: [
                     SetRowView(
@@ -691,12 +782,12 @@ extension LiveSessionScreen {
             look: nil,
             others: [
                 OtherRow(
-                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, shown: true, done: false,
-                    skipped: false,
-                    conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
+                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", exerciseID: "barbell-bench-press", name: "Barbell Bench Press", current: true,
+                    shown: true, done: false, skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
                 OtherRow(
-                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Stair Climber", current: false, shown: false, done: false, skipped: true,
-                    conditioning: "Level 8 until 120 floors · about 15 min", block: "Conditioning", setsDone: nil, setsCount: nil,
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", exerciseID: "stairmaster-zone-2", name: "Stair Climber", current: false,
+                    shown: false, done: false, skipped: true, conditioning: "Level 8 until 120 floors · about 15 min", block: "Conditioning",
+                    setsDone: nil, setsCount: nil,
                     options: contractOptions),
             ], notes: ["Warm up the shoulders."],
             dock: DockView(
@@ -729,7 +820,7 @@ extension LiveSessionScreen {
             dock: DockView(
                 kind: "rest", logger: nil,
                 rest: RestView(
-                    startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: "Shake out your arms.",
+                    startedMillis: 1_792_404_600_000, endsAtMillis: 1_792_404_690_000, filler: "Wall Slides", fillerID: "wall-slides",
                     logged: JustLoggedView(
                         warmup: false, fast: false, number: 2, rating: "red", ratingLabel: "Too heavy", repOutReps: 9, undoable: true),
                     message: "Take your time.",
@@ -750,8 +841,9 @@ extension LiveSessionScreen {
             id: "A09E7345-4F85-4730-A1D8-07CC4DE03565", title: "Upper A", startedMillis: 1_792_404_000_000, progress: 0.5, exercise: 2,
             exercises: 4, strip: nil,
             focus: FocusView(
-                itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Lat Pulldown", style: nil, superset: true, block: "Accessory",
-                muscle: "Back", insteadOf: nil, supersetWarmup: nil, advice: nil, conditioning: nil, conditioningDone: nil, warmups: nil,
+                itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", exerciseID: "lat-pulldown", name: "Lat Pulldown", style: nil, superset: true,
+                block: "Accessory", muscle: "Back", insteadOf: nil, supersetWarmup: nil, advice: nil, conditioning: nil, conditioningDone: nil,
+                warmups: nil,
                 sets: [
                     SetRowView(
                         setID: "E0B30784-3DFE-4BA4-A1FE-7F98C79AC6A9", warmup: false, fast: false, number: 1, state: "logged",
@@ -767,11 +859,11 @@ extension LiveSessionScreen {
                 back: BackView(name: "Barbell Bench Press", state: "upNext")),
             others: [
                 OtherRow(
-                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", name: "Barbell Bench Press", current: true, shown: false, done: false,
-                    skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
+                    itemID: "5A4E57FA-3F4F-4D6F-B5D0-BE75363F5FD0", exerciseID: "barbell-bench-press", name: "Barbell Bench Press", current: true,
+                    shown: false, done: false, skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
                 OtherRow(
-                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", name: "Lat Pulldown", current: false, shown: true, done: false,
-                    skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
+                    itemID: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5", exerciseID: "lat-pulldown", name: "Lat Pulldown", current: false, shown: true,
+                    done: false, skipped: false, conditioning: nil, block: nil, setsDone: 1, setsCount: 3, options: contractOptions),
             ], notes: [],
             dock: DockView(
                 kind: "rest", logger: nil,
@@ -823,12 +915,12 @@ private func contractLive(focus: FocusView, logger: LoggerView) -> LiveView {
 }
 
 private func contractFocus(
-    name: String, style: String?, conditioning: String?, conditioningDone: ConditioningDoneView?
+    _ exerciseID: String, name: String, style: String?, conditioning: String?, conditioningDone: ConditioningDoneView?
 ) -> FocusView {
     FocusView(
-        itemID: contractItemID, name: name, style: style, superset: false, block: "Accessory", muscle: nil, insteadOf: nil, supersetWarmup: nil,
-        advice: nil,
-        conditioning: conditioning, conditioningDone: conditioningDone, warmups: nil, sets: [])
+        itemID: contractItemID, exerciseID: exerciseID, name: name, style: style, superset: false, block: "Accessory", muscle: nil,
+        insteadOf: nil, supersetWarmup: nil, advice: nil, conditioning: conditioning, conditioningDone: conditioningDone, howTo: nil,
+        warmups: nil, sets: [])
 }
 
 private func contractLoggerView(
@@ -859,7 +951,7 @@ extension LiveSessionScreen {
     static let contractStyled = LiveSessionScreen(
         status: contractStatus,
         live: contractLive(
-            focus: contractFocus(name: "Lat Pulldown", style: "restPause", conditioning: nil, conditioningDone: nil),
+            focus: contractFocus("lat-pulldown", name: "Lat Pulldown", style: "restPause", conditioning: nil, conditioningDone: nil),
             logger: contractLoggerView(
                 controls: "strength", kind: "rated", styled: true,
                 parts: PartsView(
@@ -872,7 +964,7 @@ extension LiveSessionScreen {
     static let contractHeat = LiveSessionScreen(
         status: contractStatus,
         live: contractLive(
-            focus: contractFocus(name: "Sauna", style: nil, conditioning: nil, conditioningDone: nil),
+            focus: contractFocus("sauna", name: "Sauna", style: nil, conditioning: nil, conditioningDone: nil),
             logger: contractLoggerView(
                 controls: "heat", kind: "rated", styled: false, parts: nil, conditioning: nil,
                 heat: HeatView(
@@ -888,7 +980,7 @@ extension LiveSessionScreen {
         status: contractStatus,
         live: contractLive(
             focus: contractFocus(
-                name: "Treadmill Incline Walk", style: nil, conditioning: "20 minutes at a speed you can hold",
+                "treadmill-incline-walk", name: "Treadmill Incline Walk", style: nil, conditioning: "20 minutes at a speed you can hold",
                 conditioningDone: ConditioningDoneView(
                     summary: "5.5 km/h · 1.8 km · 20 min", minutes: 20, averageHeartRate: 128, canCorrect: true)),
             logger: contractLoggerView(
@@ -908,7 +1000,8 @@ extension LiveSessionScreen {
     static let contractCardio = LiveSessionScreen(
         status: contractStatus,
         live: contractLive(
-            focus: contractFocus(name: "Stair Climber", style: nil, conditioning: "15 minutes at a level you can hold", conditioningDone: nil),
+            focus: contractFocus(
+                "stairmaster-zone-2", name: "Stair Climber", style: nil, conditioning: "15 minutes at a level you can hold", conditioningDone: nil),
             logger: contractLoggerView(
                 controls: "conditioning", kind: "rated", styled: false, parts: nil,
                 conditioning: ConditioningView(
@@ -968,9 +1061,11 @@ extension LiveSessionScreen {
     /// The session's mobility test in front, rated and with an earlier result that counts: `live-session-test.json`.
     static let contractTest: LiveSessionScreen = {
         let test = MobilityTest.toeTouch
-        var focus = contractFocus(name: test.label, style: nil, conditioning: nil, conditioningDone: nil)
+        var focus = contractFocus(test.exerciseID, name: test.label, style: nil, conditioning: nil, conditioningDone: nil)
         focus.block = "Mobility"
         focus.instructions = test.instructions
+        // A test has no still, as a drill has no instructions: the file holds both so each key is named.
+        focus.howTo = "wall-slides-2"
         var logger = contractLoggerView(controls: "test", kind: "rated", styled: false, parts: nil, conditioning: nil, heat: nil)
         logger.test = MobilityTestView(.contractRated)
         logger.testBest = "Ankles"
@@ -1028,7 +1123,8 @@ extension SourcesView {
 extension DebugSession {
     /// A launch with everything asked: `debug-session.json`.
     static let contractAll = DebugSession(
-        seedSampleData: true, forgotClass: true, askRecovery: true, startSession: true, sessionAt: "rest-pause", gymSauna: true)
+        seedSampleData: true, outOfStep: true, strengthBlock: true, forgotClass: true, askRecovery: true, startSession: true,
+        sessionAt: "rest-pause", gymSauna: true)
 }
 
 extension TodayRequest {
@@ -1038,6 +1134,202 @@ extension TodayRequest {
         recovered: "mostly", recurringID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", day: "2026-12-10", went: true, actionID: "deload-early")
 }
 
+extension PlanHeatView {
+    fileprivate static let contractSauna = PlanHeatView(exerciseID: "sauna", name: "Sauna", minutes: 10)
+}
+
+extension PlanScreen {
+    fileprivate static let contractBlock = "8F4C2A17-5B9E-4D36-9C81-2A7E6F0B3D54"
+    fileprivate static let contractDays = ["3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16", "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28"]
+
+    /// A training block with the next one waiting, both out of step with the schedule: `plan-screen.json`. A block sure of itself has no
+    /// `confidence`, so this one has more than most.
+    static let contractFull = PlanScreen(
+        block: PlanBlockView(
+            id: contractBlock, start: "2026-11-30", end: "2027-01-03", split: "Upper / lower", phase: "Maintenance", kind: "Training block",
+            week: 3, weeks: 5, deloadReason: "Your vacation lands near the planned deload, so it becomes the deload.",
+            bars: [
+                WeekBarView(number: 1, deload: false, height: 0.64, state: "done", current: false, done: true, away: false),
+                WeekBarView(number: 2, deload: false, height: 0.76, state: "done", current: false, done: true, away: false),
+                WeekBarView(number: 3, deload: false, height: 0.88, state: "now", current: true, done: false, away: false),
+                WeekBarView(number: 4, deload: false, height: 1, state: "heaviest", current: false, done: false, away: false),
+                WeekBarView(number: 5, deload: true, height: 0.46, state: "away", current: false, done: false, away: true),
+            ],
+            days: [
+                PlanDayCard(
+                    dayID: contractDays[0], name: "Upper A", minutes: 57, mobilityMinutes: 8, next: true,
+                    lifts: [
+                        PlanLiftView(name: "Barbell Bench Press", sets: 3, reps: "3–6", line: "Then 2 fast sets of 3"),
+                        PlanLiftView(name: "Barbell Row", sets: 3, reps: "5–8", line: nil),
+                    ], extras: [PlanExtraView(label: "Conditioning", minutes: 25)], heat: .contractSauna),
+                PlanDayCard(
+                    dayID: contractDays[1], name: "Lower A", minutes: 59, mobilityMinutes: nil, next: false,
+                    lifts: [PlanLiftView(name: "Barbell Back Squat", sets: 3, reps: "3–6", line: nil)], extras: [], heat: nil),
+            ], nextDayID: contractDays[0], minutes: 60, headline: "Conditioning first: your engine lags your lifts.",
+            reasons: ["Upper / lower, 4 days a week, about 60 minutes each."], confidence: "Built on three weeks of sessions, so expect changes."),
+        canStartAssessment: false,
+        prompt: NextBlockPromptView(kind: "waiting", start: "2027-01-04", headline: "Your chest gets the extra sets."),
+        replan: ReplanPromptView(waiting: true, fromToday: false, reasons: ["Planned for 4 days a week; you now train 5."]),
+        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true),
+        priorities: [
+            PriorityView(label: "Conditioning", reason: "Your engine lags your lifts.", less: false, score: 38),
+            PriorityView(label: "Chest", reason: "it leads the rest.", less: true, score: nil),
+        ],
+        week: PlanWeekView(
+            done: 1, planned: 4,
+            rows: [
+                PlanSessionRow(
+                    day: "2026-12-14", title: "Lower B", minutes: 62, state: "done", dayID: nil, sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565"),
+                PlanSessionRow(day: "2026-12-16", title: "Upper A", minutes: 57, state: "today", dayID: contractDays[0], sessionID: nil),
+                PlanSessionRow(day: "2026-12-18", title: "Lower A", minutes: 59, state: "planned", dayID: contractDays[1], sessionID: nil),
+            ]),
+        life: [
+            PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "vacation", start: "2026-12-28", end: "2027-01-03")
+        ])
+
+    /// Between setup and a block, with a knee that hurts: `plan-screen-empty.json`.
+    static let contractEmpty = PlanScreen(
+        block: nil, canStartAssessment: true, prompt: nil, replan: nil,
+        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true), priorities: nil, week: nil,
+        life: [PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "injury", start: "2026-12-10", end: nil)])
+}
+
+extension PlanDayScreen {
+    /// The next day of `PlanScreen.contractFull`'s block, with a slot of each kind: `plan-day-screen.json`.
+    static let contractFull: PlanDayScreen = {
+        func drill(_ slotID: String, _ exerciseID: String, _ name: String, _ amount: SlotAmountView?) -> PlanSlotView {
+            PlanSlotView(
+                slotID: slotID, exerciseID: exerciseID, name: name, swaps: false, weekSets: nil, restSeconds: nil, safety: nil, line: nil,
+                reason: nil, filler: nil, amount: amount)
+        }
+        let bench = PlanSlotView(
+            slotID: "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092", exerciseID: "barbell-bench-press", name: "Barbell Bench Press", swaps: true,
+            weekSets: [3, 3, 4, 4, 2], restSeconds: 120, safety: "fail with setup", line: "Then 2 fast sets of 3", reason: "Your chest lags.",
+            filler: "Couch Stretch", amount: SlotAmountView(text: nil, low: 2, high: 4, reps: "3–6", seconds: nil))
+        let raise = PlanSlotView(
+            slotID: "E72F4B08-3C6D-4A95-8E1B-9F0D7A2C5B34", exerciseID: "db-lateral-raise", name: "Dumbbell Lateral Raise", swaps: true,
+            weekSets: nil, restSeconds: 75, safety: "safe to fail", line: nil, reason: nil, filler: nil,
+            amount: SlotAmountView(text: nil, low: 3, high: 3, reps: "12–20", seconds: nil))
+        return PlanDayScreen(
+            day: PlanDayView(
+                mesocycleID: PlanScreen.contractBlock, dayID: PlanScreen.contractDays[0], name: "Upper A", minutes: 57, mobilityMinutes: 8,
+                liftCount: 2,
+                blocks: [
+                    PlanDayBlock(label: "Main lifts", minutes: 24, optional: false, slots: [bench]),
+                    PlanDayBlock(label: "Accessories", minutes: 8, optional: false, slots: [raise]),
+                    PlanDayBlock(
+                        label: "Conditioning", minutes: 25, optional: false,
+                        slots: [
+                            drill(
+                                "0D6B8A3E-7F51-4C29-A4E6-C85D1B9F2073", "bike-zone-2", "Bike",
+                                SlotAmountView(text: "25 min in zone 2", low: nil, high: nil, reps: nil, seconds: nil))
+                        ]),
+                    PlanDayBlock(
+                        label: "Mobility", minutes: 8, optional: true,
+                        slots: [
+                            drill(
+                                "B31C7F92-4E8A-4D05-96B7-2F5E0A6D8C41", "couch-stretch", "Couch Stretch",
+                                SlotAmountView(text: nil, low: nil, high: nil, reps: nil, seconds: 45)),
+                            drill("6F0E9D24-B5A7-4183-8C3D-7A1B4E6F9250", "toe-touch-test", "Toe Touch", nil),
+                        ]),
+                ], heat: .contractSauna, recoveryLabel: "Recovery", overflow: ["Easy cardio, 20 min"]))
+    }()
+}
+
+extension ProgramSwapRequest {
+    /// The bench press of `PlanDayScreen.contractFull`: `program-swap-request.json`.
+    static let contractLift = ProgramSwapRequest(
+        mesocycleID: PlanScreen.contractBlock, dayID: PlanScreen.contractDays[0], slotID: "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092")
+}
+
+extension ProgramSwapScreen {
+    /// `program-swap-screen.json`.
+    static let contractTwo = ProgramSwapScreen(
+        current: "Barbell Bench Press",
+        options: [
+            SwapOption(exerciseID: "db-bench-press", name: "Dumbbell Bench Press", reason: "Same muscles, easier on the shoulders"),
+            SwapOption(exerciseID: "machine-chest-press", name: "Machine Chest Press", reason: nil),
+        ])
+}
+
+extension NextBlockRequest {
+    /// A request with both optionals present, which no real one has: `next-block-request.json`.
+    static let contractAll = NextBlockRequest(
+        action: "start", replan: true, phase: "cutting", previewID: "7E1F4A93-2C5B-4D80-9E37-3B8C5E7A0214")
+}
+
+extension NextBlockScreen {
+    fileprivate static let contractStatus = AppStatus(onboarded: true, revision: 7, summary: nil, today: "2026-12-16")
+
+    /// `next-block-question.json`.
+    static let contractQuestion = NextBlockScreen(
+        kind: "question",
+        phases: [("cutting", "Cutting"), ("maintaining", "Maintaining"), ("bulking", "Bulking"), ("notSure", "Not sure")]
+            .map { ChoiceOption(id: $0.0, label: $0.1, detail: nil) }, reason: nil, replan: nil, plan: nil, status: contractStatus, done: false)
+
+    /// A plan that has just been saved, with both a reason and a replan, which no real one has: `next-block-plan.json`.
+    static let contractPlan = NextBlockScreen(
+        kind: "plan", phases: [], reason: "Planned for cutting, as you said.",
+        replan: ReplanEffectView(title: "thisBlock", effect: "cutShort", start: "2026-12-17", startsToday: false),
+        plan: NextBlockPlanView(
+            previewID: "7E1F4A93-2C5B-4D80-9E37-3B8C5E7A0214", split: "Upper / lower", loadingWeeks: 5, minutes: 60,
+            headline: "Four days, upper and lower.", reasons: ["Four days fit an upper and lower split.", "Your pull lags, so it gets more."],
+            confidence: "Based on three weeks of sessions.",
+            days: [
+                NextBlockDayView(name: "Upper A", minutes: 57, mobilityMinutes: 8, lifts: ["Barbell Bench Press", "Cable Row"]),
+                NextBlockDayView(name: "Lower A", minutes: 60, mobilityMinutes: nil, lifts: ["Back Squat"]),
+            ]), status: contractStatus, done: true)
+
+    /// `next-block-nothing.json`.
+    static let contractNothing = NextBlockScreen(
+        kind: "nothing", phases: [], reason: nil, replan: nil, plan: nil, status: contractStatus, done: false)
+}
+
+extension PlanAnswer {
+    /// An answer with every optional present, which no real one has: `plan-answer.json`.
+    static let contractAll = PlanAnswer(
+        action: "swap", mesocycleID: PlanScreen.contractBlock, dayID: PlanScreen.contractDays[0],
+        slotID: "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092", exerciseID: "db-bench-press", periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", on: true)
+}
+
+extension LiveBarScreen {
+    /// `live-bar.json`.
+    static let contractResting = LiveBarScreen(live: LiveBarView(restEndsAtMillis: 1_797_418_890_000, next: "Barbell Bench Press"))
+}
+
+extension ExerciseScreen {
+    private typealias Pages = LiftCoreSuites.ExerciseScreenTests
+
+    // Each page is one the app gives, of records like a person's: a page made up here could say what no exercise's can, and Kotlin's
+    // screens are drawn from these.
+
+    /// A main lift with a history: `exercise-screen.json`.
+    static func contractLift() throws -> ExerciseScreen { try Pages.page(try Pages.benching(), "barbell-bench-press") }
+
+    /// A drill with its steps, never done, before setup: `exercise-screen-drill.json`.
+    static func contractDrill() throws -> ExerciseScreen { try Pages.page(try LiftApp(path: "", inMemory: true), "couch-stretch") }
+
+    /// A timed lift set aside, which one injury rules out, with everything there is to do instead, and another allows:
+    /// `exercise-screen-injured.json`.
+    static func contractInjured() throws -> ExerciseScreen {
+        func injury(_ id: String, _ joint: Joint, _ side: BodySide, _ severity: InjurySeverity, from start: Int) throws -> LifeModeRecord {
+            LifeModeRecord(
+                LifeModePeriod(
+                    id: try #require(UUID(uuidString: id)), kind: .injury(Injury(parts: [InjuredPart(joint, side: side)], severity: severity)),
+                    start: Pages.Today.december(start), createdBy: .liftTrack, updatedAt: Pages.Today.noonDate))
+        }
+        let app = try Pages.Today.setUp {
+            try $0.save([try Pages.session("plank", 14, seconds: 60)])
+            try $0.save([
+                try injury("2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", .lowerBack, .both, .severe, from: 14),
+                try injury("7C9E6679-7425-40DE-944B-E07FC1F90AE7", .shoulder, .left, .mild, from: 15),
+            ])
+        }
+        _ = try LiftCoreSuites.PlanAnswersTests.answer(app, "setAside") { $0.exerciseID = "plank" }
+        return try Pages.page(app, "plank")
+    }
+}
+
 extension LifeModeDraftView {
     /// Every kind's part at once, which no real one has.
     fileprivate static let contractAll = LifeModeDraftView(
@@ -1045,13 +1337,16 @@ extension LifeModeDraftView {
         crunch: CrunchView(minutes: 30, equipment: "hotelGym", food: "eatingOut", exempt: true),
         injury: InjuryDraftView(
             parts: [InjuredPartView(joint: "knee", side: "left"), InjuredPartView(joint: "lowerBack", side: "both")], severity: "moderate",
-            note: "Slipped on the stairs"), illness: "aboveNeck")
+            note: "Slipped on the stairs",
+            changes: [InjuryChangeView(exerciseID: "leg-press", out: false), InjuryChangeView(exerciseID: "db-curl", out: true)]),
+        illness: "aboveNeck")
 }
 
 extension LifeModeRequest {
     /// A request with every optional present, which no real one has: `life-mode-request.json`.
     static let contractAll = LifeModeRequest(
-        action: "save", periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", choice: "injury", draft: .contractAll, moved: "end")
+        action: "save", periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", choice: "injury", draft: .contractAll, moved: "end",
+        toggle: "barbell-back-squat", query: "squat")
 }
 
 extension LifeModeScreen {
@@ -1061,6 +1356,17 @@ extension LifeModeScreen {
         (draft.end, draft.openEnded, draft.crunch, draft.illness) = (nil, true, nil, nil)
         return LifeModeScreen(
             draft: draft, isNew: false, title: "Injury", allowsOpenEnd: true, until: "2026-12-16", canSave: true, canEnd: true, setAside: 42,
+            exercises: [
+                InjuryExerciseView(
+                    exerciseID: "barbell-back-squat", name: "Barbell Back Squat",
+                    loads: [
+                        JointLoadView(joint: "Knee", stress: "high", stressLabel: "high"),
+                        JointLoadView(joint: "Lower back", stress: "moderate", stressLabel: "moderate"),
+                    ], out: true),
+                InjuryExerciseView(exerciseID: "db-curl", name: "Dumbbell Curl", loads: [], out: true),
+                InjuryExerciseView(
+                    exerciseID: "leg-press", name: "Leg Press", loads: [JointLoadView(joint: "Knee", stress: "low", stressLabel: "low")], out: false),
+            ],
             minutes: [0, 15, 20], equipment: [ChoiceOption(id: "hotelGym", label: "Hotel gym", detail: nil)],
             food: [ChoiceOption(id: "eatingOut", label: "Eating out", detail: nil)],
             joints: [JointOption(id: "lowerBack", label: "Lower back", paired: false), JointOption(id: "knee", label: "Knee", paired: true)],
