@@ -72,10 +72,46 @@ extension MacroCoreSuites {
             let first = try HandLog.delete(app, [Self.soup.id.uuidString])
             let second = try HandLog.delete(app, [Self.eggs.id.uuidString])
             #expect(first.undo != second.undo)
-            #expect(try HandLog.undo(app, first.undo).kind == "nothing")
+            let late = try HandLog.undo(app, first.undo)
+            #expect(late.kind == "tooLate" && late.canRetry == false && late.foods == 0)
             #expect(try HandLog.stored(app).isEmpty)
-            #expect(try HandLog.undo(app, second.undo).kind == "undone")
+            #expect(try HandLog.undo(app, second.undo).kind == "undone", "still there after the one before it was refused")
             #expect(try HandLog.stored(app).map(\.id) == [Self.eggs.id])
+            // Each is as it was: the one that was never taken back, and the one that was.
+            #expect(try HandLog.undo(app, first.undo).kind == "tooLate")
+            #expect(try HandLog.undo(app, second.undo).kind == "nothing")
+        }
+
+        /// It couldn't be taken back, and something newer was logged before it was tried again.
+        @Test func aFailedUndoOvertakenIsRefused() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+            #expect(throws: MacroCoreError.self) { try HandLog.undo(app, deleted.undo) }
+            let logged = try HandLog.again(app, "food", [Self.eggs.id.uuidString])
+            #expect(try HandLog.undo(app, deleted.undo).kind == "tooLate")
+            #expect(try HandLog.undo(app, logged.undo).kind == "undone")
+            #expect(try HandLog.stored(app) == [Self.eggs])
+        }
+
+        /// Taken back, and then something else done: it's still taken back, and not overtaken.
+        @Test func whatWasTakenBackStaysSo() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            _ = try HandLog.undo(app, deleted.undo)
+            _ = try HandLog.delete(app, [Self.eggs.id.uuidString])
+            #expect(try HandLog.undo(app, deleted.undo).kind == "nothing")
+        }
+
+        /// What was logged is gone by another way, so there's nothing left to take back, and it's as the Undo would have it.
+        @Test func anUndoOfFoodThatHasGoneIsDone() throws {
+            let app = try HandLog.app([Self.soup])
+            let logged = try HandLog.again(app, "food", [Self.soup.id.uuidString])
+            let moment = try HandLog.moment()
+            let copy = try #require(try HandLog.stored(app).last)
+            try app.delete(FoodEntry.self, ids: [copy.id], moment)
+            let undone = try HandLog.undo(app, logged.undo)
+            #expect(undone.kind == "nothing" && undone.canRetry == nil)
         }
 
         /// A second tap on Delete finds nothing, and the first is still there to take back.
@@ -103,7 +139,7 @@ extension MacroCoreSuites {
             theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
             try app.database.save([theirs])
             let early = try HandLog.undo(app, deleted.undo, at: HandLog.now + 1_000)
-            #expect(early.kind == "notUndone" && early.foods == 1 && early.kcal == 0 && early.undo == nil)
+            #expect(early.kind == "notUndone" && early.foods == 1 && early.kcal == 0 && early.undo == nil && early.canRetry == true)
             #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 120_000).kind == "undone")
         }
 
@@ -172,10 +208,24 @@ extension MacroCoreSuites {
             #expect(back.updatedAt > edited.updatedAt && back.loggedAt == soup.updatedAt)
         }
 
+        /// The person changed it and isn't told that it's saved.
         @Test func aFoodGoneMeanwhileIsntEdited() throws {
             let app = try HandLog.app([Self.soup])
-            #expect(try app.update([Self.eggs], as: .saved, try HandLog.moment()).kind == "nothing")
+            let late = try app.update([Self.eggs], as: .saved, try HandLog.moment())
+            #expect(late.kind == "tooLate" && late.canRetry == false)
             #expect(try HandLog.stored(app) == [Self.soup])
+        }
+
+        /// The food an edit was of has gone by another way: there's nothing to put back as it was.
+        @Test func anUndoOfAnEditOfFoodThatHasGoneIsRefused() throws {
+            let app = try HandLog.app([Self.soup])
+            let moment = try HandLog.moment()
+            var changed = Self.soup
+            changed.nutrients.kcal = 400
+            let edited = try app.update([changed], as: .saved, moment)
+            try app.delete(FoodEntry.self, ids: [Self.soup.id], moment)
+            #expect(try HandLog.undo(app, edited.undo).kind == "tooLate")
+            #expect(try HandLog.stored(app).isEmpty)
         }
 
         @Test func aMealComesBackWhole() throws {

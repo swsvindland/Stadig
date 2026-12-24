@@ -43,6 +43,7 @@ object LogFixtures {
             toDays = 2,
             weight = MacroWeight(text = "81.4", unit = "kg"),
             undo = 7,
+            canRetry = false,
             repeated = true,
             status = STATUS,
         )
@@ -64,6 +65,7 @@ object LogFixtures {
             toDays = null,
             weight = null,
             undo = 8,
+            canRetry = null,
             repeated = false,
             status = STATUS,
         )

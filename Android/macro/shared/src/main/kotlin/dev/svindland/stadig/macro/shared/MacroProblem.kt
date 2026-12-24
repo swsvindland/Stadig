@@ -9,23 +9,28 @@ import dev.svindland.stadig.swift.BridgeProblem
 class MacroProblem(
     /** What it's about: what the person did, or what was read. A newer failure about the same takes this one's place. */
     val about: Any,
-    /** What went wrong, for the few kinds a screen tells apart. */
-    val problem: BridgeProblem,
+    /** What went wrong, for the few kinds a screen tells apart. Null when Swift answered, and refused ([refusal]). */
+    val problem: BridgeProblem?,
     /** What the person did that wasn't saved, to say it by ([ReceiptText.failed]). Null when it was only a read that failed. */
     val tap: MacroTap?,
-    /** What trying again does: sends the very same request with the action it had, or reads again. */
-    val again: () -> Unit,
+    /** Swift's answer when it refused ([MacroReceipt.canRetry]). */
+    val refusal: MacroReceipt? = null,
+    /**
+     * What trying again does: sends the very same request with the action it had, or reads again. Null when Swift has said that it
+     * wouldn't change anything, and all there is to do is let go of it.
+     */
+    val again: (() -> Unit)?,
 )
 
 /**
- * A receipt there is to say, with its Undo if it has one. It's another one each time: the store refusing the same food twice is said
- * twice, though the two receipts are equal.
+ * A receipt there is to say of something done, with its Undo if it has one. It's another one each time, whether or not the receipts
+ * are equal.
  */
 class MacroNews(
     val receipt: MacroReceipt,
 )
 
-/** What a tap asks to have written, in the words the page has for it: all there is to say it by when Swift couldn't answer. */
+/** What a tap asks to have written, in the words the page has for it: all there is to say it by when it wasn't, as a rule. */
 data class MacroTap(
     val doing: MacroDoing,
     /** The food's or the meal's name; null for what has none, such as a whole day's meals. */

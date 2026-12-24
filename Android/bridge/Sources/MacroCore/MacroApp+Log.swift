@@ -34,8 +34,8 @@ extension MacroApp {
             MacroLogDay(day: day, records: records, analysis: analysed.analysis, chips: chips, status: status(moment), moment: moment))
     }
 
-    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. What isn't there
-    /// any more, or has been caught up meanwhile, is "nothing".
+    /// Logs something again (a `MacroAgainRequest`), and says what was logged as `BridgeJSON` of a `MacroReceipt`. What has been
+    /// caught up meanwhile is "nothing", and food that isn't there any more is "tooLate".
     public func logAgainJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAgainRequest = try Self.decode(requestJSON)
@@ -45,14 +45,19 @@ extension MacroApp {
             switch MacroAgainKind(rawValue: request.kind) {
             case .food:
                 let foods = records.entries(try Self.ids(request.ids))
+                guard !foods.isEmpty else { return tooLate(moment) }
                 let date = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
                 return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: date), as: .again, moment)
             case .meal:
                 let foods = records.entries(try Self.ids(request.ids))
+                guard !foods.isEmpty else { return tooLate(moment) }
                 return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: picked ?? moment.now), as: .again, moment)
-            case .chip:
-                return try logChip(request.ids.first ?? "", in: nowChips(visit: request.visit, records, moment), moment)
-            case .usual: return try logUsual(records.catchUp(day, moment).filter { $0.time == picked }, records, moment)
+            case .chip: return try logChip(nowChips.chip(request.ids.first ?? "", visit: request.visit), moment)
+            case .usual:
+                let missing = records.catchUp(day, moment).filter { $0.time == picked }
+                // A usual time still, it's caught up by now. One that isn't any more, with what has been logged since, is another matter.
+                if missing.isEmpty, !records.usualMeals(day, moment).contains(where: { $0.time == picked }) { return tooLate(moment) }
+                return try logUsual(missing, records, moment)
             case .allUsual: return try logUsual(records.catchUp(day, moment), records, moment)
             case nil: throw .invalidRequest("There's no logging a '\(request.kind)' again")
             }
@@ -75,14 +80,15 @@ extension MacroApp {
         return BridgeJSON.string(receipt)
     }
 
-    /// Takes back the action whose receipt had this token, as `BridgeJSON` of a `MacroReceipt`: "undone", or "nothing" when
-    /// another action has been made since or it's been taken back already. One that failed can be tried again.
+    /// Takes back the action whose receipt had this token, as `BridgeJSON` of a `MacroReceipt`: "undone", "nothing" when it's been
+    /// taken back already, or "tooLate" when another action has been made since. One that failed can be tried again.
     public func undoJSON(token: Int32, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let records = try records(at: moment)
-        guard let step = actions.step(Int(token)) else { return BridgeJSON.string(nothing(moment)) }
+        let token = Int(token)
+        guard let step = actions.step(token) else { return BridgeJSON.string(actions.isUndone(token) ? nothing(moment) : tooLate(moment)) }
         let receipt = try takeBack(step, records, moment)
-        if receipt.kind != MacroReceiptKind.notUndone.rawValue { actions.undone() }
+        if receipt.canRetry == nil { actions.use(token) }
         return BridgeJSON.string(receipt)
     }
 
@@ -125,7 +131,7 @@ extension MacroApp {
         let before = try records(at: moment).entries(Set(edits.map(\.id)))
         let there = Set(before.map(\.id))
         let edited = EntryEdits.edited(edits.filter { there.contains($0.id) }, over: before, at: moment.now, calendar: moment.calendar)
-        guard !edited.isEmpty else { return nothing(moment) }
+        guard !edited.isEmpty else { return tooLate(moment) }
         let stored = try store(edited, moment)
         guard !stored.isEmpty else { return notSaved(edited, moment) }
         let changed = Set(stored.map(\.id))
@@ -164,6 +170,7 @@ extension MacroApp {
             return receipt(.undone, foods, moment)
         case .edited(let before):
             let now = records.entries(Set(before.map(\.id)))
+            guard !now.isEmpty else { return tooLate(moment) }
             return try bringBack(EntryEdits.restored(before, over: now, at: moment.now, calendar: moment.calendar), moment)
         case .deleted(let foods, let past):
             return try bringBack(EntryEdits.broughtBack(foods, at: max(moment.now, past), calendar: moment.calendar), moment)
@@ -181,15 +188,14 @@ extension MacroApp {
 
     // MARK: - Logging again
 
-    private func logChip(_ id: String, in chips: NowLine, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
-        if let chip = chips.meals.first(where: { $0.id == id }) {
-            switch chip {
-            case .sameAs(let usual): return try log(LogAgain.copy(usual, to: moment.now), as: .again, moment)
-            case .saved(let meal): return try log(meal.entries(at: moment.now), as: .meal(meal.name), moment)
-            }
+    /// Nil is a chip that was never offered, or too long ago to know.
+    private func logChip(_ chip: NowChips.Chip?, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        switch chip {
+        case .meal(.sameAs(let usual)): try log(LogAgain.copy(usual, to: moment.now), as: .again, moment)
+        case .meal(.saved(let meal)): try log(meal.entries(at: moment.now), as: .meal(meal.name), moment)
+        case .food(let food): try log([LogAgain.copy(food.template, to: moment.now)], as: .foods, moment)
+        case nil: tooLate(moment)
         }
-        guard let food = chips.foods.first(where: { $0.id == id }) else { return nothing(moment) }
-        return try log([LogAgain.copy(food.template, to: moment.now)], as: .foods, moment)
     }
 
     /// Usual meals at their times, in one write: a day caught up.
@@ -214,18 +220,22 @@ extension MacroApp {
         if case .caffeine(let mg) = LoggedAmount(foods) { caffeine = Int(whole: mg) }
         return MacroReceipt(
             kind: kind.rawValue, name: name, foods: foods.count, of: of, unsaved: unsaved > 0 ? unsaved : nil, meals: meals,
-            kcal: Int(whole: Nutrients.sum(foods.map(\.nutrients)).kcal), caffeine: caffeine, toNow: false, undo: undo,
+            kcal: Int(whole: Nutrients.sum(foods.map(\.nutrients)).kcal), caffeine: caffeine, toNow: false, undo: undo, canRetry: kind.canRetry,
             status: status(moment))
     }
 
+    /// It's as it was to be already, so there's nothing to say.
     func nothing(_ moment: Moment) -> MacroReceipt { receipt(.nothing, [], moment) }
+
+    /// It can't be done any more, and the person has to be told: they'd take it for done.
+    func tooLate(_ moment: Moment) -> MacroReceipt { receipt(.tooLate, [], moment) }
 
     /// The store took none of them. They're named in full, as iOS names what it couldn't save, and have no calories: nothing was
     /// logged, and what can't be stored may have none that can be said.
     private func notSaved(_ foods: [FoodEntry], as kind: MacroReceiptKind = .notSaved, _ moment: Moment) -> MacroReceipt {
         MacroReceipt(
             kind: kind.rawValue, name: foods.count == 1 ? foods[0].name : nil, foods: foods.count, kcal: 0, toNow: false,
-            status: status(moment))
+            canRetry: kind.canRetry, status: status(moment))
     }
 
     // MARK: - Requests
@@ -249,24 +259,58 @@ extension MacroApp {
 
 // MARK: - The Now row's chips
 
-/// The now line under the hour it is, as a visit to a day took it.
+/// The now lines this app has offered under the hour it was, each as a visit to a day took it. The last is the one on screen. Those
+/// before it stay, so that a chip whose food couldn't be saved can be tried again when the row has been taken for another visit: on iOS
+/// the button holds the meal itself.
 struct NowChips {
-    var visit: Int
-    var day: Day
-    var line: NowLine
+    struct Line {
+        var visit: Int
+        var day: Day
+        var line: NowLine
+    }
+
+    enum Chip {
+        case meal(NowLineMeal)
+        case food(LogAgainItem)
+    }
+
+    /// How many are kept: the comings and goings of a day or more.
+    static let kept = 32
+
+    private var lines: [Line] = []
+
+    /// The line of a visit to a day, unless it's due to be taken.
+    func held(visit: Int, day: Day) -> NowLine? {
+        guard let last = lines.last, !last.line.isDue(newVisit: last.visit != visit || last.day != day) else { return nil }
+        return last.line
+    }
+
+    mutating func take(_ line: Line) {
+        lines.append(line)
+        if lines.count > Self.kept { lines.removeFirst() }
+    }
+
+    /// The chip a visit was offered under this id, as it last was: midnight takes the row again on the same visit.
+    func chip(_ id: String, visit: Int) -> Chip? {
+        for line in lines.reversed() where line.visit == visit {
+            if let meal = line.line.meals.first(where: { $0.id == id }) { return .meal(meal) }
+            if let food = line.line.foods.first(where: { $0.id == id }) { return .food(food) }
+        }
+        return nil
+    }
 }
 
 extension MacroApp {
     /// The now line of a visit to today, taken by the first call of it.
     func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowLine {
-        if let held = nowChips, !held.line.isDue(newVisit: held.visit != visit || held.day != moment.today) { return held.line }
+        if let held = nowChips.held(visit: visit, day: moment.today) { return held }
         let made = analysed?.ranking
         let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < Ranking.lasts ? $0 : nil } ?? Ranking(records, moment)
         analysed?.ranking = ranking
         let line = NowLine(
             at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: records.foodLog.eaten,
             logged: records.entries(on: moment.today), today: moment.today, calendar: moment.calendar)
-        nowChips = NowChips(visit: visit, day: moment.today, line: line)
+        nowChips.take(NowChips.Line(visit: visit, day: moment.today, line: line))
         return line
     }
 }

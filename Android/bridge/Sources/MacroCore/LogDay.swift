@@ -6,11 +6,15 @@ import SystemCore
 // it and in what order are NutritionEngine's (`DayCards`, `UsualMeals`, `NowLine`, `DaySummary`).
 
 extension MacroRecords {
-    /// What a past day has still to catch up; nothing for today and the days ahead, whose log isn't read for it.
-    func catchUp(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
+    /// A past day's usual meals, those it has already with them; nothing for today and the days ahead, whose log isn't read for it.
+    func usualMeals(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
         guard day < moment.today else { return [] }
-        let usual = UsualMeals.on(day, entries: foodLog.eaten, today: moment.today, calendar: moment.calendar)
-        return UsualMeals.missing(usual, on: day, today: moment.today, state: dayStatus.first { $0.day == day }?.state)
+        return UsualMeals.on(day, entries: foodLog.eaten, today: moment.today, calendar: moment.calendar)
+    }
+
+    /// What a past day has still to catch up.
+    func catchUp(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
+        UsualMeals.missing(usualMeals(day, moment), on: day, today: moment.today, state: dayStatus.first { $0.day == day }?.state)
     }
 }
 

@@ -25,6 +25,7 @@ import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.deleteFoods
 import dev.svindland.stadig.macro.shared.logDay
+import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -112,7 +113,7 @@ class RootMessagesTest {
         }
 
     /** As a row's Delete does, from a page that doesn't wait for the answer. */
-    private fun delete() {
+    private fun delete(food: MacroFoodRow = this.food) {
         val request = MacroFoodsRequest(UUID.randomUUID().toString(), listOf(food.id))
         rule.runOnUiThread { scope.launch { model.deleteFoods(request, food.fullName) } }
     }
@@ -187,6 +188,33 @@ class RootMessagesTest {
         rule.waitForIdle()
         rule.onAllNodesWithText(words).assertCountEquals(0)
         assertEquals(1, bridge.deletes.size)
+    }
+
+    /**
+     * The first Undo is tapped as something newer is done. Swift refuses it, which is said until it's dismissed, with nothing to try
+     * again; and the newer one's Undo is there beside it, and works.
+     */
+    @Test
+    fun anUndoThatCameTooLateIsSaidAndLeavesTheNewerOne() {
+        val other = foods().first { it.fullName != food.fullName }
+        delete()
+        waitFor("Deleted ${food.fullName}")
+        val overtaken =
+            checkNotNull(
+                model.news.value
+                    ?.receipt
+                    ?.undo,
+            )
+        delete(other)
+        waitFor("Deleted ${other.fullName}")
+        rule.runOnUiThread { scope.launch { model.undo(overtaken) } }
+        val words = "Couldn't undo that"
+        waitFor(words)
+        rule.onAllNodes(hasText("Try again") and hasAnyAncestor(hasTestTag("root.problem"))).assertCountEquals(0)
+
+        button("root.news", "Undo").performClick()
+        waitFor("Deleted ${other.fullName}", shown = false)
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().any { it.id == other.id } }
     }
 
     @Test

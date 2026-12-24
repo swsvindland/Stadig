@@ -197,8 +197,8 @@ extension MacroReceipt {
     /// them all.
     static let contractEveryField = MacroReceipt(
         kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63, toDay: "2026-12-15",
-        toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2, weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, repeated: true,
-        status: .contractOnboarded)
+        toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2, weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, canRetry: false,
+        repeated: true, status: .contractOnboarded)
 
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(

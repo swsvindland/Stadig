@@ -210,7 +210,7 @@ object MacroAgain {
     /** `ids` are a meal's foods, logged now. */
     const val MEAL = "meal"
 
-    /** `ids` is one of the visit's [MacroNowChip]s, logged now. */
+    /** `ids` is one of the visit's [MacroNowChip]s, logged now as that visit was offered it, though it may be over. */
     const val CHIP = "chip"
 
     /** The [MacroUsualMeal] at `toMillis`, on the day on screen. */
@@ -253,6 +253,8 @@ data class MacroReceipt(
     val weight: MacroWeight?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,
+    /** For what was refused, whether trying the same again may do it. Null for what was done, and when there was nothing to do. */
+    val canRetry: Boolean?,
     /** Whether the action had been answered before, and this is that answer again: it has been said. */
     val repeated: Boolean,
     val status: MacroAppStatus,
@@ -274,7 +276,7 @@ object MacroReceipts {
     const val SAVED = "saved"
     const val UNDONE = "undone"
 
-    /** There was nothing to do. */
+    /** There was nothing to do: it's in, gone or taken back already. */
     const val NOTHING = "nothing"
 
     /** The store took none of it, and trying again wouldn't change that. */
@@ -282,6 +284,9 @@ object MacroReceipts {
 
     /** The store took none of what an Undo would have brought back. */
     const val NOT_UNDONE = "notUndone"
+
+    /** It can't be done any more: the food it was for has been deleted meanwhile, or something newer than an Undo's action done. */
+    const val TOO_LATE = "tooLate"
 }
 
 /** A weight as it's shown, with a point for its mark. */

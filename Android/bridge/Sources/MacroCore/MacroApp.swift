@@ -38,8 +38,8 @@ public final class MacroApp {
     /// The last actions' answers, and what takes the last one back.
     var actions = MacroActions()
 
-    /// The Now row's chips, as the Log tab's visit took them.
-    var nowChips: NowChips?
+    /// The Now rows offered, as the visits to the Log tab took them.
+    var nowChips = NowChips()
 
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android

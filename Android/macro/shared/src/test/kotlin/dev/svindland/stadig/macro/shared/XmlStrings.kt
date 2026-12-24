@@ -8,9 +8,12 @@ import javax.xml.parsers.DocumentBuilderFactory
 /**
  * This module's own English strings, read from its strings files, so the tests check the words a person sees. A unit
  * test runs in the module's folder. `<string>` and `<plurals>` (English's `one` and `other`) are found by the names
- * of R.string's and R.plurals' fields, which is how a test says which resource it means.
+ * of R.string's and R.plurals' fields, which is how a test says which resource it means. A number in them is written in
+ * [locale], as the text's is on a phone.
  */
-class XmlStrings : Strings {
+class XmlStrings(
+    private val locale: Locale = Locale.US,
+) : Strings {
     private val strings: Map<Int, String>
     private val plurals: Map<Int, Map<String, String>>
 
@@ -43,7 +46,7 @@ class XmlStrings : Strings {
     override fun get(
         id: Int,
         vararg args: Any,
-    ): String = String.format(Locale.US, strings.getValue(id), *args)
+    ): String = String.format(locale, strings.getValue(id), *args)
 
     override fun plural(
         id: Int,
@@ -52,7 +55,7 @@ class XmlStrings : Strings {
     ): String {
         val forms = plurals.getValue(id)
         val form = if (count == 1) forms["one"] else forms["other"]
-        return String.format(Locale.US, checkNotNull(form) { "No English form for $count" }, *args)
+        return String.format(locale, checkNotNull(form) { "No English form for $count" }, *args)
     }
 
     private fun org.w3c.dom.Document.elements(tag: String) =

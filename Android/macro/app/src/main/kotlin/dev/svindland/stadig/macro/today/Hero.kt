@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -30,6 +29,7 @@ import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroKinds
@@ -55,8 +55,8 @@ internal fun Hero(
     hero: MacroTodayHero,
     modifier: Modifier = Modifier,
 ) {
-    // Numbers keep the phone's own format; the words are the app's language.
-    val locale = LocalConfiguration.current.locales[0]
+    // The text's, and not the phone's: the numbers are part of English sentences.
+    val locale = textLocale()
     val strings = strings()
     val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -152,7 +152,7 @@ private fun Macro(
     macro: MacroTodayGrams,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = textLocale()
     val strings = strings()
     val spoken = MacroTodayText.spokenGrams(macro, strings)
     Column(

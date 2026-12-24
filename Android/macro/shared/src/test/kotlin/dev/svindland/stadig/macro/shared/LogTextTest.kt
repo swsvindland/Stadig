@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro.shared
 
 import dev.svindland.stadig.design.Strings
+import dev.svindland.stadig.design.textLocale
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.test.Test
@@ -55,11 +56,12 @@ class LogTextTest {
         assertEquals("1,601 kcal left · 1,624 planned", line(1601, MacroReadings.LEFT, planned = 1624))
     }
 
+    /** English as it's written where the phone is, as iOS has it. NumbersInTextTest has a phone with digits of its own. */
     @Test
-    fun numbersAreThePhonesOwn() {
+    fun numbersAreTheTexts() {
         assertEquals(
             "1.601 kcal left · 1.624 planned",
-            line(1601, MacroReadings.LEFT, planned = 1624, locale = Locale.GERMANY),
+            line(1601, MacroReadings.LEFT, planned = 1624, locale = textLocale("en", Locale.GERMANY)),
         )
     }
 

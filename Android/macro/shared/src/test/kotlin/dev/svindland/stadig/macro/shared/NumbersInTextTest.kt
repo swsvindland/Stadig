@@ -1,0 +1,136 @@
+package dev.svindland.stadig.macro.shared
+
+import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.swift.BridgeProblem
+import java.lang.reflect.Modifier
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Every sentence with a number in it, on a phone set to Arabic, whose own digits are others. The text is English and so are its
+ * numbers, or one sentence would have both: "١٬٦٠١ kcal · 102 g protein left".
+ */
+class NumbersInTextTest {
+    private val phone = Locale.forLanguageTag("ar-EG")
+    private val locale = textLocale("en", phone)
+    private val strings = XmlStrings(locale)
+    private val phonesOwn = Locale.getDefault()
+
+    @BeforeTest
+    fun anArabicPhone() = Locale.setDefault(phone)
+
+    @AfterTest
+    fun backAgain() = Locale.setDefault(phonesOwn)
+
+    private val summary =
+        MacroDaySummary(1601, MacroReadings.LEFT, protein = 1102, proteinOver = false, planned = 1624, fraction = null)
+    private val usual = LogFixtures.YESTERDAY.items.flatMap { it.usual }[0]
+    private val meal = LogFixtures.TODAY.items.firstNotNullOf { it.meal }
+    private val food = meal.foods[0]
+    private val chips = LogFixtures.TODAY.items.flatMap { it.chips }
+    private val hero = TodayFixtures.PLANNED.hero
+    private val week = TodayFixtures.PLANNED.week
+    private val deleted = LogFixtures.DELETED.copy(name = null, foods = 1102)
+
+    /** By the function that says them, what each says of numbers this phone would write its own way: said once the phone is Arabic. */
+    private val said: Map<String, List<Any?>> by lazy {
+        mapOf(
+            "LogText.calories" to listOf(LogText.calories(summary, strings, locale)),
+            "LogText.protein" to listOf(LogText.protein(summary, strings, locale)),
+            "LogText.planned" to listOf(LogText.planned(summary, strings, locale)),
+            "LogText.line" to listOf(LogText.line(summary, strings, locale)),
+            "LogText.logAll" to listOf(LogText.logAll(MacroCatchUpAll(12, 1840), strings, locale)),
+            "LogText.usualDetail" to listOf(LogText.usualDetail(usual, "yesterday", strings, locale)),
+            "LogText.chip" to chips.take(2).map { LogText.chip(it, "yesterday", strings, locale) },
+            "LogText.spokenChip" to chips.take(2).map { LogText.spokenChip(it, "yesterday", strings, locale) },
+            "LogText.spokenMeal" to listOf(LogText.spokenMeal(meal, "8:00 AM", strings, locale)),
+            "LogText.foodCalories" to listOf(LogText.foodCalories(food, strings, locale)),
+            "LogText.spokenCalories" to listOf(LogText.spokenCalories(food, strings, locale)),
+            "ReceiptText.line" to
+                listOf(
+                    deleted,
+                    deleted.copy(kind = MacroReceipts.LOGGED, unsaved = 1102),
+                    deleted.copy(kind = MacroReceipts.LOGGED_AGAIN),
+                    deleted.copy(kind = MacroReceipts.LOGGED_MEAL, name = "Lunch", of = 1103),
+                    deleted.copy(kind = MacroReceipts.LOGGED_MEALS, meals = 12, caffeine = 1063),
+                    deleted.copy(kind = MacroReceipts.UNDONE, unsaved = 1102),
+                ).map { ReceiptText.line(it, strings, locale) },
+            "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), strings)),
+            "MacroTodayText.eyebrow" to
+                listOf(MacroTodayPlaces.PHASE, MacroTodayPlaces.ASSESSMENT).map {
+                    MacroTodayText.eyebrow("Today", MacroTodayPlace(it, "Cut", 1, 14), strings)
+                },
+            "MacroTodayText.eatenAndPlanned" to listOf(MacroTodayText.eatenAndPlanned(hero, strings, locale)),
+            "MacroTodayText.target" to listOf(MacroTodayText.target(2200, strings, locale)),
+            "MacroTodayText.underTheRuler" to listOf(MacroTodayText.underTheRuler(hero, 2200, strings, locale)),
+            "MacroTodayText.grams" to hero.macros.map { MacroTodayText.grams(it, strings) },
+            "MacroTodayText.spokenGrams" to hero.macros.map { MacroTodayText.spokenGrams(it, strings) },
+            "MacroTodayText.lineNote" to listOf(MacroTodayText.lineNote(week.line, strings, locale)),
+            "MacroTodayText.day" to week.days.map { MacroTodayText.day(it, strings, locale) },
+            "MacroTodayText.averageNote" to listOf(MacroTodayText.averageNote(week.average!!, strings)),
+            "MacroTodayText.proteinNote" to listOf(MacroTodayText.proteinNote(1180, strings)),
+            "MacroOnboardingText.daysAWeek" to listOf(MacroOnboardingText.daysAWeek(4, strings)),
+            "MacroOnboardingText.split" to listOf(MacroOnboardingText.split(OnboardingFixtures.START, strings, locale)),
+            "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
+            "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),
+            "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
+        )
+    }
+
+    /** Those with no number of their own: a time, a date and an amount come to them written. */
+    private val withoutNumbers =
+        setOf(
+            "LogText.usualTitle",
+            "LogText.spokenUsual",
+            "LogText.relative",
+            "LogText.mealTime",
+            "LogText.spokenFood",
+            "MacroTodayText.caloriesUnit",
+            "MacroTodayText.macro",
+            "MacroTodayText.gramsUnit",
+            "MacroOnboardingText.weightRefused",
+        )
+
+    private fun refused(): MacroProblem {
+        val refusal = deleted.copy(kind = MacroReceipts.NOT_SAVED, canRetry = false)
+        return MacroProblem("this", BridgeProblem.Storage, MacroTap(MacroDoing.SAVE, null), refusal, again = null)
+    }
+
+    @Test
+    fun aNumberIsWrittenAsItsSentenceIs() {
+        for ((function, lines) in said) {
+            for (line in lines) {
+                val digits = line.toString().filter { it.isDigit() }
+                assertTrue(digits.isNotEmpty(), "$function says no number: $line")
+                assertEquals("", digits.filter { it !in '0'..'9' }, "$function: $line")
+            }
+        }
+        // The Arabic marks, which aren't digits.
+        assertEquals("1,601 kcal · 1,102 g protein left · 1,624 planned", said.getValue("LogText.line").single())
+        assertEquals("22%", said.getValue("MacroOnboardingText.percent").single())
+    }
+
+    /** What the phone would write, or the test above would be about nothing. */
+    @Test
+    fun thisPhonesOwnDigitsAreOthers() {
+        assertTrue(MacroNumbers.whole(1601, Locale.getDefault()).none { it in '0'..'9' })
+        assertTrue(String.format(Locale.getDefault(), "%d", 1601).none { it in '0'..'9' })
+    }
+
+    /** A sentence added to these goes in one of the two lists above. */
+    @Test
+    fun everySentenceIsHere() {
+        val types = setOf(String::class.java, LogMeasure::class.java, Pair::class.java)
+        val functions =
+            listOf(LogText, ReceiptText, MacroTodayText, MacroOnboardingText, MacroNumbers).flatMap { sentences ->
+                sentences.javaClass.declaredMethods
+                    .filter { Modifier.isPublic(it.modifiers) && it.returnType in types }
+                    .map { "${sentences.javaClass.simpleName}.${it.name}" }
+            }
+        assertEquals((said.keys + withoutNumbers).sorted(), functions.distinct().sorted())
+    }
+}

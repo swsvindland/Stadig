@@ -7,8 +7,8 @@ import java.util.Locale
 
 /**
  * The sentences Today builds from what Swift sends, in iOS's words (TodayModel.swift, TodayHero.swift and ThisWeekCard.swift).
- * Which one a day gets, and every number in it, is Swift's. `locale` is the phone's, for numbers; `words` is the text's own, for
- * the names of days.
+ * Which one a day gets, and every number in it, is Swift's. `locale` is the text's (`textLocale()`), for numbers and the names of
+ * days: a number is part of its sentence, so it's written as the sentence is.
  */
 object MacroTodayText {
     /** "Wed, Nov 11 · Cut, week 1 of 4": [date], and where the plan is, or whose targets the day has. */
@@ -189,14 +189,13 @@ object MacroTodayText {
     fun day(
         day: MacroWeekDay,
         strings: Strings,
-        words: Locale,
         locale: Locale,
     ): String {
         val name =
             if (day.timing == MacroTimings.TODAY) {
                 strings.get(R.string.today_week_today)
             } else {
-                LocalDate.parse(day.day).dayOfWeek.getDisplayName(TextStyle.FULL_STANDALONE, words)
+                LocalDate.parse(day.day).dayOfWeek.getDisplayName(TextStyle.FULL_STANDALONE, locale)
             }
         val eaten = MacroNumbers.whole(day.eaten, locale)
         val planned = day.planned?.let { MacroNumbers.whole(it, locale) }

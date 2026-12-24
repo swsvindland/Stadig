@@ -174,7 +174,7 @@ enum MacroAgainKind: String, CaseIterable {
     case food
     /// `ids` are a meal's foods, logged now.
     case meal
-    /// `ids` is the one chip of the `visit`, logged now.
+    /// `ids` is the one chip of the `visit`, logged now as that visit was offered it, though it may be over.
     case chip
     /// The usual meal at `toMillis`, on the day on screen.
     case usual
@@ -213,6 +213,8 @@ struct MacroReceipt: Codable, Equatable {
     var weight: MacroWeight?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
+    /// For what was refused, whether trying the same again may do it. Nil for what was done, and when there was nothing to do.
+    var canRetry: Bool?
     /// Whether the action had been answered before, and this is that answer again: it has been said.
     var repeated = false
     var status: MacroAppStatus
@@ -221,14 +223,25 @@ struct MacroReceipt: Codable, Equatable {
 /// What an action did. Kotlin's names for them are `MacroReceipts`, and `macro-receipt-kinds.json` holds the two to one list.
 enum MacroReceiptKind: String, CaseIterable {
     case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn, saved, undone
-    /// There was nothing to do.
+    /// There was nothing to do: it's in, gone or taken back already.
     case nothing
     /// The store took none of it, and trying again wouldn't change that.
     case notSaved
     /// The store took none of what an Undo would have brought back. The Undo can still be taken, once the store would have it.
     case notUndone
+    /// It can't be done any more: the food it was for has been deleted meanwhile, or something newer than an Undo's action done.
+    case tooLate
 
-    var wrote: Bool { self != .nothing && self != .notSaved && self != .notUndone }
+    /// Whether what was refused may be done when it's tried again. Nil for what isn't a refusal.
+    var canRetry: Bool? {
+        switch self {
+        case .notUndone: true
+        case .notSaved, .tooLate: false
+        default: nil
+        }
+    }
+
+    var wrote: Bool { self != .nothing && canRetry == nil }
 }
 
 /// A weight as it's shown, with a point for its mark.
