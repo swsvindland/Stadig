@@ -187,6 +187,41 @@ extension LiftCoreSuites {
             }
         }
 
+        /// The sheets Today opens. Between a sheet's two files every optional is present, so Kotlin's mirror has to name each of them.
+        @Test func theSheetsMatchTheContract() throws {
+            try check(LifeModeRequest.contractAll, against: "life-mode-request.json")
+            try check(LifeModeScreen.contractInjury, against: "life-mode-screen.json")
+            try check(ActivityRequest.contractAll, against: "activity-request.json")
+            try check(ActivityScreen.contractSparring, against: "activity-screen.json")
+            try check(CheckInRequest.contractAll, against: "check-in-request.json")
+            try check(CheckInScreen.contractFull, against: "check-in-screen.json")
+
+            func object(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            }
+            func expect(_ keys: [String], in value: Any?, _ what: String) throws {
+                let object = try #require(value as? [String: Any], "\(what)")
+                for key in keys { #expect(object[key] != nil, "\(what).\(key)") }
+            }
+            let lifeMode = try object("life-mode-request.json")
+            try expect(["periodID", "choice", "draft", "moved"], in: lifeMode, "life mode")
+            try expect(["end", "crunch", "injury", "illness"], in: lifeMode["draft"], "life mode draft")
+            try expect(["setAside", "done"], in: try object("life-mode-screen.json"), "life mode screen")
+            let activity = try object("activity-request.json")
+            try expect(["declaredID", "startMillis", "week", "draft"], in: activity, "activity")
+            try expect(["gassed", "declaredID"], in: activity["draft"], "activity draft")
+            try expect(["done"], in: try object("activity-screen.json"), "activity screen")
+            let checkIn = try object("check-in-request.json")
+            try expect(["changed", "test", "benchmark", "text", "record", "draft"], in: checkIn, "check-in")
+            let draft = try #require(checkIn["draft"] as? [String: Any])
+            try expect(["benchmarkValue"], in: draft, "check-in draft")
+            let entries = try #require(draft["tests"] as? [[String: Any]])
+            #expect(
+                entries.map { entry in ["rating", "startedMillis", "held"].filter { entry[$0] != nil } } == [["rating"], ["startedMillis", "held"]])
+            try expect(["done"], in: try object("check-in-screen.json"), "check-in screen")
+        }
+
         @Test func theDebugSessionMatchesTheContract() throws {
             try check(DebugSession.contractAll, against: "debug-session.json")
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("debug-session.json"))
@@ -515,8 +550,7 @@ extension TodayScreen {
             ], efforts: [ChoiceOption(id: "easy", label: "Easy", detail: nil), ChoiceOption(id: "aboutRight", label: "About right", detail: nil)],
             recoveredQuestion: "Did you recover between sessions?", recovered: "mostly",
             recoveredChoices: [ChoiceOption(id: "yes", label: "Yes", detail: nil), ChoiceOption(id: "mostly", label: "Mostly", detail: nil)],
-            classes: [WeekClassView(recurringID: contractClass, day: "2026-10-13", activity: "BJJ", timeOfDay: "Evening")],
-            logOtherStartMillis: 1_792_339_200_000))
+            classes: [WeekClassView(recurringID: contractClass, day: "2026-10-13", activity: "BJJ", timeOfDay: "Evening")]))
 
     static let contractClass = "7C9E6679-7425-40DE-944B-E07FC1F90AE7"
 
@@ -1000,6 +1034,90 @@ extension TodayRequest {
     static let contractAll = TodayRequest(
         action: "class", rooms: ["sauna"], week: "2026-12-07", sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", effort: "aboutRight",
         recovered: "mostly", recurringID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", day: "2026-12-10", went: true, actionID: "deload-early")
+}
+
+extension LifeModeDraftView {
+    /// Every kind's part at once, which no real one has.
+    fileprivate static let contractAll = LifeModeDraftView(
+        id: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "injury", start: "2026-12-10", end: "2026-12-20", openEnded: false,
+        crunch: CrunchView(minutes: 30, equipment: "hotelGym", food: "eatingOut", exempt: true),
+        injury: InjuryDraftView(
+            parts: [InjuredPartView(joint: "knee", side: "left"), InjuredPartView(joint: "lowerBack", side: "both")], severity: "moderate",
+            note: "Slipped on the stairs"), illness: "aboveNeck")
+}
+
+extension LifeModeRequest {
+    /// A request with every optional present, which no real one has: `life-mode-request.json`.
+    static let contractAll = LifeModeRequest(
+        action: "save", periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", choice: "injury", draft: .contractAll, moved: "end")
+}
+
+extension LifeModeScreen {
+    /// An injury that has just been saved, with a choice or two of each list: `life-mode-screen.json`.
+    static let contractInjury: LifeModeScreen = {
+        var draft = LifeModeDraftView.contractAll
+        (draft.end, draft.openEnded, draft.crunch, draft.illness) = (nil, true, nil, nil)
+        return LifeModeScreen(
+            draft: draft, isNew: false, title: "Injury", allowsOpenEnd: true, until: "2026-12-16", canSave: true, canEnd: true, setAside: 42,
+            minutes: [0, 15, 20], equipment: [ChoiceOption(id: "hotelGym", label: "Hotel gym", detail: nil)],
+            food: [ChoiceOption(id: "eatingOut", label: "Eating out", detail: nil)],
+            joints: [JointOption(id: "lowerBack", label: "Lower back", paired: false), JointOption(id: "knee", label: "Knee", paired: true)],
+            sides: [ChoiceOption(id: "left", label: "Left", detail: nil), ChoiceOption(id: "both", label: "Both", detail: nil)],
+            severities: [ChoiceOption(id: "moderate", label: "Moderate", detail: nil)],
+            illnesses: [ChoiceOption(id: "aboveNeck", label: "Head cold", detail: "Light training is usually fine.")], done: .contractOnboarded)
+    }()
+}
+
+extension ActivityDraftView {
+    /// A class with sparring in it.
+    fileprivate static let contractSparring = ActivityDraftView(
+        id: "5D0A3E71-8C64-4B1F-9E25-3F7B6A2C1D48", type: "bjj", startMillis: 1_797_418_800_000, minutes: 75, intensity: 9, classType: "sparring",
+        rounds: 3, gassed: 2, note: "No gi", declaredID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7")
+}
+
+extension ActivityRequest {
+    /// A request with every optional present, which no real one has: `activity-request.json`.
+    static let contractAll = ActivityRequest(
+        save: true, declaredID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", startMillis: 1_797_418_800_000, week: "2026-12-07", draft: .contractSparring)
+}
+
+extension ActivityScreen {
+    /// The class, just saved, with a choice or two of each list: `activity-screen.json`.
+    static let contractSparring = ActivityScreen(
+        draft: .contractSparring,
+        activities: [ChoiceOption(id: "bjj", label: "BJJ", detail: nil), ChoiceOption(id: "running", label: "Running", detail: nil)],
+        credits: ["Endurance"], effort: "allOut", martialArt: true,
+        classTypes: [ChoiceOption(id: "technique", label: "Technique", detail: nil), ChoiceOption(id: "sparring", label: "Sparring", detail: nil)],
+        gassedAfter: [1, 2, 3], minutes: Bounds(lower: 5, upper: 300, step: 5), intensity: Bounds(lower: 1, upper: 10, step: 1),
+        rounds: Bounds(lower: 0, upper: 30, step: 1), latestStartMillis: 1_797_419_400_000, done: .contractOnboarded)
+}
+
+extension CheckInDraftView {
+    /// Two of the six tests, the toe touch rated and the squat's hold as given, and a ride of 5,400.5 metres.
+    fileprivate static func contractBike(_ hold: MobilityEntryView) -> CheckInDraftView {
+        CheckInDraftView(
+            tests: [MobilityEntryView(test: "toeTouch", rating: 1, startedMillis: nil, held: nil, painful: false), hold],
+            ids: ["deepSquatHold": "0B7D2E94-6A1C-4F38-A5D0-9C4E8B73F162", "toeTouch": "E4C81F05-3B96-4D27-8A7E-51F0D6B92C3A"],
+            benchmark: "bike12min", benchmarkValue: 5400.5, recordTime: false, minutes: 8, seconds: 0,
+            benchmarkID: "93A6F1D8-27B4-4E5C-B0F9-6D1E7A84C250")
+    }
+}
+
+extension CheckInRequest {
+    /// A request with every optional present, which no real one has: `check-in-request.json`.
+    static let contractAll = CheckInRequest(
+        save: true, changed: "value", test: "deepSquatHold", benchmark: "bike12min", text: "5400,5", record: true,
+        draft: .contractBike(MobilityEntryView(test: "deepSquatHold", rating: nil, startedMillis: 1_792_404_030_000, held: 35, painful: false)))
+}
+
+extension CheckInScreen {
+    /// A hold running and the last number typed refused, and yet saved, which no real one is: `check-in-screen.json`.
+    static let contractFull = CheckInScreen(
+        draft: .contractBike(MobilityEntryView(test: "deepSquatHold", rating: nil, startedMillis: 1_792_404_030_000, held: nil, painful: true)),
+        tests: Array(MobilityTestView.contractTests.prefix(2)),
+        benchmarks: [ChoiceOption(id: "bike12min", label: "12-minute bike", detail: "Ride as far as you can in 12 minutes.")],
+        benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, recorded: true, minutes: Bounds(lower: 3, upper: 29, step: 1),
+        seconds: Bounds(lower: 0, upper: 59, step: 1), canSave: false, done: .contractOnboarded)
 }
 
 extension SummaryScreen {

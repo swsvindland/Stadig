@@ -162,8 +162,6 @@ data class WeekQuestionsView(
     val recovered: String?,
     val recoveredChoices: List<ChoiceOption>,
     val classes: List<WeekClassView>,
-    /** When "Log something else" starts. */
-    val logOtherStartMillis: Long,
 )
 
 /** One of the week's sessions. */

@@ -1,0 +1,233 @@
+import BridgeSupport
+import Foundation
+import LiftEngine
+import SystemCore
+
+// The sheets Today opens: a life mode, an activity and the check-in. The drafts and their rules are LiftEngine's, as iOS's sheets use
+// them; what's here is which of them a request asks for, and which records a save lands in.
+//
+// A sheet's draft is Kotlin's to keep, so it outlives the process: it comes with each request and goes back in each answer. It carries the
+// ids its records are saved under, made when the sheet opened, so a save that arrives twice writes the same rows.
+
+extension LiftApp {
+    // MARK: A life mode
+
+    /// The life mode sheet after a `LifeModeRequest`, as `BridgeJSON` of a `LifeModeScreen`: a period opened, changed, saved, ended or
+    /// deleted, as iOS's editor does it. One that can't apply isn't saved, one that can't end isn't ended, and `done` is then nil. A period
+    /// that's gone by the time it's ended or deleted is done with: the tap before did it.
+    public func lifeModeJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: LifeModeRequest = try Self.decode(requestJSON)
+        let action: LifeModeAction = try Self.named(request.action, "life mode action")
+        try restoreLive(moment)
+        let state = try current(moment)
+        guard let draft = request.draft else {
+            guard action == .show else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
+            let (period, isNew) = try openedLifeMode(request, state, moment)
+            return lifeModeScreen(period, openEnded: period.end == nil, isNew: isNew, done: false, moment)
+        }
+        let id = try Self.id(draft.id, "life mode")
+        let stored = state.lifeModes.first { $0.id == id }
+        var period = try draft.period(over: stored, id: id, now: moment.now)
+        if let moved = request.moved {
+            let end: LifeModeEnd = try Self.named(moved, "date")
+            switch end {
+            case .start: period.moveStart(to: period.start)
+            case .end:
+                guard let day = period.end else { throw .invalidRequest("An end that was moved is a day") }
+                period.moveEnd(to: day)
+            }
+        }
+        let done =
+            switch action {
+            case .show: false
+            case .save: try save(lifeMode: period.edited(openEnded: draft.openEnded), moment)
+            case .end: try end(lifeMode: period, stored: stored, moment)
+            case .delete: try delete(lifeMode: stored, moment)
+            }
+        return lifeModeScreen(period, openEnded: draft.openEnded, isNew: stored == nil, done: done, moment)
+    }
+
+    private enum LifeModeAction: String { case show, save, end, delete }
+    /// The two dates of a period.
+    private enum LifeModeEnd: String { case start, end }
+
+    /// The period a sheet opens on: a stored one by its id, or a new one of a kind.
+    private func openedLifeMode(_ request: LifeModeRequest, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) -> (
+        LifeModePeriod, isNew: Bool
+    ) {
+        if let periodID = request.periodID {
+            let id = try Self.id(periodID, "life mode")
+            guard let period = state.lifeModes.first(where: { $0.id == id }) else { throw .invalidRequest("No life mode '\(periodID)'") }
+            return (period, false)
+        }
+        let choice: LifeModeChoice = try Self.named(request.choice, "life mode")
+        return (choice.newPeriod(today: moment.today, app: .liftTrack), true)
+    }
+
+    private func lifeModeScreen(_ period: LifeModePeriod, openEnded: Bool, isNew: Bool, done: Bool, _ moment: Moment) -> String {
+        BridgeJSON.string(
+            LifeModeScreen(
+                period, openEnded: openEnded, isNew: isNew, today: moment.today, catalog: catalog, done: done ? status(moment) : nil))
+    }
+
+    /// Saves a period with its dates in order, unless it's one that can't apply, as iOS's `save(lifeMode:)`. Whether it was saved.
+    private func save(lifeMode period: LifeModePeriod, _ moment: Moment) throws(LiftCoreError) -> Bool {
+        var period = period.normalized()
+        guard period.isValid else { return false }
+        period.updatedAt = moment.now
+        try save([LifeModeRecord(period)])
+        return true
+    }
+
+    /// Ends the period in the sheet, with what was changed in it, as iOS's `end(lifeMode:)`. Whether it's over.
+    private func end(lifeMode period: LifeModePeriod, stored: LifeModePeriod?, _ moment: Moment) throws(LiftCoreError) -> Bool {
+        guard stored != nil else { return true }
+        guard period.canEnd(today: moment.today) else { return false }
+        switch period.ending(today: moment.today) {
+        case .ends(let ended): return try save(lifeMode: ended, moment)
+        case .callsOff: return try delete(lifeMode: stored, moment)
+        }
+    }
+
+    /// Leaves a tombstone of the period as it was stored, for the delete to spread. Whether it's gone, which one that isn't there is.
+    private func delete(lifeMode stored: LifeModePeriod?, _ moment: Moment) throws(LiftCoreError) -> Bool {
+        if let stored { try save([LifeModeRecord(stored.deleted(at: moment.now))]) }
+        return true
+    }
+
+    // MARK: An activity
+
+    /// The activity sheet after an `ActivityRequest`, as `BridgeJSON` of an `ActivityScreen`: the draft kept in range, and saved when the
+    /// request says so.
+    public func activityJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: ActivityRequest = try Self.decode(requestJSON)
+        try restoreLive(moment)
+        let state = try current(moment)
+        let recurring = state.profile?.recurring ?? []
+        let draft: ActivityDraft
+        if let view = request.draft {
+            draft = try view.draft(recurring: recurring)
+        } else {
+            guard !request.save else { throw .invalidRequest("There's no activity to save") }
+            draft = try openedActivity(request, recurring, moment)
+        }
+        if request.save { try save([ActivityRecord(log: draft.log(now: moment.now), updatedAt: moment.now)]) }
+        return BridgeJSON.string(
+            ActivityScreen(draft.normalized(now: moment.now), now: moment.now, done: request.save ? status(moment) : nil))
+    }
+
+    /// The activity a sheet opens on: a regular class as it was declared, or none in particular, when it happened.
+    private func openedActivity(_ request: ActivityRequest, _ recurring: [RecurringActivity], _ moment: Moment) throws(LiftCoreError) -> ActivityDraft
+    {
+        var declared: RecurringActivity?
+        if let declaredID = request.declaredID {
+            let id = try Self.id(declaredID, "class")
+            guard let item = recurring.first(where: { $0.id == id }) else { throw .invalidRequest("No regular class '\(declaredID)'") }
+            declared = item
+        }
+        var start = moment.now
+        if let millis = request.startMillis {
+            start = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
+        } else if let week = request.week {
+            let monday = try Self.monday(week)
+            // Only its days matter here, and the page may be a week behind the one that's asked about now.
+            start = WeekReview(week: monday, sessions: [], classes: [], answers: WeekAnswers(week: monday, updatedAt: moment.now))
+                .logOtherStart(now: moment.now, timeZone: moment.zone)
+        }
+        return ActivityDraft(declared: declared, start: start)
+    }
+
+    // MARK: The check-in
+
+    /// The check-in after a `CheckInRequest`, as `BridgeJSON` of a `CheckInScreen`: a test held or rated, the benchmark picked, typed or
+    /// recorded, and saved when the request says so and there's something to save that saving wouldn't lose.
+    public func checkInJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: CheckInRequest = try Self.decode(requestJSON)
+        try restoreLive(moment)
+        let state = try current(moment)
+        guard let view = request.draft else {
+            guard !request.save, request.changed == nil else { throw .invalidRequest("There's no check-in to change or save") }
+            checkInRefusals = nil
+            return BridgeJSON.string(CheckInScreen(CheckInDraft(benchmark: state.settings.benchmark), refusals: Refusals(), done: nil))
+        }
+        var draft = try view.draft()
+        // Another check-in's are none of this one's.
+        var refusals = checkInRefusals.flatMap { $0.benchmarkID == draft.benchmarkID ? $0.refusals : nil } ?? Refusals()
+        try change(&draft, &refusals, request, moment)
+        let saves = request.save && !refusals.hold(now: moment.now) && draft.canSave
+        // Kept ahead of the save, which can fail: the person has been told, so the next Save isn't held again.
+        checkInRefusals = CheckInRefusals(benchmarkID: draft.benchmarkID, refusals: refusals)
+        if saves { try save(checkIn: draft, state, moment) }
+        return BridgeJSON.string(CheckInScreen(draft, refusals: refusals, done: saves ? status(moment) : nil))
+    }
+
+    private enum CheckInChange: String { case benchmark, value, record, holdStart, holdStop }
+
+    /// What was refused of a check-in's typed number, by the id its benchmark is saved under: made when the check-in opened, so another
+    /// one has another.
+    struct CheckInRefusals {
+        var benchmarkID: UUID
+        var refusals: Refusals
+    }
+
+    /// The change a request names, if any.
+    private func change(
+        _ draft: inout CheckInDraft, _ refusals: inout Refusals, _ request: CheckInRequest, _ moment: Moment
+    ) throws(LiftCoreError) {
+        guard let changed = request.changed else { return }
+        let change: CheckInChange = try Self.named(changed, "change")
+        switch change {
+        case .benchmark:
+            let benchmark: EnduranceBenchmark = try Self.named(request.benchmark, "benchmark")
+            // Picked again, the one it was keeps its value, and what was refused of it.
+            guard benchmark != draft.benchmark else { return }
+            draft.choose(benchmark)
+            refusals.changed(.benchmark, refused: false, now: moment.now)
+        case .value:
+            guard let text = request.text?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+                throw .invalidRequest("What was typed says so, if only nothing")
+            }
+            // A time isn't typed: this is the last benchmark's number, late.
+            guard draft.benchmark.measure != .timeSeconds else { return }
+            let typed = TypedNumber.decimal(text)
+            let refused = typed == nil && !text.isEmpty
+            if !refused { draft.benchmarkValue = typed }
+            refusals.changed(.benchmark, refused: refused, now: moment.now)
+        case .record:
+            guard let record = request.record else { throw .invalidRequest("Whether to record it is yes or no") }
+            draft.record(record)
+            // Off clears the field, and with it what was refused there.
+            if !record { refusals.changed(.benchmark, refused: false, now: moment.now) }
+        case .holdStart, .holdStop:
+            guard let index = draft.tests.firstIndex(where: { $0.test.rawValue == request.test && $0.test.measure == .seconds }) else {
+                throw .invalidRequest("Not a test that's held: '\(request.test ?? "missing")'")
+            }
+            if change == .holdStop {
+                draft.tests[index].clock.stop(now: moment.now)
+            } else if !draft.tests[index].clock.isRunning {
+                // Started once: the second tap of a double one doesn't set it back. Stopped, it's taken again.
+                draft.tests[index].clock.start(now: moment.now)
+            }
+        }
+    }
+
+    /// The results, then the benchmark, then the settings that open on it next time, as iOS's check-in saves them. A save that fails part
+    /// way can be made again: what was kept is written over.
+    private func save(checkIn draft: CheckInDraft, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
+        let results = draft.results(day: moment.today)
+        if !results.isEmpty { try save(results.map { MobilityRecord($0, updatedAt: moment.now) }) }
+        guard let result = draft.benchmarkResult(day: moment.today) else { return }
+        try save([BenchmarkRecord(result, updatedAt: moment.now)])
+        if let settings = draft.remembering(in: state.settings) {
+            try save([settings.saved(over: state.settings, today: moment.today, now: moment.now)])
+        }
+    }
+}
+
+extension RefusedNumber {
+    /// The check-in's metres or floors, the only number typed there.
+    static let benchmark = RefusedNumber(number: "benchmark", part: nil)
+}

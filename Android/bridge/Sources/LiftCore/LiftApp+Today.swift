@@ -94,23 +94,23 @@ extension LiftApp {
     // MARK: Reading a request
 
     /// A name the request gives, as the value it is the raw value of.
-    private static func named<Value: RawRepresentable>(_ raw: String?, _ what: String) throws(LiftCoreError) -> Value where Value.RawValue == String {
+    static func named<Value: RawRepresentable>(_ raw: String?, _ what: String) throws(LiftCoreError) -> Value where Value.RawValue == String {
         guard let value = raw.flatMap(Value.init(rawValue:)) else { throw .invalidRequest("Unknown \(what) '\(raw ?? "missing")'") }
         return value
     }
 
-    private static func id(_ raw: String?, _ what: String) throws(LiftCoreError) -> UUID {
+    static func id(_ raw: String?, _ what: String) throws(LiftCoreError) -> UUID {
         guard let id = raw.flatMap(UUID.init(uuidString:)) else { throw .invalidRequest("Not a \(what)'s id: '\(raw ?? "missing")'") }
         return id
     }
 
-    private static func day(_ raw: String?, _ what: String) throws(LiftCoreError) -> Day {
+    static func day(_ raw: String?, _ what: String) throws(LiftCoreError) -> Day {
         guard let day = raw.flatMap(Day.init(iso:)) else { throw .invalidRequest("Not a \(what)'s day: '\(raw ?? "missing")'") }
         return day
     }
 
     /// The week an answer is about, by its Monday: any other day is no week's name.
-    private static func monday(_ raw: String?) throws(LiftCoreError) -> Day {
+    static func monday(_ raw: String?) throws(LiftCoreError) -> Day {
         let day = try day(raw, "week")
         guard day == day.startOfWeek else { throw .invalidRequest("Not a Monday: '\(day.iso)'") }
         return day

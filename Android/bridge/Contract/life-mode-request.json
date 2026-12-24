@@ -1,0 +1,34 @@
+{
+  "action" : "save",
+  "choice" : "injury",
+  "draft" : {
+    "crunch" : {
+      "equipment" : "hotelGym",
+      "exempt" : true,
+      "food" : "eatingOut",
+      "minutes" : 30
+    },
+    "end" : "2026-12-20",
+    "id" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+    "illness" : "aboveNeck",
+    "injury" : {
+      "note" : "Slipped on the stairs",
+      "parts" : [
+        {
+          "joint" : "knee",
+          "side" : "left"
+        },
+        {
+          "joint" : "lowerBack",
+          "side" : "both"
+        }
+      ],
+      "severity" : "moderate"
+    },
+    "kind" : "injury",
+    "openEnded" : false,
+    "start" : "2026-12-10"
+  },
+  "moved" : "end",
+  "periodID" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21"
+}

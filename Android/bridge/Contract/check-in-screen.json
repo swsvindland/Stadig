@@ -1,0 +1,87 @@
+{
+  "benchmarkMeasure" : "distanceMeters",
+  "benchmarkRefused" : true,
+  "benchmarks" : [
+    {
+      "detail" : "Ride as far as you can in 12 minutes.",
+      "id" : "bike12min",
+      "label" : "12-minute bike"
+    }
+  ],
+  "canSave" : false,
+  "done" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  },
+  "draft" : {
+    "benchmark" : "bike12min",
+    "benchmarkID" : "93A6F1D8-27B4-4E5C-B0F9-6D1E7A84C250",
+    "benchmarkValue" : 5400.5,
+    "ids" : {
+      "deepSquatHold" : "0B7D2E94-6A1C-4F38-A5D0-9C4E8B73F162",
+      "toeTouch" : "E4C81F05-3B96-4D27-8A7E-51F0D6B92C3A"
+    },
+    "minutes" : 8,
+    "recordTime" : false,
+    "seconds" : 0,
+    "tests" : [
+      {
+        "painful" : false,
+        "rating" : 1,
+        "test" : "toeTouch"
+      },
+      {
+        "painful" : true,
+        "startedMillis" : 1792404030000,
+        "test" : "deepSquatHold"
+      }
+    ]
+  },
+  "minutes" : {
+    "lower" : 3,
+    "step" : 1,
+    "upper" : 29
+  },
+  "recorded" : true,
+  "refusedNews" : 2,
+  "seconds" : {
+    "lower" : 0,
+    "step" : 1,
+    "upper" : 59
+  },
+  "tests" : [
+    {
+      "hasResult" : true,
+      "instructions" : "Stand with your feet together and knees straight. Fold forward slowly and see how far down your fingertips reach.",
+      "label" : "Toe touch",
+      "needsResult" : false,
+      "painful" : false,
+      "rating" : 1,
+      "ratings" : [
+        "Knees",
+        "Shins",
+        "Ankles",
+        "Toes",
+        "Palms flat"
+      ],
+      "test" : "toeTouch",
+      "timed" : false
+    },
+    {
+      "hasResult" : false,
+      "holdEndsAtMillis" : 1792404090000,
+      "holdStartedMillis" : 1792404030000,
+      "instructions" : "Heels down, feet about shoulder width. Hold the bottom of a bodyweight squat as long as you comfortably can, up to 60 seconds.",
+      "label" : "Deep squat hold",
+      "needsResult" : true,
+      "painful" : true,
+      "ratings" : [
+
+      ],
+      "test" : "deepSquatHold",
+      "timed" : true
+    }
+  ]
+}
