@@ -65,8 +65,8 @@ class LiftAppModel(
     private val problemsWhileReady = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
 
     /**
-     * A read, or a tap on Today, that failed while the app was [AppState.Ready] (P77): the state stays Ready, and the problem
-     * is sent here once for whichever screen is showing to say.
+     * A read, a tap on Today or one of its sheets that failed while the app was [AppState.Ready] (P77): the state stays Ready,
+     * and the problem is sent here once for whichever screen is showing to say.
      */
     val problems: SharedFlow<BridgeProblem> = problemsWhileReady.asSharedFlow()
 
@@ -192,8 +192,9 @@ class LiftAppModel(
 
     /**
      * A tap on Today that writes, with the clock and zone of now. An answer sets [AppState.Ready] with its status, whose
-     * revision has the screens read again. A failure leaves the state as it was and goes out on [problems]: nothing was
-     * saved, so the same tap can be made again.
+     * revision has the screens read again. A failure leaves the state as it was and goes out on [problems]. The same tap can
+     * then be made again. Most answers are one save, and a save that fails keeps nothing. The sauna's can be two, and the gym
+     * can be kept without the settings after it: the answer is in then, and the tap made again saves nothing more.
      */
     suspend fun todayAnswer(request: TodayRequest): BridgeResult<AppStatus> {
         val zoneId = knownZone()
@@ -201,6 +202,42 @@ class LiftAppModel(
         when (result) {
             is BridgeResult.Ok -> if (!closed) current.value = AppState.Ready(result.value)
             is BridgeResult.Failed -> if (!closed) problemsWhileReady.tryEmit(result.problem)
+        }
+        return result
+    }
+
+    /** The life mode sheet after [request], with the clock and zone of now. See [sheet] for what a save does. */
+    suspend fun lifeMode(request: LifeModeRequest): BridgeResult<LifeModeScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.lifeMode(request, at, zoneId) }
+
+    /** The activity sheet after [request], as [lifeMode]. */
+    suspend fun activity(request: ActivityRequest): BridgeResult<ActivityScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.activity(request, at, zoneId) }
+
+    /** The check-in after [request], as [lifeMode]. */
+    suspend fun checkIn(request: CheckInRequest): BridgeResult<CheckInScreen> =
+        sheet({ it.done }) { at, zoneId -> bridge.checkIn(request, at, zoneId) }
+
+    /**
+     * One of Today's sheets. An answer whose [done] is set was a save: it sets [AppState.Ready] with that status, whose revision
+     * has the screens read again. Without one nothing was saved, and the state stays. A failure leaves the state as it was and
+     * goes out on [problems], and the sheet keeps its draft to send again.
+     *
+     * A life mode and an activity are one save each, and one that fails keeps nothing. A check-in can be three: the tests' results,
+     * the benchmark's, and the benchmark to open on next time. One that fails part way has kept those before it. Sent again, the
+     * draft's ids write over the same rows, but only for what the draft still has: a rating taken back in between leaves the
+     * result that was kept.
+     */
+    private suspend fun <Screen> sheet(
+        done: (Screen) -> AppStatus?,
+        call: suspend (nowMillis: Long, zoneId: String) -> BridgeResult<Screen>,
+    ): BridgeResult<Screen> {
+        val zoneId = knownZone()
+        val result = call(clock(), zoneId)
+        if (closed) return result
+        when (result) {
+            is BridgeResult.Ok -> done(result.value)?.let { current.value = AppState.Ready(it) }
+            is BridgeResult.Failed -> problemsWhileReady.tryEmit(result.problem)
         }
         return result
     }

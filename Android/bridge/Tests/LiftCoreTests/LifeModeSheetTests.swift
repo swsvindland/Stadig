@@ -1,0 +1,278 @@
+import BridgeSupport
+import ExerciseLibrary
+import Foundation
+import LiftEngine
+import SystemCore
+import Testing
+
+@testable import LiftCore
+@testable import SQLiteStore
+
+extension LiftCoreSuites {
+    /// A vacation, crunch mode, an injury or an illness, opened, changed, saved, ended and deleted (`SheetSuite`).
+    @Suite("Today's life mode sheet")
+    struct LifeModeSheetTests: SheetSuite {
+        @discardableResult
+        static func lifeMode(
+            _ app: LiftApp, _ action: String = "show", period: String? = nil, choice: String? = nil, draft: LifeModeDraftView? = nil,
+            moved: String? = nil, at millis: Int64 = now
+        ) throws -> LifeModeScreen {
+            let request = LifeModeRequest(action: action, periodID: period, choice: choice, draft: draft, moved: moved)
+            return try decoded(app.lifeModeJSON(requestJSON: BridgeJSON.string(request), nowMillis: millis, zoneID: Today.oslo))
+        }
+
+        static func periods(_ app: LiftApp) throws -> [LifeModePeriod] { try app.database.all(LifeModeRecord.self).map(\.period) }
+
+        /// An app with one period in it, and that period's sheet.
+        static func opened(_ kind: LifeModeKind, _ start: Int, _ end: Int?) throws -> (app: LiftApp, stored: LifeModePeriod, sheet: LifeModeScreen) {
+            let record = Today.lifeMode(kind, start, end)
+            let app = try Today.setUp { try $0.save([record]) }
+            return (app, record.period, try lifeMode(app, period: record.id.uuidString))
+        }
+
+        static let knee = Injury(parts: [InjuredPart(.knee, side: .left)], severity: .moderate)
+
+        @Test func aNewVacationOpensAWeekOut() throws {
+            let app = try Today.setUp()
+            let before = app.revision
+            let sheet = try Self.lifeMode(app, choice: "vacation")
+            #expect(sheet.draft.kind == "vacation" && sheet.draft.start == "2026-12-23" && sheet.draft.end == "2026-12-29")
+            #expect(sheet.until == "2026-12-29" && !sheet.draft.openEnded && !sheet.allowsOpenEnd)
+            #expect(sheet.isNew && sheet.canSave && !sheet.canEnd && sheet.setAside == nil && sheet.done == nil)
+            #expect(sheet.title == LifeModeKind.vacation.label)
+            #expect(sheet.draft.crunch == nil && sheet.draft.injury == nil && sheet.draft.illness == nil)
+            #expect(try app.revision == before && Self.periods(app).isEmpty, "opening it saves nothing")
+        }
+
+        @Test func eachKindOpensOnItsOwnPart() throws {
+            let app = try Today.setUp()
+            let crunch = try Self.lifeMode(app, choice: "crunch")
+            #expect(crunch.draft.crunch == CrunchView(minutes: 20, equipment: "hotelGym", food: "mixed", exempt: false))
+            #expect(
+                crunch.draft.start == "2026-12-16" && crunch.draft.end == "2026-12-22" && !crunch.canEnd, "it isn't saved, so there's no end to it")
+            let injury = try Self.lifeMode(app, choice: "injury")
+            #expect(injury.draft.injury == InjuryDraftView(parts: [], severity: "mild", note: ""))
+            #expect(injury.draft.openEnded && injury.allowsOpenEnd && injury.draft.end == nil && injury.until == "2026-12-22")
+            let illness = try Self.lifeMode(app, choice: "illness")
+            #expect(illness.draft.illness == "aboveNeck" && illness.canSave && illness.draft.openEnded)
+        }
+
+        @Test func theSheetsChoicesAreTheEngines() throws {
+            let sheet = try Self.lifeMode(try Today.setUp(), choice: "injury")
+            #expect(sheet.minutes == LifeModeChoice.crunchMinutes)
+            #expect(sheet.equipment == EquipmentAccess.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) })
+            #expect(sheet.food == FoodControl.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) })
+            #expect(sheet.joints == Joint.allCases.map { JointOption(id: $0.rawValue, label: $0.label, paired: $0.isPaired) })
+            #expect(sheet.sides == BodySide.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) })
+            #expect(sheet.severities == InjurySeverity.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: nil) })
+            #expect(sheet.illnesses == IllnessKind.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label, detail: $0.detail) })
+        }
+
+        @Test func movingTheStartPastTheEndTakesTheEndAlong() throws {
+            let app = try Today.setUp()
+            let draft = try Self.lifeMode(app, choice: "vacation").draft
+            let moved = try Self.lifeMode(app, draft: Self.with(draft) { $0.start = "2026-12-31" }, moved: "start")
+            #expect(moved.draft.start == "2026-12-31" && moved.draft.end == "2026-12-31" && moved.until == "2026-12-31" && moved.canSave)
+        }
+
+        @Test func movingTheEndBeforeTheStartStopsAtTheStart() throws {
+            let app = try Today.setUp()
+            let draft = try Self.lifeMode(app, choice: "vacation").draft
+            let moved = try Self.lifeMode(app, draft: Self.with(draft) { $0.end = "2026-12-20" }, moved: "end")
+            #expect(moved.draft.start == "2026-12-23" && moved.draft.end == "2026-12-23")
+        }
+
+        @Test func anInjuryNeedsAPart() throws {
+            let app = try Today.setUp()
+            let empty = try Self.lifeMode(app, choice: "injury")
+            #expect(!empty.canSave && empty.setAside == nil)
+            // Asked to save it all the same, nothing is saved and the sheet stays.
+            let refused = try Self.lifeMode(app, "save", draft: empty.draft)
+            #expect(try refused.done == nil && Self.periods(app).isEmpty)
+            let draft = Self.with(empty.draft) { $0.injury?.parts = [InjuredPartView(joint: "knee", side: "left")] }
+            let hurt = try Self.lifeMode(app, draft: draft)
+            #expect(hurt.canSave && (hurt.setAside ?? 0) > 0)
+            #expect(hurt.setAside == Injury(parts: [InjuredPart(.knee, side: .left)], severity: .mild).setAside(from: app.catalog).count)
+            // There's one lower back, whichever side is said.
+            let back = try Self.lifeMode(app, draft: Self.with(draft) { $0.injury?.parts = [InjuredPartView(joint: "lowerBack", side: "left")] })
+            #expect(back.draft.injury?.parts == [InjuredPartView(joint: "lowerBack", side: "both")])
+        }
+
+        /// "Until it's better", off and on again: the end picked in between is still there, and only the switch says whether it counts.
+        @Test func openEndedKeepsTheEndForLater() throws {
+            let app = try Today.setUp()
+            let opened = try Self.lifeMode(app, choice: "illness")
+            let until = try Self.lifeMode(app, draft: Self.with(opened.draft) { $0.openEnded = false })
+            #expect(!until.draft.openEnded && until.draft.end == nil && until.until == "2026-12-22" && until.canSave)
+            let picked = try Self.lifeMode(app, draft: Self.with(until.draft) { $0.end = "2026-12-18" }, moved: "end")
+            let open = try Self.lifeMode(app, draft: Self.with(picked.draft) { $0.openEnded = true })
+            #expect(open.draft.openEnded && open.draft.end == "2026-12-18")
+            #expect(try Self.lifeMode(app, "save", draft: open.draft).done != nil)
+            #expect(try Self.periods(app).map(\.end) == [nil])
+            // A vacation can't be: said or not, it has the end its picker shows.
+            let vacation = try Self.lifeMode(app, choice: "vacation").draft
+            #expect(try !Self.lifeMode(app, draft: Self.with(vacation) { $0.openEnded = true }).draft.openEnded)
+        }
+
+        @Test func savingTwiceKeepsOnePeriod() throws {
+            let app = try Today.setUp()
+            let opened = try Self.lifeMode(app, choice: "crunch")
+            let draft = Self.with(opened.draft) {
+                $0.crunch = CrunchView(minutes: 30, equipment: "homeGym", food: "eatingOut", exempt: true)
+                $0.end = "2026-12-20"
+            }
+            let first = try #require(try Self.lifeMode(app, "save", draft: draft, at: Self.now + 1_000).done)
+            #expect(first.onboarded && first.revision == app.revision)
+            #expect(try Self.lifeMode(app, "save", draft: draft, at: Self.now + 1_300).done != nil)
+            let saved = try #require(try Self.periods(app).first)
+            #expect(try Self.periods(app).count == 1)
+            let dials = CrunchDials(minutesAvailable: 30, equipment: .homeGym, food: .eatingOut, exemptFromDiscipline: true)
+            #expect(saved.kind == .crunch(dials) && saved.start == Today.december(16) && saved.end == Today.december(20))
+            #expect(saved.createdBy == .liftTrack && saved.updatedAt == Self.date(Self.now + 1_300) && saved.id.uuidString == draft.id)
+            let banners = try Today.today(app, Self.now + 2_000).banners
+            #expect(banners.map(\.id) == [draft.id] && banners.first?.crunchMinutes == 30)
+            // Opened again from its banner, it's no longer new.
+            let again = try Self.lifeMode(app, period: draft.id)
+            #expect(!again.isNew && again.canEnd && again.draft == draft)
+        }
+
+        /// What the sheet doesn't show of a period it changes: the exercises allowed and set aside by hand, and the app that made it.
+        @Test func anEditKeepsTheInjurysOverrides() throws {
+            var injury = Self.knee
+            injury.allowed = ["a"]
+            injury.removed = ["b"]
+            let stored = LifeModePeriod(kind: .injury(injury), start: Today.december(10), createdBy: .macroTrack, updatedAt: Today.noonDate)
+            let app = try Today.setUp { try $0.save([LifeModeRecord(stored)]) }
+            let sheet = try Self.lifeMode(app, period: stored.id.uuidString)
+            #expect(sheet.draft.injury == InjuryDraftView(parts: [InjuredPartView(joint: "knee", side: "left")], severity: "moderate", note: ""))
+            let draft = Self.with(sheet.draft) {
+                $0.injury?.severity = "severe"
+                $0.injury?.note = "Slipped"
+            }
+            #expect(try Self.lifeMode(app, "save", draft: draft).done != nil)
+            let saved = try #require(try Self.periods(app).first)
+            injury.severity = .severe
+            injury.note = "Slipped"
+            #expect(saved.kind == .injury(injury) && saved.createdBy == .macroTrack && saved.updatedAt == Self.date(Self.now))
+        }
+
+        @Test func endingAVacationOnItsFirstDayCallsItOff() throws {
+            let (app, stored, sheet) = try Self.opened(.vacation, 16, 20)
+            #expect(sheet.canEnd && !sheet.isNew)
+            #expect(try Today.today(app, Self.now).banners.count == 1)
+            let done = try #require(try Self.lifeMode(app, "end", draft: sheet.draft).done)
+            let kept = try #require(try Self.periods(app).first)
+            #expect(kept.id == stored.id && kept.deletedAt == Self.date(Self.now))
+            #expect(try Today.today(app, Self.now).banners.isEmpty)
+            // Tapped twice: it's off already, so the sheet closes and nothing more is written.
+            #expect(try Self.lifeMode(app, "end", draft: sheet.draft, at: Self.now + 300).done == done)
+        }
+
+        @Test func endingAnInjuryOnItsFirstDayKeepsToday() throws {
+            let (app, _, sheet) = try Self.opened(.injury(Self.knee), 16, nil)
+            #expect(try Self.lifeMode(app, "end", draft: sheet.draft).done != nil)
+            let kept = try #require(try Self.periods(app).first)
+            #expect(kept.end == Today.december(16) && !kept.isDeleted)
+        }
+
+        @Test func endingOneThatStartedEarlierEndsYesterday() throws {
+            let (app, _, sheet) = try Self.opened(.injury(Self.knee), 10, nil)
+            // With what was changed before it, as iOS ends the period in its sheet.
+            #expect(try Self.lifeMode(app, "end", draft: Self.with(sheet.draft) { $0.injury?.severity = "severe" }).done != nil)
+            let kept = try #require(try Self.periods(app).first)
+            #expect(kept.end == Today.december(15) && kept.updatedAt == Self.date(Self.now))
+            #expect(kept.kind == .injury(Self.with(Self.knee) { $0.severity = .severe }))
+        }
+
+        /// "It's better", with the joint that hurt unticked first: the injury in the sheet says nowhere, which can't be kept, so the stored
+        /// one ends. On iOS nothing happens, and nothing says so.
+        @Test(arguments: [(10, 15), (16, 16)]) func anInjuryWithNoPartLeftStillEnds(start: Int, end: Int) throws {
+            let (app, stored, sheet) = try Self.opened(.injury(Self.knee), start, nil)
+            let draft = Self.with(sheet.draft) {
+                $0.injury?.parts = []
+                $0.injury?.severity = "severe"
+            }
+            let shown = try Self.lifeMode(app, draft: draft)
+            #expect(!shown.canSave && shown.canEnd)
+            #expect(try Self.lifeMode(app, "end", draft: draft).done != nil)
+            let kept = try #require(try Self.periods(app).first)
+            #expect(kept.end == Today.december(end) && !kept.isDeleted && kept.updatedAt == Self.date(Self.now))
+            #expect(kept.kind == stored.kind && kept.start == stored.start)
+        }
+
+        /// "End it now" is only offered where it does something: with nothing in the sheet to keep, and a stored one still to come.
+        @Test func noEndIsOfferedThatWouldDoNothing() throws {
+            let (app, stored, sheet) = try Self.opened(.injury(Self.knee), 20, nil)
+            let draft = Self.with(sheet.draft) { $0.start = "2026-12-16" }
+            #expect(try Self.lifeMode(app, draft: draft, moved: "start").canEnd)
+            let nowhere = Self.with(draft) { $0.injury?.parts = [] }
+            #expect(try !Self.lifeMode(app, draft: nowhere).canEnd)
+            #expect(try Self.lifeMode(app, "end", draft: nowhere).done == nil)
+            #expect(try Self.periods(app) == [stored])
+        }
+
+        @Test func oneStillToComeHasNothingToEnd() throws {
+            let (app, stored, sheet) = try Self.opened(.vacation, 20, 24)
+            #expect(!sheet.canEnd)
+            #expect(try Self.lifeMode(app, "end", draft: sheet.draft).done == nil)
+            #expect(try Self.periods(app).map(\.end) == [stored.end])
+        }
+
+        @Test func deleteLeavesATombstone() throws {
+            let (app, stored, sheet) = try Self.opened(.illness(.systemic), 14, nil)
+            // As it was stored: what was changed in the sheet goes with it.
+            let draft = Self.with(sheet.draft) { $0.illness = "aboveNeck" }
+            let done = try #require(try Self.lifeMode(app, "delete", draft: draft).done)
+            #expect(try Self.periods(app) == [stored.deleted(at: Self.date(Self.now))])
+            #expect(try Self.lifeMode(app, "delete", draft: draft, at: Self.now + 300).done == done)
+        }
+
+        /// A Save or an End that was already on its way when the period was deleted, or called off by its End: it stays deleted, and the sheet
+        /// closes.
+        @Test(arguments: ["delete", "end"]) func nothingBringsADeletedPeriodBack(_ off: String) throws {
+            let (app, stored, sheet) = try Self.opened(.vacation, 16, 20)
+            let done = try #require(try Self.lifeMode(app, off, draft: sheet.draft).done)
+            for (index, action) in ["save", "end", "delete"].enumerated() {
+                let late = try Self.lifeMode(app, action, draft: sheet.draft, at: Self.now + Int64(index + 1) * 300)
+                #expect(late.done == done, "\(action): closed, with nothing written")
+            }
+            #expect(try Self.periods(app) == [stored.deleted(at: Self.date(Self.now))])
+        }
+
+        /// A new period isn't stored either, and isn't one that was deleted: its first Save is what stores it.
+        @Test func aNewPeriodSavesBesideADeletedOne() throws {
+            let (app, stored, sheet) = try Self.opened(.vacation, 16, 20)
+            try Self.lifeMode(app, "delete", draft: sheet.draft)
+            let new = try Self.lifeMode(app, choice: "illness").draft
+            // Nothing to end until it's saved.
+            #expect(try Self.lifeMode(app, "end", draft: new).done == nil)
+            #expect(try Self.lifeMode(app, "save", draft: new).done != nil)
+            let periods = try Self.periods(app)
+            #expect(periods.count == 2 && periods.first { $0.id == stored.id }?.isDeleted == true)
+            #expect(periods.first { $0.id.uuidString == new.id }?.isDeleted == false)
+        }
+
+        @Test func aLifeModeRequestThatSaysTooLittleIsRefused() throws {
+            let app = try Today.setUp()
+            let draft = try Self.lifeMode(app, choice: "injury").draft
+            func refused(_ what: String, moved: String? = nil, _ change: @escaping (inout LifeModeDraftView) -> Void) -> (String, () throws -> Void) {
+                (what, { try Self.lifeMode(app, draft: Self.with(draft, change), moved: moved) })
+            }
+            try Self.expectInvalid(
+                app,
+                [
+                    ("no kind", { try Self.lifeMode(app) }), ("an unknown kind", { try Self.lifeMode(app, choice: "holiday") }),
+                    ("no such period", { try Self.lifeMode(app, period: UUID().uuidString) }),
+                    ("not an id", { try Self.lifeMode(app, period: "one") }),
+                    ("an unknown action", { try Self.lifeMode(app, "pause", draft: draft) }),
+                    ("nothing to save", { try Self.lifeMode(app, "save", choice: "vacation") }),
+                    refused("an unknown date", moved: "middle", { _ in }), refused("no end to move", moved: "end", { _ in }),
+                    refused("a draft's id", { $0.id = "one" }), refused("a draft's day", { $0.start = "Monday" }),
+                    refused("a draft's kind", { $0.kind = "holiday" }), refused("no injury", { $0.injury = nil }),
+                    refused("no dials", { $0.kind = "crunch" }), refused("no illness", { $0.kind = "illness" }),
+                    refused("a joint", { $0.injury?.parts = [InjuredPartView(joint: "tail", side: "both")] }),
+                    refused("a severity", { $0.injury?.severity = "awful" }),
+                ])
+        }
+    }
+}

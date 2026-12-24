@@ -127,6 +127,16 @@ class ContractTest {
     fun theTodayRequestDecodesAndEncodesBack() = assertRoundTrips<TodayRequest>("today-request.json")
 
     @Test
+    fun theSheetsDecodeAndEncodeBack() {
+        assertRoundTrips<LifeModeRequest>("life-mode-request.json")
+        assertRoundTrips<LifeModeScreen>("life-mode-screen.json")
+        assertRoundTrips<ActivityRequest>("activity-request.json")
+        assertRoundTrips<ActivityScreen>("activity-screen.json")
+        assertRoundTrips<CheckInRequest>("check-in-request.json")
+        assertRoundTrips<CheckInScreen>("check-in-screen.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -567,6 +577,12 @@ class ContractTest {
                 "today-screen.json" to typeOf<TodayScreen>(),
                 "today-screen-empty.json" to typeOf<TodayScreen>(),
                 "today-request.json" to typeOf<TodayRequest>(),
+                "life-mode-request.json" to typeOf<LifeModeRequest>(),
+                "life-mode-screen.json" to typeOf<LifeModeScreen>(),
+                "activity-request.json" to typeOf<ActivityRequest>(),
+                "activity-screen.json" to typeOf<ActivityScreen>(),
+                "check-in-request.json" to typeOf<CheckInRequest>(),
+                "check-in-screen.json" to typeOf<CheckInScreen>(),
                 "session-request.json" to typeOf<SessionRequest>(),
                 "finish-request.json" to typeOf<FinishRequest>(),
                 "finish-result.json" to typeOf<FinishResult>(),
@@ -720,7 +736,6 @@ class ContractTest {
                                 ChoiceOption("mostly", "Mostly", detail = null),
                             ),
                         classes = listOf(WeekClassView(TODAY_CLASS, "2026-10-13", "BJJ", "Evening")),
-                        logOtherStartMillis = 1_792_339_200_000,
                     ),
             )
 

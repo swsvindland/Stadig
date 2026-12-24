@@ -1,0 +1,87 @@
+{
+  "allowsOpenEnd" : true,
+  "canEnd" : true,
+  "canSave" : true,
+  "done" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  },
+  "draft" : {
+    "id" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+    "injury" : {
+      "note" : "Slipped on the stairs",
+      "parts" : [
+        {
+          "joint" : "knee",
+          "side" : "left"
+        },
+        {
+          "joint" : "lowerBack",
+          "side" : "both"
+        }
+      ],
+      "severity" : "moderate"
+    },
+    "kind" : "injury",
+    "openEnded" : true,
+    "start" : "2026-12-10"
+  },
+  "equipment" : [
+    {
+      "id" : "hotelGym",
+      "label" : "Hotel gym"
+    }
+  ],
+  "food" : [
+    {
+      "id" : "eatingOut",
+      "label" : "Eating out"
+    }
+  ],
+  "illnesses" : [
+    {
+      "detail" : "Light training is usually fine.",
+      "id" : "aboveNeck",
+      "label" : "Head cold"
+    }
+  ],
+  "isNew" : false,
+  "joints" : [
+    {
+      "id" : "lowerBack",
+      "label" : "Lower back",
+      "paired" : false
+    },
+    {
+      "id" : "knee",
+      "label" : "Knee",
+      "paired" : true
+    }
+  ],
+  "minutes" : [
+    0,
+    15,
+    20
+  ],
+  "setAside" : 42,
+  "severities" : [
+    {
+      "id" : "moderate",
+      "label" : "Moderate"
+    }
+  ],
+  "sides" : [
+    {
+      "id" : "left",
+      "label" : "Left"
+    },
+    {
+      "id" : "both",
+      "label" : "Both"
+    }
+  ],
+  "title" : "Injury",
+  "until" : "2026-12-16"
+}

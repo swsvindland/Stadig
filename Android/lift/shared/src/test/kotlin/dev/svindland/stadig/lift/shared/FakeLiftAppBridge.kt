@@ -29,6 +29,10 @@ class FakeLiftAppBridge(
     /** What [todayAnswer], a tap on Today, answers with. */
     val tapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
+    val lifeModeAnswers = ConcurrentLinkedQueue<BridgeResult<LifeModeScreen>>()
+    val activityAnswers = ConcurrentLinkedQueue<BridgeResult<ActivityScreen>>()
+    val checkInAnswers = ConcurrentLinkedQueue<BridgeResult<CheckInScreen>>()
+
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
@@ -36,6 +40,9 @@ class FakeLiftAppBridge(
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val tapCalls = mutableListOf<TodayRequest>()
+    val lifeModeCalls = mutableListOf<LifeModeRequest>()
+    val activityCalls = mutableListOf<ActivityRequest>()
+    val checkInCalls = mutableListOf<CheckInRequest>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -149,6 +156,39 @@ class FakeLiftAppBridge(
         tapCalls += request
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(tapAnswers.poll()) { "No answer to a tap queued" }
+    }
+
+    override suspend fun lifeMode(
+        request: LifeModeRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LifeModeScreen> {
+        log += "lifeMode:${request.action}"
+        lifeModeCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(lifeModeAnswers.poll()) { "No life mode answer queued" }
+    }
+
+    override suspend fun activity(
+        request: ActivityRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityScreen> {
+        log += "activity"
+        activityCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(activityAnswers.poll()) { "No activity answer queued" }
+    }
+
+    override suspend fun checkIn(
+        request: CheckInRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<CheckInScreen> {
+        log += "checkIn"
+        checkInCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(checkInAnswers.poll()) { "No check-in answer queued" }
     }
 
     /** The last answer repeats once the queue runs dry, so a test queues only what changes. */

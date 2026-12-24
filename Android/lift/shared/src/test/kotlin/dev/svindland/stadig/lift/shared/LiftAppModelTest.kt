@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.BridgeJson
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -323,6 +324,77 @@ class LiftAppModelTest {
             assertEquals(listOf<BridgeProblem>(BridgeProblem.Storage), problems)
         }
 
+    /** Each of the sheets, answered from its golden file with [done] as its status, and the request that asked for it. */
+    private fun sheets(
+        model: LiftAppModel,
+        done: AppStatus?,
+    ): List<suspend () -> BridgeResult<*>> {
+        fake.lifeModeAnswers += BridgeResult.Ok(golden<LifeModeScreen>("life-mode-screen.json").copy(done = done))
+        fake.activityAnswers += BridgeResult.Ok(golden<ActivityScreen>("activity-screen.json").copy(done = done))
+        fake.checkInAnswers += BridgeResult.Ok(golden<CheckInScreen>("check-in-screen.json").copy(done = done))
+        return listOf(
+            { model.lifeMode(NEW_VACATION) },
+            { model.activity(LOG_ACTIVITY) },
+            { model.checkIn(OPEN_CHECK_IN) },
+        )
+    }
+
+    private inline fun <reified T> golden(name: String): T =
+        BridgeJson.decodeFromString(checkNotNull(javaClass.classLoader?.getResource(name)) { name }.readText())
+
+    /** The revision that comes with it is what has Today read itself again. */
+    @Test
+    fun aSaveThatWorksSetsTheStatus() =
+        runTest {
+            val model = readyModel()
+            val before = model.state.value
+            for (call in sheets(model, done = AppStatus(true, 9, null, "2026-12-12"))) {
+                assertTrue(call() is BridgeResult.Ok)
+                assertEquals(AppState.Ready(AppStatus(true, 9, null, "2026-12-12")), model.state.value)
+                fake.statusAnswers += BridgeResult.Ok((before as AppState.Ready).status)
+                model.refresh()
+                advanceUntilIdle()
+                assertEquals(before, model.state.value)
+            }
+            assertEquals(listOf(NEW_VACATION), fake.lifeModeCalls)
+            assertEquals(listOf(LOG_ACTIVITY), fake.activityCalls)
+            assertEquals(listOf(OPEN_CHECK_IN), fake.checkInCalls)
+        }
+
+    @Test
+    fun aShowSetsNothing() =
+        runTest {
+            val model = readyModel()
+            val before = model.state.value
+            for (call in sheets(model, done = null)) {
+                assertTrue(call() is BridgeResult.Ok)
+                assertEquals(before, model.state.value)
+            }
+        }
+
+    /** As a tap on Today that fails: what was typed is still in the sheet, to be saved again. */
+    @Test
+    fun aSheetThatFailsKeepsReadyAndSaysSo() =
+        runTest {
+            val model = readyModel()
+            val before = model.state.value
+            val problems = mutableListOf<BridgeProblem>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                model.problems.collect { problems += it }
+            }
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.lifeModeAnswers += failed
+            fake.activityAnswers += failed
+            fake.checkInAnswers += failed
+            assertEquals(failed, model.lifeMode(NEW_VACATION))
+            assertEquals(failed, model.activity(LOG_ACTIVITY))
+            assertEquals(failed, model.checkIn(OPEN_CHECK_IN))
+            advanceUntilIdle()
+            assertTrue(before is AppState.Ready)
+            assertEquals(before, model.state.value)
+            assertEquals(List<BridgeProblem>(3) { BridgeProblem.Storage }, problems)
+        }
+
     @Test
     fun aSessionAnswerMovesTheStatus() =
         runTest {
@@ -482,6 +554,9 @@ class LiftAppModelTest {
             fake.completeAnswers += failed
             fake.todayAnswers += failed
             fake.tapAnswers += failed
+            fake.lifeModeAnswers += failed
+            fake.activityAnswers += failed
+            fake.checkInAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -492,6 +567,9 @@ class LiftAppModelTest {
                 model.completeOnboarding(ANSWERS)
                 model.today(null)
                 model.todayAnswer(PUT_AWAY)
+                model.lifeMode(NEW_VACATION)
+                model.activity(LOG_ACTIVITY)
+                model.checkIn(OPEN_CHECK_IN)
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
                 model.summary("session-1")
@@ -503,7 +581,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(9) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(12) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -547,6 +625,9 @@ class LiftAppModelTest {
             fake.completeAnswers += failed
             fake.todayAnswers += failed
             fake.tapAnswers += failed
+            fake.lifeModeAnswers += failed
+            fake.activityAnswers += failed
+            fake.checkInAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -558,6 +639,9 @@ class LiftAppModelTest {
                     { model.completeOnboarding(ANSWERS) },
                     { model.today(null) },
                     { model.todayAnswer(PUT_AWAY) },
+                    { model.lifeMode(NEW_VACATION) },
+                    { model.activity(LOG_ACTIVITY) },
+                    { model.checkIn(OPEN_CHECK_IN) },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
                     { model.summary("session-1") },
@@ -924,6 +1008,22 @@ class LiftAppModelTest {
                 day = null,
                 went = null,
                 actionID = null,
+            )
+
+        val NEW_VACATION =
+            LifeModeRequest(action = "show", periodID = null, choice = "vacation", draft = null, moved = null)
+
+        val LOG_ACTIVITY =
+            ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)
+
+        val OPEN_CHECK_IN =
+            CheckInRequest(
+                save = false,
+                changed = null,
+                test = null,
+                text = null,
+                benchmark = null,
+                draft = null,
             )
 
         val ANSWERS =

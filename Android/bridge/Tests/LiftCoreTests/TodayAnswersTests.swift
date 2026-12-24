@@ -68,6 +68,33 @@ extension LiftCoreSuites {
             #expect(try Today.today(app, Self.now).recovery == nil)
         }
 
+        /// The gym is kept and the settings that point at it aren't: the answer is in all the same. Answered again it saves nothing
+        /// more, and it isn't asked about any more.
+        @Test func aSaunaAnsweredWhenOnlyTheGymIsKept() throws {
+            let app = try Self.unasked()
+            // The gym found is the one there is; the settings name another, so the answer saves them too.
+            var settings = try #require(app.read).settings
+            settings.gymID = UUID()
+            settings.updatedAt = Self.date(Self.now + 1_000)
+            try app.save([settings])
+            #expect(try Today.today(app, Self.now + 1_000).recovery != nil)
+            let before = app.revision
+
+            app.beforeSave = { type in
+                if type == LiftSettings.self { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+            }
+            let tap = Self.request("recovery", rooms: ["sauna"])
+            #expect(throws: LiftCoreError.self) { try Self.answer(app, tap, at: Self.now + 2_000) }
+            app.beforeSave = nil
+            let gyms = try app.database.all(Gym.self)
+            #expect(gyms.count == 1 && gyms.first?.recoveryAnswered == true && gyms.first?.apparatus.contains(.sauna) == true)
+            #expect(app.revision == before + 1)
+
+            #expect(try Self.answer(app, tap, at: Self.now + 3_000).revision == before + 1)
+            #expect(try app.database.all(Gym.self) == gyms)
+            #expect(try Today.today(app, Self.now + 4_000).recovery == nil)
+        }
+
         // MARK: The week's questions
 
         /// Monday 2026-11-30 12:00 in Oslo.
@@ -135,9 +162,7 @@ extension LiftCoreSuites {
             let app = try Self.twoWeeks()
             #expect(try Today.today(app, Self.now).weekQuestions?.classes.map(\.day) == ["2026-12-10"])
             let first = try Self.answer(app, Self.classTap(true))
-            // Again, and Didn't from a screen that hadn't heard: it's logged, so neither is a question any more.
             #expect(try Self.answer(app, Self.classTap(true), at: Self.now + 1_000) == first)
-            #expect(try Self.answer(app, Self.classTap(false), at: Self.now + 2_000) == first)
             let logs = try app.database.all(ActivityRecord.self).filter { $0.log.start > Self.date(try Today.decemberAt(4)) }
             let log = try #require(logs.first?.log)
             #expect(logs.count == 1)
@@ -145,7 +170,21 @@ extension LiftCoreSuites {
             #expect(log.type == .bjj && log.minutes == 90 && log.intensity == 8)
             #expect(log.source == .declared(try #require(UUID(uuidString: Today.bjjID))))
             #expect(try Self.weeks(app).isEmpty)
-            #expect(try Today.today(app, Self.now + 3_000).weekQuestions?.classes.isEmpty == true)
+            #expect(try Today.today(app, Self.now + 2_000).weekQuestions?.classes.isEmpty == true)
+        }
+
+        /// From a screen that hadn't heard it was logged: kept as the answer it is, as iOS does, and the log stays.
+        @Test func didntOnALoggedClassIsKept() throws {
+            let app = try Self.twoWeeks()
+            let went = try Self.answer(app, Self.classTap(true))
+            let logs = try app.database.all(ActivityRecord.self).count
+            let didnt = try Self.answer(app, Self.classTap(false), at: Self.now + 1_000)
+            #expect(didnt.revision == went.revision + 1)
+            let skipped = [ClassDay(recurringID: try #require(UUID(uuidString: Today.bjjID)), day: Today.december(10))]
+            #expect(try Self.weeks(app).map(\.skipped) == [skipped])
+            #expect(try app.database.all(ActivityRecord.self).count == logs)
+            // Said again, it's the answer there is.
+            #expect(try Self.answer(app, Self.classTap(false), at: Self.now + 2_000) == didnt)
         }
 
         @Test func didntTwiceSkipsOnce() throws {
@@ -243,6 +282,10 @@ extension LiftCoreSuites {
                 Self.request("recovered", week: "2026-12-07", recovered: "maybe"),
                 Self.request("class", week: "2026-12-07", recurring: Today.bjjID, day: "2026-12-10"),
                 Self.request("class", week: "2026-12-07", recurring: Today.bjjID, day: "Thursday", went: true),
+                Self.request("class", recurring: Today.bjjID, day: "2026-12-10", went: true),
+                Self.request("class", recurring: Today.bjjID, day: "2026-12-10", went: false),
+                Self.request("class", week: "2026-12-10", recurring: Today.bjjID, day: "2026-12-10", went: true),
+                Self.request("class", week: "2026-12-10", recurring: Today.bjjID, day: "2026-12-10", went: false),
             ]
             for request in refused {
                 let error = #expect(throws: LiftCoreError.self) { try Self.answer(app, request) }
