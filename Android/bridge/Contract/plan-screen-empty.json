@@ -1,0 +1,14 @@
+{
+  "canStartAssessment" : true,
+  "life" : [
+    {
+      "kind" : "injury",
+      "periodID" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
+      "start" : "2026-12-10"
+    }
+  ],
+  "options" : {
+    "autoPrioritise" : true,
+    "planNextBlock" : false
+  }
+}

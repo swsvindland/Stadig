@@ -314,6 +314,27 @@ class LiftAppModel(
         return result
     }
 
+    /** Plan, with the clock and zone of now. Nothing Plan asks here saves anything, so the state doesn't move. */
+    suspend fun plan(): BridgeResult<PlanScreen> {
+        val zoneId = knownZone()
+        return bridge.plan(clock(), zoneId)
+    }
+
+    /** A day of the block [mesocycleId] in full, as [plan]. An answer without a day closes its page: the block or the day has gone. */
+    suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+    ): BridgeResult<PlanDayScreen> {
+        val zoneId = knownZone()
+        return bridge.planDay(mesocycleId, dayId, clock(), zoneId)
+    }
+
+    /** What a lift can be swapped for until the block ends, as [plan]. */
+    suspend fun programSwap(request: ProgramSwapRequest): BridgeResult<ProgramSwapScreen> {
+        val zoneId = knownZone()
+        return bridge.programSwap(request, clock(), zoneId)
+    }
+
     /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless

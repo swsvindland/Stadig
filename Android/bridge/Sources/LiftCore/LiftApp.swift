@@ -259,6 +259,11 @@ public final class LiftApp {
         var lifeModes: [LifeModePeriod]
         var analysis: LiftAnalysis?
         var snapshot: LiftSnapshot?
+        /// The plan rebuilt for what changed since it was made. Ask `Replan.offered` for the one to show: this doesn't know of a
+        /// session running.
+        var replanFound: ReplanTarget?
+        /// What a session could end with in the gym of the day. Ask `HeatDose.offered` whether one is long enough.
+        var heatOffer: HeatDose.Offer?
         /// The day `analysis` is for, and the zone it was made in: an activity's day is the one where the person is.
         var analysedOn: Day
         var analysedIn: TimeZone
@@ -332,14 +337,23 @@ public final class LiftApp {
         guard let profile = state.profile else {
             state.analysis = nil
             state.snapshot = nil
+            state.replanFound = nil
+            state.heatOffer = nil
             return
         }
         let input = liftState(state, profile: profile, moment)
         let analysis = Analyst.analyse(input)
         state.analysis = analysis
-        state.snapshot = LiftSnapshot(
+        let snapshot = LiftSnapshot(
             profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, mesocycles: state.mesocycles, nutrition: nil,
             analysis: analysis, bodyweightKg: input.effectiveBodyweight, today: moment.today)
+        state.snapshot = snapshot
+        state.replanFound = Replan.target(
+            current: analysis.mesocycle, block: analysis.block, upcoming: analysis.upcoming, sessions: state.sessions,
+            schedule: profile.schedule, phases: [], settings: state.settings, today: moment.today)
+        state.heatOffer = HeatDose.offer(
+            catalog: catalog.all, availability: snapshot.gymForToday.availability, history: analysis.heat,
+            fahrenheit: LiveSessionBuilder.fahrenheit(snapshot))
     }
 
     // MARK: Writing

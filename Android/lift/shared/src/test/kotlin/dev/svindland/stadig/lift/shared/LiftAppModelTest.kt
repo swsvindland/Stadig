@@ -717,6 +717,37 @@ class LiftAppModelTest {
             assertEquals(listOf(StatusCall(now + 5_000, "Europe/Oslo")), fake.todayCalls)
         }
 
+    /** Nothing Plan asks saves anything, so the state stays, whatever the answer. */
+    @Test
+    fun planAsksWithTheDevicesZone() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val plan = BridgeResult.Ok(golden<PlanScreen>("plan-screen.json"))
+            val day = BridgeResult.Ok(golden<PlanDayScreen>("plan-day-screen.json"))
+            val swap = BridgeResult.Ok(golden<ProgramSwapScreen>("program-swap-screen.json"))
+            fake.planAnswers += plan
+            fake.planDayAnswers += day
+            fake.programSwapAnswers += swap
+            assertEquals(plan, model.plan())
+            now = NOW + 1_000
+            assertEquals(day, model.planDay("block-1", "day-1"))
+            now = NOW + 2_000
+            assertEquals(swap, model.programSwap(SWAP_A_LIFT))
+            assertEquals(listOf(0, 1_000, 2_000).map { StatusCall(NOW + it, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(listOf("block-1" to "day-1"), fake.planDayCalls)
+            assertEquals(listOf(SWAP_A_LIFT), fake.programSwapCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.planAnswers += failed
+            assertEquals(failed, model.plan())
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
     /** "Etc/GMT" is what Foundation answers for a zone it doesn't know: the phone's own name for it never goes to Swift. */
     @Test
     fun everyCallCarriesSwiftsZone() =
@@ -732,6 +763,9 @@ class LiftAppModelTest {
             fake.lifeModeAnswers += failed
             fake.activityAnswers += failed
             fake.checkInAnswers += failed
+            fake.planAnswers += failed
+            fake.planDayAnswers += failed
+            fake.programSwapAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -745,6 +779,9 @@ class LiftAppModelTest {
                 model.lifeMode(NEW_VACATION)
                 model.activity(LOG_ACTIVITY)
                 model.checkIn(OPEN_CHECK_IN)
+                model.plan()
+                model.planDay("block-1", "day-1")
+                model.programSwap(SWAP_A_LIFT)
                 model.session(SessionRequest.of(SessionActions.SHOW))
                 model.finish(FinishRequest("session-1", 3, 3, emptyList()))
                 model.summary("session-1")
@@ -756,7 +793,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(12) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(15) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -803,6 +840,9 @@ class LiftAppModelTest {
             fake.lifeModeAnswers += failed
             fake.activityAnswers += failed
             fake.checkInAnswers += failed
+            fake.planAnswers += failed
+            fake.planDayAnswers += failed
+            fake.programSwapAnswers += failed
             fake.sessionAnswers += failed
             fake.finishAnswers += failed
             fake.summaryAnswers += failed
@@ -817,6 +857,9 @@ class LiftAppModelTest {
                     { model.lifeMode(NEW_VACATION) },
                     { model.activity(LOG_ACTIVITY) },
                     { model.checkIn(OPEN_CHECK_IN) },
+                    { model.plan() },
+                    { model.planDay("block-1", "day-1") },
+                    { model.programSwap(SWAP_A_LIFT) },
                     { model.session(SessionRequest.of(SessionActions.SHOW)) },
                     { model.finish(FinishRequest("session-1", 3, 3, emptyList())) },
                     { model.summary("session-1") },
@@ -1188,6 +1231,8 @@ class LiftAppModelTest {
 
         val LOG_ACTIVITY =
             ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)
+
+        val SWAP_A_LIFT = ProgramSwapRequest(mesocycleID = "block-1", dayID = "day-1", slotID = "slot-1")
 
         val OPEN_CHECK_IN =
             CheckInRequest(

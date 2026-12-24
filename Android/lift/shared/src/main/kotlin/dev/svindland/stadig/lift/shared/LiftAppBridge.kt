@@ -82,6 +82,27 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<CheckInScreen>
 
+    /** Plan for the moment and zone: the block, this week, what's offered and the life modes. Saves nothing. */
+    suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanScreen>
+
+    /** A day of the block [mesocycleId] in full, with no [PlanDayScreen.day] once either has gone. Saves nothing. */
+    suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanDayScreen>
+
+    /** What a lift in the block can be swapped for until the block ends, in the person's usual gym. Saves nothing. */
+    suspend fun programSwap(
+        request: ProgramSwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProgramSwapScreen>
+
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
         request: SessionRequest,
@@ -203,6 +224,31 @@ class RealLiftAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<CheckInScreen>(app.use { it.checkInJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanScreen> = swiftCall(TAG) { bridgeJson<PlanScreen>(app.use { it.planJSON(nowMillis, zoneId) }) }
+
+    override suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanDayScreen> =
+        swiftCall(TAG) {
+            bridgeJson<PlanDayScreen>(app.use { it.planDayJSON(mesocycleId, dayId, nowMillis, zoneId) })
+        }
+
+    override suspend fun programSwap(
+        request: ProgramSwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProgramSwapScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<ProgramSwapScreen>(app.use { it.programSwapJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun session(

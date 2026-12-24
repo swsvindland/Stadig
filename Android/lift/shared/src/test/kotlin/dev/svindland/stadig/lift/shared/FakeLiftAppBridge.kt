@@ -33,6 +33,10 @@ class FakeLiftAppBridge(
     val activityAnswers = ConcurrentLinkedQueue<BridgeResult<ActivityScreen>>()
     val checkInAnswers = ConcurrentLinkedQueue<BridgeResult<CheckInScreen>>()
 
+    val planAnswers = ConcurrentLinkedQueue<BridgeResult<PlanScreen>>()
+    val planDayAnswers = ConcurrentLinkedQueue<BridgeResult<PlanDayScreen>>()
+    val programSwapAnswers = ConcurrentLinkedQueue<BridgeResult<ProgramSwapScreen>>()
+
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
@@ -43,6 +47,10 @@ class FakeLiftAppBridge(
     val lifeModeCalls = mutableListOf<LifeModeRequest>()
     val activityCalls = mutableListOf<ActivityRequest>()
     val checkInCalls = mutableListOf<CheckInRequest>()
+
+    /** The block and the day of each planDay call. */
+    val planDayCalls = mutableListOf<Pair<String, String>>()
+    val programSwapCalls = mutableListOf<ProgramSwapRequest>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -224,6 +232,38 @@ class FakeLiftAppBridge(
         sheetHold = null
         gate?.await()
         return answer
+    }
+
+    override suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanScreen> {
+        log += "plan"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(planAnswers.poll()) { "No plan answer queued" }
+    }
+
+    override suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanDayScreen> {
+        log += "planDay"
+        planDayCalls += mesocycleId to dayId
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(planDayAnswers.poll()) { "No plan day answer queued" }
+    }
+
+    override suspend fun programSwap(
+        request: ProgramSwapRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProgramSwapScreen> {
+        log += "programSwap"
+        programSwapCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(programSwapAnswers.poll()) { "No program swap answer queued" }
     }
 
     /** The last answer repeats once the queue runs dry, so a test queues only what changes. */

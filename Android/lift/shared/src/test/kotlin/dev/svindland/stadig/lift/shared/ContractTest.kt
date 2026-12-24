@@ -137,6 +137,15 @@ class ContractTest {
     }
 
     @Test
+    fun thePlanScreensDecodeAndEncodeBack() {
+        assertRoundTrips<PlanScreen>("plan-screen.json")
+        assertRoundTrips<PlanScreen>("plan-screen-empty.json")
+        assertRoundTrips<PlanDayScreen>("plan-day-screen.json")
+        assertRoundTrips<ProgramSwapRequest>("program-swap-request.json")
+        assertRoundTrips<ProgramSwapScreen>("program-swap-screen.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -583,6 +592,11 @@ class ContractTest {
                 "activity-screen.json" to typeOf<ActivityScreen>(),
                 "check-in-request.json" to typeOf<CheckInRequest>(),
                 "check-in-screen.json" to typeOf<CheckInScreen>(),
+                "plan-screen.json" to typeOf<PlanScreen>(),
+                "plan-screen-empty.json" to typeOf<PlanScreen>(),
+                "plan-day-screen.json" to typeOf<PlanDayScreen>(),
+                "program-swap-request.json" to typeOf<ProgramSwapRequest>(),
+                "program-swap-screen.json" to typeOf<ProgramSwapScreen>(),
                 "session-request.json" to typeOf<SessionRequest>(),
                 "finish-request.json" to typeOf<FinishRequest>(),
                 "finish-result.json" to typeOf<FinishResult>(),

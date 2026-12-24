@@ -222,6 +222,43 @@ extension LiftCoreSuites {
             try expect(["done"], in: try object("check-in-screen.json"), "check-in screen")
         }
 
+        /// Between them the files have every optional, so Kotlin's mirror has to name each of them.
+        @Test func thePlanScreensMatchTheContract() throws {
+            try check(PlanScreen.contractFull, against: "plan-screen.json")
+            try check(PlanScreen.contractEmpty, against: "plan-screen-empty.json")
+            try check(PlanDayScreen.contractFull, against: "plan-day-screen.json")
+            try check(ProgramSwapRequest.contractLift, against: "program-swap-request.json")
+            try check(ProgramSwapScreen.contractTwo, against: "program-swap-screen.json")
+
+            func object(_ name: String) throws -> [String: Any] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
+                return try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            }
+            func expect(_ keys: [String], in value: Any?, _ what: String) throws {
+                let object = try #require(value as? [String: Any], "\(what)")
+                for key in keys { #expect(object[key] != nil, "\(what).\(key)") }
+            }
+            let plan = try object("plan-screen.json")
+            try expect(["block", "prompt", "replan", "priorities", "week"], in: plan, "plan")
+            try expect(["phase", "deloadReason", "nextDayID", "confidence"], in: plan["block"], "block")
+            try expect(["start", "headline"], in: plan["prompt"], "prompt")
+            try expect(["replan"], in: plan["options"], "options")
+            try expect(["planned"], in: plan["week"], "week")
+            // Nothing planned: left out rather than written as null, and the life modes are still there.
+            let empty = try object("plan-screen-empty.json")
+            #expect(Set(empty.keys) == ["canStartAssessment", "life", "options"])
+            #expect(try #require(empty["life"] as? [[String: Any]]).map { $0["end"] == nil } == [true])
+            let day = try #require(try object("plan-day-screen.json")["day"] as? [String: Any])
+            try expect(["mobilityMinutes", "heat"], in: day, "day")
+            // A lift's slot has all of it, and the four between them each kind of amount.
+            let slots = try #require(day["blocks"] as? [[String: Any]]).flatMap { ($0["slots"] as? [[String: Any]]) ?? [] }
+            try expect(["weekSets", "restSeconds", "safety", "line", "reason", "filler", "amount"], in: slots.first, "slot")
+            #expect(
+                slots.map { ($0["amount"] as? [String: Any]).map { Set($0.keys) } } == [
+                    ["low", "high", "reps"], ["low", "high", "reps"], ["text"], ["seconds"], nil,
+                ])
+        }
+
         @Test func theDebugSessionMatchesTheContract() throws {
             try check(DebugSession.contractAll, against: "debug-session.json")
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("debug-session.json"))
@@ -1036,6 +1073,124 @@ extension TodayRequest {
     static let contractAll = TodayRequest(
         action: "class", rooms: ["sauna"], week: "2026-12-07", sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565", effort: "aboutRight",
         recovered: "mostly", recurringID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", day: "2026-12-10", went: true, actionID: "deload-early")
+}
+
+extension PlanHeatView {
+    fileprivate static let contractSauna = PlanHeatView(exerciseID: "sauna", name: "Sauna", minutes: 10)
+}
+
+extension PlanScreen {
+    fileprivate static let contractBlock = "8F4C2A17-5B9E-4D36-9C81-2A7E6F0B3D54"
+    fileprivate static let contractDays = ["3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16", "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28"]
+
+    /// A training block with the next one waiting, both out of step with the schedule: `plan-screen.json`. A block sure of itself has no
+    /// `confidence`, so this one has more than most.
+    static let contractFull = PlanScreen(
+        block: PlanBlockView(
+            id: contractBlock, start: "2026-11-30", end: "2027-01-03", split: "Upper / lower", phase: "Maintenance", kind: "Training block",
+            week: 3, weeks: 5, deloadReason: "Your vacation lands near the planned deload, so it becomes the deload.",
+            bars: [
+                WeekBarView(number: 1, deload: false, height: 0.64, state: "done", current: false, done: true, away: false),
+                WeekBarView(number: 2, deload: false, height: 0.76, state: "done", current: false, done: true, away: false),
+                WeekBarView(number: 3, deload: false, height: 0.88, state: "now", current: true, done: false, away: false),
+                WeekBarView(number: 4, deload: false, height: 1, state: "heaviest", current: false, done: false, away: false),
+                WeekBarView(number: 5, deload: true, height: 0.46, state: "away", current: false, done: false, away: true),
+            ],
+            days: [
+                PlanDayCard(
+                    dayID: contractDays[0], name: "Upper A", minutes: 57, mobilityMinutes: 8, next: true,
+                    lifts: [
+                        PlanLiftView(name: "Barbell Bench Press", sets: 3, reps: "3–6", line: "Then 2 fast sets of 3"),
+                        PlanLiftView(name: "Barbell Row", sets: 3, reps: "5–8", line: nil),
+                    ], extras: [PlanExtraView(label: "Conditioning", minutes: 25)], heat: .contractSauna),
+                PlanDayCard(
+                    dayID: contractDays[1], name: "Lower A", minutes: 59, mobilityMinutes: nil, next: false,
+                    lifts: [PlanLiftView(name: "Barbell Back Squat", sets: 3, reps: "3–6", line: nil)], extras: [], heat: nil),
+            ], nextDayID: contractDays[0], minutes: 60, headline: "Conditioning first: your engine lags your lifts.",
+            reasons: ["Upper / lower, 4 days a week, about 60 minutes each."], confidence: "Built on three weeks of sessions, so expect changes."),
+        canStartAssessment: false,
+        prompt: NextBlockPromptView(kind: "waiting", start: "2027-01-04", headline: "Your chest gets the extra sets."),
+        replan: ReplanPromptView(waiting: true, fromToday: false, reasons: ["Planned for 4 days a week; you now train 5."]),
+        options: PlanOptionsView(planNextBlock: false, replan: "waiting", autoPrioritise: true),
+        priorities: [
+            PriorityView(label: "Conditioning", reason: "Your engine lags your lifts.", less: false, score: 38),
+            PriorityView(label: "Chest", reason: "it leads the rest.", less: true, score: nil),
+        ],
+        week: PlanWeekView(
+            done: 1, planned: 4,
+            rows: [
+                PlanSessionRow(
+                    day: "2026-12-14", title: "Lower B", minutes: 62, state: "done", dayID: nil, sessionID: "A09E7345-4F85-4730-A1D8-07CC4DE03565"),
+                PlanSessionRow(day: "2026-12-16", title: "Upper A", minutes: 57, state: "today", dayID: contractDays[0], sessionID: nil),
+                PlanSessionRow(day: "2026-12-18", title: "Lower A", minutes: 59, state: "planned", dayID: contractDays[1], sessionID: nil),
+            ]),
+        life: [
+            PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "vacation", start: "2026-12-28", end: "2027-01-03")
+        ])
+
+    /// Between setup and a block, with a knee that hurts: `plan-screen-empty.json`.
+    static let contractEmpty = PlanScreen(
+        block: nil, canStartAssessment: true, prompt: nil, replan: nil,
+        options: PlanOptionsView(planNextBlock: false, replan: nil, autoPrioritise: true), priorities: nil, week: nil,
+        life: [PlanLifeRow(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", kind: "injury", start: "2026-12-10", end: nil)])
+}
+
+extension PlanDayScreen {
+    /// The next day of `PlanScreen.contractFull`'s block, with a slot of each kind: `plan-day-screen.json`.
+    static let contractFull: PlanDayScreen = {
+        func drill(_ slotID: String, _ exerciseID: String, _ name: String, _ amount: SlotAmountView?) -> PlanSlotView {
+            PlanSlotView(
+                slotID: slotID, exerciseID: exerciseID, name: name, swaps: false, weekSets: nil, restSeconds: nil, safety: nil, line: nil,
+                reason: nil, filler: nil, amount: amount)
+        }
+        let bench = PlanSlotView(
+            slotID: "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092", exerciseID: "barbell-bench-press", name: "Barbell Bench Press", swaps: true,
+            weekSets: [3, 3, 4, 4, 2], restSeconds: 120, safety: "fail with setup", line: "Then 2 fast sets of 3", reason: "Your chest lags.",
+            filler: "Couch Stretch", amount: SlotAmountView(text: nil, low: 2, high: 4, reps: "3–6", seconds: nil))
+        let raise = PlanSlotView(
+            slotID: "E72F4B08-3C6D-4A95-8E1B-9F0D7A2C5B34", exerciseID: "db-lateral-raise", name: "Dumbbell Lateral Raise", swaps: true,
+            weekSets: nil, restSeconds: 75, safety: "safe to fail", line: nil, reason: nil, filler: nil,
+            amount: SlotAmountView(text: nil, low: 3, high: 3, reps: "12–20", seconds: nil))
+        return PlanDayScreen(
+            day: PlanDayView(
+                mesocycleID: PlanScreen.contractBlock, dayID: PlanScreen.contractDays[0], name: "Upper A", minutes: 57, mobilityMinutes: 8,
+                liftCount: 2,
+                blocks: [
+                    PlanDayBlock(label: "Main lifts", minutes: 24, optional: false, slots: [bench]),
+                    PlanDayBlock(label: "Accessories", minutes: 8, optional: false, slots: [raise]),
+                    PlanDayBlock(
+                        label: "Conditioning", minutes: 25, optional: false,
+                        slots: [
+                            drill(
+                                "0D6B8A3E-7F51-4C29-A4E6-C85D1B9F2073", "bike-zone-2", "Bike",
+                                SlotAmountView(text: "25 min in zone 2", low: nil, high: nil, reps: nil, seconds: nil))
+                        ]),
+                    PlanDayBlock(
+                        label: "Mobility", minutes: 8, optional: true,
+                        slots: [
+                            drill(
+                                "B31C7F92-4E8A-4D05-96B7-2F5E0A6D8C41", "couch-stretch", "Couch Stretch",
+                                SlotAmountView(text: nil, low: nil, high: nil, reps: nil, seconds: 45)),
+                            drill("6F0E9D24-B5A7-4183-8C3D-7A1B4E6F9250", "toe-touch-test", "Toe Touch", nil),
+                        ]),
+                ], heat: .contractSauna, recoveryLabel: "Recovery", overflow: ["Easy cardio, 20 min"]))
+    }()
+}
+
+extension ProgramSwapRequest {
+    /// The bench press of `PlanDayScreen.contractFull`: `program-swap-request.json`.
+    static let contractLift = ProgramSwapRequest(
+        mesocycleID: PlanScreen.contractBlock, dayID: PlanScreen.contractDays[0], slotID: "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092")
+}
+
+extension ProgramSwapScreen {
+    /// `program-swap-screen.json`.
+    static let contractTwo = ProgramSwapScreen(
+        current: "Barbell Bench Press",
+        options: [
+            SwapOption(exerciseID: "db-bench-press", name: "Dumbbell Bench Press", reason: "Same muscles, easier on the shoulders"),
+            SwapOption(exerciseID: "machine-chest-press", name: "Machine Chest Press", reason: nil),
+        ])
 }
 
 extension LifeModeDraftView {
