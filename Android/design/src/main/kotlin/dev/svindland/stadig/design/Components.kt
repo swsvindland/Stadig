@@ -828,6 +828,8 @@ private fun StepperEntry(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { done() }),
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
+        // A field taller than its line keeps the line at the top, and the number would jump up from where it was tapped.
+        decorationBox = { line -> Box(contentAlignment = Alignment.Center) { line() } },
     )
 }
 

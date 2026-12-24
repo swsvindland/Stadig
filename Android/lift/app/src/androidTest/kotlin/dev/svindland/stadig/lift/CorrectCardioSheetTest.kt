@@ -150,6 +150,7 @@ class CorrectCardioSheetTest {
         rule.onNodeWithTag("editCardio.ratingEasy").performScrollTo().performClick()
         rule.onNodeWithTag("editCardio.amount.entry").performScrollTo().performClick()
         rule.onNodeWithTag("editCardio.amount.entry").performTextInput("99999")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "editCardio.save")
         rule.onNodeWithTag("editCardio.save").performClick()
         waitFor("editCardio.amount.error")
         rule.onNodeWithTag("editCardio.amount.error").assertIsDisplayed()

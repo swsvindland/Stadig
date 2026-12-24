@@ -228,6 +228,7 @@ class SessionSheetsTest {
         waitFor("editSet.load.entry")
         click("editSet.load.entry")
         rule.onNodeWithTag("editSet.load.entry").performTextReplacement("47.5")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "editSet.save")
         // No Done on the keyboard: the field is still open when Save is tapped.
         click("editSet.save")
         waitGone("editSet.save")
@@ -243,6 +244,7 @@ class SessionSheetsTest {
         val load = rule.drawn("editSet.load.entry")
         click("editSet.load.entry")
         rule.onNodeWithTag("editSet.load.entry").performTextReplacement("82,5,0")
+        rule.waitForTheKeyboard(checkNotNull(scenario), "editSet.save")
         click("editSet.save")
         waitFor("editSet.load.error")
         // It stays through a rating, which is another answer.
