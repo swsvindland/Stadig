@@ -11,8 +11,10 @@ import android.os.ParcelFileDescriptor
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -42,6 +45,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
@@ -51,6 +57,10 @@ import dev.svindland.stadig.lift.shared.R as SharedR
  *
  * The phone's language is set as the app's own, in the system's settings: the app reads it as the phone's, and nothing else on the
  * device changes. Android has had that since 13.
+ *
+ * The text's size is the one thing here that's set for the whole device, and put back after. Elsewhere a test gives its page a density of
+ * its own, but what's asked here is whether Android's setting gets through to the activity, and nothing smaller than the setting says so.
+ * If a run is killed meanwhile: `adb shell settings put system font_scale 1.0`.
  */
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
 class PhoneLanguageTest {
@@ -68,9 +78,10 @@ class PhoneLanguageTest {
         phoneIn("")
     }
 
-    private fun phoneIn(tag: String) {
-        languages.applicationLocales = LocaleList.forLanguageTags(tag)
-        val own = tag.ifEmpty { languages.systemLocales[0].toLanguageTag() }
+    /** [tags] are the person's languages, the first one first. */
+    private fun phoneIn(tags: String) {
+        languages.applicationLocales = LocaleList.forLanguageTags(tags)
+        val own = tags.substringBefore(',').ifEmpty { languages.systemLocales[0].toLanguageTag() }
         waitUntil("The app hears of $own") {
             context.resources.configuration.locales[0]
                 .toLanguageTag() == own
@@ -197,6 +208,50 @@ class PhoneLanguageTest {
         }
     }
 
+    /** A second language whose digits they've picked: the phone is still Norwegian, in its marks, its dates and its week. */
+    @Test
+    fun aSecondLanguageIsntTakenForTheFirst() {
+        phoneIn("nb-NO,ar-EG-u-nu-latn")
+        launch()
+        show { listOf(formatNumber(82.5, 1, numberLocale()), DayText.day("2026-12-14", dayPatterns(), textLocale())) }
+        assertInBothWindows("82,5", "Mon, 14 Dec")
+        assertEquals("NO", configuration().locales[0].country)
+    }
+
+    /** Material's own calendar, as a sheet has it. The region says which day is first, unless the person has. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun theDatePickersWeekStartsOnThePersonsFirstDay() {
+        for ((phone, first) in listOf(
+            "nb-NO" to "Monday",
+            "nb-NO-u-fw-sun" to "Sunday",
+            "en-US" to "Sunday",
+            "en-US-u-fw-mon" to "Monday",
+        )) {
+            phoneIn(phone)
+            launch()
+            checkNotNull(scenario).onActivity { activity ->
+                activity.setContent {
+                    StadigTheme(accent = Ink.lift) {
+                        ModalBottomSheet(onDismissRequest = {}) { DatePicker(rememberDatePickerState()) }
+                    }
+                }
+            }
+            rule.waitUntil(timeoutMillis = 30_000) { columns().size == 7 }
+            assertEquals("On a phone in $phone", first, columns().minBy { it.value }.key)
+            scenario?.close()
+        }
+    }
+
+    /** Where the calendar has each day of the week, by the name a reader says. */
+    private fun columns(): Map<String, Float> =
+        DayOfWeek.entries
+            .map { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
+            .mapNotNull { day ->
+                val found = rule.onAllNodesWithContentDescription(day, useUnmergedTree = true).fetchSemanticsNodes()
+                found.firstOrNull()?.let { day to it.positionInRoot.x }
+            }.toMap()
+
     /** `-locale` is a phone's language for a test or a picture, so it goes wherever the phone's does. */
     @Test
     fun theLocaleArgumentReachesASheet() {
@@ -217,6 +272,14 @@ class PhoneLanguageTest {
         launch()
         show { listOf(clockHas24Hours().toString()) }
         assertInBothWindows("true")
+        scenario?.close()
+        // As `-locale` has it, whatever the phone's is.
+        for ((phone, hours) in listOf("en-US" to "false", "fr-FR" to "true")) {
+            launch("-locale", phone)
+            show { listOf(clockHas24Hours().toString()) }
+            assertInBothWindows(hours)
+            scenario?.close()
+        }
     }
 
     /** The app's own page and sheet: no number in either is in the phone's digits. */

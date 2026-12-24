@@ -1,19 +1,23 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -26,6 +30,7 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.StadigTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -123,7 +128,9 @@ class MessageBarTest {
                             dismiss = MessageButton("Dismiss", "other.leave") { taps += "leave" },
                             tryAgain = again.takeUnless { refused },
                         )
-                    RootPage(said, undo = null, Modifier.requiredWidth(320.dp)) {}
+                    RootPage(said, undo = null, Modifier.requiredWidth(320.dp)) {
+                        Box(Modifier.fillMaxSize().testTag("page").clickable { taps += "page" })
+                    }
                 }
             }
         }
@@ -132,20 +139,19 @@ class MessageBarTest {
 
     private fun place(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
+    /** Dismiss is the last, so it's in one place whether Try again is before it or not. */
     private fun assertDismissStaysWithoutTryAgain(fontScale: Float) {
         hostOneThatIsRefused(fontScale)
-        val bar = place("other.problem")
         val dismiss = place("other.leave")
         val again = place("other.again")
+        assertTrue("Try again at $again is before Dismiss at $dismiss", again.right <= dismiss.left)
+        rule.assertUncut("other.problem")
         rule.runOnUiThread { refused = true }
         rule.waitForIdle()
         rule.onNodeWithTag("other.again").assertDoesNotExist()
-        // The words are there to give the place its width: a reader doesn't find them.
-        rule.onNodeWithText("Try again").assertDoesNotExist()
         assertEquals("Dismiss", dismiss, place("other.leave"))
-        assertEquals("The bar", bar, place("other.problem"))
         rule.assertUncut("other.problem")
-        // Where Try again was there's nothing to press.
+        // Where Try again was there's nothing to press, however late the tap.
         rule.letADoubleTapPass()
         rule.onRoot().performTouchInput { click(again.center) }
         rule.runOnIdle { assertEquals(emptyList<String>(), taps) }
@@ -153,7 +159,6 @@ class MessageBarTest {
         rule.runOnIdle { assertEquals(listOf("leave"), taps) }
     }
 
-    /** What can't be tried again has Dismiss alone, where it is with both: a finger on its way to Try again doesn't send it away. */
     @Test
     fun whatCantBeTriedAgainHasDismissWhereItWas() = assertDismissStaysWithoutTryAgain(fontScale = 1f)
 
@@ -174,6 +179,23 @@ class MessageBarTest {
         rule.letADoubleTapPass()
         rule.onNodeWithTag("other.leave").performClick()
         rule.runOnIdle { assertEquals(listOf("again", "leave"), taps) }
+    }
+
+    /** Without its other button the same message can have another height, and the page's foot goes with it. */
+    @Test
+    fun aSecondTapAsItsRefusedDoesntPressThePageEither() {
+        hostOneThatIsRefused(fontScale = 1f)
+        rule.letADoubleTapPass()
+        val foot = place("page").bottom
+        rule.runOnUiThread { refused = true }
+        rule.waitForIdle()
+        assertNotEquals("The page's foot has moved", foot, place("page").bottom)
+        val last = place("page").bottomCenter - Offset(0f, 2f)
+        rule.onRoot().performTouchInput { click(last) }
+        rule.runOnIdle { assertEquals(emptyList<String>(), taps) }
+        rule.letADoubleTapPass()
+        rule.onRoot().performTouchInput { click(last) }
+        rule.runOnIdle { assertEquals(listOf("page"), taps) }
     }
 
     private companion object {

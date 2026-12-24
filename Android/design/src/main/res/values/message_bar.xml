@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Never shown: how much room a message without Try again leaves for it, so that Dismiss is where it always is. Each app has the button's
-         words under this name, and an app's own take the place of these. -->
-    <string name="try_again">Try again</string>
-</resources>

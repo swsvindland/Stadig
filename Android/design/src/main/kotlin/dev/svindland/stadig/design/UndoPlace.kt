@@ -36,6 +36,9 @@ internal class UndoPlaces(
     var at by mutableStateOf<Any?>(null)
         private set
 
+    /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
+    var answers by mutableIntStateOf(0)
+
     fun put(
         place: Any,
         isInFront: Boolean,
@@ -65,11 +68,17 @@ internal val LocalUndoPlaces = staticCompositionLocalOf<UndoPlaces?> { null }
  *
  * and so does a sheet whose person should have the snackbar there. That works for any window opened from [RootPage]'s page.
  *
+ * A place goes around what scrolls, a lazy list or a pager, never inside it. In there its foot is the content's: the snackbar is below the
+ * fold, or goes by with the rows, and in a pager it can be on the page beside the one that's shown. Its time runs all the same, since a
+ * place is taken to be in sight as long as its window is in front.
+ *
  * The message is in one place at a time: the innermost of the window in front. While what's in front has no place for it, a sheet or
  * another page of one, it waits: its time doesn't run, it isn't gone, and it has all its time once it's seen.
  *
  * It keeps clear of the bars and the keyboard as far as they reach into the place, whoever pads for them. In a place too low for it, it
- * goes up over what's above rather than be cut. The second tap of a double tap on one of its buttons isn't for [content], as in [RootPage].
+ * goes up over what's above rather than be cut. The second tap of a double tap on one of its buttons isn't for what's in a place, any of
+ * them: [RootPage] is one around the whole page, so that holds for what's above a low one too. A sheet has nothing around it, so one whose
+ * place can be too low is a place as a whole besides.
  */
 @Composable
 fun UndoPlace(
@@ -81,17 +90,16 @@ fun UndoPlace(
     val inFront = LocalWindowInfo.current.isWindowFocused
     SideEffect { places?.put(here, inFront) }
     DisposableEffect(places) { onDispose { places?.take(here) } }
-    var answers by remember { mutableIntStateOf(0) }
     val bars = WindowInsets.safeDrawing
     Layout(
         content = {
             Box(content = content)
             if (places != null && places.at === here) {
                 val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
-                UndoSnackbarHost(places.message.value, inFront, onAnswer = { answers++ }, clearOfTheSides)
+                UndoSnackbarHost(places.message.value, inFront, onAnswer = { places.answers++ }, clearOfTheSides)
             }
         },
-        modifier = modifier.fillMaxWidth().ignoringSecondTap(answers, fromTheFirst = false),
+        modifier = modifier.fillMaxWidth().ignoringSecondTap(places?.answers ?: 0, fromTheFirst = false),
     ) { measurables, constraints ->
         val held = measurables[0].measure(constraints)
         val snackbar = measurables.getOrNull(1)?.measure(Constraints(maxWidth = held.width))
