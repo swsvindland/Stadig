@@ -33,37 +33,49 @@ struct ExerciseFacts: View {
                 }
             }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                if exercise.kind == .strength {
-                    row("Failure", exercise.safetyTier.label)
-                    row("Whole-body cost", CostLevel(exercise.fatigue.systemic).label)
-                    row("Local cost", CostLevel(exercise.fatigue.local).label)
-                    row("Stimulus", CostLevel(exercise.fatigue.stimulus).label)
-                    row("Reps", "\(exercise.reps.hypertrophy.label) for size · \(exercise.reps.strength.label) for strength")
-                    // Heavy sets start at the same rest as any for a compound; each learns its own from there.
-                    let (usual, heavy) = (exercise.rest.hypertrophy, exercise.rest.strength)
-                    row("Rest", usual == heavy ? Format.duration(usual) : "\(Format.duration(usual)) · \(Format.duration(heavy)) heavy")
-                } else if let seconds = exercise.seconds {
-                    row("Each set", Format.duration(seconds))
+                ForEach(Self.rows(exercise)) { row in
+                    GridRow {
+                        Text(row.title).foregroundStyle(.secondary)
+                        Text(row.value)
+                    }
                 }
-                if exercise.unilateral { row("Sides", "One at a time") }
-                if !exercise.aliases.isEmpty { row("Also called", exercise.aliases.joined(separator: ", ")) }
-                if !exercise.mobilityTargets.isEmpty { row("Also helps", exercise.mobilityTargets.map(\.label).joined(separator: ", ")) }
             }
             .font(.subheadline)
         }
+    }
+
+    /// A line of the card: what it is, and what the library says of it.
+    struct Row: Identifiable, Equatable {
+        var title: String
+        var value: String
+        var id: String { title }
+    }
+
+    static func rows(_ exercise: Exercise) -> [Row] {
+        var rows: [Row] = []
+        func row(_ title: String, _ value: String) { rows.append(Row(title: title, value: value)) }
+        if exercise.kind == .strength {
+            row("Failure", exercise.safetyTier.label)
+            row("Whole-body cost", CostLevel(exercise.fatigue.systemic).label)
+            row("Local cost", CostLevel(exercise.fatigue.local).label)
+            row("Stimulus", CostLevel(exercise.fatigue.stimulus).label)
+            row("Reps", "\(exercise.reps.hypertrophy.label) for size · \(exercise.reps.strength.label) for strength")
+            // Heavy sets start at the same rest as any for a compound; each learns its own from there.
+            let (usual, heavy) = (exercise.rest.hypertrophy, exercise.rest.strength)
+            row("Rest", usual == heavy ? Format.duration(usual) : "\(Format.duration(usual)) · \(Format.duration(heavy)) heavy")
+        } else if let seconds = exercise.seconds {
+            row("Each set", Format.duration(seconds))
+        }
+        if exercise.unilateral { row("Sides", "One at a time") }
+        if !exercise.aliases.isEmpty { row("Also called", exercise.aliases.joined(separator: ", ")) }
+        if !exercise.mobilityTargets.isEmpty { row("Also helps", exercise.mobilityTargets.map(\.label).joined(separator: ", ")) }
+        return rows
     }
 
     private func fact(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             content()
-        }
-    }
-
-    private func row(_ title: String, _ value: String) -> some View {
-        GridRow {
-            Text(title).foregroundStyle(.secondary)
-            Text(value)
         }
     }
 }
