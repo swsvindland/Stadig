@@ -49,6 +49,10 @@ class FakeLiftAppBridge(
 
     val bodyAnswers = ConcurrentLinkedQueue<BridgeResult<BodyScreen>>()
     val measurementAnswers = ConcurrentLinkedQueue<BridgeResult<MeasurementScreen>>()
+    val photosAnswers = ConcurrentLinkedQueue<BridgeResult<PhotosScreen>>()
+    val photoSizeAnswers = ConcurrentLinkedQueue<BridgeResult<PhotoSize>>()
+    val addPhotoAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val photoAnswers = ConcurrentLinkedQueue<BridgeResult<ByteArray>>()
     val historyAnswers = ConcurrentLinkedQueue<BridgeResult<HistoryScreen>>()
     val detailAnswers = ConcurrentLinkedQueue<BridgeResult<SessionDetailScreen>>()
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
@@ -76,6 +80,10 @@ class FakeLiftAppBridge(
     val shapeCalls = mutableListOf<String>()
     val scoreCalls = mutableListOf<String>()
     val measurementCalls = mutableListOf<MeasurementRequest>()
+
+    /** Each photo sent, with its picture, and each picture asked for. */
+    val addPhotoCalls = mutableListOf<Pair<PhotoRequest, ByteArray>>()
+    val photoCalls = mutableListOf<String>()
 
     /** How many rows each history call asked for. */
     val historyCalls = mutableListOf<Int>()
@@ -456,6 +464,41 @@ class FakeLiftAppBridge(
             measurementAnswers.poll()
                 ?: checkNotNull(measurementNow?.invoke(request)) { "No measurement answer queued" },
         )
+    }
+
+    override suspend fun photos(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PhotosScreen> {
+        log += "photos"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(photosAnswers.poll()) { "No photos answer queued" }
+    }
+
+    override suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize> {
+        log += "photoSize"
+        return checkNotNull(photoSizeAnswers.poll()) { "No photo size queued" }
+    }
+
+    override suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "addPhoto"
+        addPhotoCalls += request to jpeg
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(addPhotoAnswers.poll()) { "No answer to an added photo queued" }
+    }
+
+    override suspend fun photo(photoId: String): BridgeResult<ByteArray> {
+        log += "photo"
+        photoCalls += photoId
+        return checkNotNull(photoAnswers.poll()) { "No picture queued" }
     }
 
     override suspend fun history(

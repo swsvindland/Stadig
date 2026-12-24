@@ -834,6 +834,36 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** Reading moves nothing. One added sets the state with its status, so what counts photos asks again, and one that failed doesn't. */
+    @Test
+    fun aPhotoAddedMovesTheState() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val picture = byteArrayOf(1, -1, 0)
+            val photos = BridgeResult.Ok(golden<PhotosScreen>("photos-screen.json"))
+            val size = BridgeResult.Ok(golden<PhotoSize>("photo-size.json"))
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.photosAnswers += photos
+            fake.photoSizeAnswers += size
+            fake.photoAnswers += BridgeResult.Ok(picture)
+            assertEquals(photos, model.photos())
+            assertEquals(size, model.photoSize(3024, 4032))
+            assertEquals(BridgeResult.Ok(picture), model.photo("photo-1"))
+            assertEquals(listOf("photo-1"), fake.photoCalls)
+
+            fake.addPhotoAnswers += failed
+            assertEquals(failed, model.addPhoto(PHOTO, picture))
+            assertEquals(state, model.state.value)
+            val added = AppStatus(onboarded = true, today = "2026-12-12", revision = 9, summary = null)
+            fake.addPhotoAnswers += BridgeResult.Ok(added)
+            assertEquals(BridgeResult.Ok(added), model.addPhoto(PHOTO, picture))
+            assertEquals(AppState.Ready(added), model.state.value)
+            assertEquals(List(2) { PHOTO to picture }, fake.addPhotoCalls)
+        }
+
     /** As Progress's. */
     @Test
     fun historyAndASessionInItAskForNowAndMoveNothing() =
@@ -932,6 +962,8 @@ class LiftAppModelTest {
             fake.liveBarAnswers += failed
             fake.bodyAnswers += failed
             fake.measurementAnswers += failed
+            fake.photosAnswers += failed
+            fake.addPhotoAnswers += failed
             fake.historyAnswers += failed
             fake.detailAnswers += failed
             fake.recordAnswers += failed
@@ -957,6 +989,8 @@ class LiftAppModelTest {
                 model.liveBar()
                 model.body()
                 model.measurement(NEW_MEASUREMENT)
+                model.photos()
+                model.addPhoto(PHOTO, ByteArray(3))
                 model.history(60)
                 model.sessionDetail("session-1")
                 model.recordAnswer(RecordRequest("delete", "session", "session-1"))
@@ -971,7 +1005,7 @@ class LiftAppModelTest {
 
             zone.value = "Etc/GMT"
             advanceUntilIdle()
-            assertEquals(List(24) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
+            assertEquals(List(26) { StatusCall(NOW, "Etc/GMT") }, fake.moments)
             assertEquals(listOf("Etc/GMT"), fake.statusCalls.map { it.zoneId })
         }
 
@@ -1027,6 +1061,8 @@ class LiftAppModelTest {
             fake.liveBarAnswers += failed
             fake.bodyAnswers += failed
             fake.measurementAnswers += failed
+            fake.photosAnswers += failed
+            fake.addPhotoAnswers += failed
             fake.historyAnswers += failed
             fake.detailAnswers += failed
             fake.recordAnswers += failed
@@ -1053,6 +1089,8 @@ class LiftAppModelTest {
                     { model.liveBar() },
                     { model.body() },
                     { model.measurement(NEW_MEASUREMENT) },
+                    { model.photos() },
+                    { model.addPhoto(PHOTO, ByteArray(3)) },
                     { model.history(60) },
                     { model.sessionDetail("session-1") },
                     { model.recordAnswer(RecordRequest("delete", "session", "session-1")) },
@@ -1437,6 +1475,8 @@ class LiftAppModelTest {
 
         val LOG_ACTIVITY =
             ActivityRequest(save = false, declaredID = null, startMillis = null, week = null, draft = null)
+
+        val PHOTO = PhotoRequest(id = "photo-1", pose = "front")
 
         val NEW_MEASUREMENT =
             MeasurementRequest(save = false, id = null, changed = null, text = null, draft = null)

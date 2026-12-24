@@ -111,6 +111,7 @@ extension LiftApp {
         guard row.schemaVersion <= Record.schemaVersion else { return false }
         try delete(type, ids: [key.id], now: moment.now)
         lastDeleted.hold(row, key)
+        if key.kind == .photo { unlisted(key.id) }
         if key.kind == .session {
             // Its summary would open on nothing, and a finish asked for again is answered from the store.
             if pendingSummary == key.id.uuidString { pendingSummary = nil }
@@ -129,10 +130,12 @@ extension LiftApp {
         }
         try putBack(deleted, now: moment.now)
         lastDeleted.forget(key)
+        if key.kind == .photo { relisted(key.id) }
         return true
     }
 
-    private func row(_ key: RecordKey) throws(LiftCoreError) -> RecordVersion? {
+    /// The record as it's stored, a deletion included.
+    func row(_ key: RecordKey) throws(LiftCoreError) -> RecordVersion? {
         do {
             return try database.row(kind: key.kind.type.kind, id: key.id)
         } catch {

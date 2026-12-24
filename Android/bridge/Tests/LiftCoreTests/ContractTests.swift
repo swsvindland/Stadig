@@ -355,6 +355,16 @@ extension LiftCoreSuites {
             try check(MeasurementScreen.contractFull, against: "measurement-screen.json")
         }
 
+        @Test func photosMatchTheContract() throws {
+            let screen = PhotosScreen(photos: [
+                PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", day: "2026-10-01", pose: "front"),
+                PhotoView(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D2", day: "2026-12-16", pose: "side"),
+            ])
+            try check(screen, against: "photos-screen.json")
+            try check(PhotoRequest(id: "3D816C0E-529B-4A77-9E10-642F8AB3C5D1", pose: "front"), against: "photo-request.json")
+            try check(PhotoSize(width: 1050, height: 1400, quality: 70), against: "photo-size.json")
+        }
+
         @Test func aDeleteAndItsAnswerMatchTheContract() throws {
             try check(RecordRequest.contractDelete, against: "record-request.json")
             try check(RecordAnswer(status: .contractOnboarded, done: true), against: "record-answer.json")

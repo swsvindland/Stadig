@@ -60,6 +60,8 @@ public final class LiftApp {
     var pendingSummary: String?
     /// What was deleted lately and can be put back (`recordAnswerJSON`).
     var lastDeleted = LastDeleted()
+    /// Every progress photo without its picture, by id, once the page has asked for them (`photosJSON`). A restore or an erase forgets it.
+    var photoList: [UUID: ProgressPhoto]?
     /// A closed session's file that couldn't be removed after its record was saved: tried again on the next call.
     var staleFileRemains = false
     /// Whether the live file has been read: on the first call that has a moment (P62).

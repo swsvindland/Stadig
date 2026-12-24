@@ -178,6 +178,13 @@ class ContractTest {
     }
 
     @Test
+    fun photosDecodeAndEncodeBack() {
+        assertRoundTrips<PhotosScreen>("photos-screen.json")
+        assertRoundTrips<PhotoRequest>("photo-request.json")
+        assertRoundTrips<PhotoSize>("photo-size.json")
+    }
+
+    @Test
     fun aDeleteAndItsAnswerDecodeAndEncodeBack() {
         assertRoundTrips<RecordRequest>("record-request.json")
         assertRoundTrips<RecordAnswer>("record-answer.json")
@@ -658,6 +665,9 @@ class ContractTest {
                 "body-screen-empty.json" to typeOf<BodyScreen>(),
                 "measurement-request.json" to typeOf<MeasurementRequest>(),
                 "measurement-screen.json" to typeOf<MeasurementScreen>(),
+                "photos-screen.json" to typeOf<PhotosScreen>(),
+                "photo-request.json" to typeOf<PhotoRequest>(),
+                "photo-size.json" to typeOf<PhotoSize>(),
                 "history-screen.json" to typeOf<HistoryScreen>(),
                 "history-screen-empty.json" to typeOf<HistoryScreen>(),
                 "session-detail.json" to typeOf<SessionDetailScreen>(),

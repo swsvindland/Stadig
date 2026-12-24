@@ -454,6 +454,35 @@ class LiftAppModel(
     /** [deleted] has been said for long enough. A newer one stays. */
     fun gone(deleted: Deleted) = deletes.gone(deleted)
 
+    /** Every progress photo, without its picture, as [plan]. */
+    suspend fun photos(): BridgeResult<PhotosScreen> {
+        val zoneId = knownZone()
+        return bridge.photos(clock(), zoneId)
+    }
+
+    /** What to make a picture of [width] by [height] into before [addPhoto]. */
+    suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize> = bridge.photoSize(width, height)
+
+    /**
+     * Keeps [jpeg] as today's photo of a pose. An answer sets the state with its status, so the pages that count photos ask again. After
+     * a failure the same request can be sent again: it's kept once.
+     */
+    suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+    ): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.addPhoto(request, jpeg, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** The picture of [id] as it was kept. Empty when it's gone. */
+    suspend fun photo(id: String): BridgeResult<ByteArray> = bridge.photo(id)
+
     /** What [delete] and [undo] ask, as [planAnswer]. */
     internal suspend fun recordAnswer(request: RecordRequest): BridgeResult<RecordAnswer> {
         val zoneId = knownZone()

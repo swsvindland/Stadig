@@ -209,6 +209,29 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<RecordAnswer>
 
+    /** Every progress photo, without its picture. Asking is as for [plan]; the first one after the app starts reads them all, one at a time. */
+    suspend fun photos(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PhotosScreen>
+
+    /** What to make a picture of [width] by [height] into before [addPhoto]. */
+    suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize>
+
+    /** Keeps [jpeg] as today's photo of a pose. Asked again with the same id when its answer was lost, it's kept once. */
+    suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /** The picture of [photoId] as it was kept, about half a megabyte. Empty when it's gone. */
+    suspend fun photo(photoId: String): BridgeResult<ByteArray>
+
     /** The live session's screen after [request] (the screen as it stands, for `show`): Swift holds the session and its draft. */
     suspend fun session(
         request: SessionRequest,
@@ -451,6 +474,31 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<RecordAnswer>(app.use { it.recordAnswerJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun photos(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PhotosScreen> =
+        swiftCall(TAG) { bridgeJson<PhotosScreen>(app.use { it.photosJSON(nowMillis, zoneId) }) }
+
+    override suspend fun photoSize(
+        width: Int,
+        height: Int,
+    ): BridgeResult<PhotoSize> = swiftCall(TAG) { bridgeJson<PhotoSize>(app.use { it.photoSizeJSON(width, height) }) }
+
+    override suspend fun addPhoto(
+        request: PhotoRequest,
+        jpeg: ByteArray,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<AppStatus>(app.use { it.addPhotoJSON(sent, jpeg, nowMillis, zoneId) })
+        }
+
+    override suspend fun photo(photoId: String): BridgeResult<ByteArray> =
+        swiftCall(TAG) { app.use { it.photoJPEG(photoId) } }
 
     override suspend fun session(
         request: SessionRequest,
