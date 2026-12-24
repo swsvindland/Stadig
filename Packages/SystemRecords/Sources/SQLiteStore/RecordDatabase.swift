@@ -144,6 +144,12 @@ public final class RecordDatabase {
         return Self.decode(T.self, current, SystemJSON.decoder())
     }
 
+    /// When the stored copy was last written, a deletion's stamp included, which a save has to be later
+    /// than to take its place; nil when there's none.
+    public func stamp<T: StoredRecord>(of type: T.Type, id: UUID) throws(SystemStoreError) -> Date? {
+        try stored(kind: T.kind, id: id)?.updatedAt
+    }
+
     // MARK: Writing
 
     /// Upserts by (kind, id). A record older than the stored copy (by `updatedAt`, to the

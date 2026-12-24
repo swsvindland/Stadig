@@ -10,23 +10,6 @@ enum Glance: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// What Up next's row for a deload's decision offers: Keep cutting over a decision the data made,
-/// Change goal (with Not now beside it) at the finish line until it's declined, else a look at the
-/// plan.
-enum DecisionOffer: Equatable {
-    case keepCutting, changeGoal, seePlan
-
-    init(_ decision: PlanDecision) {
-        if decision.offersKeepCutting {
-            self = .keepCutting
-        } else if decision.outcome == .finish, decision.offerDeclined != true {
-            self = .changeGoal
-        } else {
-            self = .seePlan
-        }
-    }
-}
-
 /// Today as a dashboard: what's waiting (Up next) and the tiles for what's tracked. What's waiting
 /// and what fits are NutritionEngine's rules (`UpNext`, `WhatFits`); this hands them the store's.
 extension AppModel {

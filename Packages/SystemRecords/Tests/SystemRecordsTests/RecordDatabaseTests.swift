@@ -79,6 +79,29 @@ struct RecordDatabaseTests {
         #expect(try database.ids(ScoreDayRecord.self).count == 1)
     }
 
+    @Test func theStampOfADeletedRecordIsTheDeletions() throws {
+        let database = try RecordDatabase.inMemory()
+        let record = lift("squat", at: t)
+        try database.save([record])
+        #expect(try database.stamp(of: Lift.self, id: record.id) == t)
+        try database.delete(Lift.self, ids: [record.id], now: ms(t, 7_200_000))
+        #expect(try database.get(Lift.self, id: record.id) == nil)
+        #expect(try database.stamp(of: Lift.self, id: record.id) == ms(t, 7_200_000))
+        // Which is what a save has to be later than to bring it back.
+        #expect(try database.save([lift("squat", at: ms(t, 1), id: record.id)]) == [record.id: .notNewer])
+        #expect(try database.stamp(of: Lift.self, id: record.id) == ms(t, 7_200_000))
+        try database.save([lift("squat", at: ms(t, 7_200_001), id: record.id)])
+        #expect(try database.stamp(of: Lift.self, id: record.id) == ms(t, 7_200_001))
+    }
+
+    @Test func aRecordNobodyWroteHasNone() throws {
+        let database = try RecordDatabase.inMemory()
+        let record = lift("squat", at: t)
+        try database.save([record])
+        #expect(try database.stamp(of: Lift.self, id: UUID()) == nil)
+        #expect(try database.stamp(of: WriteOnly.self, id: record.id) == nil, "nor has another kind's by its id")
+    }
+
     @Test func aSaveInADeletionsMillisecondWins() throws {
         let database = try RecordDatabase.inMemory()
         let record = lift("first", at: t)
