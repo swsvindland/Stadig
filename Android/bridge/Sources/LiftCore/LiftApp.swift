@@ -84,13 +84,17 @@ public final class LiftApp {
     /// Whether a batch has been saved since the records were read, so the next call reads them again: a retry never
     /// plans from what was there before the write that did land.
     private var stale = false
+    /// Whether what was saved had a day's scores in it, or the store has a day this handle hasn't read. Only then are they read again with the
+    /// rest: there's a record for every day the app was opened, and five years of them took 22 ms to read on an emulator, optimized, after
+    /// every write. Whatever puts records in the store some other way than `write` and `delete` (a backup restored) sets both.
+    private var scoreDaysAreStale = false
 
     /// When each record this handle has was made, by kind and id: as `read` has it, or as this handle has saved it since. What `save`
     /// stamps a change past.
     private var copies: [String: [UUID: Date]] = [:]
 
-    /// The days' scores that couldn't be saved, tried again by each call until they are (`keepScores`). Kept here, in memory: one that never
-    /// gets there is a day the changes aren't measured from, and nothing a person is told of.
+    /// The days' scores that couldn't be saved, tried again by each call until they are (`keepScores`), or until the day has a newer copy.
+    /// Kept here, in memory: one that never gets there is a day the changes aren't measured from, and nothing a person is told of.
     private var unsavedScores: [Day: ScoreDayRecord] = [:]
     /// Whether the log has it that they couldn't be: once, not at every screen until they are.
     private var unsavedScoresLogged = false
@@ -360,6 +364,13 @@ public final class LiftApp {
         // Blocks planned before weeks began on Mondays are moved to a Sunday end once, before they're read.
         let aligned = LiftReading.weekAligned(LiftReading.mesocycles(try all(Mesocycle.self)), today: moment.today)
         if !aligned.isEmpty { try save(aligned) }
+        let scoreDays: [ScoreDayRecord]
+        if let read, !scoreDaysAreStale {
+            scoreDays = read.scoreDays
+            copies[ScoreDayRecord.kind] = self.copies[ScoreDayRecord.kind]
+        } else {
+            scoreDays = try noted(ScoreDayRecord.self)
+        }
         let (gym, gymIsSaved) = LiftReading.gym(
             try noted(Gym.self), settings: settings, profile: profile, units: profile?.units ?? UnitPreference())
         read = ReadState(
@@ -371,10 +382,16 @@ public final class LiftApp {
             benchmarks: LiftReading.benchmarks(try noted(BenchmarkRecord.self)),
             mesocycles: LiftReading.mesocycles(try noted(Mesocycle.self)), weeks: LiftReading.weeks(try noted(WeekAnswers.self)),
             lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try noted(LifeModeRecord.self).map(\.period)])),
-            scoreDays: try noted(ScoreDayRecord.self),
+            scoreDays: scoreDays,
             analysedOn: moment.today, analysedIn: moment.zone)
         self.copies = copies
+        // What waits was made past the copy there was then, so one it isn't past is another device's, and later.
+        unsavedScores = unsavedScores.filter { _, record in
+            guard let copy = copies[ScoreDayRecord.kind]?[record.id] else { return true }
+            return copy.wholeMilliseconds < record.updatedAt.wholeMilliseconds
+        }
         stale = false
+        scoreDaysAreStale = false
         try recompute(moment)
     }
 
@@ -435,7 +452,11 @@ public final class LiftApp {
         // What waits to be saved is a day's last reading all the same: measured from, and not made anew while it still holds.
         let known = days.filter { unsavedScores[$0.day] == nil } + unsavedScores.values
         let (history, record) = ScoreHistory.recorded(readings, days: known, app: .liftTrack, on: moment.today, now: moment.now)
-        if let record { unsavedScores[record.day] = record }
+        if let record, !ScoreDayRecord.stands(record.day, in: known) {
+            // Past the day's copy, which a clock set back since would have it lose to.
+            let copy = copies[ScoreDayRecord.kind]?[record.id]
+            unsavedScores[record.day] = Self.stamped(record, RecordRules.changeStamp(now: record.updatedAt, after: copy))
+        }
         keepScores(&days)
         return history
     }
@@ -444,11 +465,7 @@ public final class LiftApp {
     /// would have every screen asked for again because it had been asked for, nor fails one: what isn't saved waits for the next call.
     private func keepScores(_ days: inout [ScoreDayRecord]) {
         guard !unsavedScores.isEmpty else { return }
-        let read = copies[ScoreDayRecord.kind] ?? [:]
-        let records = unsavedScores.values.map { record in
-            // Past the day's copy, which a clock set back since would have it lose to.
-            Self.stamped(record, RecordRules.changeStamp(now: record.updatedAt, after: read[record.id]))
-        }
+        let records = Array(unsavedScores.values)
         var refusal: String?
         do {
             let outcomes = try database.save(records)
@@ -457,8 +474,10 @@ public final class LiftApp {
                 case .written: copies[ScoreDayRecord.kind, default: [:]][record.id] = record.updatedAt
                 // A newer version of the app has kept this day, and its copy stands.
                 case .newerSchemaStored: break
+                // The store's copy is newer, and not one this handle has read: it's read with the rest the next time they are.
                 case let outcome:
                     refusal = String(describing: outcome)
+                    scoreDaysAreStale = true
                     continue
                 }
                 unsavedScores[record.day] = nil
@@ -502,6 +521,7 @@ public final class LiftApp {
         }
         revision += 1
         stale = true
+        if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
         return refusal
     }
 
@@ -530,6 +550,7 @@ public final class LiftApp {
         }
         revision += 1
         stale = true
+        if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
     }
 
     /// The gym as changed, as iOS's `save(gym:)`: the later edit wins in the store, and the settings point at it.

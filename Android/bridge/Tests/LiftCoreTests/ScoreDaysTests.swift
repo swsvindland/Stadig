@@ -157,6 +157,128 @@ extension LiftCoreSuites {
             #expect(second.updatedAt.wholeMilliseconds == first.updatedAt.wholeMilliseconds + 1)
         }
 
+        /// A clock a month slow would have today's scores be that day's, and nothing has moved since then once it's right again.
+        @Test(arguments: [9, 20]) func aClockSetBackAMonthLeavesThatDayAsItWas(hour: Int) throws {
+            let app = try Self.scored()
+            _ = try Today.today(app, Self.now)
+            let strength = try #require(try Self.theDay(app).scores[.strength])
+            let then = Day(year: 2026, month: 11, day: 16)
+            let evening = then.at(hour: 18, minute: 0, timeZone: try #require(TimeZone(identifier: Today.oslo)))
+            try app.save([ScoreDayRecord(day: then, scores: [.strength: strength - 4], updatedAt: evening)])
+            let moved = ScoreChangeView(points: 4, period: "thisMonth", since: nil, withYear: false)
+            #expect(try Today.today(app, Self.now).scores.first?.change == moved)
+
+            let wrong = then.at(hour: hour, minute: 0, timeZone: try #require(TimeZone(identifier: Today.oslo)))
+            #expect(try Today.today(app, wrong.wholeMilliseconds).scores.first?.score != nil)
+            let kept = try #require(try Self.days(app).first)
+            #expect(kept == ScoreDayRecord(day: then, scores: [.strength: strength - 4], updatedAt: evening))
+            #expect(try Today.today(app, Self.now + 60_000).scores.first?.change == moved)
+        }
+
+        /// A day nothing was kept of has nothing to lose.
+        @Test func aClockSetBackToADayWithNoneKeepsOne() throws {
+            let app = try Self.scored()
+            _ = try Today.today(app, Self.now)
+            _ = try Today.today(app, try Today.decemberAt(12, 9, 0))
+            #expect(try Self.days(app).map(\.day) == [12, 16].map(Today.december))
+        }
+
+        /// A day back is a clock put right as likely as one put wrong.
+        @Test func aClockSetBackADayKeepsTheLaterReading() throws {
+            let app = try Self.scored()
+            for day in [15, 16] { _ = try Today.today(app, try Today.decemberAt(day, 12, 0)) }
+            let first = try #require(try Self.days(app).first)
+            try Self.benchMore(app)
+            _ = try Today.today(app, try Today.decemberAt(15, 9, 0))
+            let second = try #require(try Self.days(app).first)
+            #expect(try second.day == Today.december(15) && second.scores == Self.readings(app, at: Today.decemberAt(15, 9, 0)))
+            #expect(second.scores != first.scores && second.updatedAt.wholeMilliseconds == first.updatedAt.wholeMilliseconds + 1)
+        }
+
+        /// The 17th has begun where days begin, and it's the 15th still where they end.
+        @Test func zonesTwoDaysApartKeepTheLaterReading() throws {
+            let app = try Self.scored()
+            let (first, last) = ("Pacific/Kiritimati", "Etc/GMT+12")
+            _ = try Today.today(app, Self.now, last)
+            _ = try Today.today(app, Self.now + 60_000, first)
+            #expect(try Self.days(app).map(\.day) == [15, 16, 17].map(Today.december), "the 16th is from setup, in Oslo")
+            let before = try #require(try Self.days(app).first)
+            try Self.benchMore(app)
+            _ = try Today.today(app, Self.now + 120_000, last)
+            let after = try #require(try Self.days(app).first)
+            #expect(after.day == Today.december(15) && after.updatedAt == Self.date(Self.now + 120_000))
+            #expect(try #require(after.scores[.strength]) > (try #require(before.scores[.strength])))
+        }
+
+        /// Noon's reading couldn't be saved, and a backup brought the one of five o'clock before it was tried again.
+        @Test func whatWaitedGivesWayToANewerCopy() throws {
+            let app = try Self.scored()
+            app.database.nextCommitFailure = Self.diskFull
+            _ = try Today.today(app, Self.now)
+            let evening = ScoreDayRecord(day: Today.december(16), scores: [.strength: 20], updatedAt: Self.date(try Today.decemberAt(16, 17, 0)))
+            try app.save([evening])
+            _ = try Today.today(app, try Today.decemberAt(17, 9, 0))
+            #expect(try Self.days(app).first == evening)
+        }
+
+        /// An older copy is no reason to let go of it, nor is the one it was made over, which a clock set back has it older than.
+        @Test func whatWaitedIsSavedOverAnOlderCopy() throws {
+            let app = try Self.scored()
+            _ = try Today.today(app, Self.now)
+            let noon = try Self.theDay(app)
+            try Self.benchMore(app)
+            app.database.nextCommitFailure = Self.diskFull
+            _ = try Today.today(app, Self.now - 1_800_000)
+            let waiting = try Self.readings(app)
+            #expect(try Self.theDay(app) == noon && waiting != noon.scores)
+            // Another day comes, and with it every copy is read again.
+            try app.save([ScoreDayRecord(day: Today.december(7), scores: [.strength: 20], updatedAt: Self.date(Self.now))])
+            _ = try Today.today(app, try Today.decemberAt(17, 9, 0))
+            let kept = try #require(try Self.days(app).first { $0.day == Today.december(16) })
+            #expect(kept.scores == waiting && kept.updatedAt.wholeMilliseconds == noon.updatedAt.wholeMilliseconds + 1)
+        }
+
+        // MARK: Reading them
+
+        /// Five years of days take 22 ms to read on a phone, and a write of anything else leaves them as this handle has them: one put into the
+        /// store past it isn't seen until a day is written.
+        @Test func theDaysAreReadAgainOnlyWhenOneIsWritten() throws {
+            let app = try Self.scored()
+            _ = try Today.today(app, Self.now)
+            let strength = try #require(try Self.theDay(app).scores[.strength])
+            try app.database.save([ScoreDayRecord(day: Today.december(7), scores: [.strength: strength - 3], updatedAt: Self.date(Self.now))])
+            try app.save([try #require(app.read?.settings)])
+            #expect(try Today.today(app, Self.now).scores.first?.change == nil)
+            try app.save([ScoreDayRecord(day: Today.december(1), scores: [:], updatedAt: Self.date(Self.now))])
+            #expect(try Today.today(app, Self.now).scores.first?.change?.points == 3)
+            // A deleted day is one that's gone.
+            try app.delete(ScoreDayRecord.self, ids: [ScoreDayRecord.id(for: Today.december(7))], now: Self.date(Self.now))
+            #expect(try Today.today(app, Self.now).scores.first?.change == nil)
+        }
+
+        /// The store has a newer copy of the day than this handle knows of. It's read after the next write, and the reading made since is kept
+        /// past it.
+        @Test func aNewerCopyThisHandleHadntReadIsRead() throws {
+            let app = try Self.scored()
+            _ = try Today.today(app, Self.now)
+            let unseen = ScoreDayRecord(day: Today.december(16), scores: [.strength: 20], updatedAt: Self.date(Self.now + 7_200_000))
+            try app.database.save([unseen])
+            try Self.benchMore(app)
+            var reads = 0
+            app.beforeRead = {
+                reads += 1
+                return nil
+            }
+            _ = try Today.today(app, Self.now + 60_000)
+            for _ in 1...3 { _ = try Today.today(app, Self.now + 120_000) }
+            #expect(try Self.theDay(app) == unseen && reads == 1, "a store that goes on refusing has nothing read again for it")
+            try app.save([try #require(app.read?.settings)])
+            _ = try Today.today(app, Self.now + 180_000)
+            let kept = try Self.theDay(app)
+            #expect(try kept.scores == Self.readings(app) && kept.updatedAt.wholeMilliseconds == unseen.updatedAt.wholeMilliseconds + 1)
+            #expect(reads == 2)
+        }
+
         /// Nine days ago the bench press was three points lower, on the phone this one replaced.
         @Test func anotherDevicesDayJoinsTheHistory() throws {
             let app = try Self.scored()
