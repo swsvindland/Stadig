@@ -204,10 +204,26 @@ extension MacroCoreSuites {
             let result = try HandPlan.start(app, check.id, action: action, at: Self.tap)
             #expect(result.result == "notSaved" && app.unfinished.isEmpty)
             let after = try PlanStored(app)
-            #expect(after.checkIns == before.checkIns && after.settings == before.settings, "nothing after it is done")
+            #expect(after.settings == before.settings, "nothing after it is done")
+            #expect(after.checkIns.map(\.kcal) == before.checkIns.map(\.kcal) && after.checkIns.allSatisfy { $0.planCheck == nil })
             // It isn't a plan this version can read, so there's none to change any more.
             #expect(try HandPlan.plan(app, at: Self.tap).check == nil)
             #expect(try HandPlan.start(app, check.id, action: action, at: Self.retry).result == "changed")
+        }
+
+        /// The check came off, the plan's own write failed, and a newer version's copy of it was there at the second try.
+        @Test func aNewerAppsPlanBetweenTheTriesSaysNotSaved() throws {
+            let app = try HandPlan.gainingFast(own: false)
+            let check = try #require(try HandPlan.plan(app).check)
+            let action = UUID().uuidString
+            app.breakWrites(of: PhasePlan.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action, at: Self.tap) }
+            app.mend()
+            let before = try PlanStored(app)
+            try app.putNewer(try #require(before.plans.first), PhasePlan.kind)
+            #expect(try HandPlan.start(app, check.id, action: action, at: Self.retry).result == "notSaved")
+            #expect(app.unfinished.isEmpty)
+            #expect(try PlanStored(app).settings == before.settings, "nothing after it is done")
         }
 
         /// The plan they asked for is in. What the store kept instead of the rest is a line in the log.
@@ -302,29 +318,61 @@ extension MacroCoreSuites {
             #expect(try PlanStored(app) == after)
         }
 
-        /// The plan is changed and the check still on the week's check-in: until it's off, the page would offer the change again.
-        @Test(arguments: [false, true]) func aCheckThatFailedHalfWayComesOff(readBetween: Bool) throws {
+        /// Wherever it stops, the page doesn't offer the change again with the plan already at the lower pace: used from there it would
+        /// be taken down twice. Trying again takes it down once.
+        @Test(arguments: ["check-in", "plan", "settings"]) func aCheckThatStopsHalfWayIsUsedOnce(step: String) throws {
+            for (readBetween, ended) in [(false, false), (true, false), (true, true)] {
+                let app = try HandPlan.gainingFast(own: false)
+                let check = try #require(try HandPlan.plan(app).check)
+                let before = try rate(app)
+                let action = UUID().uuidString
+                switch step {
+                case "check-in": app.breakWrites(of: CheckIn.self)
+                case "plan": app.breakWrites(of: PhasePlan.self)
+                default: app.breakWrites(of: MacroSettings.self)
+                }
+                #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action) }
+                app.mend()
+                let later = Self.now + 60_000
+                if ended {
+                    app.records = nil
+                    app.offers = PlansOnOffer()
+                    app.unfinished = [:]
+                }
+                if readBetween {
+                    let offered = try HandPlan.plan(app, at: later).check
+                    #expect(try offered == nil || rate(app) == before, "\(step): it's offered with the pace lowered")
+                    if let offered { #expect(step == "check-in" && (ended || offered.id == check.id), "\(step)") }
+                }
+                guard !ended else { continue }
+                #expect(try HandPlan.start(app, check.id, action: action, at: later).result == "saved", "\(step)")
+                #expect(try HandPlan.plan(app, at: later).check == nil && rate(app) == before * 0.7, "\(step)")
+                #expect(app.unfinished.isEmpty)
+            }
+        }
+
+        /// The check is off and the plan isn't changed. Another tap on the card they still see finds that out.
+        @Test func anotherTapOnACheckThatStoppedHalfWayHasChanged() throws {
             let app = try HandPlan.gainingFast(own: false)
             let check = try #require(try HandPlan.plan(app).check)
             let before = try rate(app)
-            let action = UUID().uuidString
-            app.breakWrites(of: CheckIn.self)
-            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action) }
+            app.breakWrites(of: PhasePlan.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id) }
             app.mend()
-            if readBetween { _ = try HandPlan.plan(app, at: Self.now + 30_000) }
-            #expect(try HandPlan.start(app, check.id, action: action, at: Self.now + 60_000).result == "saved")
-            #expect(try HandPlan.plan(app, at: Self.now + 60_000).check == nil)
-            #expect(try rate(app) == before * 0.7)
+            #expect(try HandPlan.start(app, check.id).result == "changed")
+            #expect(try rate(app) == before)
         }
 
-        /// Used on Saturday and finished on Sunday, once next week's check-in is made: that one has looked for itself.
+        /// Used on Saturday and finished on Sunday, once next week's check-in is made: that one has looked for itself, at the pace as it
+        /// still was.
         @Test func aCheckFinishedOnSundayComesOffTheWeekItWasFoundIn() throws {
             let app = try HandPlan.gainingFast(own: false, through: 6)
             _ = try HandPlan.plan(app)
             let saturday = HandLog.at(23, 59, daysAgo: -5)
             let check = try #require(try HandPlan.plan(app, at: saturday).check)
+            let before = try rate(app)
             let action = UUID().uuidString
-            app.breakWrites(of: CheckIn.self)
+            app.breakWrites(of: PhasePlan.self)
             #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action, at: saturday) }
             app.mend()
             let sunday = HandLog.at(9, daysAgo: -6)
@@ -332,6 +380,7 @@ extension MacroCoreSuites {
             #expect(try HandPlan.start(app, check.id, action: action, at: sunday).result == "saved")
             let found = try PlanStored(app).checkIns.filter { $0.planCheck != nil }.map(\.day)
             #expect(found == [HandPlan.day(7)])
+            #expect(try rate(app) == before * 0.7)
             #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(0), "and next week's is still to be seen")
         }
     }

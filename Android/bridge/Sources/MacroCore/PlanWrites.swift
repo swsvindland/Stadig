@@ -14,14 +14,15 @@ import SystemRecords
 /// It's in memory only. The app ended half way loses the rest, as on iOS, and the next week's check-in puts the targets right.
 struct PlanSteps {
     enum Step {
+        /// The change the week's check-in found has been used (`PlanEdits.usedPlanCheck`). Before the plan it changes: with the plan
+        /// at its lower pace and the check still on, the page would offer the change again, to lower it once more.
+        case planCheckUsed
         /// The plan that starts, or that changes under its id.
         case plan(PhasePlan)
         /// The plans it takes the place of. They go once it's in: until then one of them is the plan in force.
         case replaced([UUID])
         /// Its first targets, in place of what was made on their day.
         case firstTargets(CheckIn)
-        /// The change the week's check-in found has been used (`PlanEdits.usedPlanCheck`).
-        case planCheckUsed
         /// The week's check-in put away, and no phase of the person's own over the plan's (`PlanStart.settled`). What else the
         /// settings say may be changed before a second try, so they're read when they're saved.
         case settings
@@ -29,18 +30,20 @@ struct PlanSteps {
         /// For the log.
         var name: String {
             switch self {
+            case .planCheckUsed: "week's check-in"
             case .plan: "plan"
             case .replaced: "plans it replaces"
             case .firstTargets: "first targets"
-            case .planCheckUsed: "week's check-in"
             case .settings: "settings"
             }
         }
+
+        /// The change the tap was for, which the rest only goes with.
+        var isThePlan: Bool { if case .plan = self { true } else { false } }
     }
 
     /// The day of the tap, which a second try can come after: what's left is still for the check-ins of that day.
     let day: Day
-    /// The first is what the tap was for. Without it nothing has changed.
     private(set) var left: [Step]
     /// Whether the first is in the store.
     private(set) var begun = false
@@ -86,7 +89,8 @@ extension MacroApp {
     /// save, from an analysis of its own, and saves nothing of the change itself.
     ///
     /// - The first step fails: it throws, and nothing of the change is saved. Trying again works it out again, by the day it is then.
-    /// - The store won't take the first (a newer version of the app has saved over it): `notSaved`, and nothing after it is done.
+    /// - The store won't take the plan (a newer version of the app has saved over it), or the first step whatever it is: `notSaved`,
+    ///   and nothing after it is done.
     /// - A later step fails: it throws with the change begun, and the same action goes on from that step.
     /// - The store won't take a later record, or the reading after the last step fails: `saved` all the same, and logged. The change
     ///   the person asked for is in force, and to be told that it isn't would have them make it again.
@@ -121,7 +125,10 @@ extension MacroApp {
                 throw error
             }
             if !landed {
-                guard steps.begun else { return MacroPlanResult(.notSaved, status(moment)) }
+                if !steps.begun || step.isThePlan {
+                    unfinished[id] = nil
+                    return MacroPlanResult(.notSaved, status(moment))
+                }
                 Self.planLog.error("The store kept its own \(step.name, privacy: .public) over a change to the plan")
             }
             // What an earlier change had left was for the plan and the targets as they were.
@@ -143,6 +150,10 @@ extension MacroApp {
     /// Saves one step of a change made on `day`. Whether the store has it now.
     private func take(_ step: PlanSteps.Step, on day: Day, _ moment: Moment) throws(MacroCoreError) -> Bool {
         switch step {
+        case .planCheckUsed:
+            let checkIns = MacroReading.checkIns(try all(CheckIn.self))
+            guard let used = PlanEdits.usedPlanCheck(checkIns, today: day, now: moment.now) else { return true }
+            return try save([used], moment)[used.id] == .written
         case .plan(let plan):
             guard try save([plan], moment)[plan.id] == .written else { return false }
             offers.planChanged(to: plan, today: day)
@@ -154,10 +165,6 @@ extension MacroApp {
             first.updatedAt = try later(than: CheckIn.self, id: first.id, first.updatedAt)
             // Beside what the store has now, which can be more than when the change was worked out.
             return try save(CheckInSaves.forItsDay(first, stored: try all(CheckIn.self)), moment)[first.id] == .written
-        case .planCheckUsed:
-            let checkIns = MacroReading.checkIns(try all(CheckIn.self))
-            guard let used = PlanEdits.usedPlanCheck(checkIns, today: day, now: moment.now) else { return true }
-            return try save([used], moment)[used.id] == .written
         case .settings:
             let stored = MacroReading.settings(try all(MacroSettings.self))
             var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: day, now: moment.now)
@@ -172,8 +179,8 @@ extension MacroApp {
         PlanEdits.stamp(date, after: try stamp(of: type, id: id))
     }
 
-    /// What starting `plan` saves (`PlanStart`), in Android's order: the plan first and what it replaces after, so that one is in
-    /// force wherever it stops. iOS deletes first, and saves the lot in one go.
+    /// What starting `plan` saves (`PlanStart`), in Android's order: the plan, and what it replaces after, so that one is in force
+    /// wherever it stops. iOS deletes first, and saves the lot in one go.
     ///
     /// The plan is stamped past every other in the store, since the newest is the one in force: over one stamped ahead of the clock
     /// it would be passed over by the reading, though the store had taken it.
@@ -189,10 +196,9 @@ extension MacroApp {
         if !fromPlanCheck { started.created = moment.now }
         for other in stored.map(\.updatedAt) { started.updatedAt = PlanEdits.stamp(started.updatedAt, after: other) }
 
-        var steps = [PlanSteps.Step.plan(started), .replaced(start.replacedPlans)]
+        var steps: [PlanSteps.Step] = fromPlanCheck ? [.planCheckUsed] : []
+        steps += [.plan(started), .replaced(start.replacedPlans)]
         steps += start.checkIns.saves.map(PlanSteps.Step.firstTargets)
-        // After the first targets, which take the week's check-in's place on its own day, and its check with it.
-        if fromPlanCheck { steps.append(.planCheckUsed) }
         return PlanSteps(steps + [.settings], on: moment.today)
     }
 }

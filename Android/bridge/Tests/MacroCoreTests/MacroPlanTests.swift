@@ -246,8 +246,8 @@ extension MacroCoreSuites {
             let app = try sample { $0.plan = true }
             var settings = try #require(try app.database.all(MacroSettings.self).first)
             settings.showAllMacros = false
-            settings.updatedAt = MacroAppTests.date(Self.evening)
-            _ = try app.save([settings], try HandLog.moment(Self.evening))
+            settings.updatedAt = MacroAppTests.date(Self.evening + 1_000)
+            _ = try app.save([settings], try HandLog.moment(Self.evening + 1_000))
             let targets = try #require(try HandPlan.plan(app, at: HandLog.at(20, daysAgo: -6)).targets)
             #expect(!targets.allMacros && targets.protein != nil && targets.carbs == nil && targets.fat == nil)
             let next = try #require(targets.nextWeek)
