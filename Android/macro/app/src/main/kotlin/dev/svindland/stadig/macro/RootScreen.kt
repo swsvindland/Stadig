@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.UndoMessage
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -61,11 +63,12 @@ internal val MAX_CONTENT_WIDTH = 560.dp
 fun RootScreen(
     model: MacroAppModel,
     arguments: LaunchArguments,
+    lastTab: LastTab = LastTab.NONE,
     clock: () -> Long = System::currentTimeMillis,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, state, clock)
+        RootContent(model, arguments, state, lastTab, clock)
     }
 }
 
@@ -78,6 +81,7 @@ private fun RootContent(
     model: MacroAppModel,
     arguments: LaunchArguments,
     state: MacroAppState,
+    lastTab: LastTab,
     clock: () -> Long,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
@@ -87,7 +91,7 @@ private fun RootContent(
         news?.let { said(it, model) },
         Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true },
     ) {
-        Page(model, arguments, state, clock)
+        Page(model, arguments, state, lastTab, clock)
     }
 }
 
@@ -97,6 +101,7 @@ private fun Page(
     model: MacroAppModel,
     arguments: LaunchArguments,
     state: MacroAppState,
+    lastTab: LastTab,
     clock: () -> Long,
 ) {
     when (state) {
@@ -110,8 +115,11 @@ private fun Page(
 
         is MacroAppState.Ready -> {
             if (state.status.onboarded) {
-                MainScreen(model, arguments, clock)
+                // Its tab bar comes up where setup's last button was, whose own guard has gone with it.
+                MainScreen(model, arguments, clock, lastTab, Modifier.ignoringSecondTap(Unit))
             } else {
+                // Setup ends on Today, wherever the app was left before.
+                LaunchedEffect(lastTab) { lastTab.forget() }
                 // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
                 OnboardingFlow(viewModel { onboarding(model, arguments) })
             }
@@ -135,22 +143,26 @@ private fun said(
     )
 }
 
-/** What the last write did, with its Undo if it has one. */
+/** What the last write did, with its Undo if it has one. What there are no words for is let go of at once: it's never seen to go. */
 @Composable
 private fun said(
     news: MacroNews,
     model: MacroAppModel,
-): UndoMessage? =
-    ReceiptText.line(news.receipt, strings(), numberLocale())?.let { words ->
-        UndoMessage(
-            about = news,
-            words = words,
-            undo = stringResource(R.string.root_undo).takeIf { news.receipt.undo != null },
-            dismiss = stringResource(R.string.root_dismiss),
-            onUndo = { model.undo(news) },
-            onGone = { model.shown(news) },
-        )
+): UndoMessage? {
+    val words = ReceiptText.line(news.receipt, strings(), numberLocale())
+    if (words == null) {
+        LaunchedEffect(news) { model.shown(news) }
+        return null
     }
+    return UndoMessage(
+        about = news,
+        words = words,
+        undo = stringResource(R.string.root_undo).takeIf { news.receipt.undo != null },
+        dismiss = stringResource(R.string.root_dismiss),
+        onUndo = { model.undo(news) },
+        onGone = { model.shown(news) },
+    )
+}
 
 /**
  * Setup's ViewModel, on a debug launch's step when it names one. The start needs a weight, so it's reached from the weight's

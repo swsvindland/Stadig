@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
@@ -219,6 +220,25 @@ class FirstRunTest {
         doubleTap("onboarding.continue", step = "onboarding.kcal", next = "onboarding.start")
         rule.onNodeWithTag("onboarding.kcal").assertIsDisplayed()
         assertBackShows("onboarding.weight")
+    }
+
+    /** The tab bar comes up where setup's last button was. */
+    @Test
+    fun aDoubleTapOnTheStartStaysOnToday() {
+        launchAboutWithAGoal()
+        press("onboarding.continue")
+        waitFor("onboarding.weight")
+        type("onboarding.weight", "82")
+        press("onboarding.continue")
+        waitFor("onboarding.start")
+        waitUntilEnabled("onboarding.start")
+        rule.letADoubleTapPass()
+        doubleTap("onboarding.start", step = "today.screen", next = "tab.log")
+        rule.waitForIdle()
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("tab.log").performClick()
+        waitFor("log.date")
     }
 
     /** Down before the weight was up and let go of long after: it was meant for the button that was there. */

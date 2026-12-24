@@ -9,39 +9,28 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.test.platform.app.InstrumentationRegistry
-import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppBridge
-import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppStatus
-import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroReceipt
-import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.deleteFoods
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
-import dev.svindland.stadig.swift.DeviceZone
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** The real Swift bridge, except for the next read or the next delete that is told to fail. */
 private class FailsOnce(
@@ -51,6 +40,9 @@ private class FailsOnce(
     val statuses = AtomicInteger()
     val failsADelete = AtomicBoolean(false)
     val deletes = CopyOnWriteArrayList<MacroFoodsRequest>()
+
+    /** What the next delete is said to have been, in place of what it was. */
+    val nextKind = AtomicReference<String>()
 
     override suspend fun status(
         nowMillis: Long,
@@ -68,7 +60,9 @@ private class FailsOnce(
     ): BridgeResult<MacroReceipt> {
         deletes += request
         if (failsADelete.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
-        return real.deleteFoods(request, nowMillis, zoneId)
+        val answer = real.deleteFoods(request, nowMillis, zoneId)
+        val kind = nextKind.getAndSet(null) ?: return answer
+        return if (answer is BridgeResult.Ok) BridgeResult.Ok(answer.value.copy(kind = kind)) else answer
     }
 }
 
@@ -77,31 +71,24 @@ private class FailsOnce(
  * both, so a screen made again (a rotation) says them again.
  */
 class RootMessagesTest {
-    @get:Rule
+    private lateinit var bridge: FailsOnce
+
+    @get:Rule(order = 0)
+    val app = ModelRule { real -> FailsOnce(real).also { bridge = it } }
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
-    private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val folder = File(context.noBackupFilesDir, "root-test-${UUID.randomUUID()}")
-    private val catalog = CatalogFile(folder, "test") { context.assets.open("usda.db") }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val bridge = FailsOnce(RealMacroAppBridge("", catalogPath = catalog::path, inMemory = true))
-    private val model = MacroAppModel(bridge, { NOW }, DeviceZone.zone, { DeviceZone.check().join() }, scope)
+    private val model get() = app.model
     private val screen by lazy { StateRestorationTester(rule) }
     private lateinit var food: MacroFoodRow
 
     @Before
     fun theRootOverADayWithFood() {
-        runBlocking { model.debugSeed(SAMPLE) }
+        app.seed("-seedSampleData", "-seedPlan", "-seedToday")
         food = foods().first()
         screen.setContent { MacroTheme { RootScreen(model, LaunchArguments.NONE) } }
         rule.waitUntil(timeoutMillis = READY_MILLIS) { count("today.calories") == 1 }
-    }
-
-    @After
-    fun letGo() {
-        model.close()
-        scope.cancel()
-        folder.deleteRecursively()
     }
 
     private fun count(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
@@ -115,7 +102,7 @@ class RootMessagesTest {
     /** As a row's Delete does, from a page that doesn't wait for the answer. */
     private fun delete(food: MacroFoodRow = this.food) {
         val request = MacroFoodsRequest(UUID.randomUUID().toString(), listOf(food.id))
-        rule.runOnUiThread { scope.launch { model.deleteFoods(request, food.fullName) } }
+        rule.runOnUiThread { app.scope.launch { model.deleteFoods(request, food.fullName) } }
     }
 
     private fun waitFor(
@@ -176,6 +163,17 @@ class RootMessagesTest {
         rule.onAllNodesWithText(words).assertCountEquals(0)
     }
 
+    /** What Swift can do and this app has no words for yet. Kept, it would be there to be said for as long as the app is open. */
+    @Test
+    fun whatThereAreNoWordsForIsLetGo() {
+        val before = foods().size
+        bridge.nextKind.set("somethingNewer")
+        delete()
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().size < before }
+        rule.waitUntil(timeoutMillis = 10_000) { model.news.value == null }
+        assertEquals(0, count("toast"))
+    }
+
     @Test
     fun whatIsDismissedIsLetGo() {
         bridge.failsADelete.set(true)
@@ -207,7 +205,7 @@ class RootMessagesTest {
             )
         delete(other)
         waitFor("Deleted ${other.fullName}")
-        rule.runOnUiThread { scope.launch { model.undo(overtaken) } }
+        rule.runOnUiThread { app.scope.launch { model.undo(overtaken) } }
         val words = "Couldn't undo that"
         waitFor(words)
         rule.onAllNodesWithTag("root.tryAgain").assertCountEquals(0)
@@ -237,28 +235,5 @@ class RootMessagesTest {
         rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value == null }
         assertEquals(read + 2, bridge.statuses.get())
         waitFor(words, shown = false)
-    }
-
-    private companion object {
-        /** 16 December 2026, 17:00 UTC: a Wednesday in every zone an emulator is likely to be in. */
-        const val NOW = 1_797_440_400_000L
-
-        /** The first call loads the Swift libraries: a slow emulator takes a while. */
-        const val READY_MILLIS = 60_000L
-
-        /** `-seedSampleData -seedPlan -seedToday`. */
-        val SAMPLE =
-            MacroDebugSeed(
-                sample = true,
-                plan = true,
-                today = true,
-                ownTargets = false,
-                imperial = false,
-                processed = false,
-                emptyYesterday = false,
-                noMeals = false,
-                upcoming = false,
-                longHistoryYears = null,
-            )
     }
 }

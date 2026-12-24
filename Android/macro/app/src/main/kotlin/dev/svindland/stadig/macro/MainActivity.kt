@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
         val store = if (arguments.inMemoryStore) MacroStoreChoice.InMemory else MacroStoreChoice.File
         // A recreate (savedInstanceState != null) keeps the model the application holds; see MacroModels.
         val fresh = savedInstanceState == null
+        val lastTab =
+            if (arguments.inMemoryStore) LastTab.NONE else LastTab(getSharedPreferences("main", Context.MODE_PRIVATE))
         val application = application as MacroApplication
         val app = application.model(store, freshLaunch = fresh)
         model = app
@@ -72,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 if (waiting) {
                     Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
                 } else {
-                    RootScreen(app, arguments)
+                    RootScreen(app, arguments, lastTab)
                 }
             }
         }
