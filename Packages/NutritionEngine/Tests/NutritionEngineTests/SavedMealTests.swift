@@ -223,6 +223,15 @@ struct SavedMealTests {
         #expect(SavedMeals.suggestedName([]) == "")
     }
 
+    @Test("a meal goes by the saved meal it is, one food by its whole name, else its biggest foods")
+    func nameOfAMoment() {
+        let lunch = Moment(entries: sandwich(monday))
+        let saved = SavedMeal(name: "Turkey sandwich", from: lunch.entries)
+        #expect(SavedMeals.name(of: lunch, in: [saved]) == "Turkey sandwich")
+        #expect(SavedMeals.name(of: lunch, in: []) == "Bread, cheese and mayonnaise +2")
+        #expect(SavedMeals.name(of: Moment(entries: [food("Nuts, almonds", at(monday, 15))]), in: [saved]) == "Nuts, almonds")
+    }
+
     @Test("a saved meal survives a round trip through JSON")
     func coding() throws {
         let meal = SavedMeal(name: "Turkey sandwich", from: sandwich(monday))

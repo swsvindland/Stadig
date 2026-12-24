@@ -38,9 +38,9 @@ class MacroOnboardingTextTest {
 
     @Test
     fun numbersAreTheLocales() {
-        assertEquals("2,670", MacroOnboardingText.whole(2670, Locale.UK))
-        assertEquals("2.670", MacroOnboardingText.whole(2670, Locale.GERMANY))
-        assertEquals("150", MacroOnboardingText.whole(150, Locale.UK))
+        assertEquals("2,670", MacroNumbers.whole(2670, Locale.UK))
+        assertEquals("2.670", MacroNumbers.whole(2670, Locale.GERMANY))
+        assertEquals("150", MacroNumbers.whole(150, Locale.UK))
         assertEquals("22%", MacroOnboardingText.percent(22, Locale.UK))
         // Every whole percent, none lost to a share that isn't exact.
         assertEquals((0..100).map { "$it%" }, (0..100).map { MacroOnboardingText.percent(it, Locale.UK) })

@@ -17,6 +17,8 @@ class FakeMacroAppBridge : MacroAppBridge {
     val statusAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
     val onboardingAnswers = ArrayDeque<BridgeResult<MacroOnboardingScreen>>()
     val completeAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
+    val seedAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
+    val todayAnswers = ArrayDeque<BridgeResult<MacroTodayScreen>>()
 
     /** The status for the moment a call carries, for a test whose day moves. */
     var statusOf: ((CallMoment) -> MacroAppStatus)? = null
@@ -24,6 +26,8 @@ class FakeMacroAppBridge : MacroAppBridge {
     val statusCalls = mutableListOf<CallMoment>()
     val onboardingCalls = mutableListOf<MacroOnboardingRequest>()
     val completeCalls = mutableListOf<MacroOnboardingAnswers>()
+    val seedCalls = mutableListOf<Pair<MacroDebugSeed, CallMoment>>()
+    val todayCalls = mutableListOf<CallMoment>()
 
     /** The moments of the onboarding and completing calls, in order. */
     val onboardingMoments = mutableListOf<CallMoment>()
@@ -37,6 +41,12 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next completing call waits for it before it returns its answer; then it clears. */
     var completeHold: CompletableDeferred<Unit>? = null
+
+    /** The next seeding call waits for it before it returns its answer; then it clears. */
+    var seedHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for Today waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var todayHold: CompletableDeferred<Unit>? = null
 
     private var lastStatus: BridgeResult<MacroAppStatus>? = null
 
@@ -83,9 +93,141 @@ class FakeMacroAppBridge : MacroAppBridge {
         return answer
     }
 
+    override suspend fun debugSeed(
+        seed: MacroDebugSeed,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAppStatus> {
+        seedCalls += seed to CallMoment(nowMillis, zoneId)
+        val gate = seedHold
+        seedHold = null
+        val answer = checkNotNull(seedAnswers.removeFirstOrNull()) { "No seed answer queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTodayScreen> {
+        todayCalls += CallMoment(nowMillis, zoneId)
+        val gate = todayHold
+        todayHold = null
+        val answer = checkNotNull(todayAnswers.removeFirstOrNull()) { "No answer for Today queued" }
+        gate?.await()
+        return answer
+    }
+
     override fun close() {
         closed += 1
     }
+}
+
+/** Today as Swift sends it, for the tests: the two goldens' own values (`macro-today-screen.json` and `macro-today-first-day.json`). */
+object TodayFixtures {
+    private fun day(
+        day: Int,
+        timing: String,
+        target: Int? = 2200,
+        eaten: Int = 0,
+        planned: Int? = null,
+        eatenShare: Double = 0.0,
+        totalShare: Double = eatenShare,
+    ) = MacroWeekDay(
+        day = "2026-12-$day",
+        timing = timing,
+        eaten = eaten,
+        planned = planned,
+        target = target,
+        eatenShare = eatenShare,
+        totalShare = totalShare,
+        targetShare = target?.let { 0.8148148148148148 },
+    )
+
+    /** Wednesday of a cut's first week, with dinner logged for later. */
+    val PLANNED =
+        MacroTodayScreen(
+            day = "2026-12-16",
+            place = MacroTodayPlace(MacroTodayPlaces.PHASE, label = "Cut", number = 1, of = 4),
+            hero =
+                MacroTodayHero(
+                    calories = 336,
+                    reading = MacroReadings.LEFT,
+                    eaten = 1240,
+                    planned = 624,
+                    target = 2200,
+                    fraction = 0.8472727272727273,
+                    note =
+                        "Your own targets. The weekly check-in keeps learning your maintenance and leaves them as " +
+                            "they are.",
+                    macros =
+                        listOf(
+                            MacroTodayGrams(MacroKinds.PROTEIN, 40, MacroReadings.LEFT, 40, 180, 0.7777777777777778),
+                            MacroTodayGrams(MacroKinds.CARBS, 30, MacroReadings.LEFT, 30, 220, 0.8636363636363636),
+                            MacroTodayGrams(MacroKinds.FAT, 5, MacroReadings.OVER, 0, 60, 1.0),
+                        ),
+                ),
+            week =
+                MacroTodayWeek(
+                    line = MacroWeekLine(MacroWeekLines.ONE, 2200),
+                    days =
+                        listOf(
+                            day(14, MacroTimings.PAST, eaten = 2180, eatenShare = 0.8074074074074075),
+                            day(15, MacroTimings.PAST),
+                            day(
+                                16,
+                                MacroTimings.TODAY,
+                                eaten = 1240,
+                                planned = 624,
+                                eatenShare = 0.45925925925925926,
+                                totalShare = 0.6903703703703704,
+                            ),
+                            day(17, MacroTimings.AHEAD, planned = 1900, totalShare = 0.7037037037037037),
+                            day(18, MacroTimings.AHEAD),
+                            day(19, MacroTimings.AHEAD),
+                            day(20, MacroTimings.AHEAD),
+                        ),
+                    average =
+                        MacroWeekAverage(
+                            kcal = 1981,
+                            logged = 1,
+                            planned = 2,
+                            protein = 157,
+                            proteinTarget = 180,
+                        ),
+                ),
+        )
+
+    /** The assessment's first day, with nothing logged. */
+    val FIRST_DAY =
+        MacroTodayScreen(
+            day = "2026-12-14",
+            place = MacroTodayPlace(MacroTodayPlaces.ASSESSMENT, label = null, number = 1, of = 21),
+            hero =
+                MacroTodayHero(
+                    calories = 0,
+                    reading = MacroReadings.EATEN,
+                    eaten = 0,
+                    planned = null,
+                    target = null,
+                    fraction = null,
+                    note = "Eat as you normally do and log everything. No deficit or surplus yet.",
+                    macros =
+                        listOf(
+                            MacroTodayGrams(MacroKinds.PROTEIN, 150, MacroReadings.LEFT, 150, 150, 0.0),
+                            MacroTodayGrams(MacroKinds.CARBS, 0, MacroReadings.LOGGED, null, null, 0.0),
+                            MacroTodayGrams(MacroKinds.FAT, 0, MacroReadings.LOGGED, null, null, 0.0),
+                        ),
+                ),
+            week =
+                MacroTodayWeek(
+                    line = MacroWeekLine(MacroWeekLines.NONE, null),
+                    days =
+                        listOf(day(14, MacroTimings.TODAY, target = null)) +
+                            (15..20).map { day(it, MacroTimings.AHEAD, target = null) },
+                    average = null,
+                ),
+        )
 }
 
 /** Setup's answers and screens for the tests, as Swift would send them for a man of 180 cm and 82 kg. */

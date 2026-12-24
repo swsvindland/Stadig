@@ -156,6 +156,36 @@ class MacroOnboardingViewModelTest {
         assertEquals(OnboardingFixtures.ANSWERS, model.now.answers)
     }
 
+    /** The years open once the keyboard has gone, and a move can come before that: asked for on a step, they go with it. */
+    @Test
+    fun aMoveDropsTheYearsAskedFor() {
+        val model = at("about", OnboardingFixtures.ANSWERS)
+        model.pickYear(true)
+        assertTrue(model.pickingYear.value)
+        answer("weight", OnboardingFixtures.ANSWERS)
+        model.tapNext()
+        assertFalse(model.pickingYear.value, "on")
+
+        answer("about", OnboardingFixtures.ANSWERS)
+        model.back()
+        model.pickYear(true)
+        answer("welcome", OnboardingFixtures.ANSWERS)
+        model.back()
+        assertFalse(model.pickingYear.value, "back")
+    }
+
+    @Test
+    fun theYearsArentOpenedOnAStepOnItsWayOut() {
+        val model = at("about", OnboardingFixtures.ANSWERS)
+        answer("weight", OnboardingFixtures.ANSWERS)
+        val hold = CompletableDeferred<Unit>().also { fake.onboardingHold = it }
+        model.tapNext()
+        model.pickYear(true)
+        hold.complete(Unit)
+        assertEquals("weight", model.now.screen?.step)
+        assertFalse(model.pickingYear.value)
+    }
+
     @Test
     fun theButtonThatFinishesFinishes() {
         val model = at("start", OnboardingFixtures.ANSWERS, finishes = true)

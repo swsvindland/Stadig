@@ -1,0 +1,10 @@
+{
+  "emptyYesterday" : false,
+  "imperial" : true,
+  "noMeals" : true,
+  "ownTargets" : false,
+  "plan" : true,
+  "processed" : false,
+  "sample" : true,
+  "today" : false
+}

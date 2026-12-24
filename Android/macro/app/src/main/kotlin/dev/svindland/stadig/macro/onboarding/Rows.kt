@@ -307,6 +307,7 @@ private fun StepButton(
  * A number typed as text, which Swift reads. While the field has focus it shows what was typed in it, not what comes round
  * through the answers, which is a frame late: a quick letter would be lost. [onType] says what the answers hold after an edit,
  * so one that came too late (the step is on its way out) doesn't stay in the field alone. [refusal] is why the number won't do.
+ * [onFocus] is called as the field takes the focus.
  */
 @Composable
 internal fun NumberRow(
@@ -316,6 +317,7 @@ internal fun NumberRow(
     unit: String,
     testTag: String,
     refusal: String?,
+    onFocus: () -> Unit = {},
     onType: (String) -> String,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -332,7 +334,10 @@ internal fun NumberRow(
         message = refusal,
         placeholder = placeholder,
         onFocusChange = { has ->
-            if (has && !focused) typed = text
+            if (has && !focused) {
+                typed = text
+                onFocus()
+            }
             focused = has
         },
     )

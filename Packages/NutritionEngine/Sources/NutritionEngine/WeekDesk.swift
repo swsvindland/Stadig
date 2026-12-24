@@ -56,7 +56,7 @@ public struct WeekMeal: Hashable, Sendable, Identifiable {
 
 /// One day's column.
 public struct WeekDay: Hashable, Sendable, Identifiable {
-    public enum Timing: Hashable, Sendable { case past, today, ahead }
+    public enum Timing: String, Hashable, Sendable { case past, today, ahead }
 
     /// How the day stands against its target: what's left of it today, and under or over it on any
     /// other day (what was eaten, or what's planned).

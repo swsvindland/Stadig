@@ -42,12 +42,6 @@ object MacroOnboardingText {
         strings.get(R.string.onboarding_estimate_lead) to
             " " + strings.plural(R.plurals.onboarding_estimate, days, days)
 
-    /** A whole number as the locale writes it, "2,670": iOS's `Format.whole`. */
-    fun whole(
-        value: Int,
-        locale: Locale,
-    ): String = NumberFormat.getIntegerInstance(locale).format(value)
-
     /** A whole percent as the locale writes it, "22%": iOS's `Format.percent`. */
     fun percent(
         percent: Int,

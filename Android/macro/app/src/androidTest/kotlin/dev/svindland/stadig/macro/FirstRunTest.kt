@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -20,9 +21,13 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
 import dev.svindland.stadig.macro.swift.macroStorePath
 import org.junit.After
@@ -44,6 +49,7 @@ class FirstRunTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
+    private val watch = SetupWatch(rule, { activity()?.window?.decorView }, { activity()?.let(::setupOf) })
 
     @After
     fun close() {
@@ -55,16 +61,53 @@ class FirstRunTest {
         return ActivityScenario.launch<MainActivity>(intent).also { scenario = it }
     }
 
+    /** The activity on the screen, which a recreate makes anew. On the main thread. */
+    private fun activity(): MainActivity? =
+        ActivityLifecycleMonitorRegistry
+            .getInstance()
+            .getActivitiesInStage(Stage.RESUMED)
+            .filterIsInstance<MainActivity>()
+            .firstOrNull()
+
+    /** Setup's ViewModel as the root holds it; null before there is one. */
+    private fun setupOf(activity: MainActivity): MacroOnboardingViewModel? =
+        runCatching { ViewModelProvider(activity)[MacroOnboardingViewModel::class.java] }.getOrNull()
+
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     /** The first call loads the Swift libraries: a slow emulator takes a while. */
-    private fun waitFor(tag: String) = rule.waitUntil(timeoutMillis = 30_000) { exists(tag) }
+    private fun waitFor(tag: String) = watch.explaining { rule.waitUntil(timeoutMillis = 30_000) { exists(tag) } }
 
     /** Presses the way on as a person would who has seen it: once Swift has said the step allows it, and after a double tap's time. */
     private fun press(tag: String) {
         waitUntilEnabled(tag)
         rule.letADoubleTapPass()
+        watch.aimingAt(tag)
         rule.onNodeWithTag(tag).performClick()
+    }
+
+    /**
+     * Types [text] into the field [tag] and puts the keyboard away. It comes some time after the field takes the focus, and
+     * Continue rides up over it: a tap aimed before that and sent after it hits the empty page. So this waits for the keyboard
+     * to have come, and then for Continue to be back where it was.
+     */
+    private fun type(
+        tag: String,
+        text: String,
+    ) {
+        val place = watch.bounds("onboarding.continue")
+        rule.onNodeWithTag(tag).performTextInput(text)
+        try {
+            rule.waitUntil(timeoutMillis = 10_000) { (watch.keyboard() ?: 0) > 0 }
+        } catch (_: ComposeTimeoutException) {
+            // An emulator that types with the Mac's keys shows none.
+        }
+        Espresso.closeSoftKeyboard()
+        watch.explaining {
+            rule.waitUntil(timeoutMillis = 30_000) {
+                watch.keyboard() == 0 && watch.bounds("onboarding.continue") == place
+            }
+        }
     }
 
     private fun waitUntilEnabled(tag: String) =
@@ -104,10 +147,13 @@ class FirstRunTest {
         next: String,
     ) {
         rule.mainClock.autoAdvance = false
+        watch.aimingAt(button)
         rule.onNodeWithTag(button).performClick()
-        rule.waitUntil(timeoutMillis = 30_000) {
-            rule.mainClock.advanceTimeByFrame()
-            exists(step)
+        watch.explaining {
+            rule.waitUntil(timeoutMillis = 30_000) {
+                rule.mainClock.advanceTimeByFrame()
+                exists(step)
+            }
         }
         rule.onNodeWithTag(next).performClick()
         rule.mainClock.autoAdvance = true
@@ -143,7 +189,7 @@ class FirstRunTest {
         rule.onNodeWithTag("onboarding.goal.leaner").performScrollTo().performClick()
         press("onboarding.continue")
         waitFor("onboarding.weight")
-        rule.onNodeWithTag("onboarding.weight").performTextInput("82")
+        type("onboarding.weight", "82")
         press("onboarding.continue")
         waitFor("onboarding.kcal")
         press("onboarding.start")
@@ -177,7 +223,7 @@ class FirstRunTest {
         launchAboutWithAGoal()
         press("onboarding.continue")
         waitFor("onboarding.weight")
-        rule.onNodeWithTag("onboarding.weight").performTextInput("82")
+        type("onboarding.weight", "82")
         waitUntilEnabled("onboarding.continue")
         rule.letADoubleTapPass()
         doubleTap("onboarding.continue", step = "onboarding.kcal", next = "onboarding.start")

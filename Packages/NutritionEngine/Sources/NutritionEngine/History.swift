@@ -104,7 +104,7 @@ public enum DayHistory {
             }
             return HistoryDay(
                 day: day, intake: intake, entries: entryCounts[day] ?? 0,
-                targets: day == today ? analysis.targets : analysis.dayTargets[day] ?? MacroAnalyst.targets(on: day, state, analysis),
+                targets: MacroAnalyst.standing(on: day, state, analysis),
                 status: status, weighIn: counted[day]?.max { $0.date < $1.date }?.kg, trend: trend[day], overnightFast: overnights[day]?.duration)
         }
     }
@@ -124,6 +124,17 @@ extension MacroAnalyst {
             waistToHeight: a.plannerInput.waistToHeight, life: LifeModes.effects(on: day, periods: state.lifeModes),
             deload: state.calendar?.isDeload(day) ?? false)
     }
+
+    /// A day's targets as they stood: today's, a day the analysis kept, else worked out again.
+    public static func standing(on day: Day, _ state: MacroState, _ analysis: MacroAnalysis) -> DailyTargets {
+        analysis.keptTargets(on: day, today: state.today) ?? targets(on: day, state, analysis)
+    }
+}
+
+extension MacroAnalysis {
+    /// A day's targets as they stood, where the analysis has them: its own for `today`, and each day it scores. Nil for any other,
+    /// which `MacroAnalyst.standing` works out again.
+    public func keptTargets(on day: Day, today: Day) -> DailyTargets? { day == today ? targets : dayTargets[day] }
 }
 
 /// The history table sorted by one of its columns. Days without the value (no weigh-in, nothing

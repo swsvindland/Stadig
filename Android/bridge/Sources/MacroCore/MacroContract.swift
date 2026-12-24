@@ -97,3 +97,126 @@ struct MacroShare: Codable, Equatable {
     var percent: Int
     var share: Double
 }
+
+// MARK: - Today
+
+/// Today for a moment: the day, where it is in the plan, what's left of it, and its week. The facts are NutritionEngine's
+/// (`TodayFacts.swift`), rounded there; Kotlin words them.
+struct MacroTodayScreen: Codable, Equatable {
+    /// Today in the zone the call named, as "2026-12-14".
+    var day: String
+    var place: MacroTodayPlace
+    var hero: MacroTodayHero
+    var week: MacroTodayWeek
+}
+
+/// Where the day is in the plan, or whose targets it has: what's said after the date.
+struct MacroTodayPlace: Codable, Equatable {
+    /// `TodayPlace`'s case: "none", "ownTargets", "assessment", "assessing", "phase", "miniCutMaintenance", "dietBreak",
+    /// "deloadWeek", "crunch", "ill" or "vacation".
+    var kind: String
+    /// The phase's name, "Cut"; only a phase has one.
+    var label: String?
+    /// The assessment's day or the phase's week, and how many there are; nil for the rest.
+    var number: Int?
+    var of: Int?
+}
+
+/// What's left today: calories, then each macro.
+struct MacroTodayHero: Codable, Equatable {
+    /// Left of the target or over it; the day's own without a target.
+    var calories: Int
+    /// A `TodayHeroFacts.Reading` raw value: "left", "over", "eaten" or "logged".
+    var reading: String
+    var eaten: Int
+    /// Food logged for later; nil when there's none to say.
+    var planned: Int?
+    /// Nil without a target to draw a ruler to, and `fraction` with it: how much of it is counted, 0 to 1.
+    var target: Int?
+    var fraction: Double?
+    /// The targets' own note, while they aren't the phase's.
+    var note: String?
+    /// Protein, carbs and fat; protein alone while the other two are off.
+    var macros: [MacroTodayGrams]
+}
+
+/// One macro in whole grams.
+struct MacroTodayGrams: Codable, Equatable {
+    /// "protein", "carbs" or "fat".
+    var kind: String
+    /// Left of the target or over it; the day's own without a target.
+    var grams: Int
+    /// "left" or "over", or "logged" without a target.
+    var reading: String
+    /// What's left as it's said aloud, never below 0; nil without a target.
+    var leftToSay: Int?
+    var target: Int?
+    /// How much of the target is counted, 0 to 1; 0 without one.
+    var fraction: Double
+}
+
+/// The week under way: a ruler for each day, Monday to Sunday, and the week's average day.
+struct MacroTodayWeek: Codable, Equatable {
+    var line: MacroWeekLine
+    var days: [MacroWeekDay]
+    /// Nil until a day says something.
+    var average: MacroWeekAverage?
+}
+
+/// What the line across the week's rulers is.
+struct MacroWeekLine: Codable, Equatable {
+    /// "none", "one" (one target all week, `kcal`) or "eachDay".
+    var kind: String
+    var kcal: Int?
+}
+
+/// One day of the week. Its shares are of its ruler's height, 0 to 1, on one scale all week.
+struct MacroWeekDay: Codable, Equatable {
+    var day: String
+    /// A `WeekDay.Timing` raw value: "past", "today" or "ahead".
+    var timing: String
+    var eaten: Int
+    /// Still to come; nil when there's none to say.
+    var planned: Int?
+    var target: Int?
+    /// What's eaten, above 0 once anything is, however little `eaten` rounds to.
+    var eatenShare: Double
+    /// What's eaten and still to come.
+    var totalShare: Double
+    /// Where the target's line goes.
+    var targetShare: Double?
+}
+
+/// The week's average day, over the days that say something.
+struct MacroWeekAverage: Codable, Equatable {
+    var kcal: Int
+    /// How many of its days are over and logged, and how many still planned.
+    var logged: Int
+    var planned: Int
+    var protein: Int
+    /// Nil when those days had no protein target.
+    var proteinTarget: Int?
+}
+
+// MARK: - Debug
+
+/// The debug entry: which of iOS's launch arguments fill an empty store, `-seedSampleData` first, without which the others do
+/// nothing.
+struct MacroDebugSeed: Codable, Equatable {
+    /// `-seedSampleData`: the sample person.
+    var sample: Bool
+    /// `-seedPlan`: on the plan recommended.
+    var plan: Bool
+    /// `-seedToday`: with yesterday's food up to 17:00 eaten today as well.
+    var today: Bool
+    /// `-seedOwnTargets`: with targets a coach set.
+    var ownTargets: Bool
+    /// `-imperial`: in pounds and inches.
+    var imperial: Bool
+    /// `-sampleProcessed`: eating the convenient way.
+    var processed: Bool
+    /// `-sampleEmptyYesterday`: with nothing logged yesterday.
+    var emptyYesterday: Bool
+    /// `-sampleNoMeals`: with no meals saved.
+    var noMeals: Bool
+}

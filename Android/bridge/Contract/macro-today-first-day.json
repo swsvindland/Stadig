@@ -1,0 +1,92 @@
+{
+  "day" : "2026-12-14",
+  "hero" : {
+    "calories" : 0,
+    "eaten" : 0,
+    "macros" : [
+      {
+        "fraction" : 0,
+        "grams" : 150,
+        "kind" : "protein",
+        "leftToSay" : 150,
+        "reading" : "left",
+        "target" : 150
+      },
+      {
+        "fraction" : 0,
+        "grams" : 0,
+        "kind" : "carbs",
+        "reading" : "logged"
+      },
+      {
+        "fraction" : 0,
+        "grams" : 0,
+        "kind" : "fat",
+        "reading" : "logged"
+      }
+    ],
+    "note" : "Eat as you normally do and log everything. No deficit or surplus yet.",
+    "reading" : "eaten"
+  },
+  "place" : {
+    "kind" : "assessment",
+    "number" : 1,
+    "of" : 21
+  },
+  "week" : {
+    "days" : [
+      {
+        "day" : "2026-12-14",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "today",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-15",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-16",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-17",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-18",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-19",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-20",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "timing" : "ahead",
+        "totalShare" : 0
+      }
+    ],
+    "line" : {
+      "kind" : "none"
+    }
+  }
+}

@@ -24,6 +24,14 @@ interface MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroAppStatus>
 
+    /**
+     * Today: what's left of its calories and macros, where the plan is, and the week. Reading may save what [status] may.
+     */
+    suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTodayScreen>
+
     /** Setup's screen for [request]. Saves nothing. */
     suspend fun onboarding(
         request: MacroOnboardingRequest,
@@ -38,6 +46,16 @@ interface MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroAppStatus>
 
+    /**
+     * Fills an empty store with the sample person as [seed] asks, and returns the status after; a store with anything of
+     * somebody's in it is left as it is. For debug builds: a release build never calls it.
+     */
+    suspend fun debugSeed(
+        seed: MacroDebugSeed,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAppStatus>
+
     /** Frees what Swift holds. Call it on SwiftThread; the bridge isn't used afterwards, and a second call does nothing. */
     fun close()
 }
@@ -46,18 +64,31 @@ interface MacroAppBridge {
  * The bridge over MacroCore's `MacroApp`: the store at [path] (or in memory), the records, the analysis and setup's rules, all
  * Swift's. JSON goes across in both directions and is decoded strictly ([BridgeJson]). The object is built on first use, so on
  * SwiftThread, and a failed open (a newer file) is tried again on the next call.
+ *
+ * [catalogPath] gives the USDA catalog's file, or null when there is none to give: then no food is found, and all else works. It
+ * is asked as the object is built, on SwiftThread, so it may take the time to copy the file there first.
  */
 class RealMacroAppBridge(
     path: String,
+    catalogPath: () -> String?,
     inMemory: Boolean,
 ) : MacroAppBridge {
-    private val app = SwiftHandle<MacroApp>(open = { arena: SwiftArena -> MacroApp.init(path, inMemory, arena) })
+    private val app =
+        SwiftHandle<MacroApp>(
+            open = { arena: SwiftArena -> MacroApp.init(path, catalogPath().orEmpty(), inMemory, arena) },
+        )
 
     override suspend fun status(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus> =
         swiftCall(TAG) { bridgeJson<MacroAppStatus>(app.use { it.statusJSON(nowMillis, zoneId) }) }
+
+    override suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTodayScreen> =
+        swiftCall(TAG) { bridgeJson<MacroTodayScreen>(app.use { it.todayJSON(nowMillis, zoneId) }) }
 
     override suspend fun onboarding(
         request: MacroOnboardingRequest,
@@ -77,6 +108,16 @@ class RealMacroAppBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(answers)
             bridgeJson<MacroAppStatus>(app.use { it.completeOnboarding(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun debugSeed(
+        seed: MacroDebugSeed,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAppStatus> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(seed)
+            bridgeJson<MacroAppStatus>(app.use { it.debugSeed(sent, nowMillis, zoneId) })
         }
 
     override fun close() = app.close()

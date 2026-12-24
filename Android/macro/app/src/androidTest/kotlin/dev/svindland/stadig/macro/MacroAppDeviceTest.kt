@@ -136,7 +136,7 @@ class MacroAppDeviceTest {
     fun badRequestIsInvalidInput() =
         runBlocking {
             // The bridge sends typed answers, so a bad request goes to MacroApp directly, through the same swiftCall.
-            val app = SwiftHandle(open = { arena -> MacroApp.init(file.path, true, arena) })
+            val app = SwiftHandle(open = { arena -> MacroApp.init(file.path, "", true, arena) })
             try {
                 val result = swiftCall("MacroAppDeviceTest") { app.use { it.completeOnboarding("{", NOW, OSLO) } }
                 assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), result)
@@ -182,7 +182,7 @@ class MacroAppDeviceTest {
         inMemory: Boolean,
         use: suspend (RealMacroAppBridge) -> T,
     ): T {
-        val bridge = RealMacroAppBridge(file.path, inMemory)
+        val bridge = RealMacroAppBridge(file.path, catalogPath = { null }, inMemory = inMemory)
         return try {
             use(bridge)
         } finally {

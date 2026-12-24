@@ -147,6 +147,12 @@ class MacroAppModel(
         }
     }
 
+    /** Today, with the clock and zone of now. */
+    suspend fun today(): BridgeResult<MacroTodayScreen> {
+        val id = knownZone()
+        return bridge.today(clock(), id)
+    }
+
     /** Setup's screen for [request], with the clock and zone of now. */
     suspend fun onboarding(request: MacroOnboardingRequest): BridgeResult<MacroOnboardingScreen> {
         val id = knownZone()
@@ -188,6 +194,16 @@ class MacroAppModel(
             is BridgeResult.Ok -> Unit
             is BridgeResult.Failed -> failed(done.problem)
         }
+    }
+
+    /**
+     * For debug builds (`-seedSampleData` and what goes with it): fills an empty store with the sample person, so a screen can be
+     * looked at without weeks of logging. The status after it is the state, and so is a failure, as at launch.
+     */
+    suspend fun debugSeed(seed: MacroDebugSeed) {
+        val id = knownZone()
+        val answer = bridge.debugSeed(seed, clock(), id).asState()
+        if (!closed) current.value = answer
     }
 
     private fun failed(problem: BridgeProblem) {

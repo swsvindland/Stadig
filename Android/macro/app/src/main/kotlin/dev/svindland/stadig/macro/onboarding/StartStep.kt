@@ -32,16 +32,17 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.LARGE_FONT_SCALE
-import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.design.inkCard
-import dev.svindland.stadig.design.numeralPoints
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroOnboardingText
 import dev.svindland.stadig.macro.shared.MacroShare
 import dev.svindland.stadig.macro.shared.MacroStart
+import dev.svindland.stadig.macro.shared.R as SharedR
 
 /** One macro of the starting point: its word, its colour and its share. */
 private class Part(
@@ -57,9 +58,9 @@ fun StartStep(start: MacroStart) {
     val strings = strings()
     val parts =
         listOf(
-            Part(stringResource(R.string.macro_protein), Ink.protein, start.protein),
-            Part(stringResource(R.string.macro_carbs), Ink.carbs, start.carbs),
-            Part(stringResource(R.string.macro_fat), Ink.fat, start.fat),
+            Part(stringResource(SharedR.string.macro_protein), Ink.protein, start.protein),
+            Part(stringResource(SharedR.string.macro_carbs), Ink.carbs, start.carbs),
+            Part(stringResource(SharedR.string.macro_fat), Ink.fat, start.fat),
         )
     Column {
         StepHeading(
@@ -77,7 +78,7 @@ fun StartStep(start: MacroStart) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Measure(
-                    MacroOnboardingText.whole(start.kcal, locale),
+                    MacroNumbers.whole(start.kcal, locale),
                     stringResource(R.string.onboarding_kcal_a_day),
                     base = 76f,
                     modifier = Modifier.testTag("onboarding.kcal"),
@@ -89,7 +90,7 @@ fun StartStep(start: MacroStart) {
             val grams: @Composable (Part, Modifier) -> Unit = { part, modifier ->
                 Grams(
                     part,
-                    MacroOnboardingText.whole(part.share.grams, locale),
+                    MacroNumbers.whole(part.share.grams, locale),
                     MacroOnboardingText.percent(part.share.percent, locale),
                     modifier,
                 )
@@ -162,55 +163,5 @@ private fun Grams(
             ),
             style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()),
         )
-    }
-}
-
-/** The smallest a unit is beside its number, and how much smaller than the number it is (iOS's `Measure`). */
-private const val SMALLEST_UNIT = 12f
-private const val UNIT_SHARE = 0.36f
-
-/**
- * A hero number and its unit on one baseline, read as one phrase: "2,670 kcal a day". The number gives way first, shrinking to
- * leave the unit its room; [stacked] puts the unit under it.
- */
-@Composable
-private fun Measure(
-    value: String,
-    unit: String,
-    base: Float,
-    modifier: Modifier = Modifier,
-    stacked: Boolean = false,
-) {
-    val density = LocalDensity.current
-    val spoken = stringResource(R.string.number_with_unit, value, unit)
-    val points = numeralPoints(maxOf(SMALLEST_UNIT, base * UNIT_SHARE), density.fontScale, SMALLEST_UNIT)
-    val unitText: @Composable (Modifier) -> Unit = {
-        BasicText(
-            unit,
-            modifier = it,
-            style =
-                TextStyle(
-                    fontSize = with(density) { points.dp.toSp() },
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink.text2.resolve(),
-                ),
-        )
-    }
-    val phrase = modifier.clearAndSetSemantics { text = AnnotatedString(spoken) }
-    if (stacked) {
-        Column(phrase) {
-            NumeralText(value, base.sp, weight = FontWeight.ExtraBold)
-            unitText(Modifier)
-        }
-    } else {
-        Row(phrase, horizontalArrangement = Arrangement.spacedBy((base * 0.08f).dp)) {
-            NumeralText(
-                value,
-                base.sp,
-                Modifier.weight(1f, fill = false).alignByBaseline(),
-                weight = FontWeight.ExtraBold,
-            )
-            unitText(Modifier.alignByBaseline())
-        }
     }
 }

@@ -69,16 +69,6 @@ struct LoggerRequest: Equatable {
     var mode: LogMode?
 }
 
-/// A day's food: what's been eaten by now, and what's logged for later.
-struct DayIntake: Equatable {
-    var eaten: Nutrients
-    var later: Nutrients
-
-    /// What the day's macros count, on any day: all its food, the food for later included. Food
-    /// logged ahead is the plan for the day, and leaving it out would show room the day hasn't got.
-    var counted: Nutrients { eaten + later }
-}
-
 /// A short confirmation after logging, with Undo.
 struct Toast: Identifiable, Equatable {
     var id = UUID()
@@ -1280,18 +1270,10 @@ final class AppModel {
 
     /// When something logged now was eaten: the time picked in the open logger, else now; on a
     /// past day being caught up, the same time of day there.
-    func logDate() -> Date {
-        if let loggerTime { return loggerTime }
-        let now = Date()
-        guard selectedDay != today else { return now }
-        return selectedDay.at(sameTimeAs: now)
-    }
+    func logDate() -> Date { LogTime.date(picked: loggerTime, day: selectedDay, today: today, now: Date(), calendar: .current) }
 
     /// The selected day at a time of day, for the logger's time choices.
-    func onSelectedDay(_ time: Date) -> Date {
-        let clock = Calendar(identifier: .gregorian).dateComponents([.hour, .minute], from: time)
-        return selectedDay.at(hour: clock.hour ?? 12, minute: clock.minute ?? 0)
-    }
+    func onSelectedDay(_ time: Date) -> Date { LogTime.onDay(selectedDay, at: time, calendar: .current) }
 
     /// A ready-to-save entry for a food and portion, timed for the selected day (or at `date`). A
     /// drink keeps its fluid, and its caffeine when the catalog didn't list it (a café latte, a can
@@ -1336,10 +1318,12 @@ final class AppModel {
         }
         reload(readingShared: false)
         refreshPersonal()
-        let kcal = new.map(\.nutrients.kcal).reduce(0, +)
         let text = message ?? (new.count == 1 ? "Logged \(FoodLabel.short(new[0].name))" : "Logged \(new.count) foods")
-        let caffeine = new.compactMap { $0.micros?["caffeine"] }.reduce(0, +)
-        let detail = kcal < 15 && caffeine >= 1 ? "\(Format.whole(caffeine)) mg caffeine" : Format.kcal(kcal)
+        let detail =
+            switch LoggedAmount(new) {
+            case .kcal(let kcal): Format.kcal(kcal)
+            case .caffeine(let mg): "\(Format.whole(mg)) mg caffeine"
+            }
         let run = fasting.flatMap { fastRun($0.fast) }
         if let run, !run.isRunning, let end = run.end {
             toast = Toast(message: "\(text) · ended your \(Format.duration(run.duration(at: end))) fast", undo: new.map(\.id))
@@ -1376,36 +1360,25 @@ final class AppModel {
     func update(_ edits: [FoodEntry], message: String? = nil) {
         guard !edits.isEmpty else { return }
         let before = entriesBefore(edits)
-        let saved = edited(edits, from: before)
+        let saved = EntryEdits.edited(edits, over: before, at: Date(), calendar: .current)
         // An estimate confirmed (Looks right, or its amount saved) waits for Looks right no longer.
         let settled = ThreadEstimates.unconfirmed(estimates).intersection(saved.lazy.filter { !$0.isEstimate }.map(\.id))
         if !settled.isEmpty { estimates = ThreadEstimates.confirming(settled, in: estimates) }
         store.save(saved)
         reload()
         syncHealth(saved)
-        if let message { toast = Toast(message: message, restore: Array(before.values)) }
+        if let message { toast = Toast(message: message, restore: before) }
     }
 
-    /// The entries as stored now, by id, of the ones about to be edited.
-    private func entriesBefore(_ edits: [FoodEntry]) -> [UUID: FoodEntry] {
+    /// The entries about to be edited, as stored now.
+    private func entriesBefore(_ edits: [FoodEntry]) -> [FoodEntry] {
         let ids = Set(edits.map(\.id))
-        return Dictionary(foodLog.all.lazy.filter { ids.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    }
-
-    private func edited(_ edits: [FoodEntry], from before: [UUID: FoodEntry]) -> [FoodEntry] {
-        let now = Date()
-        return edits.map { edit in (before[edit.id] ?? edit).edited(at: now) { $0 = edit } }
+        return foodLog.all.filter { ids.contains($0.id) }
     }
 
     /// Entries back as they were before an edit, each on the day it was on, stamped now.
     private func restore(_ versions: [FoodEntry]) {
-        let before = entriesBefore(versions)
-        let days = Dictionary(versions.map { ($0.id, $0.day) }, uniquingKeysWith: { first, _ in first })
-        let saved = edited(versions, from: before).map { entry in
-            var entry = entry
-            entry.day = days[entry.id] ?? entry.day
-            return entry
-        }
+        let saved = EntryEdits.restored(versions, over: entriesBefore(versions), at: Date(), calendar: .current)
         store.save(saved)
         reload()
         syncHealth(saved)
@@ -1443,12 +1416,9 @@ final class AppModel {
         self.toast = nil
     }
 
-    /// Deleted entries saved again, stamped now: the store keeps whichever is newer, and the delete
-    /// is newer than the entries as they were. Each is still as first logged, so a day caught up on
-    /// Monday and undone on Thursday stays a day logged live.
+    /// Deleted entries saved again, stamped past the delete.
     private func bringBack(_ deleted: [FoodEntry]) {
-        let now = Date()
-        let restored = deleted.map { $0.edited(at: now) }
+        let restored = EntryEdits.broughtBack(deleted, at: Date(), calendar: .current)
         store.save(restored)
         reload()
         syncHealth(restored)
@@ -1470,8 +1440,7 @@ final class AppModel {
 
     /// What was eaten around `now` on a recent day, while nothing's logged near it today.
     func usualMoment(at now: Date) -> Moment? {
-        let nearby = Timeline.moments(allEntries(on: today)).contains { abs($0.end.timeIntervalSince(now)) < 90 * 60 }
-        return nearby ? nil : LogAgain.usualMoment(near: now, entries: suggestionEntries)
+        LogAgain.usual(at: now, entries: suggestionEntries, logged: allEntries(on: today), today: Day(now))
     }
 
     /// Reads the selected day's usual times again, then the logger's suggestions for its time.
@@ -1489,12 +1458,9 @@ final class AppModel {
             timedSuggestions = nil
             return
         }
-        let now = Date()
         let time = logDate()
         timedSuggestions = TimedSuggestions(
-            time: time, logAgain: LogAgain.rank(suggestionEntries, now: now, at: time),
-            meals: SavedMeals.rank(savedMeals, entries: entries, logged: logAround(Day(time)), now: now, at: time),
-            usual: LogAgain.usual(at: time, entries: suggestionEntries, logged: allEntries(on: Day(time)), today: today))
+            at: time, now: Date(), today: today, entries: suggestionEntries, asLogged: logAround(Day(time)), meals: savedMeals, calendar: .current)
     }
 
     /// Returns whether it was saved.
@@ -1547,8 +1513,7 @@ final class AppModel {
     /// moves on: working one out reads the plan and every check-in.
     func targets(on day: Day) -> DailyTargets? {
         guard let analysis else { return nil }
-        if day == today { return analysis.targets }
-        if let known = analysis.dayTargets[day] { return known }
+        if let kept = analysis.keptTargets(on: day, today: today) { return kept }
         if targetsByDay.version != analysisVersion { targetsByDay = (analysisVersion, [:]) }
         if let kept = targetsByDay.targets[day] { return kept }
         guard let state = state(now: Date()) else { return nil }
@@ -1559,8 +1524,7 @@ final class AppModel {
 
     /// A day's food by whether it's happened yet, with the doses taken counted as eaten.
     func dayIntake(on day: Day, now: Date = Date()) -> DayIntake {
-        let split = FoodLog(allEntries(on: day), now: now)
-        return DayIntake(eaten: Intake.total(split.eaten, doses: supplementLogs.filter { $0.day == day }), later: Intake.total(split.upcoming))
+        DayIntake(allEntries(on: day), doses: supplementLogs.filter { $0.day == day }, now: now)
     }
 
     func state(of day: Day) -> DayState? { dayStatus.first { $0.day == day }?.state }

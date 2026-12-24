@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro
 
 import android.app.Application
+import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroModels
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
@@ -10,16 +11,28 @@ import dev.svindland.stadig.macro.swift.macroStorePath
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.SwiftProcess
 import kotlinx.coroutines.MainScope
+import java.io.File
 
 class MacroApplication : Application() {
     // The application's own scope: the models live as long as the process, so nothing cancels it. A debug launch's
-    // `-skipOnboarding` runs in it too, so a rotation in the middle can't leave it half done.
+    // `-seedSampleData` and `-skipOnboarding` run in it too, so a rotation in the middle can't leave either half done.
     internal val scope = MainScope()
+
+    /** USDA's foods, copied out of the assets for this install as a model first opens: Swift opens them as a file. */
+    private val catalog by lazy {
+        val installed = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+        CatalogFile(File(noBackupFilesDir, "catalogs"), key = installed.toString()) { assets.open("usda.db") }
+    }
 
     private val models =
         MacroModels { store ->
             MacroAppModel(
-                bridge = RealMacroAppBridge(macroStorePath(this), inMemory = store == MacroStoreChoice.InMemory),
+                bridge =
+                    RealMacroAppBridge(
+                        macroStorePath(this),
+                        catalogPath = { catalog.path() },
+                        inMemory = store == MacroStoreChoice.InMemory,
+                    ),
                 clock = System::currentTimeMillis,
                 zone = DeviceZone.zone,
                 checkZone = { DeviceZone.check().join() },

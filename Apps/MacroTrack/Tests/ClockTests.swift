@@ -1,4 +1,5 @@
 import Foundation
+import NutritionEngine
 import SystemCore
 import Testing
 

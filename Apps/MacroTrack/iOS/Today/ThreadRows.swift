@@ -37,17 +37,15 @@ struct ThreadHeader: View {
 /// How a food's row words it: its amount, and the macro it's most of.
 enum ThreadRow {
     /// "Chobani · 170 g", or for an estimate waiting to be confirmed "1 cup · 158 g · estimate".
-    static func caption(_ entry: FoodEntry, estimate: Bool) -> String {
-        let amount = estimate && entry.amountLabel.hasPrefix("≈ ") ? String(entry.amountLabel.dropFirst(2)) : entry.amountLabel
-        return ([entry.brand, amount].compactMap { $0 }.filter { !$0.isEmpty } + (estimate ? ["estimate"] : [])).joined(separator: " · ")
-    }
+    static func caption(_ entry: FoodEntry, estimate: Bool) -> String { FoodRowFacts.caption(entry, estimate: estimate) }
 
     /// The macro giving most of a food's calories: "54 P" for chicken, "60 C" for rice.
     static func lead(_ n: Nutrients) -> (grams: Double, letter: String, color: Color)? {
-        let options: [(Double, Double, String, Color)] = [
-            (n.protein * 4, n.protein, "P", Ink.protein), (n.carbs * 4, n.carbs, "C", Ink.carbs), (n.fat * 9, n.fat, "F", Ink.fat),
-        ]
-        guard let best = options.max(by: { $0.0 < $1.0 }), best.0 > 0 else { return nil }
-        return (best.1, best.2, best.3)
+        guard let lead = FoodRowFacts.lead(n) else { return nil }
+        switch lead.macro {
+        case .protein: return (lead.grams, "P", Ink.protein)
+        case .carbs: return (lead.grams, "C", Ink.carbs)
+        case .fat: return (lead.grams, "F", Ink.fat)
+        }
     }
 }
