@@ -84,7 +84,7 @@ private fun RootContent(
                 stringResource(it.wordsRes()),
                 testTag = "root.problem",
                 dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss", model::dismiss),
-                tryAgain = if (it.inTheSession) null else again,
+                tryAgain = if (it.canTryAgain) again else null,
             )
         }
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
@@ -140,11 +140,12 @@ private fun Page(
     }
 }
 
-/** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read. */
+/** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read, or that the app is too old. */
 @StringRes
 internal fun AppProblem.wordsRes(): Int =
     when {
         inTheSession -> R.string.root_session_problem
+        problem == BridgeProblem.NewerData -> R.string.root_newer_data
         write -> R.string.root_write_problem
         else -> R.string.root_read_problem
     }

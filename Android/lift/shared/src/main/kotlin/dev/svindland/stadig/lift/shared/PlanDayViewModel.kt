@@ -101,6 +101,12 @@ class PlanDayViewModel(
         }
     }
 
+    /** The person has seen what couldn't be done, and there's nothing to try again. */
+    fun dismissProblem() {
+        model.dismiss(sheet.value?.problem ?: return)
+        sheet.update { it?.copy(problem = null) }
+    }
+
     private fun open(slotID: String) {
         val scope = CoroutineScope(viewModelScope.coroutineContext + Job(viewModelScope.coroutineContext.job))
         val open = Opening(slotID, scope).also { opening = it }

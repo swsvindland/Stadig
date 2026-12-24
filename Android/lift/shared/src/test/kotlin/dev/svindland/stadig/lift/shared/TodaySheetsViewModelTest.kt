@@ -849,6 +849,25 @@ class TodaySheetsViewModelTest {
 
     // Failures.
 
+    /** The injury has ended since, on another phone: it can't be saved however often it's sent. */
+    @Test
+    fun aSaveThatCantWorkIsLetGo() =
+        runTest {
+            val sheets = opened(BANNER)
+            fake.lifeModeAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            sheets.saveLifeMode()
+            assertEquals(
+                false,
+                sheets.lifeMode.value
+                    ?.problem
+                    ?.canTryAgain,
+            )
+            sheets.dismissProblem()
+            assertNull(sheets.lifeMode.value?.problem)
+            assertNull(model.problem.value)
+            assertNotNull(sheets.lifeMode.value?.screen)
+        }
+
     @Test
     fun aFailedSaveSaysItWasntSavedAndSendsTheSameAgain() =
         runTest {
@@ -906,12 +925,13 @@ class TodaySheetsViewModelTest {
             sheets.setSeconds(99)
             val problem = checkNotNull(sheets.checkIn.value?.problem)
             assertEquals(before, sheets.taken.seconds)
-            // There's nothing left to send again, so Try again asks for the sheet as it stands, and the words go when it comes.
-            problem.again()
+            // There's nothing left to send again, and it's the person's to put away.
+            assertFalse(problem.canTryAgain)
+            val asked = fake.checkInCalls.size
+            sheets.dismissProblem()
             assertNull(sheets.checkIn.value?.problem)
             assertNull(model.problem.value)
-            val asked = fake.checkInCalls.last()
-            assertEquals(OPEN_CHECK_IN.copy(draft = sheets.taken), asked)
+            assertEquals(asked, fake.checkInCalls.size)
             assertEquals(3 to before, sheets.taken.entry("toeTouch").rating to sheets.taken.seconds)
             sheets.saveCheckIn()
             val draft = kept.single() as CheckInDraftView
@@ -1335,7 +1355,8 @@ class TodaySheetsViewModelTest {
             sheets.close()
             saving.complete(Unit)
             val problem = checkNotNull(said.single())
-            assertTrue(problem.write)
+            // Without the number it can be saved: it was Swift's to say, and nobody was there.
+            assertTrue(problem.write && problem.canTryAgain)
             assertEquals(emptyList(), kept)
             problem.again()
             assertEquals(3, (kept.single() as CheckInDraftView).entry("toeTouch").rating)

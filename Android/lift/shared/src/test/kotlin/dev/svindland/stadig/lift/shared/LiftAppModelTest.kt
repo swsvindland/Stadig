@@ -444,6 +444,63 @@ class LiftAppModelTest {
             assertNull(model.problem.value)
         }
 
+    /** An injury that has ended, a slot that has gone: Swift says no each time. Try again is for the rest, and then there's only Dismiss. */
+    @Test
+    fun whatSwiftRefusesIsLeftToBeDismissed() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            val refused =
+                AppProblem(BridgeProblem.InvalidInput, write = true, letGo = { gone += "swap" }) {
+                    sent +=
+                        "swap"
+                }
+            model.say("swap", refused)
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertSame(refused, model.problem.value)
+            assertFalse(refused.canTryAgain)
+            model.dismiss()
+            assertNull(model.problem.value)
+            assertEquals(listOf("swap"), gone)
+        }
+
+    /** "Update the app" is one message, for what was read and what was to be saved. */
+    @Test
+    fun aNewerAppsDataIsSaidOnce() =
+        runTest {
+            val model = readyModel()
+            model.say("effort", AppProblem(BridgeProblem.NewerData, write = true) {})
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.NewerData)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(false, model.problem.value?.canTryAgain)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** A sheet says one of them, and it's that one the person lets go of there. */
+    @Test
+    fun aSheetsDismissTakesOnlyItsOwn() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            val refused = AppProblem(BridgeProblem.InvalidInput, write = true, letGo = { gone += "swap" }) {}
+            model.say("swap", refused)
+            model.say("effort", unsaved(sent, "effort"))
+            model.dismiss(refused)
+            assertEquals(listOf("swap"), gone)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertNull(model.problem.value)
+        }
+
     /** What's still to do in the session has words of its own, which nobody has seen yet. */
     @Test
     fun dismissingWhatWasntSavedLeavesWhatIsForTheSession() =

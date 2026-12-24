@@ -18,11 +18,13 @@ import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.TodaySheet
+import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -267,6 +269,23 @@ class LifeModeSheetTest {
                 ?.crunch
                 ?.minutes,
         )
+    }
+
+    /** Swift refuses it every time: there's only to put it away, and the root doesn't say it after that. */
+    @Test
+    fun aSaveThatCantWorkIsPutAway() {
+        val model = host.page(open = new("vacation"))
+        host.waitFor("lifeMode.save")
+        host.bridge.failsWith = BridgeProblem.InvalidInput
+        host.bridge.failing = { (it as? LifeModeRequest)?.action == "save" }
+        host.tap("lifeMode.save")
+        host.waitFor("lifeMode.problem")
+        assertFalse(host.exists("lifeMode.retry"))
+        host.tap("lifeMode.dismiss")
+        host.waitFor("lifeMode.problem", shown = false)
+        assertTrue("The form is still there", host.exists("lifeMode.save"))
+        assertNull(model.problem.value)
+        assertEquals(1, requests("save").size)
     }
 
     @Test

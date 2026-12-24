@@ -145,6 +145,12 @@ class TodaySheetsViewModel(
         gone()
     }
 
+    /** The person has seen what the sheet that's open couldn't do, and there's nothing to try again. */
+    fun dismissProblem() {
+        val state = lifeModeState.value ?: activityState.value ?: checkInState.value
+        state?.problem?.let(model::dismiss)
+    }
+
     // A life mode.
 
     /** A change to the draft that isn't a date: the dials, what hurts, the note, "Until it's better". */

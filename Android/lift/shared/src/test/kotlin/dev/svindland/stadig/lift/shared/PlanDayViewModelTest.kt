@@ -147,6 +147,26 @@ class PlanDayViewModelTest {
             assertNull(viewModel(recreated(handle)).swap.value)
         }
 
+    /** The slot went while its options were on screen. Another try would find it gone too. */
+    @Test
+    fun aSwapThatCantWorkIsLetGo() =
+        runTest {
+            val day = viewModel()
+            day.openSwap(BENCH)
+            fake.planTapAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            day.swapTo("db-bench-press")
+            assertEquals(
+                false,
+                day.swap.value
+                    ?.problem
+                    ?.canTryAgain,
+            )
+            day.dismissProblem()
+            assertNull(day.swap.value?.problem)
+            assertNull(world.model.problem.value)
+            assertNotNull(day.swap.value?.screen)
+        }
+
     @Test
     fun aFailedSwapKeepsTheSheet() =
         runTest {

@@ -69,6 +69,9 @@ internal class SheetsBridge(
     /** What fails, once: the first request it's true of. */
     @Volatile var failing: ((Any) -> Boolean)? = null
 
+    /** What it fails with. */
+    @Volatile var failsWith = BridgeProblem.Storage
+
     private suspend fun <Screen> answer(
         request: Any,
         ask: suspend () -> BridgeResult<Screen>,
@@ -76,7 +79,7 @@ internal class SheetsBridge(
         asked += request
         if (failing?.invoke(request) != true) return ask()
         failing = null
-        return BridgeResult.Failed(BridgeProblem.Storage)
+        return BridgeResult.Failed(failsWith)
     }
 
     override suspend fun lifeMode(

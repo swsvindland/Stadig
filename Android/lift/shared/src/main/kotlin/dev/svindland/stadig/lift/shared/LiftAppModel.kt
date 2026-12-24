@@ -201,12 +201,12 @@ class LiftAppModel(
 
     /**
      * Makes all that failed again, in the order it did, and what wasn't saved before what wasn't read. The session's end is the last of
-     * what wasn't saved: what else there is of the session goes in it.
+     * what wasn't saved: what else there is of the session goes in it. What can't work a second time is left, to be said by itself.
      */
     fun tryAgain() {
         val (unsaved, unread) = unresolved.entries.partition { it.value.write }
         val all = (unsaved.sortedBy { it.key == SessionWork.End } + unread).map { it.value }
-        all.filterNot { it.inTheSession }.forEach { it.again() }
+        all.filter { it.canTryAgain }.forEach { it.again() }
     }
 
     /**
@@ -227,8 +227,19 @@ class LiftAppModel(
         return news.problem.isSaidWith(shown) && unresolved.values.any { it === news.problem }
     }
 
+    /** The person has let go of [problem] on the sheet that said it too, and of nothing else. */
+    fun dismiss(problem: AppProblem) {
+        unresolved.entries.firstOrNull { it.value === problem }?.let { forget(it.key) }
+        problem.letGo()
+        saySo()
+    }
+
     /** One message says both. */
-    private fun AppProblem.isSaidWith(other: AppProblem) = write == other.write && inTheSession == other.inTheSession
+    private fun AppProblem.isSaidWith(other: AppProblem) = message == other.message
+
+    /** What there are words for: another's data says the same whatever was asked of it. */
+    private val AppProblem.message: Any
+        get() = if (problem == BridgeProblem.NewerData) problem else write to inTheSession
 
     /** Returns once the app is on screen. */
     internal suspend fun comesToFront() {
@@ -308,9 +319,11 @@ class LiftAppModel(
 
     private fun saySo() {
         val (unsaved, unread) = unresolved.values.partition { it.write }
-        // First what the button under it can do something for.
-        said.value = unsaved.lastOrNull { !it.inTheSession } ?: unsaved.lastOrNull() ?: unread.lastOrNull()
+        said.value = unsaved.toSay() ?: unread.toSay()
     }
+
+    /** The newest, but first what the button under it can do something for. */
+    private fun List<AppProblem>.toSay() = lastOrNull { it.canTryAgain } ?: lastOrNull()
 
     /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */
     private fun ready(status: AppStatus) {

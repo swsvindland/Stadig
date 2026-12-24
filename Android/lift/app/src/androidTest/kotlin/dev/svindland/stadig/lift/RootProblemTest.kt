@@ -350,6 +350,9 @@ class RootProblemTest {
                 NOT_SAVED to AppProblem(BridgeProblem.Storage, write = true) {},
                 // Nothing to try again: that's to be done in the session.
                 IN_THE_SESSION to AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {},
+                // Nor would trying again do anything for these.
+                NOT_SAVED to AppProblem(BridgeProblem.InvalidInput, write = true) {},
+                NEWER_DATA to AppProblem(BridgeProblem.NewerData, write = false) {},
                 NOT_READ to AppProblem(BridgeProblem.Storage, write = false) {},
             )
         for ((words, problem) in problems) {
@@ -357,7 +360,7 @@ class RootProblemTest {
                 listOf(
                     "Dismiss" to "root.dismiss",
                     "Try again" to "root.tryAgain",
-                ).take(if (problem.inTheSession) 1 else 2)
+                ).take(if (problem.canTryAgain) 2 else 1)
             rule.runOnUiThread { model.say("it", problem) }
             waitFor(words)
             rule.waitForIdle()
@@ -642,6 +645,7 @@ class RootProblemTest {
         const val NOT_SAVED = "That wasn't saved."
         const val IN_THE_SESSION = "That wasn't saved. Check the session."
         const val NOT_READ = "Couldn't read your data."
+        const val NEWER_DATA = "Your data is from a newer Stadig Lift. Update the app to open it."
     }
 }
 

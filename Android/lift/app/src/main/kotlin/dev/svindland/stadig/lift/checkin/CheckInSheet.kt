@@ -93,6 +93,7 @@ internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        onDismissProblem = sheets::dismissProblem,
         step = { screen -> screen.tests.map { it.holdStep } },
         foot = { screen ->
             CorrectionSave(
