@@ -27,10 +27,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,6 +53,7 @@ import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.shared.AppProblem
@@ -58,6 +66,9 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** The widest the problem's text gets, as on the other screens. */
 private val MAX_CONTENT_WIDTH = 560.dp
+
+/** What the message under the page takes of the window's height, in pixels; 0 while there's none. */
+internal val LocalMessageHeight = compositionLocalOf { 0 }
 
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
@@ -87,8 +98,16 @@ private fun RootContent(
         // What it says can stay for long, so it has a place of its own under the page: over it, it would hide the session's dock and
         // setup's button. Whichever of the two is lowest keeps clear of the system bar and the keyboard, and only that one.
         val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
-        Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
-            Page(model, arguments, state)
+        // The page moves under the finger as the message comes and goes: the second tap of a double tap on Dismiss would land on the
+        // dock and log a set. There's nothing to hold back before the first message.
+        var moved by remember { mutableStateOf(false) }
+        if (problem != null) moved = true
+        val steady = if (moved) Modifier.ignoringSecondTap(problem?.write ?: Unit) else Modifier
+        var messageHeight by remember { mutableIntStateOf(0) }
+        Box(Modifier.weight(1f).consumeWindowInsets(taken).then(steady)) {
+            CompositionLocalProvider(LocalMessageHeight provides if (problem == null) 0 else messageHeight) {
+                Page(model, arguments, state)
+            }
         }
         problem?.let {
             // A new one each time something fails, so a screen reader says it again.
@@ -98,8 +117,10 @@ private fun RootContent(
                     onDismiss = model::dismiss,
                     onTryAgain = model::tryAgain,
                     Modifier
+                        .ignoringSecondTap(it)
                         .align(Alignment.CenterHorizontally)
-                        .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                        .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .onSizeChanged { size -> messageHeight = size.height },
                 )
             }
         }
@@ -109,7 +130,7 @@ private fun RootContent(
 /**
  * Says what failed with the app open (P77) for as long as the model has any of it: until it's put right, or the person dismisses it.
  * It stays while it's tried again, so a second failure isn't taken for a success, and a recreated activity shows it too. The buttons
- * go under the words where both don't fit beside them.
+ * go under the words where both don't fit beside them. A tap made as it comes was meant for what was there before it.
  */
 @Composable
 private fun ProblemBar(
