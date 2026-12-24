@@ -4,7 +4,7 @@ import SystemCore
 
 /// Plan's side of the app model: a phase chosen over the recommendation, the finish line as Plan
 /// shows and sets it, and what the phase card adds in a cut. The rules are NutritionEngine's
-/// (`PlanEdits`, `FinishWaist`, `FinishLine`, `MiniCuts`).
+/// (`PlanEdits`, `PlanFacts.swift`, `FinishWaist`, `MiniCuts`).
 extension AppModel {
     /// A phase the person chose over the recommendation, from today (`PhasePlan.chosen`). A
     /// mini-cut's length is theirs to choose too (`MiniCutChoice`, `startMiniCut`).
@@ -30,26 +30,15 @@ extension AppModel {
         setFinishLine(cm: FinishWaist.kept(value, profile: profile))
     }
 
-    /// The weekly pace Plan's phase card shows. In a cut or mini-cut it's the one the calories in
-    /// force deliver, to the nearest 0.05%, since resting burn can hold them over what the phase
-    /// asks (and a cut's is never shown as a gain); else the phase's own.
+    /// The weekly pace of the phase in force, as the calories deliver it in a cut (`PhaseFacts.pace`).
     var phasePace: Double? {
-        guard let phase = analysis?.phase else { return nil }
-        guard let delivered = analysis?.deliveredRate else { return phase.ratePerWeek }
-        return (min(0, delivered) / 0.0005).rounded() * 0.0005
+        guard let analysis, let phase = analysis.phase else { return nil }
+        return PhaseFacts.pace(phase, deliveredRate: analysis.deliveredRate)
     }
 
-    /// The day the next weekly check-in is made: a Sunday, or today while one's due. Worked out from
-    /// the newest check-in, not the one in force, so once Sunday's is made (dated Monday) it's the
-    /// Sunday after, not today again.
-    var nextCheckIn: Day { PhasePace.nextCheckIn(last: CheckIns.newest(checkIns, today: today), today: today) }
+    /// The day the next weekly check-in is made (`NextCheckInFacts`).
+    var nextCheckIn: Day { NextCheckInFacts(checkIns, today: today).day }
 
-    /// What the phase card says of the finish line in a cut or mini-cut, with Leaner among the
-    /// goals: how far it is, or the ask for a tape (`FinishLine.progress`).
-    var finishLineProgress: String? {
-        guard let analysis, let kind = analysis.phase?.kind, kind == .cut || kind == .miniCut, let line = analysis.finishLine else {
-            return nil
-        }
-        return line.progress(in: units.length)
-    }
+    /// What the phase card says of the finish line in a cut (`MacroAnalysis.finishLineProgress`).
+    var finishLineProgress: String? { analysis?.finishLineProgress(in: units.length) }
 }

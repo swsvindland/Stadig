@@ -1,0 +1,242 @@
+import Foundation
+import SystemCore
+import Testing
+
+@testable import NutritionEngine
+
+/// What Plan's cards say, as facts each app words for itself.
+@Suite("What Plan says")
+struct PlanFactsTests {
+    let monday = Day(year: 2026, month: 12, day: 7)
+
+    func phase(_ kind: PhaseKind = .cut, rate: Double? = nil, weeks: Int, from start: Day? = nil) -> PlannedPhase {
+        PlannedPhase(kind: kind, ratePerWeek: rate, weeks: weeks, start: start ?? monday)
+    }
+
+    func facts(_ phase: PlannedPhase, day: Int, delivered: Double? = nil) -> PhaseFacts {
+        PhaseFacts(phase, today: monday.adding(days: day), deliveredRate: delivered)
+    }
+
+    // MARK: The phase
+
+    @Test func theFirstDayFillsASeventhOfTheFirstWeek() {
+        let four = phase(weeks: 4)
+        let first = facts(four, day: 0)
+        #expect(first.week == 1 && first.weeks == 4 && first.kind == .cut)
+        #expect(first.filled == [1.0 / 7, 0, 0, 0])
+        #expect(facts(four, day: 6).filled == [1, 0, 0, 0])
+        #expect(facts(four, day: 7).filled == [1, 8.0 / 7 - 1, 0, 0])
+        #expect(facts(four, day: 27).filled == [1, 1, 1, 1])
+        #expect(facts(four, day: 40).filled == [1, 1, 1, 1], "over, it stays full")
+        #expect([6, 7, 27, 40].map { facts(four, day: $0).week } == [1, 2, 4, 4])
+    }
+
+    @Test func aPhaseUnderAFortnightAwayIsStillWeekOne() {
+        for day in [-20, -13, -7, -1] {
+            let ahead = facts(phase(weeks: 6), day: day)
+            #expect(ahead.week == 1, "\(day)")
+            #expect(ahead.filled == Array(repeating: 0, count: 6), "\(day)")
+        }
+    }
+
+    @Test func overTwelveWeeksTwoAreLabelled() {
+        #expect(facts(phase(weeks: 12), day: 30).labels == Array(1...12))
+        #expect(facts(phase(weeks: 13), day: 30).labels == [1, 5])
+        #expect(facts(phase(weeks: 16), day: 0).labels == [1])
+        #expect(facts(phase(weeks: 16), day: 200).labels == [1, 16])
+    }
+
+    @Test func inWeekTwoTheFirstLabelGivesWay() {
+        let long = phase(weeks: 16)
+        #expect(facts(long, day: 7).labels == [2])
+        #expect(facts(long, day: 20).labels == [3])
+        #expect(facts(long, day: 21).labels == [1, 4])
+        #expect(facts(phase(weeks: 12), day: 7).labels == Array(1...12), "with them all shown there's nothing to run into")
+    }
+
+    @Test func aCutHeldAtMaintenanceShowsZero() {
+        #expect(facts(phase(weeks: 8), day: 0, delivered: 0).pace == 0)
+        #expect(facts(phase(.miniCut, weeks: 4), day: 0, delivered: 0.002).pace == 0, "never shown as a gain")
+        #expect(facts(phase(rate: 0, weeks: 8), day: 0).pace == 0)
+    }
+
+    @Test func maintenanceShowsNoPace() {
+        for kind in [PhaseKind.maintenance, .dietBreak, .recomp] {
+            #expect(facts(phase(kind, rate: 0, weeks: 8), day: 0).pace == nil, "\(kind)")
+        }
+        #expect(facts(phase(.leanBulk, rate: 0.0025, weeks: 8), day: 0).pace == 0.0025)
+        #expect(facts(phase(.leanBulk, rate: 0, weeks: 8), day: 0).pace == nil)
+    }
+
+    @Test func theDeliveredPaceIsToAFifthOfATenth() {
+        let cut = phase(rate: -0.0075, weeks: 8)
+        #expect(facts(cut, day: 0).pace == -0.0075, "its own, with nothing delivered to go by")
+        #expect(PhaseFacts.pace(cut, deliveredRate: nil) == -0.0075)
+        #expect(PhaseFacts.pace(cut, deliveredRate: -0.00512) == -10 * 0.0005)
+        #expect(PhaseFacts.pace(cut, deliveredRate: -0.0053) == -11 * 0.0005)
+        #expect(facts(cut, day: 0, delivered: -0.0053).pace == -11 * 0.0005)
+        #expect(facts(cut, day: 0, delivered: -0.0002).pace == 0)
+    }
+
+    // MARK: The year
+
+    func plan(_ weeks: [Int]) -> PhasePlan {
+        var start = monday
+        let phases = weeks.enumerated().map { index, weeks in
+            defer { start = start.adding(days: weeks * 7) }
+            return phase(PhaseKind.allCases[index % PhaseKind.allCases.count], weeks: weeks, from: start)
+        }
+        return PhasePlan(phases: phases, headline: "", reasons: [], confidence: nil, arc: "")
+    }
+
+    @Test func aShortPhaseKeepsRoomForItsName() {
+        let plan = plan([2, 5, 6, 12])
+        let year = YearFacts(plan, today: monday)
+        #expect(year.parts.map(\.weight) == [5, 5, 6, 12] && year.parts.map(\.weeks) == [2, 5, 6, 12])
+        #expect(year.parts.map(\.id) == plan.phases.map(\.id) && year.parts.map(\.kind) == plan.phases.map(\.kind))
+        #expect(year.parts.map(\.start) == plan.phases.map(\.start) && year.parts.map(\.now) == [true, false, false, false])
+        #expect(YearFacts(plan, today: monday.adding(days: -1)).parts.allSatisfy { !$0.now }, "one that starts tomorrow isn't now")
+    }
+
+    @Test func aPhaseWithin45DaysHasItsDate() {
+        let plan = plan([8, 4])
+        #expect(YearFacts(plan, today: monday.adding(days: 11)).parts.map(\.near) == [true, true], "45 days off")
+        #expect(YearFacts(plan, today: monday.adding(days: 10)).parts.map(\.near) == [true, false], "46")
+    }
+
+    @Test func onePhaseHasNoEndMonth() {
+        #expect(YearFacts(plan([8]), today: monday).until == nil)
+        let two = plan([8, 4])
+        #expect(YearFacts(two, today: monday).until == two.phases[1].end)
+        // Those over are gone, from the day after.
+        let last = YearFacts(two, today: two.phases[0].end)
+        #expect(last.parts.map(\.now) == [true, false])
+        let after = YearFacts(two, today: two.phases[1].start)
+        #expect(after.parts.map(\.id) == [two.phases[1].id] && after.parts.map(\.now) == [true] && after.until == nil)
+        #expect(YearFacts(two, today: two.phases[1].end.adding(days: 1)).parts.isEmpty)
+    }
+
+    // MARK: Next week
+
+    func nextWeek(kcal: Double?, protein: Double?, carbs: Double?, fat: Double?) -> MacroAnalysis.NextWeek {
+        var targets = PlanStartTests().analysis().targets
+        targets.kcal = kcal
+        targets.protein = protein
+        targets.carbs = carbs
+        targets.fat = fat
+        return MacroAnalysis.NextWeek(day: monday, targets: targets, phase: nil)
+    }
+
+    @Test func aTripFromMondayHasNoNumbersToShow() {
+        #expect(nextWeek(kcal: nil, protein: nil, carbs: nil, fat: nil).shown(allMacros: true) == nil)
+        let hidden = nextWeek(kcal: nil, protein: nil, carbs: 200, fat: 60)
+        #expect(hidden.shown(allMacros: false) == nil && hidden.shown(allMacros: true) != nil)
+    }
+
+    @Test func carbsAndFatOnlyWhereTheyAreShown() {
+        let next = nextWeek(kcal: 2_300, protein: 180, carbs: 230, fat: 60)
+        #expect(next.shown(allMacros: true) == .init(kcal: 2_300, protein: 180, carbs: 230, fat: 60))
+        #expect(next.shown(allMacros: false) == .init(kcal: 2_300, protein: 180))
+        #expect(nextWeek(kcal: nil, protein: 180, carbs: nil, fat: nil).shown(allMacros: true) == .init(protein: 180), "a crunch's protein alone")
+    }
+
+    // MARK: The trend and the finish line
+
+    @Test func theTrendUnderOwnTargetsWaitsForAVerdict() {
+        var analysis = PlanStartTests().analysis()
+        func line(_ change: Double?, _ pace: PhasePace.Verdict?, aim: Double?) -> TrendLine {
+            analysis.weeklyChange = change
+            analysis.pace = pace
+            analysis.ownAim = aim
+            return analysis.trendLine
+        }
+        #expect(line(-0.6, nil, aim: -0.5) == .aims(-0.6, -0.5))
+        #expect(line(-0.6, nil, aim: 0) == .aims(-0.6, 0), "0 holds, which is still an aim")
+        #expect(line(-0.6, .onPace, aim: -0.5) == .change(-0.6, .onPace, own: true))
+        #expect(line(-0.6, .slower, aim: nil) == .change(-0.6, .slower, own: false))
+        #expect(line(-0.6, nil, aim: nil) == .change(-0.6, nil, own: false), "the plan's, with no phase to judge by")
+        #expect(line(nil, .onPace, aim: -0.5) == .none && line(nil, nil, aim: nil) == .none)
+    }
+
+    @Test func theFinishLineIsSaidInACutAlone() throws {
+        let person = WeeklyCheckInTests()
+        let today = person.cutStart.adding(days: 9)
+        func analysis(_ kind: PhaseKind, goals: [OutcomeGoal] = [.leaner]) -> MacroAnalysis {
+            var state = person.state(today: today, strength: .onPace, checkIns: [person.checkIn(on: person.cutStart)])
+            state.plan = PlanStartTests().plan(kind, from: person.cutStart)
+            state.profile.goals = goals
+            state.lift?.measurements = BodyMeasurements(day: today, waistCm: 89)
+            return MacroAnalyst.analyse(state)
+        }
+        #expect(analysis(.cut).finishLineProgress(in: .cm) == "6 cm to your finish line")
+        #expect(analysis(.miniCut).finishLineProgress(in: .inch) == "2.5 in to your finish line")
+        #expect(analysis(.leanBulk).finishLineProgress(in: .cm) == nil)
+        #expect(analysis(.cut, goals: [.stronger]).finishLineProgress(in: .cm) == nil)
+    }
+
+    // MARK: Maintenance
+
+    func estimate(_ kcal: Double, low: Double, high: Double, formula: Double) -> MaintenanceEstimate {
+        MaintenanceEstimate(kcal: kcal, low: low, high: high, basis: .blended, days: 12, formula: formula)
+    }
+
+    @Test func surenessTurnsAt200And350() {
+        func sureness(_ spread: Double) -> (MaintenanceEstimate.Sureness, String) {
+            let estimate = estimate(2_400, low: 2_400 - spread, high: 2_400 + spread, formula: 2_400)
+            return (estimate.sureness, estimate.label)
+        }
+        #expect(sureness(199.5) == (.good, "Solid"))
+        #expect(sureness(200) == (.fair, "Getting there") && sureness(349.5) == (.fair, "Getting there"))
+        #expect(sureness(350) == (.wide, "Early estimate, still learning"))
+    }
+
+    /// The bar's places, by kcal along a ruler `width` across.
+    func bar(_ low: Double, _ high: Double, value: Double, formula: Double, of width: Double) -> MaintenanceEstimate.Bar {
+        .init(low: low / width, high: high / width, value: value / width, formula: formula / width)
+    }
+
+    @Test func theBarKeepsTheFormulaInside() {
+        // 150 kcal of room either side of 2,000 and 3,000: 1,300 across.
+        let above = estimate(2_300, low: 2_000, high: 2_600, formula: 3_000).bar
+        #expect(above == bar(150, 750, value: 450, formula: 1_150, of: 1_300))
+        let below = estimate(2_300, low: 2_000, high: 2_600, formula: 1_500).bar
+        #expect(below == bar(650, 1_250, value: 950, formula: 150, of: 1_400))
+        let inside = estimate(2_300, low: 2_000, high: 2_600, formula: 2_300).bar
+        #expect(inside == bar(150, 750, value: 450, formula: 450, of: 900))
+        // An estimate outside its own range stays on the ruler.
+        #expect(estimate(9_000, low: 2_000, high: 2_600, formula: 2_300).bar.value == 1)
+    }
+
+    // MARK: The next check-in
+
+    @Test func theNextCheckInAWeekOnIsAWeekday() {
+        let person = WeeklyCheckInTests()
+        let sunday = person.cutStart.adding(days: 6)
+        let last = person.checkIn(on: person.cutStart)
+        #expect(NextCheckInFacts([last], today: person.cutStart) == facts(sunday, .week))
+        #expect(NextCheckInFacts([last], today: sunday.adding(days: -1)) == facts(sunday, .week))
+        #expect(NextCheckInFacts([last], today: sunday) == facts(sunday, .today), "due")
+        // Made: the Sunday after, a week on, by the newest and not the one in force.
+        let made = person.checkIn(on: person.cutStart.adding(days: 7))
+        #expect(NextCheckInFacts([last, made], today: sunday) == facts(sunday.adding(days: 7), .week))
+        #expect(NextCheckInFacts([], today: sunday) == facts(sunday, .today))
+    }
+
+    func facts(_ day: Day, _ when: NextCheckInFacts.When) -> NextCheckInFacts {
+        var facts = NextCheckInFacts([], today: day)
+        facts.when = when
+        return facts
+    }
+
+    @Test func eightDaysOnIsADate() {
+        #expect(NextCheckInFacts.When(monday.adding(days: -1), today: monday) == .today, "late")
+        #expect(NextCheckInFacts.When(monday, today: monday) == .today)
+        #expect(NextCheckInFacts.When(monday.adding(days: 1), today: monday) == .week)
+        #expect(NextCheckInFacts.When(monday.adding(days: 7), today: monday) == .week)
+        #expect(NextCheckInFacts.When(monday.adding(days: 8), today: monday) == .later)
+        // Made late, on a Friday: ten days to the next Monday, nine to its Sunday.
+        let person = WeeklyCheckInTests()
+        let friday = person.cutStart.adding(days: 11)
+        #expect(NextCheckInFacts([person.checkIn(on: friday)], today: friday) == facts(friday.adding(days: 9), .later))
+    }
+}

@@ -261,14 +261,18 @@ extension CheckIn {
     /// "Weekly check-in", and its day once it's not today's; "Next week" for the one made on Sunday
     /// for the week ahead, until its Monday.
     func eyebrow(today: Day) -> String {
-        if day > today { return "Next week" }
-        return day == today ? "Weekly check-in" : "Weekly check-in · \(Format.day(day, style: .dateTime.weekday(.wide)))"
+        let note = CheckInNote(self, previous: nil, today: today)
+        return switch note.when {
+        case .nextWeek: "Next week"
+        case .today: "Weekly check-in"
+        case .past: "Weekly check-in · \(Format.day(note.day, style: .dateTime.weekday(.wide)))"
+        }
     }
 
     /// What the check-in did to the calories: "−100" ("100 less"), or "holds".
     func change(from previous: CheckIn?) -> (shown: String, spoken: String) {
-        let delta = kcal - (previous?.kcal ?? kcal)
-        guard abs(delta) >= 5 else { return ("holds", "holding") }
+        // Today is only for the eyebrow: the change is the same whatever day it is.
+        guard let delta = CheckInNote(self, previous: previous, today: day).change else { return ("holds", "holding") }
         let amount = Format.whole(abs(delta))
         return ("\(delta > 0 ? "+" : "−")\(amount)", "\(amount) \(delta > 0 ? "more" : "less")")
     }

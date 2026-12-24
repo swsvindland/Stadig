@@ -47,15 +47,9 @@ extension AppModel {
     }
 
     /// The check-in whose three questions can be answered or changed, on Today and under Plan's
-    /// check-ins: the newest (`answer` writes to it; on Sunday, next week's, dated Monday), while a
-    /// cut or mini-cut asks them. The next check-in takes its place when it's made, leaving this one's
-    /// answers as they were. It's a week's own, or one that took its place midweek carrying its
-    /// answers (a plan started, your own targets set); a plan's first targets have no week behind them
-    /// to ask about.
+    /// check-ins (`CheckIns.answerable`): the one `answer` writes to.
     var answerableCheckIn: CheckIn? {
-        guard analysis?.asksHowItFelt == true, let latest = CheckIns.newest(checkIns, today: today) else { return nil }
-        let previous = checkIns.last { $0.day < latest.day }
-        return latest.answers != nil || CheckIns.isWeekly(latest, after: previous) ? latest : nil
+        CheckIns.answerable(checkIns, asksHowItFelt: analysis?.asksHowItFelt == true, today: today)
     }
 
     /// The meal plan's meals today, at their slots' usual times. Only today's: just after midnight

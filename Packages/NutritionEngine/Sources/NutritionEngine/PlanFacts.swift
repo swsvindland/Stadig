@@ -1,0 +1,178 @@
+import Foundation
+import SystemCore
+
+/// The phase in force as Plan's phase card shows it: which week it's in, how full each week's ruler
+/// is, which weeks have a label, and its pace.
+public struct PhaseFacts: Hashable, Sendable {
+    public var kind: PhaseKind
+    /// Which week today is in, from 1, and how many the phase has.
+    public var week: Int
+    public var weeks: Int
+    /// A ruler a week, each 0 to 1. Today counts: the first day of a phase is a seventh of its first
+    /// week.
+    public var filled: [Double]
+    /// The weeks with a label, from 1. Over 12 weeks only the first and the current, there being no room
+    /// for them all, and the first gives way while the current is one it would run into (week 2 or 3).
+    public var labels: [Int]
+    /// The pace the card shows, a fraction of body weight a week (`pace`); nil when it shows none. A
+    /// cut's shows at 0 too: resting burn at or over maintenance holds its calories there, and a cut
+    /// with no pace on its card would look like one going to plan.
+    public var pace: Double?
+
+    /// `deliveredRate` is the analysis's (`MacroAnalysis.deliveredRate`).
+    public init(_ phase: PlannedPhase, today: Day, deliveredRate: Double?) {
+        let week = phase.week(on: today)
+        let into = Double(max(0, phase.start.days(until: today) + 1)) / 7
+        let sparse = phase.weeks > 12
+        let pace = Self.pace(phase, deliveredRate: deliveredRate)
+        kind = phase.kind
+        self.week = week
+        weeks = phase.weeks
+        filled = (0..<phase.weeks).map { min(1, max(0, into - Double($0))) }
+        labels = (0..<phase.weeks).filter { !sparse || $0 + 1 == week || ($0 == 0 && !(2...3).contains(week)) }.map { $0 + 1 }
+        self.pace = pace != 0 || phase.kind.energy == .deficit ? pace : nil
+    }
+
+    /// The weekly pace of a phase. In a cut or mini-cut it's the one the calories in force deliver, to
+    /// the nearest 0.05%, since resting burn can hold them over what the phase asks (and a cut's is
+    /// never shown as a gain); else the phase's own.
+    public static func pace(_ phase: PlannedPhase, deliveredRate: Double?) -> Double {
+        guard let deliveredRate else { return phase.ratePerWeek }
+        return (min(0, deliveredRate) / 0.0005).rounded() * 0.0005
+    }
+}
+
+/// The plan's phases from today on, as the year card draws them on one line.
+public struct YearFacts: Hashable, Sendable {
+    public struct Part: Hashable, Sendable, Identifiable {
+        /// The phase's own.
+        public var id: UUID
+        public var kind: PhaseKind
+        /// Today is in it.
+        public var now: Bool
+        public var weeks: Int
+        /// Its share of the line: as long as it runs, but a short phase keeps room for its name.
+        public var weight: Double
+        public var start: Day
+        /// It starts within 45 days, so its date is said, not only its month.
+        public var near: Bool
+    }
+
+    public var parts: [Part]
+    /// The last phase's end, for "To December"; nil with one phase, whose weeks say it.
+    public var until: Day?
+
+    public init(_ plan: PhasePlan, today: Day) {
+        let phases = plan.phases.filter { $0.end >= today }
+        parts = phases.map { phase in
+            Part(
+                id: phase.id, kind: phase.kind, now: phase.range.contains(today), weeks: phase.weeks, weight: Double(max(5, phase.weeks)),
+                start: phase.start, near: today.days(until: phase.start) <= 45)
+        }
+        until = phases.count > 1 ? phases.last?.end : nil
+    }
+}
+
+extension MacroAnalysis.NextWeek {
+    /// The numbers said of next week's targets, "From Monday · 2,300 kcal · 180 P · 230 C · 60 F", each
+    /// nil when it isn't said. The day they start is `day`.
+    public struct Numbers: Hashable, Sendable {
+        public var kcal: Double?
+        public var protein: Double?
+        public var carbs: Double?
+        public var fat: Double?
+    }
+
+    /// Calories and protein, and carbs and fat where the macros above show them (`allMacros`). Nil
+    /// without a number to show (a trip from Monday, say).
+    public func shown(allMacros: Bool) -> Numbers? {
+        let numbers = Numbers(
+            kcal: targets.kcal, protein: targets.protein, carbs: allMacros ? targets.carbs : nil, fat: allMacros ? targets.fat : nil)
+        return numbers == Numbers() ? nil : numbers
+    }
+}
+
+/// What the line under Plan's targets says of the weight's trend. Changes are in kg a week.
+public enum TrendLine: Hashable, Sendable {
+    /// No trend yet: weigh in each morning and it shows.
+    case none
+    /// How the weight is changing, and how that sits against what's aimed for once there's a verdict:
+    /// the phase's rate, or with `own`, the person's own targets (`PhasePace.Verdict.ownLabel`).
+    case change(Double, PhasePace.Verdict?, own: Bool)
+    /// How it's changing, and the change the person's own targets aim for (0 holds), while maintenance
+    /// is still the formula's guess and there's no verdict to give.
+    case aims(Double, Double)
+}
+
+extension MacroAnalysis {
+    /// The trend against the phase, or under the person's own targets, against what they aim for.
+    public var trendLine: TrendLine {
+        guard let change = weeklyChange else { return .none }
+        if let aim = ownAim {
+            guard let pace else { return .aims(change, aim) }
+            return .change(change, pace, own: true)
+        }
+        return .change(change, pace, own: false)
+    }
+
+    /// What the phase card says of the finish line in a cut or mini-cut, with Leaner among the
+    /// goals: how far it is, or the ask for a tape (`FinishLine.progress`).
+    public func finishLineProgress(in unit: LengthUnit) -> String? {
+        guard let kind = phase?.kind, kind == .cut || kind == .miniCut, let line = finishLine else { return nil }
+        return line.progress(in: unit)
+    }
+}
+
+extension MaintenanceEstimate {
+    /// How sure the estimate is, for the colour of its label (`label`, which turns at the same widths).
+    public enum Sureness: String, Sendable { case good, fair, wide }
+
+    public var sureness: Sureness { spread >= 350 ? .wide : spread >= 200 ? .fair : .good }
+
+    /// The likely range on a ruler, each place on it 0 to 1: the range's ends, the estimate, and the
+    /// formula's guess, all with 150 kcal of room either side of the widest.
+    public struct Bar: Hashable, Sendable {
+        public var low: Double
+        public var high: Double
+        public var value: Double
+        public var formula: Double
+    }
+
+    public var bar: Bar {
+        let lo = min(low, formula) - 150
+        let hi = max(high, formula) + 150
+        let x = { (v: Double) -> Double in min(1, max(0, (v - lo) / max(1, hi - lo))) }
+        return Bar(low: x(low), high: x(high), value: x(kcal), formula: x(formula))
+    }
+}
+
+/// The next weekly check-in's day, and how Plan says it.
+public struct NextCheckInFacts: Hashable, Sendable {
+    public enum When: String, Sendable {
+        /// It's due.
+        case today
+        /// Within a week, the day a week on included (as it is once this Sunday's is made): its weekday.
+        case week
+        /// Further, after a check-in made late: its date.
+        case later
+
+        public init(_ next: Day, today: Day) {
+            switch today.days(until: next) {
+            case ...0: self = .today
+            case 1...7: self = .week
+            default: self = .later
+            }
+        }
+    }
+
+    public var day: Day
+    public var when: When
+
+    /// The day the next weekly check-in is made: a Sunday, or today while one's due. Worked out from
+    /// the newest of `checkIns` (oldest first), not the one in force, so once Sunday's is made (dated
+    /// Monday) it's the Sunday after, not today again.
+    public init(_ checkIns: [CheckIn], today: Day) {
+        day = PhasePace.nextCheckIn(last: CheckIns.newest(checkIns, today: today), today: today)
+        when = When(day, today: today)
+    }
+}
