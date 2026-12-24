@@ -274,7 +274,7 @@ class DeletesTest {
             assertNull(model.problem.value)
         }
 
-    /** Swift undoes the last delete, so an Undo has to be in before the next one goes. */
+    /** As the person pressed them, so what's offered back at the end is what was deleted last. */
     @Test
     fun theyGoInTheOrderTheyWereMade() =
         runTest {

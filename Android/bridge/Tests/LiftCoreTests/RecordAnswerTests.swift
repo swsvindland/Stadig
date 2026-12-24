@@ -338,6 +338,19 @@ extension LiftCoreSuites {
             #expect(try app.database.row(kind: ActivityRecord.kind, id: Self.climb.id)?.deleted == false)
         }
 
+        /// Its payload is damaged, so it couldn't be put back. It stays as it is.
+        @Test(arguments: ["not JSON", "[1]", ""]) func oneThatCouldntBePutBackIsntDeleted(payload: String) throws {
+            let app = try Today.setUp()
+            let damaged = BackupRecord(
+                kind: ProgressPhoto.kind, uuid: Self.photo.id, updatedAt: Self.anHourAgo, schemaVersion: ProgressPhoto.schemaVersion,
+                payload: Data(payload.utf8), deleted: false)
+            try Self.bring(damaged, to: app)
+            let revision = app.revision
+            #expect(try !Self.ask(app, "delete", "photo", Self.photo.id).done && app.revision == revision)
+            let row = try #require(try app.database.row(kind: ProgressPhoto.kind, id: Self.photo.id))
+            #expect(!row.deleted && row.payload == damaged.payload)
+        }
+
         /// A field a newer build has given the record at the same version isn't read here. It's still there after a delete and its Undo.
         @Test func undoKeepsWhatThisVersionDoesntRead() throws {
             let app = try Self.climbed()

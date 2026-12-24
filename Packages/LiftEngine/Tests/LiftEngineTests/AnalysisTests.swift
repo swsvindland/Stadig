@@ -221,8 +221,8 @@ struct AnalysisTests {
         #expect(Analyst.strengthTrend(a) == .onPace)
     }
 
-    /// Two lifts whose trends cancel and one that climbs a little. Summed in any other order the little one is lost in the first's size,
-    /// and a dictionary's order is another each time.
+    /// Two lifts whose trends cancel and one that climbs a little. Summed before the two have cancelled, the little one is lost in their
+    /// size, and a dictionary's order is another each time.
     @Test("the trend is summed over the lifts in one order")
     func theTrendHasOneOrder() {
         var a = Analyst.analyse(state([], today: Fixture.start))
