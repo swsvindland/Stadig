@@ -205,7 +205,7 @@ extension LiftCoreSuites {
                 for key in keys { #expect(object[key] != nil, "\(what).\(key)") }
             }
             let lifeMode = try object("life-mode-request.json")
-            try expect(["periodID", "choice", "draft", "moved", "toggle", "query"], in: lifeMode, "life mode")
+            try expect(["periodID", "choice", "draft", "moved", "change", "query"], in: lifeMode, "life mode")
             try expect(["end", "crunch", "injury", "illness"], in: lifeMode["draft"], "life mode draft")
             try expect(["setAside", "exercises", "done"], in: try object("life-mode-screen.json"), "life mode screen")
             let activity = try object("activity-request.json")
@@ -1346,7 +1346,7 @@ extension LifeModeRequest {
     /// A request with every optional present, which no real one has: `life-mode-request.json`.
     static let contractAll = LifeModeRequest(
         action: "save", periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", choice: "injury", draft: .contractAll, moved: "end",
-        toggle: "barbell-back-squat", query: "squat")
+        change: InjuryChangeView(exerciseID: "barbell-back-squat", out: true), query: "squat")
 }
 
 extension LifeModeScreen {

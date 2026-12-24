@@ -10,7 +10,7 @@ import SystemRecords
 // (`Mesocycle.swapping`, `LiftSettings.settingAside`, `LifeModePeriod.togglingOverride`), as iOS's app model calls it.
 //
 // Each answer says what should be true, not what to flip, so the same one twice changes nothing the second time. The page that was tapped
-// can be behind: an injury that has gone, or is over, writes nothing, and a swap in a block, day or slot that has gone is refused.
+// can be behind: a swap in a block, day or slot that has gone is refused, and so is a say about an injury that has gone or is over.
 
 extension LiftApp {
     private enum PlanAction: String { case swap, prioritise, startAssessment, setAside, allowBack, ruleOut, allow }
@@ -78,14 +78,15 @@ extension LiftApp {
         try save([settings.saved(over: state.settings, today: moment.today, now: moment.now)])
     }
 
-    /// An exercise allowed despite an injury, or ruled out for it, on the injury itself, so every app and device sees it. Only an injury
-    /// in force has a say to change.
+    /// An exercise allowed despite an injury, or ruled out for it, on the injury itself, so every app and device sees it. Only an injury in
+    /// force has a say to change: about one that has gone or is over nothing would be saved, so it's refused, for the person to be told.
     private func overrule(_ request: PlanAnswer, out: Bool, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
         let periodID = try Self.id(request.periodID, "life mode")
         let exercise = try exercise(request)
         guard let period = LiftReading.activeInjuries(state.lifeModes, today: moment.today).first(where: { $0.id == periodID }),
-            case .injury(let injury) = period.kind, injury.excludes(exercise) != out, let changed = period.togglingOverride(for: exercise)
-        else { return }
+            case .injury(let injury) = period.kind
+        else { throw .invalidRequest("No injury '\(periodID)' in force any more") }
+        guard injury.excludes(exercise) != out, let changed = period.togglingOverride(for: exercise) else { return }
         _ = try save(lifeMode: changed, moment)
     }
 

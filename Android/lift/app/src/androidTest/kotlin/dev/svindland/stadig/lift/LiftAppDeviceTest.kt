@@ -424,10 +424,10 @@ class LiftAppDeviceTest {
                 suspend fun lifeMode(
                     action: String,
                     draft: LifeModeDraftView?,
-                    toggle: String? = null,
+                    change: InjuryChangeView? = null,
                     query: String? = null,
                 ) = bridge
-                    .lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null, toggle, query), NOW, OSLO)
+                    .lifeMode(LifeModeRequest(action, null, "injury", draft, moved = null, change, query), NOW, OSLO)
                     .ok()
                 val injury = lifeMode("show", null)
                 assertFalse(injury.canSave)
@@ -443,8 +443,9 @@ class LiftAppDeviceTest {
                 // A tap in its list changes the draft alone, whatever case the search is in.
                 val listed = checkNotNull(lifeMode("show", hurt.draft, query = "SQUAT").exercises)
                 val squat = listed.first { it.out }.exerciseID
-                val allowed = lifeMode("show", hurt.draft, toggle = squat, query = "SQUAT").draft
-                assertEquals(knee.copy(changes = listOf(InjuryChangeView(squat, out = false))), allowed.injury)
+                val tap = InjuryChangeView(squat, out = false)
+                val allowed = lifeMode("show", hurt.draft, change = tap, query = "SQUAT").draft
+                assertEquals(knee.copy(changes = listOf(tap)), allowed.injury)
                 assertSaved("The injury", lifeMode("save", allowed).done)
                 val banner = today().banners.single()
                 assertEquals(hurt.draft.id, banner.id)
@@ -455,7 +456,7 @@ class LiftAppDeviceTest {
                         choice = null,
                         draft = null,
                         moved = null,
-                        toggle = null,
+                        change = null,
                         query = "SQUAT",
                     )
                 val again = bridge.lifeMode(stored, NOW, OSLO).ok()

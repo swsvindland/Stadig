@@ -12,6 +12,7 @@ fun dayPatterns(locale: Locale): DayPatterns =
     DayPatterns(
         dayAndMonth = DateFormat.getBestDateTimePattern(locale, "MMMd"),
         weekday = DateFormat.getBestDateTimePattern(locale, "EEEMMMd"),
+        date = DateFormat.getBestDateTimePattern(locale, "yMMMd"),
     )
 
 /** For the app's own words, which are in [textLocale]. */

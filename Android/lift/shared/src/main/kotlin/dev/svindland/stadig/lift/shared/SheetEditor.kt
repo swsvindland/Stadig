@@ -59,7 +59,7 @@ internal class SheetEditor<Request, Draft, Screen>(
     /** The last answer, or the screen a recreated process had. */
     private var answered: Screen?,
     /** What to show, each time it changes, while the sheet is open, and the [tap]s that [SheetState.screen] doesn't have yet. */
-    private val show: (SheetState<Screen>, taps: List<String>) -> Unit,
+    private val show: (SheetState<Screen>, taps: List<InjuryChangeView>) -> Unit,
     /** It was saved, ended or deleted while it was open. Nothing is shown or sent after it. */
     private val finished: () -> Unit,
 ) {
@@ -68,8 +68,8 @@ internal class SheetEditor<Request, Draft, Screen>(
         val finishes: Boolean,
         /** Sent again when it failed. */
         val keeps: Boolean,
-        /** Which [tap] it is, if it's one. */
-        val tap: String? = null,
+        /** The [tap] it is, if it's one. */
+        val tap: InjuryChangeView? = null,
         val request: (Draft) -> Request,
     )
 
@@ -115,14 +115,17 @@ internal class SheetEditor<Request, Draft, Screen>(
     ) = add(Step(change, finishes = false, keeps, request = request))
 
     /**
-     * A change that only Swift can make: the draft has it once [request] is answered, and until then what's shown doesn't. It turns what
-     * it finds, so it's in no request after that one. The same [tap] again before its answer is the second of a double one, or the
+     * A change that only Swift can make: the draft has it once [request] is answered, and until then what's shown doesn't. It says what
+     * should be true, so it's the same tap however late it goes. Said again before its answer, it's the second of a double one, or the
      * person trying again what failed: it goes once.
      */
     fun tap(
-        tap: String,
+        tap: InjuryChangeView,
         request: (Draft) -> Request,
-    ) = if (steps.any { it.tap == tap }) run() else add(Step({ it }, finishes = false, keeps = true, tap, request))
+    ) {
+        val last = steps.lastOrNull { it.tap?.exerciseID == tap.exerciseID }?.tap
+        if (last == tap) run() else add(Step({ it }, finishes = false, keeps = true, tap, request))
+    }
 
     /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
     fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request = request))

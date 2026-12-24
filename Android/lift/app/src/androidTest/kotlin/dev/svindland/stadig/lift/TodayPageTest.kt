@@ -530,7 +530,7 @@ class TodayPageTest {
                         choice = "crunch",
                         draft = null,
                         moved = null,
-                        toggle = null,
+                        change = null,
                         query = null,
                     )
                 val screen = (built.lifeMode(show) as BridgeResult.Ok).value

@@ -1303,7 +1303,7 @@ class LiftAppModelTest {
                 choice = "vacation",
                 draft = null,
                 moved = null,
-                toggle = null,
+                change = null,
                 query = null,
             )
 

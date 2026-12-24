@@ -140,8 +140,15 @@ class LiftAppModel(
         saySo()
     }
 
-    /** What was said about [about] is over: it has got through since, or nobody wants it any more. */
-    fun settle(about: Any) {
+    /**
+     * What was said about [about] is over: it has got through since, or nobody wants it any more. With [only], it's over if that's what
+     * is said, and not if a newer one has taken its place.
+     */
+    fun settle(
+        about: Any,
+        only: AppProblem? = null,
+    ) {
+        if (only != null && unresolved[about] !== only) return
         if (unresolved.remove(about) != null) saySo()
     }
 

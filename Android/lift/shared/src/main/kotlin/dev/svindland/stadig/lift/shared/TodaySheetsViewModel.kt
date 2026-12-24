@@ -47,11 +47,20 @@ data class InjuryList(
 ) {
     /**
      * Which rows there are, in order. One that was set aside by hand, and loads nothing that hurts, goes once it's allowed, and those
-     * under it move up: the second tap of a double one would land on an exercise the person didn't mean. The list holds taps back as
-     * this changes (`ignoringSecondTap`).
+     * under it move up: the second tap of a double one would land on an exercise the person didn't mean. A tap that fails moves them all
+     * too, since the sheet's problem ([SheetState.problem]) is said above them, and so does one that puts it right. The list holds taps
+     * back as this or that problem changes: both together are what it gives `ignoringSecondTap`.
      */
     val places: List<String>? = exercises?.map { it.exerciseID }
 }
+
+/**
+ * What a life mode's save is of: the period, whichever page its sheet was opened from. A new one, null, is any new one: made again, of
+ * another kind or from another page, it's made in place of the first, which mustn't be saved beside it.
+ */
+private data class LifeModeSave(
+    val periodID: String?,
+)
 
 /** What was typed for a benchmark, and which. */
 @Serializable
@@ -197,9 +206,15 @@ class TodaySheetsViewModel(
         if (query != open.query) list(query)
     }
 
-    /** Allows what's set aside, or sets aside what's allowed. Swift says which, and Save keeps it with the rest of the sheet. */
-    fun toggleInjury(exerciseID: String) {
-        if (injuryListState.value != null) turn(exerciseID)
+    /**
+     * A tap on a row, which says what should be true: [out] is what the row that was tapped didn't say ([InjuryExerciseView.out]). The
+     * row says it once Swift has answered, and Save keeps it with the rest of the sheet.
+     */
+    fun ruleOut(
+        exerciseID: String,
+        out: Boolean,
+    ) {
+        if (injuryListState.value != null) tap(InjuryChangeView(exerciseID, out))
     }
 
     /** Closes the list, and leaves the sheet under it. What was tapped is in the sheet's draft, or on its way there. */
@@ -218,8 +233,8 @@ class TodaySheetsViewModel(
         editor.ask()
     }
 
-    private fun turn(exerciseID: String) {
-        lifeModeEditor?.tap(exerciseID) { lifeModeRequest("show", it, toggle = exerciseID) }
+    private fun tap(change: InjuryChangeView) {
+        lifeModeEditor?.tap(change) { lifeModeRequest("show", it, change = change) }
     }
 
     /**
@@ -333,7 +348,7 @@ class TodaySheetsViewModel(
                         sheet.choice,
                         draft = null,
                         moved = null,
-                        toggle = null,
+                        change = null,
                         query = null,
                     )
                 val calls =
@@ -343,19 +358,18 @@ class TodaySheetsViewModel(
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
                         show = { lifeModeRequest("show", it) },
-                        // A new one of the kind that's made again is the same one: the first mustn't be saved beside it.
-                        about = { sheet },
+                        about = { LifeModeSave(sheet.periodID) },
                     )
                 val before = saved<LifeModeScreen>(SCREEN_KEY)
                 // Read now: what the editor shows first lets go of the taps.
-                val taps = saved<List<String>>(TAPS_KEY).orEmpty()
+                val taps = saved<List<InjuryChangeView>>(TAPS_KEY).orEmpty()
                 val query = handle.remove<String>(QUERY_KEY)
                 lifeModeEditor = editor(calls, opening, before, lifeModeState)
                 lifeModeEditor?.open()
                 // They were this draft's. One that couldn't be read is opened afresh, without them.
                 if (before != null) {
                     query?.let(::list)
-                    taps.forEach(::turn)
+                    taps.forEach(::tap)
                 }
             }
 
@@ -420,7 +434,7 @@ class TodaySheetsViewModel(
         show = { shown, taps ->
             state.value = shown
             shown.screen?.let { handle[SCREEN_KEY] = BridgeJson.encodeToString(it) }
-            // The draft has those that were answered, and would lose them to a second one: only these go again in a new process.
+            // Those that were answered are in the draft, which is in the screen above.
             if (taps.isEmpty()) handle.remove<String>(TAPS_KEY) else handle[TAPS_KEY] = BridgeJson.encodeToString(taps)
             if (!shown.waiting) handle.remove<String>(TYPED_KEY)
         },
@@ -487,14 +501,14 @@ class TodaySheetsViewModel(
             action: String,
             draft: LifeModeDraftView,
             moved: String? = null,
-            toggle: String? = null,
+            change: InjuryChangeView? = null,
         ) = LifeModeRequest(
             action,
             periodID = null,
             choice = null,
             draft = draft,
             moved = moved,
-            toggle = toggle,
+            change = change,
             query = null,
         )
 
