@@ -27,7 +27,15 @@ fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
     val page = onRoot().fetchSemanticsNode().boundsInRoot
     repeat(count) { index ->
         val text = texts[index]
-        if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
+        val at = text.fetchSemanticsNode()
+        if (isScrolled(at)) {
+            // Scrolling to a text moves only what holds it closest, so a row that goes sideways is brought into view first.
+            sideways(at)?.let { row ->
+                val isTheRow = SemanticsMatcher("The row it's in") { it.id == row.id }
+                onNode(isTheRow, useUnmergedTree = true).performScrollTo()
+            }
+            text.performScrollTo()
+        }
         val node = text.fetchSemanticsNode()
         val results = mutableListOf<TextLayoutResult>()
         val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
@@ -69,4 +77,10 @@ private fun isCut(layout: TextLayoutResult): Boolean {
 private fun isScrolled(node: SemanticsNode): Boolean =
     generateSequence(node.parent) { it.parent }.any {
         it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+    }
+
+/** What scrolls sideways and holds the node, if anything does. */
+private fun sideways(node: SemanticsNode): SemanticsNode? =
+    generateSequence(node.parent) { it.parent }.firstOrNull {
+        it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
     }

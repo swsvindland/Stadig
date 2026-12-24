@@ -25,9 +25,13 @@ data object TodayKey : NavKey
 @Serializable
 data object LogKey : NavKey
 
+/** The Plan tab's own page. */
+@Serializable
+data object PlanKey : NavKey
+
 /**
- * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements, Plan and Progress after these: each comes
- * here with its page, so that no tab leads nowhere.
+ * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements before Plan, and Progress after it: each
+ * comes here with its page, so that no tab leads nowhere.
  */
 enum class MacroTab(
     val root: NavKey,
@@ -37,6 +41,7 @@ enum class MacroTab(
 ) {
     TODAY(TodayKey, R.string.tab_today, R.drawable.ic_tab_today, "tab.today"),
     LOG(LogKey, R.string.tab_log, R.drawable.ic_tab_log, "tab.log"),
+    PLAN(PlanKey, R.string.tab_plan, R.drawable.ic_tab_plan, "tab.plan"),
     ;
 
     companion object {

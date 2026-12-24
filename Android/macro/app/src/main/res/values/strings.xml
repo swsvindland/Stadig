@@ -17,6 +17,7 @@
     <!-- The tabs (RootView.swift). -->
     <string name="tab_today">Today</string>
     <string name="tab_log">Log</string>
+    <string name="tab_plan">Plan</string>
 
     <!-- Setup, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
