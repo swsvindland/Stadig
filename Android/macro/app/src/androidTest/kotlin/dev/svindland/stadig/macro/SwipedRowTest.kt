@@ -1,10 +1,14 @@
 package dev.svindland.stadig.macro
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,10 +18,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,12 +32,15 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.log.SwipeAction
 import dev.svindland.stadig.macro.log.SwipedRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.sign
 
 /** A swiped row by itself: which swipes do something, and where the row is afterwards. */
 class SwipedRowTest {
@@ -103,6 +113,13 @@ class SwipedRowTest {
         if (stop > 0) advanceEventTime(stop)
         end()
     }
+
+    /** The same there and back again, let go where the finger came down. */
+    private fun dragThereAndBack(part: Float) =
+        drag(part, millis = 100) {
+            repeat(10) { moveBy(Offset(-part * this@SwipedRowTest.width / 10, 0f), 10) }
+            up()
+        }
 
     private class Swipe(
         val part: Float,
@@ -236,20 +253,102 @@ class SwipedRowTest {
         assertEquals(0f, place)
     }
 
-    /** On its way back it's as far over as when it was let go, and a second flick there would count from that. */
-    @Test
-    fun itCantBeCaughtOnItsWayBack() {
-        show()
+    /** Swipes by [part] and stops the clock with the row on its way from there, still most of the way over. */
+    private fun dragAndStopOnTheWay(part: Float) {
         rule.mainClock.autoAdvance = false
-        drag(0.6f, millis = 100)
+        drag(part, millis = 100)
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        assertTrue("$place", place > width * 0.4f)
-        // On the part of it that's still there.
-        drag(0.05f, millis = 50, at = 0.85f)
+        assertTrue("$place", abs(place) > width * abs(part) * 0.7f)
+    }
+
+    private fun letItSettle() {
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
+    }
+
+    /** On its way back it's as far over as when it was let go, which the next swipe has no part in. */
+    @Test
+    fun caughtOnItsWayBackItCountsFromNothing() {
+        show()
+        dragAndStopOnTheWay(0.6f)
+        drag(0.05f, millis = 50)
+        letItSettle()
         assertEquals(listOf("end 0"), done)
         assertEquals(0f, place)
+
+        // It goes with the finger, and not on back from under it.
+        dragAndStopOnTheWay(0.6f)
+        drag(-0.2f, millis = 100) { }
+        letItSettle()
+        assertEquals(-0.2f * width, place, 2f)
+        rule.onNodeWithTag("list").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf("end 0", "end 0"), done)
+        assertEquals(0f, place)
+    }
+
+    /** A swipe that fell short, and the same again at once, further. */
+    @Test
+    fun aSwipeCanBeMadeAgainAtOnce() {
+        show()
+        for (part in listOf(-0.6f, 0.6f)) {
+            done.clear()
+            dragAndStopOnTheWay(sign(part) * 0.35f)
+            assertEquals(emptyList<String>(), done)
+            drag(part, millis = 100)
+            letItSettle()
+            assertEquals(1, done.size)
+            assertEquals(0f, place)
+        }
+    }
+
+    @Test
+    fun aRowOnItsWayOutCantBeCaught() {
+        show()
+        goes = true
+        dragAndStopOnTheWay(-0.45f)
+        // On what's left of it, and where it was.
+        drag(-0.45f, millis = 100, at = 0.5f)
+        drag(-0.45f, millis = 100)
+        letItSettle()
+        assertEquals(listOf("start 0"), done)
+        assertEquals(-width.toFloat(), place)
+    }
+
+    /** How far the finger is from where it began is what counts: not where the row stopped following it, nor how far it once was. */
+    @Test
+    fun aFingerBackWhereItBeganDoesNothing() {
+        show(end = false)
+        for (part in listOf(-0.45f, 0.45f, -0.6f)) {
+            dragThereAndBack(part)
+            rule.waitForIdle()
+            assertEquals("$part and back", emptyList<String>(), done)
+            assertEquals(0f, place)
+        }
+    }
+
+    /** The row has the width it's given, whatever is in it, and keeps to that: a page has margins, and other things beside a row. */
+    @Test
+    fun itKeepsToItsOwnRoom() {
+        var ground = Color.Unspecified
+        rule.setContent {
+            MacroTheme {
+                ground = Ink.ground.resolve()
+                Box(Modifier.testTag("page").background(ground).padding(horizontal = 40.dp)) {
+                    val delete = SwipeAction("Delete", R.drawable.ic_delete, Ink.bad, "delete") { }
+                    SwipedRow(delete, null, away = false, Modifier.testTag("list").width(200.dp)) {
+                        Box(Modifier.size(48.dp).background(Color.Magenta).testTag("row"))
+                    }
+                }
+            }
+        }
+        assertEquals(200.dp, with(rule.density) { width.toDp() })
+        drag(-0.3f, millis = 100) { }
+        rule.waitForIdle()
+        val page = rule.onNodeWithTag("page").captureToImage().toPixelMap()
+        val margin = with(rule.density) { 40.dp.roundToPx() }
+        assertEquals("It's aside", Color.Magenta, page[margin + 4, page.height / 2])
+        assertEquals("And not over the margin", ground, page[margin - 4, page.height / 2])
     }
 
     /** The system takes the finger for itself, for its own back swipe: nobody let go of the row. */
