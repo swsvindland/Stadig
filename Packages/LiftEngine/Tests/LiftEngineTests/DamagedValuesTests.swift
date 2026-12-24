@@ -219,6 +219,17 @@ struct DamagedValuesTests {
         #expect(minutes(from: far, to: far) == 1)
     }
 
+    // MARK: Heart rate
+
+    @Test(arguments: [0, 38.5, 139.9, 220, 1_000]) func aPiecesHeartRateIsKept(beats: Double) throws {
+        #expect(try read(done, "averageHeartRate", beats).averageHeartRate == beats)
+    }
+
+    /// The iPhone says it as a whole number, which 1e300 isn't one of.
+    @Test(arguments: [1e300, -1e300, -1, 1_001]) func aPiecesHeartRateNobodyHasIsNone(beats: Double) throws {
+        #expect(try read(done, "averageHeartRate", beats) == done)
+    }
+
     // MARK: Heat
 
     /// The timer can be left running over a night or a trip, and a thermometer can read anything there is.

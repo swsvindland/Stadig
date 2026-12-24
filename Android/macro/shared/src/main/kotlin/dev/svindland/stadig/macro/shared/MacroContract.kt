@@ -79,6 +79,10 @@ data class MacroOnboardingScreen(
     /** "kg" or "lb", "cm" or "in". */
     val weightSymbol: String,
     val lengthSymbol: String,
+    /** Whether what's typed isn't a height a person could be, and the shortest and the tallest that are, in the length unit. */
+    val heightRefused: Boolean,
+    val shortestHeight: Int,
+    val tallestHeight: Int,
     /** Whether what's typed isn't a weight a person could be. */
     val weightRefused: Boolean,
     val canContinue: Boolean,

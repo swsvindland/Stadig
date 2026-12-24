@@ -221,6 +221,28 @@ extension LiftCoreSuites {
             #expect(throws: LiftCoreError.invalidRequest("Unknown field 'shoeSize'")) { try typing("shoeSize", "44", locale: "en-GB") }
         }
 
+        /// One typed in metres, or that no adult has been, would be left out where the profile is next read.
+        @Test func aHeightNobodyHasIsRefused() throws {
+            var tall = Self.answers
+            tall.heightCm = 180
+            for text in ["0", "1.8", "18", "49.9", "300.1", "1800"] {
+                let refused = try typing("height", text, locale: "en-GB", answers: tall)
+                #expect(refused.typedInvalid && refused.answers.heightCm == nil && refused.shown.height == nil, "\(text)")
+            }
+            for (text, cm) in [("50", 50.0), ("171.5", 171.5), ("300", 300)] {
+                let kept = try typing("height", text, locale: "en-GB", answers: tall)
+                #expect(!kept.typedInvalid && kept.answers.heightCm == cm, "\(text)")
+            }
+            #expect(try screen("body", answers: tall).heights == Bounds(lower: 50, upper: 300, step: 1))
+            // In inches, and in answers kept from before.
+            (tall.weightUnit, tall.lengthUnit) = ("lb", "inch")
+            #expect(try screen("body", answers: tall).heights == Bounds(lower: 20, upper: 118, step: 1))
+            #expect(try typing("height", "180", locale: "en-US", answers: tall).typedInvalid)
+            #expect(try typing("height", "71", locale: "en-US", answers: tall).answers.heightCm == 180.34)
+            tall.heightCm = 1.8
+            #expect(try screen("body", answers: tall).answers.heightCm == nil)
+        }
+
         @Test func theSessionLengthIsTheEnginesWords() throws {
             var sixty = Self.answers
             sixty.minutesPerSession = 60

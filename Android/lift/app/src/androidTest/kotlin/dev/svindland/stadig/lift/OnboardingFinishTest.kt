@@ -148,6 +148,21 @@ class OnboardingFinishTest {
     }
 
     @Test
+    fun aHeightNobodyCouldBeSaysWhatIsTaken() {
+        host("body")
+        waitFor("onboarding.height")
+        tag("onboarding.height").performScrollTo().performTextInput("1.8")
+        // The emulator's own units: centimetres, or inches in its first language.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule
+                .onAllNodesWithText("Enter your height in ", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        tag("onboarding.height").assertTextContains("1.8")
+    }
+
+    @Test
     fun aRefusedWeightKeepsItsTextAndSaysSo() {
         host("body")
         waitFor("onboarding.bodyweight")
@@ -160,10 +175,10 @@ class OnboardingFinishTest {
                 ).fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        // Another field typed fine does not lose it.
-        tag("onboarding.height").performScrollTo().performTextInput("180")
+        // Another field typed fine does not lose it: a height that is one in centimetres and in inches.
+        tag("onboarding.height").performScrollTo().performTextInput("71")
         rule.waitUntil(timeoutMillis = 10_000) {
-            runCatching { tag("onboarding.height").assertTextContains("180") }.isSuccess
+            runCatching { tag("onboarding.height").assertTextContains("71") }.isSuccess
         }
         tag("onboarding.bodyweight").assertTextContains("80kg")
         assertEquals(

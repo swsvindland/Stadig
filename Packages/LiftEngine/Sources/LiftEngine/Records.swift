@@ -565,7 +565,8 @@ extension ConditioningLog {
         exerciseID = try c.decode(String.self, forKey: .exerciseID)
         // A month's are added up, and one from a damaged backup mustn't take the sum past what a whole number holds.
         minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 1_000_000)
-        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
+        // Said as a whole number, which one nobody has needn't be: that's as though it was never read.
+        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
         zoneMinutes = try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]
         zone = try c.decode(Int.self, forKey: .zone)
         numbers = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)) ?? nil

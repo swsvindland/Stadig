@@ -8,7 +8,8 @@ import Testing
 struct HeldValuesTests {
     // MARK: What there is
 
-    @Test(arguments: [0, 1, 50, 142, 171.5, 180, 251, 10_000]) func aHeightIsKept(cm: Double) throws {
+    /// Every adult there has been measured is inside these.
+    @Test(arguments: [50, 54.6, 142, 171.5, 180, 251, 272, 300]) func aHeightIsKept(cm: Double) throws {
         #expect(try read(profile, "heightCm", cm).heightCm == cm)
     }
 
@@ -28,6 +29,10 @@ struct HeldValuesTests {
         #expect(try read(log, "minutes", minutes).minutes == minutes)
     }
 
+    @Test(arguments: [0, 38.5, 139.9, 220, 1_000]) func aHeartRateIsKept(beats: Double) throws {
+        #expect(try read(log, "averageHeartRate", beats).averageHeartRate == beats)
+    }
+
     @Test func repsAreKept() throws {
         for reps in 0...1_000 {
             #expect(try read(RepRange(0, 1_000), "lower", reps).lower == reps && read(RepRange(0, 1_000), "upper", reps).upper == reps)
@@ -36,10 +41,17 @@ struct HeldValuesTests {
 
     // MARK: What there isn't
 
-    /// As though none was given: 1e300 cm made an energy need that no whole number holds, and next to nothing a muscle mass for the
-    /// height that no file does.
-    @Test(arguments: [1e300, -1e300, 10_001, -1, 1e-300, 0.5]) func aHeightNobodyHasIsNone(cm: Double) throws {
+    /// As though none was given. A height in metres, or none at all as 0, gave an 82 kg man 950 kcal a day; 1e300 cm made an energy
+    /// need that no whole number holds, and next to nothing a muscle mass for the height that no file does.
+    @Test(arguments: [0, 1.8, 18, 49.9, 300.1, 1e300, -1e300, -180, 1e-300]) func aHeightNobodyHasIsNone(cm: Double) throws {
         #expect(try read(profile, "heightCm", cm).heightCm == nil)
+    }
+
+    /// Stadig Lift says it as a whole number, which 1e300 isn't one of.
+    @Test(arguments: [1e300, -1e300, -1, 1_001]) func aHeartRateNobodyHasIsNone(beats: Double) throws {
+        var unread = log
+        unread.averageHeartRate = nil
+        #expect(try read(log, "averageHeartRate", beats) == unread)
     }
 
     @Test(arguments: [(-1, 0), (-2_000_000_000, 0), (2_000_000_000, 1)]) func aNumberPastItsRangeIsTheNearest(damaged: Int, end: Int) throws {

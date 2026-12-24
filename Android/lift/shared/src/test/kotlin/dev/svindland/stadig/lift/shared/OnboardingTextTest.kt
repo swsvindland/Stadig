@@ -49,6 +49,18 @@ class OnboardingTextTest {
         )
 
     @Test
+    fun theHeightRangeIsIosWords() {
+        assertEquals(
+            "Enter your height in centimetres, 50 to 300.",
+            OnboardingText.heightRange(Bounds(50, 300, 1), "cm", strings),
+        )
+        assertEquals(
+            "Enter your height in inches, 20 to 118.",
+            OnboardingText.heightRange(Bounds(20, 118, 1), "inch", strings),
+        )
+    }
+
+    @Test
     fun aMeasurementShowsToOneDecimalInTheLocalesMark() {
         assertEquals("80.5", OnboardingText.measurement(80.5, Locale.UK))
         assertEquals("80,5", OnboardingText.measurement(80.5, Locale.forLanguageTag("nb-NO")))

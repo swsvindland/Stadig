@@ -16,6 +16,18 @@ class MacroOnboardingTextTest {
     }
 
     @Test
+    fun aRefusedHeightSaysWhatIsTaken() {
+        assertEquals(
+            "That doesn't look like a height in centimetres. Enter 50 to 300, or leave it empty.",
+            MacroOnboardingText.heightRefused("cm", 50, 300, strings),
+        )
+        assertEquals(
+            "That doesn't look like a height in inches. Enter 20 to 118, or leave it empty.",
+            MacroOnboardingText.heightRefused("in", 20, 118, strings),
+        )
+    }
+
+    @Test
     fun aRefusedWeightNamesItsUnit() =
         assertEquals(
             "That doesn't look like a weight in kg. Check the number, or leave it empty.",

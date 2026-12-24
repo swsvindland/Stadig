@@ -43,10 +43,14 @@ public enum MacroOnboarding {
         }
     }
 
-    /// About you needs a goal; the weight may be empty, but not implausible.
-    public static func canContinue(_ step: MacroOnboardingStep, goals: [OutcomeGoal], weightTyped: Bool, weightKg: Double?) -> Bool {
+    /// About you needs a goal; the height and the weight may be empty, but not implausible. The numbers are the ones a person
+    /// could have, nil for what was typed when it isn't one. A caller that leaves the height out isn't held by it.
+    public static func canContinue(
+        _ step: MacroOnboardingStep, goals: [OutcomeGoal], heightTyped: Bool = false, heightCm: Double? = nil, weightTyped: Bool,
+        weightKg: Double?
+    ) -> Bool {
         switch step {
-        case .about: !goals.isEmpty
+        case .about: !goals.isEmpty && (!heightTyped || heightCm != nil)
         case .weight: !weightTyped || weightKg != nil
         case .welcome, .health, .start: true
         }

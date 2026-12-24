@@ -170,6 +170,27 @@ class OnboardingStepsTest {
     }
 
     @Test
+    fun aHeightNobodyCouldBeHoldsContinueAndSaysWhatIsTaken() {
+        host("about")
+        waitFor("onboarding.goal.leaner")
+        tap("onboarding.goal.leaner")
+        waitUntil { tag("onboarding.continue").assertIsEnabled() }
+        // Metres, where Norway's centimetres are asked.
+        val refused = "That doesn't look like a height in centimetres. Enter 50 to 300, or leave it empty."
+        tag("onboarding.height").performScrollTo().performTextInput("1,8")
+        waitUntil { rule.onNodeWithText(refused, useUnmergedTree = true).assertExists() }
+        tag("onboarding.continue").assertIsNotEnabled()
+        tag("onboarding.height").assertTextContains("1,8")
+
+        tag("onboarding.height").performTextReplacement("180")
+        waitUntil { tag("onboarding.continue").assertIsEnabled() }
+        rule.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
+        // It's optional.
+        tag("onboarding.height").performTextReplacement("")
+        waitUntil { tag("onboarding.continue").assertIsEnabled() }
+    }
+
+    @Test
     fun theAboutStepTakesItsPicks() {
         host("about")
         waitFor("onboarding.units")

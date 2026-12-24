@@ -91,7 +91,7 @@ fun BodyStep(
             "onboarding.height",
             KeyboardType.Decimal,
             lengthUnit,
-            notANumber,
+            OnboardingText.heightRange(screen.heights, answers.lengthUnit, strings),
             screen = screen,
             viewModel = viewModel,
         )

@@ -318,6 +318,7 @@ class ContractTest {
         assertEquals(listOf("Stronger", "Leaner"), screen.pickedGoalLabels)
         assertEquals(ShownMeasures(height = 180.0, bodyweight = 80.5, waist = 84.0, shoulders = 120.0), screen.shown)
         assertEquals(Bounds(lower = 1926, upper = 2016, step = 1), screen.birthYears)
+        assertEquals(Bounds(lower = 50, upper = 300, step = 1), screen.heights)
         // Goals and equipment carry a detail; the rest leave the key out, which reads as null.
         assertEquals("Lift more on the big lifts.", screen.goals.first().detail)
         assertEquals(null, screen.focus.first().detail)

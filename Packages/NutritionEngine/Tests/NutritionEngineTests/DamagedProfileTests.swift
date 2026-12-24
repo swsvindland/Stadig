@@ -18,6 +18,7 @@ struct DamagedProfileTests {
     /// 1e300 cm stopped the analysis at every launch in the assessment, and five billion billion minutes twice a week stopped it at any.
     @Test(arguments: [
         (#""heightCm":171.5"#, #""heightCm":1e300"#), (#""heightCm":171.5"#, #""heightCm":-1e300"#),
+        (#""heightCm":171.5"#, #""heightCm":0"#), (#""heightCm":171.5"#, #""heightCm":1.8"#), (#""heightCm":171.5"#, #""heightCm":18"#),
         (#""minutes":75"#, #""minutes":5000000000000000000"#), (#""minutes":75"#, #""minutes":-5000000000000000000"#),
         (#""daysPerWeek":4"#, #""daysPerWeek":5000000000000000000"#), (#""minutesPerSession":60"#, #""minutesPerSession":5000000000000000000"#),
         (#""birthYear":1991"#, #""birthYear":-5000000000000000000"#),
@@ -34,12 +35,12 @@ struct DamagedProfileTests {
         #expect((1_000...6_000).contains(StartingPoint.make(profile: read, weightKg: 68, today: today).kcal))
     }
 
-    /// As it does for someone who gave none.
-    @Test func aHeightNobodyHasIsTheUsualOne() throws {
+    /// As it does for someone who gave none. One typed in metres took more than half the calories off.
+    @Test(arguments: [1e300, 0, 1.8, 18]) func aHeightNobodyHasIsTheUsualOne(cm: Double) throws {
         var none = profile
         none.heightCm = nil
         var written = try #require(JSONSerialization.jsonObject(with: SystemJSON.encoder().encode(profile)) as? [String: Any])
-        written["heightCm"] = 1e300
+        written["heightCm"] = cm
         let read = try SystemJSON.decoder().decode(SharedProfile.self, from: JSONSerialization.data(withJSONObject: written))
         let (analysis, expected) = (MacroAnalyst.analyse(state(read, assessing: today)), MacroAnalyst.analyse(state(none, assessing: today)))
         #expect(analysis.maintenance.kcal == expected.maintenance.kcal && analysis.assessment?.learned == expected.assessment?.learned)
