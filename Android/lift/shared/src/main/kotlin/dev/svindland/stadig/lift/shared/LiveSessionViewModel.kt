@@ -12,9 +12,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -71,7 +68,7 @@ class LiveSessionViewModel(
     private val queue = Channel<Work>(Channel.UNLIMITED)
 
     /** The revision and day of the last answer this ViewModel carried: a status that matches it moved by our own request. */
-    private var ownStatus: Pair<Long, String>? = null
+    private var ownStatus: StatusMark? = null
 
     /** The exercise looked at, by its item; null follows the session. Read as a request is sent, not as it is made. */
     private var lookedAt: String?
@@ -89,13 +86,7 @@ class LiveSessionViewModel(
     init {
         viewModelScope.launch { for (work in queue) run(work) }
         queue.trySend(Work.Request(SessionRequest.of(SessionActions.SHOW)))
-        viewModelScope.launch {
-            model.state
-                .map { (it as? AppState.Ready)?.status?.let { status -> status.revision to status.today } }
-                .filterNotNull()
-                .distinctUntilChanged()
-                .collect { queue.trySend(Work.Moved(it)) }
-        }
+        viewModelScope.launch { model.marks.collect { queue.trySend(Work.Moved(it)) } }
     }
 
     /** Sends [request], after the ones already sent have been answered. */
@@ -155,7 +146,7 @@ class LiveSessionViewModel(
             // model's current status is worth asking about (F15).
             is Work.Moved -> {
                 val ours = work.status == ownStatus
-                val stale = work.status != currentStatus()
+                val stale = work.status != model.mark
                 if (!ours && !stale) ask(SessionRequest.of(SessionActions.SHOW))
             }
 
@@ -179,17 +170,11 @@ class LiveSessionViewModel(
         return answered(model.session(request.copy(look = look)))
     }
 
-    private fun currentStatus(): Pair<Long, String>? =
-        (model.state.value as? AppState.Ready)?.status?.let {
-            it.revision to
-                it.today
-        }
-
     private fun answered(answer: BridgeResult<LiveSessionScreen>): Boolean {
         when (answer) {
             is BridgeResult.Ok -> {
                 val screen = answer.value
-                ownStatus = screen.status.revision to screen.status.today
+                ownStatus = screen.status.mark
                 lookedAt = screen.live?.look?.itemID
                 val before = mutableState.value
                 mutableState.value =
@@ -208,7 +193,7 @@ class LiveSessionViewModel(
         val before = mutableState.value
         when (answer) {
             is BridgeResult.Ok -> {
-                ownStatus = answer.value.status.revision to answer.value.status.today
+                ownStatus = answer.value.status.mark
                 val summary = answer.value.summaryID
                 mutableState.value =
                     before.copy(
@@ -269,7 +254,7 @@ class LiveSessionViewModel(
         ) : Work
 
         data class Moved(
-            val status: Pair<Long, String>,
+            val status: StatusMark,
         ) : Work
 
         data class Finish(

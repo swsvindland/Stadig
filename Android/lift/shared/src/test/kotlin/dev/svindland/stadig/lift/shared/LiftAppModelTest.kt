@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.shared
 
-import dev.svindland.stadig.swift.BridgeJson
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -24,6 +23,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -270,20 +270,75 @@ class LiftAppModelTest {
             assertEquals("alarm.cancel", fake.log[discard - 1])
         }
 
+    /** What the model has said failed while it was ready, in order; null is one it took back. */
+    private fun TestScope.said(model: LiftAppModel): List<AppProblem?> =
+        mutableListOf<AppProblem?>().also { all ->
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.problems.collect { all += it } }
+        }
+
+    /** It was a read, so Try again reads. */
     @Test
     fun aFailedReadWhileReadyKeepsReady() =
         runTest {
             val model = readyModel()
-            val problems = mutableListOf<BridgeProblem>()
-            backgroundScope.launch(
-                UnconfinedTestDispatcher(testScheduler),
-            ) { model.problems.collect { problems += it } }
-            advanceUntilIdle()
+            val said = said(model)
             fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             model.refresh()
             advanceUntilIdle()
             assertTrue(model.state.value is AppState.Ready)
-            assertEquals(listOf<BridgeProblem>(BridgeProblem.Unexpected), problems)
+            val problem = checkNotNull(said.single())
+            assertEquals(BridgeProblem.Unexpected, problem.problem)
+            assertFalse(problem.write)
+
+            fake.statusAnswers += ok(onboarded = true, revision = 7)
+            problem.again()
+            advanceUntilIdle()
+            assertEquals(7L, (model.state.value as AppState.Ready).status.revision)
+        }
+
+    /** What a caller says goes out once, and is taken back once it's no longer so; an older one taken back late changes nothing. */
+    @Test
+    fun aProblemIsSaidOnceAndTakenBackWhenItsOver() =
+        runTest {
+            val model = readyModel()
+            val said = said(model)
+            val older = AppProblem(BridgeProblem.Storage, write = true) {}
+            val newer = AppProblem(BridgeProblem.Storage, write = true) {}
+            model.say(older)
+            model.say(newer)
+            model.takeBack(older)
+            assertEquals(listOf<AppProblem?>(older, newer), said)
+            model.takeBack(newer)
+            model.takeBack(newer)
+            assertEquals(listOf(older, newer, null), said)
+        }
+
+    @Test
+    fun aModelLetGoSaysNothing() =
+        runTest {
+            val model = readyModel()
+            val said = said(model)
+            model.close()
+            model.say(AppProblem(BridgeProblem.Storage, write = true) {})
+            assertEquals(emptyList(), said)
+        }
+
+    /** The revision and the day are what the screens read again for; a status that differs in neither is no news. */
+    @Test
+    fun theMarkMovesWithTheRevisionAndTheDay() =
+        runTest {
+            val model = readyModel()
+            val marks = mutableListOf<StatusMark>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.marks.collect { marks += it } }
+            for (status in listOf(ok(true), ok(true, revision = 2), ok(true, revision = 2, today = "2026-12-13"))) {
+                fake.statusAnswers += status
+                model.refresh()
+                advanceUntilIdle()
+            }
+            val expected =
+                listOf(StatusMark(0, "2026-12-12"), StatusMark(2, "2026-12-12"), StatusMark(2, "2026-12-13"))
+            assertEquals(expected, marks)
+            assertEquals(expected.last(), model.mark)
         }
 
     @Test
@@ -307,21 +362,19 @@ class LiftAppModelTest {
             assertEquals(StatusCall(NOW, "Europe/Oslo"), fake.moments.last())
         }
 
+    /** Saying so is the caller's: only it knows how the same answer is sent again. */
     @Test
-    fun aFailedTodayAnswerKeepsReadyAndSaysSo() =
+    fun aFailedTodayAnswerKeepsReady() =
         runTest {
             val model = readyModel()
             val before = model.state.value
-            val problems = mutableListOf<BridgeProblem>()
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                model.problems.collect { problems += it }
-            }
+            val said = said(model)
             fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             assertEquals(BridgeResult.Failed(BridgeProblem.Storage), model.todayAnswer(PUT_AWAY))
             advanceUntilIdle()
             assertTrue(before is AppState.Ready)
             assertEquals(before, model.state.value)
-            assertEquals(listOf<BridgeProblem>(BridgeProblem.Storage), problems)
+            assertEquals(emptyList(), said)
         }
 
     /** Each of the sheets, answered from its golden file with [done] as its status, and the request that asked for it. */
@@ -338,9 +391,6 @@ class LiftAppModelTest {
             { model.checkIn(OPEN_CHECK_IN) },
         )
     }
-
-    private inline fun <reified T> golden(name: String): T =
-        BridgeJson.decodeFromString(checkNotNull(javaClass.classLoader?.getResource(name)) { name }.readText())
 
     /** The revision that comes with it is what has Today read itself again. */
     @Test
@@ -372,16 +422,13 @@ class LiftAppModelTest {
             }
         }
 
-    /** As a tap on Today that fails: what was typed is still in the sheet, to be saved again. */
+    /** As a tap on Today that fails: what was typed is still in the sheet, to be saved again, and the sheet's to say. */
     @Test
-    fun aSheetThatFailsKeepsReadyAndSaysSo() =
+    fun aSheetThatFailsKeepsReady() =
         runTest {
             val model = readyModel()
             val before = model.state.value
-            val problems = mutableListOf<BridgeProblem>()
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                model.problems.collect { problems += it }
-            }
+            val said = said(model)
             val failed = BridgeResult.Failed(BridgeProblem.Storage)
             fake.lifeModeAnswers += failed
             fake.activityAnswers += failed
@@ -392,7 +439,7 @@ class LiftAppModelTest {
             advanceUntilIdle()
             assertTrue(before is AppState.Ready)
             assertEquals(before, model.state.value)
-            assertEquals(List<BridgeProblem>(3) { BridgeProblem.Storage }, problems)
+            assertEquals(emptyList(), said)
         }
 
     @Test
@@ -727,17 +774,14 @@ class LiftAppModelTest {
         runTest {
             answerTheDay()
             val model = modelFrom("2026-12-13T10:00:10Z")
-            val problems = mutableListOf<BridgeProblem>()
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                model.problems.collect { problems += it }
-            }
+            val said = said(model)
             runCurrent()
             val following = follow(model)
             repeat(3) { fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
             advanceTimeBy(3 * 60_000)
             runCurrent()
             assertEquals(4, fake.statusCalls.size)
-            assertEquals(listOf<BridgeProblem>(BridgeProblem.Storage), problems)
+            assertEquals(listOf(BridgeProblem.Storage), said.map { it?.problem })
 
             // It works for a minute, then fails again: that is news.
             advanceTimeBy(60_000)
@@ -745,13 +789,13 @@ class LiftAppModelTest {
             advanceTimeBy(60_000)
             runCurrent()
             assertEquals(6, fake.statusCalls.size)
-            assertEquals(2, problems.size)
+            assertEquals(2, said.size)
 
             // The person came back to the app, which reads whatever the minute is: they are told, however many failed before.
             fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
             model.refresh()
             runCurrent()
-            assertEquals(3, problems.size)
+            assertEquals(3, said.size)
             following.cancelAndJoin()
         }
 

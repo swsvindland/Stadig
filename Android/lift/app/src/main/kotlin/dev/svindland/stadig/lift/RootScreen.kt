@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -39,6 +41,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
+import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
@@ -72,15 +75,17 @@ private fun RootContent(
     arguments: LaunchArguments,
     state: AppState,
 ) {
-    // A read that fails while the app is open (P77): said over what is already there, with Try again. The model's problems
-    // have no replay, so this collects from the first frame, whatever the state.
+    // A read or a write that fails while the app is open (P77): said over what is already there, with Try again. The model's
+    // problems have no replay, so this collects from the first frame, whatever the state. One that is taken back goes away.
     val snackbar = remember { SnackbarHostState() }
-    val words = stringResource(R.string.root_read_problem)
-    val again = stringResource(SharedR.string.try_again)
-    LaunchedEffect(model) {
-        model.problems.collectLatest {
+    val resources = LocalResources.current
+    LaunchedEffect(model, resources) {
+        model.problems.collectLatest { problem ->
+            if (problem == null) return@collectLatest
+            val words = resources.getString(problem.wordsRes())
+            val again = resources.getString(SharedR.string.try_again)
             val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) model.refresh()
+            if (result == SnackbarResult.ActionPerformed) problem.again()
         }
     }
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
@@ -127,6 +132,10 @@ private fun RootContent(
         }
     }
 }
+
+/** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read. */
+@StringRes
+internal fun AppProblem.wordsRes(): Int = if (write) R.string.root_write_problem else R.string.root_read_problem
 
 /**
  * The back stack a launch starts on: Today, and with `-startSession` the session's page over it. A debug launch that goes
