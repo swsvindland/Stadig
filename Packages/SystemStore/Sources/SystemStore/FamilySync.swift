@@ -76,7 +76,7 @@ public final class FamilySync {
         for (path, contents) in shared.allFiles() {
             // Only envelopes: a stray file someone dropped in the folder isn't the family's to share.
             guard let header = EnvelopeHeader.read(contents) else { continue }
-            let written = header.writtenAt.roundedToMilliseconds
+            let written = header.writtenAt.asStamp.roundedToMilliseconds
             if let copy = uploaded[path], copy.updatedAt.wholeMilliseconds >= written.wholeMilliseconds { continue }
             newer.append(SharedFileRecord(path: path, contents: contents, updatedAt: written))
         }

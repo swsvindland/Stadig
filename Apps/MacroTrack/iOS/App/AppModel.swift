@@ -1745,12 +1745,13 @@ final class AppModel {
 
     /// How the week felt, on the week's check-in, where the plan's rules read it: on Sunday, the
     /// week that's ending, on next week's check-in, which the plan's rules read from Monday. All three
-    /// answered puts the check-in away on Today, as Got it does; they can be changed until the next is due.
+    /// answered puts the check-in away on Today, as Got it does (`PlanEdits.putAway`); they can be changed
+    /// until the next is due.
     func answer(_ answers: WeekAnswers) {
         guard let checkIn = PlanEdits.answered(answers, checkIns, today: today, now: Date()) else { return }
         store.save(checkIn)
-        if answers.complete {
-            updateSettings { $0.checkInPutAway = checkIn.day }
+        if let day = PlanEdits.putAway(answered: checkIn) {
+            updateSettings { $0.checkInPutAway = day }
         } else {
             reload()
         }
@@ -1798,9 +1799,6 @@ final class AppModel {
         }
         updateSettings { $0.finishWaistCm = cm }
     }
-
-    /// The finish line's waist in the person's length unit, their own or the default.
-    var finishWaist: FinishWaist? { profile.map { FinishWaist(own: settings.finishWaistCm, profile: $0) } }
 
     /// The plan as the store has it now, for an edit that mustn't undo one synced in a moment before.
     private var storedPlan: PhasePlan? { MacroReading.plan(store.all(PhasePlan.self)) }

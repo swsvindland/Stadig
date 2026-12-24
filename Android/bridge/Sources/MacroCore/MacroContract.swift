@@ -226,6 +226,20 @@ struct MacroDebugSeed: Codable, Equatable {
     var noMeals: Bool
     /// `-seedUpcoming`: with food logged for later today and the next two days.
     var upcoming: Bool
+    /// `-seedCheckIn`, with `plan`: as if the plan had begun ten days ago, so the week's check-in is new.
+    var checkIn: Bool
+    /// `-seedManagedCut`: three weeks into a cut Stadig Macro runs, with a tape.
+    var managedCut: Bool
+    /// `-seedCutDecision`: that cut in the week the data ends it.
+    var cutDecision: Bool
+    /// `-seedFinishLine`: that cut in the week it reaches its finish line.
+    var finishLine: Bool
+    /// `-seedGoalsChanged`: that cut, with the goals changed since it was made.
+    var goalsChanged: Bool
+    /// `-seedTrip`: with a week's vacation three weeks from today.
+    var trip: Bool
+    /// `-seedPhase`: on a phase of their own from today, a `PhaseKind` raw value; nil without the argument.
+    var phase: String?
     /// `-seedLongHistory`: the person with this many years of log, in place of the sample; nil without the argument.
     var longHistoryYears: Int?
 }

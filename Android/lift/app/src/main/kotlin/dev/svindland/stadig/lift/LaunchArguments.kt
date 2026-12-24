@@ -34,6 +34,10 @@ data class LaunchArguments(
     val locale: String? = null,
     /** `-seedSampleData`: an empty store gets the sample lifter's three weeks before the first screen. */
     val seedSampleData: Boolean = false,
+    /** `-outOfStep`: a training block in the assessment's place, then a day a week more, so Plan and Today say it's out of step. */
+    val outOfStep: Boolean = false,
+    /** `-strengthBlock`: a block for strength alone in the assessment's place. */
+    val strengthBlock: Boolean = false,
     /** `-forgotClass`: last week's class isn't logged, so the week's questions ask about it. */
     val forgotClass: Boolean = false,
     /** `-askRecovery`: the gym is one from before setup asked about a sauna, so Today does. */
@@ -49,10 +53,13 @@ data class LaunchArguments(
     val debugSession: DebugSession?
         get() {
             val asked =
-                seedSampleData || forgotClass || askRecovery || startSession || sessionAt != null || gymSauna
+                seedSampleData || outOfStep || strengthBlock || forgotClass || askRecovery || startSession ||
+                    sessionAt != null || gymSauna
             if (!asked) return null
             return DebugSession(
                 seedSampleData = seedSampleData,
+                outOfStep = outOfStep,
+                strengthBlock = strengthBlock,
                 forgotClass = forgotClass,
                 askRecovery = askRecovery,
                 startSession = startSession,
@@ -108,6 +115,8 @@ data class LaunchArguments(
                 sessionLook = valueAfter("-sessionLook", args)?.toIntOrNull(),
                 locale = valueAfter("-locale", args),
                 seedSampleData = "-seedSampleData" in args,
+                outOfStep = "-outOfStep" in args,
+                strengthBlock = "-strengthBlock" in args,
                 forgotClass = "-forgotClass" in args,
                 askRecovery = "-askRecovery" in args,
                 sheet = valueAfter("-sheet", args),

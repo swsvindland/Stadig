@@ -1,0 +1,12 @@
+{
+  "finished" : [
+    "00000000-0000-0000-0000-000000000004"
+  ],
+  "result" : "saved",
+  "status" : {
+    "analysis" : 2,
+    "onboarded" : true,
+    "revision" : 3,
+    "today" : "2026-12-14"
+  }
+}

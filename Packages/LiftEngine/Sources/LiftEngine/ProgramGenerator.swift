@@ -442,7 +442,7 @@ struct Builder {
         if e > 0.3 { sets += 1 } else if e < -0.3 { sets -= 1 }
         // Two sets at least: one set of a lift is rarely worth walking over to the equipment for.
         let start = max(2, Int(sets.rounded()))
-        let weeks = input.loadingWeeks
+        let weeks = TrainingBlock.counted(input.loadingWeeks)
         // Volume ramps across a standard block for wanted work: a set more from the middle on.
         return (0..<max(1, weeks)).map { week in
             if input.kind == .standard, e > 0, week >= weeks / 2 { return start + 1 }

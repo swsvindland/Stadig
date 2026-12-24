@@ -31,7 +31,8 @@ extension LiftCoreSuites {
             zone: String = Session.oslo
         ) throws -> AppStatus {
             let arguments = DebugSession(
-                seedSampleData: false, forgotClass: false, askRecovery: false, startSession: start, sessionAt: point, gymSauna: sauna)
+                seedSampleData: false, outOfStep: false, strengthBlock: false, forgotClass: false, askRecovery: false, startSession: start,
+                sessionAt: point, gymSauna: sauna)
             return try JSONDecoder().decode(
                 AppStatus.self,
                 from: Data(app.debugSession(argumentsJSON: BridgeJSON.string(arguments), nowMillis: millis, zoneID: zone).utf8))

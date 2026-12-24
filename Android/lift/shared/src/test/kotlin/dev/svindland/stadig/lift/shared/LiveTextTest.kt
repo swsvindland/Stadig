@@ -258,6 +258,7 @@ class LiveTextTest {
         muscle: String? = "Chest",
     ) = FocusView(
         itemID = "i",
+        exerciseID = "barbell-bench-press",
         name = "Bench press",
         style = style,
         superset = superset,
@@ -269,6 +270,7 @@ class LiveTextTest {
         conditioning = null,
         conditioningDone = null,
         instructions = null,
+        howTo = null,
         warmups = null,
         sets = emptyList(),
     )
@@ -292,6 +294,7 @@ class LiveTextTest {
         block: String? = null,
     ) = OtherRow(
         itemID = "o",
+        exerciseID = "barbell-row",
         name = "Row",
         current = false,
         shown = false,

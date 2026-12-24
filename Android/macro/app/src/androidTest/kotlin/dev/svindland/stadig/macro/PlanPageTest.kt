@@ -1,0 +1,401 @@
+package dev.svindland.stadig.macro
+
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import dev.svindland.stadig.macro.plan.PlanContent
+import dev.svindland.stadig.macro.plan.PlanPage
+import dev.svindland.stadig.macro.shared.MacroNextPhase
+import dev.svindland.stadig.macro.shared.MacroNextWeek
+import dev.svindland.stadig.macro.shared.MacroOffers
+import dev.svindland.stadig.macro.shared.MacroPlanScreen
+import dev.svindland.stadig.macro.shared.MacroPlanState
+import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.plan
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.util.Locale
+
+/** Plan on a device, over the real Swift core with the sample person: the assessment, a plan to start, and the plan in force. */
+class PlanPageTest {
+    @get:Rule(order = 0)
+    val app = ModelRule()
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val screen by lazy { StateRestorationTester(rule) }
+
+    /** The page over the sample person, with [seed] besides. */
+    private fun open(
+        vararg seed: String,
+        fontScale: Float = 1f,
+        width: Int? = null,
+    ) {
+        app.seed("-seedSampleData", *seed)
+        val viewModel = MacroPlanViewModel(app.model)
+        show(fontScale, width) { PlanPage(viewModel) }
+        waitFor("plan.place")
+    }
+
+    /** What Swift sends for the sample person, with [seed] besides. */
+    private fun sent(vararg seed: String): MacroPlanScreen {
+        app.seed("-seedSampleData", *seed)
+        return (runBlocking { app.model.plan() } as BridgeResult.Ok).value
+    }
+
+    private fun show(
+        page: MacroPlanScreen,
+        fontScale: Float = 1f,
+        width: Int? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        problem: BridgeProblem? = null,
+        onRetry: () -> Unit = {},
+    ) = show(fontScale, width, direction) { PlanContent(MacroPlanState(page, problem), onRetry) }
+
+    /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
+    private fun show(
+        fontScale: Float = 1f,
+        width: Int? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        content: @Composable () -> Unit,
+    ) = screen.setContent {
+        val base = LocalConfiguration.current
+        val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(Locale.US)) } }
+        CompositionLocalProvider(
+            LocalConfiguration provides phones,
+            LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            LocalLayoutDirection provides direction,
+        ) {
+            MacroTheme {
+                Box(if (width == null) Modifier else Modifier.width(width.dp).fillMaxHeight()) { content() }
+            }
+        }
+    }
+
+    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitFor(tag: String) = rule.waitUntil(timeoutMillis = READY_MILLIS) { exists(tag) }
+
+    private fun words(node: SemanticsNode) =
+        node.config
+            .getOrNull(SemanticsProperties.Text)
+            .orEmpty()
+            .joinToString { it.text }
+
+    /** What a screen reader hears of the node: its texts, in order. */
+    private fun heard(tag: String): String {
+        val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
+        assertEquals("$tag is said twice", null, node.config.getOrNull(SemanticsProperties.ContentDescription))
+        return words(node)
+    }
+
+    /** All that's said in [tag], each thing a screen reader stops at by itself. */
+    private fun saidIn(tag: String): List<String> {
+        val within =
+            SemanticsMatcher("in $tag") { node ->
+                generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+            }
+        return rule
+            .onAllNodes(within)
+            .fetchSemanticsNodes()
+            .map(::words)
+            .filter { it.isNotEmpty() }
+    }
+
+    private fun headings() = rule.onAllNodes(isHeading()).fetchSemanticsNodes().map(::words)
+
+    /** Down the page, on it or under its foot. */
+    private fun assertInOrder(vararg tags: String) {
+        val tops =
+            tags.associateWith {
+                rule
+                    .onNodeWithTag(it)
+                    .fetchSemanticsNode()
+                    .positionInRoot.y
+            }
+        assertEquals(tags.toList(), tags.sortedBy(tops::getValue))
+    }
+
+    private fun assertNone(vararg tags: String) = tags.forEach { assertTrue(it, !exists(it)) }
+
+    // MARK: Before there's a plan
+
+    @Test
+    fun theAssessmentsPage() {
+        open()
+        assertEquals("Your plan", heard("plan.place"))
+        assertEquals(listOf("Plan", "Assessment", MAINTENANCE, "Recommended"), headings())
+        val assessment = saidIn("plan.assessment")
+        val told = listOf("Assessment", "Day 21 of 21", EAT_AS_USUAL, "22 full days logged so far.")
+        assertEquals(told, assessment.take(4))
+        assertEquals("What it has learned, a line each", 7, assessment.size)
+        assertEquals(MAINTENANCE, heard("plan.maintenance"))
+        assertEquals(
+            listOf(
+                "Recommended",
+                "A cut at about 0.5% a week.",
+                "Cut, 15 wk · −0.5%/wk",
+                "Lean bulk, 5 wk · +0.25%/wk",
+                "Cut, 15 wk · −0.5%/wk",
+                "Cuts with a slow gain between them.",
+                "Why?",
+            ),
+            saidIn("plan.offer"),
+        )
+        assertInOrder("plan.assessment", "plan.maintenance", "plan.offer")
+        assertNone("plan.targets", "plan.year", "plan.currentPhase", "plan.retry")
+    }
+
+    /** It runs under them all the same, and what to do meanwhile is another sentence. */
+    @Test
+    fun theAssessmentsPageOverTheirOwnTargets() {
+        open("-seedOwnTargets")
+        assertEquals(
+            listOf(
+                "2,100 kcal a day",
+                "180 g, Protein",
+                "210 g, Carbs",
+                "60 g, Fat",
+                "Your own, Since Nov 22. The assessment sets no calories; your maintenance is about 2,700 kcal so far.",
+                "Trend −0.84 kg a week. Faster than your targets aim for.",
+            ),
+            saidIn("plan.targets"),
+        )
+        assertEquals(EAT_TO_YOUR_OWN, saidIn("plan.assessment")[2])
+        assertInOrder("plan.targets", "plan.assessment", "plan.maintenance", "plan.offer")
+        assertNone("plan.why", "plan.year")
+    }
+
+    @Test
+    fun theFirstDaysPageHasAnEarlyLook() {
+        runBlocking { app.model.skipOnboarding() }
+        val viewModel = MacroPlanViewModel(app.model)
+        show { PlanPage(viewModel) }
+        waitFor("plan.place")
+        assertEquals("Assessment · day 1 of 21", heard("plan.place"))
+        assertEquals("Day 1 of 21", heard("plan.assessmentDay"))
+        val offer = saidIn("plan.offer")
+        assertEquals("Early look", offer.first())
+        assertEquals("This firms up as the assessment finishes. Keep eating as usual until then.", offer.last())
+    }
+
+    // MARK: Under a plan
+
+    @Test
+    fun aRunningPlansPage() {
+        open("-seedPlan")
+        assertEquals("Dec 16 – Mar 28", heard("plan.place"))
+        assertEquals(listOf("Plan", "Cut", "Your year", MAINTENANCE), headings())
+        assertEquals("week 1 of 15", heard("plan.week"))
+        assertEquals("−0.5% a week", heard("plan.pace"))
+        assertTrue("The rulers are one thing", "Week 1 of 15" in saidIn("plan.screen"))
+        assertEquals(
+            listOf(
+                "2,250 kcal a day",
+                "165 g, Protein",
+                "240 g, Carbs",
+                "70 g, Fat",
+                "Trend −0.84 kg a week. Faster than planned.",
+                "Why?",
+            ),
+            saidIn("plan.targets"),
+        )
+        assertEquals(
+            listOf(
+                "Your year",
+                "To August",
+                "Cut, Now · 15 weeks, Lean bulk, March, Cut, May",
+                "Cuts with a slow gain between them.",
+            ),
+            saidIn("plan.year"),
+        )
+        assertInOrder("plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
+        assertNone("plan.assessment", "plan.offer", "plan.nextPhase", "plan.nextWeek", "plan.ownTargets")
+        assertNone("plan.finishLineProgress")
+    }
+
+    @Test
+    fun theirOwnTargetsOverAPlan() {
+        open("-seedPlan", "-seedOwnTargets")
+        assertEquals("2,100 kcal a day", heard("plan.kcal"))
+        assertEquals("Your own, From today. The plan would set 2,250 kcal and 165 g protein.", heard("plan.ownTargets"))
+        assertEquals("Trend −0.84 kg a week. Faster than your targets aim for.", heard("plan.trend"))
+        assertTrue(exists("plan.why"))
+    }
+
+    /** Protein alone has its own number, and no other's place. */
+    @Test
+    fun whoHasProteinAloneSeesNoOther() {
+        val running = sent("-seedPlan")
+        show(running.copy(targets = running.targets!!.copy(allMacros = false, protein = null)))
+        assertEquals("– g, Protein", heard("plan.macro.protein"))
+        assertNone("plan.macro.carbs", "plan.macro.fat")
+    }
+
+    /** What comes after a plan that has run out is over it. */
+    @Test
+    fun aFinishedPlanIsFollowedByWhatComesNext() {
+        val page = sent()
+        val next = page.recommendation!!.copy(kind = MacroOffers.FINISHED)
+        show(page.copy(canReplan = true, recommendation = null, assessment = null, next = next))
+        assertEquals("Plan finished", saidIn("plan.offer").first())
+        assertInOrder("plan.offer", "plan.maintenance")
+    }
+
+    /** On a Sunday: next week's numbers, and the phase that Monday starts. */
+    @Test
+    fun whatMondayStarts() {
+        val running = sent("-seedPlan")
+        show(
+            running.copy(
+                phase = running.phase!!.copy(next = MacroNextPhase("Lean bulk", "2026-12-21")),
+                targets = running.targets!!.copy(nextWeek = MacroNextWeek("2026-12-21", 2300, 180, 230, 60)),
+            ),
+        )
+        assertEquals("Lean bulk from Monday", heard("plan.nextPhase"))
+        assertEquals("From Monday: 2,300 kcal, 180 g protein, 230 g carbs, 60 g fat", heard("plan.nextWeek"))
+    }
+
+    @Test
+    fun whyOpensAndStaysOpenThroughARecreate() {
+        open("-seedPlan")
+        val reasons = (runBlocking { app.model.plan() } as BridgeResult.Ok).value.targets!!.reasons
+
+        fun shown() = saidIn("plan.targets").containsAll(reasons)
+
+        fun state(): Pair<Boolean, Boolean> {
+            val config = rule.onNodeWithTag("plan.why").fetchSemanticsNode().config
+            return (SemanticsActions.Expand in config) to (SemanticsActions.Collapse in config)
+        }
+        assertTrue(reasons.isNotEmpty() && !shown())
+        assertEquals(true to false, state())
+        rule.onNodeWithTag("plan.why").performScrollTo().performClick()
+        rule.waitUntil { shown() }
+        assertEquals(false to true, state())
+
+        screen.emulateSavedInstanceStateRestore()
+        waitFor("plan.why")
+        assertTrue("It's open still", shown())
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("plan.why").performScrollTo().performClick()
+        rule.waitUntil { !shown() }
+    }
+
+    // MARK: Everywhere
+
+    /** What has no page yet isn't there: everything that takes a tap changes what the page says. */
+    private fun everyTapDoesSomething(
+        page: MacroPlanScreen,
+        taps: List<String>,
+    ) {
+        show(page)
+        val all = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+        val tags = all.fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) }
+        assertEquals(taps, tags)
+        for (tag in taps) {
+            val before = saidIn("plan.screen")
+            rule.onNodeWithTag(tag).performScrollTo().performClick()
+            rule.waitForIdle()
+            assertTrue(tag, saidIn("plan.screen") != before)
+        }
+    }
+
+    @Test
+    fun nothingHereDoesNothing() = everyTapDoesSomething(sent("-seedOwnTargets"), listOf("plan.offer.why"))
+
+    @Test
+    fun nothingUnderAPlanDoesNothing() = everyTapDoesSomething(sent("-seedPlan", "-seedOwnTargets"), listOf("plan.why"))
+
+    @Test
+    fun aFailureKeepsThePageAndOffersToTryAgain() {
+        var tries = 0
+        show(sent("-seedPlan"), problem = BridgeProblem.Unexpected, onRetry = { tries += 1 })
+        assertTrue(saidIn("plan.screen").contains("Couldn't load Plan."))
+        assertTrue(exists("plan.currentPhase"))
+        rule.onNodeWithTag("plan.retry").performClick()
+        rule.runOnIdle { assertEquals(1, tries) }
+    }
+
+    @Test
+    fun atTwiceTheFontNothingIsCut() {
+        show(sent("-seedPlan", "-seedOwnTargets"), fontScale = 2f, width = 320)
+        rule.assertNothingIsCut(atLeast = 30)
+    }
+
+    @Test
+    fun atTwiceTheFontTheAssessmentIsWhole() {
+        show(sent("-seedOwnTargets"), fontScale = 2f, width = 320)
+        rule.assertNothingIsCut(atLeast = 30)
+    }
+
+    @Test
+    fun rightToLeftTheYearRunsTheOtherWay() {
+        val page = sent("-seedPlan")
+        show(page, direction = LayoutDirection.Rtl)
+        val inTheYear = (hasText("Cut") or hasText("Lean bulk")) and hasAnyAncestor(hasTestTag("plan.year"))
+        val year = rule.onAllNodes(inTheYear, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(listOf("Cut", "Lean bulk", "Cut"), year.map(::words))
+        val rights = year.map { it.boundsInRoot.right }
+        assertEquals("From the right, as it's read", rights.sortedDescending(), rights)
+        assertTrue(rights.distinct().size == rights.size)
+    }
+
+    @Test
+    fun backGoesFromPlanToToday() {
+        app.seed("-seedSampleData", "-seedPlan")
+        val arguments = LaunchArguments.parse(listOf("-tab", "plan"), debug = true)
+        show { RootScreen(app.model, arguments, clock = { app.now }) }
+        waitFor("plan.currentPhase")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("today.screen")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+    }
+
+    private companion object {
+        const val EAT_AS_USUAL =
+            "Eat as you normally do, log it, and weigh in each morning. Nothing changes until the data says what your maintenance is."
+        const val EAT_TO_YOUR_OWN =
+            "Eat to your own targets, log it, and weigh in each morning. Your maintenance is learned all the same."
+
+        /** The whole card, which is one thing to a screen reader. */
+        const val MAINTENANCE =
+            "Maintenance, Getting there, 2,700 kcal a day, From 16 complete days against your weight trend. " +
+                "Likely between 2,450 and 2,950."
+    }
+}

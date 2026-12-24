@@ -123,6 +123,10 @@
     ]
   },
   "reentry" : true,
+  "replan" : {
+    "reason" : "Planned for 4 days a week; you now train 5.",
+    "waiting" : false
+  },
   "scores" : [
     {
       "label" : "Strength",

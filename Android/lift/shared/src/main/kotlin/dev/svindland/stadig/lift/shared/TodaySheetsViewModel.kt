@@ -201,7 +201,16 @@ class TodaySheetsViewModel(
         open.value = sheet
         when (sheet) {
             is TodaySheet.LifeMode -> {
-                val opening = LifeModeRequest("show", sheet.periodID, sheet.choice, draft = null, moved = null)
+                val opening =
+                    LifeModeRequest(
+                        "show",
+                        sheet.periodID,
+                        sheet.choice,
+                        draft = null,
+                        moved = null,
+                        toggle = null,
+                        query = null,
+                    )
                 val calls =
                     SheetCalls(
                         model::lifeMode,
@@ -313,7 +322,15 @@ class TodaySheetsViewModel(
             action: String,
             draft: LifeModeDraftView,
             moved: String?,
-        ) = LifeModeRequest(action, periodID = null, choice = null, draft = draft, moved = moved)
+        ) = LifeModeRequest(
+            action,
+            periodID = null,
+            choice = null,
+            draft = draft,
+            moved = moved,
+            toggle = null,
+            query = null,
+        )
 
         fun activityRequest(
             save: Boolean,

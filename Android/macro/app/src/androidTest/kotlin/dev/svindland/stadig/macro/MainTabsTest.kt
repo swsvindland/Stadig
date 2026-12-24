@@ -91,7 +91,7 @@ class MainTabsTest {
 
     private fun choose(tab: String) {
         rule.onNodeWithTag(tab).performClick()
-        waitFor(if (tab == "tab.today") "today.screen" else "log.date")
+        waitFor(PAGES.getValue(tab))
     }
 
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -99,13 +99,16 @@ class MainTabsTest {
     @Test
     fun theBarHasTheTabsThereAre() {
         open(waitFor = "today.screen")
-        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(2)
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(3)
         rule.onNodeWithTag("tab.today").assertIsSelected()
         rule.onNodeWithTag("tab.log").assertIsNotSelected()
         choose("tab.log")
         rule.onNodeWithTag("tab.log").assertIsSelected()
         assertFalse("Two pages at once", exists("today.screen"))
         waitForDay(TODAY)
+        choose("tab.plan")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        assertFalse("Two pages at once", exists("log.date"))
     }
 
     @Test
@@ -296,6 +299,9 @@ class MainTabsTest {
     private companion object {
         const val MINUTE = 60_000L
         const val TODAY = "Wed, Dec 16"
+
+        /** What each tab's page has as soon as it's there. */
+        val PAGES = mapOf("tab.today" to "today.screen", "tab.log" to "log.date", "tab.plan" to "plan.place")
         const val MONDAY = "Mon, Dec 14"
     }
 }

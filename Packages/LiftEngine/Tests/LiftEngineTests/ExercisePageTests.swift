@@ -23,7 +23,9 @@ struct ExercisePageTests {
         }
     }
 
-    private func page(_ id: String, _ sets: [LoggedSet], unit: WeightUnit = .kg, bodyweightKg: Double = 80) throws -> ExercisePage {
+    private func page(
+        _ id: String, _ sets: [LoggedSet], unit: WeightUnit = .kg, bodyweightKg: Double = 80, timeZone: TimeZone = .current
+    ) throws -> ExercisePage {
         let profile = Fixture.profile()
         let gym = Gym.preset(profile.equipment, unit: unit)
         let state = LiftState(
@@ -35,7 +37,7 @@ struct ExercisePageTests {
         let snapshot = LiftSnapshot(
             profile: profile, settings: LiftSettings(), gym: gym, catalog: Fixture.catalog, mesocycles: [], nutrition: nil, analysis: analysis,
             bodyweightKg: 80, today: today)
-        return ExercisePage(try exercise(id), snapshot: snapshot)
+        return ExercisePage(try exercise(id), snapshot: snapshot, timeZone: timeZone)
     }
 
     private func close(_ range: ClosedRange<Double>, _ lower: Double, _ upper: Double) -> Bool {
@@ -69,6 +71,35 @@ struct ExercisePageTests {
         #expect(line.scale == [first, Day(year: 2026, month: 12, day: 6), today])
         #expect(try page("barbell-bench-press", singles("barbell-bench-press", [(today, 100)])).scale.isEmpty)
         #expect(try page("barbell-bench-press", []).scale.isEmpty)
+    }
+
+    @Test func aLineTakesTwoSessions() throws {
+        #expect(try !page("barbell-bench-press", []).drawsLine)
+        #expect(try !weekly([100]).drawsLine)
+        #expect(try weekly([100, 100]).drawsLine)
+    }
+
+    @Test func theScaleEndsTodayOnlyWhenTheLineDoes() throws {
+        #expect(try weekly([100, 110]).endsToday)
+        let days = [today.adding(days: -8), today.adding(days: -1)]
+        #expect(try !page("barbell-bench-press", singles("barbell-bench-press", [(days[0], 100), (days[1], 110)])).endsToday)
+        #expect(try !weekly([100]).endsToday, "no line, no dates under it")
+    }
+
+    /// Half past eleven at night in London is the next day in Oslo. The record's days are the zone's it's read in.
+    @Test func theDaysAreTheTimeZones() throws {
+        let zones = try ["Europe/London", "Europe/Oslo"].map { try #require(TimeZone(identifier: $0)) }
+        let late = Day(year: 2026, month: 12, day: 15).at(hour: 23, minute: 30, timeZone: zones[0])
+        let sets = [late.addingTimeInterval(-7 * 86_400), late].map {
+            LoggedSet(exerciseID: "barbell-bench-press", date: $0, kind: .working, loadKg: 100, reps: 1)
+        }
+        let (london, oslo) = (
+            try page("barbell-bench-press", sets, timeZone: zones[0]), try page("barbell-bench-press", sets, timeZone: zones[1])
+        )
+        #expect(london.points.map(\.day) == [today.adding(days: -8), today.adding(days: -1)] && !london.endsToday)
+        #expect(london.record.lastDone == today.adding(days: -1))
+        #expect(oslo.points.map(\.day) == [today.adding(days: -7), today] && oslo.endsToday)
+        #expect(oslo.record.lastDone == today)
     }
 
     @Test func aRatioNeedsABarOrTheBody() throws {
@@ -171,6 +202,13 @@ struct ExercisePageTests {
     @Test func inTheBlockComesAfter() throws {
         let planned = try standing("barbell-back-squat", block: block([("Lower", [("barbell-back-squat", .main)])]))
         #expect(!planned.comesFirst && planned.days == ["Lower"])
+    }
+
+    @Test func oneThatsNowhereSaysNothing() throws {
+        #expect(try !standing("barbell-back-squat").saysAnything)
+        #expect(try standing("barbell-back-squat", block: block([("Lower", [("barbell-back-squat", .main)])])).saysAnything)
+        #expect(try standing("barbell-back-squat", avoid: ["barbell-back-squat"]).saysAnything)
+        #expect(try standing("barbell-back-squat", lifeModes: [injury(.knee)]).saysAnything)
     }
 
     @Test func anInjuryThatIsOverHasNoSay() throws {

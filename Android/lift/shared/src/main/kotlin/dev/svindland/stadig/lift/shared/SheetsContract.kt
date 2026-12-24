@@ -26,6 +26,17 @@ data class LifeModeRequest(
     val draft: LifeModeDraftView?,
     /** The date in [draft] that was just moved, "start" or "end", for the other to give way. */
     val moved: String?,
+    /**
+     * An exercise tapped in the injury's list, by its id: allowed if it was set aside, and set aside if it was allowed. Only the
+     * draft changes, and Save keeps it. A tap goes by itself, with "show", and in its turn: two that are merged, or one that's
+     * sent again, aren't the taps that were made.
+     */
+    val toggle: String?,
+    /**
+     * What's typed in the list's search, "" for nothing yet. The list is open while there is one: without it the answer has no
+     * [LifeModeScreen.exercises].
+     */
+    val query: String?,
 )
 
 /** A period as the sheet has it. */
@@ -64,6 +75,9 @@ data class InjuryDraftView(
     /** One of [LifeModeScreen.severities]' ids. */
     val severity: String,
     val note: String,
+    /** The exercises allowed and set aside by hand, by their ids: Swift's to change ([LifeModeRequest.toggle]), and sent back as they are. */
+    val allowed: List<String>,
+    val removed: List<String>,
 )
 
 @Serializable
@@ -90,6 +104,8 @@ data class LifeModeScreen(
     val canEnd: Boolean,
     /** How many exercises the injury sets aside; null without a part that hurts. */
     val setAside: Int?,
+    /** The injury's exercises, while their list is open ([LifeModeRequest.query]); null otherwise, and for any other kind. */
+    val exercises: List<InjuryExerciseView>?,
     /** "Free per session"'s choices, 0 for none. */
     val minutes: List<Int>,
     val equipment: List<ChoiceOption>,
@@ -101,6 +117,17 @@ data class LifeModeScreen(
     val illnesses: List<ChoiceOption>,
     /** The status after a save, an end or a delete: the sheet closes. */
     val done: AppStatus?,
+)
+
+/** A row of the injury's list: an exercise that loads a joint that hurts, or was set aside by hand. */
+@Serializable
+data class InjuryExerciseView(
+    val exerciseID: String,
+    val name: String,
+    /** How hard it loads the joints that hurt: none for one set aside by hand that loads none of them. */
+    val loads: List<JointLoadView>,
+    /** Set aside; else allowed. */
+    val out: Boolean,
 )
 
 @Serializable

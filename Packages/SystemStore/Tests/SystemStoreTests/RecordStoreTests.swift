@@ -244,6 +244,34 @@ struct RecordStoreTests {
         #expect(store.get(Lift.self, id: id) == edited)
     }
 
+    /// A row the app already restored from a damaged backup: `updatedAt` is a date like any other to SwiftData, and turning it into
+    /// milliseconds stopped the app at the next save or backup.
+    @Test(arguments: [1e297, -1e297]) func aRowWithADamagedStampIsReadAsTheOldest(seconds: Double) throws {
+        let damaged = Date(timeIntervalSince1970: seconds)
+        let oldest = Date(timeIntervalSince1970: 0)
+        let id = UUID()
+        let text = #"{"id":"\#(id.uuidString)","name":"Clean","reps":2,"notes":"","updatedAt":\#(seconds * 1000)}"#
+        let directory = temporaryDirectory()
+        func opened() -> RecordStore { RecordStore(name: "damaged", cloudKitContainer: nil, inMemory: false, directory: directory) }
+        opened().insertRawRow(kind: Lift.kind, uuid: id, updatedAt: damaged, schemaVersion: 2, payload: Data(text.utf8))
+
+        // As the next launch finds it.
+        let store = opened()
+        #expect(store.rows(kind: Lift.kind).map(\.updatedAt) == [damaged], "the store holds it")
+        #expect(store.get(Lift.self, id: id) == Lift(id: id, name: "Clean", reps: 2, updatedAt: oldest))
+        let backup = try BackupFile(data: store.exportBackup(app: .liftTrack, shared: nil))
+        #expect(backup.records.map(\.updatedAt) == [oldest])
+
+        // A second row for it, from another device, speaks for it whenever it was made.
+        store.insertRawRow(
+            kind: Lift.kind, uuid: id, updatedAt: t0, schemaVersion: 2, payload: try payload(Lift(id: id, name: "Real", updatedAt: t0)))
+        #expect(store.get(Lift.self, id: id)?.name == "Real")
+        let changed = Lift(id: id, name: "Changed", updatedAt: t0 + 1)
+        store.save(changed)
+        #expect(store.get(Lift.self, id: id) == changed)
+        #expect(store.rows(kind: Lift.kind).allSatisfy { $0.updatedAt == t0 + 1 })
+    }
+
     @Test func rowFromANewerAppVersionIsSkippedAndNotOverwritten() throws {
         let store = memoryStore()
         let id = UUID()
