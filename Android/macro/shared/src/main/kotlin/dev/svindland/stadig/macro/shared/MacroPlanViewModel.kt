@@ -33,6 +33,9 @@ class MacroPlanViewModel(
 
     private var newest = 0
 
+    /** The newest ask that has its answer: another is out while it isn't [newest]. */
+    private var answered = 0
+
     /** The status when the page was last asked for; null before that, and once the answer was a failure. */
     private var askedAt: MacroAppStatus? = null
 
@@ -40,22 +43,34 @@ class MacroPlanViewModel(
         viewModelScope.launch {
             combine(model.state, mutableState.subscriptionCount) { state, pages -> state.status.takeIf { pages > 0 } }
                 .distinctUntilChanged()
-                .collect { if (it != null && it != askedAt) readAgain() }
+                .collect { if (it != null && it != askedAt) ask() }
         }
     }
 
     /** After a failure: asks again, once however often it's tapped. */
     fun retry() {
-        if (askedAt == null) readAgain()
+        if (askedAt == null) ask()
     }
 
-    /** Asks now, whatever has or hasn't moved: what was tapped on the page isn't there any more. */
+    /**
+     * What was tapped on the page isn't there any more, whatever has or hasn't moved. Asks again, unless the answer to the status as it
+     * is now is on its way already. A page that isn't shown asks as it comes back.
+     */
     fun readAgain() {
+        val isOnItsWay = answered != newest && askedAt == model.state.value.status
+        when {
+            mutableState.subscriptionCount.value == 0 -> askedAt = null
+            !isOnItsWay -> ask()
+        }
+    }
+
+    private fun ask() {
         val mine = ++newest
         askedAt = model.state.value.status
         viewModelScope.launch {
             val answer = model.plan()
             if (mine != newest) return@launch
+            answered = mine
             if (answer is BridgeResult.Failed) askedAt = null
             mutableState.value =
                 when (answer) {

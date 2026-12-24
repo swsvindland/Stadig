@@ -6,6 +6,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,8 @@ private val AT_ONCE =
  *
  * The stores are the activity's, by the text of each entry's key: the same key on two tabs would have one between them, which goes when
  * either tab's page does. A page that can be opened from two tabs needs a `contentKey` with the tab in it.
+ *
+ * [onPlanShows] is told whether it's the Plan tab's own page that's shown.
  */
 @Composable
 fun MainScreen(
@@ -59,12 +62,15 @@ fun MainScreen(
     arguments: LaunchArguments,
     clock: () -> Long,
     lastTab: LastTab,
+    onPlanShows: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
     val starting = viewModel { MacroStartPlanViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
+    val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
+    SideEffect { onPlanShows(planShows) }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
 

@@ -278,6 +278,8 @@ class PlanPageTest {
         assertInOrder("plan.currentPhase", "plan.targets", "plan.year", "plan.maintenance")
         assertNone("plan.assessment", "plan.offer", "plan.nextPhase", "plan.nextWeek", "plan.ownTargets")
         assertNone("plan.finishLineProgress")
+        // It has no sheet to open yet.
+        assertNone("plan.menu")
     }
 
     @Test

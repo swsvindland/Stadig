@@ -14,6 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -86,12 +89,14 @@ private fun RootContent(
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
     val news by model.news.collectAsStateWithLifecycle()
+    // Kept, so that a screen made again says from the first what it said before.
+    var planShows by rememberSaveable { mutableStateOf(false) }
     RootPage(
-        problem?.let { said(it, model) },
+        problem?.let { said(it, planShows, model) },
         news?.let { said(it, model) },
         Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true },
     ) {
-        Page(model, arguments, state, lastTab, clock)
+        Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
     }
 }
 
@@ -103,6 +108,7 @@ private fun Page(
     state: MacroAppState,
     lastTab: LastTab,
     clock: () -> Long,
+    onPlanShows: (Boolean) -> Unit,
 ) {
     when (state) {
         MacroAppState.Opening -> {
@@ -119,7 +125,7 @@ private fun Page(
             // as setup gives way, and never as the app opens.
             Box(Modifier.fillMaxSize().ignoringSecondTap(onboarded, fromTheFirst = false)) {
                 if (onboarded) {
-                    MainScreen(model, arguments, clock, lastTab)
+                    MainScreen(model, arguments, clock, lastTab, onPlanShows)
                 } else {
                     // Setup ends on Today, wherever the app was left before.
                     LaunchedEffect(lastTab) { lastTab.forget() }
@@ -135,12 +141,13 @@ private fun Page(
 @Composable
 private fun said(
     problem: MacroProblem,
+    planShows: Boolean,
     model: MacroAppModel,
 ): RootProblem {
     val again = MessageButton(stringResource(R.string.try_again), "root.tryAgain") { model.tryAgain(problem) }
     return RootProblem(
         about = problem,
-        words = ReceiptText.failed(problem, strings()) ?: stringResource(R.string.root_read_problem),
+        words = ReceiptText.failed(problem, planShows, strings()) ?: stringResource(R.string.root_read_problem),
         testTag = "root.problem",
         dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss") { model.dismiss(problem) },
         tryAgain = again.takeIf { problem.again != null },

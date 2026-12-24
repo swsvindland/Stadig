@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -227,6 +229,29 @@ class StartPlanTest {
         assertEquals("The same start", 1, bridge.sent.distinct().size)
     }
 
+    /** Tried again from Today a day later, the offer is gone, and no plan is there to stand as it does today. */
+    @Test
+    fun aRefusalSaysThePlanIsHereOnlyWhereItIs() {
+        open()
+        bridge.failsOne.set(true)
+        start().performClick()
+        waitFor("root.tryAgain")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("tab.today").performClick()
+        waitFor("today.screen")
+        app.now += TimeUnit.DAYS.toMillis(1)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("root.tryAgain").performClick()
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { isSaid(CHANGED_ELSEWHERE) }
+        assertTrue(!isSaid(CHANGED) && !exists("root.tryAgain"))
+
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("tab.plan").performClick()
+        waitFor("plan.start")
+        rule.waitUntil { isSaid(CHANGED) }
+        assertTrue(!isSaid(CHANGED_ELSEWHERE))
+    }
+
     // MARK: On the page
 
     /** Another offer comes to where the tapped one was: the second tap of a double tap mustn't start what nobody has read. */
@@ -257,6 +282,31 @@ class StartPlanTest {
         rule.letADoubleTapPass()
         rule.onNodeWithTag("plan.start").performClick()
         assertEquals(listOf(offer.id, "another"), started)
+    }
+
+    /** What's said of a failed read goes, and its button with it: Start comes up to where the finger is. */
+    @Test
+    fun aDoubleTapOnTryAgainDoesntStartThePlan() {
+        val page = sent()
+        var problem by mutableStateOf<BridgeProblem?>(BridgeProblem.Storage)
+        val started = mutableListOf<String>()
+        show {
+            PlanContent(
+                MacroPlanState(page, problem),
+                sent = null,
+                onRetry = { problem = null },
+                onStart = started::add,
+            )
+        }
+        // The two are a page apart here, so it's pressed without going to it.
+        start()
+        rule.onNodeWithTag("plan.retry").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil { !exists("plan.retry") }
+        rule.onNodeWithTag("plan.start").performClick()
+        assertEquals(emptyList<String>(), started)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("plan.start").performClick()
+        assertEquals(listOf(page.recommendation!!.id), started)
     }
 
     /** The plan after one that's over is on the same card, over what's left of the old one. */
@@ -362,5 +412,6 @@ class StartPlanTest {
     private companion object {
         const val GIVES_WAY = "Starting it uses the plan's targets in place of your own."
         const val CHANGED = "This plan has changed since you opened it. Here it is as it stands today."
+        const val CHANGED_ELSEWHERE = "This plan has changed since you opened it."
     }
 }

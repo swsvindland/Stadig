@@ -159,6 +159,63 @@ class MacroPlanViewModelTest {
             assertEquals(2, fake.planCalls.size)
         }
 
+    /** The status may move with a refusal, and the page asks by that too. */
+    @Test
+    fun aRefusalReadsThePageOnce() =
+        runTest {
+            val model = model()
+            val plan = MacroPlanViewModel(model)
+            fake.planAnswers += BridgeResult.Ok(PlanFixtures.READY)
+            plan.shown()
+            val hold = CompletableDeferred<Unit>().also { fake.planHold = it }
+            fake.planAnswers += List(3) { BridgeResult.Ok(PlanFixtures.RUNNING) }
+            model.moves(status(revision = 2))
+            plan.readAgain()
+            assertEquals(2, fake.planCalls.size, "It's being read already")
+            hold.complete(Unit)
+
+            plan.readAgain()
+            assertEquals(3, fake.planCalls.size, "Nothing has moved")
+            assertEquals(PlanFixtures.RUNNING, plan.state.value.screen)
+        }
+
+    /** The status as it was then: one asked before it moved is no answer to it. */
+    @Test
+    fun aRefusalDoesntGoByAnOlderReading() =
+        runTest {
+            val model = model()
+            val plan = MacroPlanViewModel(model)
+            val hold = CompletableDeferred<Unit>().also { fake.planHold = it }
+            fake.planAnswers += List(2) { BridgeResult.Ok(PlanFixtures.READY) }
+            plan.shown()
+            assertEquals(1, fake.planCalls.size)
+            fake.planHold = null
+            model.moves(status(revision = 2))
+            assertEquals(2, fake.planCalls.size)
+            fake.planAnswers += BridgeResult.Ok(PlanFixtures.RUNNING)
+            plan.readAgain()
+            assertEquals(3, fake.planCalls.size, "The newest has been answered")
+            hold.complete(Unit)
+            assertEquals(PlanFixtures.RUNNING, plan.state.value.screen)
+        }
+
+    @Test
+    fun aRefusalUnderAnotherTabReadsThePageAsItComesBack() =
+        runTest {
+            val model = model()
+            val plan = MacroPlanViewModel(model)
+            fake.planAnswers += BridgeResult.Ok(PlanFixtures.READY)
+            plan.shown().cancel()
+            plan.readAgain()
+            assertEquals(1, fake.planCalls.size, "It's under another tab")
+
+            fake.planAnswers += BridgeResult.Ok(PlanFixtures.RUNNING)
+            plan.shown().cancel()
+            assertEquals(PlanFixtures.RUNNING, plan.state.value.screen)
+            plan.shown()
+            assertEquals(2, fake.planCalls.size)
+        }
+
     @Test
     fun aDoubleTapOnTryAgainAsksOnce() =
         runTest {

@@ -189,9 +189,9 @@ data class MacroAnsweringWeek(
  * in a scope that ends when it closes. With [saysRefusals] it says every one, for a button on a page.
  *
  * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
- * had left is saved by trying again, or by the next [changePlan] or [answerWeek] before its own. Another tap on Start finds nothing
- * to do, which doesn't put it right, and nor does a refusal of one. When the model has to say that, it's said first, and the failure
- * with its Try again after it.
+ * had left is saved by trying again, or by the next [changePlan] or [answerWeek] before its own. The same action sent by another tap
+ * goes on with it too. One with an action of its own finds nothing to do, which doesn't put it right, and nor does a refusal of one.
+ * When the model has to say that, it's said first, and the failure with its Try again after it.
  */
 suspend fun MacroAppModel.startPlan(
     request: MacroPlanStart,
