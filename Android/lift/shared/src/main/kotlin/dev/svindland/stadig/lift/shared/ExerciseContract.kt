@@ -33,7 +33,10 @@ data class ExerciseScreen(
     val standingFirst: Boolean,
     /** False: "Not done yet." stands in for [estimate] and [best]. */
     val done: Boolean,
-    /** Null without one: it hasn't been done, or it's timed or counted. */
+    /**
+     * Null without one: it hasn't been done, or nothing it was done with weighs anything, as with a hold or a stretch. A
+     * loaded carry is timed and has one.
+     */
     val estimate: EstimateView?,
     val best: BestSetsView?,
     /** What could replace it in the person's gym, at most eight. Empty: nothing else there trains the same thing. */

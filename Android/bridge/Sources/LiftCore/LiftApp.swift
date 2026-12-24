@@ -69,9 +69,6 @@ public final class LiftApp {
     /// keeps it: Kotlin holds its id.
     var preview: BlockPreview?
 
-    /// Whether this handle has saved the person's profile and measurements, so finishing again doesn't save a second
-    /// measurement. Set once both are in the store.
-    private var savedAnswers = false
     /// Whether this handle has saved the gym and the settings that mark the person onboarded, and not yet the block: what makes the
     /// block follow, whatever the store says now (the settings are in it).
     private var savedSettings = false
@@ -165,31 +162,26 @@ public final class LiftApp {
     /// app does: the profile and the measurements, then the gym and the settings, then the block. Returns the status
     /// after it.
     ///
-    /// Finishing again makes no second block, profile or measurement, and a finish that failed part-way carries on from
-    /// where it stopped: the block follows from this handle having saved the settings, whatever step 4 would say now. One the app was
-    /// closed on is sent again to a new handle, and goes over what the first try kept: the profile, that day's measurement and the gym.
+    /// Finishing again makes no second block, profile, measurement or gym. A finish that failed before the settings were saved is made
+    /// again from the start, over what it did keep, so an answer put right since is the one that's kept: on this handle, and on the new one
+    /// of an app that was closed on it. One that failed at the block has only that left to make.
     public func completeOnboarding(answersJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let answers: OnboardingAnswers = try Self.decode(answersJSON)
         let records = try OnboardingRecords(answers, today: moment.today, now: moment.now)
-        // A setup that was cut off has left copies these go over. One that was finished hasn't: this is the same finish arriving again, on a
-        // handle that didn't see the first, and the profile may have been changed since.
-        let before = try current(moment)
-        if !savedAnswers, LiftReading.onboarded(profile: before.profile, settings: before.settings) { return BridgeJSON.string(status(moment)) }
-
-        if !savedAnswers {
+        if !savedSettings {
+            // A setup that was cut off has left copies these go over. One that was finished hasn't: this is the same finish arriving again,
+            // on a handle that didn't see the first or has made its block, and the profile may have been changed since.
+            let before = try current(moment)
+            if LiftReading.onboarded(profile: before.profile, settings: before.settings) { return BridgeJSON.string(status(moment)) }
             try save([ProfileRecord(records.profile)])
-            if var measurements = OnboardingCompletion.measurements(
-                weightKg: records.bodyweightKg, waistCm: records.waistCm, shouldersCm: records.shouldersCm, on: moment.today),
-                !measurements.isEmpty
+            if let measurements = OnboardingCompletion.measurements(
+                weightKg: records.bodyweightKg, waistCm: records.waistCm, shouldersCm: records.shouldersCm, on: moment.today,
+                over: before.measurements.first { $0.day == moment.today })
             {
-                if let kept = before.measurements.first(where: { $0.day == measurements.day }) { measurements.id = kept.id }
                 try save([MeasurementRecord(measurements, updatedAt: moment.now)])
             }
-            savedAnswers = true
             try reload(moment)
-        }
-        if !savedSettings {
             let state = try current(moment)
             var gym = OnboardingCompletion.gym(
                 equipment: records.profile.equipment, unit: records.profile.units.weight, rooms: records.rooms, now: moment.now)

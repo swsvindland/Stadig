@@ -49,6 +49,14 @@ public enum ExerciseSearch {
         return out.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Whether an exercise's name has the query in it as it's written, folded: no shorthand and no typos, for a list that is narrowed
+    /// rather than ranked. Any name does while nothing is typed; none has one of other letters.
+    public static func names(_ exercise: Exercise, _ query: String) -> Bool {
+        guard query.contains(where: { !$0.isWhitespace }) else { return true }
+        let wanted = fold(query)
+        return !wanted.isEmpty && fold(exercise.name).contains(wanted)
+    }
+
     /// A light plural stemmer, applied to both sides of a match so it only has to be consistent.
     static func stem(_ word: String) -> String {
         if word.count > 4, word.hasSuffix("ies") { return String(word.dropLast(3)) + "y" }

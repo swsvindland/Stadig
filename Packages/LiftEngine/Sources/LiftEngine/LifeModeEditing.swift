@@ -95,8 +95,8 @@ extension Injury {
     /// The strength exercises it touches or that were taken out by hand, by name search, in library order.
     public func exercises(in catalog: ExerciseCatalog, matching query: String) -> [Listed] {
         catalog.of(kind: .strength)
-            .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
             .filter { affects($0) || removed.contains($0.id) }
+            .filter { ExerciseSearch.names($0, query) }
             .map { exercise in
                 Listed(exercise: exercise, loads: exercise.joints.filter { joints.contains($0.joint) }, out: excludes(exercise))
             }

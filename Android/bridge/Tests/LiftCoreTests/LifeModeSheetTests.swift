@@ -206,6 +206,23 @@ extension LiftCoreSuites {
             #expect(page.standing?.injuries.map(\.out) == [false])
         }
 
+        /// The list is one page of the editor: what was tapped there is still in the draft when the editor changes something else.
+        @Test func aTapThenAnotherPartThenSaveKeepsBoth() throws {
+            let (app, _, sheet) = try Self.opened(.injury(Self.knee), 10, nil)
+            let allowed = try Self.lifeMode(app, draft: sheet.draft, toggle: Self.squat, query: "").draft
+            let wrist = InjuredPartView(joint: "wrist", side: "right")
+            let both = try Self.lifeMode(app, draft: Self.with(allowed) { $0.injury?.parts.append(wrist) }).draft
+            #expect(try Self.lifeMode(app, "save", draft: both).done != nil)
+            #expect(
+                try Self.periods(app).map(\.kind) == [
+                    .injury(
+                        Self.with(Self.knee) {
+                            $0.parts.append(InjuredPart(.wrist, side: .right))
+                            $0.allowed = [Self.squat]
+                        })
+                ])
+        }
+
         /// There's no stored period to take them from yet: what was tapped in a new injury's list is saved with it.
         @Test func aNewInjuryKeepsItsOverrides() throws {
             let app = try Today.setUp()

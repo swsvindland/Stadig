@@ -149,6 +149,38 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        /// The person went back and put something right before trying again: what they finish with is what's kept, as after a relaunch.
+        @Test func aCorrectionAfterAFinishThatFailedIsKept() throws {
+            for failing in [Gym.kind, LiftSettings.kind] {
+                let app = try LiftApp(path: "", inMemory: true)
+                app.beforeSave = { type in
+                    if type.kind == failing { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+                }
+                #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+
+                app.beforeSave = nil
+                var answers = Self.answers
+                (answers.bodyweightKg, answers.equipment, answers.heightCm) = (82, "homeGym", 185)
+                #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
+                #expect(try app.database.all(MeasurementRecord.self).map(\.measurements.weightKg) == [82], "Failed at the \(failing)")
+                let profiles = try app.database.all(ProfileRecord.self).map(\.profile)
+                #expect(profiles.map(\.equipment) == [.homeGym] && profiles.map(\.heightCm) == [185], "Failed at the \(failing)")
+                #expect(try app.database.all(Gym.self).map(\.apparatus) == [Gym.preset(.homeGym, unit: .kg).apparatus])
+            }
+        }
+
+        /// A weight and the rest of a day's tape, in the store before setup (from the family, or a finish that was cut off): setup sets what it
+        /// asked for and leaves the rest.
+        @Test func setupLeavesTheRestOfTheDaysMeasurementAlone() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let stored = BodyMeasurements(day: Self.december12, weightKg: 79, bodyFatPercent: 18, hipsCm: 96, note: "Before breakfast")
+            try app.database.save([MeasurementRecord(stored, updatedAt: Self.noonDate.addingTimeInterval(-3600))])
+            #expect(try Self.finish(app).onboarded)
+            var kept = stored
+            kept.weightKg = 80
+            #expect(try app.database.all(MeasurementRecord.self).map(\.measurements) == [kept])
+        }
+
         /// The app was closed on a finish that had saved the profile and the weight, or the gym too: sent again on a new handle, it goes over
         /// what the first try kept.
         @Test func aFinishSentAgainAfterARelaunchKeepsOneOfEach() throws {
@@ -170,6 +202,11 @@ extension LiftCoreSuites {
                     #expect(gyms.count == 1, "Cut off at the \(failing)")
                     #expect(gyms.first?.apparatus == Gym.preset(.homeGym, unit: .kg).apparatus)
                     #expect(reopened.read?.settings.gymID == gyms.first?.id)
+                    let counts = [
+                        try reopened.database.all(ProfileRecord.self).count, try reopened.database.all(LiftSettings.self).count,
+                        try reopened.database.all(Mesocycle.self).count,
+                    ]
+                    #expect(counts == [1, 1, 1], "Cut off at the \(failing)")
                 }
             }
         }

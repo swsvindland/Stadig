@@ -98,6 +98,14 @@ struct OnboardingTests {
 
     @Test func aWeightAloneIsARecord() throws {
         let m = try #require(OnboardingCompletion.measurements(weightKg: 80, waistCm: nil, shouldersCm: nil, on: Self.today))
+        // Over one the day already has, it sets what was given and leaves the rest.
+        let stored = BodyMeasurements(day: Self.today, weightKg: 79, bodyFatPercent: 18, waistCm: 84, note: "Before breakfast")
+        var over = stored
+        over.weightKg = 80
+        #expect(OnboardingCompletion.measurements(weightKg: 80, waistCm: nil, shouldersCm: nil, on: Self.today, over: stored) == over)
+        (over.waistCm, over.shouldersCm) = (83, 120)
+        #expect(OnboardingCompletion.measurements(weightKg: 80, waistCm: 83, shouldersCm: 120, on: Self.today, over: stored) == over)
+        #expect(OnboardingCompletion.measurements(weightKg: nil, waistCm: nil, shouldersCm: nil, on: Self.today, over: stored) == nil)
         #expect(m.weightKg == 80)
         #expect(m.waistCm == nil && m.shouldersCm == nil)
         #expect(m.day == Self.today)
