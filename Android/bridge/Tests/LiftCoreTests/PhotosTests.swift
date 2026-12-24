@@ -220,7 +220,7 @@ extension LiftCoreSuites {
                 let error = #expect(throws: (any Error).self) {
                     try RecordCoding.decode(ProgressPhoto.self, payload: payload, schemaVersion: 1, decoder: SystemJSON.decoder())
                 }
-                #expect(RecordDatabase.words(ProgressPhoto.self, photo.id, try #require(error)) == "photo \(photo.id)")
+                #expect(RecordCoding.words(ProgressPhoto.self, photo.id, try #require(error)) == "photo \(photo.id)")
             }
         }
 

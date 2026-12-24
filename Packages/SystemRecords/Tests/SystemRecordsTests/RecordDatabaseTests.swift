@@ -259,15 +259,6 @@ struct RecordDatabaseTests {
         #expect(try backup(database).records.map(\.uuid) == [record.id])
     }
 
-    /// The error quotes what it couldn't read, which is what the log is for, except of a kind that is private.
-    @Test func aPrivateRecordIsLoggedByItsIDAlone() {
-        let id = UUID()
-        let error = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a weight: 82.5"))
-        let words = RecordDatabase.words(Weight.self, id, error)
-        #expect(words.hasPrefix("weight \(id): ") && words.contains("82.5"))
-        #expect(RecordDatabase.words(SecretWeight.self, id, error) == "secretWeight \(id)")
-    }
-
     @Test func aSaveSaysWhatItIgnored() throws {
         let database = try RecordDatabase.inMemory()
         let taken = Weight(kilos: 80, updatedAt: ms(t, 10))

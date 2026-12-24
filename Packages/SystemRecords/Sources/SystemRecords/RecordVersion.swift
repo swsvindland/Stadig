@@ -51,6 +51,12 @@ public enum RecordCoding {
         }
         return try decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: json))
     }
+
+    /// For a store's log: which record couldn't be read or written, and why. The error quotes what it couldn't read, so there's none of it
+    /// for a kind that is private.
+    public static func words<T: StoredRecord>(_ type: T.Type, _ id: UUID, _ error: any Error) -> String {
+        T.isPrivate ? "\(T.kind) \(id)" : "\(T.kind) \(id): \(String(describing: error))"
+    }
 }
 
 /// Where a record sits in `all`: the newest `updatedAt` (its row's) first, ties broken by the id's

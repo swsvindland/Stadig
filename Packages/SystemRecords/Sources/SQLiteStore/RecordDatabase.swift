@@ -177,7 +177,7 @@ public final class RecordDatabase {
                 do {
                     payload = try encoder.encode(stamped)
                 } catch {
-                    databaseLog.error("Couldn't encode \(Self.words(T.self, record.id, error), privacy: .public)")
+                    databaseLog.error("Couldn't encode \(RecordCoding.words(T.self, record.id, error), privacy: .public)")
                     outcomes[record.id] = .notEncoded
                     continue
                 }
@@ -227,7 +227,7 @@ public final class RecordDatabase {
                 do {
                     payload = try encoder.encode(stamped)
                 } catch {
-                    databaseLog.error("Couldn't encode \(Self.words(T.self, record.id, error), privacy: .public)")
+                    databaseLog.error("Couldn't encode \(RecordCoding.words(T.self, record.id, error), privacy: .public)")
                     result.skipped[record.id] = .notEncoded
                     continue
                 }
@@ -434,14 +434,8 @@ public final class RecordDatabase {
         do {
             return try RecordCoding.decode(T.self, payload: version.payload, schemaVersion: version.schemaVersion, decoder: decoder)
         } catch {
-            databaseLog.error("Couldn't read \(Self.words(T.self, version.uuid, error), privacy: .public)")
+            databaseLog.error("Couldn't read \(RecordCoding.words(T.self, version.uuid, error), privacy: .public)")
             return nil
         }
-    }
-
-    /// Which record a log line is about, and what was wrong with it. The error quotes what it couldn't read, so there's none of it for a
-    /// kind that is private.
-    static func words<T: StoredRecord>(_ type: T.Type, _ id: UUID, _ error: any Error) -> String {
-        T.isPrivate ? "\(T.kind) \(id)" : "\(T.kind) \(id): \(String(describing: error))"
     }
 }
