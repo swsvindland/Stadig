@@ -153,8 +153,11 @@ public final class RecordDatabase {
     /// millisecond) is ignored, as is a write over a copy saved by a newer app version. The batch is
     /// one transaction: if the commit fails, this throws and none of it is written. Otherwise it answers
     /// for every record, by id (the last one given, if an id comes twice).
+    ///
+    /// With `allOrNone`, a record that isn't written takes the rest of the batch with it: this throws `.notWritten`, for records that
+    /// only make sense together, or a caller that has to say when a change wasn't kept.
     @discardableResult
-    public func save<T: StoredRecord>(_ records: [T]) throws(SystemStoreError) -> [UUID: RecordOutcome] {
+    public func save<T: StoredRecord>(_ records: [T], allOrNone: Bool = false) throws(SystemStoreError) -> [UUID: RecordOutcome] {
         guard !records.isEmpty else { return [:] }
         let encoder = SystemJSON.encoder()
         var outcomes: [UUID: RecordOutcome] = [:]
@@ -192,6 +195,9 @@ public final class RecordDatabase {
                 }
                 try write(incoming)
                 outcomes[record.id] = .written
+            }
+            if allOrNone, let refused = outcomes.values.first(where: { $0 != .written }) {
+                throw .notWritten(kind: T.kind, reason: String(describing: refused))
             }
         }
         return outcomes

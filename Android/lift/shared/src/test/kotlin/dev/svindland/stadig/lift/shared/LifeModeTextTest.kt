@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** The life mode sheet's words, iOS's (LifeModeViews.swift's LifeModeEditor). */
 class LifeModeTextTest {
@@ -58,7 +59,6 @@ class LifeModeTextTest {
         assertEquals("30 min", LifeModeText.minutes(30, strings))
     }
 
-    /** iOS's footer has a sentence on the exercises set aside, which wait for a list to change them in (P127). */
     @Test
     fun anInjury() {
         assertWords(
@@ -66,13 +66,34 @@ class LifeModeTextTest {
             R.string.life_mode_severity to "Severity",
             R.string.life_mode_note to "What happened (optional)",
             R.string.life_mode_injury_footer to
-                "Filtering uses the joints each exercise loads. Persistent or worsening pain means a physio or " +
-                "doctor, not more training around it.",
+                "Filtering uses the joints each exercise loads. Add any back or take more out by hand. Persistent " +
+                "or worsening pain means a physio or doctor, not more training around it.",
+            R.string.injury_list_open to "Add any back, or take more out",
         )
         assertEquals("Knee side", LifeModeText.side(JointOption("knee", "Knee", paired = true), strings))
         assertEquals("12 exercises set aside", LifeModeText.setAside(12, strings))
         assertEquals("1 exercise set aside", LifeModeText.setAside(1, strings))
         assertEquals("0 exercises set aside", LifeModeText.setAside(0, strings))
+    }
+
+    /** The list of exercises over the injury's sheet (LifeModeViews.swift's InjuryOverrides). */
+    @Test
+    fun anInjurysExercises() {
+        assertWords(
+            R.string.injury_list_eyebrow to "Injury",
+            R.string.injury_list_title to "Exercises",
+            R.string.injury_list_detail to
+                "What loads the injured joints is set aside. Tap one to allow it back, or to set it aside too.",
+            R.string.injury_list_search to "Search exercises",
+            R.string.injury_list_done to "Done",
+        )
+        val (squat, curl, press) = checkNotNull(screen.exercises)
+        assertEquals("Knee: high, Lower back: moderate", LifeModeText.loads(squat, strings))
+        assertEquals("Knee: low", LifeModeText.loads(press, strings))
+        // Set aside by hand, with nothing that hurts in it.
+        assertNull(LifeModeText.loads(curl, strings))
+        assertEquals("Set aside", LifeModeText.standing(squat, strings))
+        assertEquals("Allowed", LifeModeText.standing(press, strings))
     }
 
     @Test

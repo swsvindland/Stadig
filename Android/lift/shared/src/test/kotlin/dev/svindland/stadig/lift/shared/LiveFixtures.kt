@@ -102,6 +102,7 @@ object LiveFixtures {
             startedMillis = endsAtMillis - 90_000,
             endsAtMillis = endsAtMillis,
             filler = null,
+            fillerID = null,
             logged = null,
             message = null,
             next = null,
@@ -141,6 +142,28 @@ object LiveFixtures {
         revision: Long = 1,
         startedMillis: Long = START,
     ) = screen(live(dock(DockKind.Logger), startedMillis = startedMillis), status(revision))
+
+    /** The set [setID] open to be corrected. */
+    fun correctionScreen(
+        setID: String,
+        revision: Long = 1,
+    ) = loggerScreen(revision).copy(
+        edit =
+            EditView(
+                itemID = "item",
+                setID = setID,
+                name = "Bench",
+                load = null,
+                loadTitle = null,
+                reps = 8,
+                rating = "orange",
+                kind = SetKind.Rated,
+                parts = null,
+                cardio = null,
+                refused = emptyList(),
+                refusedNews = 0,
+            ),
+    )
 
     /** The exercise [itemID] looked at in place of the one in front, over the dock. */
     fun lookScreen(

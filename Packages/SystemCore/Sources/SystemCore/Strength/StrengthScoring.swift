@@ -306,26 +306,31 @@ public enum StrengthEstimator {
 
     /// Per-session best estimates for one exercise, oldest first. A session counts on the day it
     /// started; two on one day count as that day's best.
-    public static func sessionBests(_ sets: [LoggedSet], basis: LoadBasis, trust: TrustState) -> [(day: Day, e1rm: Double)] {
-        sessionBests(sets, basis: basis, reading: trust.reading)
+    public static func sessionBests(
+        _ sets: [LoggedSet], basis: LoadBasis, trust: TrustState, timeZone: TimeZone = .current
+    ) -> [(day: Day, e1rm: Double)] {
+        sessionBests(sets, basis: basis, reading: trust.reading, timeZone: timeZone)
     }
 
     /// The same with the trust already read: what a loop over many exercises uses.
-    public static func sessionBests(_ sets: [LoggedSet], basis: LoadBasis, reading: TrustState.Reading) -> [(day: Day, e1rm: Double)] {
+    public static func sessionBests(
+        _ sets: [LoggedSet], basis: LoadBasis, reading: TrustState.Reading, timeZone: TimeZone = .current
+    ) -> [(day: Day, e1rm: Double)] {
         let ordered = inOrder(sets)
-        let zone = TimeZone.current
         var byDay: [Day: Double] = [:]
         for range in sessionRanges(ordered) {
             guard let best = range.lazy.compactMap({ estimate(ordered[$0], basis: basis, reading: reading) }).max() else { continue }
-            let day = Day(ordered[range.lowerBound].date, timeZone: zone)
+            let day = Day(ordered[range.lowerBound].date, timeZone: timeZone)
             byDay[day] = max(byDay[day] ?? 0, best)
         }
         return byDay.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
     /// The current estimate: the best of the last few sessions, so one off day doesn't erase it.
-    public static func current(_ sets: [LoggedSet], basis: LoadBasis, trust: TrustState, sessions: Int = 3) -> Double? {
-        sessionBests(sets, basis: basis, trust: trust).suffix(sessions).map(\.e1rm).max()
+    public static func current(
+        _ sets: [LoggedSet], basis: LoadBasis, trust: TrustState, sessions: Int = 3, timeZone: TimeZone = .current
+    ) -> Double? {
+        sessionBests(sets, basis: basis, trust: trust, timeZone: timeZone).suffix(sessions).map(\.e1rm).max()
     }
 
     /// Category scores from every mapped exercise's recent history. Only free-weight variants

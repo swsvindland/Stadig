@@ -43,6 +43,21 @@ object LifeModeText {
         strings: Strings,
     ): String = strings.plural(R.plurals.life_mode_set_aside, count, count)
 
+    /** Under an exercise in the injury's list: "Knee: high, Hip: low". Null for one set aside by hand that loads nothing that hurts. */
+    fun loads(
+        row: InjuryExerciseView,
+        strings: Strings,
+    ): String? =
+        row.loads
+            .joinToString(", ") { strings.get(R.string.injury_list_load, it.joint, it.stressLabel) }
+            .ifEmpty { null }
+
+    /** Beside it, where it stands: "Set aside" or "Allowed". */
+    fun standing(
+        row: InjuryExerciseView,
+        strings: Strings,
+    ): String = strings.get(if (row.out) R.string.injury_list_out else R.string.injury_list_allowed)
+
     /** The button that ends it today, in what that means for the kind. */
     fun end(
         kind: String,

@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * What the session page shows: Swift's [screen] as it last sent it (null before the first answer), [problem] when the newest
- * request failed (the screen before it is kept, and [LiveSessionViewModel.retry] asks again), [finishing] while Finish is
- * out, and [ended] once the page has nothing left to show.
+ * What the session page shows: Swift's [screen] as it last sent it (null before the first answer; without a correction that was
+ * cancelled, though Swift may not know yet), [problem] when the newest request failed, or the Cancel of a correction still hasn't got
+ * through (the screen before it is kept, and [LiveSessionViewModel.retry] asks again), [finishing] while Finish is out, and [ended] once the page has nothing left to show.
  */
 data class LiveSessionState(
     val screen: LiveSessionScreen?,
@@ -51,6 +51,9 @@ sealed interface Ended {
  * cancelled when an answer shows neither, and a new one is made for the new screen. [clock] is the moment now; Swift is
  * given it by the model with every request.
  *
+ * What the person did gets to Swift though they've left the page, in the order they did it; what only reads isn't sent then. How ending
+ * the session went is told to the model, for the root ([LiftAppModel.sessionEnd]).
+ *
  * Another exercise can be looked at in place of the one in front of you ([look]). It is the page's alone and never saved with the
  * session: its id lives in [handle], so a recreate keeps it, every request names it, and each answer says whether it still shows
  * (`LiveView.look`). Once a screen comes without it the id is dropped, so an undo doesn't bring it back.
@@ -80,11 +83,17 @@ class LiveSessionViewModel(
     /** The look that failed, while that is the newest thing asked: what [retry] asks for again. */
     private var failedLook: Work.Look? = null
 
+    /** The page has gone, for good. */
+    private var left = false
+
+    /** The end of the session that failed and that the person let go of: if it's out again already and fails, that isn't said. */
+    private var dismissed: Work? = null
+
     private var wait: Job? = null
     private var waitTarget: Long? = null
 
     init {
-        viewModelScope.launch { for (work in queue) run(work) }
+        model.outlastingThePage { for (work in queue) run(work) }
         queue.trySend(Work.Request(SessionRequest.of(SessionActions.SHOW)))
         viewModelScope.launch { model.marks.collect { queue.trySend(Work.Moved(it)) } }
     }
@@ -130,10 +139,18 @@ class LiveSessionViewModel(
         return reply.await()
     }
 
+    override fun onCleared() {
+        left = true
+        queue.close()
+    }
+
     private suspend fun run(work: Work) {
+        if (left && !work.saves) return
+        if (work is Work.Moved && !asksAgain(work.status)) return
+        if (!cancelledBefore(work)) return
         when (work) {
             is Work.Request -> {
-                ask(work.request)
+                if (!ask(work.request) && work.request.action == SessionActions.DISCARD) notEnded(work)
             }
 
             // Only an answer changes the exercise looked at: until then, and if this fails, the page shows the one it did.
@@ -141,18 +158,13 @@ class LiveSessionViewModel(
                 if (!ask(SessionRequest.of(SessionActions.LOOK), look = work.itemId)) failedLook = work
             }
 
-            // A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model
-            // has since moved past is skipped too: requests sent in a run each move it, and a newer Moved follows, so only the
-            // model's current status is worth asking about (F15).
             is Work.Moved -> {
-                val ours = work.status == ownStatus
-                val stale = work.status != model.mark
-                if (!ours && !stale) ask(SessionRequest.of(SessionActions.SHOW))
+                ask(SessionRequest.of(SessionActions.SHOW))
             }
 
             is Work.Finish -> {
                 failedLook = null
-                finished(model.finish(work.request))
+                if (!finished(model.finish(work.request))) notEnded(work)
             }
 
             is Work.Swap -> {
@@ -170,38 +182,59 @@ class LiveSessionViewModel(
         return answered(model.session(request.copy(look = look)))
     }
 
+    /**
+     * A status that is the one our own answer carried changes nothing: the screen we hold is that write's. One the model has since moved
+     * past is skipped too: requests sent in a run each move it, and a newer one follows, so only the model's current status is worth
+     * asking about (F15).
+     */
+    private fun asksAgain(status: StatusMark): Boolean = status != ownStatus && status == model.mark
+
+    /** Tells Swift of the Cancel that failed before [work] is sent; false when that isn't to be sent at all. */
+    private suspend fun cancelledBefore(work: Work): Boolean {
+        val cancel = model.untoldCancel ?: return true
+        val request = (work as? Work.Request)?.request
+        // The number that was being typed in the sheet comes after it: cancelled with the rest, and its answer would take the problem away.
+        if (request?.draft == SessionActions.DRAFT_EDIT && request.setID == cancel.setID) return false
+        // A correction opened over the one still open would be hidden with it, or have its numbers.
+        return ask(cancel) || request?.action != SessionActions.EDIT_OPEN
+    }
+
+    /** Without the correction that was cancelled, if that's the one in it. */
+    private fun LiveSessionScreen.withoutCancelled(): LiveSessionScreen =
+        if (edit != null && edit.setID == model.untoldCancel?.setID) copy(edit = null) else this
+
     private fun answered(answer: BridgeResult<LiveSessionScreen>): Boolean {
         when (answer) {
             is BridgeResult.Ok -> {
-                val screen = answer.value
+                val screen = answer.value.withoutCancelled()
                 ownStatus = screen.status.mark
                 lookedAt = screen.live?.look?.itemID
                 val before = mutableState.value
-                mutableState.value =
-                    before.copy(screen = screen, problem = null, ended = before.ended ?: endedBy(screen))
+                val ended = before.ended ?: endedBy(screen)
+                // Another request getting through doesn't put right a Cancel that hasn't: it stays said until it's in.
+                val problem = before.problem.takeIf { model.untoldCancel != null }
+                mutableState.value = before.copy(screen = screen, problem = problem, ended = ended)
+                if (before.ended == null && ended != null) model.tell(SessionEnd.Over(ended))
                 waitFor(screen)
             }
 
             is BridgeResult.Failed -> {
-                mutableState.value = mutableState.value.copy(problem = answer.problem)
+                val before = mutableState.value
+                mutableState.value = before.copy(screen = before.screen?.withoutCancelled(), problem = answer.problem)
             }
         }
         return answer is BridgeResult.Ok
     }
 
-    private fun finished(answer: BridgeResult<FinishResult>) {
+    /** Whether it's finished. */
+    private fun finished(answer: BridgeResult<FinishResult>): Boolean {
         val before = mutableState.value
         when (answer) {
             is BridgeResult.Ok -> {
                 ownStatus = answer.value.status.mark
-                val summary = answer.value.summaryID
-                mutableState.value =
-                    before.copy(
-                        problem = null,
-                        finishing = false,
-                        ended =
-                            before.ended ?: (summary?.let { Ended.Summary(it) } ?: Ended.Gone),
-                    )
+                val ended = before.ended ?: answer.value.summaryID?.let { Ended.Summary(it) } ?: Ended.Gone
+                mutableState.value = before.copy(problem = null, finishing = false, ended = ended)
+                if (before.ended == null) model.tell(SessionEnd.Over(ended))
                 cancelWait()
             }
 
@@ -209,6 +242,21 @@ class LiveSessionViewModel(
                 mutableState.value = before.copy(problem = answer.problem, finishing = false)
             }
         }
+        return answer is BridgeResult.Ok
+    }
+
+    /** [work] was to end the session and failed. The page's own words are for whoever is still on it. */
+    private fun notEnded(work: Work) {
+        val problem = mutableState.value.problem ?: return
+        if (work === dismissed) return
+        var sentAgain = false
+        val again = {
+            if (!sentAgain) {
+                sentAgain = true
+                if (queue.trySend(work).isFailure) model.outlastingThePage { run(work) }
+            }
+        }
+        model.tell(SessionEnd.Failed(AppProblem(problem, write = true, letGo = { dismissed = work }, again = again)))
     }
 
     /** A screen with no session has nothing to show: its summary when Swift closed the session just now, else nothing. */
@@ -245,6 +293,10 @@ class LiveSessionViewModel(
     }
 
     private sealed interface Work {
+        /** Whether it's something the person did. The rest is read for the page alone. */
+        val saves: Boolean
+            get() = this is Finish || (this is Request && request.action != SessionActions.SHOW)
+
         data class Request(
             val request: SessionRequest,
         ) : Work
@@ -270,12 +322,6 @@ class LiveSessionViewModel(
     private companion object {
         const val LOOK_KEY = "look"
 
-        /** Just after a rest ends, so Swift's answer at that moment no longer has it. */
-        const val REST_GRACE_MILLIS = 50L
-
-        /** Never asks again sooner than this: a clock that disagrees with Swift's for a moment can't make a busy loop. */
-        const val MIN_WAIT_MILLIS = 50L
-
         const val MINUTE_MILLIS = 60_000L
 
         /** The next whole minute after [now] counted from [startedMillis]: when the mobility question's clock moves on. */
@@ -285,3 +331,9 @@ class LiveSessionViewModel(
         ): Long = startedMillis + (Math.floorDiv(now - startedMillis, MINUTE_MILLIS) + 1) * MINUTE_MILLIS
     }
 }
+
+/** Just after a rest ends, so Swift's answer at that moment no longer has it. */
+internal const val REST_GRACE_MILLIS = 50L
+
+/** Never asks again sooner than this: a clock that disagrees with Swift's for a moment can't make a busy loop. */
+internal const val MIN_WAIT_MILLIS = 50L

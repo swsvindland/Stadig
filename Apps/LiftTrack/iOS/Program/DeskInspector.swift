@@ -95,7 +95,7 @@ struct SlotInspector: View {
                 if let sentence = shown.sentence {
                     Text(sentence).font(.subheadline.weight(.semibold)).foregroundStyle(shown.movementColor)
                 }
-                if shown.record.trend.count >= 2 {
+                if shown.drawsLine {
                     EstimateLine(points: shown.points, domain: shown.domain)
                         .accessibilityLabel("\(exercise.name) estimated one-rep max over time")
                     HStack {

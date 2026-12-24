@@ -29,14 +29,19 @@ public struct FocusFacts: Equatable, Sendable {
     public var insteadOf: String?
     /// The slot's reason and note, else the cue, or on a fast set how to do it; nil while resting.
     public var advice: String?
+    /// The drawing that opens how to do it, for a drill that has steps (`ExerciseGuide.still`); nil while resting, when the dock is tall.
+    public var still: String?
 
-    public init(style: SetStyle?, superset: Bool, block: SessionBlockKind, muscle: String?, insteadOf: String?, advice: String?) {
+    public init(
+        style: SetStyle?, superset: Bool, block: SessionBlockKind, muscle: String?, insteadOf: String?, advice: String?, still: String?
+    ) {
         self.style = style
         self.superset = superset
         self.block = block
         self.muscle = muscle
         self.insteadOf = insteadOf
         self.advice = advice
+        self.still = still
     }
 
     public static func of(_ item: LiveItem, exercise: Exercise, catalog: ExerciseCatalog, resting: Bool) -> FocusFacts {
@@ -45,7 +50,8 @@ public struct FocusFacts: Equatable, Sendable {
         let advice = resting ? nil : item.onFastSet ? FastSets.advice(exercise) : planAdvice(item) ?? (exercise.cue.isEmpty ? nil : exercise.cue)
         return FocusFacts(
             style: item.openStyle, superset: item.plan.supersetGroup != nil, block: item.plan.block, muscle: muscle,
-            insteadOf: item.plan.substitutedFor.map { catalog.resolve($0).name }, advice: advice)
+            insteadOf: item.plan.substitutedFor.map { catalog.resolve($0).name }, advice: advice,
+            still: resting ? nil : ExerciseGuide.still(of: exercise.id))
     }
 
     private static func planAdvice(_ item: LiveItem) -> String? {

@@ -21,6 +21,8 @@ public enum SystemStoreError: Error, LocalizedError, Sendable, Equatable {
     case invalidPath(String)
     /// SQLite refused a call, with its code and its own words.
     case database(code: Int32, message: String)
+    /// A batch saved all or none had a record the store didn't take, for `reason` (`RecordOutcome`'s), so none of it was written.
+    case notWritten(kind: String, reason: String)
     /// The database file was written by a newer version of the app; it isn't opened or changed.
     case newerDatabase(stored: Int, known: Int)
 
@@ -44,6 +46,8 @@ public enum SystemStoreError: Error, LocalizedError, Sendable, Equatable {
             "\"\(path)\" isn't a valid shared file path."
         case .database:
             "The data couldn't be read or saved."
+        case .notWritten:
+            "The change couldn't be saved."
         case .newerDatabase:
             "This data was saved by a newer version of the app. Update the app to open it."
         }

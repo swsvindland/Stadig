@@ -197,20 +197,20 @@ struct HowToButton: View {
 
 extension View {
     /// Puts the how-to button at the right of this, an exercise's name and what goes with it. It's this,
-    /// unchanged, for an exercise with no guide and while resting (the dock is tall then). At an
+    /// unchanged, for an exercise with no guide and when it isn't `shown` (`FocusFacts.still`). At an
     /// accessibility text size the button goes under it: beside a huge title 72 points is too tight.
-    func howToBeside(_ exercise: Exercise, resting: Bool = false) -> some View {
-        modifier(HowToBeside(exercise: exercise, resting: resting))
+    func howToBeside(_ exercise: Exercise, shown: Bool = true) -> some View {
+        modifier(HowToBeside(exercise: exercise, shown: shown))
     }
 }
 
 private struct HowToBeside: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let exercise: Exercise
-    let resting: Bool
+    let shown: Bool
 
     func body(content: Content) -> some View {
-        if resting || HowToButton.drawing(for: exercise) == nil {
+        if !shown || HowToButton.drawing(for: exercise) == nil {
             content
         } else if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) {

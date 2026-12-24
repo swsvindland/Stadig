@@ -56,8 +56,10 @@ class MobilityTestDockTest {
 
     private fun waitGone(tag: String) = rule.waitUntil("$tag goes", timeoutMillis = 15_000) { !exists(tag) }
 
+    /** The dock takes no tap that could be the second of one on what was there before. */
     private fun click(tag: String) {
         waitFor(tag)
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tag).performClick()
     }
 
@@ -147,6 +149,23 @@ class MobilityTestDockTest {
         click("mobilityTest.stop")
         click("mobilityTest.save")
         waitGone("mobilityTest.save")
+    }
+
+    /** Save comes up under what was held, and "It hurt" where Stop was. */
+    @Test
+    fun aDoubleTapOnStopIsntPain() {
+        at("mobility-hold")
+        click("mobilityTest.start")
+        waitFor("mobilityTest.clock")
+        rule.doubleTapInPlace("mobilityTest.stop", within = "session.dock") { exists("mobilityTest.held") }
+        assertTrue("It's held", exists("mobilityTest.held"))
+        assertEquals(
+            "The second tap said it hurt",
+            ToggleableState.Off,
+            config("mobilityTest.hurt").getOrNull(SemanticsProperties.ToggleableState),
+        )
+        click("mobilityTest.hurt")
+        waitForHurt(true)
     }
 
     @Test

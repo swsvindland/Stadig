@@ -291,7 +291,7 @@ struct TodayView: View {
             ForEach(TodayRows.actions(analysis.actions)) { action in
                 ActionRow(action: action, actionable: TodayRows.actionable(action.kind)) { perform(action) }
             }
-            if let target = model.replanTarget, !target.drift.isEmpty {
+            if let target = model.replanTarget, target.outOfStep {
                 // Plan says it all and rebuilds it; here, the first thing that moved.
                 Button {
                     model.sheet = .replan

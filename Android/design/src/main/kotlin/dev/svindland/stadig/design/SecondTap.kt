@@ -1,6 +1,13 @@
 package dev.svindland.stadig.design
 
 import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -9,6 +16,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyInputModifierNode
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -66,6 +74,40 @@ private data class SecondTapElement(
         properties["fromTheFirst"] = fromTheFirst
     }
 }
+
+/**
+ * The menus and pickers that open over a page and close with the tap that picks. The second tap of that one lands on whatever row they
+ * were over, so the page holds what's in it by [gone] ([ignoringSecondTap]'s step), and gives them this through [LocalCovers].
+ */
+@Stable
+class Covers {
+    /** How many have gone since the page came up. */
+    var gone by mutableIntStateOf(0)
+        internal set
+}
+
+/** The page's own [Covers]; null where it doesn't hold taps back. */
+val LocalCovers = staticCompositionLocalOf<Covers?> { null }
+
+/** Goes in a menu or a picker, for as long as it's over the page. */
+@Composable
+fun CoversThePage() {
+    val covers = LocalCovers.current
+    DisposableEffect(covers) { onDispose { if (covers != null) covers.gone++ } }
+}
+
+/**
+ * On what's in a menu, a picker or a sheet over a page. It's a window of its own, and the page hears nothing of an Enter that's pressed in
+ * it. If that closes it, the next lands on the page, which holds it back as the second of the two.
+ */
+fun Modifier.tellsOfEnter(): Modifier =
+    onPreviewKeyEvent { event ->
+        if (event.key in ENTERS && event.type == KeyEventType.KeyDown) enterOverAPage = event.nativeKeyEvent.eventTime
+        false
+    }
+
+/** When Enter was last pressed over a page. There's one keyboard, and so one of these. */
+private var enterOverAPage = LONG_AGO
 
 /** Before any touch, and far enough from the least there is that the time since then can be told. */
 private const val LONG_AGO = Long.MIN_VALUE / 2
@@ -195,11 +237,13 @@ private class SecondTapNode(
     }
 
     private fun enterComesDown(event: KeyEvent): Boolean {
-        val second = event.nativeKeyEvent.eventTime - enterAt < doubleTapTime()
+        val at = event.nativeKeyEvent.eventTime
+        // From 1: what this is on may have just told of this very one.
+        val second = listOf(enterAt, enterOverAPage).any { at - it in 1 until doubleTapTime() }
         heldEnter = second && arrivedSinceEnter
         keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }
         if (heldEnter || keptEnter != null) return true
-        enterAt = event.nativeKeyEvent.eventTime
+        enterAt = at
         arrivedSinceEnter = false
         return false
     }

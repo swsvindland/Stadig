@@ -61,7 +61,8 @@ val AppStatus.mark: StatusMark
 class LiftAppModel(
     private val bridge: LiftAppBridge,
     private val clock: () -> Long,
-    private val zone: StateFlow<String?>,
+    /** The zone every call goes in, which is what a day is a day in; null before Swift has said it. */
+    val zone: StateFlow<String?>,
     private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
     private val restAlarm: RestAlarm,
@@ -93,6 +94,13 @@ class LiftAppModel(
      */
     val problem: StateFlow<AppProblem?> = said.asStateFlow()
 
+    private val planTaps = PlanTaps(scope, this)
+
+    private val newestEnd = MutableStateFlow<SessionEnd?>(null)
+
+    /** What came of ending the session, the newest, until the root says it [heard] it. */
+    val sessionEnd: StateFlow<SessionEnd?> = newestEnd.asStateFlow()
+
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
@@ -102,6 +110,15 @@ class LiftAppModel(
      */
     private var armed: RestAlarmRequest? = null
 
+    /**
+     * The Cancel of a correction that failed, until Swift has had it or the session is over. The correction's sheet is down before
+     * Cancel is sent, so the correction is over all the same. But Swift has it open still, with its numbers as they were left: the
+     * session's page leaves it out, and sends this ahead of whatever it asks next. It's kept here because Swift's session outlives the
+     * page too, and the page opened again would have the correction over it.
+     */
+    var untoldCancel: SessionRequest? = null
+        private set
+
     private var reading = false
     private var readAgain = false
 
@@ -109,10 +126,6 @@ class LiftAppModel(
     private var asked = false
     private var lastReadWorked = true
     private var closed = false
-
-    /** The zone every call goes in, which is what a day is a day in; null before Swift has said it. */
-    val currentZone: String?
-        get() = zone.value
 
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null
@@ -129,7 +142,7 @@ class LiftAppModel(
     /**
      * Keeps [problem] as what there is to say, until [settle] is called with the same [about] or the person dismisses it. [about] is
      * what it was the person did, or what was read. A newer problem about the same takes the older one's place. The model says its own
-     * failed reads; a tap's or a sheet's is its ViewModel's to say, through [OwnProblems].
+     * failed reads and Plan's taps ([tap]); a sheet's and Today's are their ViewModel's to say, through [OwnProblems].
      */
     fun say(
         about: Any,
@@ -162,6 +175,37 @@ class LiftAppModel(
         gone.keys.forEach(unresolved::remove)
         gone.values.forEach { it.letGo() }
         saySo()
+    }
+
+    /** For the session's ViewModel, which goes on until it has an answer: see [outlastingThePage]. */
+    internal fun tell(end: SessionEnd) {
+        newestEnd.value = end
+    }
+
+    /**
+     * The root has heard [end]. The session's page says for itself that it couldn't be ended, while [itsPageShows]. Without it that's
+     * said here, until the session is over, the person lets go of it, or they go back to the session ([sessionOpened]).
+     */
+    fun heard(
+        end: SessionEnd,
+        itsPageShows: Boolean,
+    ) {
+        newestEnd.compareAndSet(end, null)
+        when (end) {
+            is SessionEnd.Over -> settle(SESSION_END)
+            is SessionEnd.Failed -> if (!itsPageShows) say(SESSION_END, end.problem)
+        }
+    }
+
+    /**
+     * The person is on the session's page again, and has let go of ending it: with sets logged since, a Try again that was still there
+     * would discard those too.
+     */
+    fun sessionOpened() = settle(SESSION_END)
+
+    /** Runs [work] whether or not the page it's for is still there: what the person did has to get to Swift, though they've left. */
+    internal fun outlastingThePage(work: suspend () -> Unit) {
+        scope.launch { work() }
     }
 
     private fun saySo() {
@@ -315,6 +359,68 @@ class LiftAppModel(
     }
 
     /**
+     * Plan, with the clock and zone of now. The state doesn't move: asking changes nothing the person has. What Swift puts in order on
+     * its first call it does for the status this model reads as it's made, and that answer sets the state.
+     */
+    suspend fun plan(): BridgeResult<PlanScreen> {
+        val zoneId = knownZone()
+        return bridge.plan(clock(), zoneId)
+    }
+
+    /** A day of the block [mesocycleId] in full, as [plan]. An answer without a day closes its page: the block or the day has gone. */
+    suspend fun planDay(
+        mesocycleId: String,
+        dayId: String,
+    ): BridgeResult<PlanDayScreen> {
+        val zoneId = knownZone()
+        return bridge.planDay(mesocycleId, dayId, clock(), zoneId)
+    }
+
+    /** What a lift can be swapped for until the block ends, as [plan]. */
+    suspend fun programSwap(request: ProgramSwapRequest): BridgeResult<ProgramSwapScreen> {
+        val zoneId = knownZone()
+        return bridge.programSwap(request, clock(), zoneId)
+    }
+
+    /**
+     * The next block's sheet after [request], with the clock and zone of now. Every answer sets [AppState.Ready] with its status, not
+     * only a start's: the phase question's is saved before there's a plan to start. A failure leaves the state as it was and is the
+     * caller's to [say]. The same start can then be made again: it saves the plan once.
+     */
+    suspend fun nextBlock(request: NextBlockRequest): BridgeResult<NextBlockScreen> {
+        val zoneId = knownZone()
+        val result = bridge.nextBlock(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
+
+    /**
+     * A tap on Plan or an exercise's page that saves at once. It's the model's from here, and the page can go: what fails is said by
+     * [problem], and can be tried again there, until one about the same works or the person dismisses it. A double tap goes once.
+     */
+    fun tap(answer: PlanAnswer): PlanTap = planTaps.send(answer)
+
+    /** What [tap] asks, as [todayAnswer]. One that fails can be asked again. */
+    suspend fun planAnswer(answer: PlanAnswer): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.planAnswer(answer, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value)
+        return result
+    }
+
+    /** The page of the exercise [exerciseId], as [plan]. What its buttons change goes through [planAnswer], and it's asked again after. */
+    suspend fun exercise(exerciseId: String): BridgeResult<ExerciseScreen> {
+        val zoneId = knownZone()
+        return bridge.exercise(exerciseId, clock(), zoneId)
+    }
+
+    /** The session in progress for the bar over the tabs, as [plan]. */
+    suspend fun liveBar(): BridgeResult<LiveBarScreen> {
+        val zoneId = knownZone()
+        return bridge.liveBar(clock(), zoneId)
+    }
+
+    /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
      * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the
@@ -327,8 +433,10 @@ class LiftAppModel(
         val zoneId = knownZone()
         val at = clock()
         val result = bridge.session(request, at, zoneId)
+        val cancelling = request.action == SessionActions.EDIT_CANCEL
         when (result) {
             is BridgeResult.Ok -> {
+                if (cancelling || result.value.live == null) untoldCancel = null
                 ready(result.value.status)
                 lastScreen = result.value
                 if (discarding) armed = null
@@ -336,6 +444,7 @@ class LiftAppModel(
             }
 
             is BridgeResult.Failed -> {
+                if (cancelling) untoldCancel = request
                 if (discarding) lastScreen?.let { matchTheAlarm(it, at) }
             }
         }
@@ -354,6 +463,7 @@ class LiftAppModel(
         val result = bridge.finishSession(request, at, zoneId)
         when (result) {
             is BridgeResult.Ok -> {
+                untoldCancel = null
                 ready(result.value.status)
                 lastScreen = null
                 armed = null

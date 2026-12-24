@@ -33,6 +33,15 @@ class LoadTextTest {
         assertEquals("82,5 kg", LoadView(LoadKind.External, 82.5, WeightUnit.Kg).line(Locale.GERMANY, english))
     }
 
+    /** What a field to type over begins with: Swift reads a load's one mark as its decimal's. */
+    @Test
+    fun aLoadToTypeOverHasOnlyItsDecimalMark() {
+        assertEquals("1,250.5", formatLoadNumber(1250.5, Locale.US))
+        assertEquals("1250.5", loadToTypeOver(1250.5, Locale.US))
+        assertEquals("1250,5", loadToTypeOver(1250.5, Locale.GERMANY))
+        assertEquals("82.5", loadToTypeOver(82.5, Locale.US))
+    }
+
     @Test
     fun eachKindPicksItsWords() {
         assertEquals(R.string.load_external, LoadKind.External.textRes())

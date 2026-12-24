@@ -61,6 +61,13 @@ struct SessionPageFactsTests {
 
     // MARK: The focused exercise
 
+    @Test func aDrillWithStepsHasItsStillExceptWhileResting() {
+        let slides = item("wall-slides", [.working], role: .mobility)
+        #expect(facts(slides).still == "wall-slides-2")
+        #expect(facts(slides, resting: true).still == nil)
+        #expect(facts(item([.working])).still == nil)
+    }
+
     @Test func aStyledSetNamesTheEyebrow() {
         let curl = LiveItem(plan: DockSupport.curl())
         let open = facts(curl)

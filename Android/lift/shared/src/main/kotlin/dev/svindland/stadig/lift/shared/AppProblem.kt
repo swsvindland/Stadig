@@ -20,23 +20,33 @@ class AppProblem(
 /**
  * What one ViewModel has said on [LiftAppModel.say]. The model outlives the ViewModel, and a problem that only the ViewModel could
  * have tried again is over when it goes: its button would do nothing, for good.
+ *
+ * Two can say something about the same: Plan and Today each have the life modes' sheet. Each says and settles its own, since what the
+ * other couldn't save is still the other's to try again.
  */
 internal class OwnProblems(
     private val model: LiftAppModel,
 ) {
-    private val own = mutableSetOf<Any>()
+    private data class Own(
+        val by: OwnProblems,
+        val about: Any,
+    )
+
+    private val own = mutableSetOf<Own>()
 
     fun say(
         about: Any,
         problem: AppProblem,
     ) {
-        own += about
-        model.say(about, problem)
+        val mine = Own(this, about)
+        own += mine
+        model.say(mine, problem)
     }
 
     fun settle(about: Any) {
-        own -= about
-        model.settle(about)
+        val mine = Own(this, about)
+        own -= mine
+        model.settle(mine)
     }
 
     /** The ViewModel is cleared. */

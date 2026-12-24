@@ -2,7 +2,9 @@
   "askRecovery" : true,
   "forgotClass" : true,
   "gymSauna" : true,
+  "outOfStep" : true,
   "seedSampleData" : true,
   "sessionAt" : "rest-pause",
-  "startSession" : true
+  "startSession" : true,
+  "strengthBlock" : true
 }

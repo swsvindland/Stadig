@@ -11,6 +11,16 @@
   "draft" : {
     "id" : "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21",
     "injury" : {
+      "changes" : [
+        {
+          "exerciseID" : "leg-press",
+          "out" : false
+        },
+        {
+          "exerciseID" : "db-curl",
+          "out" : true
+        }
+      ],
       "note" : "Slipped on the stairs",
       "parts" : [
         {
@@ -32,6 +42,45 @@
     {
       "id" : "hotelGym",
       "label" : "Hotel gym"
+    }
+  ],
+  "exercises" : [
+    {
+      "exerciseID" : "barbell-back-squat",
+      "loads" : [
+        {
+          "joint" : "Knee",
+          "stress" : "high",
+          "stressLabel" : "high"
+        },
+        {
+          "joint" : "Lower back",
+          "stress" : "moderate",
+          "stressLabel" : "moderate"
+        }
+      ],
+      "name" : "Barbell Back Squat",
+      "out" : true
+    },
+    {
+      "exerciseID" : "db-curl",
+      "loads" : [
+
+      ],
+      "name" : "Dumbbell Curl",
+      "out" : true
+    },
+    {
+      "exerciseID" : "leg-press",
+      "loads" : [
+        {
+          "joint" : "Knee",
+          "stress" : "low",
+          "stressLabel" : "low"
+        }
+      ],
+      "name" : "Leg Press",
+      "out" : false
     }
   ],
   "food" : [

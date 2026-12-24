@@ -34,23 +34,26 @@ public struct ExerciseRecord: Sendable {
 
     /// Built from every set logged on it (`LiftAnalysis.history[exercise.id]`), read by its own load
     /// basis so less help on an assisted lift counts as progress.
-    public static func of(_ sets: [LoggedSet], exercise: Exercise, trust: TrustState) -> ExerciseRecord {
+    public static func of(_ sets: [LoggedSet], exercise: Exercise, trust: TrustState, timeZone: TimeZone = .current) -> ExerciseRecord {
         let own = sets.filter { $0.exerciseID == exercise.id }.sorted { $0.date < $1.date }
         let grouped = StrengthEstimator.sessions(own)
         let reading = trust.reading
         let work = own.filter { $0.kind.countsAsWork }
-        let trend = StrengthEstimator.sessionBests(work, basis: exercise.loadBasis, reading: reading).map { Point(day: $0.day, e1rm: $0.e1rm) }
+        let trend = StrengthEstimator.sessionBests(work, basis: exercise.loadBasis, reading: reading, timeZone: timeZone).map {
+            Point(day: $0.day, e1rm: $0.e1rm)
+        }
         // The best set of each session, so three sets from one good day don't hide every other.
         let bests = grouped.compactMap { session -> BestSet? in
             let candidates = session.filter { $0.kind.countsAsWork }
             let scored = candidates.map { BestSet(set: $0, e1rm: StrengthEstimator.estimate($0, basis: exercise.loadBasis, reading: reading)) }
             return scored.max(by: Self.worse)
         }
-        let current = StrengthEstimator.current(work, basis: exercise.loadBasis, trust: trust)
+        let current = StrengthEstimator.current(work, basis: exercise.loadBasis, trust: trust, timeZone: timeZone)
         let change: Double? =
             if trend.count >= 2, let first = trend.first?.e1rm, first > 0, let current { current / first - 1 } else { nil }
         return ExerciseRecord(
-            sessions: grouped.count, lastDone: own.last.map { Day($0.date) }, bestSets: Array(bests.sorted { Self.worse($1, $0) }.prefix(3)),
+            sessions: grouped.count, lastDone: own.last.map { Day($0.date, timeZone: timeZone) },
+            bestSets: Array(bests.sorted { Self.worse($1, $0) }.prefix(3)),
             trend: trend, current: current, change: change)
     }
 

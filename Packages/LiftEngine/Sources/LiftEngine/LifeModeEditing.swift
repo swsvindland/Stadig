@@ -8,6 +8,17 @@ public enum LifeModeChoice: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
+    /// The choice a period of this kind was made from.
+    public init(_ kind: LifeModeKind) {
+        self =
+            switch kind {
+            case .vacation: .vacation
+            case .crunch: .crunch
+            case .injury: .injury
+            case .illness: .illness
+            }
+    }
+
     /// A new period as its editor opens: a vacation a week from `today` for a week; a crunch from today for a
     /// week, with the default dials; an injury (no part yet, mild) or a head cold from today, open-ended.
     public func newPeriod(today: Day, app: AppID) -> LifeModePeriod {
@@ -81,11 +92,37 @@ extension Injury {
         public var out: Bool
     }
 
+    /// What a tap in the list asks for: an exercise set aside, or allowed. A draft of an injury holds these and not the lists they end up
+    /// in: an exercise's own page can change those while the draft is open, or waiting to be saved again.
+    public struct Change: Hashable, Sendable {
+        public var exerciseID: String
+        /// Set aside; else allowed.
+        public var out: Bool
+
+        public init(exerciseID: String, out: Bool) {
+            self.exerciseID = exerciseID
+            self.out = out
+        }
+    }
+
+    /// With each exercise in `changes` as they have it, and every other as it was.
+    public func applying(_ changes: [Change]) -> Injury {
+        var injury = self
+        for change in changes { injury.toggleOverride(for: change.exerciseID, currentlyExcluded: !change.out) }
+        return injury
+    }
+
+    /// `changes` with a tap on `exercise` in the list as they leave it. An exercise has one change, the last that was asked for.
+    public func tapping(_ exercise: Exercise, after changes: [Change]) -> [Change] {
+        let tapped = Change(exerciseID: exercise.id, out: !applying(changes).excludes(exercise))
+        return changes.filter { $0.exerciseID != exercise.id } + [tapped]
+    }
+
     /// The strength exercises it touches or that were taken out by hand, by name search, in library order.
     public func exercises(in catalog: ExerciseCatalog, matching query: String) -> [Listed] {
         catalog.of(kind: .strength)
-            .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
             .filter { affects($0) || removed.contains($0.id) }
+            .filter(ExerciseSearch.names(query))
             .map { exercise in
                 Listed(exercise: exercise, loads: exercise.joints.filter { joints.contains($0.joint) }, out: excludes(exercise))
             }

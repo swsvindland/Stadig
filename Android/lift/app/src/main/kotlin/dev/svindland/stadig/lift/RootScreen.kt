@@ -35,6 +35,7 @@ import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.shared.AppProblem
@@ -109,25 +110,29 @@ private fun Page(
         }
 
         is AppState.Ready -> {
-            if (state.status.onboarded) {
-                MainScreen(
-                    model,
-                    arguments,
-                    initial = arguments.firstBackStack(),
-                    sessionSheet = arguments.sessionSheet,
-                    sessionLook = arguments.sessionLook,
-                )
-            } else {
-                // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                val onboarding =
-                    viewModel {
-                        OnboardingViewModel(
-                            model,
-                            arguments.onboardingStep,
-                            { Locale.getDefault().toLanguageTag() },
-                        )
-                    }
-                OnboardingFlow(onboarding)
+            // Setup's last button gives its place to the tabs, and the second tap of a double tap would open the one under it. The
+            // button's own guard goes with the button. Around both, this one holds then and never on a launch.
+            Box(Modifier.ignoringSecondTap(state.status.onboarded, fromTheFirst = false)) {
+                if (state.status.onboarded) {
+                    MainScreen(
+                        model,
+                        arguments,
+                        initial = arguments.firstPages(),
+                        sessionSheet = arguments.sessionSheet,
+                        sessionLook = arguments.sessionLook,
+                    )
+                } else {
+                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
+                    val onboarding =
+                        viewModel {
+                            OnboardingViewModel(
+                                model,
+                                arguments.onboardingStep,
+                                { Locale.getDefault().toLanguageTag() },
+                            )
+                        }
+                    OnboardingFlow(onboarding)
+                }
             }
         }
     }
@@ -138,15 +143,16 @@ private fun Page(
 internal fun AppProblem.wordsRes(): Int = if (write) R.string.root_write_problem else R.string.root_read_problem
 
 /**
- * The back stack a launch starts on: Today, and with `-startSession` the session's page over it, or with `-todayPage` the assessment's.
- * A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open: the summary comes from the
- * status (F16).
+ * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
+ * Plan, and with `-startSession` the session's page over either. A debug launch that goes on to `-sessionAt summary` has finished its
+ * session, so there is no page to open: the summary comes from the status (F16).
  */
-private fun LaunchArguments.firstBackStack(): List<NavKey> =
-    when {
-        startSession && sessionAt != "summary" -> listOf(TodayKey, SessionKey)
-        todayPage == "assessment" -> listOf(TodayKey, AssessmentKey)
-        else -> listOf(TodayKey)
+private fun LaunchArguments.firstPages(): List<NavKey> =
+    buildList {
+        add(TodayKey)
+        if (todayPage == "assessment") add(AssessmentKey)
+        if (opensPlan) add(PlanKey)
+        if (startSession && sessionAt != "summary") add(SessionKey)
     }
 
 /** A store that wouldn't open or read: what happened in words, and a way to try again. */

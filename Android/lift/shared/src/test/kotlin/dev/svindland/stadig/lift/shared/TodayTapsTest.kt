@@ -8,7 +8,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -80,7 +83,11 @@ class TodayTapsTest {
         )
     }
 
-    private fun viewModel() = TodayViewModel(model, SavedStateHandle())
+    /** Today with its page showing, as it is until the job is cancelled. */
+    private fun TestScope.viewModel() = TodayViewModel(model, SavedStateHandle()).also { show(it) }
+
+    private fun TestScope.show(today: TodayViewModel): Job =
+        backgroundScope.launch(dispatcher) { today.state.collect {} }
 
     private fun TodayViewModel.effort(session: String): String? =
         state.value.screen
@@ -102,6 +109,42 @@ class TodayTapsTest {
             went = null,
             actionID = null,
         )
+
+    /** Each waits for the page to show the last, and there's no page to: the person has gone to Plan. None may wait there with them. */
+    @Test
+    fun whatWasTappedIsSentWithTodayHidden() =
+        runTest {
+            val today = TodayViewModel(model, SavedStateHandle())
+            val page = show(today)
+            val out = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            today.tapEffort(WEEK, UPPER, "easy")
+            today.tapRecovered(WEEK, "yes")
+            page.cancel()
+            out.complete(Unit)
+            assertEquals(mapOf(UPPER to "easy"), efforts)
+            assertEquals("yes", recovered)
+            // They're in, and Today is as quiet as any page that's hidden.
+            val asked = fake.todayCalls.size
+            revision += 1
+            model.refresh()
+            assertEquals(asked, fake.todayCalls.size)
+        }
+
+    /** It waits for a page that couldn't be read, and holds Today as asked for: another tab and back has nothing read. */
+    @Test
+    fun anAnswerThatWaitsIsSentOnceTheSessionEnds() =
+        runTest {
+            val today = TodayViewModel(model, SavedStateHandle())
+            val page = show(today)
+            repeat(2) { fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            revision += 1
+            model.refresh()
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertEquals(emptyMap(), efforts)
+            page.cancel()
+            today.sessionEnded()
+            assertEquals(mapOf(UPPER to "easy"), efforts)
+        }
 
     @Test
     fun aTapIsSentAsATap() =

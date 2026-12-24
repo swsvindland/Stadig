@@ -73,7 +73,7 @@ internal fun EditSetSheet(
         tag = "editSet.sheet",
         barLabel = stringResource(R.string.edit_cancel),
         barTag = "editSet.cancel",
-        // The sheet swiped away or backed out of is Cancel.
+        // The sheet swiped away or backed out of is Cancel. The sheet is down by then, so one that fails is said on the page.
         onDismiss = { send(about(SessionActions.EDIT_CANCEL)) },
         onBar = { send(about(SessionActions.EDIT_CANCEL)) },
         foot = {
