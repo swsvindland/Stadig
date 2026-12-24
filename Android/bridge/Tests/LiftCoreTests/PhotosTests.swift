@@ -62,6 +62,85 @@ extension LiftCoreSuites {
             #expect(try app.photoJPEG(photoID: id.uuidString) == Self.picture())
         }
 
+        /// Kept, it's answered as kept: told that it wasn't, the person would pick the picture again and have it twice. So nothing is read once
+        /// it's saved.
+        @Test func aKeptPhotoIsAnsweredWhateverIsReadAfter() throws {
+            let app = try Today.setUp()
+            app.beforeSave = { _ in app.beforeRead = { .storage("disk I/O error") } }
+            defer { (app.beforeSave, app.beforeRead) = (nil, nil) }
+            let id = try Self.add(app)
+            #expect(try app.database.ids(ProgressPhoto.self) == [id])
+        }
+
+        /// The app was closed while the picture was being picked. Read ahead of the save, the status still knows whose phone it is.
+        @Test func anAddCanBeTheFirstCall() throws {
+            let folder = try Today.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Today.seeded(in: folder)
+            let request = BridgeJSON.string(PhotoRequest(id: UUID().uuidString, pose: "front"))
+            let status: AppStatus = try Self.decoded(
+                app.addPhotoJSON(requestJSON: request, jpeg: Self.picture(), nowMillis: Self.now, zoneID: Today.oslo))
+            #expect(status.onboarded && status.revision == app.revision)
+            #expect(try Self.photos(app).count == 1)
+        }
+
+        /// The first time it's asked for, the list reads each photo. After that it's kept, without a picture in it, and asking again reads
+        /// none, through an add, a delete and an Undo too.
+        @Test func theListIsKeptWithoutPictures() throws {
+            let app = try Today.setUp()
+            let ids = try (0..<3).map { _ in try Self.add(app) }
+            #expect(app.photoList == nil)
+            #expect(try Self.photos(app).count == 3)
+            func expectNoPictures(_ count: Int, _ when: Comment) {
+                #expect(app.photoList?.count == count && app.photoList?.values.allSatisfy(\.jpeg.isEmpty) == true, when)
+            }
+            expectNoPictures(3, "read")
+            try Self.add(app)
+            expectNoPictures(4, "added")
+            try Records.ask(app, "delete", "photo", ids[0])
+            try Records.ask(app, "undo", "photo", ids[0])
+            expectNoPictures(4, "back")
+            app.beforeReadOf = { $0 is ProgressPhoto.Type ? .storage("read again") : nil }
+            #expect(try Self.photos(app).count == 4)
+        }
+
+        /// The add leaves the records to be read again, as every write does. With the photos among them, a hundred would be fifty megabytes each
+        /// time.
+        @Test func reloadReadsNoPhoto() throws {
+            let app = try Today.setUp()
+            try Self.add(app)
+            _ = try Self.photos(app)
+            var kinds: Set<String> = []
+            app.beforeReadOf = {
+                kinds.insert($0.kind)
+                return nil
+            }
+            _ = try app.statusJSON(nowMillis: Self.now, zoneID: Today.oslo)
+            #expect(kinds.contains(MeasurementRecord.kind) && !kinds.contains(ProgressPhoto.kind))
+        }
+
+        /// It's back whatever the read after it does, and the list finds it the next time.
+        @Test func anUndoWhoseReadFailsIsOnTheNextList() throws {
+            let app = try Today.setUp()
+            let ids = try (0..<2).map { _ in try Self.add(app) }
+            _ = try Self.photos(app)
+            try Records.ask(app, "delete", "photo", ids[0])
+            app.beforeReadOf = { $0 is ProgressPhoto.Type ? .storage("disk I/O error") : nil }
+            #expect(try Records.ask(app, "undo", "photo", ids[0]).done)
+            app.beforeReadOf = nil
+            #expect(try Set(Self.photos(app).map(\.id)) == Set(ids.map(\.uuidString)))
+        }
+
+        /// Gone from the store by another way than this delete.
+        @Test func aDeleteOfOneThatsGoneTakesItOffTheList() throws {
+            let app = try Today.setUp()
+            let id = try Self.add(app)
+            #expect(try Self.photos(app).count == 1)
+            try app.database.delete(ProgressPhoto.self, ids: [id], now: Self.date(Self.now))
+            #expect(try !Records.ask(app, "delete", "photo", id).done)
+            #expect(try Self.photos(app).isEmpty)
+        }
+
         /// Added, deleted, and the first one's lost answer asked for again: the delete stands, and so does its Undo. It stands as well once
         /// the Undo is gone, as it is when the app has been started again.
         @Test(arguments: [true, false]) func oneAskedForAgainAfterItsDeleteStaysDeleted(held: Bool) throws {

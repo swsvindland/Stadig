@@ -32,24 +32,21 @@ extension LiftApp {
         let pose: ProgressPhoto.Pose = try Self.named(request.pose, "pose")
         guard !jpeg.isEmpty else { throw .invalidRequest("There's no picture") }
         try restoreLive(moment)
+        // Read ahead of the save, for the status. Nothing is read again after it: a read that failed would report a photo that was kept as
+        // one that wasn't, and the picture picked again would be there twice.
+        _ = try current(moment)
         // One that's stored is this one again, its answer lost. Deleted since, it stays deleted.
         if try row(RecordKey(kind: .photo, id: id)) == nil {
             let photo = ProgressPhoto(id: id, day: moment.today, pose: pose, jpeg: Data(jpeg), updatedAt: moment.now)
             try save([photo])
             listed(photo)
         }
-        try refresh(moment)
         return BridgeJSON.string(status(moment))
     }
 
     /// A photo's picture, as it was kept; empty when it's gone.
     public func photoJPEG(photoID: String) throws(LiftCoreError) -> [UInt8] {
-        let id = try Self.id(photoID, "photo")
-        do {
-            return try database.get(ProgressPhoto.self, id: id).map { [UInt8]($0.jpeg) } ?? []
-        } catch {
-            throw LiftCoreError(error)
-        }
+        try get(ProgressPhoto.self, Self.id(photoID, "photo")).map { [UInt8]($0.jpeg) } ?? []
     }
 
     // MARK: The list
@@ -57,14 +54,14 @@ extension LiftApp {
     /// The photos without their pictures, read once. One that can't be read isn't among them, as on iOS.
     private func photos() throws(LiftCoreError) -> [UUID: ProgressPhoto] {
         if let photoList { return photoList }
-        var list: [UUID: ProgressPhoto] = [:]
+        let ids: [UUID]
         do {
-            for id in try database.ids(ProgressPhoto.self) {
-                if let photo = try database.get(ProgressPhoto.self, id: id) { list[id] = Self.withoutPicture(photo) }
-            }
+            ids = try database.ids(ProgressPhoto.self)
         } catch {
             throw LiftCoreError(error)
         }
+        var list: [UUID: ProgressPhoto] = [:]
+        for id in ids { list[id] = try get(ProgressPhoto.self, id).map(Self.withoutPicture) }
         photoList = list
         return list
     }
@@ -82,7 +79,7 @@ extension LiftApp {
     func relisted(_ id: UUID) {
         guard photoList != nil else { return }
         do {
-            photoList?[id] = try database.get(ProgressPhoto.self, id: id).map(Self.withoutPicture)
+            photoList?[id] = try get(ProgressPhoto.self, id).map(Self.withoutPicture)
         } catch {
             photoList = nil
         }

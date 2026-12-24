@@ -106,7 +106,11 @@ extension LiftApp {
 
     /// Whether the record is deleted and can be put back. It's held only once its deletion is written.
     private func delete<Record: StoredRecord>(_ type: Record.Type, _ key: RecordKey, _ moment: Moment) throws(LiftCoreError) -> Bool {
-        guard let row = try self.row(key), !row.deleted else { return lastDeleted[key] != nil }
+        guard let row = try self.row(key), !row.deleted else {
+            // Gone by another way than this one, it can be on the list of photos still.
+            if key.kind == .photo { unlisted(key.id) }
+            return lastDeleted[key] != nil
+        }
         // One a newer version of the app has saved isn't on any list here. A damaged one couldn't be put back.
         guard row.schemaVersion <= Record.schemaVersion, (try? row.restamped(moment.now)) != nil else { return false }
         try delete(type, ids: [key.id], now: moment.now)

@@ -111,6 +111,9 @@ public final class LiftApp {
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
 
+    /// Tests: called with each kind of record just before it's read, and can fail that read.
+    var beforeReadOf: ((any StoredRecord.Type) -> LiftCoreError?)?
+
     /// Tests: called with the type of each batch of records just before it is saved.
     var beforeSave: ((any StoredRecord.Type) -> Void)?
 
@@ -355,8 +358,19 @@ public final class LiftApp {
     }
 
     func all<Record: StoredRecord>(_ type: Record.Type) throws(LiftCoreError) -> [Record] {
+        if let failure = beforeReadOf?(type) { throw failure }
         do {
             return try database.all(type)
+        } catch {
+            throw LiftCoreError(error)
+        }
+    }
+
+    /// One record, for a kind too big to be read with the others.
+    func get<Record: StoredRecord>(_ type: Record.Type, _ id: UUID) throws(LiftCoreError) -> Record? {
+        if let failure = beforeReadOf?(type) { throw failure }
+        do {
+            return try database.get(type, id: id)
         } catch {
             throw LiftCoreError(error)
         }
