@@ -16,6 +16,18 @@ struct DayStateEditTests {
         #expect(DayStateEdit.choices(hasEntries: false) == [.fasting, .partial])
     }
 
+    /// A day gone by always is, an empty one too: whether it was a fast or nobody logged it is what's asked.
+    @Test func aDayIsAskedAboutOnceTheresSomethingToSay() {
+        func asks(_ day: Day, hasEntries: Bool = false, state: DayState? = nil) -> Bool {
+            DayStateEdit.asks(about: day, today: today, hasEntries: hasEntries, state: state)
+        }
+        #expect(asks(yesterday) && asks(yesterday, hasEntries: true) && asks(yesterday, state: .fasting))
+        #expect(!asks(today))
+        #expect(asks(today, hasEntries: true))
+        #expect(asks(today, state: .fasting), "so the mark can be taken back")
+        #expect(!asks(today.adding(days: 1)))
+    }
+
     @Test func aDayToComeCantBeMarked() {
         #expect(DayStateEdit.change(to: .complete, on: today.adding(days: 1), today: today, now: now, stored: []) == nil)
         #expect(DayStateEdit.change(to: .complete, on: today, today: today, now: now, stored: []) != nil)

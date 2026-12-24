@@ -6,6 +6,12 @@ public enum DayStateEdit {
     /// What a day can be marked: a day with food in it finished or partly logged, one with none a fast or not logged.
     public static func choices(hasEntries: Bool) -> [DayState] { hasEntries ? [.complete, .partial] : [.fasting, .partial] }
 
+    /// Whether `day` is asked how complete it is: with food in it or a mark on it, and always once it's gone by, when an empty one was
+    /// a fast or wasn't logged. An empty today isn't asked yet.
+    public static func asks(about day: Day, today: Day, hasEntries: Bool, state: DayState?) -> Bool {
+        hasEntries || state != nil || day < today
+    }
+
     /// What marking `day` does to the `stored` records, or taking its mark back with a nil `state`. Nil for a day to come: it isn't
     /// done, fasted or anything else yet. `delete` are the day's records now, of which two devices can each have made one; `save` is
     /// the one to write, under the first's id.

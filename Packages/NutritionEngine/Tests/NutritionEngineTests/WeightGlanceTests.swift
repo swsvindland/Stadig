@@ -37,6 +37,16 @@ struct WeightGlanceTests {
         #expect(glance([weighIn(95, daysAgo: 0, excluded: true)]) == .weighIn(last: nil))
     }
 
+    /// Asked for on any day, but not while away: then the tile is only there once there's a reading today.
+    @Test func awayItsThereOnlyOnceWeighed() {
+        let modes: [DailyTargets.Mode?] = [nil, .assessment, .phase, .dietBreak, .bulkDeload, .crunch, .illness, .vacation, .own]
+        let weighed = glance([weighIn(82, daysAgo: 0)])
+        #expect(modes.allSatisfy { weighed.isShown(mode: $0) })
+        for asking in [glance([]), glance([weighIn(82.4, daysAgo: 1)]), glance([weighIn(95, daysAgo: 0, excluded: true)])] {
+            #expect(modes.filter { !asking.isShown(mode: $0) } == [.illness, .vacation])
+        }
+    }
+
     @Test func theVerdictEndsALine() {
         #expect(PhasePace.Verdict.onPace.asEnding == "on pace")
         #expect(PhasePace.Verdict.faster.asEnding == "faster than planned")
