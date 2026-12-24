@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -196,8 +197,8 @@ class CorrectionRefusalTest {
     }
 
     /**
-     * Save lets go of the focus, which Android gives to the sheet's handle, and Enter there is Cancel. The refused number is the only sign
-     * that nothing was saved, so the second of two quick ones would take the correction away unsaid.
+     * Save has the focus as it's pressed, and keeps it. If the sheet's handle got it, Enter there would be Cancel, and the refused number is
+     * the only sign that nothing was saved: the second of two quick ones would take the correction away unsaid.
      */
     @Test
     fun aSecondEnterOnSaveKeepsTheCorrection() {
@@ -213,8 +214,12 @@ class CorrectionRefusalTest {
         rule.onNodeWithTag("editSet.sheet").performKeyInput { pressKey(Key.Enter) }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(listOf(SessionActions.EDIT_SAVE), actions())
-        assertTrue(exists("editSet.sheet"))
+        assertEquals(
+            "Swift takes the second as it does a double tap's",
+            List(2) { SessionActions.EDIT_SAVE },
+            actions(),
+        )
+        rule.onNodeWithTag("editSet.save").assertIsFocused()
     }
 
     /** The reason that's said is the last one's, so its stepper is the one to scroll to, wherever the other is. */

@@ -131,8 +131,10 @@ And 2026-12-22 (what gets slower as the history grows, both apps, `claude/app-pe
   - The watch's page looks as before, with its clock. Its image has no language but English.
   - Not seen: an Android older than 17 (no other image is installed here). That its data has no English for Norway or France is from a Java of 2021, whose `en-NO` writes "1,601.5" and has twelve hours.
 - 2026-12-24, where the focus goes in an Android sheet as what's pressed lets go of it (`claude/android-apps`), on this checkout's emulator (Android 17, 320 by 640 dp), with the phone's own Enter sent to throwaway tests and then the ones that stayed (`SheetFrameTest`, `CorrectionRefusalTest`):
-  - After Undo, Save, Try again, a row with a switch or a value and one that opens a page, Android gives it to the first thing in the sheet's window: Material's handle, over the bar. Enter there closes the sheet. Before the hold on Enter, two quick ones on Save in "Correct a set" with a refused number sent Save and then Cancel.
-  - With the hold, a second Enter within 300 ms presses nothing. One after that closes the sheet: left so, as the focus shows on the handle.
+  - After Undo, Save, Try again, a row with a switch or a value and one that opens a page, Android gave it to the first thing in the sheet's window: Material's handle, over the bar. Enter there closes the sheet. Two quick ones on Save in "Correct a set" with a refused number sent Save and then Cancel.
+  - A step let go of it too. With the phone's own Enter on the reps' + in "Correct a set", twice and a second apart: 5 became 6, and then the sheet closed and the correction was gone. Now that what's pressed lets go of a field alone, both presses count and the focus stays on the +.
+  - Undo, a row that opens a page and a Try again under way can't keep it. There a second Enter within 300 ms presses nothing, and one after that closes the sheet: left so, as the focus shows on the handle.
+  - A field tells its whole box as the focus's place, not its caret. The keyboard lifts a short sheet with a field in it 235 dp as it comes up.
   - Not tried: a real keyboard. The keys were a test's, which go the same way from the sheet's window on.
 - 2026-12-24, how long Android's snackbar with Undo stays (`claude/android-apps`), on this checkout's emulator (Android 17, 320 by 640 dp) with a throwaway test that logged when it went, by the phone's clock, and looked for 24 s:
   - As the emulator comes: gone at 10 s. With "Time to take action" at a minute (`accessibility_interactive_ui_timeout_ms` 60000): still up at 24 s.

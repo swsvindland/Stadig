@@ -608,7 +608,7 @@ class SheetFrameTest {
     }
 
     /**
-     * As what had the focus goes, or lets go of it, Android gives it to the first thing in the window. In a sheet that's Material's handle,
+     * As what had the focus goes, or can't have it any more, Android gives it to the first thing in the window. In a sheet that's Material's handle,
      * over the bar, and a press on that closes the sheet. This presses Enter on [tag] and, within a double tap's time, on whatever has the
      * focus by then. The last, in good time, shows that it was the handle.
      */
@@ -657,7 +657,7 @@ class SheetFrameTest {
         assertASecondEnterLeavesTheSheetOpen("$FIRST's row", listOf("from $FIRST"))
     }
 
-    /** What lets go of the focus as it's pressed, with the sheet still up after. What Save holds was refused, or can't be saved. */
+    /** What lets go of a field as it's pressed, with the sheet still up after. What Save holds was refused, or can't be saved. */
     @Composable
     private fun Correction() {
         modes = LocalInputModeManager.current
@@ -681,23 +681,68 @@ class SheetFrameTest {
         }
     }
 
-    private fun assertASecondEnterLeavesTheCorrection(tag: String) {
+    /** A field is all a press lets go of. The button that's pressed with a key has the focus itself: the next Enter is for it too. */
+    private fun assertItKeepsTheFocus(tag: String) {
         host { Correction() }
-        assertASecondEnterLeavesTheSheetOpen(tag, listOf(tag))
+        useTheKeys()
+        rule.letADoubleTapPass()
+        enter(tag)
+        rule.waitForIdle()
+        rule.onNodeWithTag(tag).assertIsFocused()
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        assertEquals(listOf(tag, tag), told)
+        rule.onNodeWithTag(tag).assertIsFocused()
     }
 
     @Test
-    fun aSecondEnterOnSaveLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("save")
-
-    /** It can't be pressed while it's under way. */
-    @Test
-    fun aSecondEnterOnTryAgainLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("again")
+    fun saveKeepsTheFocus() = assertItKeepsTheFocus("save")
 
     @Test
-    fun aSecondEnterOnASwitchLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("switch")
+    fun aSwitchKeepsTheFocus() = assertItKeepsTheFocus("switch")
 
     @Test
-    fun aSecondEnterOnARowWithAValueLeavesTheSheetOpen() = assertASecondEnterLeavesTheCorrection("value")
+    fun aRowWithAValueKeepsTheFocus() = assertItKeepsTheFocus("value")
+
+    /** It can't be pressed while it's under way, and so it can't have the focus. */
+    @Test
+    fun aSecondEnterOnTryAgainLeavesTheSheetOpen() {
+        host { Correction() }
+        assertASecondEnterLeavesTheSheetOpen("again", listOf("again"))
+    }
+
+    /** It has the focus all along, but in another place each time. */
+    @Test
+    fun aButtonThatItsOwnPressPushesDownIsPressedAgain() {
+        var rows by mutableIntStateOf(0)
+        host {
+            modes = LocalInputModeManager.current
+            PageSheet("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = ::dismiss) {
+                repeat(rows) { Box(Modifier.fillMaxWidth().height(60.dp)) }
+                Box(
+                    Modifier
+                        .testTag("add")
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { rows += 1 },
+                )
+                // As tall as the window already: a short sheet grows upwards, and the button would stay in its place.
+                Box(Modifier.fillMaxWidth().height(900.dp))
+            }
+        }
+        useTheKeys()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        enter("add")
+        val before = bounds("add")
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("It's clear of where it was", bounds("add").top > before.bottom)
+        rule.onNodeWithTag("sheet").performKeyInput { pressKey(Key.Enter) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(2, rows)
+    }
 
     /** It's Tab that took the focus to the bar's word. */
     @Test
@@ -706,15 +751,15 @@ class SheetFrameTest {
         useTheKeys()
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
-        enter("save")
+        enter("again")
         rule.mainClock.advanceTimeBy(50)
         for (key in listOf(Key.Tab, Key.Enter)) rule.onNodeWithTag("sheet").performKeyInput { pressKey(key) }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(listOf("save", "bar"), told)
+        assertEquals(listOf("again", "bar"), told)
     }
 
-    /** The field grows and keeps the focus: that's no other place. */
+    /** The keyboard comes up as they're typed and lifts the sheet: the field is in another place, with the focus it had. */
     @Test
     fun twoNewLinesAreBothTyped() {
         var typed by mutableStateOf(TextFieldValue())

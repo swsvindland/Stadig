@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -25,6 +24,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
@@ -125,7 +125,7 @@ internal fun CorrectCardioSheet(
             )
         },
     ) {
-        val sheetFocus = LocalFocusManager.current
+        val leaveField = rememberLeavingAField()
         SheetHeading(eyebrow = stringResource(R.string.edit_cardio_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
@@ -143,7 +143,7 @@ internal fun CorrectCardioSheet(
             numbers,
             CardioEntry(screen = SCREEN, refused = refused) { action, field, step, text ->
                 // A step first sends what is open in a field.
-                if (action !in TYPED_ACTIONS) sheetFocus.clearFocus()
+                if (action !in TYPED_ACTIONS) leaveField()
                 send(
                     SessionRequest.of(
                         action,
@@ -176,7 +176,7 @@ internal fun CorrectCardioSheet(
                 chosen = true,
                 screen = SCREEN,
                 onRate = {
-                    sheetFocus.clearFocus()
+                    leaveField()
                     tap(SessionActions.EDIT_RATING, rating = it.raw)
                 },
             )

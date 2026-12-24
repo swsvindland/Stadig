@@ -7,9 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import dev.svindland.stadig.design.InkButton
+import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.lift.R
 
 /**
@@ -27,7 +27,7 @@ internal fun CorrectionSave(
     refusedStepper: BringIntoViewRequester,
     onSave: () -> Unit,
 ) {
-    val focus = LocalFocusManager.current
+    val leaveField = rememberLeavingAField()
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     RefusalNews(news, reason, refusedStepper) { announcement = announcement.say(it) }
     Box {
@@ -36,7 +36,7 @@ internal fun CorrectionSave(
             enabled = enabled,
             testTag = "$screen.save",
             onClick = {
-                focus.clearFocus()
+                leaveField()
                 onSave()
             },
         )
