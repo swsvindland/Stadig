@@ -422,6 +422,25 @@ class ExercisePageTest {
         assertEquals(emptyList<String>(), given())
     }
 
+    /** Nor does a link in its credit put the browser over the session. */
+    @Test
+    fun aPageOnItsWayOutOpensNoBrowser() {
+        val browser = Browser().also(instrumentation::addMonitor)
+        this.browser = browser
+        seed("-startSession")
+        rule.setContent { host.Pages(TodayKey, SessionKey, ExerciseKey("cat-cow")) }
+        waitFor("settings.drawingCredit")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("library.close").performClick()
+        rule.mainClock.advanceTimeBy(FADING)
+        val link = creditText().let { it.getLinkAnnotations(0, it.length).first().item as LinkAnnotation.Url }
+        rule.runOnUiThread { follow(link) }
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil("the page goes", 15_000) { !exists("library.detail") }
+        assertEquals(emptyList<String>(), browser.asked.map { it.dataString })
+    }
+
     /** Where the middle of [tag] is in the host, which fills the window. */
     private fun middle(tag: String): Offset {
         val corner =

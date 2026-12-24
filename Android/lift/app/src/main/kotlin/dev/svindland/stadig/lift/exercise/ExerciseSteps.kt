@@ -133,19 +133,23 @@ internal fun Hairline(modifier: Modifier = Modifier) {
 
 /**
  * What the drawings' licence asks for: who made them, the original, the licence, and that they're changed. iOS has it among Settings'
- * credits, which aren't here yet (P167).
+ * credits, which aren't here yet (P167). Its links open while the page is [onTop]: one that's fading would put the browser over the page
+ * that comes back.
  */
 @Composable
-internal fun DrawingCredit(modifier: Modifier = Modifier) {
+internal fun DrawingCredit(
+    onTop: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     var noApp by rememberSaveable { mutableStateOf<String?>(null) }
     // When a page last opened: the browser takes a moment to come up, and a second tap would open it twice.
     var opened by remember { mutableLongStateOf(-ONE_TAP_MILLIS) }
     val words =
-        remember(resources) {
+        remember(resources, onTop) {
             linked(resources.getText(R.string.exercise_drawing_credit)) { url ->
-                if (SystemClock.uptimeMillis() - opened >= ONE_TAP_MILLIS) {
+                if (onTop() && SystemClock.uptimeMillis() - opened >= ONE_TAP_MILLIS) {
                     noApp = url.takeUnless(context::openPage)
                     if (noApp == null) opened = SystemClock.uptimeMillis()
                 }

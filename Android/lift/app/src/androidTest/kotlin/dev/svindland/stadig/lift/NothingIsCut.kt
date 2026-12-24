@@ -18,6 +18,7 @@ import dev.svindland.stadig.lift.shared.LoadView
 import dev.svindland.stadig.lift.shared.PartView
 import dev.svindland.stadig.lift.shared.SetLineView
 import dev.svindland.stadig.lift.shared.WeightUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
@@ -38,7 +39,19 @@ internal fun isCut(layout: TextLayoutResult): Boolean {
         (0 until layout.lineCount).any { layout.getLineRight(it) > paragraph.width + 0.5f }
 }
 
-/** The node's bounds sit inside the screen's, and no text in it is laid out cut off. */
+/**
+ * What a text's lines break inside of: each line but the first that doesn't start where a word does, with the end of the one before
+ * it, as "Bodyweight × 1|2". Nothing of it is cut off, so [isCut] passes it.
+ */
+internal fun brokenWords(layout: TextLayoutResult): List<String> {
+    val text = layout.layoutInput.text.text
+    return (1 until layout.lineCount)
+        .map(layout::getLineStart)
+        .filter { start -> text[start - 1].let { it == '\u00A0' || !(it.isWhitespace() || it in "-–—/") } }
+        .map { text.take(it) + "|" + text.drop(it) }
+}
+
+/** The node's bounds sit inside the screen's, and no text in it is laid out cut off or broken inside a word. */
 internal fun ComposeTestRule.assertUncut(
     tag: String,
     index: Int = 0,
@@ -66,6 +79,7 @@ internal fun ComposeTestRule.assertUncut(
                     "max lines ${layout.multiParagraph.didExceedMaxLines})",
                 isCut(layout),
             )
+            assertEquals("$tag: a word is broken", emptyList<String>(), brokenWords(layout))
             assertFalse(
                 "$tag: '$said' is clipped by what holds it (${at.boundsInRoot} of ${unclipped(at)})",
                 isClippedByAncestor(at),
@@ -110,7 +124,7 @@ internal fun assertInside(
 
 /**
  * [assertUncut] for something taller than the screen, as a card is at large text: each text in it is brought into view by itself, laid
- * out whole and shown whole.
+ * out whole, with no word broken, and shown whole.
  */
 internal fun ComposeTestRule.assertTextsUncut(
     tag: String,
@@ -134,6 +148,7 @@ internal fun ComposeTestRule.assertTextsUncut(
         for (layout in results) {
             val said = layout.layoutInput.text.text
             assertFalse("$tag: '$said' is cut off (${layout.size} in ${layout.layoutInput.constraints})", isCut(layout))
+            assertEquals("$tag: a word is broken", emptyList<String>(), brokenWords(layout))
         }
         assertFalse("$tag: a text is clipped (${node.boundsInRoot} of ${unclipped(node)})", isClippedByAncestor(node))
     }
@@ -145,6 +160,36 @@ internal val DROP_SETS =
         dropSet(82.5 to 8, 57.5 to 8, 40.0 to 7),
         dropSet(102.5 to 12, 72.5 to 10, 50.0 to 8),
     )
+
+/** Sets as anyone logs them, the longest a lift without drops gets: each is read at a glance on one line. */
+internal val EVERYDAY_SETS =
+    listOf(
+        everyday(LoadView(LoadKind.Bodyweight, null, WeightUnit.Kg), 12),
+        everyday(LoadView(LoadKind.PerHand, 22.5, WeightUnit.Kg), 12),
+        everyday(LoadView(LoadKind.External, 102.5, WeightUnit.Kg), 12),
+        everyday(LoadView(LoadKind.External, 60.0, WeightUnit.Kg), 8),
+    )
+
+private fun everyday(
+    load: LoadView,
+    reps: Int,
+) = SetLineView(kind = LineKind.Load, seconds = null, reps = reps, load = load, parts = emptyList(), plus = false)
+
+/** A phone a page is laid out for. A text's widths come out a little different at each density. */
+internal data class Phone(
+    val width: Int,
+    val density: Float,
+    val fontScale: Float,
+)
+
+/** The emulator's own pixels to a point, most phones' and a sharper one's, which the pictures are taken at. */
+internal val DENSITIES = listOf(1f, 420f / 160f, 540f / 160f)
+
+/** A narrow phone and a usual one, at every density and each of [scales]. */
+internal fun phones(vararg scales: Float): List<Phone> =
+    scales.flatMap { scale ->
+        listOf(320, 360).flatMap { width -> DENSITIES.map { Phone(width, it, scale) } }
+    }
 
 private fun dropSet(
     first: Pair<Double, Int>,

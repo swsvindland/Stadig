@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -51,13 +52,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -399,8 +404,8 @@ internal fun Tick(
 }
 
 /**
- * One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip), beside the value or, where the text is large,
- * under it. A logged set of strength opens for a correction.
+ * One set: its number, its value, and what it is now (a rating, Skipped, Now or a chip), beside the value or under it ([ValueLine]). A
+ * logged set of strength opens for a correction.
  */
 @Composable
 private fun SetRow(
@@ -439,25 +444,28 @@ private fun SetRow(
             base.testTag("session.setRow")
         }
     val current = row.state == RowState.Now || row.state == RowState.UpNext
-    val large = largeText()
     Column(
         modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SetNumber(number, state)
-            if (row.state == RowState.Skipped) {
+        if (row.state == RowState.Skipped) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SetNumber(number, state)
                 BasicText(
                     stringResource(SharedR.string.live_other_skipped),
                     modifier = Modifier.weight(1f),
                     style = TextStyle(fontSize = 15.sp, color = Ink.text3.resolve()),
                 )
-            } else {
-                Value(LiveText.setLineRuns(row.line, strings, locale), quiet = !current, Modifier.weight(1f))
             }
-            if (!large) SetMark(row, Modifier)
+        } else {
+            ValueLine(
+                LiveText.setLineRuns(row.line, strings, locale),
+                quiet = !current,
+                gap = 12.dp,
+                lead = { SetNumber(number, state) },
+                under = 42.dp,
+            ) { SetMark(row) }
         }
-        if (large) SetMark(row, Modifier.padding(start = 42.dp))
         // What the last rating changed: under the set it changed, during the rest as after it.
         row.note?.let {
             BasicText(
@@ -476,16 +484,64 @@ private fun SetRow(
 
 /** What a set is now: the rating it was given, that it's the one up, or what there is to know of one to come. Nothing for one skipped. */
 @Composable
-private fun SetMark(
-    row: SetRowView,
-    modifier: Modifier,
-) {
+private fun SetMark(row: SetRowView) {
     when (row.state) {
-        RowState.Logged -> row.ratingLabel?.let { RatingMark(row.rating, it, modifier) }
+        RowState.Logged -> row.ratingLabel?.let { RatingMark(row.rating, it) }
         RowState.Skipped -> Unit
-        RowState.Now -> Chip(stringResource(R.string.session_now), accent = true, modifier)
-        RowState.UpNext -> Chip(stringResource(R.string.session_up_next), accent = true, modifier)
-        RowState.Open -> row.chip?.let { Chip(LiveText.chip(it, strings()), accent = false, modifier) }
+        RowState.Now -> Chip(stringResource(R.string.session_now), accent = true)
+        RowState.UpNext -> Chip(stringResource(R.string.session_up_next), accent = true)
+        RowState.Open -> row.chip?.let { Chip(LiveText.chip(it, strings()), accent = false) }
+    }
+}
+
+/**
+ * A set's value with what's said of it, its [mark], at the end of the line, as iOS has them. The mark goes under the value where the text
+ * is large, and where the value beside it would have to be smaller than iOS makes it: a rep-out beside "As many as you can" on a narrow
+ * phone. [lead] is what comes before both, and [under] how far in the mark starts when it's under.
+ */
+@Composable
+internal fun ValueLine(
+    runs: List<LiveText.Run>,
+    quiet: Boolean,
+    gap: Dp,
+    modifier: Modifier = Modifier,
+    lead: @Composable () -> Unit = {},
+    under: Dp = 0.dp,
+    mark: @Composable () -> Unit,
+) {
+    val large = largeText()
+    val words = valueWords(runs, quiet)
+    val measurer = rememberTextMeasurer()
+    val figures: @Composable () -> Unit = { Value(runs, quiet) }
+    Layout(contents = listOf(lead, figures, mark), modifier = modifier) { (leads, values, marks), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val before = leads.firstOrNull()?.measure(loose)
+        val start = if (before == null) 0 else before.width + gap.roundToPx()
+        val room = (constraints.maxWidth - start).coerceAtLeast(0)
+        val beside = marks.firstOrNull()?.let { room - gap.roundToPx() - it.maxIntrinsicWidth(Constraints.Infinity) }
+        val stacked = beside != null && (large || measurer.width(words, MIN_SCALE) > beside)
+        val value = values.first().measure(loose.copy(maxWidth = if (stacked || beside == null) room else beside))
+        val inset = under.roundToPx()
+        val said =
+            marks.firstOrNull()?.measure(
+                if (stacked) loose.copy(maxWidth = (constraints.maxWidth - inset).coerceAtLeast(0)) else loose,
+            )
+        // One line is in the middle of a row that is taller, as a best set's is.
+        val besides = if (stacked) 0 else maxOf(said?.height ?: 0, constraints.minHeight)
+        val line = maxOf(before?.height ?: 0, value.height, besides)
+        val below = line + UNDER_GAP.roundToPx()
+        val height = if (stacked) below + (said?.height ?: 0) else line
+        layout(constraints.maxWidth, height.coerceAtLeast(constraints.minHeight)) {
+            before?.placeRelative(0, (line - before.height) / 2)
+            value.placeRelative(start, (line - value.height) / 2)
+            said?.let {
+                if (stacked) {
+                    it.placeRelative(inset, below)
+                } else {
+                    it.placeRelative(constraints.maxWidth - it.width, (line - it.height) / 2)
+                }
+            }
+        }
     }
 }
 
@@ -499,61 +555,94 @@ private fun SetMark(
 internal fun Value(
     runs: List<LiveText.Run>,
     quiet: Boolean,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
-    val figure = (if (quiet) Ink.text2 else Ink.text).resolve()
-    val small = Ink.text2.resolve()
-
-    // The small words are in em of the figure's size, so shrinking the line shrinks both together.
-    fun words(text: (String) -> String) =
-        buildAnnotatedString {
-            for (run in runs) {
-                if (run.figure) {
-                    append(text(run.text))
-                } else {
-                    withStyle(
-                        SpanStyle(fontSize = SMALL_EM.em, fontWeight = FontWeight.SemiBold, color = small),
-                    ) { append(text(run.text)) }
-                }
-            }
-        }
-    val style =
-        TextStyle(
-            fontSize = FIGURE_SP.sp,
-            fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum",
-            color = figure,
-        )
+    val words = valueWords(runs, quiet)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val least = if (largeText()) 1f else MIN_SCALE
     BoxWithConstraints(modifier) {
         val room = constraints.maxWidth
-        val whole = words { it }
-        val fits =
-            remember(whole, style, density, least, room) {
-                val smallest = style.copy(fontSize = (FIGURE_SP * least).sp)
-                measurer.measure(whole, smallest, softWrap = false, maxLines = 1).size.width <= room
-            }
+        val fits = remember(words, density, least, room) { measurer.width(words, least) <= room }
         if (fits) {
             BasicText(
-                whole,
+                words.whole,
                 maxLines = 1,
-                style = style,
+                style = words.style,
                 autoSize = TextAutoSize.StepBased(minFontSize = (FIGURE_SP * MIN_SCALE).sp, maxFontSize = FIGURE_SP.sp),
             )
         } else {
-            val parts = words { it.replace(WITHIN_A_PART, "\u00A0") }
-            val sized =
-                remember(parts, style, density, room) {
-                    val widest = measurer.measure(parts, style).multiParagraph.minIntrinsicWidth
-                    // A pixel less, since a smaller size isn't smaller by exactly as much.
-                    val scale = ((room - 1) / widest).coerceIn(PART_MIN_SCALE, 1f)
-                    style.copy(fontSize = with(density) { (FIGURE_SP.sp.toPx() * scale).toSp() })
-                }
-            BasicText(parts, style = sized)
+            BasicText(words.parts, style = remember(words, density, room) { measurer.sizedFor(words, room) })
         }
     }
+}
+
+/** A value's text: [whole] is for one line, and [parts] breaks only before a burst or a drop. */
+private data class ValueWords(
+    val whole: AnnotatedString,
+    val parts: AnnotatedString,
+    val style: TextStyle,
+) {
+    /** The small words are in em of the figure's size, so this shrinks both together. */
+    fun at(scale: Float) = style.copy(fontSize = (FIGURE_SP * scale).sp)
+}
+
+@Composable
+private fun valueWords(
+    runs: List<LiveText.Run>,
+    quiet: Boolean,
+): ValueWords {
+    val figure = (if (quiet) Ink.text2 else Ink.text).resolve()
+    val small = Ink.text2.resolve()
+    return remember(runs, figure, small) {
+        fun words(text: (String) -> String) =
+            buildAnnotatedString {
+                for (run in runs) {
+                    if (run.figure) {
+                        append(text(run.text))
+                    } else {
+                        withStyle(
+                            SpanStyle(fontSize = SMALL_EM.em, fontWeight = FontWeight.SemiBold, color = small),
+                        ) { append(text(run.text)) }
+                    }
+                }
+            }
+        ValueWords(
+            whole = words { it },
+            parts = words { it.replace(WITHIN_A_PART, "\u00A0") },
+            style =
+                TextStyle(
+                    fontSize = FIGURE_SP.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                    color = figure,
+                ),
+        )
+    }
+}
+
+/** How wide the whole value is on one line at [scale]. */
+private fun TextMeasurer.width(
+    words: ValueWords,
+    scale: Float,
+): Int = measure(words.whole, words.at(scale), softWrap = false, maxLines = 1).size.width
+
+/**
+ * The size at which no part of the value is broken in [room] pixels, the full one if that will do. A smaller text isn't narrower by
+ * exactly as much, so what the widths give is where to begin, and it's laid out to see.
+ */
+private fun TextMeasurer.sizedFor(
+    words: ValueWords,
+    room: Int,
+): TextStyle {
+    fun holds(style: TextStyle): Boolean {
+        val laidOut = measure(words.parts, style, constraints = Constraints(maxWidth = room))
+        return (1 until laidOut.lineCount).all { words.parts[laidOut.getLineStart(it) - 1] == ' ' }
+    }
+    if (holds(words.style)) return words.style
+    var scale = (room / measure(words.parts, words.style).multiParagraph.minIntrinsicWidth).coerceIn(SMALLEST_SCALE, 1f)
+    while (scale > SMALLEST_SCALE && !holds(words.at(scale))) scale -= SCALE_STEP
+    return words.at(scale)
 }
 
 /** A space in a value that isn't the one before a burst ("+ 4") or a drop ("→ 40 × 7"), the only places where a line may end. */
@@ -563,15 +652,18 @@ private const val FIGURE_SP = 20f
 private const val SMALL_EM = 13f / FIGURE_SP
 private const val MIN_SCALE = 0.7f
 
-/** A rep-out beside "As many as you can" on a narrow phone gets less than 0.7, so that its "+" stays with it. */
-private const val PART_MIN_SCALE = 0.5f
+/** Where looking for a size ends, for a row with next to no room: nothing a phone leaves a value comes near it. */
+private const val SMALLEST_SCALE = 0.2f
+private const val SCALE_STEP = 0.01f
+
+/** Between a value and the mark under it. */
+private val UNDER_GAP = 2.dp
 
 /** A rating's dot and its label, which says it in words too: the dot is never the only mark. */
 @Composable
 private fun RatingMark(
     rating: String?,
     label: String,
-    modifier: Modifier,
 ) {
     val dot =
         when (rating) {
@@ -581,7 +673,6 @@ private fun RatingMark(
             else -> Ink.text3
         }.resolve()
     Row(
-        modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
