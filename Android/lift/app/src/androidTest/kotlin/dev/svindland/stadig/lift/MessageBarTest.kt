@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -97,6 +98,82 @@ class MessageBarTest {
     fun nothingIsCutAtTwiceTheText() {
         host(fontScale = 2f)
         rule.assertUncut("other.problem")
+    }
+
+    private var refused by mutableStateOf(false)
+
+    /**
+     * What an app says as its root does: something that can be tried again, and once it's [refused] something that can't, with the same
+     * words so that only the button is another. Trying again is what has it refused.
+     */
+    private fun hostOneThatIsRefused(fontScale: Float) {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                StadigTheme(accent = Ink.macro) {
+                    val again =
+                        MessageButton("Try again", "other.again") {
+                            taps += "again"
+                            refused = true
+                        }
+                    val said =
+                        RootProblem(
+                            refused,
+                            WORDS,
+                            testTag = "other.problem",
+                            dismiss = MessageButton("Dismiss", "other.leave") { taps += "leave" },
+                            tryAgain = again.takeUnless { refused },
+                        )
+                    RootPage(said, undo = null, Modifier.requiredWidth(320.dp)) {}
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun place(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun assertDismissStaysWithoutTryAgain(fontScale: Float) {
+        hostOneThatIsRefused(fontScale)
+        val bar = place("other.problem")
+        val dismiss = place("other.leave")
+        val again = place("other.again")
+        rule.runOnUiThread { refused = true }
+        rule.waitForIdle()
+        rule.onNodeWithTag("other.again").assertDoesNotExist()
+        // The words are there to give the place its width: a reader doesn't find them.
+        rule.onNodeWithText("Try again").assertDoesNotExist()
+        assertEquals("Dismiss", dismiss, place("other.leave"))
+        assertEquals("The bar", bar, place("other.problem"))
+        rule.assertUncut("other.problem")
+        // Where Try again was there's nothing to press.
+        rule.letADoubleTapPass()
+        rule.onRoot().performTouchInput { click(again.center) }
+        rule.runOnIdle { assertEquals(emptyList<String>(), taps) }
+        rule.onNodeWithTag("other.leave").performClick()
+        rule.runOnIdle { assertEquals(listOf("leave"), taps) }
+    }
+
+    /** What can't be tried again has Dismiss alone, where it is with both: a finger on its way to Try again doesn't send it away. */
+    @Test
+    fun whatCantBeTriedAgainHasDismissWhereItWas() = assertDismissStaysWithoutTryAgain(fontScale = 1f)
+
+    @Test
+    fun soItHasAtTwiceTheText() = assertDismissStaysWithoutTryAgain(fontScale = 2f)
+
+    /** The second tap of a double tap on Try again, when the answer is one that can't be: it isn't for the new message. */
+    @Test
+    fun aSecondTapAsItsRefusedPressesNothing() {
+        hostOneThatIsRefused(fontScale = 1f)
+        rule.letADoubleTapPass()
+        val again = place("other.again").center
+        rule.onRoot().performTouchInput { click(again) }
+        rule.waitForIdle()
+        val dismiss = place("other.leave").center
+        for (at in listOf(again, dismiss)) rule.onRoot().performTouchInput { click(at) }
+        rule.runOnIdle { assertEquals(listOf("again"), taps) }
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("other.leave").performClick()
+        rule.runOnIdle { assertEquals(listOf("again", "leave"), taps) }
     }
 
     private companion object {
