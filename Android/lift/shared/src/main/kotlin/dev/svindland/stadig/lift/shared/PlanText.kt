@@ -66,7 +66,7 @@ object PlanText {
     fun weekDone(
         week: PlanWeekView,
         strings: Strings,
-    ): String? = week.planned?.let { strings.plural(R.plurals.plan_this_week_done, it, week.done, it) }
+    ): String? = week.planned?.let { strings.get(R.string.plan_this_week_done, week.done, it) }
 
     /** What a session took, "52 min", or about what one to come will, "~60 min". */
     fun sessionMinutes(
@@ -367,11 +367,10 @@ object PlanText {
         plan: NextBlockPlanView,
         strings: Strings,
     ): String =
-        strings.plural(
-            R.plurals.next_block_length,
-            plan.loadingWeeks,
-            plan.loadingWeeks,
-            plan.days.size,
+        strings.get(
+            R.string.next_block_length,
+            strings.plural(R.plurals.next_block_weeks, plan.loadingWeeks, plan.loadingWeeks),
+            strings.plural(R.plurals.next_block_days, plan.days.size, plan.days.size),
             plan.minutes,
         )
 

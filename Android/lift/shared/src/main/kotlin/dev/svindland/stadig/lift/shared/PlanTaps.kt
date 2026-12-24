@@ -60,12 +60,7 @@ internal class PlanTaps(
     /** The newest tap about each thing, until it's answered. */
     private val newest = mutableMapOf<PlanAnswer, PlanTap>()
 
-    /** The tap that asks for [answer]: the one that's out already when that says the same. */
-    fun send(answer: PlanAnswer): PlanTap {
-        val out = newest[answer.about]
-        if (out != null && out.answer == answer && !out.dismissed) return out
-        return PlanTap(answer).also(::send)
-    }
+    fun send(answer: PlanAnswer): PlanTap = PlanTap(answer).also(::send)
 
     private fun send(tap: PlanTap) {
         val about = tap.answer.about

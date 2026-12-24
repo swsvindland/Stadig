@@ -127,6 +127,25 @@ class ExerciseViewModelTest {
             )
         }
 
+    /** The two buttons are two answers to one thing: when the second works, the first has nothing left to say. */
+    @Test
+    fun theOtherAnswerSettlesOneThatFailed() =
+        runTest {
+            val exercise = viewModel()
+            val pairs =
+                listOf<(Boolean) -> Unit>(
+                    { exercise.setAside(it) },
+                    { exercise.ruleOut(KNEE, it) },
+                )
+            for (tap in pairs) {
+                fake.planTapAnswers += STORAGE
+                tap(false)
+                assertNotNull(world.model.problem.value)
+                tap(true)
+                assertNull(world.model.problem.value)
+            }
+        }
+
     /** "Set aside", and back before the answer: a save that failed is said on the page under it. */
     @Test
     fun whatFailedIsSaidThoughItsPageHasGone() =

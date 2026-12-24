@@ -122,7 +122,7 @@ extension Injury {
     public func exercises(in catalog: ExerciseCatalog, matching query: String) -> [Listed] {
         catalog.of(kind: .strength)
             .filter { affects($0) || removed.contains($0.id) }
-            .filter { ExerciseSearch.names($0, query) }
+            .filter(ExerciseSearch.names(query))
             .map { exercise in
                 Listed(exercise: exercise, loads: exercise.joints.filter { joints.contains($0.joint) }, out: excludes(exercise))
             }

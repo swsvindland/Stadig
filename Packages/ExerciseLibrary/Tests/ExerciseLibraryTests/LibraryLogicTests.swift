@@ -172,8 +172,8 @@ struct SearchTests {
     /// For a list that's narrowed as it's typed: the name as it's written, whatever its marks and capitals.
     @Test func aNameHasTheQueryInIt() throws {
         let row = try #require(ExerciseLibrary.byID["t-bar-row"])
-        for query in ["", "  ", "T-Bar", "t bar", "BAR ROW", "-bar "] { #expect(ExerciseSearch.names(row, query), "\(query)") }
-        for query in ["row bar", "tbar", "rwo", "ж", "-"] { #expect(!ExerciseSearch.names(row, query), "\(query)") }
+        for query in ["", "  ", "T-Bar", "t bar", "BAR ROW", "-bar "] { #expect(ExerciseSearch.names(query)(row), "\(query)") }
+        for query in ["row bar", "tbar", "rwo", "ж", "-"] { #expect(!ExerciseSearch.names(query)(row), "\(query)") }
     }
 
     @Test func matchDropsWordsItCantPlace() {

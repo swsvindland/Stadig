@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Plan's words, the next block's and an exercise's page's, each iOS's own. -->
 
     <!-- Plan (PlanView.swift). Over its title: "Current block · ends 20 Dec". -->
@@ -32,10 +32,8 @@
     <string name="plan_less">Less of it: %1$s</string>
     <!-- This week's sessions. "~60 min" is one to come; its dot is only read, as Planned. -->
     <string name="plan_this_week">This week</string>
-    <plurals name="plan_this_week_done">
-        <item quantity="one">%1$d of %2$d done</item>
-        <item quantity="other">%1$d of %2$d done</item>
-    </plurals>
+    <!-- The same words for any number: "1 of 3 done". -->
+    <string name="plan_this_week_done" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="plan_minutes">%1$d min</string>
     <string name="plan_minutes_about">~%1$d min</string>
     <string name="plan_session_done">Done</string>
@@ -103,10 +101,16 @@
     <string name="next_block_waiting">Rebuilt for its start, %1$s, from your settings and Stadig Macro\'s plan as they are now.</string>
     <string name="next_block_in_place">Rebuilt from today, from your settings and Stadig Macro\'s plan as they are now.</string>
     <string name="next_block_cut_short">Rebuilt from %1$s, from your settings and Stadig Macro\'s plan as they are now. The block running now stops there, and what you\'ve done in it stays in History.</string>
+    <!-- "4 weeks + deload · 3 days a week · 60 min" -->
+    <string name="next_block_length">%1$s · %2$s · %3$d min</string>
+    <plurals name="next_block_weeks">
+        <item quantity="one">%1$d week + deload</item>
+        <item quantity="other">%1$d weeks + deload</item>
+    </plurals>
     <!-- iOS always says days, whatever the count. -->
-    <plurals name="next_block_length">
-        <item quantity="one">%1$d week + deload · %2$d days a week · %3$d min</item>
-        <item quantity="other">%1$d weeks + deload · %2$d days a week · %3$d min</item>
+    <plurals name="next_block_days">
+        <item quantity="one">%1$d day a week</item>
+        <item quantity="other">%1$d days a week</item>
     </plurals>
     <string name="next_block_why">Why?</string>
     <string name="next_block_hide_why">Hide why</string>

@@ -266,6 +266,7 @@ class PlanTextTest {
     @Test
     fun nothingToReplan() {
         val nothing = golden<NextBlockScreen>("next-block-nothing.json")
+        assertEquals("Replan", PlanText.nextBlockEyebrow(nothing, replan = true, strings))
         assertEquals("Nothing to replan", PlanText.nextBlockTitle(nothing, strings))
         assertEquals(
             "An assessment isn't replanned: the next block is planned from your settings when it comes.",
@@ -279,6 +280,8 @@ class PlanTextTest {
         assertEquals("4 weeks + deload · 3 days a week · 60 min", PlanText.nextBlockLength(three, strings))
         val one = three.copy(loadingWeeks = 1)
         assertEquals("1 week + deload · 3 days a week · 60 min", PlanText.nextBlockLength(one, strings))
+        val single = three.copy(days = three.days.take(1))
+        assertEquals("4 weeks + deload · 1 day a week · 60 min", PlanText.nextBlockLength(single, strings))
         val (upper, lower) = nextPlan.days
         assertEquals("57 min · +8 min mobility", PlanText.nextBlockDayMinutes(upper, strings))
         assertEquals("60 min", PlanText.nextBlockDayMinutes(lower, strings))

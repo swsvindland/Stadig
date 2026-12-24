@@ -149,23 +149,62 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
-        /// The person went back and put something right before trying again: what they finish with is what's kept, as after a relaunch.
-        @Test func aCorrectionAfterAFinishThatFailedIsKept() throws {
-            for failing in [Gym.kind, LiftSettings.kind] {
-                let app = try LiftApp(path: "", inMemory: true)
-                app.beforeSave = { type in
-                    if type.kind == failing { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
-                }
-                #expect(throws: LiftCoreError.self) { try Self.finish(app) }
+        /// A finish that fails as `failing` is to be saved. The store works again after it.
+        static func fail(_ app: LiftApp, at failing: String, _ answers: OnboardingAnswers = answers) {
+            app.beforeSave = { type in
+                if type.kind == failing { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+            }
+            #expect(throws: LiftCoreError.self) { try finish(app, answers) }
+            app.beforeSave = nil
+        }
 
-                app.beforeSave = nil
+        /// Wherever a finish can fail once it has saved something.
+        static let halfway = [MeasurementRecord.kind, Gym.kind, LiftSettings.kind, Mesocycle.kind]
+
+        /// The person went back and put something right before trying again: what they finish with is what's kept, as after a relaunch.
+        @Test(arguments: halfway) func aCorrectionAfterAFinishThatFailedIsKept(failing: String) throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            Self.fail(app, at: failing)
+            var answers = Self.answers
+            (answers.bodyweightKg, answers.equipment, answers.heightCm, answers.daysPerWeek) = (82, "homeGym", 185, 4)
+            #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
+            #expect(try app.database.all(MeasurementRecord.self).map(\.measurements.weightKg) == [82])
+            let profiles = try app.database.all(ProfileRecord.self).map(\.profile)
+            #expect(profiles.map(\.equipment) == [.homeGym] && profiles.map(\.heightCm) == [185])
+            #expect(try app.database.all(Gym.self).map(\.apparatus) == [Gym.preset(.homeGym, unit: .kg).apparatus])
+            // The block is planned from what was put right.
+            #expect(try app.database.all(Mesocycle.self).map(\.days.count) == [4])
+        }
+
+        /// A waist that was given, and taken back before trying again, isn't one the person said: the day has what it had before setup.
+        @Test(arguments: halfway.dropFirst()) func aWaistClearedAfterAFinishThatFailedGoes(failing: String) throws {
+            let earlier = BodyMeasurements(day: Self.december12, waistCm: 91, hipsCm: 96)
+            for stored in [nil, earlier] {
+                let app = try LiftApp(path: "", inMemory: true)
+                if let stored { try app.database.save([MeasurementRecord(stored, updatedAt: Self.noonDate.addingTimeInterval(-3600))]) }
                 var answers = Self.answers
-                (answers.bodyweightKg, answers.equipment, answers.heightCm) = (82, "homeGym", 185)
+                answers.waistCm = 84
+                Self.fail(app, at: failing, answers)
+                #expect(try app.database.all(MeasurementRecord.self).map(\.measurements.waistCm) == [84])
+
+                answers.waistCm = nil
                 #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
-                #expect(try app.database.all(MeasurementRecord.self).map(\.measurements.weightKg) == [82], "Failed at the \(failing)")
-                let profiles = try app.database.all(ProfileRecord.self).map(\.profile)
-                #expect(profiles.map(\.equipment) == [.homeGym] && profiles.map(\.heightCm) == [185], "Failed at the \(failing)")
-                #expect(try app.database.all(Gym.self).map(\.apparatus) == [Gym.preset(.homeGym, unit: .kg).apparatus])
+                let kept = try app.database.all(MeasurementRecord.self).map(\.measurements)
+                #expect(kept.map(\.waistCm) == [stored?.waistCm] && kept.map(\.hipsCm) == [stored?.hipsCm] && kept.map(\.weightKg) == [80])
+            }
+        }
+
+        /// The same with nothing given at all: a measurement setup made goes, and one that was there is as it was.
+        @Test func aMeasurementClearedAfterAFinishThatFailedGoes() throws {
+            let earlier = BodyMeasurements(day: Self.december12, weightKg: 79, hipsCm: 96)
+            for stored in [nil, earlier] {
+                let app = try LiftApp(path: "", inMemory: true)
+                if let stored { try app.database.save([MeasurementRecord(stored, updatedAt: Self.noonDate.addingTimeInterval(-3600))]) }
+                Self.fail(app, at: Mesocycle.kind)
+                var answers = Self.answers
+                (answers.bodyweightKg, answers.waistCm, answers.shouldersCm) = (nil, nil, nil)
+                #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
+                #expect(try app.database.all(MeasurementRecord.self).map(\.measurements) == [stored].compactMap(\.self))
             }
         }
 

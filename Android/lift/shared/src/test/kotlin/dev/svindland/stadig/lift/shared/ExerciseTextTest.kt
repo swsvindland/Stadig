@@ -3,7 +3,6 @@ package dev.svindland.stadig.lift.shared
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** An exercise's page in iOS's words (LibraryView.swift, ExerciseFacts.swift, ExerciseGuideSteps.swift). */
@@ -142,15 +141,15 @@ class ExerciseTextTest {
     /** A hold has no reps, rest or cost to speak of. */
     @Test
     fun aDrillsFacts() {
-        val facts = ExerciseText.facts(drill.facts, strings).associate { it.title to it.value }
-        assertNotNull(drill.facts.eachSetSeconds)
         assertEquals(
-            LiveText.duration(checkNotNull(drill.facts.eachSetSeconds), strings),
-            facts["Each set"],
+            listOf(
+                "Each set" to "45 s",
+                "Sides" to "One at a time",
+                "Also called" to "Rear-Foot-Elevated Hip Flexor Stretch",
+                "Also helps" to "Hips",
+            ),
+            ExerciseText.facts(drill.facts, strings).map { it.title to it.value },
         )
-        assertNull(facts["Reps"])
-        assertNull(facts["Rest"])
-        assertNull(facts["Failure"])
     }
 
     @Test

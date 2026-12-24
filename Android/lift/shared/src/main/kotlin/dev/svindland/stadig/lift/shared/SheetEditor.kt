@@ -20,6 +20,11 @@ data class SheetState<out Screen>(
     val done: Boolean = false,
     /** A change is on its way to Swift, or failed and is still to go: [screen] doesn't have what Swift makes of it yet. */
     val waiting: Boolean = false,
+    /**
+     * What the person asked to save couldn't be any more, so nothing was, and [screen] has what took its place. The sheet says so, and
+     * a second tap there is of the button that was under it before. Until they ask for this one.
+     */
+    val another: Boolean = false,
 )
 
 /** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */

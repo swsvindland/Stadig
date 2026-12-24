@@ -49,12 +49,13 @@ public enum ExerciseSearch {
         return out.trimmingCharacters(in: .whitespaces)
     }
 
-    /// Whether an exercise's name has the query in it as it's written, folded: no shorthand and no typos, for a list that is narrowed
-    /// rather than ranked. Any name does while nothing is typed; none has one of other letters.
-    public static func names(_ exercise: Exercise, _ query: String) -> Bool {
-        guard query.contains(where: { !$0.isWhitespace }) else { return true }
+    /// Tells the exercises whose name has the query in it, for a list that's narrowed as it's typed and not ranked. A hyphen counts as
+    /// the space it's often typed as, so "t bar" is in "T-Bar Row"; "tbar" isn't, and neither is shorthand or a slip. With nothing typed
+    /// every name does, and with nothing in it that a name is made of ("-", "ж"), none.
+    public static func names(_ query: String) -> (Exercise) -> Bool {
+        guard query.contains(where: { !$0.isWhitespace }) else { return { _ in true } }
         let wanted = fold(query)
-        return !wanted.isEmpty && fold(exercise.name).contains(wanted)
+        return { !wanted.isEmpty && fold($0.name).contains(wanted) }
     }
 
     /// A light plural stemmer, applied to both sides of a match so it only has to be consistent.

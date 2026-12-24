@@ -44,7 +44,10 @@ class PlanDayViewModel(
         val slotID: String,
         /** Ends as it closes, and with the page. */
         val scope: CoroutineScope,
-    )
+    ) {
+        /** Its options are being read. */
+        var reading = false
+    }
 
     private var opening: Opening? = null
 
@@ -105,9 +108,14 @@ class PlanDayViewModel(
         readOptions(open)
     }
 
+    /** One read is out at a time: Try again, tapped twice, asks once. */
     private fun readOptions(open: Opening) {
+        if (open.reading) return
+        open.reading = true
         open.scope.launch {
-            when (val answer = model.programSwap(ProgramSwapRequest(mesocycleID, dayID, open.slotID))) {
+            val answer = model.programSwap(ProgramSwapRequest(mesocycleID, dayID, open.slotID))
+            open.reading = false
+            when (answer) {
                 is BridgeResult.Ok -> {
                     if (answer.value.current == null) return@launch done()
                     sheet.update { it?.copy(screen = answer.value, problem = null) }

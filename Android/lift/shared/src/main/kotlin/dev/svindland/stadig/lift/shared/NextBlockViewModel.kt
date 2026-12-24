@@ -18,20 +18,32 @@ import kotlinx.coroutines.withContext
  * The sheet that plans the next block, or rebuilds one that's planned (a replan), over whichever tab is showing.
  *
  * Swift keeps the plan on screen by its id, and Start names it, so what was read is what's saved. The id lives in [handle] with which
- * sheet it is: a recreated process shows the same plan. Closing forgets it, and the next opening plans anew, as iOS does (P219).
+ * sheet it is: screens that are made again show the same plan. Swift has it in memory alone, so in a new process it's planned again, and
+ * the sheet shows that one, by its own id. Closing forgets it, and the next opening plans anew, as iOS does (P219).
  *
- * One request is out at a time. A Start that's out when the sheet is closed still goes. If it then fails, the root says so, and its Try
- * again sends the same plan; if it finds that another plan is needed, the sheet opens on that one, since nothing was started.
+ * One request is out at a time. A Start or an answer to the question that's out when the sheet is closed still goes. If it then fails,
+ * the root says so, and its Try again sends the same. If a Start finds that another plan is needed, the sheet opens on that one, since
+ * nothing was started.
  */
 class NextBlockViewModel(
     private val model: LiftAppModel,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
+    /** A request that saves something: one thing, however often it's sent. */
+    private class Write(
+        val request: NextBlockRequest,
+    ) {
+        var out = false
+
+        /** The person let go of it after it failed: if it's out again already and fails, that isn't said. */
+        var dismissed = false
+    }
+
     private val sheet = MutableStateFlow<SheetState<NextBlockScreen>?>(null)
 
     /**
      * Null while it's closed. It's [SheetState.done] once the plan is saved: the page takes the sheet down, and calls [close] once it
-     * has.
+     * has. It's [SheetState.another] when the plan that was to start couldn't be any more, and it shows the one that's needed now.
      */
     val state: StateFlow<SheetState<NextBlockScreen>?> = sheet.asStateFlow()
 
@@ -45,11 +57,8 @@ class NextBlockViewModel(
     /** Counts the openings: an answer to a request from an older one isn't for the sheet that's shown. */
     private var opening = 0
 
-    /** A Start is out from a sheet that has been closed since. */
-    private var resending = false
-
-    /** The person let go of the Start that failed: if it's out again already and fails, that isn't said. */
-    private var dismissed = false
+    /** The opening whose plan is being read. */
+    private var reading = 0
 
     init {
         handle.get<Boolean>(REPLAN_KEY)?.let(::begin)
@@ -57,7 +66,7 @@ class NextBlockViewModel(
 
     /**
      * Opens the sheet, to rebuild a block with [replan] or else to plan the next one. The one that's open already stays as it is: two
-     * taps before it covers the page. A Start that failed before is let go once this sheet has a plan of its own.
+     * taps before it covers the page. What failed before is let go once this sheet has a plan of its own.
      */
     fun open(replan: Boolean) {
         if (handle.get<Boolean>(REPLAN_KEY) == replan) return
@@ -73,15 +82,13 @@ class NextBlockViewModel(
 
     /** The question's answer, by the id of one of its [NextBlockScreen.phases]. It's saved, and the plan comes back. */
     fun answer(phase: String) {
-        if (canSend) send("phase", phase = phase)
+        if (canSend) send(Write(NextBlockRequest(PHASE, rebuilds.value, phase, previewID = null)), from = opening)
     }
 
     /** Saves the plan on screen. */
     fun start() {
         val plan = sheet.value?.screen?.plan ?: return
-        if (!canSend) return
-        dismissed = false
-        send(START, previewID = plan.previewID)
+        if (canSend) send(Write(NextBlockRequest(START, rebuilds.value, phase = null, plan.previewID)), from = opening)
     }
 
     /** There's a screen to answer, and nothing is out or done. */
@@ -100,95 +107,114 @@ class NextBlockViewModel(
         rebuilds.value = replan
     }
 
-    private fun read() = send("show", previewID = handle[PREVIEW_KEY])
-
-    private fun send(
-        action: String,
-        phase: String? = null,
-        previewID: String? = null,
-    ) {
-        val request = NextBlockRequest(action, rebuilds.value, phase, previewID)
-        sheet.update { it?.copy(saving = action != "show") }
+    /** One is out at a time: Try again, tapped twice, asks once. */
+    private fun read() {
+        if (reading == opening) return
+        reading = opening
         val from = opening
         viewModelScope.launch {
+            val request = NextBlockRequest("show", rebuilds.value, phase = null, previewID = handle[PREVIEW_KEY])
+            val answer = model.nextBlock(request)
+            if (from != opening || sheet.value == null) return@launch
+            reading = 0
+            when (answer) {
+                is BridgeResult.Ok -> {
+                    take(answer.value)
+                }
+
+                is BridgeResult.Failed -> {
+                    val problem = AppProblem(answer.problem, write = false, again = ::read)
+                    sheet.update { it?.copy(problem = problem) }
+                }
+            }
+        }
+    }
+
+    /** Sends what the sheet of the opening [from] asks, which waits for it; null for what's tried again when that has gone. */
+    private fun send(
+        write: Write,
+        from: Int?,
+    ) {
+        write.out = true
+        write.dismissed = false
+        if (from != null) sheet.update { it?.copy(saving = true) }
+        viewModelScope.launch {
             // What was asked for is saved though the screens go meanwhile.
-            val answer = withContext(NonCancellable) { model.nextBlock(request) }
+            val answer = withContext(NonCancellable) { model.nextBlock(write.request) }
             if (!isActive) return@launch
-            if (from == opening && sheet.value != null) heard(request, answer) else heardAfterClosing(request, answer)
-        }
-    }
-
-    private fun heard(
-        request: NextBlockRequest,
-        answer: BridgeResult<NextBlockScreen>,
-    ) {
-        when (answer) {
-            is BridgeResult.Ok -> {
-                take(answer.value)
-            }
-
-            is BridgeResult.Failed -> {
-                val problem =
-                    when (request.action) {
-                        START -> notStarted(request, answer.problem)
-                        "phase" -> AppProblem(answer.problem, write = true) { answer(checkNotNull(request.phase)) }
-                        else -> AppProblem(answer.problem, write = false, again = ::read)
-                    }
-                sheet.update { it?.copy(problem = problem, saving = false) }
+            write.out = false
+            val shown = from == opening && sheet.value != null
+            when (answer) {
+                is BridgeResult.Ok -> worked(write.request, answer.value, shown)
+                is BridgeResult.Failed -> failed(write, answer.problem, shown)
             }
         }
     }
 
-    /** Shows [screen], and keeps its plan's id for a recreate. One that's saved has nothing to come back to. */
-    private fun take(screen: NextBlockScreen) {
-        problems.settle(START)
-        if (screen.done) forget() else handle[PREVIEW_KEY] = screen.plan?.previewID
-        sheet.value = SheetState(screen, problem = null, saving = false, done = screen.done)
-    }
-
-    /** Only a Start still matters, and with the sheet open again by now, only that it worked: there's another plan to read there. */
-    private fun heardAfterClosing(
+    private fun worked(
         request: NextBlockRequest,
-        answer: BridgeResult<NextBlockScreen>,
+        screen: NextBlockScreen,
+        shown: Boolean,
     ) {
-        if (request.action != START) return
-        resending = false
-        if (answer is BridgeResult.Ok && answer.value.done) return problems.settle(START)
-        if (sheet.value != null) return
-        when (answer) {
-            is BridgeResult.Ok -> {
+        problems.settle(request.action)
+        val another = request.action == START && !screen.done
+        when {
+            shown -> {
+                take(screen, another)
+            }
+
+            // Nothing was started, and nobody would know. With the sheet open again there's a plan, or a question, to read there.
+            another && sheet.value == null -> {
                 opened(request.replan)
-                take(answer.value)
-            }
-
-            is BridgeResult.Failed -> {
-                notStarted(request, answer.problem)
+                take(screen, another = true)
             }
         }
     }
 
     /** Said on the model too: closing the sheet doesn't take it back, and the root's words are there then. */
-    private fun notStarted(
-        request: NextBlockRequest,
+    private fun failed(
+        write: Write,
         what: BridgeProblem,
-    ): AppProblem {
-        val problem = AppProblem(what, write = true, letGo = ::letGo) { startAgain(request) }
-        if (!dismissed) problems.say(START, problem)
-        return problem
+        shown: Boolean,
+    ) {
+        val problem = AppProblem(what, write = true, letGo = { letGo(write) }) { sendAgain(write) }
+        if (shown) sheet.update { it?.copy(problem = problem, saving = false) }
+        // The sheet was opened again meanwhile, and has a plan of its own.
+        val over = !shown && sheet.value?.screen?.plan != null
+        if (!write.dismissed && !over) problems.say(write.request.action, problem)
     }
 
-    /** On the sheet, the plan it shows. Once that's closed, the one that was read there. */
-    private fun startAgain(request: NextBlockRequest) {
-        if (sheet.value != null) return start()
-        if (resending) return
-        resending = true
-        dismissed = false
-        rebuilds.value = request.replan
-        send(START, previewID = request.previewID)
+    /** Shows [screen], and keeps its plan's id for screens made again. One that's saved has nothing to come back to. */
+    private fun take(
+        screen: NextBlockScreen,
+        another: Boolean = false,
+    ) {
+        // A plan of its own to start, which has the question answered. A question, or nothing to replan, is no plan to start instead.
+        if (screen.plan != null) {
+            problems.settle(START)
+            problems.settle(PHASE)
+        }
+        if (screen.done) forget() else handle[PREVIEW_KEY] = screen.plan?.previewID
+        sheet.value = SheetState(screen, problem = null, saving = false, done = screen.done, another = another)
     }
 
-    private fun letGo() {
-        dismissed = true
+    /** From the sheet it was sent from while that's open, and else by itself. */
+    private fun sendAgain(write: Write) {
+        if (write.out) return
+        val asked = sheet.value?.screen
+        val open =
+            when (write.request.action) {
+                START -> asked?.plan != null && asked.plan.previewID == write.request.previewID
+                else -> asked?.phases?.any { it.id == write.request.phase } == true
+            }
+        when {
+            !open || rebuilds.value != write.request.replan -> send(write, from = null)
+            canSend -> send(write, from = opening)
+        }
+    }
+
+    private fun letGo(write: Write) {
+        write.dismissed = true
         sheet.update { if (it?.problem?.write == true) it.copy(problem = null) else it }
     }
 
@@ -203,7 +229,8 @@ class NextBlockViewModel(
         const val REPLAN_KEY = "plan.replan"
         const val PREVIEW_KEY = "plan.previewID"
 
-        /** The request that saves a plan, and what a failed one is said about. */
+        /** The requests that save something, and what one that failed is said about. */
         const val START = "start"
+        const val PHASE = "phase"
     }
 }

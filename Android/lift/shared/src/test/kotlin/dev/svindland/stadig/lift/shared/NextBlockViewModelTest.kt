@@ -136,24 +136,28 @@ class NextBlockViewModelTest {
             assertFalse(sheet.replan.value)
         }
 
-    /** Another block was started since, or a setting moved: what was read isn't what would be saved. */
+    /** Another block was started since, or a setting moved: what was read isn't what would be saved, and the sheet can say so. */
     @Test
     fun aNewPlanInsteadOfDoneStaysOpen() =
         runTest {
             val handle = SavedStateHandle()
             val sheet = viewModel(handle)
             sheet.open(replan = false)
+            assertEquals(false, sheet.state.value?.another)
             kept = null
             sheet.start()
             assertEquals("plan-2", sheet.shown)
             assertEquals(false, sheet.state.value?.done)
             assertEquals(false, sheet.state.value?.saving)
+            assertEquals(true, sheet.state.value?.another)
             // The new one is on screen now, for a recreate and for Start.
             assertEquals("plan-2", viewModel(recreated(handle)).shown)
             sheet.start()
             assertEquals(listOf("plan-2"), started)
+            assertEquals(false, sheet.state.value?.another)
         }
 
+    /** The screens were made again, and Swift still has the plan. */
     @Test
     fun aRecreateAsksForTheSamePlan() =
         runTest {
@@ -163,6 +167,24 @@ class NextBlockViewModelTest {
             assertEquals("plan-1", again.shown)
             assertTrue(again.replan.value)
             assertEquals(request("show", replan = true, previewID = "plan-1"), fake.nextBlockCalls.last())
+        }
+
+    /** Swift keeps the plan in memory, so it went with the process: the sheet comes back with one that's made now, to start by its own id. */
+    @Test
+    fun aNewProcessPlansAgain() =
+        runTest {
+            val handle = SavedStateHandle()
+            viewModel(handle).open(replan = true)
+            kept = null
+            val saved = recreated(handle)
+            val again = viewModel(saved)
+            assertEquals(request("show", replan = true, previewID = "plan-1"), fake.nextBlockCalls.last())
+            assertEquals("plan-2", again.shown)
+            // Nobody had asked for the one that's lost.
+            assertEquals(false, again.state.value?.another)
+            assertEquals("plan-2", viewModel(recreated(saved)).shown)
+            again.start()
+            assertEquals(listOf("plan-2"), started)
         }
 
     /** Killed between the plan being saved and the sheet hearing of it. */
@@ -271,9 +293,14 @@ class NextBlockViewModelTest {
             assertFalse(problem.write)
             // The sheet says it, and it goes with the sheet.
             assertNull(world.model.problem.value)
+            val hold = CompletableDeferred<Unit>()
+            fake.nextBlockHold = hold
             problem.again()
+            problem.again()
+            hold.complete(Unit)
             assertEquals("plan-1", sheet.shown)
             assertNull(sheet.state.value?.problem)
+            assertEquals(2, fake.nextBlockCalls.size)
         }
 
     @Test
@@ -296,6 +323,101 @@ class NextBlockViewModelTest {
             problem.again()
             assertEquals(request("phase", phase = "cutting"), fake.nextBlockCalls.last())
             assertEquals("plan-1", sheet.shown)
+            assertNull(world.model.problem.value)
+        }
+
+    /** It's a save, so the root says it once the sheet has gone, and it's tried again from there. */
+    @Test
+    fun aPhaseThatFailsAfterTheSheetIsClosedIsSaid() =
+        runTest {
+            asksPhase = true
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            val hold = CompletableDeferred<Unit>()
+            fake.nextBlockHold = hold
+            fake.nextBlockAnswers += STORAGE
+            sheet.answer("cutting")
+            sheet.close()
+            hold.complete(Unit)
+            assertEquals(
+                true,
+                world.model.problem.value
+                    ?.write,
+            )
+            assertNull(sheet.state.value)
+            world.model.tryAgain()
+            assertEquals(request("phase", phase = "cutting"), fake.nextBlockCalls.last())
+            assertNull(world.model.problem.value)
+            // Its plan is for a sheet that's closed: the next opening asks for its own.
+            assertNull(sheet.state.value)
+            assertFalse(asksPhase)
+        }
+
+    /** Asked again, the question is answered there, and the older answer doesn't come back after it. */
+    @Test
+    fun anotherAnswerLetsAnOlderPhaseGo() =
+        runTest {
+            asksPhase = true
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += STORAGE
+            sheet.answer("cutting")
+            sheet.close()
+            sheet.open(replan = false)
+            assertNotNull(world.model.problem.value)
+            sheet.answer("bulking")
+            assertNull(world.model.problem.value)
+            assertEquals("plan-1", sheet.shown)
+        }
+
+    /** Asked elsewhere, or known by now: the sheet has a plan, so there's no question for the older answer. */
+    @Test
+    fun aPlanLetsAnOlderPhaseGo() =
+        runTest {
+            asksPhase = true
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += STORAGE
+            sheet.answer("cutting")
+            sheet.close()
+            asksPhase = false
+            sheet.open(replan = false)
+            assertEquals("plan-1", sheet.shown)
+            assertNull(world.model.problem.value)
+        }
+
+    /** The other sheet asks the same question. What's tried again is the first one's, and its plan isn't shown there. */
+    @Test
+    fun anOlderPhaseIsntTheOtherSheets() =
+        runTest {
+            asksPhase = true
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += STORAGE
+            sheet.answer("cutting")
+            sheet.close()
+            sheet.open(replan = true)
+            world.model.tryAgain()
+            assertEquals(request("phase", phase = "cutting"), fake.nextBlockCalls.last())
+            assertNull(sheet.shown)
+            assertNull(world.model.problem.value)
+        }
+
+    /** The message is of the first tap: closing it says nothing of the one that's on its way. */
+    @Test
+    fun dismissingAnOlderStartLeavesANewerOne() =
+        runTest {
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += listOf(STORAGE, STORAGE)
+            sheet.start()
+            val hold = CompletableDeferred<Unit>()
+            fake.nextBlockHold = hold
+            sheet.start()
+            world.model.dismiss()
+            sheet.close()
+            hold.complete(Unit)
+            assertNotNull(world.model.problem.value)
         }
 
     @Test
@@ -359,8 +481,56 @@ class NextBlockViewModelTest {
             sheet.close()
             hold.complete(Unit)
             assertEquals("plan-2", sheet.shown)
+            assertEquals(true, sheet.state.value?.another)
             assertTrue(sheet.replan.value)
             assertEquals("plan-2", viewModel(recreated(handle)).shown)
+        }
+
+    /** A question isn't a plan to start instead: the one that was read still waits, and Try again still sends it. */
+    @Test
+    fun aSheetWithoutAPlanLeavesAnOlderStart() =
+        runTest {
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += STORAGE
+            sheet.start()
+            sheet.close()
+            asksPhase = true
+            sheet.open(replan = false)
+            assertNotNull(world.model.problem.value)
+            asksPhase = false
+            val hold = CompletableDeferred<Unit>()
+            fake.nextBlockHold = hold
+            world.model.tryAgain()
+            world.model.tryAgain()
+            hold.complete(Unit)
+            assertEquals(2, fake.nextBlockCalls.count { it == request("start", previewID = "plan-1") })
+            assertEquals(listOf("plan-1"), started)
+            assertNull(world.model.problem.value)
+            // The question is still there: what was started isn't what this sheet asked for.
+            assertEquals(false, sheet.state.value?.done)
+        }
+
+    /** A Start that was out as the sheet was opened again, on a question: it's said if it failed, and its new plan isn't put over that. */
+    @Test
+    fun aLateStartLeavesTheQuestion() =
+        runTest {
+            for (fails in listOf(true, false)) {
+                asksPhase = false
+                val sheet = viewModel()
+                sheet.open(replan = false)
+                val hold = CompletableDeferred<Unit>()
+                fake.nextBlockHold = hold
+                if (fails) fake.nextBlockAnswers += STORAGE else kept = null
+                sheet.start()
+                sheet.close()
+                asksPhase = true
+                sheet.open(replan = false)
+                hold.complete(Unit)
+                assertNull(sheet.shown)
+                assertEquals(fails, world.model.problem.value != null)
+                world.model.dismiss()
+            }
         }
 
     /** The sheet has a plan of its own to start by then. */
@@ -403,6 +573,26 @@ class NextBlockViewModelTest {
             world.model.dismiss()
             hold.complete(Unit)
             assertNull(world.model.problem.value)
+        }
+
+    /** Let go of, and tried again on the sheet: it's asked for again, so the root says it once the sheet is closed. */
+    @Test
+    fun aStartTriedAgainOnItsSheetIsSaidAgain() =
+        runTest {
+            val sheet = viewModel()
+            sheet.open(replan = false)
+            fake.nextBlockAnswers += listOf(STORAGE, STORAGE)
+            sheet.start()
+            val hold = CompletableDeferred<Unit>()
+            fake.nextBlockHold = hold
+            world.model.tryAgain()
+            world.model.dismiss()
+            hold.complete(Unit)
+            assertNull(world.model.problem.value)
+            fake.nextBlockAnswers += STORAGE
+            assertNotNull(sheet.state.value?.problem).again()
+            sheet.close()
+            assertNotNull(world.model.problem.value)
         }
 
     @Test

@@ -258,7 +258,11 @@ class PlanDayViewModelTest {
             assertFalse(problem.write)
             // The sheet says it: the page has nothing to try again.
             assertNull(world.model.problem.value)
+            val hold = CompletableDeferred<Unit>()
+            fake.planHold = hold
             problem.again()
+            problem.again()
+            hold.complete(Unit)
             assertEquals(
                 "barbell-bench-press",
                 day.swap.value
@@ -266,6 +270,49 @@ class PlanDayViewModelTest {
                     ?.current,
             )
             assertNull(day.swap.value?.problem)
+            assertEquals(2, fake.programSwapCalls.size)
+        }
+
+    /** Closed and opened again before its swap was answered: the answer is the first sheet's, and this one has a choice of its own. */
+    @Test
+    fun aSlotOpenedAgainWithItsSwapOut() =
+        runTest {
+            for (answer in listOf(null, STORAGE)) {
+                val day = viewModel()
+                val hold = CompletableDeferred<Unit>()
+                answer?.let { fake.planTapAnswers += it }
+                fake.planTapHold = hold
+                day.openSwap(BENCH)
+                day.swapTo("db-bench-press")
+                day.closeSwap()
+                day.openSwap(BENCH)
+                hold.complete(Unit)
+                val sheet = assertNotNull(day.swap.value)
+                assertEquals(SheetState(sheet.screen, problem = null, saving = false), sheet)
+                assertEquals(answer != null, world.model.problem.value != null)
+                day.swapTo("machine-chest-press")
+                assertEquals("machine-chest-press", slots[BENCH])
+                assertEquals(true, day.swap.value?.done)
+                // The first swap's failure is about the same slot, and that has what was wanted now.
+                assertNull(world.model.problem.value)
+            }
+        }
+
+    /** On its way down, and tapped again on the page under it. */
+    @Test
+    fun aSlotOpenedAgainAfterItsSwap() =
+        runTest {
+            val day = viewModel()
+            day.openSwap(BENCH)
+            day.swapTo("db-bench-press")
+            day.openSwap(BENCH)
+            assertEquals(false, day.swap.value?.done)
+            assertEquals(
+                "db-bench-press",
+                day.swap.value
+                    ?.screen
+                    ?.current,
+            )
         }
 
     @Test
@@ -287,6 +334,31 @@ class PlanDayViewModelTest {
                     ?.current,
             )
             assertEquals(listOf(BENCH, RAISE), fake.programSwapCalls.map { it.slotID })
+        }
+
+    /** One slot's sheet opened over another's that wasn't closed: the first one's answers aren't the second's. */
+    @Test
+    fun aSecondSlotOpenedOverTheFirst() =
+        runTest {
+            val day = viewModel()
+            val swap = CompletableDeferred<Unit>()
+            fake.planTapHold = swap
+            day.openSwap(BENCH)
+            day.swapTo("db-bench-press")
+            day.openSwap(RAISE)
+            swap.complete(Unit)
+            assertEquals(false, day.swap.value?.done)
+            val options = CompletableDeferred<Unit>()
+            fake.planHold = options
+            day.openSwap(BENCH)
+            day.openSwap(RAISE)
+            options.complete(Unit)
+            assertEquals(
+                "db-lateral-raise",
+                day.swap.value
+                    ?.screen
+                    ?.current,
+            )
         }
 
     /** The block was rebuilt: the page closes on an answer without a day. */
