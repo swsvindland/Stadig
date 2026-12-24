@@ -116,9 +116,11 @@ extension MacroAnalysis {
     }
 
     /// What the phase card says of the finish line in a cut or mini-cut, with Leaner among the
-    /// goals: how far it is, or the ask for a tape (`FinishLine.progress`).
+    /// goals: how far it is, or the ask for a tape (`FinishLine.progress`), which there's no making where
+    /// Stadig Lift's measurements can't be had (`MacroState.readsLift`).
     public func finishLineProgress(in unit: LengthUnit) -> String? {
         guard let kind = phase?.kind, kind == .cut || kind == .miniCut, let line = finishLine else { return nil }
+        if line.asksForTape, managedInput?.planner.readsLift == false { return nil }
         return line.progress(in: unit)
     }
 }

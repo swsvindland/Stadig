@@ -60,6 +60,12 @@ public struct FinishWaist: Hashable, Sendable {
 }
 
 extension FinishLine {
+    /// Whether `progress` can only ask for a tape: there's none to go by, or it's too old.
+    var asksForTape: Bool {
+        guard case .waist = measure, toGo != nil else { return true }
+        return stale
+    }
+
     /// What Plan's phase card says of the line in a cut: how far there is to go from the latest
     /// tape, in whole centimetres or half inches ("6 cm to your finish line"). With no tape to go by
     /// (body fat may set the pace, but only a tape says how far) or one over eight weeks old

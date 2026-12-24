@@ -59,6 +59,12 @@ public struct FinishLine: Hashable, Sendable {
         self.stale = stale
     }
 
+    /// Whether there's a line to show the person, and set: where Stadig Lift's measurements can be had, or a
+    /// check-in carries a tape. Without either it's a waist nothing can be measured against.
+    public static func canBeSeen(_ input: ManagedInput) -> Bool {
+        input.planner.readsLift || input.checkIns.contains { $0.waist != nil }
+    }
+
     static let fallbackHeightCm = 177.0
     static let fallbackHeightCmWomen = 165.0
     static let waistToHeight = 0.46
@@ -447,8 +453,8 @@ extension ManagedPlan {
                     "\(lead)\(measured ? " paced by \(by)" : ""), but your maintenance is at or under your resting burn, so calories hold at it: there's no deficit to cut with yet."
             } else if !measured {
                 let lead = carrying == nil ? "A cut" : "Your cut carries on"
-                headline =
-                    "\(lead) at about \(shown)% a week\(resting ? ", as fast as your resting burn allows," : "") until a waist measurement can set the pace."
+                let pace = "\(lead) at about \(shown)% a week\(resting ? ", as fast as your resting burn allows" : "")"
+                headline = planner.readsLift ? "\(pace)\(resting ? "," : "") until a waist measurement can set the pace." : "\(pace)."
             } else {
                 let lead = carrying == nil ? "A cut paced by \(by)" : "Your cut carries on, paced by \(by)"
                 headline =
@@ -471,13 +477,15 @@ extension ManagedPlan {
             if hasCut {
                 reasons.append("The further from the line, the faster the cut: 1% of body weight a week when it's far, easing to 0.5% near it.")
             }
-        } else {
+        } else if planner.readsLift {
             reasons.append("A waist measurement in Stadig Lift would set the pace and show how far there is to go.")
         }
         if line.stale { reasons.append("Your last waist measurement is over 8 weeks old; a new one in Stadig Lift keeps the pace right.") }
         if hasCut {
+            let every = "every \(decisionEvery / 7) weeks"
+            let landing = planner.readsLift ? "a deload week (\(every) without Stadig Lift)" : every
             reasons.append(
-                "Each cut runs for three training blocks at most, and changes land at the end of a deload week (every \(decisionEvery / 7) weeks without Stadig Lift), so a block is never cut short. The forecast is redrawn each time."
+                "Each cut runs for three training blocks at most, and changes land at the end of \(landing), so a block is never cut short. The forecast is redrawn each time."
             )
         }
         if slowGains { reasons.append("A slow gain between cuts lets hunger and training recover before the next one.") }
@@ -489,7 +497,7 @@ extension ManagedPlan {
             noDeficit
             ? "Calories can't get under your maintenance yet, so there's no telling how many cuts it takes."
             : !measured
-                ? "Cuts with a slow gain between them; a waist measurement would show how many it takes."
+                ? "Cuts with a slow gain between them\(planner.readsLift ? "; a waist measurement would show how many it takes" : "")."
                 : cuts <= 1
                     ? "One cut to your finish line\(ending)." : "About \(cuts) cuts to your finish line, with a slow gain between each\(ending)."
         let confidence: String? =
