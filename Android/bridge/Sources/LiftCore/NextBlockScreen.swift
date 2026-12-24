@@ -60,8 +60,14 @@ extension LiftApp {
         guard let snapshot = state.snapshot, let analysis = state.analysis, !replan || target != nil else {
             return NextBlockScreen(kind: .nothing, status: status(moment))
         }
-        // A page behind the store can still ask for one: a second would follow the first.
-        if target == nil, let waiting = analysis.upcoming { return planned(waiting, snapshot, moment) }
+        // A page behind the store can still ask for one: a second would follow the first, whether that's waiting or was started here and
+        // is running now. That one's own next block is planned once it's due.
+        if target == nil {
+            if let waiting = analysis.upcoming { return planned(waiting, snapshot, moment) }
+            if let held = preview, held.saved, held.block.id == analysis.mesocycle?.id, !analysis.nextBlockOffered(today: moment.today) {
+                return NextBlockScreen(held, today: moment.today, status: status(moment))
+            }
+        }
         let decision = Assessment.nextBlock(nutrition: snapshot.nutrition, selfReported: state.settings.selfReportedPhase)
         guard !decision.askPhase else { return NextBlockScreen(kind: .question, status: status(moment)) }
         let start = target?.start ?? analysis.nextBlockStart(sessions: state.sessions, today: moment.today)

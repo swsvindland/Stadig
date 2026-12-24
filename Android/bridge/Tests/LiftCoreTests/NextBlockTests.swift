@@ -6,6 +6,7 @@ import SystemCore
 import Testing
 
 @testable import LiftCore
+@testable import SQLiteStore
 
 extension LiftCoreSuites {
     /// The next block's sheet over the bridge: what's planned and from when is LiftEngine's, with tests of its own. These are that the plan
@@ -179,6 +180,44 @@ extension LiftCoreSuites {
             let screen = try Self.ask(app)
             #expect(screen.done && screen.plan?.previewID == waiting.id.uuidString)
             #expect(try Self.blocks(app).count == 3)
+        }
+
+        /// The same, once the block that was started is the one running. When its own next block is due, that's planned as ever.
+        @Test func aBlockJustStartedIsntFollowedByAnother() throws {
+            let app = try Plan.seeded()
+            let plan = try #require(Self.ask(app).plan)
+            let started = try Self.ask(app, "start", plan: plan.previewID)
+            #expect(try Self.ask(app) == started)
+            #expect(app.preview?.block.id.uuidString == plan.previewID && app.preview?.saved == true)
+
+            let lastDays = Self.now + 37 * Self.day
+            #expect(try Plan.plan(app, at: lastDays).options.planNextBlock)
+            let next = try Self.ask(app, at: lastDays)
+            #expect(!next.done && next.plan != nil && next.plan?.previewID != plan.previewID)
+        }
+
+        /// As a tap on Today that fails: it's said, nothing is kept of it, and the same Start works the next time.
+        @Test func aStartThatFailsCanBeMadeAgain() throws {
+            let app = try Plan.seeded { $0.outOfStep = true }
+            for replan in [true, false] {
+                let plan = try #require(Self.ask(app, replan: replan).plan)
+                let (before, revision) = (try Self.blocks(app), app.revision)
+                app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+                #expect(throws: LiftCoreError.self) { try Self.ask(app, "start", replan: replan, plan: plan.previewID) }
+                #expect(try Self.blocks(app) == before && app.revision == revision)
+                let started = try Self.ask(app, "start", replan: replan, plan: plan.previewID)
+                #expect(started.done && started.plan == plan && started.status.revision == revision + 1)
+                #expect(try Self.blocks(app) != before)
+            }
+        }
+
+        @Test func anAnswerThatFailsIsAskedForAgain() throws {
+            let app = try Today.setUp(Self.with(Today.answers) { $0.phase = nil })
+            #expect(try Self.ask(app).kind == "question")
+            app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+            #expect(throws: LiftCoreError.self) { try Self.ask(app, "phase", phase: "cutting") }
+            #expect(try Self.ask(app).kind == "question")
+            #expect(try Self.ask(app, "phase", phase: "cutting").kind == "plan")
         }
 
         // MARK: A replan

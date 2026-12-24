@@ -146,6 +146,29 @@ extension LiftCoreSuites {
             #expect(try app.revision == 0 && app.database.all(LiftSettings.self).isEmpty)
         }
 
+        // MARK: A save that fails
+
+        /// It's said, nothing is kept of it, and the same tap works the next time.
+        @Test func aTapThatFailsCanBeTakenAgain() throws {
+            let app = try Plan.seeded()
+            let period = Today.lifeMode(.injury(Self.knee), 10, nil)
+            try app.save([period])
+            let (day, slot, option) = try Self.firstSwap(app)
+            let allowed = try #require(app.catalog.of(kind: .strength).first { !Self.knee.excludes($0) })
+            let taps: [(String, (inout PlanAnswer) -> Void)] = [
+                ("swap", { ($0.mesocycleID, $0.dayID, $0.slotID, $0.exerciseID) = (day.mesocycleID, day.dayID, slot.slotID, option.exerciseID) }),
+                ("prioritise", { $0.on = false }), ("setAside", { $0.exerciseID = option.exerciseID }),
+                ("ruleOut", { ($0.periodID, $0.exerciseID) = (period.period.id.uuidString, allowed.id) }),
+            ]
+            for (action, fill) in taps {
+                let before = app.revision
+                app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+                #expect(throws: LiftCoreError.self, "\(action)") { try Self.answer(app, action, fill) }
+                #expect(app.revision == before, "\(action)")
+                #expect(try Self.answer(app, action, fill).revision == before + 1, "\(action): it wasn't kept, so there's still something to save")
+            }
+        }
+
         // MARK: A clock that was set back
 
         /// The block, the settings and the injury were each saved a minute later than the clock says it is now.
