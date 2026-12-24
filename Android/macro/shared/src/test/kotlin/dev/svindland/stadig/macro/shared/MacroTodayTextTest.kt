@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.shared
 
+import dev.svindland.stadig.design.textLocale
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,7 +95,7 @@ class MacroTodayTextTest {
 
     @Test
     fun aDayIsSaidInFull() {
-        fun spoken(day: MacroWeekDay) = MacroTodayText.day(day, strings, locale, locale)
+        fun spoken(day: MacroWeekDay) = MacroTodayText.day(day, strings, locale)
         assertEquals(
             listOf(
                 "Monday, 2,180 kcal, target 2,200",
@@ -129,13 +130,14 @@ class MacroTodayTextTest {
         assertEquals("a day, of 150 g", MacroTodayText.proteinNote(150, strings))
     }
 
+    /** The day's name and its numbers are the text's, English as it's written where the phone is. */
     @Test
-    fun numbersAreTheLocales() {
-        assertEquals("1.240 eaten · 624 planned", MacroTodayText.eatenAndPlanned(hero, strings, Locale.GERMANY))
-        // The day's name is in the text's language, its numbers in the phone's.
+    fun numbersAreTheTexts() {
+        val german = textLocale("en", Locale.GERMANY)
+        assertEquals("1.240 eaten · 624 planned", MacroTodayText.eatenAndPlanned(hero, strings, german))
         val monday =
             TodayFixtures.PLANNED.week.days
                 .first()
-        assertEquals("Monday, 2.180 kcal, target 2.200", MacroTodayText.day(monday, strings, Locale.US, Locale.GERMANY))
+        assertEquals("Monday, 2.180 kcal, target 2.200", MacroTodayText.day(monday, strings, german))
     }
 }

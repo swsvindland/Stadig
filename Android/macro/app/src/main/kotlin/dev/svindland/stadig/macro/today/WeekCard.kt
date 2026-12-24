@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -82,8 +81,7 @@ internal fun WeekCard(
     week: MacroTodayWeek,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
-    val words = textLocale()
+    val locale = textLocale()
     val strings = strings()
     Column(
         modifier
@@ -97,7 +95,7 @@ internal fun WeekCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             week.days.forEachIndexed { index, day ->
                 val spoken =
-                    remember(day, strings, words, locale) { MacroTodayText.day(day, strings, words, locale) }
+                    remember(day, strings, locale) { MacroTodayText.day(day, strings, locale) }
                 DayRuler(
                     day,
                     Modifier
@@ -240,7 +238,7 @@ private fun DayName(
 /** The week's average day: its calories, and protein against the same days' targets where there are some. */
 @Composable
 private fun Averages(average: MacroWeekAverage) {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = textLocale()
     val strings = strings()
     val kcal: @Composable (Modifier) -> Unit = {
         Average(

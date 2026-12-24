@@ -19,6 +19,7 @@
         "later" : [
 
         ],
+        "more" : true,
         "offered" : [
 
         ],
@@ -92,6 +93,7 @@
         "later" : [
 
         ],
+        "more" : false,
         "offered" : [
           1797253200000
         ],
@@ -110,14 +112,19 @@
       "chips" : [
         {
           "detail" : "Oatmeal, Milk, whole",
+          "foods" : 2,
           "id" : "same-1797083400.0",
           "kcal" : 440,
           "kind" : "sameAs",
           "name" : "Oatmeal and milk",
-          "sameAs" : "2026-12-12"
+          "sameAs" : {
+            "day" : "2026-12-12",
+            "said" : "date"
+          }
         },
         {
           "detail" : "Tortillas, ready-to-bake or -fry, flour, Egg, whole, cooked, scrambled",
+          "foods" : 2,
           "id" : "00000000-0000-0000-0000-000000000014",
           "kcal" : 360,
           "kind" : "meal",
@@ -125,6 +132,7 @@
         },
         {
           "detail" : "Milk, whole",
+          "foods" : 1,
           "id" : "test:Milk, whole",
           "kcal" : 120,
           "kind" : "food",
@@ -132,6 +140,7 @@
         },
         {
           "detail" : "Oatmeal",
+          "foods" : 1,
           "id" : "test:Oatmeal",
           "kcal" : 320,
           "kind" : "food",
@@ -139,6 +148,7 @@
         },
         {
           "detail" : "Tortillas, ready-to-bake or -fry, flour",
+          "foods" : 1,
           "id" : "test:Tortillas, ready-to-bake or -fry, flour",
           "kcal" : 220,
           "kind" : "food",
@@ -146,6 +156,7 @@
         },
         {
           "detail" : "Egg, whole, cooked, scrambled",
+          "foods" : 1,
           "id" : "test:Egg, whole, cooked, scrambled",
           "kcal" : 140,
           "kind" : "food",
@@ -153,6 +164,7 @@
         },
         {
           "detail" : "Blueberries, raw",
+          "foods" : 1,
           "id" : "test:Blueberries, raw",
           "kcal" : 60,
           "kind" : "food",
@@ -160,6 +172,7 @@
         },
         {
           "detail" : "Yogurt, Greek, plain, nonfat",
+          "foods" : 1,
           "id" : "test:Yogurt, Greek, plain, nonfat",
           "kcal" : 165,
           "kind" : "food",
@@ -184,6 +197,7 @@
         "later" : [
 
         ],
+        "more" : true,
         "offered" : [
           1797260400000,
           1797264000000,
@@ -256,6 +270,7 @@
           1797303600000,
           1797307200000
         ],
+        "more" : true,
         "offered" : [
           1797296400000
         ],
@@ -272,6 +287,7 @@
     }
   ],
   "opening" : "now-1797256800.0",
+  "past" : false,
   "revision" : 4,
   "summary" : {
     "fraction" : 0.4166666666666667,

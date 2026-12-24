@@ -66,12 +66,17 @@ class MacroContractTest {
         assertMatches("macro-receipt-deleted.json", LogFixtures.DELETED)
     }
 
-    /** Every kind Swift has, by the names [MacroReceipts] and [MacroAgain] have for them, and no name Swift hasn't. */
+    /**
+     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain] and [MacroRelativeDays] have for them, and no name Swift
+     * hasn't.
+     */
     @Test
     fun theKindsMatch() {
         assertEquals(RECEIPT_KINDS.toSet(), names(MacroReceipts::class.java))
         val again = BridgeJson.decodeFromString<List<String>>(resource("macro-again-kinds.json"))
         assertEquals(again.toSet(), names(MacroAgain::class.java))
+        val days = BridgeJson.decodeFromString<List<String>>(resource("macro-relative-days.json"))
+        assertEquals(days.toSet(), names(MacroRelativeDays::class.java))
     }
 
     /** The values of an object's string constants. */

@@ -1,5 +1,7 @@
 package dev.svindland.stadig.macro.shared
 
+import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.swift.BridgeProblem
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,7 +12,7 @@ import kotlin.test.assertTrue
 
 /** What each action says, word for word as iOS says it. */
 class ReceiptTextTest {
-    private val strings = XmlStrings("src/main/res/values/strings_log.xml")
+    private val strings = XmlStrings()
 
     private fun receipt(
         kind: String,
@@ -23,6 +25,16 @@ class ReceiptTextTest {
         receipt: MacroReceipt,
         locale: Locale = Locale.US,
     ) = ReceiptText.line(receipt, strings, locale)
+
+    /** What's said of a tap Swift couldn't answer, or answered with a [refusal]. */
+    private fun failed(
+        doing: MacroDoing,
+        name: String?,
+        refusal: MacroReceipt? = null,
+    ) = ReceiptText.failed(
+        MacroProblem("this", BridgeProblem.Storage, MacroTap(doing, name), refusal, again = null),
+        strings,
+    )
 
     @Test
     fun foodLogged() {
@@ -41,7 +53,7 @@ class ReceiptTextTest {
         assertEquals("Logged Lunch · 650 kcal", line(lunch))
         val day = receipt(MacroReceipts.LOGGED_MEALS, foods = 7, kcal = 1840).copy(meals = 3)
         assertEquals("Logged 3 meals · 1,840 kcal", line(day))
-        assertEquals("Logged 3 meals · 1.840 kcal", line(day, Locale.GERMANY))
+        assertEquals("Logged 3 meals · 1.840 kcal", line(day, textLocale("en", Locale.GERMANY)))
     }
 
     /** Some of the meal left out in the logger, which is iOS's line. */
@@ -88,8 +100,10 @@ class ReceiptTextTest {
                 MacroReceipts.WEIGHED_IN,
                 MacroReceipts.SAVED,
             )
+        // A refusal is said as what failed.
         val unsaid = MacroContractTest.RECEIPT_KINDS.filter { line(receipt(it, "Lunch")) == null }.toSet()
-        assertEquals(owed + ReceiptText.SILENT, unsaid)
+        assertEquals(owed + ReceiptText.SILENT + REFUSALS, unsaid)
+        for (kind in REFUSALS) assertNotNull(failed(MacroDoing.SAVE, "Lunch", receipt(kind)), kind)
     }
 
     @Test
@@ -98,36 +112,50 @@ class ReceiptTextTest {
         assertEquals("Deleted 3 foods", line(receipt(MacroReceipts.DELETED, foods = 3)))
     }
 
+    /** The store refused it, and Swift says what it was, or how many. */
     @Test
     fun foodNotSaved() {
         val one = receipt(MacroReceipts.NOT_SAVED, "Yogurt, Greek, plain, nonfat")
-        assertEquals("Couldn't save Yogurt, Greek, plain, nonfat", line(one))
-        assertEquals("Couldn't save 3 foods", line(receipt(MacroReceipts.NOT_SAVED, foods = 3)))
+        assertEquals("Couldn't save Yogurt, Greek, plain, nonfat", failed(MacroDoing.SAVE, "Greek yogurt", one))
+        val three = receipt(MacroReceipts.NOT_SAVED, foods = 3)
+        assertEquals("Couldn't save 3 foods", failed(MacroDoing.SAVE, "Lunch", three))
+        assertEquals("Couldn't save 1 food", failed(MacroDoing.SAVE, null, receipt(MacroReceipts.NOT_SAVED)))
     }
 
     /** Swift couldn't answer, so there's only what was tapped to say it by. */
     @Test
     fun whatFailedIsSaidByWhatWasTapped() {
-        fun line(
-            doing: MacroDoing,
-            name: String?,
-        ) = ReceiptText.failed(MacroTap(doing, name), strings)
-        assertEquals("Couldn't save Greek yogurt", line(MacroDoing.SAVE, "Greek yogurt"))
-        assertEquals("Couldn't save that", line(MacroDoing.SAVE, null))
-        assertEquals("Couldn't delete Greek yogurt", line(MacroDoing.DELETE, "Greek yogurt"))
-        assertEquals("Couldn't delete that", line(MacroDoing.DELETE, null))
-        assertEquals("Couldn't undo that", line(MacroDoing.UNDO, null))
-        assertEquals("Couldn't finish starting the plan", line(MacroDoing.START, null))
+        assertEquals("Couldn't save Greek yogurt", failed(MacroDoing.SAVE, "Greek yogurt"))
+        assertEquals("Couldn't save that", failed(MacroDoing.SAVE, null))
+        assertEquals("Couldn't delete Greek yogurt", failed(MacroDoing.DELETE, "Greek yogurt"))
+        assertEquals("Couldn't delete that", failed(MacroDoing.DELETE, null))
+        assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null))
+        assertEquals("Couldn't finish starting the plan", failed(MacroDoing.START, null))
+    }
+
+    /** Swift can't say what it was of food that has gone, so it's what was tapped again. */
+    @Test
+    fun whatCantBeDoneAnyMoreIsSaidByWhatWasTapped() {
+        val late = receipt(MacroReceipts.TOO_LATE, foods = 0)
+        assertEquals("Couldn't save Greek yogurt", failed(MacroDoing.SAVE, "Greek yogurt", late))
+        assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null, late))
     }
 
     /** What was to come back has gone from the page, so its name would say little: the Undo is what failed. */
     @Test
     fun anUndoTheStoreRefused() {
-        assertEquals("Couldn't undo that", line(receipt(MacroReceipts.NOT_UNDONE, "Soup")))
-        assertEquals("Couldn't undo that", line(receipt(MacroReceipts.NOT_UNDONE, foods = 3)))
+        assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null, receipt(MacroReceipts.NOT_UNDONE, "Soup")))
+        assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null, receipt(MacroReceipts.NOT_UNDONE, foods = 3)))
     }
 
-    /** The model keeps the last receipt that has something to say, so it goes by this and not by the words. */
+    /** The root has its own words for it. */
+    @Test
+    fun aReadThatFailedIsntSaidByATap() {
+        val read = MacroProblem("the status", BridgeProblem.Storage, tap = null) {}
+        assertNull(ReceiptText.failed(read, strings))
+    }
+
+    /** The model keeps the last receipt that has something to say, so it goes by this and not by the words. Refusals never get there. */
     @Test
     fun aSilentReceiptIsOneWithNoLine() {
         for (kind in ReceiptText.SILENT) {
@@ -137,7 +165,7 @@ class ReceiptTextTest {
         val some = receipt(MacroReceipts.UNDONE).copy(unsaved = 1)
         assertFalse(some.isSilent)
         assertNotNull(line(some))
-        val said = MacroContractTest.RECEIPT_KINDS - ReceiptText.SILENT
+        val said = MacroContractTest.RECEIPT_KINDS - ReceiptText.SILENT - REFUSALS
         assertEquals(emptyList(), said.filter { receipt(it).isSilent })
     }
 
@@ -148,12 +176,16 @@ class ReceiptTextTest {
         assertEquals("Logged 1 food again · 165 kcal", line(receipt(MacroReceipts.LOGGED_AGAIN, kcal = 165)))
         assertEquals("Logged 1 meal · 165 kcal", line(receipt(MacroReceipts.LOGGED_MEALS, kcal = 165).copy(meals = 1)))
         assertEquals("Deleted 1 food", line(receipt(MacroReceipts.DELETED)))
-        assertEquals("Couldn't save 1 food", line(receipt(MacroReceipts.NOT_SAVED)))
     }
 
     @Test
     fun nothingToSay() {
         assertNull(line(receipt(MacroReceipts.UNDONE)))
         assertNull(line(receipt(MacroReceipts.NOTHING, foods = 0)))
+    }
+
+    private companion object {
+        /** The kinds of a receipt with [MacroReceipt.canRetry], which the model holds as a problem. */
+        val REFUSALS = setOf(MacroReceipts.NOT_SAVED, MacroReceipts.NOT_UNDONE, MacroReceipts.TOO_LATE)
     }
 }

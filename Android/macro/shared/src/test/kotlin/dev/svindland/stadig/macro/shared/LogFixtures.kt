@@ -43,6 +43,7 @@ object LogFixtures {
             toDays = 2,
             weight = MacroWeight(text = "81.4", unit = "kg"),
             undo = 7,
+            canRetry = false,
             repeated = true,
             status = STATUS,
         )
@@ -64,6 +65,7 @@ object LogFixtures {
             toDays = null,
             weight = null,
             undo = 8,
+            canRetry = null,
             repeated = false,
             status = STATUS,
         )
@@ -73,6 +75,7 @@ object LogFixtures {
         MacroLogDay(
             day = "2026-12-14",
             today = "2026-12-14",
+            past = false,
             revision = 4,
             analysis = 3,
             week = week(true, false, false, true, false, true, false),
@@ -138,7 +141,8 @@ object LogFixtures {
                             kind = MacroNowChips.SAME_AS,
                             name = "Oatmeal and milk",
                             detail = "Oatmeal, Milk, whole",
-                            sameAs = "2026-12-12",
+                            foods = 2,
+                            sameAs = MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE),
                             kcal = 440,
                         ),
                         MacroNowChip(
@@ -146,6 +150,7 @@ object LogFixtures {
                             kind = MacroNowChips.MEAL,
                             name = "Breakfast wrap",
                             detail = "Tortillas, ready-to-bake or -fry, flour, Egg, whole, cooked, scrambled",
+                            foods = 2,
                             sameAs = null,
                             kcal = 360,
                         ),
@@ -154,6 +159,7 @@ object LogFixtures {
                             kind = MacroNowChips.FOOD,
                             name = "Milk",
                             detail = "Milk, whole",
+                            foods = 1,
                             sameAs = null,
                             kcal = 120,
                         ),
@@ -162,6 +168,7 @@ object LogFixtures {
                             kind = MacroNowChips.FOOD,
                             name = "Oatmeal",
                             detail = "Oatmeal",
+                            foods = 1,
                             sameAs = null,
                             kcal = 320,
                         ),
@@ -170,6 +177,7 @@ object LogFixtures {
                             kind = MacroNowChips.FOOD,
                             name = "Tortillas",
                             detail = "Tortillas, ready-to-bake or -fry, flour",
+                            foods = 1,
                             sameAs = null,
                             kcal = 220,
                         ),
@@ -178,6 +186,7 @@ object LogFixtures {
                             kind = MacroNowChips.FOOD,
                             name = "Egg",
                             detail = "Egg, whole, cooked, scrambled",
+                            foods = 1,
                             sameAs = null,
                             kcal = 140,
                         ),
@@ -186,6 +195,7 @@ object LogFixtures {
                             kind = MacroNowChips.FOOD,
                             name = "Blueberries",
                             detail = "Blueberries, raw",
+                            foods = 1,
                             sameAs = null,
                             kcal = 60,
                         ),
@@ -194,6 +204,7 @@ object LogFixtures {
                             kind = MacroNowChips.FOOD,
                             name = "Yogurt",
                             detail = "Yogurt, Greek, plain, nonfat",
+                            foods = 1,
                             sameAs = null,
                             kcal = 165,
                         ),
@@ -238,12 +249,13 @@ object LogFixtures {
             opening = "now-1797256800.0",
         )
 
-    /** The Sunday before, with its usual breakfast and lunch still to catch up. */
+    /** The Sunday before, with its usual breakfast and lunch still to catch up, for a person who has carbs and fat hidden. */
     val YESTERDAY =
         MacroLogDay(
             day = "2026-12-13",
             today = "2026-12-14",
-            revision = 3,
+            past = true,
+            revision = 4,
             analysis = 2,
             week = week(true, true, true, true, true, false, false),
             summary =
@@ -270,7 +282,7 @@ object LogFixtures {
                         MacroUsualMeal(
                             title = "Breakfast",
                             timeMillis = 1_797_166_800_000,
-                            sameAs = "2026-12-12",
+                            sameAs = MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE),
                             kcal = 320,
                             name = "Oatmeal",
                             fullName = "Oatmeal",
@@ -283,7 +295,7 @@ object LogFixtures {
                         MacroUsualMeal(
                             title = "Lunch",
                             timeMillis = 1_797_183_000_000,
-                            sameAs = "2026-12-12",
+                            sameAs = MacroRelativeDay("2026-12-12", MacroRelativeDays.DATE),
                             kcal = 400,
                             name = "Soup and bread",
                             fullName = "Soup and bread",
@@ -298,8 +310,8 @@ object LogFixtures {
                             startMillis = 1_797_192_600_000,
                             kcal = 95,
                             protein = 4,
-                            carbs = 8,
-                            fat = 3,
+                            carbs = null,
+                            fat = null,
                             later = false,
                             foods =
                                 listOf(
@@ -360,7 +372,11 @@ object LogFixtures {
         earlier: List<Long>,
         shown: List<Long>,
         later: List<Long>,
-    ) = item(MacroDayItems.HOURS, timeMillis, hours = MacroHours(offered, earlier, shown, later))
+    ) = item(
+        MacroDayItems.HOURS,
+        timeMillis,
+        hours = MacroHours(offered, offered.size < earlier.size + shown.size + later.size, earlier, shown, later),
+    )
 
     private fun held(
         timeMillis: Long,

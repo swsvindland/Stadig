@@ -57,6 +57,17 @@ struct LogWordsAppTests {
         #expect(LogTime.eyebrow(model).hasPrefix("Yesterday · "))
     }
 
+    /// "Same as yesterday": a day within a sentence, over a new year too. A day still to come goes by its date.
+    @Test func aDayWithinASentence() {
+        let today = Day(year: 2027, month: 1, day: 1)
+        #expect(Format.relative(today, today: today) == "today")
+        #expect(Format.relative(today.adding(days: -1), today: today) == "yesterday")
+        for days in [-2, 1] {
+            let day = today.adding(days: days)
+            #expect(Format.relative(day, today: today) == Format.day(day))
+        }
+    }
+
     @Test func anotherDaysTimeNamesThatDay() {
         let model = model()
         let day = model.today.adding(days: -3)

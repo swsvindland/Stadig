@@ -18,6 +18,8 @@ struct MacroLogRequest: Codable, Equatable {
 struct MacroLogDay: Codable, Equatable {
     var day: String
     var today: String
+    /// Whether the day is over, which gives it a foot of its own: what was left open, and that day's trackers.
+    var past: Bool
     /// What the store's writes and the finished analyses had come to (`MacroAppStatus`) when this was made.
     var revision: Int
     var analysis: Int
@@ -80,8 +82,9 @@ struct MacroMealCard: Codable, Equatable {
     var startMillis: Int64
     var kcal: Int
     var protein: Int
-    var carbs: Int
-    var fat: Int
+    /// Nil for a person who has carbs and fat hidden (`MacroSettings.showAllMacros`): then a card has its protein alone.
+    var carbs: Int?
+    var fat: Int?
     /// Whether all of it is still to come.
     var later: Bool
     /// In the order eaten.
@@ -109,6 +112,13 @@ struct MacroFoodRow: Codable, Equatable {
     var timeMillis: Int64
 }
 
+/// A day within a sentence, as in "Same as yesterday".
+struct MacroRelativeDay: Codable, Equatable {
+    var day: String
+    /// A `RelativeDay` raw value: "today" and "yesterday", or "date" for one said by its date.
+    var said: String
+}
+
 /// A usual time with nothing logged near it yet, and what was last eaten then.
 struct MacroUsualMeal: Codable, Equatable {
     /// "Lunch".
@@ -116,7 +126,7 @@ struct MacroUsualMeal: Codable, Equatable {
     /// Where a tap logs it, and what says which it is to `logAgain`.
     var timeMillis: Int64
     /// The day it was last eaten.
-    var sameAs: String
+    var sameAs: MacroRelativeDay
     var kcal: Int
     /// What it was: the saved meal's name, the food's when it was one, else its biggest foods ("Fish, potatoes and oil").
     var name: String
@@ -135,8 +145,10 @@ struct MacroNowChip: Codable, Equatable {
     var name: String
     /// What it is in full, for TalkBack: the food's whole name, or the names of the foods.
     var detail: String?
+    /// How many foods a tap logs.
+    var foods: Int
     /// The day a "sameAs" was eaten.
-    var sameAs: String?
+    var sameAs: MacroRelativeDay?
     var kcal: Int
 }
 
@@ -144,6 +156,8 @@ struct MacroNowChip: Codable, Equatable {
 struct MacroHours: Codable, Equatable {
     /// The few offered before the rest are asked for.
     var offered: [Int64]
+    /// Whether there are others, for More beside those offered.
+    var more: Bool
     /// All of them, by where they fall against the hours the Log tab shows.
     var earlier: [Int64]
     var shown: [Int64]
@@ -172,7 +186,7 @@ enum MacroAgainKind: String, CaseIterable {
     case food
     /// `ids` are a meal's foods, logged now.
     case meal
-    /// `ids` is the one chip of the `visit`, logged now.
+    /// `ids` is the one chip of the `visit`, logged now as that visit was offered it, though it may be over.
     case chip
     /// The usual meal at `toMillis`, on the day on screen.
     case usual
@@ -211,6 +225,8 @@ struct MacroReceipt: Codable, Equatable {
     var weight: MacroWeight?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
+    /// For what was refused, whether trying the same again may do it. Nil for what was done, and when there was nothing to do.
+    var canRetry: Bool?
     /// Whether the action had been answered before, and this is that answer again: it has been said.
     var repeated = false
     var status: MacroAppStatus
@@ -219,14 +235,25 @@ struct MacroReceipt: Codable, Equatable {
 /// What an action did. Kotlin's names for them are `MacroReceipts`, and `macro-receipt-kinds.json` holds the two to one list.
 enum MacroReceiptKind: String, CaseIterable {
     case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn, saved, undone
-    /// There was nothing to do.
+    /// There was nothing to do: it's in, gone or taken back already.
     case nothing
     /// The store took none of it, and trying again wouldn't change that.
     case notSaved
     /// The store took none of what an Undo would have brought back. The Undo can still be taken, once the store would have it.
     case notUndone
+    /// It can't be done any more: the food it was for has been deleted meanwhile, or something newer than an Undo's action done.
+    case tooLate
 
-    var wrote: Bool { self != .nothing && self != .notSaved && self != .notUndone }
+    /// Whether what was refused may be done when it's tried again. Nil for what isn't a refusal.
+    var canRetry: Bool? {
+        switch self {
+        case .notUndone: true
+        case .notSaved, .tooLate: false
+        default: nil
+        }
+    }
+
+    var wrote: Bool { self != .nothing && canRetry == nil }
 }
 
 /// A weight as it's shown, with a point for its mark.

@@ -45,12 +45,12 @@ enum Format {
         day.date().formatted(style)
     }
 
-    /// "Today", "Yesterday", or "Tue 14 Oct".
+    /// "today", "yesterday", or "Tue, Oct 14".
     static func relative(_ day: Day, today: Day = .today) -> String {
-        switch day.days(until: today) {
-        case 0: "today"
-        case 1: "yesterday"
-        default: Format.day(day)
+        switch RelativeDay(day, today: today) {
+        case .today: "today"
+        case .yesterday: "yesterday"
+        case .date: Format.day(day)
         }
     }
 

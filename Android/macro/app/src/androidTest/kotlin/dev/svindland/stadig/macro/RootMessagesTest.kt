@@ -24,6 +24,7 @@ import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.deleteFoods
 import dev.svindland.stadig.macro.shared.logDay
+import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -42,12 +43,14 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The real Swift bridge, except for the next read or the next delete that is told to fail. */
 private class FailsOnce(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsAStatus = AtomicBoolean(false)
+    val statuses = AtomicInteger()
     val failsADelete = AtomicBoolean(false)
     val deletes = CopyOnWriteArrayList<MacroFoodsRequest>()
 
@@ -55,6 +58,7 @@ private class FailsOnce(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus> {
+        statuses.incrementAndGet()
         if (failsAStatus.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.status(nowMillis, zoneId)
     }
@@ -111,7 +115,7 @@ class RootMessagesTest {
         }
 
     /** As a row's Delete does, from a page that doesn't wait for the answer. */
-    private fun delete() {
+    private fun delete(food: MacroFoodRow = this.food) {
         val request = MacroFoodsRequest(UUID.randomUUID().toString(), listOf(food.id))
         rule.runOnUiThread { scope.launch { model.deleteFoods(request, food.fullName) } }
     }
@@ -188,13 +192,53 @@ class RootMessagesTest {
         assertEquals(1, bridge.deletes.size)
     }
 
+    /**
+     * The first Undo is tapped as something newer is done. Swift refuses it, which is said until it's dismissed, with nothing to try
+     * again; and the newer one's Undo is there beside it, and works.
+     */
+    @Test
+    fun anUndoThatCameTooLateIsSaidAndLeavesTheNewerOne() {
+        val other = foods().first { it.fullName != food.fullName }
+        delete()
+        waitFor("Deleted ${food.fullName}")
+        val overtaken =
+            checkNotNull(
+                model.news.value
+                    ?.receipt
+                    ?.undo,
+            )
+        delete(other)
+        waitFor("Deleted ${other.fullName}")
+        rule.runOnUiThread { scope.launch { model.undo(overtaken) } }
+        val words = "Couldn't undo that"
+        waitFor(words)
+        rule.onAllNodes(hasText("Try again") and hasAnyAncestor(hasTestTag("root.problem"))).assertCountEquals(0)
+
+        button("root.news", "Undo").performClick()
+        waitFor("Deleted ${other.fullName}", shown = false)
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().any { it.id == other.id } }
+    }
+
+    /** The words go with the press, whatever it does: that it read again shows in the calls, and in the words when that fails too. */
     @Test
     fun aFailedReadIsSaidUntilOneWorks() {
+        val words = "Couldn't read your data."
         bridge.failsAStatus.set(true)
         rule.runOnUiThread { model.refresh() }
-        waitFor("Couldn't read your data.")
+        waitFor(words)
+        val first = model.problem.value
+        val read = bridge.statuses.get()
+
+        bridge.failsAStatus.set(true)
         button("root.problem", "Try again").performClick()
-        waitFor("Couldn't read your data.", shown = false)
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value.let { it != null && it !== first } }
+        assertEquals(read + 1, bridge.statuses.get())
+        waitFor(words)
+
+        button("root.problem", "Try again").performClick()
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value == null }
+        assertEquals(read + 2, bridge.statuses.get())
+        waitFor(words, shown = false)
     }
 
     private companion object {

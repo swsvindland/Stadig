@@ -284,9 +284,10 @@ extension MacroCoreSuites {
             }
         }
 
-        /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same two files to
-        /// `MacroReceipts` and `MacroAgain`.
+        /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
+        /// `MacroReceipts`, `MacroAgain` and `MacroRelativeDays`.
         @Test func theKindsMatchTheContract() throws {
+            try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
             try check(MacroAgainKind.allCases.map(\.rawValue), against: "macro-again-kinds.json")
         }
@@ -337,8 +338,8 @@ extension MacroReceipt {
     /// them all.
     static let contractEveryField = MacroReceipt(
         kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63, toDay: "2026-12-15",
-        toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2, weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, repeated: true,
-        status: .contractOnboarded)
+        toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2, weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, canRetry: false,
+        repeated: true, status: .contractOnboarded)
 
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
@@ -395,7 +396,13 @@ extension MacroLogDay {
             ]
         }
         let snack = food(1, "Apples, raw", 95, "1 apple", at: HandLog.at(15, 10, daysAgo: 1))
-        return try HandLog.day(try HandLog.app(usual + [snack]), HandLog.yesterday)
+        let app = try HandLog.app(usual + [snack])
+        // With carbs and fat hidden, which leaves them out of the file.
+        var settings = try #require(try app.database.all(MacroSettings.self).first)
+        settings.showAllMacros = false
+        settings.updatedAt = MacroCoreSuites.MacroAppTests.date(HandLog.now)
+        try app.put([settings], try HandLog.moment())
+        return try HandLog.day(app, HandLog.yesterday)
     }
 }
 

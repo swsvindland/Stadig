@@ -49,6 +49,8 @@ struct MacroActions {
     private var answers: [Answered] = []
     private var last: (token: Int, step: UndoStep)?
     private var tokens = 0
+    /// The tokens that have been used.
+    private var undone: Set<Int> = []
 
     func answered(_ action: UUID) -> Answered? { answers.first { $0.action == action } }
 
@@ -70,7 +72,14 @@ struct MacroActions {
     /// What `token` takes back, while it's the last action's and hasn't been used.
     func step(_ token: Int) -> UndoStep? { last?.token == token ? last?.step : nil }
 
-    mutating func undone() { last = nil }
+    /// Whether what `token` takes back has been taken back, whatever has been done since.
+    func isUndone(_ token: Int) -> Bool { undone.contains(token) }
+
+    /// `token` has been used, and nothing is left to take back.
+    mutating func use(_ token: Int) {
+        undone.insert(token)
+        last = nil
+    }
 
     /// A time past the deletion, at `moment`, of records with these stamps. The store stamps a deletion with the moment, or a
     /// millisecond past the copy it replaces when that's later (`RecordRules.deletionStamp`), and ignores what's older than it.

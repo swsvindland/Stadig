@@ -38,8 +38,8 @@ public final class MacroApp {
     /// The last actions' answers, and what takes the last one back.
     var actions = MacroActions()
 
-    /// The Now row's chips, as the Log tab's visit took them.
-    var nowChips: NowChips?
+    /// The Now rows offered, as the visits to the Log tab took them.
+    var nowChips = NowChips()
 
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
@@ -128,20 +128,23 @@ public final class MacroApp {
                 answered, weightKg: records.weightKg, hasProfile: try !all(ProfileRecord.self).isEmpty,
                 settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self).filter { $0.id != setupsWeighIn },
                 today: moment.today, now: moment.now, timeZone: moment.zone)
+            // Each goes in past the store's own copy: with the clock set back since that was saved, what the person has just typed
+            // would be passed over for it.
+            //
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
-            // A profile or a weight the store has later than this one, from a clock set back since, stands.
-            if let profile = setup.profile ?? (savedSettings ? answered : nil) { _ = try save([ProfileRecord(profile)], moment) }
+            if var profile = setup.profile ?? (savedSettings ? answered : nil) {
+                profile.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: ProfileRecord.self, id: ProfileRecord.singletonID))
+                _ = try save([ProfileRecord(profile)], moment)
+            }
             if var settings = setup.settings {
-                // Past the store's copy, which these are made from: a clock set back since would have them passed over.
-                if let stored = try stamp(of: MacroSettings.self, id: settings.id) {
-                    settings.updatedAt = max(settings.updatedAt, stored.addingTimeInterval(0.001))
-                }
+                settings.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: MacroSettings.self, id: settings.id))
                 // Without these the person hasn't set up, and has to be told so.
                 guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
                 savedSettings = true
             }
             if var weighIn = setup.weighIn {
                 weighIn.id = setupsWeighIn ?? weighIn.id
+                weighIn.updatedAt = PlanEdits.stamp(moment.now, after: try stamp(of: WeighIn.self, id: weighIn.id))
                 if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
             }
         }

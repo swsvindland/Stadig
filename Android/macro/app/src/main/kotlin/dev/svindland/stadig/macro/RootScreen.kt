@@ -40,6 +40,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
@@ -111,7 +112,7 @@ private fun RootContent(
 private fun News(model: MacroAppModel) {
     val snackbar = remember { SnackbarHostState() }
     val strings = strings()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = textLocale()
     val undo = stringResource(R.string.root_undo)
     LaunchedEffect(model, strings, locale) {
         model.news.collectLatest { news ->
@@ -126,7 +127,10 @@ private fun News(model: MacroAppModel) {
     MessageHost(snackbar, "root.news")
 }
 
-/** What failed while the app was open: over what is already there, until it's put right or let go of. */
+/**
+ * What failed while the app was open, or was refused: over what is already there, until it's put right or let go of. There's no Try
+ * again on what Swift has said it wouldn't change.
+ */
 @Composable
 private fun Problems(model: MacroAppModel) {
     val snackbar = remember { SnackbarHostState() }
@@ -136,8 +140,9 @@ private fun Problems(model: MacroAppModel) {
     LaunchedEffect(model, strings) {
         model.problem.collectLatest { problem ->
             if (problem == null) return@collectLatest
-            val words = problem.tap?.let { ReceiptText.failed(it, strings) } ?: unread
-            val result = snackbar.showSnackbar(words, again, withDismissAction = true, SnackbarDuration.Indefinite)
+            val words = ReceiptText.failed(problem, strings) ?: unread
+            val action = again.takeIf { problem.again != null }
+            val result = snackbar.showSnackbar(words, action, withDismissAction = true, SnackbarDuration.Indefinite)
             if (result == SnackbarResult.ActionPerformed) model.tryAgain(problem) else model.dismiss(problem)
         }
     }

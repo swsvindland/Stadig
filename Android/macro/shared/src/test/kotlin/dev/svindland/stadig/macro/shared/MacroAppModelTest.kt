@@ -702,6 +702,69 @@ class MacroAppModelTest {
             assertNull(model.problem.value, "there's one of it")
         }
 
+    /** Two presses on Try again before the first is answered: one action, which Swift does once, and it's said once. */
+    @Test
+    fun tryingAgainTwiceAtOnceIsOneAction() =
+        runTest {
+            val model = readyModel()
+            val done = receipt(revision = 4).value
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(done), BridgeResult.Ok(done.copy(repeated = true)))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logAgain(tap, OATS)
+            val holds =
+                List(2) {
+                    CompletableDeferred<Unit>().also { hold ->
+                        fake.writeHold = hold
+                        model.tryAgain()
+                        runCurrent()
+                    }
+                }
+            assertEquals(listOf<Any>(tap, tap, tap), fake.writes.map { it.first })
+            holds[0].complete(Unit)
+            runCurrent()
+            assertNull(model.problem.value)
+            assertEquals(done, model.receipt)
+            model.shown(assertNotNull(model.news.value))
+            holds[1].complete(Unit)
+            advanceUntilIdle()
+            assertNull(model.news.value)
+        }
+
+    /** What's out can't be called back. That it's in is news as ever, with its Undo. */
+    @Test
+    fun whatIsDismissedAsItsTriedAgainIsSaidWhenItsIn() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, receipt(revision = 4))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logAgain(tap, OATS)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            model.tryAgain()
+            runCurrent()
+            model.dismiss()
+            assertNull(model.problem.value)
+            hold.complete(Unit)
+            runCurrent()
+            assertNull(model.problem.value)
+            assertEquals(receipt(revision = 4).value, model.receipt)
+        }
+
+    /** And that it failed again is said again: they let go of the first failure, and not of what they'd just asked for. */
+    @Test
+    fun whatIsDismissedAsItsTriedAgainAndFailsIsSaidAgain() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, STORAGE)
+            model.logAgain(tap, OATS)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            model.tryAgain()
+            runCurrent()
+            model.dismiss()
+            hold.complete(Unit)
+            runCurrent()
+            assertEquals(oats, model.unsaved)
+        }
+
     /** Each tap on + logs another, so neither stands for the other. Each has words of its own and is tried again alone. */
     @Test
     fun twoTapsThatFailedAreSaidOneAfterTheOther() =
@@ -877,20 +940,166 @@ class MacroAppModelTest {
             advanceUntilIdle()
         }
 
-    /** The two receipts are equal, since the store took nothing in between. */
+    // Refusals: Swift has answered, and didn't do it
+
+    /** An answer that says it wasn't done: the store took none of it, or it can't be done any more. */
+    private fun refusal(
+        kind: String,
+        canRetry: Boolean = false,
+    ) = LogFixtures.DELETED
+        .copy(kind = kind, undo = null, canRetry = canRetry, status = ok(onboarded = true, revision = 3).value)
+
+    /** It isn't news, which the next thing done would take the place of and time would end. Nor does it take the place of an Undo. */
     @Test
-    fun theSameRefusalTwiceIsNewsTwice() =
+    fun aRefusalStaysBesideWhatWasDone() =
         runTest {
             val model = readyModel()
-            val refused = LogFixtures.DELETED.copy(kind = MacroReceipts.NOT_SAVED, undo = null)
-            fake.receipts += listOf(BridgeResult.Ok(refused), BridgeResult.Ok(refused))
+            val refused = refusal(MacroReceipts.NOT_SAVED)
+            fake.receipts += listOf(receipt(revision = 4), BridgeResult.Ok(refused), receipt(revision = 5))
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            model.logAgain(tap, "Eggs")
+            val eggs = assertNotNull(model.news.value)
+            assertEquals(BridgeResult.Ok(refused), model.logAgain(tap.copy(action = "soup"), "Soup"))
+            assertSame(eggs, model.news.value, "it can still be taken back")
+            val problem = assertNotNull(model.problem.value)
+            assertEquals(MacroTap(MacroDoing.SAVE, "Soup"), problem.tap)
+            assertEquals(refused, problem.refusal)
+            assertNull(problem.problem)
+
+            model.logAgain(tap.copy(action = "oats"), OATS)
+            advanceUntilIdle()
+            assertEquals(5, model.receipt?.status?.revision)
+            assertSame(problem, model.problem.value)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** Trying again wouldn't change it, so there's no way to: a press from before it was known sends nothing. */
+    @Test
+    fun whatCantBeTriedAgainOnlyHasDismiss() =
+        runTest {
+            for (kind in listOf(MacroReceipts.NOT_SAVED, MacroReceipts.TOO_LATE)) {
+                val model = readyModel()
+                fake.writes.clear()
+                fake.receipts += BridgeResult.Ok(refusal(kind))
+                fake.settleAnswers += ok(onboarded = true, revision = 3)
+                model.logAgain(tap, OATS)
+                assertNull(assertNotNull(model.problem.value, kind).again)
+                model.tryAgain()
+                advanceUntilIdle()
+                assertEquals(1, fake.writes.size)
+                assertEquals(oats, model.unsaved)
+                model.dismiss()
+                assertNull(model.problem.value)
+            }
+        }
+
+    /** The same food refused twice is two taps, and the second is said though the words are the same. */
+    @Test
+    fun eachRefusalIsAProblemOfItsOwn() =
+        runTest {
+            val model = readyModel()
+            val refused = BridgeResult.Ok(refusal(MacroReceipts.NOT_SAVED))
+            fake.receipts += listOf(refused, refused)
             fake.settleAnswers += ok(onboarded = true, revision = 3)
             model.logAgain(tap, OATS)
-            val first = assertNotNull(model.news.value)
+            val first = assertNotNull(model.problem.value)
             model.logAgain(tap.copy(action = "another"), OATS)
-            assertNotSame(first, model.news.value)
-            assertNull(model.problem.value, "the store has answered, and trying again wouldn't change it")
+            assertNotSame(first, model.problem.value)
+            model.dismiss()
+            assertSame(first, model.problem.value)
             advanceUntilIdle()
+        }
+
+    /** The store has a later copy than the one an Undo would bring back, and may have an older one by the next try. */
+    @Test
+    fun anUndoTheStoreRefusedIsTriedAgainWithItsToken() =
+        runTest {
+            val model = readyModel()
+            val refused = refusal(MacroReceipts.NOT_UNDONE, canRetry = true)
+            val undone = LogFixtures.DELETED.copy(kind = MacroReceipts.UNDONE, undo = null)
+            fake.receipts +=
+                listOf(
+                    receipt(revision = 4),
+                    BridgeResult.Ok(refused),
+                    BridgeResult.Ok(refused),
+                    BridgeResult.Ok(undone),
+                )
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            model.undo(8)
+            val first = assertNotNull(model.problem.value)
+            assertEquals(MacroTap(MacroDoing.UNDO, null), first.tap)
+            model.tryAgain()
+            runCurrent()
+            assertNotSame(first, assertNotNull(model.problem.value))
+            model.tryAgain()
+            advanceUntilIdle()
+            assertNull(model.problem.value)
+            assertEquals(listOf(LogFixtures.TWO_FOODS, 8, 8, 8), fake.writes.map { it.first })
+        }
+
+    /**
+     * Each was said to have failed, and by the time it's tried again it can't be done: the chip or the food has gone, or something
+     * newer has been logged than what an Undo was for. It's still said, since nothing was stored, and has only Dismiss.
+     */
+    @Test
+    fun aFailureThatCantBeDoneAnyMoreIsStillSaid() =
+        runTest {
+            val taps: List<suspend (MacroAppModel) -> Unit> =
+                listOf(
+                    { it.logAgain(tap, OATS) },
+                    { it.logAgain(tap.copy(kind = MacroAgain.FOOD), OATS) },
+                    { it.undo(8) },
+                )
+            for (made in taps) {
+                val model = readyModel()
+                fake.receipts += listOf(STORAGE, BridgeResult.Ok(refusal(MacroReceipts.TOO_LATE)))
+                fake.settleAnswers += ok(onboarded = true, revision = 3)
+                made(model)
+                val failed = assertNotNull(model.problem.value)
+                model.tryAgain()
+                advanceUntilIdle()
+                val late = assertNotNull(model.problem.value)
+                assertNotSame(failed, late)
+                assertEquals(failed.tap, late.tap)
+                assertNull(late.again)
+                assertNull(model.news.value)
+                model.dismiss()
+                assertNull(model.problem.value, "there's one of it")
+            }
+        }
+
+    /** It was in, gone or taken back after all, so what was said of it is over, and there's nothing to add. */
+    @Test
+    fun aFailureWithNothingLeftToDoIsOver() =
+        runTest {
+            val model = readyModel()
+            val nothing = LogFixtures.DELETED.copy(kind = MacroReceipts.NOTHING, undo = null)
+            fake.receipts += listOf(STORAGE, BridgeResult.Ok(nothing))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            model.tryAgain()
+            advanceUntilIdle()
+            assertNull(model.problem.value)
+            assertNull(model.news.value)
+        }
+
+    /** Tapped as something newer was logged: the Undo is refused, and the newer one's is still there. */
+    @Test
+    fun anUndoOvertakenLeavesTheNewerOne() =
+        runTest {
+            val model = readyModel()
+            fake.receipts +=
+                listOf(receipt(revision = 4), receipt(revision = 5), BridgeResult.Ok(refusal(MacroReceipts.TOO_LATE)))
+            fake.settleAnswers += ok(onboarded = true, revision = 5, analysis = 2)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            model.logAgain(tap, OATS)
+            val newer = assertNotNull(model.news.value)
+            model.undo(7)
+            advanceUntilIdle()
+            assertSame(newer, model.news.value)
+            assertEquals(MacroTap(MacroDoing.UNDO, null), model.unsaved)
         }
 
     /** Two taps that sent one action are one food logged, and are said once. */

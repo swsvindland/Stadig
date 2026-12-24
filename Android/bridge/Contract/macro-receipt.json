@@ -1,5 +1,6 @@
 {
   "caffeine" : 63,
+  "canRetry" : false,
   "foods" : 2,
   "kcal" : 165,
   "kind" : "copied",

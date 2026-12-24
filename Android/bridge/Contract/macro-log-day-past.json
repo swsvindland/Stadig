@@ -23,6 +23,7 @@
         "later" : [
 
         ],
+        "more" : true,
         "offered" : [
           1797163200000
         ],
@@ -52,7 +53,10 @@
           "fullName" : "Oatmeal",
           "kcal" : 320,
           "name" : "Oatmeal",
-          "sameAs" : "2026-12-12",
+          "sameAs" : {
+            "day" : "2026-12-12",
+            "said" : "date"
+          },
           "timeMillis" : 1797166800000,
           "title" : "Breakfast"
         }
@@ -69,6 +73,7 @@
         "later" : [
 
         ],
+        "more" : false,
         "offered" : [
           1797170400000,
           1797174000000,
@@ -103,7 +108,10 @@
           "fullName" : "Soup and bread",
           "kcal" : 400,
           "name" : "Soup and bread",
-          "sameAs" : "2026-12-12",
+          "sameAs" : {
+            "day" : "2026-12-12",
+            "said" : "date"
+          },
           "timeMillis" : 1797183000000,
           "title" : "Lunch"
         }
@@ -120,6 +128,7 @@
         "later" : [
 
         ],
+        "more" : false,
         "offered" : [
           1797184800000,
           1797188400000
@@ -143,8 +152,6 @@
       "id" : "meal-00000000-0000-0000-0000-000000000001",
       "kind" : "meal",
       "meal" : {
-        "carbs" : 8,
-        "fat" : 3,
         "foods" : [
           {
             "caption" : "1 apple",
@@ -184,6 +191,7 @@
           1797217200000,
           1797220800000
         ],
+        "more" : true,
         "offered" : [
           1797195600000,
           1797199200000,
@@ -206,7 +214,8 @@
     }
   ],
   "opening" : "meal-00000000-0000-0000-0000-000000000001",
-  "revision" : 3,
+  "past" : true,
+  "revision" : 4,
   "summary" : {
     "kcal" : 95,
     "protein" : 146,

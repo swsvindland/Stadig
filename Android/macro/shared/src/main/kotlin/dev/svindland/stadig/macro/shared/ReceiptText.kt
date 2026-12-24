@@ -5,17 +5,30 @@ import java.util.Locale
 
 /**
  * The line that says what an action did, in iOS's words. What was done, to what, and which of a drink's numbers says most are
- * Swift's ([MacroReceipt]). `locale` is the phone's, for numbers.
+ * Swift's ([MacroReceipt]). `locale` is the text's (`textLocale()`), for numbers.
  */
 object ReceiptText {
     /**
-     * The kinds with nothing to say, since the page shows it: an Undo that brought all of it back, and nothing done. A kind that's
-     * neither here nor in [line] still needs its words, and ReceiptTextTest lists those.
+     * The kinds with nothing to say, since the page shows it: an Undo that brought all of it back, and nothing done. The refusals
+     * aren't receipts to say but problems ([failed]). A kind that's in none of these still needs its words, and ReceiptTextTest
+     * lists those.
      */
     val SILENT = setOf(MacroReceipts.UNDONE, MacroReceipts.NOTHING)
 
-    /** That what was tapped wasn't done: "Couldn't save Oats". */
+    /** That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. */
     fun failed(
+        problem: MacroProblem,
+        strings: Strings,
+    ): String? {
+        val refusal = problem.refusal
+        // What the store wouldn't take is known by its name or its number, as iOS says it. For the rest there's what was tapped.
+        if (refusal?.kind == MacroReceipts.NOT_SAVED) {
+            return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
+        }
+        return problem.tap?.let { failed(it, strings) }
+    }
+
+    private fun failed(
         tap: MacroTap,
         strings: Strings,
     ): String {
@@ -74,15 +87,6 @@ object ReceiptText {
 
             MacroReceipts.DELETED -> {
                 named(receipt, R.string.receipt_deleted, R.plurals.receipt_deleted_foods, strings)
-            }
-
-            // As when Swift couldn't answer ([failed]).
-            MacroReceipts.NOT_UNDONE -> {
-                strings.get(R.string.receipt_not_undone)
-            }
-
-            MacroReceipts.NOT_SAVED -> {
-                named(receipt, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
             }
 
             else -> {

@@ -42,6 +42,8 @@ dependencies {
         implementation(libs.androidx.lifecycle.runtime)
     }
     api(libs.androidx.lifecycle.viewmodel)
+    // SavedStateHandle, which the Log tab's ViewModel keeps the day chosen in and the screens build it from.
+    api(libs.androidx.lifecycle.viewmodel.savedstate)
     api(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

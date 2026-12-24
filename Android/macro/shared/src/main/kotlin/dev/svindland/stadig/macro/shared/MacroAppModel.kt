@@ -91,7 +91,7 @@ class MacroAppModel(
 
     /**
      * Keeps [problem] as what there is to say, until [settle] is called with what it's about or the person dismisses it. The model
-     * says its own failed reads and every failed [write].
+     * says its own failed reads and every [write] that failed or was refused.
      */
     fun say(problem: MacroProblem) {
         if (closed) return
@@ -104,11 +104,11 @@ class MacroAppModel(
     fun settle(about: Any): Boolean = (unresolved.remove(about) != null).also { if (it) saySo() }
 
     /**
-     * Does again what [problem] says failed. It's still said meanwhile, so a second failure isn't taken for a success. A press that
-     * comes as the words change is for the ones it was made on: it does nothing once those are over.
+     * Does again what [problem] says failed, if it can be ([MacroProblem.again]). It's still said meanwhile, so a second failure isn't
+     * taken for a success. A press that comes as the words change is for the ones it was made on: it does nothing once those are over.
      */
     fun tryAgain(problem: MacroProblem) {
-        if (!closed && unresolved[problem.about] === problem) problem.again()
+        if (!closed && unresolved[problem.about] === problem) problem.again?.invoke()
     }
 
     /** The person has let go of what [problem] says: it's never sent. What's out already can't be called back. */
@@ -274,6 +274,9 @@ class MacroAppModel(
      * leaves the state as it was, and that [tap] is the [problem] until a write [about] the same gets through or the person lets go
      * of it. Trying again makes the same [call], which has its action's id in it: only that sends an id twice.
      *
+     * A receipt that says it was refused ([MacroReceipt.canRetry]) is a [problem] too and never the [news], and leaves what there is
+     * to take back as it is. The result is [BridgeResult.Ok] then: whoever closes a sheet by it looks at that first.
+     *
      * An action answered before has been said, unless its answer was lost on the way and all that was said is that it failed.
      *
      * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
@@ -300,23 +303,26 @@ class MacroAppModel(
                 analysing?.cancel()
                 val result = ask(call)
                 if (!closed) {
+                    val tryAgain: () -> Unit = {
+                        scope.launch { write(about, tap, status, receipt, call, putsRight, halfWay, again = true) }
+                    }
                     when (result) {
                         is BridgeResult.Ok -> {
                             ready(status(result.value))
-                            val saidItFailed = putsRight(result.value, again) && settle(about)
-                            val receipt = receipt(result.value)
-                            if (receipt != null && !receipt.isSilent && (!receipt.repeated || saidItFailed)) {
-                                newest.value = MacroNews(receipt)
+                            val answer = receipt(result.value)
+                            val canRetry = answer?.canRetry
+                            if (canRetry != null) {
+                                say(MacroProblem(about, problem = null, tap, answer, tryAgain.takeIf { canRetry }))
+                            } else {
+                                val saidItFailed = putsRight(result.value, again) && settle(about)
+                                if (answer != null && !answer.isSilent && (!answer.repeated || saidItFailed)) {
+                                    newest.value = MacroNews(answer)
+                                }
                             }
                         }
 
                         is BridgeResult.Failed -> {
-                            val tryAgain: () -> Unit = {
-                                scope.launch {
-                                    write(about, tap, status, receipt, call, putsRight, halfWay, again = true)
-                                }
-                            }
-                            say(MacroProblem(about, result.problem, tap, tryAgain))
+                            say(MacroProblem(about, result.problem, tap, again = tryAgain))
                             if (halfWay) refresh()
                         }
                     }

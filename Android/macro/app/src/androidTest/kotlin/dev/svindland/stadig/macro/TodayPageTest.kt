@@ -114,19 +114,21 @@ class TodayPageTest {
         screen: MacroTodayScreen,
         fontScale: Float = 1f,
         width: Int? = null,
-    ) = show(fontScale, width) { TodayContent(MacroTodayState(screen, null), onRetry = {}) }
+        locale: Locale = Locale.US,
+    ) = show(fontScale, width, locale) { TodayContent(MacroTodayState(screen, null), onRetry = {}) }
 
     /** [content] on an American phone, at a font scale and, for a small phone, no wider than [width]. */
     private fun show(
         fontScale: Float,
         width: Int?,
+        locale: Locale = Locale.US,
         content: @Composable () -> Unit,
     ) {
         rule.setContent {
             val base = LocalConfiguration.current
-            val american = remember(base) { Configuration(base).apply { setLocales(LocaleList(Locale.US)) } }
+            val phones = remember(base) { Configuration(base).apply { setLocales(LocaleList(locale)) } }
             CompositionLocalProvider(
-                LocalConfiguration provides american,
+                LocalConfiguration provides phones,
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
             ) {
                 MacroTheme {
@@ -201,6 +203,17 @@ class TodayPageTest {
         assertEquals("Friday, nothing yet, target 2,200", heard("today.thisWeek.day.4"))
         assertEquals("12,981 kcal, a day · 2 logged, 5 planned", heard("today.thisWeek.kcal"))
         assertEquals("1,157 g protein, a day, of 180 g", heard("today.thisWeek.protein"))
+    }
+
+    /** Its own digits are others, and the text is English: so are the numbers the page writes in it. */
+    @Test
+    fun anArabicPhonesNumbersAreTheTexts() {
+        host(OVER, locale = Locale.forLanguageTag("ar-EG"))
+        assertEquals("12,345 kcal over", heard("today.calories"))
+        assertEquals("14,545 eaten · 1,624 planned, 2,200 target", heard("today.eatenOfTarget"))
+        assertEquals("Monday, 2,180 kcal, target 2,200", heard("today.thisWeek.day.0"))
+        assertTrue(heard("today.thisWeek.kcal"), heard("today.thisWeek.kcal").startsWith("12,981 kcal, "))
+        assertTrue(heard("today.thisWeek.protein"), heard("today.thisWeek.protein").startsWith("1,157 g protein, "))
     }
 
     @Test
