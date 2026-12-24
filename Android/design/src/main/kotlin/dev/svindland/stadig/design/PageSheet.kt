@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -68,6 +70,9 @@ class SheetClosing internal constructor(
 ) {
     private var hiding: Job? = null
     private var asked: (() -> Unit)? = null
+
+    /** What sees to it that a sheet that grew or shrank on its way up gets to its place. */
+    private var placing: Job? = null
 
     /** For `sheetGesturesEnabled`: false from when the sheet is asked to go down. */
     var takesGestures by mutableStateOf(true)
@@ -89,6 +94,7 @@ class SheetClosing internal constructor(
         if (hiding?.isActive == true) return
         asked = then
         takesGestures = false
+        placing?.cancel()
         hiding =
             scope.launch {
                 while (!hide()) {
@@ -121,7 +127,26 @@ class SheetClosing internal constructor(
      * then only takes the motion over, and what was asked for is still done.
      */
     fun dismissed(otherwise: () -> Unit) {
+        placing?.cancel()
         if (asked == null) otherwise() else finish()
+    }
+
+    /**
+     * For what's in the sheet, as it's given a new height, by an answer or a keyboard that comes while the sheet opens.
+     *
+     * Material works out the sheet's new place then and there, but puts it there only if nothing is moving it. What's moving it is
+     * started over for the new place, unless this is its last frame: the end of one motion ends them all, and the sheet would stay where
+     * it belonged before, with its foot under the window's edge. So once it stands still it's shown again, which moves nothing that's in
+     * its place. A finger that has it goes before that, and has it settle where it's let go of.
+     */
+    internal fun changedHeight() {
+        if (!state.isAnimationRunning || state.targetValue != SheetValue.Expanded) return
+        placing?.cancel()
+        placing =
+            scope.launch {
+                snapshotFlow { state.isAnimationRunning }.first { !it }
+                state.show()
+            }
     }
 
     /** Does what was asked, once. */
@@ -206,6 +231,7 @@ fun SheetFrame(
         Column(
             Modifier
                 .testTag(tag)
+                .onSizeChanged { closing.changedHeight() }
                 .fillMaxWidth()
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
