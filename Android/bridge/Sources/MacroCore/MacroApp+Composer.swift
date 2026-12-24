@@ -59,10 +59,20 @@ extension MacroApp {
             if let made, made.request != request { throw Self.anothers(request.action, sentTo: "composerLogJSON", now: "composerLogJSON") }
             if made == nil { made = try tap(request, on: day, records, moment) }
             guard let tap = made else { return MacroComposerLogged(receipt: tooLate(moment), keeping: request.text) }
-            // Kept before the store is asked, which can throw. A tap that's done takes no place: its answer is kept (`actions`).
-            _ = failedTaps.offer(tap, as: request.action)
-            let receipt = try log(ready: tap.foods, as: .foods, moment)
-            if receipt.wrote || tap.foods.isEmpty { failedTaps.remove(request.action) }
+            // Kept only once the store hasn't taken it. A tap that's done takes no place, not for a moment, or it would push out one
+            // that can still be tried again: its answer is kept (`actions`).
+            let receipt: MacroReceipt
+            do throws(MacroCoreError) {
+                receipt = try log(ready: tap.foods, as: .foods, moment)
+            } catch {
+                _ = failedTaps.offer(tap, as: request.action)
+                throw error
+            }
+            if receipt.wrote || tap.foods.isEmpty {
+                failedTaps.remove(request.action)
+            } else {
+                _ = failedTaps.offer(tap, as: request.action)
+            }
             // A tile has nothing to do with the words.
             return tap.typed?.logged(receipt, from: request.text) ?? MacroComposerLogged(receipt: receipt, keeping: request.text)
         }
@@ -196,7 +206,7 @@ extension TypedText {
         guard rest != nil || !tooLong.isEmpty else { return }
         read = fitting.joined(separator: ", ")
         // The comma at the end says that the last of them isn't being typed any more.
-        if rest == nil, foods.count < parts.count, !fitting.isEmpty { read += ", " }
+        if rest == nil, foods.count < parts.count { read += ", " }
     }
 }
 

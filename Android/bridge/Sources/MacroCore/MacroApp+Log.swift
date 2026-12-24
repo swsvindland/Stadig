@@ -49,11 +49,12 @@ extension MacroApp {
                 let foods = records.entries(try Self.ids(request.ids))
                 guard !foods.isEmpty else { return tooLate(moment) }
                 let date = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
-                return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: date), as: .again, moment)
+                return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: date, calendar: moment.calendar), as: .again, moment)
             case .meal:
                 let foods = records.entries(try Self.ids(request.ids))
                 guard !foods.isEmpty else { return tooLate(moment) }
-                return try log(LogAgain.copy(NutritionEngine.Moment(entries: foods), to: picked ?? moment.now), as: .again, moment)
+                let copies = LogAgain.copy(NutritionEngine.Moment(entries: foods), to: picked ?? moment.now, calendar: moment.calendar)
+                return try log(copies, as: .again, moment)
             case .chip: return try logChip(nowChips.chip(request.ids.first ?? "", visit: request.visit), moment)
             case .usual, .allUsual: return try logUsual(request.ids, records, moment)
             case nil: throw .invalidRequest("There's no logging a '\(request.kind)' again")
@@ -196,8 +197,8 @@ extension MacroApp {
     /// Nil is a chip that was never offered, or too long ago to know.
     private func logChip(_ chip: NowChips.Chip?, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         switch chip {
-        case .meal(.sameAs(let usual)): try log(LogAgain.copy(usual, to: moment.now), as: .again, moment)
-        case .meal(.saved(let meal)): try log(meal.entries(at: moment.now), as: .meal(meal.name), moment)
+        case .meal(.sameAs(let usual)): try log(LogAgain.copy(usual, to: moment.now, calendar: moment.calendar), as: .again, moment)
+        case .meal(.saved(let meal)): try log(meal.entries(at: moment.now, calendar: moment.calendar), as: .meal(meal.name), moment)
         case .food(let food): try log([LogAgain.copy(food.template, to: moment.now)], as: .foods, moment)
         case nil: tooLate(moment)
         }
@@ -209,7 +210,7 @@ extension MacroApp {
     private func logUsual(_ ids: [String], _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard !ids.isEmpty, let offered = usualOffers.offers(ids) else { return tooLate(moment) }
         let out = offered.filter { !usualOffers.isIn($0, records) }
-        guard let caughtUp = CatchUp(out.map(\.meal), savedMeals: records.savedMeals) else { return nothing(moment) }
+        guard let caughtUp = CatchUp(out.map(\.meal), savedMeals: records.savedMeals, calendar: moment.calendar) else { return nothing(moment) }
         let what: Logged =
             switch caughtUp.said {
             case .food: .foods

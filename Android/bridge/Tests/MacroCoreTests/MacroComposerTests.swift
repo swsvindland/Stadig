@@ -93,6 +93,24 @@ extension MacroCoreSuites {
 
         // MARK: Return
 
+        /// Sent in the day's last two seconds for another day, they're all on that one, in the order typed: none is on the day after it.
+        /// It's midnight in the phone's zone, whichever this process is in.
+        @Test(arguments: [HandLog.newYork, "Pacific/Auckland"])
+        func foodsForAnotherDayAreAllOnItAsTheDayEnds(_ zone: String) throws {
+            let app = try HandLog.app()
+            let moment = try HandLog.moment(zone: zone)
+            let tap = moment.today.at(hour: 23, minute: 59, second: 58, calendar: moment.calendar).wholeMilliseconds
+            let there = moment.today.adding(days: -1)
+            let typed = "10 kcal, 20 kcal, 30 kcal, 40 kcal, 50 kcal"
+            #expect(try HandLog.send(app, typed, on: there.iso, at: tap, zone: zone).receipt.foods == 5)
+            let foods = try HandLog.stored(app).sorted { $0.date < $1.date }
+            #expect(foods.map(\.nutrients.kcal) == [10, 20, 30, 40, 50] && foods.allSatisfy { $0.day == there })
+
+            #expect(try HandLog.again(app, "food", foods.map(\.id.uuidString), on: there.iso, at: tap, zone: zone).foods == 5)
+            let all = try HandLog.stored(app)
+            #expect(all.count == 10 && all.allSatisfy { $0.day == there })
+        }
+
         @Test func returnLogsEveryPart() throws {
             let app = try HandLog.app(catalog: HandLog.usda)
             let logged = try HandLog.send(app, "2 eggs, toast, 300 kcal")
@@ -319,6 +337,24 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).first { !known.contains($0.id) }?.day.iso == HandLog.today)
         }
 
+        /// With as many failed taps kept as there's room for, one that goes through takes the place of none, and neither does trying one
+        /// of them again.
+        @Test func aTapThatGoesThroughPushesOutNoFailedOne() throws {
+            let app = try HandLog.app()
+            let actions = (1...app.failedTaps.kept).map { _ in UUID().uuidString }
+            for (place, action) in actions.enumerated() {
+                HandLog.failNextSave(app)
+                #expect(throws: MacroCoreError.self) { try HandLog.send(app, "\(place + 1) kcal", action: action, at: HandLog.at(23, 50)) }
+            }
+            #expect(try HandLog.send(app, "900 kcal", at: HandLog.at(23, 51)).receipt.foods == 1)
+            #expect(try HandLog.send(app, "200 g", at: HandLog.at(23, 51)).receipt.kind == "nothing")
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try HandLog.send(app, "16 kcal", action: actions[15], at: HandLog.at(23, 52)) }
+            #expect(try HandLog.send(app, "1 kcal", action: actions[0], at: HandLog.at(24, 5)).receipt.foods == 1)
+            let first = try #require(try HandLog.stored(app).first { $0.nutrients.kcal == 1 })
+            #expect(first.day.iso == HandLog.today && first.date.wholeMilliseconds == HandLog.at(23, 50))
+        }
+
         /// Its id is one tap's. With other words it would log what isn't on the screen.
         @Test func aFailedTapsIdIsRefusedForOtherWords() throws {
             let app = try HandLog.app()
@@ -501,6 +537,8 @@ extension MacroCoreSuites {
             #expect(try HandLog.send(app, last.text).keeping == note)
             let first = try HandLog.compose(app, note + ", ")
             #expect(first.earlier.map(\.text) == [note] && first.matches.isEmpty && first.foods == 0)
+            let done = try HandLog.compose(app, note + ", 2 eggs, ")
+            #expect(done.earlier.map(\.text) == [note, "2 eggs"] && done.matches.isEmpty && done.foods == 1)
             #expect(try HandLog.send(app, note).receipt.kind == "nothing")
         }
 

@@ -137,7 +137,10 @@ data class MacroTypingHeader(
 /** A tap that logs from the composer. With neither [pick] nor [tile] it's Return: every food typed. */
 @Serializable
 data class MacroComposerLog(
-    /** A UUID of the tap's own. The same request tried again has the same one, since it can be several foods: none goes in twice. */
+    /**
+     * A UUID of the tap's own. The same request tried again has the same one, since it can be several foods: none goes in twice. It then
+     * logs on the first tap's day and at its time, however much later it is, so anything typed or tapped anew has an id of its own.
+     */
     val action: String,
     /** What's typed; for a [pick], the text its answer was about ([MacroComposerScreen.text]). */
     val text: String,
