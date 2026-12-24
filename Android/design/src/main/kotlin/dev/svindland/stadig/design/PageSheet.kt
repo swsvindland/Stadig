@@ -190,9 +190,13 @@ fun SheetFrame(
     var room by remember { mutableIntStateOf(0) }
     val kept = keptOfEachPage(page, isFirst = onBack == null)
     if (LocalInASheet.current) CoversThePage()
+    // An answered Undo is one more thing that has gone from under a finger.
+    val there = listOf(page, step, covers.gone, LocalUndoPlaces.current?.answers)
     LaunchedEffect(done) { if (done) closing.closeDone(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
+        // Enter for all of the sheet, its handle too, and taps for what's in it: a touch isn't told right out here.
+        modifier = Modifier.ignoringSecondEnter(there).tellsOfEnter(),
         sheetState = closing.state,
         sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.ground.resolve(),
@@ -205,8 +209,7 @@ fun SheetFrame(
                 .fillMaxWidth()
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
-                .ignoringSecondTap(Triple(page, step, covers.gone), fromTheFirst = false)
-                .tellsOfEnter()
+                .ignoringSecondTap(there, fromTheFirst = false)
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
