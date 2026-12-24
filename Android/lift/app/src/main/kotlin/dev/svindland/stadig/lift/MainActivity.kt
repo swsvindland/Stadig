@@ -24,7 +24,6 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.rest.AppForeground
-import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import kotlinx.coroutines.launch
@@ -48,26 +47,16 @@ class MainActivity : ComponentActivity() {
         model = app
         // Midnight with the app open moves Today on within a minute; onResume reads for a night in the background.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.followTheClock() } }
-        // `-skipOnboarding` finishes onboarding, and `-startSession`, `-sessionAt` and `-gymSauna` move the app to their state,
-        // once, on a fresh launch (not a recreate, which would start the session again), before the root shows anything.
-        val debugSession =
-            DebugSession(
-                seedSampleData = false,
-                forgotClass = false,
-                askRecovery = false,
-                startSession = arguments.startSession,
-                sessionAt = arguments.sessionAt,
-                gymSauna = arguments.gymSauna,
-            )
-        val movesSession =
-            debugSession.seedSampleData || debugSession.forgotClass || debugSession.askRecovery ||
-                debugSession.startSession || debugSession.sessionAt != null || debugSession.gymSauna
-        var waiting by mutableStateOf((arguments.skipOnboarding || movesSession) && fresh)
+        // `-skipOnboarding` finishes onboarding, and `-seedSampleData`, `-startSession` and the rest of DebugSession move the app
+        // to their state, once, on a fresh launch (not a recreate, which would start the session again), before the root shows
+        // anything.
+        val debugSession = arguments.debugSession
+        var waiting by mutableStateOf((arguments.skipsOnboarding || debugSession != null) && fresh)
         if (waiting) {
             // In the application's scope, not the activity's: a rotation mid-skip leaves it to finish.
             (application as LiftApplication).scope.launch {
-                if (arguments.skipOnboarding) app.skipOnboarding()
-                if (movesSession) app.debugSession(debugSession)
+                if (arguments.skipsOnboarding) app.skipOnboarding()
+                if (debugSession != null) app.debugSession(debugSession)
                 waiting = false
             }
         }

@@ -1,25 +1,34 @@
 package dev.svindland.stadig.lift
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,11 +48,11 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
+import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.swift.BridgeProblem
-import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -72,61 +81,125 @@ private fun RootContent(
     arguments: LaunchArguments,
     state: AppState,
 ) {
-    // A read that fails while the app is open (P77): said over what is already there, with Try again. The model's problems
-    // have no replay, so this collects from the first frame, whatever the state.
-    val snackbar = remember { SnackbarHostState() }
-    val words = stringResource(R.string.root_read_problem)
-    val again = stringResource(SharedR.string.try_again)
-    LaunchedEffect(model) {
-        model.problems.collectLatest {
-            val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) model.refresh()
+    val problem by model.problem.collectAsStateWithLifecycle()
+    val bars = WindowInsets.safeDrawing
+    Column(Modifier.fillMaxSize().background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }) {
+        // What it says can stay for long, so it has a place of its own under the page: over it, it would hide the session's dock and
+        // setup's button. Whichever of the two is lowest keeps clear of the system bar and the keyboard, and only that one.
+        val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
+        Box(Modifier.weight(1f).consumeWindowInsets(taken)) {
+            Page(model, arguments, state)
         }
-    }
-    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        when (val now = state) {
-            AppState.Opening -> {
-                Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
+        problem?.let {
+            // A new one each time something fails, so a screen reader says it again.
+            key(it) {
+                ProblemBar(
+                    it,
+                    onDismiss = model::dismiss,
+                    onTryAgain = model::tryAgain,
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                )
             }
-
-            is AppState.Failed -> {
-                Problem(now.problem, onRetry = model::refresh)
-            }
-
-            is AppState.Ready -> {
-                if (now.status.onboarded) {
-                    MainScreen(
-                        model,
-                        initial = arguments.firstBackStack(),
-                        sessionSheet = arguments.sessionSheet,
-                        sessionLook = arguments.sessionLook,
-                        arguments = arguments,
-                    )
-                } else {
-                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                    val onboarding =
-                        viewModel {
-                            OnboardingViewModel(
-                                model,
-                                arguments.onboardingStep,
-                                { Locale.getDefault().toLanguageTag() },
-                            )
-                        }
-                    OnboardingFlow(onboarding)
-                }
-            }
-        }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) { data ->
-            Snackbar(
-                data,
-                modifier = Modifier.testTag("root.snackbar"),
-                containerColor = Ink.text.resolve(),
-                contentColor = Ink.ground.resolve(),
-                actionColor = Ink.ground.resolve(),
-            )
         }
     }
 }
+
+/**
+ * Says what failed with the app open (P77) for as long as the model has any of it: until it's put right, or the person dismisses it.
+ * It stays while it's tried again, so a second failure isn't taken for a success, and a recreated activity shows it too. The buttons
+ * go under the words where both don't fit beside them.
+ */
+@Composable
+private fun ProblemBar(
+    problem: AppProblem,
+    onDismiss: () -> Unit,
+    onTryAgain: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ground = Ink.ground.resolve()
+    // Not material3's Snackbar: it sets the first line at one height whatever the text size, which at the largest is against its edge.
+    Surface(
+        modifier
+            .testTag("root.problem")
+            .padding(12.dp)
+            .widthIn(max = 600.dp)
+            .fillMaxWidth(),
+        shape = SnackbarDefaults.shape,
+        color = Ink.text.resolve(),
+        contentColor = ground,
+    ) {
+        FlowRow(
+            Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(problem.wordsRes()),
+                Modifier
+                    .weight(1f)
+                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                val colors = ButtonDefaults.textButtonColors(contentColor = ground)
+                TextButton(onDismiss, Modifier.testTag("root.dismiss"), colors = colors) {
+                    Text(stringResource(R.string.root_dismiss))
+                }
+                TextButton(onTryAgain, Modifier.testTag("root.tryAgain"), colors = colors) {
+                    Text(stringResource(SharedR.string.try_again))
+                }
+            }
+        }
+    }
+}
+
+/** What the status says to show. */
+@Composable
+private fun Page(
+    model: LiftAppModel,
+    arguments: LaunchArguments,
+    state: AppState,
+) {
+    when (state) {
+        AppState.Opening -> {
+            Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
+        }
+
+        is AppState.Failed -> {
+            Problem(state.problem, onRetry = model::refresh)
+        }
+
+        is AppState.Ready -> {
+            if (state.status.onboarded) {
+                MainScreen(
+                    model,
+                    initial = arguments.firstBackStack(),
+                    sessionSheet = arguments.sessionSheet,
+                    sessionLook = arguments.sessionLook,
+                    arguments = arguments,
+                )
+            } else {
+                // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
+                val onboarding =
+                    viewModel {
+                        OnboardingViewModel(
+                            model,
+                            arguments.onboardingStep,
+                            { Locale.getDefault().toLanguageTag() },
+                        )
+                    }
+                OnboardingFlow(onboarding)
+            }
+        }
+    }
+}
+
+/** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read. */
+@StringRes
+internal fun AppProblem.wordsRes(): Int = if (write) R.string.root_write_problem else R.string.root_read_problem
 
 /**
  * The back stack a launch starts on: Today, and with `-startSession` the session's page over it. A debug launch that goes

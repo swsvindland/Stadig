@@ -200,6 +200,19 @@ extension LiftCoreSuites {
             #expect(kept.kind == stored.kind && kept.start == stored.start)
         }
 
+        /// An End that arrives twice, as a tap made again does: the second finds the injury over already, and the sheet closes all the same,
+        /// whether or not there's a joint left in it.
+        @Test(arguments: [(10, 15, true), (10, 15, false), (16, 16, true), (16, 16, false)])
+        func endingTwiceIsOneEnd(start: Int, end: Int, ticked: Bool) throws {
+            let (app, stored, sheet) = try Self.opened(.injury(Self.knee), start, nil)
+            let draft = ticked ? sheet.draft : Self.with(sheet.draft) { $0.injury?.parts = [] }
+            #expect(try Self.lifeMode(app, "end", draft: draft).done != nil)
+            #expect(try Self.lifeMode(app, "end", draft: draft, at: Self.now + 300).done != nil)
+            let kept = try #require(try Self.periods(app).first)
+            #expect(kept.end == Today.december(end) && !kept.isDeleted)
+            #expect(kept.kind == stored.kind && kept.start == stored.start)
+        }
+
         /// "End it now" is only offered where it does something: with nothing in the sheet to keep, and a stored one still to come.
         @Test func noEndIsOfferedThatWouldDoNothing() throws {
             let (app, stored, sheet) = try Self.opened(.injury(Self.knee), 20, nil)

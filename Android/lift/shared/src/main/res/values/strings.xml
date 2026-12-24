@@ -130,6 +130,167 @@
     <!-- Today with a session running (TodayView.swift's hero): its eyebrow and how far along it is. -->
     <string name="today_in_progress">In progress</string>
     <string name="today_percent_done">%1$d%% done</string>
+    <!-- A score or a week, the number alone. -->
+    <string name="today_number">%1$d</string>
+    <!-- The life modes' banners (LifeModeViews.swift's LifeModeBanner): "Vacation until Sun 20". %2$s of a crunch is its
+         equipment, lower case. -->
+    <string name="today_vacation">Vacation</string>
+    <string name="today_vacation_until">Vacation until %1$s</string>
+    <string name="today_vacation_detail">No logging expected anywhere. These days never count as misses.</string>
+    <string name="today_crunch">Crunch mode</string>
+    <string name="today_crunch_until">Crunch mode until %1$s</string>
+    <string name="today_crunch_detail_none">No training expected; nothing counts as a miss.</string>
+    <string name="today_crunch_detail_counted">%1$d-minute minimum-dose sessions with %2$s equipment. Discipline counts the reduced plan.</string>
+    <string name="today_crunch_detail_exempt">%1$d-minute minimum-dose sessions with %2$s equipment. Exempt from Discipline.</string>
+    <string name="today_injury">Injury: %1$s</string>
+    <string name="today_injury_parts">%1$s, %2$s</string>
+    <string name="today_injury_detail">%1$s: exercises that load it are swapped; everything else keeps progressing. Persistent or worsening pain means a physio or doctor.</string>
+    <string name="today_illness_detail_light">Light work only. Exempt from Discipline.</string>
+    <string name="today_illness_detail_rest">Rest. Nothing is expected. A lighter week follows.</string>
+    <string name="today_reentry">First week back: easing in, a little lighter.</string>
+    <!-- Today's rows: the assessment and its page, a next step, what's for later, and what's outside the gym. -->
+    <string name="today_assessment">Assessment</string>
+    <string name="today_assessment_row">Week %1$d of %2$d · what we\'ve learned</string>
+    <string name="today_assessment_row_done">Done · plan your first block</string>
+    <string name="today_assessment_this_week">This week</string>
+    <string name="today_assessment_done">Done</string>
+    <plurals name="today_assessment_weeks">
+        <item quantity="one">of %1$d week</item>
+        <item quantity="other">of %1$d weeks</item>
+    </plurals>
+    <string name="today_assessment_learned">What we\'ve learned</string>
+    <string name="today_next_step">Do this next · %1$s</string>
+    <string name="today_quest_later">Later today</string>
+    <string name="today_quest_moved">Moved out of today\'s session</string>
+    <string name="today_quest_minutes">%1$d min</string>
+    <string name="today_declared">%1$s %2$s</string>
+    <string name="today_logged">Logged</string>
+    <string name="today_log_after">Log it after class: rounds, effort, how long you lasted.</string>
+    <string name="today_log">Log</string>
+    <string name="today_logged_line">%1$d min · effort %2$d</string>
+    <string name="today_scores">Your scores</string>
+    <string name="today_score_none">–</string>
+    <string name="today_score_none_spoken">Not measured yet</string>
+    <string name="today_trend_rising">rising</string>
+    <string name="today_trend_on_pace">on pace</string>
+    <string name="today_trend_steady">steady</string>
+    <string name="today_trend_slipping">slipping</string>
+    <!-- The questions about the week gone by (WeekQuestions.swift): "Mon · Upper A", and to a screen reader "How hard was
+         Monday's Upper A: Easy". -->
+    <string name="today_questions">How was the week?</string>
+    <string name="today_questions_why">Your answers decide whether the coming weeks get more sets.</string>
+    <string name="today_questions_effort">How hard was each session?</string>
+    <string name="today_questions_effort_spoken">How hard was %1$s\'s %2$s</string>
+    <string name="today_questions_recovered_spoken">Did you recover between sessions</string>
+    <string name="today_questions_classes">Nothing logged for these. Did you go?</string>
+    <string name="today_questions_class">%1$s, %2$s</string>
+    <string name="today_questions_class_spoken">Did you go to %1$s\'s %2$s</string>
+    <string name="today_questions_went">Went</string>
+    <string name="today_questions_didnt">Didn\'t</string>
+    <string name="today_questions_log_other">Log something else</string>
+    <string name="today_questions_done">Done</string>
+    <string name="today_questions_done_spoken">Stops asking about this week.</string>
+    <string name="today_answer_spoken">%1$s: %2$s</string>
+    <!-- The sauna question (RecoveryQuestion.swift). iOS's pop-up also says where to change it later, which waits for Settings. -->
+    <string name="today_recovery">A sauna or steam room at your gym?</string>
+    <string name="today_recovery_detail">Sessions can end with one, its minutes set by the thermometer.</string>
+    <string name="today_recovery_neither">Neither</string>
+    <!-- The Add menu. -->
+    <string name="today_add">Add</string>
+    <string name="today_add_activity">Log a class or activity</string>
+    <string name="today_add_check_in">Check-in tests</string>
+    <string name="today_add_vacation">Vacation</string>
+    <string name="today_add_crunch">Crunch mode</string>
+    <string name="today_add_injury">Injury</string>
+    <string name="today_add_illness">Illness</string>
+    <!-- Two days with the time between them (Format.range): "7 Dec – 13 Dec". -->
+    <string name="day_range">%1$s – %2$s</string>
+
+    <!-- The sheets Today opens. Their two buttons: -->
+    <string name="sheet_cancel">Cancel</string>
+    <string name="sheet_save">Save</string>
+    <!-- A life mode (LifeModeViews.swift's LifeModeEditor). -->
+    <string name="life_mode_eyebrow">Life mode</string>
+    <string name="life_mode_eyebrow_new">Life mode · new</string>
+    <string name="life_mode_purpose_vacation">Time away. Nothing is expected in any app, and the plan works around it.</string>
+    <string name="life_mode_purpose_crunch">A busy stretch. Sessions shrink to what keeps you moving forward.</string>
+    <string name="life_mode_purpose_injury">Something hurts. What loads it is swapped out; everything else keeps progressing.</string>
+    <string name="life_mode_purpose_illness">Under the weather. Light work or rest, and an easier week back.</string>
+    <string name="life_mode_from">From</string>
+    <string name="life_mode_open_ended">Until it\'s better</string>
+    <string name="life_mode_until">Until</string>
+    <string name="life_mode_vacation_footer">Near a planned deload, the trip becomes the deload. Early in a block, the block ends there and a fresh one starts after. The first week back eases in.</string>
+    <string name="life_mode_vacation_logging">No logging expected in any app.</string>
+    <string name="life_mode_vacation_discipline">Excluded from Discipline entirely.</string>
+    <string name="life_mode_minutes">Free per session</string>
+    <string name="life_mode_minutes_none">None</string>
+    <string name="life_mode_minutes_some">%1$d min</string>
+    <string name="life_mode_equipment">Equipment</string>
+    <string name="life_mode_food">Food</string>
+    <string name="life_mode_exempt">Exempt from Discipline</string>
+    <string name="life_mode_crunch_footer">Sessions become a minimum effective dose: short, far fewer sets, the big lifts kept. Conditioning and accessories go first. Crunch periods never count as failure.</string>
+    <string name="life_mode_parts">Where it hurts</string>
+    <!-- A joint's left and right to a screen reader: "Knee side". -->
+    <string name="life_mode_side_spoken">%1$s side</string>
+    <string name="life_mode_severity">Severity</string>
+    <string name="life_mode_note">What happened (optional)</string>
+    <plurals name="life_mode_set_aside">
+        <item quantity="one">%1$d exercise set aside</item>
+        <item quantity="other">%1$d exercises set aside</item>
+    </plurals>
+    <!-- iOS's has a sentence between these two on changing what's set aside, which waits for the list to do it in. -->
+    <string name="life_mode_injury_footer">Filtering uses the joints each exercise loads. Persistent or worsening pain means a physio or doctor, not more training around it.</string>
+    <string name="life_mode_illness_footer">Exempt from Discipline. Coming back counts as stress too, so the first week back is lighter.</string>
+    <string name="life_mode_end">End it now</string>
+    <string name="life_mode_end_injury">It\'s better: ramp back in</string>
+    <string name="life_mode_end_illness">I\'m better</string>
+    <string name="life_mode_delete">Delete</string>
+    <!-- An activity (ActivityViews.swift's ActivityLogSheet). -->
+    <string name="activity_eyebrow">Outside the gym</string>
+    <string name="activity_title">Log an activity</string>
+    <string name="activity_counts">Counts against the same recovery budget as lifting.</string>
+    <string name="activity_counts_toward">Counts against the same recovery budget as lifting, and toward %1$s.</string>
+    <string name="activity_counts_and">%1$s and %2$s</string>
+    <string name="activity_type">Activity</string>
+    <string name="activity_when">When</string>
+    <plurals name="activity_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="activity_effort">Effort</string>
+    <string name="activity_effort_of">of 10</string>
+    <string name="activity_effort_spoken">%1$d of 10</string>
+    <string name="activity_effort_easy">Easy</string>
+    <string name="activity_effort_moderate">Moderate</string>
+    <string name="activity_effort_hard">Hard</string>
+    <string name="activity_effort_all_out">All out</string>
+    <string name="activity_class">Class</string>
+    <string name="activity_class_type">Type</string>
+    <plurals name="activity_rounds">
+        <item quantity="one">%1$d sparring round</item>
+        <item quantity="other">%1$d sparring rounds</item>
+    </plurals>
+    <string name="activity_gassed">Gassed after</string>
+    <string name="activity_gassed_never">Never</string>
+    <string name="activity_gassed_round">Round %1$d</string>
+    <string name="activity_note">Note</string>
+    <!-- The check-in (CheckInView.swift). A hold's words and "It hurt" are the session's mobility test's, in the app. -->
+    <string name="check_in_eyebrow">Body · end of the block</string>
+    <string name="check_in_title">Check-in</string>
+    <string name="check_in_detail">Take them fresh, the same way every time. Pain during a test means a physio, not more stretching.</string>
+    <string name="check_in_reach">Reach</string>
+    <string name="check_in_result">Result</string>
+    <string name="check_in_benchmark">Conditioning benchmark</string>
+    <string name="check_in_benchmark_pick">Test</string>
+    <string name="check_in_time">Time</string>
+    <string name="check_in_metres">Metres</string>
+    <string name="check_in_floors">Floors</string>
+    <string name="check_in_minutes">%1$d min</string>
+    <string name="check_in_minutes_spoken">Minutes</string>
+    <string name="check_in_seconds">%1$d s</string>
+    <string name="check_in_seconds_spoken">Seconds</string>
+    <string name="check_in_record">Record it</string>
+    <string name="check_in_benchmark_footer">Every four weeks or so, the same test. A stalled benchmark puts intervals in the post-lift block.</string>
 
     <!-- The live session, iOS's words (Format.swift, SetLogger.swift, SessionFocus.swift, SessionScreen.swift, SetDraft.swift).
          Facts come from Swift; these put them in order. -->

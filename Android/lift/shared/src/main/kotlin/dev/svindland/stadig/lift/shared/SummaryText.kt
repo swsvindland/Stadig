@@ -1,12 +1,6 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
-import java.time.LocalDate
-import java.time.chrono.IsoChronology
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.FormatStyle
-import java.time.format.TextStyle
 import java.util.Locale
 
 /**
@@ -22,7 +16,7 @@ object SummaryText {
         day: String,
         strings: Strings,
         locale: Locale,
-    ): String = strings.get(R.string.summary_eyebrow, title, dayText(day, locale))
+    ): String = strings.get(R.string.summary_eyebrow, title, DayText.day(day, locale))
 
     /** Under the minutes: "3 under plan", "2 over plan", "on plan", or with no plan to measure against, "minute" or "minutes". */
     fun minutesLine(
@@ -147,40 +141,8 @@ object SummaryText {
         if (day == null) {
             strings.get(R.string.summary_next, name)
         } else {
-            strings.get(
-                R.string.summary_next_on,
-                name,
-                LocalDate.parse(day).dayOfWeek.getDisplayName(TextStyle.FULL, locale),
-            )
+            strings.get(R.string.summary_next_on, name, DayText.weekdayName(day, locale))
         }
 
-    /**
-     * "Wed 10 Dec": the weekday, day and month, abbreviated, as iOS writes them with its "EEE d MMM" skeleton. Java has no
-     * skeletons before 19, so this takes the locale's own medium date, drops its year, spells the month and puts the weekday
-     * in front (after a comma where the month comes first, as it does for American English).
-     */
-    private fun dayText(
-        day: String,
-        locale: Locale,
-    ): String {
-        val medium =
-            DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-                FormatStyle.MEDIUM,
-                null,
-                IsoChronology.INSTANCE,
-                locale,
-            )
-        val dayAndMonth = medium.replace(YEAR, "").replace(NUMERIC_MONTH, "MMM").trim()
-        val pattern =
-            when {
-                'd' !in dayAndMonth || 'M' !in dayAndMonth -> "EEE d MMM"
-                dayAndMonth.startsWith("M") -> "EEE, $dayAndMonth"
-                else -> "EEE $dayAndMonth"
-            }
-        return DateTimeFormatter.ofPattern(pattern, locale).format(LocalDate.parse(day))
-    }
-
-    private val YEAR = Regex("[,.]?\\s*[yu]+[.]?")
-    private val NUMERIC_MONTH = Regex("(?<!M)M{1,2}(?!M)")
     private const val ESTIMATE_DIGITS = 1
 }
