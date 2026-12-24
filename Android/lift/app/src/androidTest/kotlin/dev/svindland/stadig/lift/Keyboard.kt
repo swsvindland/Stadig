@@ -10,6 +10,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 
+/** How far up the window the keyboard reaches, in pixels: 0 while it's away. */
+internal fun keyboardHeight(scenario: ActivityScenario<out Activity>): Int {
+    var pixels = 0
+    scenario.onActivity {
+        val insets = it.window.decorView.rootWindowInsets
+        pixels = insets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+    }
+    return pixels
+}
+
 /**
  * Waits for the keyboard a field has just asked for, and then for [tag] to have come to rest over it, as a person who has typed
  * sees it. It comes some time after the field takes the focus and the dock rises with it, so a tap aimed at once lands where
@@ -19,16 +29,8 @@ internal fun ComposeTestRule.waitForTheKeyboard(
     scenario: ActivityScenario<out Activity>,
     tag: String,
 ) {
-    fun height(): Int {
-        var pixels = 0
-        scenario.onActivity {
-            val insets = it.window.decorView.rootWindowInsets
-            pixels = insets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
-        }
-        return pixels
-    }
     try {
-        waitUntil("The keyboard comes", timeoutMillis = 10_000) { height() > 0 }
+        waitUntil("The keyboard comes", timeoutMillis = 10_000) { keyboardHeight(scenario) > 0 }
     } catch (never: ComposeTimeoutException) {
         // An emulator that types with the Mac's keys shows none. On any other the test would go on without what it's about.
         if (!hasKeys()) throw never

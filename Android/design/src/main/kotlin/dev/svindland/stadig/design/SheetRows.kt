@@ -43,7 +43,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -135,10 +134,10 @@ fun SwitchRow(
     tag: String,
     onChange: (Boolean) -> Unit,
 ) {
-    val focus = LocalFocusManager.current
+    val leaveField = rememberLeavingAField()
     val tapped =
         Modifier.testTag(tag).toggleable(value = on, role = Role.Switch) {
-            focus.clearFocus()
+            leaveField()
             onChange(it)
         }
     Row(
@@ -167,11 +166,11 @@ fun ValueRow(
     stacks: Boolean = LocalDensity.current.fontScale >= STACKED_FONT_SCALE,
     onClick: () -> Unit,
 ) {
-    val focus = LocalFocusManager.current
+    val leaveField = rememberLeavingAField()
     val accent = LocalAccent.current.resolve()
     val tapped =
         Modifier.testTag(tag).clickable(role = role) {
-            focus.clearFocus()
+            leaveField()
             onClick()
         }
     val row = Modifier.row(LocalCardRoom.current, tapped)
