@@ -1,43 +1,128 @@
 package dev.svindland.stadig.macro
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import dev.svindland.stadig.design.InkTab
+import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroAppState
+import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
 import dev.svindland.stadig.macro.today.TodayPage
-import kotlinx.serialization.Serializable
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import java.time.LocalDate
 
-/** Today's place on the back stack. */
-@Serializable
-data object TodayKey : NavKey
+/** One tab's page gives way to another's at once, as on iOS: neither is further in than the other. */
+private val AT_ONCE =
+    NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None } +
+        NavDisplay.popTransitionSpec { EnterTransition.None togetherWith ExitTransition.None }
 
 /**
- * The main screen: a Navigation 3 back stack with Today at its root, so back leaves the app. Each entry keeps its saveable
- * state and its own ViewModel store, so a ViewModel lives as long as its entry.
+ * The main screen: the tabs, and the page of the one that's shown. Each tab has a Navigation 3 back stack of its own ([MainTabs]), and
+ * each of its entries its saveable state and its own ViewModel store, for as long as it's on that stack, shown or not. So a tab is
+ * found as it was left.
  */
 @Composable
 fun MainScreen(
     model: MacroAppModel,
+    arguments: LaunchArguments,
+    clock: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    NavDisplay(
-        backStack = rememberNavBackStack(TodayKey),
+    // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
+    val log = viewModel { MacroLogViewModel(model, createSavedStateHandle()) }
+    val tabs = rememberMainTabs(arguments.firstTab, log)
+    TellOfTimeAway(log, clock)
+    OpenOnTheDayAsked(model, log, arguments)
+
+    val pages =
+        entryProvider<NavKey> {
+            entry<TodayKey> { TodayPage(viewModel { MacroTodayViewModel(model) }) }
+            entry<LogKey>(metadata = AT_ONCE) { LogPage(log) }
+        }
+    val entries =
+        MacroTab.entries.associateWith { tab ->
+            key(tab) {
+                rememberDecoratedNavEntries(
+                    tabs.pages(tab),
+                    listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator(),
+                    ),
+                    pages,
+                )
+            }
+        }
+    InkTabBar(
+        tabs = MacroTab.entries.map { InkTab(stringResource(it.label), it.icon, it.testTag) },
+        selected = tabs.shown.ordinal,
+        onSelect = { tabs.choose(MacroTab.entries[it]) },
+        atRoot = tabs.atRoot,
         modifier = modifier,
-        entryDecorators =
-            listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-        entryProvider =
-            entryProvider {
-                entry<TodayKey> { TodayPage(viewModel { MacroTodayViewModel(model) }) }
-            },
-    )
+    ) {
+        // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
+        val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
+        NavDisplay(shown, onBack = tabs::back)
+    }
+}
+
+/**
+ * Tells [log] when the app goes to the background and when it's in front again, as the activity itself says it. A recreate isn't
+ * either: the app only makes its screen again.
+ */
+@Composable
+private fun TellOfTimeAway(
+    log: MacroLogViewModel,
+    clock: () -> Long,
+) {
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (activity?.isChangingConfigurations != true) log.wentToBackground(clock())
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { log.cameToFront(clock()) }
+}
+
+/** The tab a debug launch's `-tab` names, and Today otherwise. */
+private val LaunchArguments.firstTab get() =
+    MacroTab.entries.firstOrNull { it.name.equals(tab, ignoreCase = true) }
+        ?: MacroTab.TODAY
+
+/** A debug launch's `-daysAgo`: that day on the Log tab, once, and not again as the screen is made again. */
+@Composable
+private fun OpenOnTheDayAsked(
+    model: MacroAppModel,
+    log: MacroLogViewModel,
+    arguments: LaunchArguments,
+) {
+    val daysAgo = arguments.daysAgo ?: return
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        done = true
+        val ready = model.state.filterIsInstance<MacroAppState.Ready>().first()
+        log.show(LocalDate.parse(ready.status.today).minusDays(daysAgo.toLong()).toString())
+    }
 }

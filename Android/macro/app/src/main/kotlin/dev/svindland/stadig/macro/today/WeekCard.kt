@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.numberLocale

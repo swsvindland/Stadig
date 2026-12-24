@@ -84,6 +84,12 @@ class MacroAppModel(
         newest.compareAndSet(news, null)
     }
 
+    /** The person has pressed Undo on [news]. It's done in the model's scope, so it's done whatever becomes of the screen. */
+    fun undo(news: MacroNews) {
+        val token = news.receipt.undo ?: return
+        scope.launch { undo(token) }
+    }
+
     /** The Undo with [token] has been taken: the receipt that offered it is over, without waiting for the answer. */
     internal fun undoTaken(token: Int) {
         newest.update { if (it?.receipt?.undo == token) null else it }

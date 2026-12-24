@@ -1,6 +1,5 @@
 package dev.svindland.stadig.macro.today
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,38 +19,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
+import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroTodayPlace
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.MacroTodayText
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-/**
- * From this font scale the macros, the week's averages and what stands beside a title go one over the other, as iOS does at the
- * accessibility text sizes.
- */
-internal const val STACKED_FONT_SCALE = 1.5f
+import dev.svindland.stadig.macro.shortDate
 
 /**
  * Today: the date and where the plan is, what's left of the day's calories and macros, and this week. It pads itself for the
@@ -123,31 +109,5 @@ private fun Header(
     val locale = textLocale()
     val date = remember(today, locale) { shortDate(today, locale) }
     val line = MacroTodayText.eyebrow(date, place, strings())
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Read as it's written, not in the capitals it's drawn in.
-        Eyebrow(line, modifier = Modifier.testTag("today.date").clearAndSetSemantics { text = AnnotatedString(line) })
-        BasicText(
-            stringResource(R.string.today_title),
-            modifier = Modifier.semantics { heading() },
-            style =
-                TextStyle(
-                    fontSize = 34.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                    color = Ink.text.resolve(),
-                ),
-        )
-    }
+    PageHeading(line, eyebrowTag = "today.date", stringResource(R.string.today_title), modifier)
 }
-
-/** "Mon, Dec 14" in the locale's own order, from the pattern the platform picks for it. */
-private fun shortDate(
-    today: String,
-    locale: Locale,
-): String =
-    DateTimeFormatter
-        .ofPattern(
-            DateFormat.getBestDateTimePattern(locale, "EEEMMMd"),
-            locale,
-        ).format(LocalDate.parse(today))

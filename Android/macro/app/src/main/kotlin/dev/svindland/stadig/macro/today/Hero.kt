@@ -26,6 +26,7 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.Ruler
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve

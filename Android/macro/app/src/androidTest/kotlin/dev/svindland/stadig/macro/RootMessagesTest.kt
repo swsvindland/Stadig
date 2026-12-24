@@ -1,16 +1,13 @@
 package dev.svindland.stadig.macro
 
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
@@ -128,11 +125,11 @@ class RootMessagesTest {
         rule.onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() == shown
     }
 
-    /** The button with [words] in what the root says under [tag]. */
-    private fun button(
-        tag: String,
-        words: String,
-    ): SemanticsNodeInteraction = rule.onNode(hasText(words) and hasAnyAncestor(hasTestTag(tag)))
+    /** A button of what the root says. A tap as it comes isn't for it, since it can have been for what was there before. */
+    private fun press(tag: String) {
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag(tag).performClick()
+    }
 
     @Test
     fun aFailureIsSaidByAScreenMadeAgainAndTriedAgainAsItWas() {
@@ -146,7 +143,7 @@ class RootMessagesTest {
 
         screen.emulateSavedInstanceStateRestore()
         waitFor(words)
-        button("root.problem", "Try again").performClick()
+        press("root.tryAgain")
         waitFor(words, shown = false)
         waitFor("Deleted ${food.fullName}")
         assertEquals(2, bridge.deletes.size)
@@ -161,7 +158,7 @@ class RootMessagesTest {
         waitFor(words)
         screen.emulateSavedInstanceStateRestore()
         waitFor(words)
-        button("root.news", "Undo").performClick()
+        press("toast.undo")
         waitFor(words, shown = false)
         rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().any { it.id == food.id } }
     }
@@ -185,7 +182,7 @@ class RootMessagesTest {
         delete()
         val words = "Couldn't delete ${food.fullName}"
         waitFor(words)
-        rule.onNodeWithContentDescription("Dismiss").performClick()
+        press("root.dismiss")
         waitFor(words, shown = false)
         screen.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
@@ -213,9 +210,9 @@ class RootMessagesTest {
         rule.runOnUiThread { scope.launch { model.undo(overtaken) } }
         val words = "Couldn't undo that"
         waitFor(words)
-        rule.onAllNodes(hasText("Try again") and hasAnyAncestor(hasTestTag("root.problem"))).assertCountEquals(0)
+        rule.onAllNodesWithTag("root.tryAgain").assertCountEquals(0)
 
-        button("root.news", "Undo").performClick()
+        press("toast.undo")
         waitFor("Deleted ${other.fullName}", shown = false)
         rule.waitUntil(timeoutMillis = READY_MILLIS) { foods().any { it.id == other.id } }
     }
@@ -231,12 +228,12 @@ class RootMessagesTest {
         val read = bridge.statuses.get()
 
         bridge.failsAStatus.set(true)
-        button("root.problem", "Try again").performClick()
+        press("root.tryAgain")
         rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value.let { it != null && it !== first } }
         assertEquals(read + 1, bridge.statuses.get())
         waitFor(words)
 
-        button("root.problem", "Try again").performClick()
+        press("root.tryAgain")
         rule.waitUntil(timeoutMillis = READY_MILLIS) { model.problem.value == null }
         assertEquals(read + 2, bridge.statuses.get())
         waitFor(words, shown = false)
