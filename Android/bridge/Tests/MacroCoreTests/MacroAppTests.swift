@@ -166,13 +166,16 @@ extension MacroCoreSuites {
 
         /// The store has settings later than the clock says it is, which has been set back since: setup's go in over them all the same.
         @Test func aFinishWithTheClockSetBackIsKept() throws {
-            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
-            var theirs = MacroSettings()
-            theirs.updatedAt = Self.date(Self.now + Self.day)
-            try app.database.save([theirs])
-            #expect(try Self.finish(app).onboarded)
-            let kept = try app.database.all(MacroSettings.self)
-            #expect(kept.map(\.onboardedAt) == [Self.date(Self.now)] && kept.map(\.updatedAt) == [Self.date(Self.now + Self.day + 1)])
+            // Over ones from before now, they're stamped now.
+            for (theirs, stamped) in [(Self.day, Self.day + 1), (-Self.day, 0)] {
+                let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+                var settings = MacroSettings()
+                settings.updatedAt = Self.date(Self.now + theirs)
+                try app.database.save([settings])
+                #expect(try Self.finish(app).onboarded)
+                let kept = try app.database.all(MacroSettings.self)
+                #expect(kept.map(\.onboardedAt) == [Self.date(Self.now)] && kept.map(\.updatedAt) == [Self.date(Self.now + stamped)])
+            }
         }
 
         /// The store keeps settings only a newer version of the app can read, whatever this one's stamp: without its own the person

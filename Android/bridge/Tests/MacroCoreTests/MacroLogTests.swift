@@ -728,6 +728,21 @@ extension MacroCoreSuites {
             #expect(try MacroAppTests.status(app).analysis == before.analysis + 2)
         }
 
+        /// What there is to log again is ranked for the time of day, and a visit within ten minutes of that is answered from it.
+        @Test func aRankingLastsTenMinutes() throws {
+            let app = try HandLog.app([HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))])
+            _ = try HandLog.settle(app)
+            func ranked(visit: Int, at millis: Int64) throws -> Int64? {
+                _ = try HandLog.day(app, visit: visit, at: millis)
+                return app.analysed?.ranking.at.wholeMilliseconds
+            }
+            #expect(try ranked(visit: 1, at: HandLog.now) == HandLog.now)
+            #expect(try ranked(visit: 2, at: HandLog.at(9, 10) - 1) == HandLog.now)
+            #expect(try ranked(visit: 3, at: HandLog.at(9, 10)) == HandLog.at(9, 10))
+            // A clock set back is as far off.
+            #expect(try ranked(visit: 4, at: HandLog.at(8)) == HandLog.at(8))
+        }
+
         /// The check-in a week has due is saved by `settle` as by a status, in one step.
         @Test func settleSavesWhatsDue() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)

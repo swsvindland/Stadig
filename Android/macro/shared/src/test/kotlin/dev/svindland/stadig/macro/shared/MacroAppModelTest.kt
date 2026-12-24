@@ -722,18 +722,47 @@ class MacroAppModelTest {
             assertEquals(listOf<Any>(tap, second, second, tap), fake.writes.map { it.first })
         }
 
-    /** A usual meal is caught up once: a new tap on it is about the same, on whichever visit, and puts the first right. */
+    /** What failed last is what the person has just seen fail, though it failed once before the other did. */
     @Test
-    fun anotherTapOnAUsualMealIsAboutTheSame() =
+    fun whatFailedLastIsSaidFirst() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(STORAGE, STORAGE, STORAGE)
+            model.logAgain(tap, OATS)
+            val first = assertNotNull(model.problem.value)
+            model.logAgain(tap.copy(action = "another"), "Soup")
+            model.tryAgain(first)
+            runCurrent()
+            assertEquals(oats, model.unsaved)
+            model.dismiss()
+            assertEquals(MacroTap(MacroDoing.SAVE, "Soup"), model.unsaved)
+        }
+
+    /**
+     * A usual meal is caught up once, some foods are deleted once and only the last action is taken back: a new tap is about the
+     * same, on whichever visit, and puts the first right.
+     */
+    @Test
+    fun anotherTapOnWhatIsDoneOnceIsAboutTheSame() =
         runTest {
             val model = readyModel()
             val usual = tap.copy(kind = MacroAgain.USUAL)
-            fake.receipts += listOf(STORAGE, receipt(revision = 4))
+            val all = tap.copy(kind = MacroAgain.ALL_USUAL)
+
+            suspend fun again(tap: suspend (action: String) -> Unit) {
+                fake.receipts += listOf(STORAGE, receipt(revision = 4))
+                tap("one")
+                assertNotNull(model.problem.value)
+                tap("another")
+                assertNull(model.problem.value)
+            }
+            again { model.logAgain(usual.copy(action = it), "Lunch") }
+            again { model.logAgain(usual.copy(action = it, visit = it.length), "Lunch") }
+            again { model.logAgain(all.copy(action = it, visit = it.length), null) }
+            again { model.deleteFoods(LogFixtures.TWO_FOODS.copy(action = it), "Breakfast") }
+            again { model.undo(it.length) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
-            model.logAgain(usual, "Lunch")
-            assertEquals(MacroTap(MacroDoing.SAVE, "Lunch"), model.unsaved)
-            model.logAgain(usual.copy(action = "another", visit = 2), "Lunch")
-            assertNull(model.problem.value)
+            advanceUntilIdle()
         }
 
     @Test
@@ -806,6 +835,20 @@ class MacroAppModelTest {
             hold.complete(Unit)
             advanceUntilIdle()
             assertNull(model.news.value, "the page shows that it's back")
+        }
+
+    /** The failure was of something else, and the last thing done can still be taken back. */
+    @Test
+    fun aFailureLeavesTheReceiptThereIs() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(receipt(revision = 4), STORAGE)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logAgain(tap, OATS)
+            model.deleteFoods(LogFixtures.TWO_FOODS, "Breakfast")
+            assertNotNull(model.unsaved)
+            assertEquals(8, model.receipt?.undo)
+            advanceUntilIdle()
         }
 
     /** Nothing was done, so the last thing that was can still be taken back. */
@@ -1064,6 +1107,9 @@ class MacroAppModelTest {
             model.tryAgain(shown)
             advanceUntilIdle()
             assertEquals(2, fake.writes.size)
+            // Nor for anyone who makes calls of their own and says what came of them.
+            model.say(MacroProblem("a sheet", BridgeProblem.Storage, oats) {})
+            assertSame(shown, model.problem.value)
         }
 
     @Test

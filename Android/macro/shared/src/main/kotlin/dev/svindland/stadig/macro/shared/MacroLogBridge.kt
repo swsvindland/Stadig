@@ -132,13 +132,11 @@ suspend fun MacroAppModel.deleteFoods(
 suspend fun MacroAppModel.undo(token: Int): BridgeResult<MacroReceipt> {
     undoTaken(token)
     val tap = MacroTap(MacroDoing.UNDO, null)
-    return receipt(UndoOf(token), tap) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
+    return receipt(UNDO, tap) { nowMillis, zoneId -> undo(token, nowMillis, zoneId) }
 }
 
-/** What an Undo that failed is about. */
-private data class UndoOf(
-    val token: Int,
-)
+/** What an Undo is about, whichever it is: only the last action can be taken back, so a newer one is all there is to try. */
+private val UNDO = Any()
 
 /** [MacroAppModel.write] for a call whose whole answer is a receipt. */
 internal suspend fun MacroAppModel.receipt(
