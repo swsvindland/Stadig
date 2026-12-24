@@ -1,11 +1,12 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import SwiftUI
 
 extension AppModel {
     /// What's typed might be heading for these, as a person would say the foods. Pure, for the off-main search.
     nonisolated static func completions(for text: String, in matches: [FoodMatch]) -> [String] {
-        FoodCompletions.suggest(text, from: matches) { FoodLabel.parts(of: $0.name).title }
+        LoggerWords.completions(for: text, in: matches)
     }
 
     /// The options ordered by the device's model from what's been logged, or nil when there's no
