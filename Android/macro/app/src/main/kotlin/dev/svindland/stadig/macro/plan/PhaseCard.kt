@@ -111,7 +111,7 @@ private fun Weeks(phase: MacroPhaseCard) {
 
 /**
  * The weeks' labels, each at its ruler's start. "Week 1" is too wide for one of many: in a long phase it runs on over those beside it,
- * which have none, and where they all have theirs it's "1" if it doesn't fit.
+ * which have none. It's "1" where it would run into the next that has one, or doesn't fit its own week when they all do.
  */
 @Composable
 private fun Labels(phase: MacroPhaseCard) {
@@ -120,8 +120,11 @@ private fun Labels(phase: MacroPhaseCard) {
     val style = scaleStyle()
     val measurer = rememberTextMeasurer()
     BoxWithConstraints {
-        val column = with(LocalDensity.current) { ((maxWidth - WEEK_GAP * (phase.weeks - 1)) / phase.weeks).toPx() }
-        val fits = phase.sparse || measurer.measure(first, style, maxLines = 1).size.width <= column
+        val column = (maxWidth - WEEK_GAP * (phase.weeks - 1)) / phase.weeks
+        // Up to the next label, or to the end of the line without one.
+        val free = (phase.labels.firstOrNull { it > 1 } ?: (phase.weeks + 1)) - 1
+        val room = with(LocalDensity.current) { (column * free + WEEK_GAP * (free - 1)).toPx() }
+        val fits = measurer.measure(first, style, maxLines = 1).size.width <= room
         Row(horizontalArrangement = Arrangement.spacedBy(WEEK_GAP)) {
             for (week in 1..phase.weeks) {
                 val label =

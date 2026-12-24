@@ -8,8 +8,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -19,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -27,9 +34,11 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.macro.plan.PlanContent
@@ -40,6 +49,7 @@ import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
 import dev.svindland.stadig.macro.shared.MacroPlanState
 import dev.svindland.stadig.macro.shared.MacroPlanViewModel
+import dev.svindland.stadig.macro.shared.MacroRangeBar
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -138,6 +148,13 @@ class PlanPageTest {
     }
 
     private fun headings() = rule.onAllNodes(isHeading()).fetchSemanticsNodes().map(::words)
+
+    /** The year's phases by name, in its order. */
+    private fun namesInTheYear(): List<SemanticsNode> {
+        val names = hasText("Cut") or hasText("Lean bulk") or hasText("Maintenance")
+        val inTheYear = names and hasAnyAncestor(hasTestTag("plan.year"))
+        return rule.onAllNodes(inTheYear, useUnmergedTree = true).fetchSemanticsNodes()
+    }
 
     /** Down the page, on it or under its foot. */
     private fun assertInOrder(vararg tags: String) {
@@ -363,16 +380,120 @@ class PlanPageTest {
         rule.assertNothingIsCut(atLeast = 30)
     }
 
+    /** Under one another from the same edge, each whole on its line. */
+    private fun assertTheYearIsAList(vararg labels: String) {
+        val names = namesInTheYear()
+        assertEquals(labels.toList(), names.map(::words))
+        assertEquals("From the same edge", 1, names.map { it.positionInRoot.x }.distinct().size)
+        assertEquals("On a line each", 1, names.map { it.size.height }.distinct().size)
+    }
+
+    /** When a short phase starts has no room under its part of the line. */
+    @Test
+    fun atTwiceTheFontTheYearIsAList() {
+        show(sent("-seedPlan"), fontScale = 2f, width = 320)
+        assertTheYearIsAList("Cut", "Lean bulk", "Cut")
+    }
+
+    /** When it starts has room there and its name hasn't. */
+    @Test
+    fun aNameTooLongForItsPhaseMakesTheYearAList() {
+        val page = sent("-seedPlan")
+        val year = page.year!!
+        val parts = year.parts.map { if (it.label == "Lean bulk") it.copy(label = "Maintenance") else it }
+        show(page.copy(year = year.copy(parts = parts)), width = 320)
+        assertTheYearIsAList("Cut", "Maintenance", "Cut")
+    }
+
+    /** "Week 1" runs on over the weeks without a label, as far as the one that has the next. */
+    @Test
+    fun aLongPhasesLabelsDontRunIntoEachOther() {
+        val page = sent("-seedManagedCut")
+        assertEquals("Week 4 of 15, by Swift", listOf(1, 4), page.phase!!.labels)
+        var fontScale by mutableFloatStateOf(1f)
+        show(width = 320) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                PlanContent(MacroPlanState(page, null), onRetry = {})
+            }
+        }
+
+        fun label(text: String) =
+            rule
+                .onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("plan.screen")), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+        for ((scale, first) in listOf(1f to "WEEK 1", 1.5f to "1", 2f to "1")) {
+            fontScale = scale
+            rule.waitForIdle()
+            assertTrue("$first at $scale", label(first).single().right <= label("4").single().left)
+        }
+    }
+
     @Test
     fun rightToLeftTheYearRunsTheOtherWay() {
         val page = sent("-seedPlan")
         show(page, direction = LayoutDirection.Rtl)
-        val inTheYear = (hasText("Cut") or hasText("Lean bulk")) and hasAnyAncestor(hasTestTag("plan.year"))
-        val year = rule.onAllNodes(inTheYear, useUnmergedTree = true).fetchSemanticsNodes()
+        val year = namesInTheYear()
         assertEquals(listOf("Cut", "Lean bulk", "Cut"), year.map(::words))
         val rights = year.map { it.boundsInRoot.right }
         assertEquals("From the right, as it's read", rights.sortedDescending(), rights)
         assertTrue(rights.distinct().size == rights.size)
+    }
+
+    /** The estimate's mark stands out of the range's bar, and the formula's is a quieter one in it. */
+    @Test
+    fun theRangeIsDrawnBothWays() {
+        val page = sent("-seedPlan")
+        val maintenance =
+            page.maintenance!!.copy(
+                bar = MacroRangeBar(low = 0.2, high = 0.9, value = 0.45, formula = 0.65),
+            )
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        show {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                PlanContent(MacroPlanState(page.copy(maintenance = maintenance), null), onRetry = {})
+            }
+        }
+        for (way in LayoutDirection.entries) {
+            direction = way
+            val card = rule.onNodeWithTag("plan.maintenance").performScrollTo()
+            val pixels = card.captureToImage().toPixelMap()
+            val corner = card.fetchSemanticsNode().boundsInRoot
+            val ends =
+                listOf("2,450", "2,950").map {
+                    rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                }
+            val left = ends.minOf { it.left } - corner.left
+            val width = ends.maxOf { it.right } - ends.minOf { it.left }
+            val foot = ends.minOf { it.top } - corner.top
+
+            fun at(
+                share: Float,
+                over: Dp,
+            ): Color {
+                val x = left + width * if (way == LayoutDirection.Ltr) share else 1 - share
+                return pixels[x.toInt(), (foot - with(rule.density) { over.toPx() }).toInt()]
+            }
+            val inside = 13.dp
+            val above = 21.5.dp
+            val (outside, range, formula, value) = listOf(0.15f, 0.55f, 0.65f, 0.45f).map { at(it, inside) }
+            assertEquals("$way", 4, setOf(outside, range, formula, value).size)
+            assertEquals(
+                "Up to its end, $way",
+                listOf(range, range, outside),
+                listOf(0.25f, 0.85f, 0.95f).map { at(it, inside) },
+            )
+            assertEquals(
+                "Only the estimate's stands out, $way",
+                listOf(
+                    value,
+                    at(0.55f, above),
+                ),
+                listOf(0.45f, 0.65f).map {
+                    at(it, above)
+                },
+            )
+        }
     }
 
     @Test
