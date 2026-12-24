@@ -302,12 +302,12 @@ macro_widgets = dict(swift_common, **ios_widgets_common, **{
     "PRODUCT_BUNDLE_IDENTIFIER": "dev.svindland.stadig.macro.widgets",
 })
 
-MACRO_PACKAGES = ["SystemCore", "SystemRecords", "SystemStore", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodIntelligence", "MealPlanner"]
+MACRO_PACKAGES = ["SystemCore", "SystemRecords", "SystemStore", "HealthBridge", "NutritionEngine", "FoodDatabase", "FoodLogging", "FoodIntelligence", "MealPlanner"]
 
 # The Watch app reads and writes the same CloudKit records as the phone (NutritionEngine's
-# StoredRecords.swift), with no food catalog: an entry carries its own numbers, and FoodIntelligence
-# and MealPlanner don't build for watchOS. It writes nothing to Health (the iPhone does, once), so it
-# needs no HealthKit.
+# StoredRecords.swift), with no food catalog: an entry carries its own numbers, and FoodLogging,
+# FoodIntelligence and MealPlanner don't build for watchOS. It writes nothing to Health (the iPhone
+# does, once), so it needs no HealthKit.
 macro_watch = watch_app("Stadig Macro", "dev.svindland.stadig.macro.watchkitapp", "dev.svindland.stadig.macro", {})
 
 macro_watch_widgets = watch_widgets("Stadig Macro", "dev.svindland.stadig.macro.watchkitapp.widgets")

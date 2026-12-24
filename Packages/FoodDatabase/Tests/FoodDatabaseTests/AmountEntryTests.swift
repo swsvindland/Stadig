@@ -157,6 +157,26 @@ struct AmountEntryTests {
         #expect(amount.text == "1.5")
     }
 
+    /// A screen put away part-way through keeps the text, the unit and the flags: the next key does
+    /// what it would have done.
+    @Test func anAmountComesBackAsItStood() {
+        let steps: [(inout AmountEntry) -> Void] = [
+            { $0.press(.digit(1)) }, { $0.press(.fraction("½")) }, { $0.change(to: grams) }, { $0.press(.delete) }, { $0.choose(80) },
+            { $0.change(to: ounces) }, { $0.press(.point) }, { $0.press(.digit(5)) }, { $0.nudge(up: true) }, { $0.type("2,5") },
+            { $0.press(.delete) },
+        ]
+        for unit in [cups, nil] {
+            var kept = AmountEntry(count: 1, unit: unit)
+            for step in steps {
+                var back = AmountEntry(text: kept.text, unit: kept.unit, isSelected: kept.isSelected, isTyped: kept.isTyped, base: kept.base)
+                #expect(back == kept)
+                step(&back)
+                step(&kept)
+                #expect(back == kept)
+            }
+        }
+    }
+
     @Test func itReadsInTheLocale() {
         var amount = AmountEntry(count: 1, unit: grams)
         amount.press(.digit(1))
