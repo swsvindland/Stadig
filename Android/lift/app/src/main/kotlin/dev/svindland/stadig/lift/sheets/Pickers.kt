@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.sheets
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,16 +20,23 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerColors
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerLayoutType
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,11 +44,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.DayText
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import dev.svindland.stadig.lift.shared.R as SharedR
@@ -74,6 +86,92 @@ internal fun DayRow(
             onPick(it)
         }
     }
+}
+
+/** Where a [MomentRow] is: its calendar, and then its clock. */
+private enum class MomentStep { Calendar, Clock }
+
+/**
+ * A moment to pick, up to [latest]: the row says it as the phone writes a time, and a tap opens the calendar and then the clock, in
+ * [zone]. Nothing changes until both are picked, and what is after [latest] is Swift's to bring back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MomentRow(
+    label: String,
+    millis: Long,
+    latest: Long,
+    zone: ZoneId,
+    tag: String,
+    onPick: (Long) -> Unit,
+) {
+    var step by rememberSaveable { mutableStateOf<MomentStep?>(null) }
+    // What the calendar was left on, for the clock.
+    var day by rememberSaveable { mutableStateOf("") }
+    val locale = textLocale()
+    val hours24 = DateFormat.is24HourFormat(LocalContext.current)
+    val pattern =
+        remember(locale, hours24) { DateFormat.getBestDateTimePattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
+    val now = remember(millis, zone) { Instant.ofEpochMilli(millis).atZone(zone) }
+    ValueRow(label, DayText.moment(millis, zone, pattern, locale), tag) { step = MomentStep.Calendar }
+    when (step) {
+        MomentStep.Calendar -> {
+            val last =
+                remember(latest, zone) {
+                    Instant
+                        .ofEpochMilli(latest)
+                        .atZone(zone)
+                        .toLocalDate()
+                        .toString()
+                }
+            DayPicker(now.toLocalDate().toString(), tag, first = null, last = last, onClose = { step = null }) {
+                day = it
+                step = MomentStep.Clock
+            }
+        }
+
+        MomentStep.Clock -> {
+            val clock = rememberTimePickerState(now.hour, now.minute, hours24)
+            PickerDialog("$tag.clock", tag, onClose = { step = null }, onOk = {
+                step = null
+                onPick(DayText.millis(day, clock.hour, clock.minute, zone))
+            }) {
+                // Upright whichever way the phone is: the dialog is as wide as this one.
+                TimePicker(
+                    clock,
+                    Modifier.padding(top = 16.dp),
+                    colors = clockColors(),
+                    layoutType = TimePickerLayoutType.Vertical,
+                )
+            }
+        }
+
+        null -> {}
+    }
+}
+
+/** The clock in the page's own colours. Material fills what's picked with a violet and a pink the palette doesn't have. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun clockColors(): TimePickerColors {
+    val accent = LocalAccent.current.resolve()
+    val onAccent = Ink.onAccent.resolve()
+    val raised = Ink.raised.resolve()
+    val text = Ink.text.resolve()
+    return TimePickerDefaults.colors(
+        clockDialColor = raised,
+        clockDialUnselectedContentColor = text,
+        clockDialSelectedContentColor = onAccent,
+        selectorColor = accent,
+        periodSelectorBorderColor = Ink.hairline.resolve(),
+        periodSelectorSelectedContainerColor = accent,
+        periodSelectorSelectedContentColor = onAccent,
+        periodSelectorUnselectedContentColor = text,
+        timeSelectorSelectedContainerColor = accent,
+        timeSelectorSelectedContentColor = onAccent,
+        timeSelectorUnselectedContainerColor = raised,
+        timeSelectorUnselectedContentColor = text,
+    )
 }
 
 /** The calendar, on [day]'s month. */
@@ -159,6 +257,8 @@ internal fun PickerDialog(
                     Modifier
                         .width(PICKER_WIDTH)
                         .testTag(dialogTag)
+                        // A moment's clock comes up where its calendar was, one OK over the other.
+                        .ignoringSecondTap(dialogTag)
                         .clip(RoundedCornerShape(28.dp))
                         .background(Ink.surface.resolve())
                         .padding(vertical = 8.dp),

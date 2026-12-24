@@ -1,7 +1,9 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.design.Strings
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
@@ -42,6 +44,28 @@ object DayText {
             .getOrPut(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
             .format(LocalDate.parse(day))
 
+    /** A moment in a form, where the person is, in the shape [pattern] gives it: "16 Dec 2026, 12:00". */
+    fun moment(
+        millis: Long,
+        zone: ZoneId,
+        pattern: String,
+        locale: Locale,
+    ): String = formatter(pattern, locale).format(Instant.ofEpochMilli(millis).atZone(zone))
+
+    /** The moment a clock there showed that time on that [day]. One the clocks went past in spring is as much later. */
+    fun millis(
+        day: String,
+        hour: Int,
+        minute: Int,
+        zone: ZoneId,
+    ): Long =
+        LocalDate
+            .parse(day)
+            .atTime(hour, minute)
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+
     /** A period's last day, "Sun 20". */
     fun until(
         day: String,
@@ -75,10 +99,12 @@ object DayText {
         day: String,
         pattern: String,
         locale: Locale,
-    ): String =
-        formatters
-            .getOrPut(pattern to locale) { DateTimeFormatter.ofPattern(pattern, locale) }
-            .format(LocalDate.parse(day))
+    ): String = formatter(pattern, locale).format(LocalDate.parse(day))
+
+    private fun formatter(
+        pattern: String,
+        locale: Locale,
+    ): DateTimeFormatter = formatters.getOrPut(pattern to locale) { DateTimeFormatter.ofPattern(pattern, locale) }
 
     /** "d MMM" or "MMM d", as the locale orders them. */
     private fun dayAndMonthPattern(locale: Locale): String = daysAndMonths.getOrPut(locale) { orderedBy(locale) }

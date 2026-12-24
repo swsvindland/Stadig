@@ -310,6 +310,29 @@ class TodaySheetsViewModelTest {
             assertEquals(42, sheets.taken.entry("deepSquatHold").held)
         }
 
+    /** The sheet can tell a number Swift has read from one that's still on its way: until then it shows what was typed. */
+    @Test
+    fun itSaysWhileSomethingIsOnItsWay() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+
+            fun waiting() = checkNotNull(sheets.checkIn.value).waiting
+            assertFalse(waiting())
+            val reading = hold()
+            sheets.typeBenchmark("80", benchmark = "stairs10min")
+            assertTrue(waiting())
+            reading.complete(Unit)
+            assertFalse(waiting())
+            assertEquals(80.0, sheets.taken.benchmarkValue)
+            // One that failed is still to go.
+            fake.checkInAnswers += failed
+            sheets.typeBenchmark("90", benchmark = "stairs10min")
+            assertTrue(waiting())
+            checkNotNull(sheets.checkIn.value?.problem).again()
+            assertFalse(waiting())
+            assertEquals(90.0, sheets.taken.benchmarkValue)
+        }
+
     /** Swift drops the switch with the old benchmark's value, so the pick is answered before the switch goes, and both before the Save. */
     @Test
     fun recordItBehindAPickIsSavedWithTheTests() =

@@ -18,6 +18,8 @@ data class SheetState<out Screen>(
     val saving: Boolean,
     /** It's saved, ended or deleted: the sheet goes down, and is closed ([TodaySheetsViewModel.close]) once it has. */
     val done: Boolean = false,
+    /** A change is on its way to Swift, or failed and is still to go: [screen] doesn't have what Swift makes of it yet. */
+    val waiting: Boolean = false,
 )
 
 /** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */
@@ -263,6 +265,7 @@ internal class SheetEditor<Request, Draft, Screen>(
             answered?.let { screen ->
                 calls.with(screen, steps.fold(calls.draft(screen)) { it, step -> step.change(it) })
             }
-        show(SheetState(shown, unread ?: unsaved?.problem, saving = steps.any { it.finishes }))
+        val saving = steps.any { it.finishes }
+        show(SheetState(shown, unread ?: unsaved?.problem, saving, waiting = steps.isNotEmpty()))
     }
 }

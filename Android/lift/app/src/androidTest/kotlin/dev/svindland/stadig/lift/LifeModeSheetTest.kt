@@ -6,9 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import dev.svindland.stadig.lift.shared.InjuredPartView
 import dev.svindland.stadig.lift.shared.LifeModeDraftView
 import dev.svindland.stadig.lift.shared.LifeModeRequest
@@ -158,7 +156,7 @@ class LifeModeSheetTest {
         assertEquals(listOf("Until", "Dec 29, 2026"), rule.rowWords("lifeMode.until").words)
         host.tap("lifeMode.from")
         host.waitFor("lifeMode.from.calendar")
-        rule.onNode(hasText("December 30, 2026", substring = true)).performClick()
+        host.tapDay("December 30, 2026")
         host.tap("lifeMode.from.ok")
         host.waitFor("lifeMode.from.calendar", shown = false)
         host.waitUntil("It starts on the 30th") { "Dec 30, 2026" in rule.rowWords("lifeMode.from").words }
@@ -166,12 +164,12 @@ class LifeModeSheetTest {
         host.tap("lifeMode.until")
         host.waitFor("lifeMode.until.calendar")
         rule.onNode(hasText("December 29, 2026", substring = true)).assertIsNotEnabled()
-        rule.onNode(hasText("December 31, 2026", substring = true)).performClick()
+        host.tapDay("December 31, 2026")
         host.tap("lifeMode.until.cancel")
         host.waitFor("lifeMode.until.calendar", shown = false)
         assertTrue("Called off", "Dec 30, 2026" in rule.rowWords("lifeMode.until").words)
         host.tap("lifeMode.until")
-        rule.onNode(hasText("December 31, 2026", substring = true)).performClick()
+        host.tapDay("December 31, 2026")
         host.tap("lifeMode.until.ok")
         host.waitUntil("It ends on the 31st") { "Dec 31, 2026" in rule.rowWords("lifeMode.until").words }
         assertEquals(listOf("start", "end"), requests("show").mapNotNull { it.moved })
@@ -251,8 +249,7 @@ class LifeModeSheetTest {
         host.page(open = new("injury"))
         host.tap("lifeMode.jointKnee")
         host.waitForEnabled("lifeMode.save")
-        host.tap("lifeMode.note")
-        rule.onNodeWithTag("lifeMode.note").performTextInput("Twisted it ")
+        host.type("lifeMode.note", "Twisted it ", save = "lifeMode.save")
         rule.waitForIdle()
         assertEquals("Twisted it ", host.typed("lifeMode.note"))
         host.tap("lifeMode.save")

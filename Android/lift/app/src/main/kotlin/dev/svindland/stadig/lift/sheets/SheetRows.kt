@@ -53,6 +53,7 @@ import dev.svindland.stadig.design.InkSwitch
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.lift.shared.Bounds
@@ -85,7 +86,10 @@ internal fun Footnote(text: String) =
 internal fun RowDetail(text: String) =
     BasicText(text, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()))
 
-/** Something that's on or off: the row is the control, and the switch only shows its state. */
+/**
+ * Something that's on or off: the row is the control, and the switch only shows its state. As in [ValueRow], a field that's being typed
+ * in is let go of first: "Record it" is about the number in it.
+ */
 @Composable
 internal fun SwitchRow(
     label: String,
@@ -93,12 +97,16 @@ internal fun SwitchRow(
     tag: String,
     onChange: (Boolean) -> Unit,
 ) {
+    val focus = LocalFocusManager.current
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag(tag)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange),
+            .toggleable(value = on, role = Role.Switch) {
+                focus.clearFocus()
+                onChange(it)
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -228,8 +236,8 @@ internal fun <T> OptionsMenu(
 }
 
 /**
- * A value in words and a pair of buttons that move it a step within [bounds], Swift's range and step; each is dimmed at its end.
- * Stepping is view logic, like a slider's: Swift snaps and clamps what is saved.
+ * A value in words and a pair of buttons that move it a step within [bounds], Swift's range and step, and go on while they're held;
+ * each is dimmed at its end. Stepping is view logic, like a slider's: Swift snaps and clamps what is saved.
  */
 @Composable
 internal fun StepperRow(
@@ -269,6 +277,14 @@ private fun StepButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val pressed =
+        if (enabled) {
+            Modifier.repeatingClickable(
+                onClick,
+            )
+        } else {
+            Modifier.clickable(enabled = false, role = Role.Button) {}
+        }
     Box(
         Modifier
             .size(48.dp)
@@ -276,7 +292,7 @@ private fun StepButton(
             .clip(CircleShape)
             .background(Ink.raised.resolve())
             .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(pressed)
             .spokenAs(description) { stateDescription = current },
         contentAlignment = Alignment.Center,
     ) {

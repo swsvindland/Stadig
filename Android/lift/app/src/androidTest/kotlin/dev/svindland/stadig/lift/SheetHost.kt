@@ -1,7 +1,10 @@
 package dev.svindland.stadig.lift
 
 import android.app.Activity
+import android.app.LocaleManager
 import android.content.Intent
+import android.os.Build
+import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
@@ -9,12 +12,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.lifecycle.SavedStateHandle
@@ -48,6 +53,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.AssumptionViolatedException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
@@ -102,6 +108,7 @@ internal class SheetHost(
     private var scenario: ActivityScenario<out Activity>? = null
     private var model: LiftAppModel? = null
     private var largeText = false
+    private var inLanguage = false
 
     /** Each call is a second after the last, so a newer write is newer. */
     private val clock = AtomicLong(NOON)
@@ -118,17 +125,22 @@ internal class SheetHost(
         model?.close()
         scope.cancel()
         if (largeText) shell("settings put system font_scale 1.0")
+        if (inLanguage) speak(LocaleList.getEmptyLocaleList())
     }
 
-    /** Today's page alone, with the sauna question asked whenever nothing is over it, and [open] over it. */
+    /**
+     * Today's page alone, with the sauna question asked whenever nothing is over it, and [open] over it. A hold's clock runs on the
+     * phone's own, so a test of one is [onThePhonesClock].
+     */
     fun page(
         vararg flags: String,
         open: TodaySheet? = null,
+        onThePhonesClock: Boolean = false,
     ): LiftAppModel {
         val built =
             LiftAppModel(
                 bridge,
-                { clock.addAndGet(1_000) },
+                { if (onThePhonesClock) System.currentTimeMillis() else clock.addAndGet(1_000) },
                 MutableStateFlow("Europe/Oslo"),
                 {},
                 scope,
@@ -161,11 +173,19 @@ internal class SheetHost(
         return built
     }
 
-    /** The app, as a debug launch with [args] opens it. */
+    /**
+     * The app, as a debug launch with [args] opens it, on a phone in [language]. `-locale` won't do: what it tells the page doesn't
+     * reach a sheet, whose window reads the phone's own.
+     */
     fun launch(
         vararg args: String,
         twiceTheText: Boolean = false,
+        language: String? = null,
     ) {
+        if (language != null) {
+            inLanguage = true
+            speak(LocaleList.forLanguageTags(language))
+        }
         if (twiceTheText) {
             // A sheet is a window of its own, which takes its text size from the system and not from the page behind it.
             largeText = true
@@ -203,7 +223,24 @@ internal class SheetHost(
         node.performClick()
     }
 
+    /** Taps [day] in the calendar that's open, by what a screen reader says of it: "December 30, 2026". */
+    fun tapDay(day: String) {
+        waitUntil("$day is in the calendar") {
+            rule.onAllNodes(hasText(day, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.letADoubleTapPass()
+        rule.onNode(hasText(day, substring = true)).performClick()
+    }
+
     fun isPicked(tag: String) = rule.rowWords(tag).selected == true
+
+    /** Whether the switch with [tag] is on. */
+    fun isOn(tag: String) =
+        rule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
 
     fun isEnabled(tag: String) = rule.rowWords(tag).enabled
 
@@ -282,15 +319,24 @@ internal class SheetHost(
     private fun TodaySheetsViewModel.isDone() =
         sheet.value == null || listOfNotNull(lifeMode.value, activity.value, checkIn.value).any { it.done }
 
+    /** Types [text] in [field], in place of what's there, and waits for the keyboard to have come and [save] to stand over it. */
+    fun type(
+        field: String,
+        text: String,
+        save: String,
+    ) {
+        tap(field)
+        rule.onNodeWithTag(field).performTextReplacement(text)
+        rule.waitForTheKeyboard(checkNotNull(scenario), save)
+    }
+
     /** Types [text] in [field]: what's typed and Save are both on the screen over the keyboard, whole. */
     fun assertReachedOverTheKeyboard(
         field: String,
         text: String,
         save: String,
     ) {
-        tap(field)
-        rule.onNodeWithTag(field).performTextInput(text)
-        rule.waitForTheKeyboard(checkNotNull(scenario), save)
+        type(field, text, save)
         var top = 0
         checkNotNull(scenario).onActivity {
             val window = it.window.decorView
@@ -298,12 +344,23 @@ internal class SheetHost(
         }
         for (tag in listOf(field, save)) {
             val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
-            assertFalse("$tag is cut (${node.boundsInRoot} of ${unclipped(node)})", isClippedByAncestor(node))
+            assertFalse(
+                "$tag is cut (${node.boundsInRoot} of ${unclipped(node)}), the keyboard's top being $top",
+                isClippedByAncestor(node),
+            )
             assertTrue(
                 "$tag at ${node.boundsInWindow} is under the keyboard at $top",
                 node.boundsInWindow.bottom <= top + 1,
             )
         }
+    }
+
+    private fun speak(languages: LocaleList) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            throw AssumptionViolatedException("An app has a language of its own from Android 13")
+        }
+        val manager = checkNotNull(instrumentation.targetContext.getSystemService(LocaleManager::class.java))
+        instrumentation.runOnMainSync { manager.applicationLocales = languages }
     }
 
     private fun shell(command: String) {
