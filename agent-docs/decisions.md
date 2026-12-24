@@ -2,6 +2,10 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **A block's weeks on Plan, each once** (2026-12-24, `claude/plan-weeks`). You said to fix the doubled week; these are the calls inside that. How it works is in `docs/lift.md` (Blocks run Monday to Sunday).
+  - **The last loading week holds the days a block gained**, so five weeks and a deload from a Friday read "of 6", not 7, and one bar can stand for ten days, or for a whole trip. Why: those days are trained as that week.
+  - **The program desk's calendar keeps seven days to a row**, each row named for the first week in it that no row above has named. So a deload that sits inside one row goes unnamed.
+  - **Open, known to be wrong:** after an early deload the desk still has a column for each loading week the block never got to. Plan leaves them out.
 - **A refused number on Android** (2026-12-23, `claude/android-apps`). iOS types into an alert whose Set waits for a number it takes, so a rating or a Save there never has a refused one behind it. Android types in the dock or on the sheet, and the tap that logs or saves sends the field. How it works is in `docs/android.md` (A refused number).
   - **The first tap over one is held, and the next takes the numbers as they show**, for a rating in the dock as for a Save. Why: the first tap may come before they've seen the reason; after it, nobody is stuck on a number they've given up on. If wrong, hold every tap until the number is put right (`hold` in `LiftApp+Refusals.swift`).
   - **It's held however long ago the number was refused**, so someone who read the reason and then rates the set taps twice. If wrong, hold only a tap in the first half second or so.

@@ -246,6 +246,36 @@ struct AnalysisTests {
         #expect(neither.measuredBodyweight == nil && neither.effectiveBodyweight == 80)
     }
 
+    @Test("an assessment a trip reshapes is counted on Today as Plan counts it", arguments: [(10, 16, 3), (23, 30, 5)])
+    func aTripsAssessmentCountsAsPlanDoes(from: Int, to: Int, weeks: Int) throws {
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.loadingWeeks = 4
+        let assessment = ProgramGenerator.generate(input)
+        let start = assessment.block.start
+        // The trip becomes a deload: after two weeks, or in the fourth.
+        let trip = LifeModePeriod(kind: .vacation, start: start.adding(days: from), end: start.adding(days: to), createdBy: .liftTrack)
+        func analysis(_ day: Day) -> LiftAnalysis { Analyst.analyse(state([assessment], today: day, lifeModes: [trip])) }
+        let block = try #require(analysis(start).block)
+        #expect(block.weeksTotal == weeks)
+        for day in block.range.days {
+            let status = try #require(analysis(day).assessment)
+            #expect(status.week == block.weekNumber(on: day) && status.totalWeeks == weeks, "day \(start.days(until: day))")
+        }
+    }
+
+    @Test("an assessment with no trip counts its weeks by sevens, the last with the days it gained", arguments: [7, 11])
+    func anAssessmentCountsAsItDid(from: Int) throws {
+        // From a Monday, and from a Friday, whose fourth week runs on to the Sunday.
+        var input = Fixture.input(Fixture.profile(), kind: .assessment)
+        input.start = Day(year: 2026, month: 12, day: from)
+        input.loadingWeeks = 4
+        let assessment = ProgramGenerator.generate(input)
+        for day in assessment.block.range.days {
+            let status = try #require(Analyst.analyse(state([assessment], today: day)).assessment)
+            #expect(status.week == min(4, input.start.days(until: day) / 7 + 1) && status.totalWeeks == 4, "\(day)")
+        }
+    }
+
     @Test("an assessment snapped past its weeks finishes on its last day")
     func assessmentFinishesOnItsLastDay() {
         var input = Fixture.input(Fixture.profile(), kind: .assessment)
