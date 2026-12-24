@@ -297,7 +297,7 @@ extension MacroCoreSuites {
             #expect(page.rows.map(\.day) == [24, 0, -7, -14].map { HandPlan.day($0).iso })
             #expect(page.rows.first?.questions?.checkIn == page.rows.first?.id, "it asks about the time away")
             let next = try #require(try HandPlan.plan(app, at: thursday).nextCheckIn)
-            #expect(next.day == HandPlan.day(27).iso || next.day == HandPlan.day(28).iso, "\(next.day)")
+            #expect(next.day == HandPlan.day(27).iso, "the Sunday it's made on")
             #expect(try HandPlan.checkIns(app, at: thursday + 2 * MacroAppTests.day).rows.count == 4)
             #expect(try HandPlan.checkIns(app, at: thursday + 3 * MacroAppTests.day).rows.first?.day == HandPlan.day(28).iso)
         }

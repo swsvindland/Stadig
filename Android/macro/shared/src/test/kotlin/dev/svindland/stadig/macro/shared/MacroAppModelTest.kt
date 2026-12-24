@@ -1478,9 +1478,10 @@ class MacroAppModelTest {
     private fun started(
         result: String,
         revision: Long = 4,
+        finished: List<String> = emptyList(),
     ): BridgeResult.Ok<MacroPlanResult> {
         val status = ok(onboarded = true, revision = revision).value
-        return BridgeResult.Ok(PlanFixtures.STARTED.copy(result = result, status = status))
+        return BridgeResult.Ok(PlanFixtures.STARTED.copy(result = result, finished = finished, status = status))
     }
 
     @Test
@@ -1835,6 +1836,79 @@ class MacroAppModelTest {
             model.dismiss()
             assertEquals(MacroStartingPlan, model.problem.value?.about)
             advanceUntilIdle()
+        }
+
+    private val half = starting.copy(action = "half saved")
+
+    /** Swift finishes a start before the next change, whatever becomes of that one, and its answer names it. */
+    @Test
+    fun aLaterChangeThatFinishedAStartEndsItsFailure() =
+        runTest {
+            for (tap in listOf(tapped(keeping), tapped(hungry))) {
+                for (answer in listOf(MacroPlanResults.SAVED, MacroPlanResults.NOTHING, MacroPlanResults.CHANGED)) {
+                    val model = readyModel()
+                    fake.startAnswers += STORAGE
+                    model.startPlan(half)
+                    runCurrent()
+                    val failed = assertNotNull(model.problem.value)
+                    fake.changeAnswers += started(answer, finished = listOf(half.action))
+                    fake.settleAnswers += ok(onboarded = true, revision = 4)
+                    tap.send(model)
+                    assertTrue(failed.putRight(), answer)
+                    if (answer == MacroPlanResults.CHANGED) {
+                        assertEquals(tap.about, model.problem.value?.about, "what was tapped is refused all the same")
+                        model.dismiss()
+                    }
+                    assertNull(model.problem.value, answer)
+                    advanceUntilIdle()
+                    model.close()
+                }
+            }
+        }
+
+    /** Dismissed, it's finished all the same, and there's nothing to say of it. Another start that failed since is another matter. */
+    @Test
+    fun onlyWhatWasFinishedIsOver() =
+        runTest {
+            val model = readyModel()
+            fake.startAnswers += listOf(STORAGE, STORAGE)
+            model.startPlan(half)
+            model.startPlan(starting.copy(action = "another"))
+            runCurrent()
+            val second = assertNotNull(model.problem.value)
+            fake.changeAnswers += List(2) { started(MacroPlanResults.SAVED, finished = listOf(half.action)) }
+            fake.settleAnswers += List(2) { ok(onboarded = true, revision = 4) }
+            tapped(keeping).send(model)
+            assertSame(second, model.problem.value)
+            model.dismiss()
+            tapped(keeping.copy(action = "c")).send(model)
+            assertNull(model.problem.value)
+            advanceUntilIdle()
+        }
+
+    /** Got it puts away what a half-saved Keep my plan had left to, and so does a start. */
+    @Test
+    fun whatFinishedAButtonEndsItsFailure() =
+        runTest {
+            val answer = started(MacroPlanResults.SAVED, finished = listOf(keeping.action))
+            for (starts in listOf(false, true)) {
+                val model = readyModel()
+                fake.changeAnswers += STORAGE
+                fake.settleAnswers += ok(onboarded = true, revision = 4)
+                tapped(keeping).send(model)
+                runCurrent()
+                assertNotNull(model.problem.value)
+                if (starts) {
+                    fake.startAnswers += answer
+                    model.startPlan(half)
+                } else {
+                    fake.changeAnswers += answer
+                    tapped(keeping.copy(action = "b", kind = MacroPlanChanges.GOT_IT)).send(model)
+                }
+                assertNull(model.problem.value, "by a start: $starts")
+                advanceUntilIdle()
+                model.close()
+            }
         }
 
     /** What's tapped is on a page, with no words of its own: whoever waits, the model says it, once. */

@@ -16,6 +16,8 @@ class MacroProblem(
     val tap: MacroTap?,
     /** Swift's answer when it refused. */
     val refusal: MacroRefusal? = null,
+    /** The id of the action that failed, when a later one can finish it and say so ([MacroPlanResult.finished]). */
+    internal val action: String? = null,
     /**
      * What trying again does: sends the very same request with the action it had, or reads again. Null when Swift has said that it
      * wouldn't change anything, and all there is to do is let go of it.

@@ -39,7 +39,8 @@ interface MacroPlanBridge {
 
     /**
      * Starts what's on offer, or a phase chosen over it, once however often the action is sent. It's several writes, so one that
-     * failed may have stopped half way, with the plan in force and the rest to save. The same request sent again saves the rest.
+     * failed may have stopped half way, with the plan in force and the rest to save. The same request sent again saves the rest, and
+     * so does the next change to the plan or the week before it does anything else ([MacroPlanResult.finished]).
      */
     suspend fun startPlan(
         request: MacroPlanStart,
@@ -159,7 +160,7 @@ suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserS
 
 /**
  * What a start that failed is about ([MacroProblem.about]), for a sheet that says its own. There's one of it, for every start: Swift
- * lets go of what one had left to save once another plan is in.
+ * lets go of what one had left to save once another plan is in. It goes by itself once a later change has finished the start.
  *
  * A second start that fails at its first write takes the first one's place here too, though Swift still holds what the first had
  * left: trying again is for the second, and once that's in, the first's rest is let go.
@@ -188,8 +189,9 @@ data class MacroAnsweringWeek(
  * in a scope that ends when it closes.
  *
  * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
- * had left is saved by trying again, and by nothing else: until then another tap finds nothing to do, which doesn't put it right.
- * Nor does a refusal of another tap. When the model has to say one, it's said first, and the failure with its Try again after it.
+ * had left is saved by trying again, or by the next [changePlan] or [answerWeek] before its own. Another tap on Start finds nothing
+ * to do, which doesn't put it right, and nor does a refusal of one. When the model has to say that, it's said first, and the failure
+ * with its Try again after it.
  */
 suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
     write(
@@ -199,6 +201,8 @@ suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<Macro
         receipt = { null },
         call = { nowMillis, zoneId -> startPlan(request, nowMillis, zoneId) },
         refusal = { it.refusal() },
+        action = request.action,
+        finished = MacroPlanResult::finished,
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
     )
@@ -209,17 +213,20 @@ suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<Macro
  * since a second Change goal finds no such goal left.
  */
 suspend fun MacroAppModel.changePlan(request: MacroPlanChange): BridgeResult<MacroPlanResult> =
-    changing(MacroChangingPlan(request.kind, request.of), MacroDoing.CHANGE) { nowMillis, zoneId ->
+    changing(request.action, MacroChangingPlan(request.kind, request.of), MacroDoing.CHANGE) { nowMillis, zoneId ->
         changePlan(request, nowMillis, zoneId)
     }
 
 /** Sets one answer to the week's questions, or takes it back. The model says what there is to say of it, as of [changePlan]. */
 suspend fun MacroAppModel.answerWeek(request: MacroWeekAnswer): BridgeResult<MacroPlanResult> =
-    changing(MacroAnsweringWeek(request.checkIn, request.question), MacroDoing.ANSWER) { nowMillis, zoneId ->
-        answerWeek(request, nowMillis, zoneId)
-    }
+    changing(
+        request.action,
+        MacroAnsweringWeek(request.checkIn, request.question),
+        MacroDoing.ANSWER,
+    ) { nowMillis, zoneId -> answerWeek(request, nowMillis, zoneId) }
 
 private suspend fun MacroAppModel.changing(
+    action: String,
     about: Any,
     doing: MacroDoing,
     call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroPlanResult>,
@@ -231,6 +238,8 @@ private suspend fun MacroAppModel.changing(
         receipt = { null },
         call = call,
         refusal = { it.refusal() },
+        action = action,
+        finished = MacroPlanResult::finished,
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
         saysRefusals = true,

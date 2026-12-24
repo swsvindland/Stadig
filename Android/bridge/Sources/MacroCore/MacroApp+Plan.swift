@@ -57,8 +57,12 @@ extension MacroApp {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroPlanStart = try Self.decode(requestJSON)
         let asked = "\(#function) \(request.offer) \(request.choice ?? "as offered")"
+        // A used plan check changes the plan that's running, which has to be whole first. Anything else that starts takes its place.
+        let usesCheck = request.choice == nil && offers.offer(request.offer)?.kind == .check
         return BridgeJSON.string(
-            try change(request.action, asked: asked, moment) { () throws(MacroCoreError) in try starting(request, moment) })
+            try change(request.action, asked: asked, moment, replacing: !usesCheck) { () throws(MacroCoreError) in
+                try starting(request, moment)
+            })
     }
 
     /// What `request` starts, from the numbers as they are now. The analysis comes first: it makes the week's check-in if that's due,

@@ -50,15 +50,18 @@ public final class MacroApp {
     /// Changes to the plan and the week's check-in that stopped half way, by their action, with what each has left to save (`change`).
     var unfinished: [UUID: UnfinishedChange] = [:]
 
+    /// Those that a later change has finished, as they were sent, until an answer has said so (`MacroPlanResult.finished`).
+    var finishedUnsaid: [String] = []
+
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips` and `usualOffers` as well, which hold food as it was logged and offered: an Undo, a chip or a usual meal
-    /// from before would bring some of it back. `unfinished` too, or Try again would save the rest of a change to a plan that's gone.
-    /// The last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What
-    /// `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log
-    /// another meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the one that finished, and its `finished` ignores
-    /// every tap.
+    /// from before would bring some of it back. `unfinished` and `finishedUnsaid` too, or Try again, or the next change, would save the
+    /// rest of a change to a plan that's gone. The last start needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap
+    /// has changed once that is erased. What `MacroAppModel` holds to try again has to go with them: the offers are numbered from 1
+    /// again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the one that
+    /// finished, and its `finished` ignores every tap.
     private var savedSettings = false
     private var finishedSetup = false
 

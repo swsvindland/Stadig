@@ -502,7 +502,8 @@ extension MacroPlanStart {
 
 extension MacroPlanResult {
     /// `macro-plan-result.json`, and Kotlin's fixture too.
-    static let contractSaved = MacroPlanResult(.saved, .contractOnboarded)
+    static let contractSaved = MacroPlanResult(
+        result: MacroPlanResultKind.saved.rawValue, finished: [contractID(4).uuidString], status: .contractOnboarded)
 }
 
 extension MacroPlanChange {

@@ -40,6 +40,7 @@ extension MacroCoreSuites {
         static let now = HandLog.now
         static let tap = HandLog.at(9, 30)
         static let retry = HandLog.at(9, 31)
+        static let tuesday = HandLog.at(9, daysAgo: -1)
         static let sunday = HandLog.at(9, daysAgo: -6)
         static let kinds = ["keepPlan", "gotIt", "keepCutting", "notNow", "changeGoal"]
 
@@ -434,35 +435,216 @@ extension MacroCoreSuites {
             #expect(try PlanStored(app) == stored && stored.settings?.checkInPutAway == HandPlan.day(7))
         }
 
-        /// What a half-saved start has left to save is for the plan that's in force, and seeing to the week's check-in puts no other there.
-        /// An answer to it can be half saved beside it, and each is finished by its own action.
-        @Test(arguments: [false, true]) func aHalfSavedStartIsStillFinishedAfterTheWeeksCheckIn(answering: Bool) throws {
-            let app = try HandPlan.cutting()
-            try app.database.save([HandPlan.own(-6, plan: MacroTargets(kcal: 1_800, protein: 165, carbs: 150, fat: 60))])
-            let offer = try #require(try HandPlan.replan(app))
+        // MARK: After a half-saved start
+
+        /// Replan's plan, started on the Tuesday over a running cut and whose first targets failed: it's in force on Monday's targets, and
+        /// the page still asks about Monday's check-in. `whole` is the page after the same start with nothing failing.
+        private func halfStarted() throws -> (app: MacroApp, offer: String, action: String, whole: MacroPlanScreen) {
+            func opened() throws -> (app: MacroApp, offer: String) {
+                let app = try HandPlan.cutting()
+                _ = try HandPlan.plan(app)
+                return (app, try #require(try HandPlan.replan(app, at: Self.tuesday)).id)
+            }
+            let (whole, offered) = try opened()
+            #expect(try HandPlan.start(whole, offered, at: Self.tuesday).result == "saved")
+            let (app, offer) = try opened()
+            let action = UUID().uuidString.lowercased()
+            app.breakWrites(of: CheckIn.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer, action: action, at: Self.tuesday) }
+            #expect(try questions(app) == HandPlan.checkInID(), "the page asks about Monday's")
+            return (app, offer, action, try HandPlan.plan(whole, at: Self.tuesday))
+        }
+
+        /// The check-in the page under Plan asks about, a while after the Tuesday's tap.
+        private func questions(_ app: MacroApp) throws -> String? {
+            try HandPlan.checkIns(app, at: Self.tuesday + 5_000).rows.compactMap(\.questions).first?.checkIn
+        }
+
+        /// The rest of the start goes in before the first answer, so there's no question left to answer, "No" to keeping going among them.
+        /// Saved under the plan instead, the "No" would bring a week at maintenance that the start's own Try again took back, unsaid.
+        @Test func aNoAfterAHalfSavedStartHasChanged() throws {
+            let (app, offer, action, whole) = try halfStarted()
+            app.mend()
+            let answers = [("hunger", "aLot", [action]), ("tiredness", "wipedOut", []), ("keepGoing", "no", [])]
+            for (index, (question, choice, finished)) in answers.enumerated() {
+                let result = try HandPlan.answer(app, question, choice, at: Self.tuesday + 10_000 * Int64(index + 1))
+                #expect(result.result == "changed" && result.finished == finished, "\(question)")
+                let page = try HandPlan.plan(app, at: Self.tuesday + 10_000 * Int64(index + 1))
+                #expect(page.targets == whole.targets && page.phase == whole.phase, "\(question)")
+                #expect(try questions(app) == nil && PlanStored(app).plans.first?.breakWeek == nil, "\(question)")
+            }
+            #expect(try PlanStored(app).checkIns(on: HandPlan.day(0)).map(\.answers) == [nil], "none of it is said to be saved, and none is")
+            #expect(app.unfinished.isEmpty)
+
+            // Pressed as the message went, the start's own Try again has nothing left to do.
+            let stored = try PlanStored(app)
+            #expect(try HandPlan.start(app, offer, action: action, at: Self.tuesday + 60_000).result == "saved")
+            #expect(try PlanStored(app) == stored)
+        }
+
+        /// The rest of the start fails once more: nothing of the answer is saved, and its own Try again does both in the same order.
+        @Test func nothingLaterIsSavedWhileTheStartCantBeFinished() throws {
+            let (app, _, action, whole) = try halfStarted()
+            let stored = try PlanStored(app)
+            let no = UUID().uuidString
+            for wait in [10_000, 20_000] as [Int64] {
+                #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "keepGoing", "no", action: no, at: Self.tuesday + wait) }
+                #expect(try PlanStored(app) == stored && app.unfinished.count == 1)
+            }
+            app.mend()
+            let result = try HandPlan.answer(app, "keepGoing", "no", action: no, at: Self.tuesday + 30_000)
+            #expect(result.result == "changed" && result.finished == [action])
+            #expect(try HandPlan.plan(app, at: Self.tuesday + 30_000).targets == whole.targets && app.unfinished.isEmpty)
+        }
+
+        /// On the Monday the first targets take the place of the check-in itself, and starting has put it away: Got it has nothing left to
+        /// do. Its questions are still there after a start, so a "No" is on the check-in for the new plan, and stays.
+        @Test(arguments: [false, true]) func onTheMondayWhatsTappedIsForTheStartedPlan(answering: Bool) throws {
+            func opened() throws -> (app: MacroApp, offer: String) {
+                let app = try HandPlan.cutting(own: true)
+                return (app, try #require(try HandPlan.replan(app)).id)
+            }
+            func tapped(_ app: MacroApp) throws -> MacroPlanResult {
+                answering
+                    ? try HandPlan.answer(app, "keepGoing", "no", at: Self.retry)
+                    : try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: Self.retry)
+            }
+            let (whole, offered) = try opened()
+            #expect(try HandPlan.start(whole, offered, at: Self.tap).result == "saved")
+            let expected = try tapped(whole)
+            #expect(expected.result == (answering ? "saved" : "nothing"))
+
+            let (app, offer) = try opened()
             let action = UUID().uuidString
             app.breakWrites(of: CheckIn.self)
-            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer.id, action: action, at: Self.tap) }
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer, action: action, at: Self.tap) }
             app.mend()
-            let page = try HandPlan.plan(app, at: Self.tap)
-            #expect(page.targets?.own != nil, "their own numbers, which the plan's first targets are to take the place of")
-            let third = UUID().uuidString
-            if answering {
-                for (question, choice) in [("hunger", "some"), ("tiredness", "fine")] {
-                    #expect(try HandPlan.answer(app, question, choice, at: Self.tap + 10_000).result == "saved")
-                }
-                app.breakWrites(of: MacroSettings.self)
-                #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "keepGoing", "yes", action: third, at: Self.tap + 20_000) }
-                app.mend()
-                #expect(app.unfinished.count == 2)
-            } else {
-                #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: Self.tap + 10_000).result == "saved")
-                #expect(app.unfinished.count == 1)
+            #expect(try HandPlan.plan(app, at: Self.tap).targets?.own != nil, "which the plan's first targets are to take the place of")
+            let later = try tapped(app)
+            #expect(later.result == expected.result && later.finished == [action])
+            let page = try HandPlan.plan(app, at: Self.retry)
+            #expect(try page.targets == HandPlan.plan(whole, at: Self.retry).targets && page.targets?.own == nil)
+            let stored = try PlanStored(app)
+            #expect(stored.checkIns.last?.answers?.keepGoing == (answering ? .no : nil))
+            #expect(stored.settings?.checkInPutAway == HandPlan.day(0) && app.unfinished.isEmpty)
+            #expect(try HandPlan.start(app, offer, action: action, at: Self.retry + 60_000).result == "saved")
+            #expect(try PlanStored(app) == stored && HandPlan.plan(app, at: Self.retry + 60_000).targets == page.targets)
+        }
+
+        /// Someone who has everything `kind` is a tap on, whose plan was started the week before with its settings still to save. `tap` does
+        /// it with the action it's given.
+        private func overAHalfSavedStart(_ kind: String) throws -> (app: MacroApp, action: String, tap: (String) throws -> MacroPlanResult) {
+            let app: MacroApp
+            let tap: (String) throws -> MacroPlanResult
+            switch kind {
+            case "answer":
+                app = try HandPlan.cutting()
+                _ = try HandPlan.checkIns(app)
+                tap = { [app] in try HandPlan.answer(app, "keepGoing", "no", action: $0, at: Self.tap) }
+            case "usedCheck":
+                app = try HandPlan.gainingFast(own: false)
+                let check = try #require(try HandPlan.plan(app).check)
+                tap = { [app] in try HandPlan.start(app, check.id, action: $0, at: Self.tap) }
+            default:
+                let shown = try card(kind)
+                app = shown.app
+                tap = { try HandPlan.change(shown.app, kind, of: shown.id, action: $0, at: Self.tap) }
             }
-            #expect(try HandPlan.start(app, offer.id, action: action, at: Self.retry).result == "saved")
-            #expect(try HandPlan.plan(app, at: Self.retry).targets?.own == nil)
-            if answering { #expect(try HandPlan.answer(app, "keepGoing", "yes", action: third, at: Self.retry).result == "saved") }
-            #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(0) && app.unfinished.isEmpty)
+            let plan = try #require(try PlanStored(app).plans.last)
+            var steps = PlanSteps([.plan(plan), .settings], by: PlansOnOffer.Tap(offer: "its offer", choice: nil), on: HandPlan.day(-7))
+            steps.done()
+            let id = UUID()
+            app.unfinished[id] = UnfinishedChange(action: id.uuidString.lowercased(), asked: "its request", steps: steps)
+            return (app, id.uuidString.lowercased(), tap)
+        }
+
+        /// Whatever is tapped next, the start is finished first, and the tap then does what it would have done.
+        @Test(arguments: kinds + ["answer", "usedCheck"]) func aStartIsFinishedBeforeWhateverIsTappedNext(kind: String) throws {
+            let (app, start, tap) = try overAHalfSavedStart(kind)
+            let before = try Everything(app)
+            let action = UUID().uuidString
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try tap(action) }
+            #expect(try Everything(app) == before && app.unfinished.count == 1, "nothing of the tap is saved before the start is whole")
+            app.mend()
+            let result = try tap(action)
+            #expect(result.result == "saved" && result.finished == [start])
+            #expect(try Everything(app) != before && app.unfinished.isEmpty)
+            #expect(try tap(action).finished == [start], "the answer sent again is the same one")
+            #expect(try tap(UUID().uuidString).finished.isEmpty, "and it's said once")
+        }
+
+        /// The start is finished and the tap's own write fails: nobody has been told of the first, so trying the tap again says it.
+        @Test func aStartFinishedByATapThatFailedIsSaidByTheNextAnswer() throws {
+            let (app, start, tap) = try overAHalfSavedStart("keepPlan")
+            let action = UUID().uuidString
+            app.breakWrites(of: CheckIn.self)
+            #expect(throws: MacroCoreError.self) { try tap(action) }
+            #expect(app.unfinished.isEmpty)
+            app.mend()
+            let result = try tap(action)
+            #expect(result.result == "saved" && result.finished == [start])
+        }
+
+        /// A request that's refused, for what it asks or for an action that was another's, writes nothing first.
+        @Test func anActionSentForSomethingElseFinishesNothing() throws {
+            let (app, start, _) = try overAHalfSavedStart("answer")
+            #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "keepGoing", "no", action: start, at: Self.tap) }
+            #expect(app.unfinished.count == 1)
+        }
+
+        /// A half-saved Keep my plan and a half-saved third answer have the check-in left to put away. Whatever puts it away first has
+        /// done it for them, so what was said of them goes too.
+        @Test(arguments: [("keepPlan", "gotIt"), ("answer", "gotIt"), ("answer", "answer")])
+        func whatPutsTheCheckInAwayFinishesTheOther(half: String, next: String) throws {
+            let (app, id) = try card(half == "answer" ? "gotIt" : half)
+            let action = UUID().uuidString.lowercased()
+            let tap: () throws -> MacroPlanResult = {
+                half == "answer"
+                    ? try HandPlan.answer(app, "keepGoing", "yes", action: action, at: Self.tap)
+                    : try HandPlan.change(app, half, of: id, action: action, at: Self.tap)
+            }
+            if half == "answer" {
+                for (question, choice) in [("hunger", "some"), ("tiredness", "fine")] {
+                    #expect(try HandPlan.answer(app, question, choice, at: Self.tap).finished.isEmpty)
+                }
+            }
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try tap() }
+            app.mend()
+            let result =
+                next == "answer"
+                ? try HandPlan.answer(app, "hunger", "aLot", at: Self.retry)
+                : try HandPlan.change(app, next, of: HandPlan.checkInID(), at: Self.retry)
+            #expect(result.result == "saved" && result.finished == [action] && app.unfinished.isEmpty)
+            let stored = try PlanStored(app)
+            #expect(stored.settings?.checkInPutAway == HandPlan.day(0))
+            #expect(try tap().result == "saved" && PlanStored(app) == stored)
+        }
+
+        /// A change that leaves the check-in on Today has finished nothing for a third answer that stopped half way.
+        @Test func whatsLeftToPutAwayWaitsForWhatPutsItAway() throws {
+            let (app, plan) = try card("keepCutting")
+            for (question, choice) in [("hunger", "some"), ("tiredness", "fine")] {
+                #expect(try HandPlan.answer(app, question, choice, at: Self.tap).result == "saved")
+            }
+            let action = UUID().uuidString
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "keepGoing", "yes", action: action, at: Self.tap) }
+            app.mend()
+            let kept = try HandPlan.change(app, "keepCutting", of: plan, at: Self.retry)
+            #expect(kept.result == "saved" && kept.finished.isEmpty && app.unfinished.count == 1)
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: Self.retry).finished == [action])
+        }
+
+        /// A phase chosen over a plan check starts in the running plan's place, so what a start of that one had left goes with it.
+        @Test func aPhaseChosenOverACheckLetsGoOfTheStart() throws {
+            let (app, start, _) = try overAHalfSavedStart("usedCheck")
+            let check = try #require(try HandPlan.plan(app).check)
+            let result = try HandPlan.start(app, check.id, "maintenance", at: Self.tap)
+            #expect(result.result == "saved" && result.finished.isEmpty && app.unfinished.isEmpty)
+            let held = try #require(UUID(uuidString: start))
+            #expect((app.actions.answered(held)?.answer as? MacroPlanResult)?.result == "changed")
         }
 
         /// A change to the plan makes an earlier copy of it that's still to be saved wrong, and another plan in its place makes all of the

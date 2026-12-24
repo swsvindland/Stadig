@@ -774,6 +774,7 @@ object PlanFixtures {
     val STARTED =
         MacroPlanResult(
             result = MacroPlanResults.SAVED,
+            finished = listOf(id(4)),
             status = MacroAppStatus(onboarded = true, revision = 3, analysis = 2, today = "2026-12-14"),
         )
 

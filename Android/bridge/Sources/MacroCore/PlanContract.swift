@@ -310,6 +310,9 @@ enum MacroPlanResultKind: String, CaseIterable {
 struct MacroPlanResult: Codable, Equatable {
     /// A `MacroPlanResultKind` raw value.
     var result: String
+    /// The actions of earlier changes that stopped half way and have nothing left to save now, as they were sent: the rest of a start
+    /// goes in before any later change, whatever becomes of that one. What was said of their failing is over.
+    var finished: [String] = []
     /// As it is after it.
     var status: MacroAppStatus
 }

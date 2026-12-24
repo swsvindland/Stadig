@@ -168,7 +168,7 @@ class ReceiptTextTest {
             line(MacroDoing.CHANGE, MacroPlanResults.CHANGED),
         )
         assertEquals(
-            "That check-in can't be answered any more, so your answer wasn't saved.",
+            "That check-in can't be answered now, so your answer wasn't saved.",
             line(MacroDoing.ANSWER, MacroPlanResults.CHANGED),
         )
         for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER)) {

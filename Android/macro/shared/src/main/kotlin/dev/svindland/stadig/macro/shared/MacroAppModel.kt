@@ -123,6 +123,12 @@ class MacroAppModel(
     /** What was said about [about] is over: it has got through since. Whether there was anything. */
     fun settle(about: Any): Boolean = end(about, Refused(about), putRight = true)
 
+    /** What was said of these [actions] failing is over: a later one has finished them. */
+    private fun endFinished(actions: List<String>) {
+        val over = unresolved.filterValues { it.action != null && it.action in actions }.keys
+        if (over.isNotEmpty()) end(*over.toTypedArray(), putRight = true)
+    }
+
     private fun end(
         vararg keys: Any,
         putRight: Boolean,
@@ -325,6 +331,8 @@ class MacroAppModel(
      *
      * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
      * [putsRight] is whether an answer to a new tap is the end of what failed before. One to trying again is, unless it's a refusal.
+     * [finished] has the actions of earlier calls that this one's answer says it finished, whatever they were about, and [action] is
+     * this one's, for a later answer to say the same of.
      *
      * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done,
      * shown and said even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
@@ -337,6 +345,8 @@ class MacroAppModel(
         receipt: (T) -> MacroReceipt?,
         call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
         refusal: (T) -> MacroRefusal? = { null },
+        action: String? = null,
+        finished: (T) -> List<String> = { emptyList() },
         putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
         saysRefusals: Boolean = false,
@@ -351,17 +361,31 @@ class MacroAppModel(
                 if (!closed) {
                     val tryAgain: () -> Unit = {
                         scope.launch {
-                            write(about, tap, status, receipt, call, refusal, putsRight, halfWay, again = true)
+                            write(
+                                about,
+                                tap,
+                                status,
+                                receipt,
+                                call,
+                                refusal,
+                                action,
+                                finished,
+                                putsRight,
+                                halfWay,
+                                again = true,
+                            )
                         }
                     }
                     when (result) {
                         is BridgeResult.Ok -> {
                             ready(status(result.value))
+                            endFinished(finished(result.value))
                             val answer = receipt(result.value)
                             val canRetry = answer?.canRetry
                             val refused = refusal(result.value)
                             if (canRetry != null) {
-                                say(MacroProblem(about, problem = null, tap, answer, tryAgain.takeIf { canRetry }))
+                                val retry = tryAgain.takeIf { canRetry }
+                                say(MacroProblem(about, problem = null, tap, answer, again = retry))
                             } else if (refused != null) {
                                 if (again || saysRefusals) refuse(about, tap, refused, inItsPlace = again)
                             } else {
@@ -381,7 +405,7 @@ class MacroAppModel(
                         }
 
                         is BridgeResult.Failed -> {
-                            say(MacroProblem(about, result.problem, tap, again = tryAgain))
+                            say(MacroProblem(about, result.problem, tap, action = action, again = tryAgain))
                             if (halfWay) refresh()
                         }
                     }
@@ -404,7 +428,7 @@ class MacroAppModel(
 
     /**
      * Says that a tap was [refused]. What trying again came to goes [in the place][inItsPlace] of the failure. Another tap's doesn't:
-     * nothing but the failure's own Try again saves what that one left half done.
+     * what the failure left half done is still to be saved.
      */
     private fun refuse(
         about: Any,

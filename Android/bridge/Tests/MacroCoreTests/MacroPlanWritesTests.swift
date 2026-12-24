@@ -419,7 +419,37 @@ extension MacroCoreSuites {
             _ = try HandPlan.plan(app, at: sunday)
             #expect(try HandPlan.start(app, check.id, action: action, at: sunday).result == "saved")
             #expect(try rate(app) == before * 0.7)
-            #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(0), "and next week's is still to be seen")
+            #expect(try PlanStored(app).settings?.checkInPutAway == nil, "Today is done with Saturday's, and next week's is still to be seen")
+            _ = try HandPlan.plan(app, at: sunday)
+            #expect(app.analysed?.analysis?.weekCheckIn != nil)
+        }
+
+        /// Sunday's check-in has been put away since, by Got it here or on another phone. Only the day last put away is remembered, so
+        /// putting Saturday's away late would bring Sunday's back.
+        @Test(arguments: [false, true]) func aCheckWhoseSettingsAreLeftLeavesSundaysPutAway(here: Bool) throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            _ = try HandPlan.plan(app)
+            let saturday = HandLog.at(23, daysAgo: -5)
+            let sunday = HandLog.at(9, daysAgo: -6)
+            let check = try #require(try HandPlan.plan(app, at: saturday).check)
+            let action = UUID().uuidString
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action, at: saturday) }
+            app.mend()
+            _ = try HandPlan.plan(app, at: sunday)
+            if here {
+                let gotIt = try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(7), at: sunday)
+                #expect(gotIt.result == "saved" && gotIt.finished == [action])
+            } else {
+                var settings = try #require(try PlanStored(app).settings)
+                settings.phaseOverride = .maintenance
+                settings.checkInPutAway = HandPlan.day(7)
+                settings.updatedAt = MacroAppTests.date(sunday)
+                try app.put([settings], try HandLog.moment(sunday))
+            }
+            #expect(try HandPlan.start(app, check.id, action: action, at: sunday + 60_000).result == "saved")
+            let stored = try PlanStored(app).settings
+            #expect(stored?.checkInPutAway == HandPlan.day(7) && stored?.phaseOverride == nil)
         }
 
         /// The check came off, the plan's write failed and the app was ended, which loses the rest. The change isn't lost for good.

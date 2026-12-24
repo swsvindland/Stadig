@@ -10,7 +10,8 @@ import SystemRecords
 
 /// What a change to the plan has left to save, in order. The store commits one kind of record at a time, so a change can stop half
 /// way. What's left is then held by its action (`MacroApp.unfinished`), and trying again goes on from there: worked out again, it
-/// would find the first half done and the offer gone, and the rest would never be saved.
+/// would find the first half done and the offer gone, and the rest would never be saved. The rest of a start goes in by itself, too,
+/// before the next change (`MacroApp.finishStart`).
 ///
 /// It's in memory only. The app ended half way loses the rest, as on iOS. The next week's check-in then puts the targets right, unless
 /// they're the person's own, which carry on until they're turned off.
@@ -74,6 +75,10 @@ struct PlanSteps {
         plan = steps.lazy.compactMap { if case .plan(let plan) = $0 { plan.id } else { nil } }.first
     }
 
+    /// Whether this is the rest of a start whose plan is in force. It goes in before any later change (`MacroApp.finishStart`), which
+    /// is then judged by the store iOS would have had: there a start is whole before anything else can be tapped.
+    var isTheRestOfAStart: Bool { tap != nil && !left.contains(where: \.isThePlan) }
+
     /// Whether what's left here is wrong to save once `later` has begun: the copy of a plan that has been changed or replaced since,
     /// and anything else that was for a plan another has taken the place of. What's left of a start whose plan is still in force is
     /// still to be saved, whatever else has been: without its first targets the person's own would stay on.
@@ -97,18 +102,19 @@ enum PlanChangeAsked {
     case steps(PlanSteps)
 }
 
-/// A change that stopped half way, and what its action was sent for.
+/// A change that stopped half way.
 struct UnfinishedChange {
+    /// The tap's own id as it was sent, for the answer that says it's finished.
+    var action: String
+    /// What it was sent for.
     var asked: String
     var steps: PlanSteps
 }
 
 extension MacroPlanResult: MacroAnswer {
-    init(_ kind: MacroPlanResultKind, _ status: MacroAppStatus) { self.init(result: kind.rawValue, status: status) }
-
     var wrote: Bool { result == MacroPlanResultKind.saved.rawValue }
 
-    func again(with status: MacroAppStatus) -> MacroPlanResult { MacroPlanResult(result: result, status: status) }
+    func again(with status: MacroAppStatus) -> MacroPlanResult { MacroPlanResult(result: result, finished: finished, status: status) }
 }
 
 extension MacroApp {
@@ -125,52 +131,39 @@ extension MacroApp {
     /// - The store won't take a later record, or the reading after the last step fails: `saved` all the same, and logged. The change
     ///   the person asked for is in force, and to be told that it isn't would have them make it again.
     ///
+    /// What an earlier start has left to save goes in first (`finishStart`), and `work` is then asked: a check-in the start has taken
+    /// the place of can't be answered. When that fails, it throws with nothing of this change saved. Only another plan in place of the
+    /// started one, which is `replacing`, lets go of the rest instead. The answer names what was finished.
+    ///
     /// `asked` is what the action is for, the call's name and its request. The same action sent for anything else is refused: its
     /// answer would be another's. With `analysing` the numbers are worked out again before it returns, so what's opened by its answer
     /// has them; without, the next page to read does that, or `settle`.
     func change(
-        _ action: String, asked: String, _ moment: Moment, analysing: Bool = true,
+        _ action: String, asked: String, _ moment: Moment, replacing: Bool = false, analysing: Bool = true,
         _ work: () throws(MacroCoreError) -> PlanChangeAsked
     ) throws(MacroCoreError) -> MacroPlanResult {
         let id = try Self.actionID(action)
         try records(at: moment)
         if let given: MacroPlanResult = try answer(to: id, sentTo: asked, moment) { return given }
+        let held = unfinished[id]
+        if let held, held.asked != asked { throw Self.anothers(action, sentTo: held.asked, now: asked) }
+        if !replacing { try finishStart(before: id, moment) }
 
-        var steps: PlanSteps
-        if let held = unfinished[id] {
-            guard held.asked == asked else { throw Self.anothers(action, sentTo: held.asked, now: asked) }
+        var change: UnfinishedChange
+        if let held {
             if try isOvertaken(held.steps, moment) {
                 letGo(of: id, moment)
-                return MacroPlanResult(.changed, status(moment))
+                return result(.changed, moment)
             }
-            steps = held.steps
+            change = held
         } else {
             switch try work() {
-            case .nothing: return MacroPlanResult(.nothing, status(moment))
-            case .changed: return MacroPlanResult(.changed, status(moment))
-            case .steps(let made): steps = made
+            case .nothing: return result(.nothing, moment)
+            case .changed: return result(.changed, moment)
+            case .steps(let steps): change = UnfinishedChange(action: action, asked: asked, steps: steps)
             }
         }
-
-        while let step = steps.left.first {
-            let landed: Bool
-            do throws(MacroCoreError) {
-                landed = try take(step, of: steps, moment)
-            } catch {
-                if steps.begun { unfinished[id] = UnfinishedChange(asked: asked, steps: steps) }
-                throw error
-            }
-            if !landed {
-                if !steps.begun || step.isThePlan {
-                    unfinished[id] = nil
-                    return MacroPlanResult(.notSaved, status(moment))
-                }
-                Self.planLog.error("The store kept its own \(step.name, privacy: .public) over a change to the plan")
-            }
-            if !steps.begun { for (other, held) in unfinished where held.steps.isRuledOut(by: steps) { letGo(of: other, moment) } }
-            steps.done()
-        }
-        unfinished[id] = nil
+        guard try save(&change, as: id, moment) else { return result(.notSaved, moment) }
 
         if analysing {
             do throws(MacroCoreError) {
@@ -179,9 +172,80 @@ extension MacroApp {
                 Self.planLog.error("The change is saved, and reading it back failed: \(String(describing: error), privacy: .public)")
             }
         }
-        let result = MacroPlanResult(.saved, status(moment))
-        actions.keep(result, to: id, sentTo: asked)
-        return result
+        let saved = result(.saved, moment)
+        actions.keep(saved, to: id, sentTo: asked)
+        return saved
+    }
+
+    /// Saves what's left of `change`, whose action is `id`, in order. False when the store won't take the plan, or the first step
+    /// whatever it is, with nothing after it done. When a step fails it throws, and what's left once it has begun is held.
+    private func save(_ change: inout UnfinishedChange, as id: UUID, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        while let step = change.steps.left.first {
+            let landed: Bool
+            do throws(MacroCoreError) {
+                landed = try take(step, of: change.steps, moment)
+            } catch {
+                if change.steps.begun { unfinished[id] = change }
+                throw error
+            }
+            if !landed {
+                if !change.steps.begun || step.isThePlan {
+                    unfinished[id] = nil
+                    return false
+                }
+                Self.planLog.error("The store kept its own \(step.name, privacy: .public) over a change to the plan")
+            }
+            if !change.steps.begun {
+                for (other, held) in unfinished where held.steps.isRuledOut(by: change.steps) { letGo(of: other, moment) }
+            }
+            change.steps.done()
+        }
+        unfinished[id] = nil
+        return true
+    }
+
+    /// Saves the rest of a start before the change with the action `id`, unless it's that start being tried again. There's one at the
+    /// most: a start puts another plan in, which lets go of the rest of the one before, or is a used plan check, which comes after it
+    /// here. Dismissing what was said of it doesn't let go of it: that puts away the words, not the plan the person started.
+    private func finishStart(before id: UUID, _ moment: Moment) throws(MacroCoreError) {
+        for (other, held) in unfinished where other != id && held.steps.isTheRestOfAStart {
+            var start = held
+            _ = try save(&start, as: other, moment)
+            finish(start, as: other, moment)
+        }
+    }
+
+    /// `change` has nothing left to save, though its own action wasn't sent again. That's `saved` from here, and the next answer says
+    /// that it's finished.
+    private func finish(_ change: UnfinishedChange, as id: UUID, _ moment: Moment) {
+        unfinished[id] = nil
+        actions.keep(MacroPlanResult(result: MacroPlanResultKind.saved.rawValue, status: status(moment)), to: id, sentTo: change.asked)
+        finishedUnsaid.append(change.action)
+    }
+
+    /// What a change came to, with the earlier ones that are finished since the last answer. An answer that never comes, since the
+    /// change failed, leaves them to the next.
+    private func result(_ kind: MacroPlanResultKind, _ moment: Moment) -> MacroPlanResult {
+        do throws(MacroCoreError) {
+            for (id, held) in unfinished where try hasNothingLeft(held.steps, moment) { finish(held, as: id, moment) }
+        } catch {
+            Self.planLog.error("What an earlier change had left can't be read: \(String(describing: error), privacy: .public)")
+        }
+        defer { finishedUnsaid = [] }
+        return MacroPlanResult(result: kind.rawValue, finished: finishedUnsaid, status: status(moment))
+    }
+
+    /// Whether all `steps` had left was to put a check-in away that has been put away since, or isn't to be any more: Got it after a
+    /// Keep my plan that stopped half way.
+    private func hasNothingLeft(_ steps: PlanSteps, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        for step in steps.left {
+            switch step {
+            case .putAway(let day): if try isToPutAway(day, moment) { return false }
+            case .putAwayAnswered(let id): if let day = try answered(id), try isToPutAway(day, moment) { return false }
+            default: return false
+            }
+        }
+        return true
     }
 
     /// Whether a used plan check, off its check-in with the plan still as it was, has had a newer check-in made since its tap. That one
@@ -200,7 +264,7 @@ extension MacroApp {
     /// that things have changed. Worked out again, a phase chosen for the earlier one would start in place of a later one.
     private func letGo(of id: UUID, _ moment: Moment) {
         guard let change = unfinished.removeValue(forKey: id) else { return }
-        actions.keep(MacroPlanResult(.changed, status(moment)), to: id, sentTo: change.asked)
+        actions.keep(MacroPlanResult(result: MacroPlanResultKind.changed.rawValue, status: status(moment)), to: id, sentTo: change.asked)
     }
 
     /// Saves one step of `steps`, as of the day of its tap. Whether the store has it now.
@@ -234,14 +298,13 @@ extension MacroApp {
         case .settings:
             let stored = MacroReading.settings(try all(MacroSettings.self))
             var settings = PlanStart.settled(stored, checkIns: try all(CheckIn.self), today: steps.day, now: moment.now)
+            if let day = settings.checkInPutAway, !(try isToPutAway(day, moment)) { settings.checkInPutAway = stored.checkInPutAway }
             settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
             return try save([settings], moment)[settings.id] == .written
         case .putAway(let day):
             return try putAway(day, moment)
         case .putAwayAnswered(let id):
-            guard let checkIn = try all(CheckIn.self).first(where: { $0.id == id }), let day = PlanEdits.putAway(answered: checkIn) else {
-                return true
-            }
+            guard let day = try answered(id) else { return true }
             return try putAway(day, moment)
         case .profile(var profile):
             profile.updatedAt = try later(than: ProfileRecord.self, id: ProfileRecord.singletonID, moment.now)
@@ -249,15 +312,25 @@ extension MacroApp {
         }
     }
 
-    /// Puts the check-in of `day` away on Today. There's nothing to save when it is already, nor once a newer one has been made, before
-    /// a second try: Today is done with this one, and only the day last put away is remembered, so the newer one would be back.
+    /// Puts the check-in of `day` away on Today, if it's still to be.
     private func putAway(_ day: Day, _ moment: Moment) throws(MacroCoreError) -> Bool {
-        let newest = CheckIns.newest(MacroReading.checkIns(try all(CheckIn.self)), today: moment.today)
+        guard try isToPutAway(day, moment) else { return true }
         var settings = MacroReading.settings(try all(MacroSettings.self))
-        guard settings.checkInPutAway != day, newest.map({ $0.day <= day }) ?? true else { return true }
         settings.checkInPutAway = day
         settings.updatedAt = try later(than: MacroSettings.self, id: settings.id, moment.now)
         return try save([settings], moment)[settings.id] == .written
+    }
+
+    /// Whether the check-in of `day` is still to be put away on Today. It isn't when it is already, nor once a newer one has been made,
+    /// before a second try: Today is done with this one, and only the day last put away is remembered, so the newer one would be back.
+    private func isToPutAway(_ day: Day, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        let newest = CheckIns.newest(MacroReading.checkIns(try all(CheckIn.self)), today: moment.today)
+        return MacroReading.settings(try all(MacroSettings.self)).checkInPutAway != day && newest.map { $0.day <= day } ?? true
+    }
+
+    /// The day the check-in with this id is put away for its answers. Nil for one that's gone, or has a question open.
+    private func answered(_ id: UUID) throws(MacroCoreError) -> Day? {
+        try all(CheckIn.self).first { $0.id == id }.flatMap(PlanEdits.putAway(answered:))
     }
 
     /// `date`, or just past the store's copy of the record when that's later, or past its deletion: from a clock ahead of this one,

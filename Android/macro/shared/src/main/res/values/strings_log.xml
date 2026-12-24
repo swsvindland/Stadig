@@ -42,7 +42,7 @@
     <string name="receipt_change_not_finished">Couldn\'t finish saving your choice</string>
     <string name="receipt_answer_not_finished">Couldn\'t finish saving your answer</string>
     <string name="receipt_change_changed">That has changed since you opened it, so nothing was saved.</string>
-    <string name="receipt_answer_changed">That check-in can\'t be answered any more, so your answer wasn\'t saved.</string>
+    <string name="receipt_answer_changed">That check-in can\'t be answered now, so your answer wasn\'t saved.</string>
     <string name="receipt_change_not_saved">Couldn\'t save that. A newer version of Stadig Macro has changed it.</string>
     <!-- An Undo that brought back only some. %1$d didn't come back, and the quantity is all of them, %2$d. -->
     <plurals name="receipt_not_undone_foods">

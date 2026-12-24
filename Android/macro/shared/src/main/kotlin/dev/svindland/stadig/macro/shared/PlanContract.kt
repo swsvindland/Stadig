@@ -519,6 +519,11 @@ data class MacroWeekAnswer(
 data class MacroPlanResult(
     /** One of [MacroPlanResults]. */
     val result: String,
+    /**
+     * The actions of earlier changes that had stopped half way and have nothing left to save now: Swift finishes a start before it
+     * takes the next change, whatever becomes of that one. What was said of their failing is over.
+     */
+    val finished: List<String>,
     val status: MacroAppStatus,
 ) : MacroRefusal
 
