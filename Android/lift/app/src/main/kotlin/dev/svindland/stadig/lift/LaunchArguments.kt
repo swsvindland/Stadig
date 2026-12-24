@@ -23,7 +23,10 @@ data class LaunchArguments(
     val sessionAt: String?,
     /** `-gymSauna`: give the gym a sauna, for the heat step. */
     val gymSauna: Boolean,
-    /** `-sessionSheet <sheet>`: open that sheet over the session (`feedback`, `swap`, `edit`, and Android's own `discard`), which the session page reads. */
+    /**
+     * `-sessionSheet <sheet>`: open that sheet over the session (`feedback`, `swap`, `edit`, and Android's own `discard`), or the
+     * exercise's page (`about`), which the session page reads.
+     */
     val sessionSheet: String?,
     /** `-sessionLook <n>`: open the session's nth exercise on its page, counted from 1. */
     val sessionLook: Int? = null,
@@ -48,6 +51,12 @@ data class LaunchArguments(
     val todayPage: String? = null,
     /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`); see [todaySheet]. */
     val lifeMode: String? = null,
+    /** `-tab <tab>`: open on that tab, by iOS's names; see [opensPlan]. */
+    val tab: String? = null,
+    /** `-planPage <page>`: open that page of Plan's (`why`, `days`, the next `day`, or `swap`: its first lift's swap over it), which Plan reads. */
+    val planPage: String? = null,
+    /** `-exercise <id>`: open that exercise's page, on Plan. */
+    val exercise: String? = null,
 ) {
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
@@ -82,8 +91,28 @@ data class LaunchArguments(
                 else -> null
             }
 
+    /**
+     * Whether to open on Plan. It reaches the program and the library, which have no tab here, and an exercise's page opens on it. The
+     * rest open on Today: what they name isn't on Android yet.
+     */
+    val opensPlan: Boolean
+        get() = exercise != null || tab in PLAN_TABS
+
+    /**
+     * Whether the next block's sheet that `-sheet` opens is a replan's (`replan`, not `nextBlock`), as `NextBlockViewModel.open` takes
+     * it; null for any other sheet, or none.
+     */
+    val nextBlockReplans: Boolean?
+        get() =
+            when (sheet) {
+                "nextBlock" -> false
+                "replan" -> true
+                else -> null
+            }
+
     companion object {
         private val LIFE_MODES = listOf("vacation", "crunch", "injury", "illness")
+        private val PLAN_TABS = listOf("plan", "program", "library")
 
         val NONE =
             LaunchArguments(
@@ -122,6 +151,9 @@ data class LaunchArguments(
                 sheet = valueAfter("-sheet", args),
                 todayPage = valueAfter("-todayPage", args),
                 lifeMode = valueAfter("-lifeMode", args),
+                tab = valueAfter("-tab", args),
+                planPage = valueAfter("-planPage", args),
+                exercise = valueAfter("-exercise", args),
             )
         }
 

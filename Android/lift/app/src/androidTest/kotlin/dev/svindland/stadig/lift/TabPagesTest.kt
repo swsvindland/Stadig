@@ -523,6 +523,7 @@ class TabPagesTest {
         val over = through(steps = 12) { stack += OVER }
         assertEquals((window.height - px(BAR)).toFloat(), over.last().toast)
         val closed = through(steps = 12) { stack.removeAt(1) }.filter { it.bars != null }
+        assertTrue("The bars come back", closed.isNotEmpty())
         for (frame in closed) assertEquals("$frame", frame.bars, frame.toast)
     }
 

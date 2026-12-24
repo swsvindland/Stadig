@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A high kick: an activity's mark, drawn in black for the screen to tint (P49: no icon library). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M7.4,7.8 L9.4,13.4 M7.4,8.2 L11.2,8.8 L12.6,5.8 M7.4,8.2 L4.2,10.8 L5.8,13.8 M9.4,13.4 L15,11.4 L21,7 M9.4,13.4 L9,17.4 L9.8,21.4"
+        android:strokeWidth="2"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M4.5,4.2 a2.1,2.1 0 1 0 4.2,0 a2.1,2.1 0 1 0 -4.2,0 Z" />
+</vector>

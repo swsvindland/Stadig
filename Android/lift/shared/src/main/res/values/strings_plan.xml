@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Plan's words, the next block's and an exercise's page's, each iOS's own. -->
+
+    <!-- Plan (PlanView.swift). Over its title: "Current block · ends 20 Dec". -->
+    <string name="plan_title">Plan</string>
+    <string name="plan_current_block">Current block · ends %1$s</string>
+    <!-- Its menu, by its button's label and its two headings. Life has the four life modes, and is Plan's own heading over them too. -->
+    <string name="plan_options">Plan options</string>
+    <string name="plan_life">Life</string>
+    <string name="plan_options_next_block">Next block</string>
+    <string name="plan_prioritise">Prioritise automatically</string>
+    <string name="plan_next_block">Plan the next block</string>
+    <string name="plan_replan_waiting">Replan the next block</string>
+    <string name="plan_replan_start_next">Start the next block</string>
+    <string name="plan_replan_this_block">Replan this block</string>
+    <!-- The block: "Cut focus · week 2 of 5", or what kind it is: "Assessment · week 1 of 3". -->
+    <string name="plan_focus_line">%1$s focus · week %2$d of %3$d</string>
+    <string name="plan_kind_line">%1$s · week %2$d of %3$d</string>
+    <string name="plan_why">Why this plan?</string>
+    <!-- Its weeks' bars. A week away that is this week is read with both: "Week 3, Away, this week". -->
+    <string name="plan_week">Week %1$d</string>
+    <string name="plan_week_deload">Deload</string>
+    <string name="plan_week_away">Away</string>
+    <string name="plan_week_now">Now</string>
+    <string name="plan_week_done">Done</string>
+    <string name="plan_week_heaviest">Heaviest</string>
+    <string name="plan_week_this_spoken">this week</string>
+    <!-- What the block favours: "Less of it: chest leads". -->
+    <string name="plan_priorities">Priorities</string>
+    <string name="plan_balanced">Balanced: nothing lagging enough to favour.</string>
+    <string name="plan_less">Less of it: %1$s</string>
+    <!-- This week's sessions. "~60 min" is one to come; its dot is only read, as Planned. -->
+    <string name="plan_this_week">This week</string>
+    <!-- The same words for any number: "1 of 3 done". -->
+    <string name="plan_this_week_done" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <string name="plan_minutes">%1$d min</string>
+    <string name="plan_minutes_about">~%1$d min</string>
+    <string name="plan_session_done">Done</string>
+    <string name="plan_session_today">Today</string>
+    <string name="plan_session_planned">Planned</string>
+    <string name="plan_every_day">Every day of the block</string>
+    <!-- A life mode that's open-ended: "Since Wed 16 Dec". -->
+    <string name="plan_since">Since %1$s</string>
+    <!-- With no block. The button is Android's own (P161): iOS's card has no way on. -->
+    <string name="plan_no_block">No block yet</string>
+    <string name="plan_no_block_detail">Finish setup to start your assessment.</string>
+    <string name="plan_start_assessment">Start your assessment</string>
+    <!-- The next block's card: "Next block starts Mon 21 Dec". -->
+    <string name="plan_next_starts">Next block starts %1$s</string>
+    <string name="plan_assessment_done">Assessment done</string>
+    <string name="plan_assessment_early">Ready to finish the assessment early</string>
+    <string name="plan_wrapping_up">This block is wrapping up</string>
+    <string name="plan_next_detail">Your next block is built from everything learned: scores, imbalances, recovery and your schedule.</string>
+    <!-- The card that says the plan is out of step. -->
+    <string name="plan_out_of_step_next">The next block is out of step</string>
+    <string name="plan_out_of_step_this">This block is out of step</string>
+    <string name="plan_replan_today">Replan from today</string>
+    <string name="plan_replan_tomorrow">Replan from tomorrow</string>
+    <!-- A day's card: "3 × 5–8", "3–4 × 5–8", "Conditioning 25 min", "Sauna after, 15 min". -->
+    <string name="plan_next">Next</string>
+    <string name="plan_sets">%1$d × %2$s</string>
+    <string name="plan_sets_range">%1$d–%2$d × %3$s</string>
+    <string name="plan_extra">%1$s %2$d min</string>
+    <string name="plan_heat_after">%1$s after, %2$d min</string>
+    <!-- A day in full: "Plan · 60 min · +10 min mobility · 5 lifts". -->
+    <plurals name="plan_lifts">
+        <item quantity="one">%1$d lift</item>
+        <item quantity="other">%1$d lifts</item>
+    </plurals>
+    <string name="plan_optional">Optional</string>
+    <!-- A lift's line: "Sets 3/3/4 · rest 2:30 · fail with setup", or "Rest 2:30 · fail with setup" when the weeks are alike. -->
+    <string name="plan_sets_rest">Sets %1$s · rest %2$s · %3$s</string>
+    <string name="plan_rest">Rest %1$s · %2$s</string>
+    <string name="plan_in_the_rests">In the rests: %1$s</string>
+    <string name="plan_heat_detail">After the session, outside its time. Read the thermometer if there is one, and the minutes follow.</string>
+    <string name="plan_overflow">Didn\'t fit, offered as quests</string>
+    <string name="plan_day_footer">Sets change week to week through the block. A lift\'s round button swaps it for the rest of the block.</string>
+    <!-- Swapping a lift. The first is its round button to a screen reader. -->
+    <string name="plan_swap_spoken">Swap %1$s for the rest of the block</string>
+    <string name="plan_swap_eyebrow">Swap · for the rest of the block</string>
+    <string name="plan_swap_fits">Best fits in this gym</string>
+    <!-- Why this plan? and the block's days. -->
+    <string name="plan_why_dates">Dates</string>
+    <string name="plan_why_split">Split</string>
+    <string name="plan_why_sessions">Sessions</string>
+    <string name="plan_sessions_a_week">%1$d a week · %2$d min</string>
+    <string name="plan_days">The block\'s days</string>
+    <string name="plan_days_bar">Days</string>
+
+    <!-- The next block's sheet, and a replan's (NextBlockView.swift). The question: -->
+    <string name="next_block_question">Right now, are you…</string>
+    <string name="next_block_question_detail">One tap. With Stadig Macro this is decided from your data instead.</string>
+    <string name="next_block_replan">Replan</string>
+    <string name="next_block_title">The next block</string>
+    <string name="next_block_title_waiting">The next block, rebuilt</string>
+    <string name="next_block_title_this_block">This block, rebuilt</string>
+    <!-- What a replan does. %1$s is "today", or the day: "Monday", and "Wed 16 Dec" for a block that's waiting. -->
+    <string name="next_block_today">today</string>
+    <string name="next_block_after_deload">Starting %1$s, from your settings and Stadig Macro\'s plan as they are now. The deload ends the day before, and what you\'ve done in it stays in History.</string>
+    <string name="next_block_waiting">Rebuilt for its start, %1$s, from your settings and Stadig Macro\'s plan as they are now.</string>
+    <string name="next_block_in_place">Rebuilt from today, from your settings and Stadig Macro\'s plan as they are now.</string>
+    <string name="next_block_cut_short">Rebuilt from %1$s, from your settings and Stadig Macro\'s plan as they are now. The block running now stops there, and what you\'ve done in it stays in History.</string>
+    <!-- "4 weeks + deload · 3 days a week · 60 min" -->
+    <string name="next_block_length">%1$s · %2$s · %3$d min</string>
+    <plurals name="next_block_weeks">
+        <item quantity="one">%1$d week + deload</item>
+        <item quantity="other">%1$d weeks + deload</item>
+    </plurals>
+    <!-- iOS always says days, whatever the count. -->
+    <plurals name="next_block_days">
+        <item quantity="one">%1$d day a week</item>
+        <item quantity="other">%1$d days a week</item>
+    </plurals>
+    <string name="next_block_why">Why?</string>
+    <string name="next_block_hide_why">Hide why</string>
+    <string name="next_block_each_week">Each week</string>
+    <string name="next_block_start">Start this block</string>
+    <string name="next_block_use">Use this plan</string>
+    <!-- With no block to rebuild (RootView.swift). -->
+    <string name="next_block_nothing">Nothing to replan</string>
+    <string name="next_block_nothing_detail">An assessment isn\'t replanned: the next block is planned from your settings when it comes.</string>
+
+    <!-- The session's bar over the tabs (RootView.swift): the rest, the exercise in front, or this; and its button. -->
+    <string name="live_bar_finish">Finish session</string>
+    <string name="live_bar_resume">Resume</string>
+
+    <!-- What Today says of Plan (TodayView.swift). -->
+    <string name="today_no_block_detail">Plan your next block from the Plan tab.</string>
+    <string name="today_out_of_step_next">The next block is out of step</string>
+    <string name="today_out_of_step">Your plan is out of step</string>
+    <string name="today_assessment_ready">Your first real block is ready to plan on the Plan tab.</string>
+    <string name="today_assessment_early">You can finish early from the Plan tab.</string>
+
+    <!-- An exercise's page (LibraryView.swift): "Main lift · Barbell". -->
+    <string name="exercise_main_lift">Main lift</string>
+    <string name="exercise_accessory">Accessory</string>
+    <string name="exercise_muscles_spoken">Muscles worked</string>
+    <string name="exercise_step">Step %1$d of %2$d</string>
+    <string name="exercise_how_to">How to do %1$s</string>
+    <!-- Where it stands: "In this block on Upper A, Lower B.", "Ruled out for now by your injury (Left knee, moderate)." -->
+    <string name="exercise_set_aside">Set aside</string>
+    <string name="exercise_allow_back">Allow back</string>
+    <string name="exercise_in_block">In this block on %1$s.</string>
+    <string name="exercise_aside">Set aside: new blocks never use it, and today\'s session swaps it for something else.</string>
+    <string name="exercise_ruled_out">Ruled out for now by your injury (%1$s).</string>
+    <string name="exercise_allowed">Allowed despite your injury (%1$s).</string>
+    <string name="exercise_allow">Allow It Anyway</string>
+    <string name="exercise_rule_out">Rule It Out</string>
+    <!-- The estimate. -->
+    <string name="exercise_estimate">Est. 1RM</string>
+    <string name="exercise_estimate_spoken">Estimated one-rep max %1$s %2$s</string>
+    <string name="exercise_ratio">%1$s × bodyweight</string>
+    <string name="exercise_line_spoken">%1$s estimated one-rep max over time</string>
+    <string name="exercise_scale_today">Today</string>
+    <string name="exercise_score">Score %1$d</string>
+    <string name="exercise_level">· %1$s</string>
+    <string name="exercise_next_level">%1$d to %2$s</string>
+    <string name="exercise_not_done">Not done yet. Once it\'s in a session, its sets and estimated one-rep max show here.</string>
+    <!-- "12 sessions · last 4 Nov". -->
+    <string name="exercise_best_sets">Best sets</string>
+    <plurals name="exercise_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="exercise_last">last %1$s</string>
+    <string name="exercise_substitutes">Substitutes</string>
+    <string name="exercise_substitutes_spoken">Substitutes in your gym</string>
+    <string name="exercise_no_substitutes">Nothing else in your gym trains the same thing.</string>
+    <!-- What the library knows (ExerciseFacts.swift): a title, and beside it "6–12 for size · 3–5 for strength", "2 min · 3 min heavy". -->
+    <string name="exercise_joints">Joints loaded</string>
+    <string name="exercise_failure">Failure</string>
+    <string name="exercise_whole_body">Whole-body cost</string>
+    <string name="exercise_local">Local cost</string>
+    <string name="exercise_stimulus">Stimulus</string>
+    <string name="exercise_reps">Reps</string>
+    <string name="exercise_reps_for">%1$s for size · %2$s for strength</string>
+    <string name="exercise_rest">Rest</string>
+    <string name="exercise_rest_heavy">%1$s heavy</string>
+    <string name="exercise_each_set">Each set</string>
+    <string name="exercise_sides">Sides</string>
+    <string name="exercise_one_side">One at a time</string>
+    <string name="exercise_aliases">Also called</string>
+    <string name="exercise_helps">Also helps</string>
+    <!-- An injury's list of exercises, over its sheet (LifeModeViews.swift's InjuryOverrides), and under the row that opens it. "Knee: high, Hip: low". -->
+    <string name="injury_list_open">Add any back, or take more out</string>
+    <string name="injury_list_eyebrow">Injury</string>
+    <string name="injury_list_title">Exercises</string>
+    <string name="injury_list_detail">What loads the injured joints is set aside. Tap one to allow it back, or to set it aside too.</string>
+    <string name="injury_list_search">Search exercises</string>
+    <string name="injury_list_load">%1$s: %2$s</string>
+    <string name="injury_list_out">Set aside</string>
+    <string name="injury_list_allowed">Allowed</string>
+    <string name="injury_list_done">Done</string>
+</resources>

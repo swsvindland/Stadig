@@ -76,6 +76,34 @@ class TodayRowsTextTest {
         assertEquals("What we've learned", strings.get(R.string.today_assessment_learned))
     }
 
+    /** The way on is on the Plan tab, and there's nothing to say before there is one. */
+    @Test
+    fun theAssessmentPointsToPlan() {
+        val running = checkNotNull(screen.assessment).copy(complete = false, canFinishEarly = false)
+        assertNull(TodayText.assessmentPlan(running, strings))
+        assertEquals(
+            "You can finish early from the Plan tab.",
+            TodayText.assessmentPlan(running.copy(canFinishEarly = true), strings),
+        )
+        assertEquals(
+            "Your first real block is ready to plan on the Plan tab.",
+            TodayText.assessmentPlan(running.copy(complete = true, canFinishEarly = true), strings),
+        )
+    }
+
+    @Test
+    fun whatsOutOfStep() {
+        val replan = TodayReplanView(waiting = false, reason = "You now train 5.")
+        assertEquals("Your plan is out of step", TodayText.replan(replan, strings))
+        assertEquals("The next block is out of step", TodayText.replan(replan.copy(waiting = true), strings))
+    }
+
+    /** Between blocks. */
+    @Test
+    fun noBlockPointsToPlan() {
+        assertEquals("Plan your next block from the Plan tab.", strings.get(R.string.today_no_block_detail))
+    }
+
     @Test
     fun aNextStep() {
         assertEquals("Do this next · Two minutes with a tape.", TodayText.nextStep(screen.actions[1], strings))
@@ -126,7 +154,7 @@ class TodayRowsTextTest {
     @Test
     fun theWeeksQuestions() {
         assertEquals("How was the week?", strings.get(R.string.today_questions))
-        assertEquals("12 Oct – 18 Oct", TodayText.questionsRange(week, strings, locale))
+        assertEquals("12 Oct – 18 Oct", TodayText.questionsRange(week, strings, DAY_FIRST, locale))
         assertEquals(
             "Your answers decide whether the coming weeks get more sets.",
             strings.get(R.string.today_questions_why),

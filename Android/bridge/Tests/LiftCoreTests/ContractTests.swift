@@ -262,7 +262,8 @@ extension LiftCoreSuites {
         /// Between them the files have every optional, so Kotlin's mirror has to name each of them.
         @Test func theExerciseScreensMatchTheContract() throws {
             let files = ["exercise-screen.json", "exercise-screen-drill.json", "exercise-screen-injured.json"]
-            for (screen, file) in zip([ExerciseScreen.contractLift, .contractDrill, .contractInjured], files) { try check(screen, against: file) }
+            let screens = [try ExerciseScreen.contractLift(), try ExerciseScreen.contractDrill(), try ExerciseScreen.contractInjured()]
+            for (screen, file) in zip(screens, files) { try check(screen, against: file) }
 
             func keys(_ path: String...) throws -> Set<String> {
                 var keys: Set<String> = []
@@ -1297,63 +1298,36 @@ extension LiveBarScreen {
 }
 
 extension ExerciseScreen {
-    /// A main lift with a history, whose heavy rest is another: `exercise-screen.json`.
-    static let contractLift = ExerciseScreen(
-        exerciseID: "barbell-bench-press", name: "Barbell Bench Press", role: "main", what: "Horizontal push", equipment: "Barbell",
-        cue: "Shoulder blades back and down.", muscles: [WorkedView(label: "Chest", primary: true), WorkedView(label: "Triceps", primary: false)],
-        steps: [], action: "setAside", standing: StandingView(days: ["Upper A", "Upper B"], aside: false, injuries: []), standingFirst: false,
-        done: true,
-        estimate: EstimateView(
-            amount: 110, unit: "kg", sentence: "Up 10 kg in 2 weeks", tone: "good", beside: true, ratio: 1.375,
-            line: [EstimatePointView(x: 0, y: 0.125), EstimatePointView(x: 0.5, y: 0.5), EstimatePointView(x: 1, y: 0.875)],
-            scale: ["2026-12-02", "2026-12-09", "2026-12-16"], endsToday: true,
-            score: EstimateScoreView(score: 53, fraction: 0.5275, level: "Novice", points: 8, nextLevel: "Intermediate")),
-        best: BestSetsView(
-            sessions: 3, last: "2026-12-16",
-            sets: [
-                BestSetView(
-                    line: SetLineView(kind: "load", seconds: nil, reps: 1, load: contractLoad, parts: [], plus: false), day: "2026-12-16"),
-                BestSetView(line: SetLineView(kind: "reps", seconds: nil, reps: 12, load: nil, parts: [], plus: false), day: "2026-12-09"),
-            ]),
-        substitutes: [SubstituteView(exerciseID: "db-bench-press", name: "Dumbbell Bench Press", kindLine: "Dumbbells · Horizontal push")],
-        facts: ExerciseFactsView(
-            joints: [
-                JointLoadView(joint: "Shoulder", stress: "high", stressLabel: "high"),
-                JointLoadView(joint: "Elbow", stress: "moderate", stressLabel: "moderate"),
-                JointLoadView(joint: "Wrist", stress: "low", stressLabel: "low"),
-            ], failure: "Fail with setup", wholeBody: "Moderate", local: "High", stimulus: "Very high", repsForSize: "6–10",
-            repsForStrength: "3–6", restSeconds: 120, heavyRestSeconds: 180, eachSetSeconds: nil, oneSide: false,
-            aliases: ["Bench", "Flat Bench"], helps: []))
+    private typealias Pages = LiftCoreSuites.ExerciseScreenTests
 
-    /// A drill with its steps, never done: `exercise-screen-drill.json`.
-    static let contractDrill = ExerciseScreen(
-        exerciseID: "couch-stretch", name: "Couch Stretch", role: nil, what: "Stretches", equipment: "Bodyweight", cue: nil, muscles: [],
-        steps: [
-            GuideStepView(drawing: "couch-stretch-1", text: "Back knee in the corner."),
-            GuideStepView(drawing: "couch-stretch-2", text: "Come up tall."),
-        ], action: nil, standing: nil, standingFirst: false, done: false, estimate: nil, best: nil, substitutes: [],
-        facts: ExerciseFactsView(joints: [], eachSetSeconds: 45, oneSide: true, aliases: [], helps: ["Hips", "Knees"]))
+    // Each page is one the app gives, of records like a person's: a page made up here could say what no exercise's can, and Kotlin's
+    // screens are drawn from these.
 
-    /// A timed lift set aside, which one injury rules out and another allows: `exercise-screen-injured.json`.
-    static let contractInjured = ExerciseScreen(
-        exerciseID: "plank", name: "Plank", role: nil, what: "Core", equipment: "Bodyweight", cue: "A straight line head to heel.",
-        muscles: [WorkedView(label: "Abs", primary: true)], steps: [], action: "allowBack",
-        standing: StandingView(
-            days: [], aside: true,
-            injuries: [
-                InjurySayView(periodID: "2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", summary: "Lower back, severe", out: true),
-                InjurySayView(periodID: "7C9E6679-7425-40DE-944B-E07FC1F90AE7", summary: "Left shoulder, mild", out: false),
-            ]), standingFirst: true, done: true, estimate: nil,
-        best: BestSetsView(
-            sessions: 1, last: "2026-12-14",
-            sets: [
-                BestSetView(line: SetLineView(kind: "duration", seconds: 60, reps: 0, load: nil, parts: [], plus: false), day: "2026-12-14")
-            ]),
-        substitutes: [],
-        facts: ExerciseFactsView(
-            joints: [JointLoadView(joint: "Lower back", stress: "low", stressLabel: "low")], failure: "Safe to fail", wholeBody: "Low",
-            local: "Low", stimulus: "High", repsForSize: "1", repsForStrength: "1", restSeconds: 60, heavyRestSeconds: 75, eachSetSeconds: nil,
-            oneSide: false, aliases: ["Front Plank"], helps: []))
+    /// A main lift with a history: `exercise-screen.json`.
+    static func contractLift() throws -> ExerciseScreen { try Pages.page(try Pages.benching(), "barbell-bench-press") }
+
+    /// A drill with its steps, never done, before setup: `exercise-screen-drill.json`.
+    static func contractDrill() throws -> ExerciseScreen { try Pages.page(try LiftApp(path: "", inMemory: true), "couch-stretch") }
+
+    /// A timed lift set aside, which one injury rules out, with everything there is to do instead, and another allows:
+    /// `exercise-screen-injured.json`.
+    static func contractInjured() throws -> ExerciseScreen {
+        func injury(_ id: String, _ joint: Joint, _ side: BodySide, _ severity: InjurySeverity, from start: Int) throws -> LifeModeRecord {
+            LifeModeRecord(
+                LifeModePeriod(
+                    id: try #require(UUID(uuidString: id)), kind: .injury(Injury(parts: [InjuredPart(joint, side: side)], severity: severity)),
+                    start: Pages.Today.december(start), createdBy: .liftTrack, updatedAt: Pages.Today.noonDate))
+        }
+        let app = try Pages.Today.setUp {
+            try $0.save([try Pages.session("plank", 14, seconds: 60)])
+            try $0.save([
+                try injury("2C8B4F63-1D7E-4A9F-8B32-6E4D9C8A7F21", .lowerBack, .both, .severe, from: 14),
+                try injury("7C9E6679-7425-40DE-944B-E07FC1F90AE7", .shoulder, .left, .mild, from: 15),
+            ])
+        }
+        _ = try LiftCoreSuites.PlanAnswersTests.answer(app, "setAside") { $0.exerciseID = "plank" }
+        return try Pages.page(app, "plank")
+    }
 }
 
 extension LifeModeDraftView {
@@ -1363,7 +1337,9 @@ extension LifeModeDraftView {
         crunch: CrunchView(minutes: 30, equipment: "hotelGym", food: "eatingOut", exempt: true),
         injury: InjuryDraftView(
             parts: [InjuredPartView(joint: "knee", side: "left"), InjuredPartView(joint: "lowerBack", side: "both")], severity: "moderate",
-            note: "Slipped on the stairs", allowed: ["leg-press"], removed: ["db-curl"]), illness: "aboveNeck")
+            note: "Slipped on the stairs",
+            changes: [InjuryChangeView(exerciseID: "leg-press", out: false), InjuryChangeView(exerciseID: "db-curl", out: true)]),
+        illness: "aboveNeck")
 }
 
 extension LifeModeRequest {
@@ -1449,7 +1425,7 @@ extension CheckInScreen {
         tests: Array(MobilityTestView.contractTests.prefix(2)),
         benchmarks: [ChoiceOption(id: "bike12min", label: "12-minute bike", detail: "Ride as far as you can in 12 minutes.")],
         benchmarkMeasure: "distanceMeters", benchmarkRefused: true, refusedNews: 2, minutes: Bounds(lower: 3, upper: 29, step: 1),
-        seconds: Bounds(lower: 0, upper: 59, step: 1), canSave: false, done: .contractOnboarded)
+        seconds: Bounds(lower: 0, upper: 59, step: 1), testsSettled: false, canSave: false, done: .contractOnboarded)
 }
 
 extension SummaryScreen {

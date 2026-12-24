@@ -61,6 +61,45 @@ class LaunchArgumentsTest {
         assertEquals(LaunchArguments.NONE, none)
     }
 
+    @Test
+    fun plansArgumentsReadIOSNames() {
+        val parsed =
+            LaunchArguments.parse(
+                listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press") +
+                    listOf("-sessionSheet", "about"),
+                debug = true,
+            )
+        assertEquals("plan", parsed.tab)
+        assertEquals("swap", parsed.planPage)
+        assertEquals("barbell-bench-press", parsed.exercise)
+        assertEquals("about", parsed.sessionSheet)
+        val none = LaunchArguments.parse(listOf("-tab", "-planPage", "-exercise"), debug = true)
+        assertEquals(LaunchArguments.NONE, none)
+    }
+
+    /** iOS's names for the tabs, and the tab that reaches what this app has no tab for yet. An exercise's page opens on Plan. */
+    @Test
+    fun theTabToOpenOn() {
+        fun opensPlan(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).opensPlan
+        for (tab in listOf("plan", "program", "library")) assertTrue(opensPlan("-tab", tab))
+        for (tab in listOf("today", "history", "progress", "body", "settings")) assertFalse(opensPlan("-tab", tab))
+        assertFalse(opensPlan("-startSession"))
+        assertTrue(opensPlan("-exercise", "barbell-bench-press"))
+    }
+
+    /** `-sheet`'s other two names open the next block's sheet, over whichever tab it is. */
+    @Test
+    fun theNextBlocksSheetToOpen() {
+        fun nextBlock(vararg args: String) = LaunchArguments.parse(args.toList(), debug = true).nextBlockReplans
+        assertEquals(false, nextBlock("-sheet", "nextBlock"))
+        assertEquals(true, nextBlock("-sheet", "replan"))
+        assertNull(nextBlock("-sheet", "checkIn"))
+        assertNull(nextBlock("-tab", "plan"))
+        for (name in listOf("nextBlock", "replan")) {
+            assertNull(LaunchArguments.parse(listOf("-sheet", name), debug = true).todaySheet)
+        }
+    }
+
     /** `-sheet` and `-lifeMode` open one of Today's sheets; the others iOS has a name for wait for theirs. */
     @Test
     fun theSheetToOpenOverToday() {
@@ -151,11 +190,15 @@ class LaunchArgumentsTest {
         val args =
             listOf("-inMemoryStore", "-onboardingStep", "goals", "-skipOnboarding", "-startSession", "-uiTesting") +
                 listOf("-seedSampleData", "-forgotClass", "-askRecovery") +
-                listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury")
+                listOf("-sheet", "checkIn", "-todayPage", "assessment", "-lifeMode", "injury") +
+                listOf("-tab", "plan", "-planPage", "swap", "-exercise", "barbell-bench-press", "-strengthBlock") +
+                listOf("-sessionSheet", "about", "-outOfStep")
         val parsed = LaunchArguments.parse(args, debug = false)
         assertEquals(LaunchArguments.NONE, parsed)
         assertNull(parsed.debugSession)
         assertNull(parsed.todaySheet)
+        assertFalse(parsed.opensPlan)
+        assertNull(LaunchArguments.parse(listOf("-sheet", "replan"), debug = false).nextBlockReplans)
     }
 
     @Test
@@ -171,7 +214,7 @@ class LaunchArgumentsTest {
     fun anUnknownArgumentIsLeftOut() {
         val parsed =
             LaunchArguments.parse(
-                listOf("-uiTesting", "-inMemoryStore", "-tab", "plan", "-onboardingStep", "body"),
+                listOf("-uiTesting", "-inMemoryStore", "-openSettings", "gym", "-onboardingStep", "body"),
                 debug = true,
             )
         assertTrue(parsed.inMemoryStore)

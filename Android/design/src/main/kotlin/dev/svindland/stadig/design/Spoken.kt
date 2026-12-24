@@ -1,5 +1,6 @@
 package dev.svindland.stadig.design
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,10 +27,17 @@ fun Modifier.spokenAs(
 
 /**
  * A control's [name] and then the [hint] iOS gives it, for [spokenAs]. Compose has no hint of its own: a state is said before the
- * name, and a click's label as "double tap to …", which only what the press does can follow.
+ * name, and a click's label as "double tap to …", which only what the press does can follow. A name that's a sentence already has its
+ * full stop, as the engine's have.
  */
 @Composable
 fun nameAndHint(
     name: String,
     hint: String,
-): String = stringResource(R.string.name_and_hint, name, hint)
+): String = stringResource(nameAndHintRes(name), name, hint)
+
+@StringRes
+internal fun nameAndHintRes(name: String): Int =
+    if (name.isNotEmpty() && name.last() in SENTENCE_ENDS) R.string.sentence_and_hint else R.string.name_and_hint
+
+private const val SENTENCE_ENDS = ".!?…"

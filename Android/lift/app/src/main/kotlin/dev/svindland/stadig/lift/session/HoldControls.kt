@@ -37,6 +37,10 @@ import dev.svindland.stadig.lift.shared.MobilityTestView
 
 private const val HOLD_CLOCK_SP = 40
 
+/** Where a hold is: to start, running or held. Its rows are other rows in each, and what's under them moves. */
+internal val MobilityTestView.holdStep: Any
+    get() = holdStartedMillis to (heldSeconds != null)
+
 /** What was held is set smaller than the clock was. */
 private const val HELD_SHARE = 0.7f
 

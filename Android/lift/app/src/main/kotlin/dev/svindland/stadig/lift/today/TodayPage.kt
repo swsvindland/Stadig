@@ -54,6 +54,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.Ruler
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
@@ -81,12 +82,7 @@ import java.time.format.TextStyle as DayStyle
 /** The widest the content gets: on a tablet, a desktop window or an unfolded phone it sits centred at this. */
 internal val MAX_CONTENT_WIDTH = 560.dp
 
-/**
- * From this font scale the hero's minutes go under its eyebrow, Short on time's chips under its question and the scores in one column, as
- * iOS does at accessibility text sizes.
- */
-private const val STACKED_FONT_SCALE = 1.5f
-
+/** Whether the hero's minutes go under its eyebrow, Short on time's chips under its question and the scores in one column. */
 @Composable
 internal fun stacksForLargeText(): Boolean = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
 
@@ -106,6 +102,8 @@ private const val PERCENT = 100f
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
  *
+ * [onRetry] is Try again's, for a page that couldn't be read.
+ *
  * It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
  */
 @Composable
@@ -115,17 +113,18 @@ fun TodayPage(
     onOpenSession: () -> Unit,
     onOpenAssessment: () -> Unit,
     arguments: LaunchArguments,
+    asksRecovery: Boolean,
+    onRecoveryAsked: () -> Unit,
     modifier: Modifier = Modifier,
     launchSheet: TodaySheet? = null,
     onLaunched: () -> Unit = {},
-    asksRecovery: Boolean = true,
-    onRecoveryAsked: () -> Unit = {},
+    onRetry: () -> Unit = model::retry,
 ) {
     // The first Start asks for notifications, so "Rest's up" can come (P71); the session starts either way.
     val askForNotifications = rememberNotificationAsk(arguments)
     val state by model.state.collectAsStateWithLifecycle()
     val sheet by sheets.sheet.collectAsStateWithLifecycle()
-    // Each event is delivered once, to whoever is collecting: a Start made while the page was away waits for it.
+    // Each event is delivered once, to whoever is collecting: a Start answered as a rotation has the page away waits for it.
     LaunchedEffect(model) {
         model.events.collect {
             when (it) {
@@ -155,11 +154,12 @@ fun TodayPage(
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (state.problem != null) TodayProblem(model::retry)
+            if (state.problem != null) TodayProblem(onRetry)
             state.screen?.let { screen ->
                 TodayColumn(
                     screen,
                     model,
+                    sheet,
                     onOpen = sheets::open,
                     onStart = {
                         askForNotifications()
@@ -190,14 +190,16 @@ fun TodayPage(
 private fun TodayColumn(
     screen: TodayScreen,
     model: TodayViewModel,
+    sheet: TodaySheet?,
     onOpen: (TodaySheet) -> Unit,
     onStart: () -> Unit,
     onResume: () -> Unit,
     onOpenAssessment: () -> Unit,
 ) {
-    // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away.
+    // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
+    // does a sheet that's saved, at once on a phone whose animations are off.
     Column(
-        Modifier.ignoringSecondTap(screen.places(), fromTheFirst = false),
+        Modifier.ignoringSecondTap(screen.places() to sheet, fromTheFirst = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TodayHeader(screen.today, onOpen)
@@ -361,7 +363,8 @@ private fun DayCell(
 
 /**
  * The accent card all three of Today's session heroes are: its eyebrow and, beside it, the minutes (under it from
- * [STACKED_FONT_SCALE]), its name, one line of what's in it, an optional ruler and then [actions]. [contents] is that line at each length it has, longest first.
+ * [STACKED_FONT_SCALE]), its name, one line of what's in it, an optional ruler and then [actions]. [contents] is that line at each
+ * length it has, longest first.
  */
 @Composable
 private fun HeroCard(
