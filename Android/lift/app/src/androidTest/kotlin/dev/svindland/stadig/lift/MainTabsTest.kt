@@ -19,15 +19,18 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiveBarScreen
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.PlanScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
@@ -59,6 +62,9 @@ private class Watched(
     val todays = AtomicInteger()
     val plans = AtomicInteger()
 
+    /** How many times the bar has been answered. */
+    val bars = AtomicInteger()
+
     /** What Today and the session have been asked and haven't answered. */
     val out = AtomicInteger()
 
@@ -76,6 +82,11 @@ private class Watched(
         todays.incrementAndGet()
         return waitedFor { real.today(minutes, nowMillis, zoneId) }
     }
+
+    override suspend fun liveBar(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveBarScreen> = real.liveBar(nowMillis, zoneId).also { bars.incrementAndGet() }
 
     override suspend fun plan(
         nowMillis: Long,
@@ -153,6 +164,8 @@ class MainTabsTest {
         sessionAt: String? = null,
         fontScale: Float = 1f,
         flags: List<String> = emptyList(),
+        initial: List<NavKey> = listOf(TodayKey),
+        first: String = "tab.plan",
     ) {
         runBlocking {
             model.skipOnboarding()
@@ -166,11 +179,17 @@ class MainTabsTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 StadigTheme(accent = Ink.lift) {
-                    MainScreen(model, arguments, sessionSheet = arguments.sessionSheet, clock = clock)
+                    MainScreen(
+                        model,
+                        arguments,
+                        initial = initial,
+                        sessionSheet = arguments.sessionSheet,
+                        clock = clock,
+                    )
                 }
             }
         }
-        waitFor("tab.plan")
+        waitFor(first)
         rule.letADoubleTapPass()
     }
 
@@ -571,6 +590,40 @@ class MainTabsTest {
         assertFalse("Nor when the session is resumed", exists("library.detail"))
     }
 
+    /**
+     * The app was closed with an exercise's page over the session's, and the session is over: Swift closes one left for hours. Nothing was
+     * done in it, so there's no summary to say so.
+     */
+    @Test
+    fun aSessionThatsOverTakesItsExercisesAlongWithoutASummary() {
+        host(initial = PUT_BACK, first = "today.screen")
+        waitForNo("library.detail")
+        assertFalse(exists("session.screen"))
+        assertTrue("The bars are back", exists("tab.plan"))
+    }
+
+    /** The same with a summary, which stands over the tab. */
+    @Test
+    fun aSessionThatsOverTakesItsExercisesAlongUnderItsSummary() {
+        host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
+        waitForNo("library.detail")
+        tap("summary.done")
+        waitFor("today.screen")
+        waitForNo("summary.done")
+        assertFalse(exists("session.screen") || exists("library.detail"))
+    }
+
+    /** One that still runs is there under the exercise's page, as it was left. */
+    @Test
+    fun aSessionThatStillRunsIsThereUnderItsExercise() {
+        host(sessionAt = "rest", initial = PUT_BACK, first = "library.name")
+        rule.waitUntil("It's been asked about", 10_000) { bridge.bars.get() > 0 }
+        rule.waitForIdle()
+        assertTrue(exists("library.detail"))
+        tap("library.close")
+        waitFor("rest.length")
+    }
+
     /** The page of the exercise in front of you, over the session. */
     private fun openAbout() {
         waitFor("session.options")
@@ -602,6 +655,9 @@ class MainTabsTest {
     }
 
     private companion object {
+        /** What a phone has kept of the stacks: the session with an exercise's page over it. */
+        val PUT_BACK = listOf(TodayKey, SessionKey, ExerciseKey("barbell-bench-press"))
+
         /** 12:00 on Wednesday 16 December 2026 in Oslo. */
         val NOON = Instant.parse("2026-12-16T11:00:00Z").toEpochMilli()
     }

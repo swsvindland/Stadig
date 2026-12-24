@@ -57,7 +57,8 @@ internal class Clocks(
  * reading the screen.
  *
  * It's for one [test] wherever that is shown: its buttons are "[tag].start", ".stop" and ".again", and with [prominent] off Start and
- * Stop are plain, for a page whose filled button is another.
+ * Stop are plain, for a page whose filled button is another. With [onRanOut] it only tells of its time being up, and whoever hears that
+ * stops it and says so: a session's hold goes on while another page is over its clock.
  */
 @Composable
 internal fun HoldControls(
@@ -67,6 +68,7 @@ internal fun HoldControls(
     onStop: () -> Unit,
     clockSp: Int = HOLD_CLOCK_SP,
     prominent: Boolean = true,
+    onRanOut: (() -> Unit)? = null,
     clocks: Clocks = remember { Clocks() },
 ) {
     val held = test.heldSeconds
@@ -100,10 +102,11 @@ internal fun HoldControls(
                         prominent,
                         clocks,
                         onStop = onStop,
-                        onEnd = {
-                            ranOut = true
-                            onStop()
-                        },
+                        onEnd =
+                            onRanOut ?: {
+                                ranOut = true
+                                onStop()
+                            },
                     )
                 }
             }

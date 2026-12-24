@@ -87,6 +87,7 @@ fun SessionPage(
         look = viewModel::look,
         modifier = modifier,
         onExercise = onExercise,
+        onHoldRanOut = viewModel::holdRanOut,
         launchSheet = launchSheet,
         launchLook = launchLook,
         onLaunched = onLaunched,
@@ -96,7 +97,8 @@ fun SessionPage(
 /**
  * [SessionPage]'s content for a [state]: nothing to look up, so a test can host it directly. [finish] ends the session with how
  * it felt, [swapOptions] asks for what an exercise can be swapped for, [look] shows the exercise with that id in place of the
- * one in front of you, or goes back to that one with null, and [onExercise] opens an exercise's own page.
+ * one in front of you, or goes back to that one with null, [onExercise] opens an exercise's own page, and [onHoldRanOut] hears that a
+ * mobility hold's time is up.
  */
 @Composable
 fun SessionContent(
@@ -108,6 +110,7 @@ fun SessionContent(
     swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
     look: (itemId: String?) -> Unit,
     onExercise: (String) -> Unit,
+    onHoldRanOut: () -> Unit,
     modifier: Modifier = Modifier,
     launchSheet: String? = null,
     launchLook: Int? = null,
@@ -237,6 +240,7 @@ fun SessionContent(
                                 send,
                                 onFinish = { sheet = SHEET_FEEDBACK },
                                 onExercise = openExercise,
+                                onHoldRanOut = onHoldRanOut,
                             )
                         }
                     }

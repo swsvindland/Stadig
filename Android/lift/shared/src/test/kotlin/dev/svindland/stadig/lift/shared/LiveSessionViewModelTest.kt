@@ -48,15 +48,27 @@ class LiveSessionViewModelTest {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
+    /** What the phone has slept: its clock went on, and nothing that waits did. */
+    private var slept = 0L
+
+    private var inFront = true
+
+    private fun TestScope.now() = START + testScheduler.currentTime + slept
+
     private fun TestScope.model() =
-        LiftAppModel(fake, {
-            START + testScheduler.currentTime
-        }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), alarm, { true })
+        LiftAppModel(
+            fake,
+            { now() },
+            MutableStateFlow("Europe/Oslo"),
+            {},
+            CoroutineScope(dispatcher),
+            alarm,
+            { inFront },
+        )
 
     private fun TestScope.viewModel(model: LiftAppModel = model()) =
         LiveSessionViewModel(model, SavedStateHandle(), {
-            START +
-                testScheduler.currentTime
+            now()
         })
 
     private fun readyStatus() = BridgeResult.Ok(LiveFixtures.status())
@@ -194,34 +206,171 @@ class LiveSessionViewModelTest {
             assertNull(model.problem.value)
         }
 
-    /** Its clock stops it there, and says so. */
+    /** The root tells of it there too, so there's one that does wherever they are. */
     @Test
-    fun aHoldOnThePageThatShowsIsItsOwn() =
+    fun aHoldOnThePageThatShowsIsStoppedAndToldTheSame() =
         runTest {
             fake.statusAnswers += readyStatus()
             fake.sessionAnswers += holdScreen(ends = START + 60_000)
-            val viewModel = viewModel()
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
             val shown = launch { viewModel.state.collect {} }
             advanceTimeBy(120_000)
             runCurrent()
-            assertEquals(0, stops().size)
+            assertEquals(1, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
             shown.cancel()
         }
 
-    /** The page does it when they're back: nobody would hear of it now. */
+    /** The page's clock and the wait here can be up in the same moment. */
     @Test
-    fun aHoldThatRunsOutWithTheAppAwayWaits() =
+    fun aHoldWhoseTimeIsUpTwiceIsStoppedOnce() =
         runTest {
             fake.statusAnswers += readyStatus()
             fake.sessionAnswers += holdScreen(ends = START + 60_000)
-            val away =
-                LiftAppModel(fake, {
-                    START + testScheduler.currentTime
-                }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), alarm, { false })
-            viewModel(away)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            advanceTimeBy(59_900)
+            viewModel.holdRanOut()
+            viewModel.holdRanOut()
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+        }
+
+    /** The phone locks after thirty seconds, and nobody would hear of it: they're told as they come back. */
+    @Test
+    fun aHoldThatRunsOutWithTheAppAwayIsToldOfOnComingBack() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            viewModel(model)
+            inFront = false
             advanceTimeBy(120_000)
             runCurrent()
             assertEquals(0, stops().size)
+            inFront = true
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(1, stops().size, "Once")
+        }
+
+    /** A wait stands still while the phone sleeps, and its clock doesn't. */
+    @Test
+    fun aHoldThatRanOutAsThePhoneSleptIsStoppedOnceItsAwake() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            viewModel()
+            advanceTimeBy(10_000)
+            slept = 300_000
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+        }
+
+    @Test
+    fun aRestThatRanOutAsThePhoneSleptIsAskedAboutOnceItsAwake() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = START + 90_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2))
+            viewModel()
+            advanceTimeBy(10_000)
+            assertEquals(1, shows())
+            slept = 300_000
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(2, shows())
+        }
+
+    /** The phone's clock put right by an hour doesn't leave them holding on for one. */
+    @Test
+    fun aClockSetBackDoesntHoldItUp() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            viewModel()
+            advanceTimeBy(10_000)
+            slept = -3_600_000
+            advanceTimeBy(49_999)
+            runCurrent()
+            assertEquals(0, stops().size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(1, stops().size)
+        }
+
+    /** Try again only reads. The hold is still running then, so it's stopped then. */
+    @Test
+    fun aStopThatFailedIsAskedForAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(emptyList(), model.sessionNews.value)
+            advanceTimeBy(60_000)
+            assertEquals(1, stops().size, "Not again and again")
+            viewModel.retry()
+            runCurrent()
+            assertEquals(2, stops().size)
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+        }
+
+    /** Dismissed at the root, it's over: the page they come back to doesn't say it again. */
+    @Test
+    fun whatWasDismissedIsntSaidOnThePageEither() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(energy = 3, soreness = 2, joints = emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            assertNotNull(viewModel.state.value.problem)
+            model.dismiss()
+            assertNull(viewModel.state.value.problem)
+        }
+
+    /** What's said on the page since is another failure, and nobody has let go of that. */
+    @Test
+    fun aNewerFailureOnThePageStays() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(energy = 3, soreness = 2, joints = emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.send(SessionRequest.of(SessionActions.LOAD, step = 1))
+            runCurrent()
+            model.dismiss()
+            assertNotNull(viewModel.state.value.problem)
         }
 
     /** Stopped by hand before that, or a minute that never got to Swift: there's nothing to tell. */

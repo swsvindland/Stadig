@@ -93,7 +93,7 @@ private val SETS_LEAST = 64.dp
  * Logging a set (or taking one back) is announced through a polite live region, as iOS announces it: the engine's message
  * for what the rating changed, or "Logged". So is each question a cardio piece comes to ([DockSpeech] says which and when), and
  * why a number was refused, which holds the tap that would have logged the set ([RefusalNews]). [onExercise] opens the page of the
- * drill a rest can be used for.
+ * drill a rest can be used for, and [onHoldRanOut] hears that a mobility hold's time is up.
  */
 @Composable
 fun Dock(
@@ -101,6 +101,7 @@ fun Dock(
     send: (SessionRequest) -> Unit,
     onFinish: () -> Unit,
     onExercise: (String) -> Unit,
+    onHoldRanOut: () -> Unit,
 ) {
     val dock = live.dock
     val strings = strings()
@@ -131,7 +132,7 @@ fun Dock(
                         val reason = refusedReason(logger.refused, logger.conditioning?.fields)
                         RefusalNews(logger.refusedNews, reason, refusedStepper) { announcement = announcement.say(it) }
                     }
-                    SetLogger(logger, send, RefusedNumbers(logger.refused, refusedStepper))
+                    SetLogger(logger, send, onHoldRanOut, RefusedNumbers(logger.refused, refusedStepper))
                 }
             }
 

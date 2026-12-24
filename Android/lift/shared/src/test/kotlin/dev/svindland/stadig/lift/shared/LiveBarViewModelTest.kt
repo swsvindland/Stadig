@@ -19,6 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** The bar over the tabs: when it asks what the session is doing. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -261,6 +262,34 @@ class LiveBarViewModelTest {
             assertEquals(PageState(LiveBarScreen(live), null), bar.state.value)
             advanceTimeBy(600_000)
             assertEquals(listOf("liveBar", "liveBar"), fake.log)
+        }
+
+    /** A wait stands still while the phone sleeps, and its clock doesn't. */
+    @Test
+    fun aRestThatRanOutAsThePhoneSleptIsAskedAboutOnceItsAwake() =
+        runTest(dispatcher) {
+            var slept = 0L
+            val bar = LiveBarViewModel(world.model) { START + dispatcher.scheduler.currentTime + slept }
+            world.show(this, bar.state)
+            advanceTimeBy(10_000)
+            assertEquals(1, asked)
+            live = live?.copy(restEndsAtMillis = null)
+            slept = 600_000
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(2, asked)
+        }
+
+    /** For a page put back over a session's that's over. What couldn't be read says nothing. */
+    @Test
+    fun itSaysWhenNoSessionRuns() =
+        runTest(dispatcher) {
+            val bar = viewModel()
+            assertFalse(bar.noneRuns())
+            fake.liveBarAnswers += STORAGE
+            assertFalse(bar.noneRuns())
+            live = null
+            assertTrue(bar.noneRuns())
         }
 
     /** Right at its end Swift can still have the rest: it's asked again, a little later each time, and never without a wait. */

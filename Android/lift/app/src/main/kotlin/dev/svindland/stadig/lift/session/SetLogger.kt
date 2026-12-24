@@ -97,6 +97,7 @@ private const val CLOCK_SP = 40
 internal fun SetLogger(
     logger: LoggerView,
     send: (SessionRequest) -> Unit,
+    onHoldRanOut: () -> Unit,
     refused: RefusedNumbers,
 ) {
     // A number typed into a field is sent when the field loses focus, and a tap on a button in touch mode doesn't take the focus
@@ -134,7 +135,7 @@ internal fun SetLogger(
                 }
 
                 Controls.Test -> {
-                    logger.test?.let { MobilityTestDock(it, logger, sendCommitted) }
+                    logger.test?.let { MobilityTestDock(it, logger, sendCommitted, onHoldRanOut) }
                 }
             }
         }

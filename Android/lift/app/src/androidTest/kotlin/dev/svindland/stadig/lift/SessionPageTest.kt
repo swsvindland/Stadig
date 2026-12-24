@@ -728,6 +728,7 @@ class SessionPageTest {
                     onRetry = {},
                     onMinimize = {},
                     onExercise = {},
+                    onHoldRanOut = {},
                     finish = { _, _, _ -> },
                     swapOptions = { _, _ -> BridgeResult.Failed(BridgeProblem.Unexpected) },
                     look = {},

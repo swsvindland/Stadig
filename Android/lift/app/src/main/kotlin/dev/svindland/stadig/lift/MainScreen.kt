@@ -52,6 +52,7 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -116,6 +117,8 @@ fun MainScreen(
     fun openSummary(id: String) {
         if (id in opened) return
         opened += id
+        // The session it's of is over, and its page, put back after the app was closed, may be under an exercise's and not hear of it.
+        stacks.closeSession()
         stacks.openOver(SummaryKey(id))
     }
     val state by model.state.collectAsStateWithLifecycle()
@@ -129,6 +132,11 @@ fun MainScreen(
     // `-planPage day` opens once too, when Plan knows which day is next.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     val bar = viewModel { LiveBarViewModel(model, clock) }
+    // Swift closes a session left for hours as the app opens again. Its page hears so by itself, unless an exercise's was put back over it;
+    // and one with nothing in it has no summary to say so.
+    LaunchedEffect(bar, stacks) {
+        if (stacks.sessionIsCovered && bar.noneRuns() && stacks.sessionIsCovered) stacks.closeSession()
+    }
 
     fun openSession() {
         model.sessionOpened()
@@ -138,8 +146,12 @@ fun MainScreen(
     var sessionPage by remember { mutableStateOf<LiveSessionViewModel?>(null) }
     val haptics = LocalHapticFeedback.current
     val strings = strings()
-    // What a screen reader is told of a hold that ran out under an exercise's page.
+    // What a screen reader is told of a hold that ran out, whichever page is up. Left there, it would stand at the top of every page after.
     var ranOut by remember { mutableStateOf(Announcement("", 0)) }
+    LaunchedEffect(ranOut) {
+        delay(TOLD_MILLIS)
+        ranOut = ranOut.copy(text = "")
+    }
     LaunchedEffect(model, stacks) {
         model.sessionNews.collect { all ->
             for (news in all) {
@@ -152,7 +164,7 @@ fun MainScreen(
                         (news.ended as? Ended.Summary)?.let { openSummary(it.id) }
                     }
 
-                    // On the page itself its clock does both. Someone in a deep squat reads neither.
+                    // Someone in a deep squat isn't reading the screen.
                     is SessionNews.HoldRanOut -> {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         val all = strings.plural(R.plurals.hold_all_that_counts, news.seconds, news.seconds)
@@ -283,6 +295,9 @@ fun MainScreen(
     }
     Said(ranOut, tag = "session.holdRanOut")
 }
+
+/** Time enough for a screen reader to have begun on it. */
+private const val TOLD_MILLIS = 5_000L
 
 /** No motion between the tabs, whichever way. */
 private val AT_ONCE =

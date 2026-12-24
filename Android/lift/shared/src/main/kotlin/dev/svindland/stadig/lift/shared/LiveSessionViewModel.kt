@@ -49,8 +49,8 @@ sealed interface Ended {
  *
  * Two clocks are Kotlin's, because only time passing makes Swift's answer change: the rest ends (it asks again just after
  * `endsAtMillis`), and the mobility question's words change by the minute from the session's start (P68). Each wait is
- * cancelled when an answer shows neither, and a new one is made for the new screen. A hold's clock is the page's own, but it's watched
- * from here too, for when an exercise's page is over that one ([watchTheHold]). [clock] is the moment now; Swift is
+ * cancelled when an answer shows neither, and a new one is made for the new screen. A hold is waited for too ([watchTheHold]), since
+ * an exercise's page can be over the one with its clock. [clock] is the moment now; Swift is
  * given it by the model with every request.
  *
  * What the person did gets to Swift though they've left the page, in the order they did it; what only reads isn't sent then. How ending
@@ -92,9 +92,13 @@ class LiveSessionViewModel(
     private var wait: Job? = null
     private var waitTarget: Long? = null
 
-    /** The wait for a hold to run out, and when that is. */
+    /** The wait for a hold to run out, when that is, and the stop it's owed then: null once that has been sent, or one by hand has. */
     private var hold: Job? = null
     private var holdEnds: Long? = null
+    private var holdStop: SessionRequest? = null
+
+    /** What the page's problem came of, where that can be let go of. */
+    private var pagesProblem: Work.Done? = null
 
     init {
         model.outlastingThePage { for (work in queue) run(work) }
@@ -104,7 +108,18 @@ class LiveSessionViewModel(
 
     /** Sends [request], after the ones already sent have been answered. */
     fun send(request: SessionRequest) {
+        if (request.action == SessionActions.TEST_STOP) holdStop = null
         queue.trySend(Work.Request(request, model.nextMade()))
+    }
+
+    /**
+     * The time of the hold that's running is up: by its clock on the page, or by the wait here. Whichever is first stops it, once, and
+     * the root tells of it once Swift says what was held ([SessionNews.HoldRanOut]).
+     */
+    fun holdRanOut() {
+        val stop = holdStop ?: return
+        holdStop = null
+        queue.trySend(Work.Request(stop, model.nextMade(), ranOut = true))
     }
 
     private fun request(action: String) = Work.Request(SessionRequest.of(action), model.nextMade())
@@ -166,6 +181,7 @@ class LiveSessionViewModel(
         when (work) {
             is Work.Request -> {
                 val answer = ask(work.request)
+                if (work.request.action == SessionActions.TEST_STOP && answer is BridgeResult.Failed) holdEnds = null
                 if (work.ranOut) {
                     val test =
                         (answer as? BridgeResult.Ok)
@@ -260,6 +276,7 @@ class LiveSessionViewModel(
             is BridgeResult.Failed -> {
                 val before = mutableState.value
                 mutableState.value = before.copy(screen = before.screen?.withoutCancelled(), problem = answer.problem)
+                pagesProblem = null
             }
         }
     }
@@ -323,6 +340,7 @@ class LiveSessionViewModel(
     ) {
         work.failed = problem
         if (work.letGo || model.isSettled(work.made)) return
+        if (!inTheSession) pagesProblem = work
         var sentAgain = false
         val again = {
             if (!sentAgain) {
@@ -333,6 +351,8 @@ class LiveSessionViewModel(
         val letGo = {
             work.letGo = true
             if (model.unsavedSet?.made == work.made) model.unsavedSet = null
+            // Dismissed under an exercise's page, it isn't said again on the session's.
+            if (pagesProblem === work) mutableState.value = mutableState.value.copy(problem = null)
         }
         val said = AppProblem(problem, write = true, letGo, inTheSession, again)
         val news = SessionNews.NotSaved(what, on = this.takeUnless { inTheSession }, said, work.made)
@@ -360,7 +380,7 @@ class LiveSessionViewModel(
         waitTarget = target
         wait =
             viewModelScope.launch {
-                delay((target - clock()).coerceAtLeast(MIN_WAIT_MILLIS))
+                waitUntil(maxOf(target, clock() + MIN_WAIT_MILLIS), clock)
                 // Done waiting: a screen that still shows the same thing makes a new wait, never none.
                 waitTarget = null
                 queue.send(request(SessionActions.SHOW))
@@ -368,8 +388,8 @@ class LiveSessionViewModel(
     }
 
     /**
-     * Stops a hold that runs out while nobody sees its clock, and has the root say so. The page's own clock does both while the page shows.
-     * With the app away there's nobody to tell, and the page does it once it's back.
+     * Stops the hold in [screen] when its time is up, though nobody sees its clock. With the app away there's nobody to tell, so that waits
+     * until they're back. It's owed until Swift has it: one that failed is sent again after the next answer that still has the hold running.
      */
     private fun watchTheHold(screen: LiveSessionScreen) {
         val logger = screen.live?.dock?.logger
@@ -377,13 +397,14 @@ class LiveSessionViewModel(
         if (ends == holdEnds) return
         hold?.cancel()
         holdEnds = ends
+        holdStop = null
         if (logger == null || ends == null) return
-        val stop = SessionRequest.of(SessionActions.TEST_STOP, itemID = logger.itemID, setID = logger.setID)
+        holdStop = SessionRequest.of(SessionActions.TEST_STOP, itemID = logger.itemID, setID = logger.setID)
         hold =
             viewModelScope.launch {
-                delay(ends - clock())
-                val seen = mutableState.subscriptionCount.value > 0
-                if (!seen && model.inFront()) queue.trySend(Work.Request(stop, model.nextMade(), ranOut = true))
+                waitUntil(ends, clock)
+                while (!model.inFront()) delay(STEP_MILLIS)
+                holdRanOut()
             }
     }
 
@@ -455,3 +476,22 @@ internal const val REST_GRACE_MILLIS = 50L
 
 /** Never asks again sooner than this: a clock that disagrees with Swift's for a moment can't make a busy loop. */
 internal const val MIN_WAIT_MILLIS = 50L
+
+/** How often something waited for is looked at again. */
+private const val STEP_MILLIS = 1_000L
+
+/**
+ * Waits until [clock] says [at]. In steps: a wait stands still while the phone sleeps, and its clock goes on. Set back meanwhile, the clock
+ * doesn't make it any longer.
+ */
+internal suspend fun waitUntil(
+    at: Long,
+    clock: () -> Long,
+) {
+    var left = at - clock()
+    while (left > 0) {
+        val step = minOf(left, STEP_MILLIS)
+        delay(step)
+        left = minOf(left - step, at - clock())
+    }
+}

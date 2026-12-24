@@ -81,6 +81,10 @@ internal class MainStacks(
         }
     }
 
+    /** Whether the session's page is open under another one, which nobody sees and which hears of nothing until it shows. */
+    val sessionIsCovered: Boolean
+        get() = SessionKey in over && top != SessionKey
+
     /** Opens [page] on [from], in the same stack, if that's the page on top. */
     fun open(
         page: NavKey,
@@ -156,13 +160,17 @@ internal class MainStacks(
     }
 }
 
-/** The stacks a launch starts with: [initial]'s pages, each on its own. It opens on Plan when one of them is Plan's. */
+/**
+ * The stacks a launch starts with: [initial]'s pages, each on its own, and the first one that's over both tabs with all that follows it.
+ * It opens on Plan when one of the tabs' is Plan's.
+ */
 @Composable
 internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
-    val onPlan = initial.filter { it.isPlans() }
-    val today = rememberNavBackStack(TodayKey, *initial.filter { it is AssessmentKey }.toTypedArray())
+    val inTabs = initial.takeWhile { !it.isOverBoth() }
+    val onPlan = inTabs.filter { it.isPlans() }
+    val today = rememberNavBackStack(TodayKey, *inTabs.filter { it is AssessmentKey }.toTypedArray())
     val plan = rememberNavBackStack(PlanKey, *onPlan.filter { it != PlanKey }.toTypedArray())
-    val over = rememberNavBackStack(*initial.filter { it.isOverBoth() }.toTypedArray())
+    val over = rememberNavBackStack(*initial.drop(inTabs.size).toTypedArray())
     val tab = rememberSaveable { mutableStateOf(if (onPlan.isEmpty()) MainTab.TODAY else MainTab.PLAN) }
     return remember(today, plan, over, tab) { MainStacks(today, plan, over, tab) }
 }

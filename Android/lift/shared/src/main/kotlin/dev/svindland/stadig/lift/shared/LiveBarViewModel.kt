@@ -2,7 +2,7 @@ package dev.svindland.stadig.lift.shared
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.delay
+import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -17,7 +17,7 @@ typealias LiveBarState = PageState<LiveBarScreen>
  * It only asks. The rest's alarm is the session's ([LiftAppModel.session]), and still has to ring.
  */
 class LiveBarViewModel(
-    model: LiftAppModel,
+    private val model: LiftAppModel,
     private val clock: () -> Long,
 ) : ViewModel() {
     private val problems = OwnProblems(model)
@@ -38,6 +38,15 @@ class LiveBarViewModel(
         viewModelScope.launch {
             page.shown.collectLatest { shown -> if (shown) page.latest.collectLatest(::askAtTheRestsEnd) }
         }
+    }
+
+    /**
+     * Whether Swift says that no session runs, for a page that was opened from one and is put back after the app was closed. A read that
+     * fails doesn't say so.
+     */
+    suspend fun noneRuns(): Boolean {
+        val answer = model.liveBar()
+        return answer is BridgeResult.Ok && answer.value.live == null
     }
 
     /** Asks again after a failed read. */
@@ -91,7 +100,7 @@ class LiveBarViewModel(
         val end = shown.screen?.live?.restEndsAtMillis
         if (end == null || shown.problem != null) return
         while (true) {
-            delay((end + REST_GRACE_MILLIS - clock()).coerceAtLeast(MIN_WAIT_MILLIS))
+            waitUntil(maxOf(end + REST_GRACE_MILLIS, clock() + MIN_WAIT_MILLIS), clock)
             page.pull().join()
         }
     }

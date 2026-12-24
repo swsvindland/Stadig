@@ -1,5 +1,9 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -102,6 +106,15 @@ class ExerciseOverSessionTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /** How often the phone was felt to say that something is done. */
+    private val confirmed = AtomicInteger(0)
+    private val haptics =
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                if (hapticFeedbackType == HapticFeedbackType.Confirm) confirmed.incrementAndGet()
+            }
+        }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val bridge = UnderThePage(RealLiftAppBridge("", inMemory = true))
     private val model =
@@ -129,7 +142,11 @@ class ExerciseOverSessionTest {
             model.debugSession(checkNotNull(arguments.debugSession))
         }
         val arguments = LaunchArguments.NONE.copy(uiTesting = true, startSession = true)
-        rule.setContent { StadigTheme(accent = Ink.lift) { RootScreen(model, arguments) } }
+        rule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                StadigTheme(accent = Ink.lift) { RootScreen(model, arguments) }
+            }
+        }
         waitFor("session.dock")
     }
 
@@ -199,7 +216,7 @@ class ExerciseOverSessionTest {
         tap("library.close")
         waitFor("session.dock")
         waitForNo("root.problem")
-        assertTrue("The page says it", exists("session.retry") || exists("feedback.save"))
+        assertTrue("The page says it", exists("session.retry"))
     }
 
     /** It isn't about the session, so it's the root's to say, here and back on the session. */
@@ -211,10 +228,15 @@ class ExerciseOverSessionTest {
         tap("library.setAside")
         waitForWords(NOT_SAVED, count = 1)
         assertTrue("It's as it was", exists("library.setAside"))
-        rule.letADoubleTapPass()
+        tap("library.close")
+        waitFor("session.dock")
+        waitForNo("library.detail")
+        waitForWords(NOT_SAVED, count = 1)
+        assertFalse("It's nothing of the session's", exists("session.retry"))
         tap("root.tryAgain")
-        waitFor("library.allowBack")
         waitForWords(NOT_SAVED, count = 0)
+        openAbout()
+        waitFor("library.allowBack")
     }
 
     /** Someone who reads about the hold while they're in it. */
@@ -225,6 +247,25 @@ class ExerciseOverSessionTest {
         waitFor("mobilityTest.clock")
         openAbout()
         assertEquals("It's still running", emptyList<SessionRequest>(), bridge.stops.toList())
+        hearThatItRanOut()
+        assertTrue("The exercise is still there", exists("library.detail"))
+        tap("library.close")
+        waitFor("mobilityTest.held")
+        saidOnce()
+    }
+
+    /** The same on the session's own page, whose clock is up at the same time. */
+    @Test
+    fun aHoldThatRunsOutOnItsOwnPageIsSaidOnce() {
+        host("mobility-hold")
+        tap("mobilityTest.start")
+        waitFor("mobilityTest.clock")
+        hearThatItRanOut()
+        waitFor("mobilityTest.held")
+        saidOnce()
+    }
+
+    private fun hearThatItRanOut() {
         rule.waitUntil("It's said", 20_000) { exists("session.holdRanOut") }
         val said =
             rule
@@ -235,12 +276,17 @@ class ExerciseOverSessionTest {
                 ?.joinToString()
                 ?.replace("\u200B", "")
         assertEquals("12 seconds. That's all that counts.", said)
-        assertTrue("The exercise is still there", exists("library.detail"))
-        tap("library.close")
-        waitFor("mobilityTest.held")
+    }
+
+    /** And it doesn't go on standing there, for a reader to find at the top of the next page. */
+    private fun saidOnce() {
+        // The page's own time, which goes only as fast as frames are asked for.
+        rule.mainClock.advanceTimeBy(6_000)
         rule.waitForIdle()
+        assertFalse(exists("session.holdRanOut"))
         rule.onAllNodesWithTag("mobilityTest.announcement").assertCountEquals(0)
         assertEquals("Stopped once", 1, bridge.stops.size)
+        assertEquals("Felt once", 1, confirmed.get())
     }
 
     private companion object {
