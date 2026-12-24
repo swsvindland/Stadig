@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -35,14 +37,14 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSegmented
-import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.PageSheet
-import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.LiveText
+import dev.svindland.stadig.lift.sheets.PickChip
+import dev.svindland.stadig.lift.sheets.SheetCard
 
 /** From this font scale the five energy words stack as rows: across a phone they no longer fit on a line. */
 private const val FIVE_ACROSS_ROWS_SCALE = 1.2f
@@ -115,7 +117,7 @@ internal fun FeedbackSheet(
             title = stringResource(R.string.feedback_title),
             detail = stringResource(R.string.feedback_detail),
         )
-        Card {
+        SheetCard {
             SectionEyebrow(stringResource(R.string.feedback_energy))
             Choices(
                 options = ENERGY_LABELS.map { (value, words) -> value to stringResource(words) },
@@ -126,7 +128,7 @@ internal fun FeedbackSheet(
                 rowsFromScale = FIVE_ACROSS_ROWS_SCALE,
             )
         }
-        Card {
+        SheetCard {
             SectionEyebrow(stringResource(R.string.feedback_soreness))
             Choices(
                 options = SORENESS_LABELS.map { (value, words) -> value to stringResource(words) },
@@ -135,7 +137,7 @@ internal fun FeedbackSheet(
                 onSelect = { soreness = it },
             )
         }
-        Card {
+        SheetCard {
             SectionEyebrow(stringResource(R.string.feedback_joints), LiveText.jointsPicked(picked.size, strings))
             FlowRow(
                 Modifier.fillMaxWidth(),
@@ -144,7 +146,7 @@ internal fun FeedbackSheet(
             ) {
                 for (joint in joints) {
                     val on = joint.id in picked
-                    JointChip(
+                    PickChip(
                         joint.label,
                         on,
                         // "knee" is feedback.jointKnee, as iOS builds it from the raw value.
@@ -163,20 +165,9 @@ internal fun FeedbackSheet(
     }
 }
 
-/** A group of the sheet on the card colour. */
-@Composable
-private fun Card(content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().inkCard().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        content()
-    }
-}
-
 /**
- * A few numbered choices: the segmented bar where the words fit across, and rows one under the other at large text, where
- * five words can't share a phone's width.
+ * A few choices: the segmented bar where the words fit across, and rows one under the other at large text, where five words can't
+ * share a phone's width. [groupLabel] is what a screen reader says for them all.
  */
 @Composable
 internal fun <T> Choices(
@@ -185,9 +176,13 @@ internal fun <T> Choices(
     tagPrefix: String,
     onSelect: (T) -> Unit,
     rowsFromScale: Float = DOCK_STACKED_FONT_SCALE,
+    groupLabel: String? = null,
 ) {
     if (LocalDensity.current.fontScale >= rowsFromScale) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.selectableGroup().semantics { if (groupLabel != null) contentDescription = groupLabel },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             for ((value, label) in options) {
                 val on = value == selected
                 Box(
@@ -215,37 +210,6 @@ internal fun <T> Choices(
             }
         }
     } else {
-        InkSegmented(options, selected, tagPrefix, onSelect, fitWords = true)
-    }
-}
-
-/** A joint to pick, a chip that fills with the accent while it is on; a screen reader hears it as a checkbox that is or isn't. */
-@Composable
-private fun JointChip(
-    label: String,
-    on: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (on) LocalAccent.current.resolve() else Ink.raised.resolve())
-            .testTag(tag)
-            .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = on }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            label,
-            style =
-                TextStyle(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (on) Ink.onAccent.resolve() else Ink.text.resolve(),
-                ),
-        )
+        InkSegmented(options, selected, tagPrefix, onSelect, groupLabel = groupLabel, fitWords = true)
     }
 }

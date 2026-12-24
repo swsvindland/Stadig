@@ -18,6 +18,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,7 +88,8 @@ private val SHEET_MAX_WIDTH = 620.dp
  * A page in a bottom sheet, as iOS's `inkSheet`: the bar with its one word at the start ([barLabel]), the
  * [body] scrolling, and a [foot] with the one action, pinned under it. Opens full height (its content is a page, not a few rows)
  * and goes down with its own motion ([SheetClosing]): `close` hides it, and then calls what it was asked to.
- * [onDismiss] is the sheet being swiped away or backed out of.
+ * [onDismiss] is the sheet being swiped away or backed out of. It's also what is called once what the sheet was for is [done] and it
+ * has gone down by itself: cut off there, it would leave the second tap of a double tap to the page behind.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,11 +99,13 @@ fun PageSheet(
     barTag: String,
     onBar: () -> Unit,
     onDismiss: () -> Unit,
+    done: Boolean = false,
     foot: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit = {},
     body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
 ) {
     val closing = rememberSheetClosing()
     val close = closing::close
+    LaunchedEffect(done) { if (done) close(onDismiss) }
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onDismiss) },
         sheetState = closing.state,

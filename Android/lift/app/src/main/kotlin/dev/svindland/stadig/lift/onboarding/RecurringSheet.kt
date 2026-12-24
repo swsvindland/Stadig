@@ -1,46 +1,33 @@
 package dev.svindland.stadig.lift.onboarding
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
@@ -51,12 +38,12 @@ import dev.svindland.stadig.design.WeekdayChips
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.shared.Bounds
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.RecurringAnswer
+import dev.svindland.stadig.lift.sheets.MenuRow
+import dev.svindland.stadig.lift.sheets.StepperRow
 
 /**
  * One recurring activity in a bottom sheet: which, on what days, at what time of day, for how long and how hard. It
@@ -113,7 +100,15 @@ fun RecurringSheet(
                             ),
                         title = if (isNew) stringResource(R.string.recurring_title_new) else activityLabel,
                     )
-                    ActivityPicker(screen, item.activity, activityLabel) { edit { a -> a.copy(activity = it) } }
+                    Box(Modifier.fillMaxWidth().inkCard().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        MenuRow(
+                            stringResource(R.string.recurring_activity),
+                            options = screen.activities.map { it.id to it.label },
+                            selected = item.activity,
+                            tag = "recurring.activity",
+                            optionTag = { "recurring.activity${OnboardingText.identifierSuffix(it)}" },
+                        ) { edit { a -> a.copy(activity = it) } }
+                    }
                     Section(stringResource(R.string.recurring_days)) {
                         val (short, full) = rememberWeekdayNames()
                         WeekdayChips(
@@ -151,7 +146,7 @@ fun RecurringSheet(
                         Modifier.fillMaxWidth().inkCard().padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Stepper(
+                        StepperRow(
                             text = pluralStringResource(R.plurals.recurring_minutes, item.minutes, item.minutes),
                             bounds = screen.activityMinutes,
                             value = item.minutes,
@@ -160,7 +155,7 @@ fun RecurringSheet(
                             higherLabel = stringResource(R.string.recurring_minutes_more),
                             onChange = { edit { a -> a.copy(minutes = it) } },
                         )
-                        Stepper(
+                        StepperRow(
                             text = stringResource(R.string.recurring_effort, item.intensity, screen.intensity.upper),
                             bounds = screen.intensity,
                             value = item.intensity,
@@ -268,144 +263,5 @@ private fun Section(
                 ),
         )
         content()
-    }
-}
-
-/** The activity: a row that opens a menu of every one Swift lists. */
-@Composable
-private fun ActivityPicker(
-    screen: OnboardingScreen,
-    picked: String,
-    label: String,
-    onPick: (String) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .inkCard()
-                .heightIn(min = 56.dp)
-                .testTag("recurring.activity")
-                .clickable(role = Role.DropdownList) { open = true }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            BasicText(
-                stringResource(R.string.recurring_activity),
-                style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
-            )
-            BasicText(
-                "$label ⌄",
-                modifier = Modifier.padding(start = 12.dp),
-                style =
-                    TextStyle(
-                        fontSize = 17.sp,
-                        color =
-                            dev.svindland.stadig.design.LocalAccent.current
-                                .resolve(),
-                        textAlign = TextAlign.End,
-                    ),
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
-            for (option in screen.activities) {
-                DropdownMenuItem(
-                    text = {
-                        BasicText(
-                            option.label,
-                            style =
-                                TextStyle(
-                                    fontSize = 17.sp,
-                                    fontWeight = if (option.id == picked) FontWeight.Bold else FontWeight.Normal,
-                                    color = Ink.text.resolve(),
-                                ),
-                        )
-                    },
-                    onClick = {
-                        onPick(option.id)
-                        open = false
-                    },
-                    modifier = Modifier.testTag("recurring.activity${OnboardingText.identifierSuffix(option.id)}"),
-                )
-            }
-        }
-    }
-}
-
-/**
- * A value and a pair of buttons that move it a step within [bounds], Swift's range and step; each is dimmed at its end.
- * Stepping is view logic, like a slider's: Swift snaps and clamps what is saved.
- */
-@Composable
-private fun Stepper(
-    text: String,
-    bounds: Bounds,
-    value: Int,
-    tagPrefix: String,
-    lowerLabel: String,
-    higherLabel: String,
-    onChange: (Int) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        BasicText(
-            text,
-            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-            style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()),
-        )
-        StepButton("−", lowerLabel, text, "$tagPrefix.down", value > bounds.lower) {
-            onChange(
-                maxOf(
-                    bounds.lower,
-                    value - bounds.step,
-                ),
-            )
-        }
-        StepButton("+", higherLabel, text, "$tagPrefix.up", value < bounds.upper) {
-            onChange(
-                minOf(
-                    bounds.upper,
-                    value + bounds.step,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StepButton(
-    symbol: String,
-    description: String,
-    current: String,
-    testTag: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .size(48.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(CircleShape)
-            .background(Ink.raised.resolve())
-            .testTag(testTag)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .spokenAs(description) { stateDescription = current },
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            symbol,
-            style =
-                TextStyle(
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Ink.text.resolve(),
-                    textAlign = TextAlign.Center,
-                ),
-        )
     }
 }

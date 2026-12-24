@@ -22,6 +22,7 @@ object DayText {
     /** Made once for each shape and locale: a page of days asks for the same few on every draw. */
     private val formatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
     private val daysAndMonths = ConcurrentHashMap<Locale, String>()
+    private val dates = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
     /** "Wed 10 Dec", and "Wed, Dec 10" where the month comes first. */
     fun day(
@@ -31,6 +32,15 @@ object DayText {
         val dayAndMonth = dayAndMonthPattern(locale)
         return format(day, if (dayAndMonth.startsWith("M")) "EEE, $dayAndMonth" else "EEE $dayAndMonth", locale)
     }
+
+    /** A day in a form, with its year: "10 Dec 2026", and "Dec 10, 2026" where the month comes first. */
+    fun date(
+        day: String,
+        locale: Locale,
+    ): String =
+        dates
+            .getOrPut(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+            .format(LocalDate.parse(day))
 
     /** A period's last day, "Sun 20". */
     fun until(

@@ -16,6 +16,8 @@ data class SheetState<out Screen>(
     val problem: AppProblem?,
     /** A save, an end or a delete is on its way: the sheet's buttons wait for it. */
     val saving: Boolean,
+    /** It's saved, ended or deleted: the sheet goes down, and is closed ([TodaySheetsViewModel.close]) once it has. */
+    val done: Boolean = false,
 )
 
 /** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */
@@ -50,7 +52,7 @@ internal class SheetEditor<Request, Draft, Screen>(
     private var answered: Screen?,
     /** What to show, each time it changes, while the sheet is open. */
     private val show: (SheetState<Screen>) -> Unit,
-    /** It was saved, ended or deleted while it was open: the sheet closes. */
+    /** It was saved, ended or deleted while it was open. Nothing is shown or sent after it. */
     private val finished: () -> Unit,
 ) {
     private class Step<Request, Draft>(

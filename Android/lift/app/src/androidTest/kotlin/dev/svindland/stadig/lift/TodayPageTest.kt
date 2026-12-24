@@ -220,7 +220,7 @@ class TodayPageTest {
                 }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 StadigTheme(accent = Ink.lift) {
-                    page(
+                    Page(
                         remember { TodayViewModel(built, SavedStateHandle()) },
                         remember { TodaySheetsViewModel(built, SavedStateHandle()) },
                         onOpenSession = { opened.set(true) },
@@ -282,7 +282,7 @@ class TodayPageTest {
 
     /** Today's page by itself, with the sauna question asked. */
     @Composable
-    private fun page(
+    private fun Page(
         today: TodayViewModel,
         sheets: TodaySheetsViewModel,
         onOpenSession: () -> Unit = {},
@@ -305,7 +305,7 @@ class TodayPageTest {
         val built = seeded(*flags)
         val today = TodayViewModel(built, SavedStateHandle())
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
-        show { page(today, sheets) }
+        show { Page(today, sheets) }
         return sheets
     }
 
@@ -430,7 +430,8 @@ class TodayPageTest {
         val built = seeded("-askRecovery")
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         rule.runOnUiThread { sheets.open(TodaySheet.CheckIn) }
-        show { page(TodayViewModel(built, SavedStateHandle()), sheets) }
+        val today = TodayViewModel(built, SavedStateHandle())
+        show { Page(today, sheets) }
         rule.waitForIdle()
         assertTrue("There's a question to ask", exists("today.recoveryQuestion"))
         assertFalse("Asked over another sheet", exists("today.recoveryPrompt"))
@@ -589,7 +590,7 @@ class TodayPageTest {
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         show {
             Box(Modifier.requiredWidth(width.value)) {
-                page(today, sheets)
+                Page(today, sheets)
             }
         }
         val session = checkNotNull(built.today().session)
@@ -639,7 +640,7 @@ class TodayPageTest {
         runBlocking { built.skipOnboarding() }
         val today = TodayViewModel(built, SavedStateHandle())
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
-        show(fontScale = fontScale) { page(today, sheets) }
+        show(fontScale = fontScale) { Page(today, sheets) }
         return sheets to bridge.tapped
     }
 
@@ -721,7 +722,7 @@ class TodayPageTest {
         val sheets = TodaySheetsViewModel(built, SavedStateHandle())
         val launch = mutableStateOf<TodaySheet?>(TodaySheet.CheckIn)
         show {
-            page(
+            Page(
                 viewModel { TodayViewModel(built, SavedStateHandle()) },
                 sheets,
                 launchSheet = launch.value,

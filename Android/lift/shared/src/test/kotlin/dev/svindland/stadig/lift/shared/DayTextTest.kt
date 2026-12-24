@@ -18,6 +18,12 @@ class DayTextTest {
     }
 
     @Test
+    fun aDayWithItsYear() {
+        assertEquals("10 Dec 2026", DayText.date("2026-12-10", uk))
+        assertEquals("Dec 10, 2026", DayText.date("2026-12-10", us))
+    }
+
+    @Test
     fun theLastDayOfAPeriod() {
         assertEquals("Sun 20", DayText.until("2026-12-20", uk))
         assertEquals("Sun 20", DayText.until("2026-12-20", us))

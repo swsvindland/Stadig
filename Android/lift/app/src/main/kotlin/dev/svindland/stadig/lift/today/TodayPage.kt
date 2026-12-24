@@ -156,6 +156,7 @@ fun TodayPage(
                 TodayColumn(
                     screen,
                     model,
+                    sheet,
                     onOpen = sheets::open,
                     onStart = {
                         askForNotifications()
@@ -186,14 +187,16 @@ fun TodayPage(
 private fun TodayColumn(
     screen: TodayScreen,
     model: TodayViewModel,
+    sheet: TodaySheet?,
     onOpen: (TodaySheet) -> Unit,
     onStart: () -> Unit,
     onResume: () -> Unit,
     onOpenAssessment: () -> Unit,
 ) {
-    // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away.
+    // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
+    // does a sheet that's saved, at once on a phone whose animations are off.
     Column(
-        Modifier.ignoringSecondTap(screen.places(), fromTheFirst = false),
+        Modifier.ignoringSecondTap(screen.places() to sheet, fromTheFirst = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TodayHeader(screen.today, onOpen)

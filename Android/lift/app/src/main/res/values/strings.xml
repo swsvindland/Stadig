@@ -345,4 +345,7 @@
     <string name="sources_problem">Couldn\'t read the sources. Tap to try again.</string>
     <string name="sources_problem_again">Still couldn\'t read the sources. Tap to try again, or close Stadig Lift and open it again.</string>
     <string name="sources_none">There are no sources for this page.</string>
+
+    <!-- A calendar's or a clock's, beside sheet_cancel. -->
+    <string name="picker_ok">OK</string>
 </resources>
