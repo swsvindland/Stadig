@@ -55,11 +55,13 @@ data class InjuryList(
 }
 
 /**
- * What a life mode's save is of: the period, whichever page its sheet was opened from. A new one, null, is any new one: made again, of
- * another kind or from another page, it's made in place of the first, which mustn't be saved beside it.
+ * What a life mode's save is of, whichever page its sheet was opened from: the period, or the kind of a new one. A new vacation that's
+ * made again is made in place of the first, which mustn't be saved beside it; a new injury is something else that happened.
  */
 private data class LifeModeSave(
     val periodID: String?,
+    /** Null with a [periodID], which stays the same one whatever becomes of it. */
+    val newKind: String?,
 )
 
 /** What was typed for a benchmark, and which. */
@@ -358,7 +360,7 @@ class TodaySheetsViewModel(
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
                         show = { lifeModeRequest("show", it) },
-                        about = { LifeModeSave(sheet.periodID) },
+                        about = { LifeModeSave(sheet.periodID, it.kind.takeIf { sheet.periodID == null }) },
                     )
                 val before = saved<LifeModeScreen>(SCREEN_KEY)
                 // Read now: what the editor shows first lets go of the taps.

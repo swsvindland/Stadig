@@ -54,7 +54,7 @@ class TodaySheetsViewModelTest {
 
     private fun lifeModeAnswer(request: LifeModeRequest): LifeModeScreen {
         val golden = golden<LifeModeScreen>("life-mode-screen.json")
-        var draft = request.draft ?: golden.draft
+        var draft = request.draft ?: golden.draft.copy(kind = request.choice ?: golden.draft.kind)
         // Dates in this form compare as they fall.
         if (request.moved == "start" && (draft.end ?: draft.start) < draft.start) draft = draft.copy(end = draft.start)
         request.change?.let { tap -> draft = draft.changing { it.with(tap) } }
@@ -1205,6 +1205,8 @@ class TodaySheetsViewModelTest {
                 val plans = plans()
                 plans.open(sheet)
                 plans.editLifeMode(note("Plan's"))
+                // A period is itself, whatever it's said to be by then.
+                if (sheet == BANNER) plans.editLifeMode { it.copy(kind = "illness") }
                 assertNotNull(model.problem.value)
                 plans.saveLifeMode()
                 assertNull(model.problem.value)
@@ -1214,15 +1216,69 @@ class TodaySheetsViewModelTest {
             }
         }
 
-    /** There's one new life mode being made, whatever kind it was the first time. */
+    /** What was saved, as its kind and its note, in order. */
+    private val lifeModesKept: List<Pair<String, String?>>
+        get() = kept.map { (it as Pair<*, *>).second as LifeModeDraftView }.map { it.kind to it.injury?.note }
+
+    /** Another kind is another life mode: the vacation isn't let go because the person got hurt. */
     @Test
-    fun aNewLifeModeIsTheOneMadeInPlaceOfOneThatCouldntBeSaved() =
+    fun aNewVacationStaysToBeTriedAgainWhenANewInjuryIsSaved() =
         runTest {
             opened(NEW_VACATION).failsOnceClosed { saveLifeMode() }
+            val todays = checkNotNull(model.problem.value)
             val plans = plans()
-            plans.open(TodaySheet.LifeMode(periodID = null, choice = "injury"))
+            plans.open(NEW_INJURY)
             plans.saveLifeMode()
+            assertEquals(todays, model.problem.value)
+            model.tryAgain()
+            assertEquals(listOf("injury", "vacation"), lifeModesKept.map { it.first })
             assertNull(model.problem.value)
+        }
+
+    /** Each kind has one that's still to be saved, the newest: Try again makes both, and one Dismiss lets go of both. */
+    @Test
+    fun aNewVacationAndANewInjuryThatBothFailedStandBesideEachOther() =
+        runTest {
+            fun TodaySheetsViewModel.fails(
+                sheet: TodaySheet,
+                note: String,
+            ) {
+                open(sheet)
+                editLifeMode(note(note))
+                failsOnceClosed { saveLifeMode() }
+            }
+            val sheets = sheets()
+            val plans = plans()
+            for (dismissed in listOf(false, true)) {
+                kept.clear()
+                sheets.fails(NEW_VACATION, "The first")
+                plans.fails(NEW_INJURY, "Hurt")
+                val injurys = checkNotNull(model.problem.value)
+                sheets.fails(NEW_VACATION, "The next")
+                assertNotEquals(injurys, model.problem.value)
+                if (dismissed) model.dismiss()
+                model.tryAgain()
+                val both = listOf("injury" to "Hurt", "vacation" to "The next")
+                assertEquals(if (dismissed) emptyList() else both, lifeModesKept)
+                assertNull(model.problem.value)
+            }
+        }
+
+    /** What Save was asked for goes by what it was by then. */
+    @Test
+    fun aNewLifeModesSaveIsOfTheKindThatWasSaved() =
+        runTest {
+            val sheets = opened(NEW_VACATION)
+            sheets.editLifeMode { it.copy(kind = "injury") }
+            sheets.failsOnceClosed { saveLifeMode() }
+            val todays = checkNotNull(model.problem.value)
+            val plans = plans()
+            for ((sheet, left) in listOf(NEW_VACATION to todays, NEW_INJURY to null)) {
+                plans.open(sheet)
+                plans.saveLifeMode()
+                plans.close()
+                assertEquals(left, model.problem.value)
+            }
         }
 
     @Test
@@ -1654,6 +1710,7 @@ class TodaySheetsViewModelTest {
         /** A benchmark that's a time, where [golden]'s stairs and bike are floors and metres. */
         const val TIMED = "row2k"
         val NEW_VACATION = TodaySheet.LifeMode(periodID = null, choice = "vacation")
+        val NEW_INJURY = TodaySheet.LifeMode(periodID = null, choice = "injury")
         val BANNER = TodaySheet.LifeMode(periodID = "period-1", choice = null)
         val BJJ = TodaySheet.LogActivity(declaredID = "bjj-1", week = null)
 
