@@ -38,6 +38,8 @@ public struct EditedCopy<Record: Equatable>: Equatable {
     }
 }
 
+extension EditedCopy: Sendable where Record: Sendable {}
+
 extension SharedProfile {
     /// What a settings screen changed, from `original` (the copy it opened with) to `edited`, made on
     /// this profile, the latest copy, field by field: a field left alone there keeps whatever synced in

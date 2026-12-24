@@ -49,7 +49,7 @@ public final class RecordDatabase {
     public init(url: URL) throws(SystemStoreError) {
         let path = url.path(percentEncoded: false)
         if FileManager.default.fileExists(atPath: path) {
-            try Self.refuseNewer(at: path)
+            try Self.refuse(at: path)
         } else {
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -62,17 +62,29 @@ public final class RecordDatabase {
         try Self.prepare(connection, wal: true)
     }
 
-    /// Throws for a file from a newer app, and `SQLiteConnection`'s own error for one that isn't there.
+    /// Throws for a file from a newer app, with `needingRecords` for one without the table or the version too, and
+    /// `SQLiteConnection`'s own error for one that isn't there.
     ///
     /// The file is looked at read-only, and closed before anything that changes it: setting WAL mode on an existing file
     /// rewrites its header. With commits in a `-wal` (a killed process leaves them) the version may be only there, and
     /// only a connection that reads the `-wal` sees it; a read-only one never checkpoints it into the main file. Without
     /// them the lock-free look suffices and makes no `-shm` at all.
-    private static func refuseNewer(at path: String) throws(SystemStoreError) {
+    private static func refuse(at path: String, needingRecords: Bool = false) throws(SystemStoreError) {
         let walSize = (try? FileManager.default.attributesOfItem(atPath: path + "-wal")[.size] as? Int) ?? nil
         let check = try SQLiteConnection(path: path, immutable: (walSize ?? 0) == 0, readOnly: true)
         defer { check.close() }
         _ = try knownVersion(check)
+        // Here and not only by the connection that will write: closing that one folds a `-wal` into the file it refused.
+        if needingRecords, try lacksRecords(check) { throw noRecords }
+    }
+
+    private static let noRecords = SystemStoreError.database(code: 1, message: "the file has no record table, or no version")
+
+    /// Whether a file is without the table or the version, as a new one is. One from a newer app throws.
+    private static func lacksRecords(_ connection: SQLiteConnection) throws(SystemStoreError) -> Bool {
+        let stored = try knownVersion(connection)
+        let tables = try connection.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'record'")
+        return stored < Int64(fileVersion) || tables == 0
     }
 
     /// Opens the file again after a rollback that failed closed it: every call that reads or writes starts here, so a file
@@ -86,7 +98,7 @@ public final class RecordDatabase {
     private func openAgainIfClosed() throws(SystemStoreError) {
         guard let url, !connection.isOpen else { return }
         let path = url.path(percentEncoded: false)
-        try Self.refuseNewer(at: path)
+        try Self.refuse(at: path, needingRecords: true)
         let again = try SQLiteConnection(path: path, createIfMissing: false)
         try Self.prepare(again, wal: true, makingTable: false)
         connection = again
@@ -105,20 +117,17 @@ public final class RecordDatabase {
     }
 
     /// Sets a connection up, and the file with it when it lacks the table or the version; without `makingTable`, such a
-    /// file throws, and is left as it is. The version is read again here, through the connection that will write: a guard
-    /// for a file that changed since the look above (another process), so an older app never stamps its version over a
-    /// newer one.
+    /// file throws. Both are read again here, through the connection that will write: a guard for a file that changed since
+    /// the look above (another process), so an older app never stamps its version over a newer one.
     static func prepare(_ connection: SQLiteConnection, wal: Bool, makingTable: Bool = true) throws(SystemStoreError) {
         do throws(SystemStoreError) {
-            let stored = try knownVersion(connection)
-            let tables = try connection.queryInt("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'record'")
-            let lacksSomething = stored < Int64(fileVersion) || tables == 0
-            if lacksSomething, !makingTable { throw .database(code: 1, message: "the file has no record table, or no version") }
+            let lacksRecords = try lacksRecords(connection)
+            if lacksRecords, !makingTable { throw noRecords }
             // WAL mode is kept in the file, and asking for it in one that has it writes nothing.
             if wal { try connection.exec("PRAGMA journal_mode = WAL") }
             // This one is the connection's own, so it's asked for each time.
             try connection.exec("PRAGMA synchronous = NORMAL")
-            if lacksSomething { try makeTable(connection) }
+            if lacksRecords { try makeTable(connection) }
         } catch {
             // Closing rolls back whatever the failed setup left open.
             connection.close()

@@ -51,11 +51,25 @@ struct GymEditingTests {
 
     @Test func theDumbbellRangeStartsAtItsStep() {
         var gym = gym
-        for step in [0.5, 2, 2.5, 10] {
+        for step in stride(from: Gym.dumbbellStepRange.lowerBound, through: Gym.dumbbellStepRange.upperBound, by: Gym.stepOfSteps) {
             gym.dumbbellStep = step
-            #expect(gym.dumbbellMaxRange == step...200)
+            #expect(gym.dumbbellMaxRange == step...200, "\(step)")
         }
         #expect(Gym.dumbbellStepRange == 0.5...10 && Gym.machineStepRange == 1...20 && Gym.stepOfSteps == 0.5)
+    }
+
+    /// No control sets a step like these, but a damaged or hand-edited backup can hold one, and a range that ends before it
+    /// starts would take the app down each time the page opened.
+    @Test func aStoredStepNoControlSetsStillHasARange() {
+        var gym = gym
+        for step in [200.5, 1e300, .infinity, .nan] {
+            gym.dumbbellStep = step
+            #expect(gym.dumbbellMaxRange == 200...200, "\(step)")
+        }
+        for step in [200.0, 0, -5] {
+            gym.dumbbellStep = step
+            #expect(gym.dumbbellMaxRange == step...200, "\(step)")
+        }
     }
 
     @Test func ownStepsAreByName() {

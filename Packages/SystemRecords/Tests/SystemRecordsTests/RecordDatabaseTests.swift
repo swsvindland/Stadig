@@ -406,6 +406,30 @@ struct RecordDatabaseTests {
         }
     }
 
+    /// The same with commits still in the `-wal`, as a killed app leaves them: a connection that can write would fold them into
+    /// the file as it closed, though it refused it.
+    @Test func aFileWithoutItsRecordsKeepsItsWALWhenRefused() throws {
+        for (name, sql) in [("without the table", "DROP TABLE record"), ("without the version", "PRAGMA user_version = 0")] {
+            try withTemporaryFile { real in
+                let file = try MovableFile(real)
+                let database = try RecordDatabase(url: file.url)
+                try database.save([lift("kept", at: t)])
+                try file.takeAway()
+                failToRollBack(database)
+                let writer = try SQLiteConnection(path: real.path(percentEncoded: false))
+                defer { writer.close() }
+                try writer.exec(sql)
+                let wal = try copyAsKilled(real, to: file.url)
+                #expect(try !Data(contentsOf: wal).isEmpty, "\(name)")
+                let before = try file.inItsPlace()
+                let refused = SystemStoreError.database(code: 1, message: "the file has no record table, or no version")
+                #expect(throws: refused, "\(name)") { try database.all(Lift.self) }
+                #expect(throws: refused, "\(name)") { try database.save([lift("next", at: ms(t, 2))]) }
+                #expect(try file.inItsPlace() == before, "\(name)")
+            }
+        }
+    }
+
     /// As at the first opening: refused, and its `-wal` not checkpointed by the look that says so.
     @Test func aNewerFileInItsPlaceIsRefusedAndUntouched() throws {
         try withTemporaryFile { real in

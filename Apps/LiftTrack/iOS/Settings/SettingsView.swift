@@ -497,7 +497,8 @@ struct FocusScreen: View {
                         title: region.label, detail: region.focusDetail, selected: on, identifier: "settings.focus\(region.rawValue.identifierSuffix)"
                     ) {
                         var s = model.settings
-                        s.focus = OnboardingGuide.toggling(region, in: s.focus)
+                        // As the row was drawn: a second tap that lands before it's drawn again does nothing.
+                        if on == s.focus.contains(region) { s.focus = OnboardingGuide.toggling(region, in: s.focus) }
                         model.save(settings: s)
                     }
                     .disabled(full)

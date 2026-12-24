@@ -28,8 +28,9 @@ extension Gym {
         return gym
     }
 
-    /// How heavy the heaviest dumbbells can be set, in the gym's unit, moving by `dumbbellStep`.
-    public var dumbbellMaxRange: ClosedRange<Double> { dumbbellStep...200 }
+    /// How heavy the heaviest dumbbells can be set, in the gym's unit, moving by `dumbbellStep`. A step past the top, or no
+    /// number at all, comes only from a damaged backup, and leaves just the top: a range can't end before it starts.
+    public var dumbbellMaxRange: ClosedRange<Double> { dumbbellStep <= 200 ? dumbbellStep...200 : 200...200 }
     /// The steps dumbbells can be set to go up by, in the gym's unit.
     public static let dumbbellStepRange: ClosedRange<Double> = 0.5...10
     /// The steps a stack can be set to go up by, in the gym's unit.

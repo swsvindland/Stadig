@@ -52,6 +52,17 @@ struct SettingsEditsTests {
         }
     }
 
+    /// A field added to the profile lands in neither list, and this fails until someone says which it is: one a settings page
+    /// edits is taken by `applying` and gets its place in `fields` above, or a change to it would be lost on the way out.
+    @Test func everyFieldIsTakenOrNotAPages() {
+        func labels(_ value: Any) -> Set<String> { Set(Mirror(reflecting: value).children.compactMap(\.label)) }
+        let taken: Set = ["goals", "schedule", "experience", "recurring", "sex", "birthYear", "heightCm", "units"]
+        let notAPages: Set = ["equipment", "createdBy", "createdAt", "updatedAt"]
+        #expect(labels(opened) == taken.union(notAPages))
+        #expect(labels(opened.schedule) == ["daysPerWeek", "minutesPerSession", "preferredDays"], "each taken by itself")
+        #expect(labels(opened.units) == ["weight", "length"], "each taken by itself")
+    }
+
     @Test func theOutsideActivitiesGoAsOneList() {
         let yoga = RecurringActivity(activity: .yoga, weekdays: [.saturday], minutes: 30)
         let run = RecurringActivity(activity: .running, weekdays: [.sunday], minutes: 40)
@@ -97,6 +108,9 @@ struct SettingsEditsTests {
         copy.catchUp(to: 3)
         #expect(copy.value == 5 && copy.original == 2)
         #expect(EditedCopy(value: 2, original: 2) == EditedCopy(2), "with nothing changed it's a fresh copy")
+        // It crosses to another actor when its record can: this line compiles only then.
+        let crossing: any Sendable = copy
+        #expect(crossing as? EditedCopy<Int> == copy)
     }
 
     @Test func aSavedCopyStartsAgain() {
