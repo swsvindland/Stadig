@@ -7,6 +7,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyInputModifierNode
+import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -20,6 +21,7 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireView
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.IntSize
@@ -38,9 +40,9 @@ import kotlinx.coroutines.launch
  * that: a button presses for a finger that slid across it.) A long press opens its menu, and a stepper's button that's held repeats.
  * A mouse's click loses its press too, since that alone puts the caret in a field.
  *
- * A second press of Enter is held back as a second tap is, when the step arrived between the two. Any other key's press is taken: an answer
- * can come in while someone types. So is a screen reader's or a switch's, which is one activation however it was made. It goes before the
- * button's own modifiers, or on what holds the button.
+ * A second press of Enter is held back as a second tap is, when the step arrived since the first: before the second came down, or before it
+ * was let go of. Any other key's press is taken: an answer can come in while someone types. So is a screen reader's or a switch's, which is
+ * one activation however it was made. It goes before the button's own modifiers, or on what holds the button.
  *
  * [fromTheFirst] is whether coming onto the page counts as a step's arrival. It doesn't for a page whose rows move up as others go:
  * until the first has gone, nothing has moved under the finger.
@@ -85,10 +87,16 @@ private class SecondTapNode(
     /** Those of them that began too early, or on the step before. Their release is taken, and so they're no taps. */
     private val early = mutableSetOf<PointerId>()
 
-    /** When Enter was last pressed, whether the step has arrived since, and whether it's a second press that's down. */
+    /** When Enter was last pressed, whether something here was pressed by it, and whether the step has arrived since. */
     private var enterAt = LONG_AGO
+    private var enterPressed = false
     private var arrivedSinceEnter = false
-    private var secondEnter = false
+
+    /** Whether the one that's down is held back. */
+    private var heldEnter = false
+
+    /** One that came soon after a press, until it's known whether the step arrives before it's let go of. */
+    private var keptEnter: KeyEvent? = null
 
     override fun onAttach() {
         if (fromTheFirst) arrive()
@@ -159,25 +167,54 @@ private class SecondTapNode(
         early.clear()
     }
 
+    /**
+     * A button is pressed by a key as it's let go of, and looks pressed from when it came down. With that release alone held back it would go
+     * on looking so until the focus left it. So where the last Enter pressed something, a second is kept as it comes down, and sent on once
+     * it's known to count. Anywhere else it goes straight on: in a field it's a new line, and the next letter may be down before it's up.
+     */
     override fun onPreKeyEvent(event: KeyEvent): Boolean {
         if (event.key !in ENTERS) return false
-        val second = secondEnter
-        if (event.type == KeyEventType.KeyUp) secondEnter = false
-        // Held down, a key goes on being pressed.
-        if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount > 0) return second
-        val at = event.nativeKeyEvent.eventTime
-        secondEnter = arrivedSinceEnter && at - enterAt < doubleTapTime()
-        if (!secondEnter) {
-            enterAt = at
-            arrivedSinceEnter = false
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) return enterComesDown(event)
+        keptEnter?.let { down ->
+            heldEnter = arrivedSinceEnter
+            if (!heldEnter) send(down)
         }
-        return secondEnter
+        keptEnter = null
+        val held = heldEnter
+        if (event.type == KeyEventType.KeyUp) {
+            heldEnter = false
+            // Unless it comes back unused.
+            enterPressed = !held
+        }
+        return held
     }
 
-    override fun onKeyEvent(event: KeyEvent) = false
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.key in ENTERS && event.type == KeyEventType.KeyUp) enterPressed = false
+        return false
+    }
+
+    private fun enterComesDown(event: KeyEvent): Boolean {
+        val second = event.nativeKeyEvent.eventTime - enterAt < doubleTapTime()
+        heldEnter = second && arrivedSinceEnter
+        keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }
+        if (heldEnter || keptEnter != null) return true
+        enterAt = event.nativeKeyEvent.eventTime
+        arrivedSinceEnter = false
+        return false
+    }
+
+    private fun send(down: KeyEvent) {
+        sentOn = down.nativeKeyEvent
+        requireView().dispatchKeyEvent(down.nativeKeyEvent)
+        sentOn = null
+    }
 
     private fun doubleTapTime() = currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
 }
+
+/** The Enter that one hold sends on, for as long as that takes. The others it goes through hold it back or let it by, and don't keep it. */
+private var sentOn: NativeKeyEvent? = null
 
 /** The keys that press what has the focus. Space does too, and is left alone: it's typed, and an answer can come in between two of them. */
 private val ENTERS = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)

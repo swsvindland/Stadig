@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -49,6 +52,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.repeatingClickable
@@ -465,17 +469,25 @@ class TouchesInTheHoldTest {
 
     private val focus = FocusRequester()
 
+    /** How the thing with the focus looks: pressed, or not. */
+    private val look = MutableInteractionSource()
+    private var pressed = false
+
     /** The way on through a flow, which stays where it is as the step changes, with the keyboard's focus on it. */
-    private fun hostWithTheKeyboard() {
+    private fun hostWithTheKeyboard(onPress: () -> Unit = { step++ }) {
         host {
+            pressed = look.collectIsPressedAsState().value
             Box(
-                Modifier.testTag("thing").focusRequester(focus).fillMaxWidth().height(60.dp).clickable {
-                    told +=
-                        "$step"
-                    ; step++
+                Modifier.testTag("thing").focusRequester(focus).fillMaxWidth().height(60.dp).clickable(look, null) {
+                    told += "$step"
+                    onPress()
                 },
             )
         }
+        focusByKeyboard()
+    }
+
+    private fun focusByKeyboard() {
         rule.runOnUiThread {
             modes.requestInputMode(InputMode.Keyboard)
             focus.requestFocus()
@@ -503,6 +515,113 @@ class TouchesInTheHoldTest {
         rule.letADoubleTapPass()
         enter()
         assertEquals("Two in good time", listOf("3", "4"), told)
+    }
+
+    private fun enterGoes(down: Boolean) {
+        rule.onNodeWithTag("thing").performKeyInput { if (down) keyDown(Key.Enter) else keyUp(Key.Enter) }
+        frames(2)
+    }
+
+    /** The first is answered while the second is down, and a button is pressed as a key is let go of. It doesn't go on looking pressed. */
+    @Test
+    fun aSecondEnterThatsDownAsThePageChangesPressesNothing() {
+        hostWithTheKeyboard(onPress = {})
+        enter()
+        assertEquals("The first", listOf("0"), told)
+        enterGoes(down = true)
+        arrive()
+        enterGoes(down = false)
+        assertEquals("The second, on what came of the first", listOf("0"), told)
+        rule.letADoubleTapPass()
+        assertFalse("It still looks pressed", pressed)
+        enter()
+        assertEquals("One in good time", listOf("0", "1"), told)
+        assertFalse("And it's let go of", pressed)
+    }
+
+    /** Nothing says that it's a second: the one before it was long ago. */
+    @Test
+    fun aFirstEnterThatsDownAsThePageChangesIsTaken() {
+        hostWithTheKeyboard(onPress = {})
+        enterGoes(down = true)
+        arrive()
+        enterGoes(down = false)
+        assertEquals(listOf("1"), told)
+    }
+
+    /** Nothing has changed between them: a stepper's button takes one more for each. */
+    @Test
+    fun twoQuickEntersOnTheSamePageAreTwo() {
+        hostWithTheKeyboard(onPress = {})
+        enter()
+        enter()
+        assertEquals(listOf("0", "0"), told)
+    }
+
+    /** An app's pages are in one hold and a page's own rows in another. What presses is told by both, and either can hold it back. */
+    @Test
+    fun aSecondEnterGoesThroughOneHoldInAnother() {
+        var inner by mutableIntStateOf(0)
+        host {
+            Box(Modifier.ignoringSecondTap(inner, fromTheFirst = false)) {
+                Box(
+                    Modifier
+                        .testTag("thing")
+                        .focusRequester(focus)
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .clickable { told += "press" },
+                )
+            }
+        }
+        focusByKeyboard()
+        repeat(4) { enter() }
+        assertEquals("Four, with no change", List(4) { "press" }, told)
+        for ((name, change) in listOf<Pair<String, () -> Unit>>(
+            "The inner's" to { inner++ },
+            "The outer's" to { step++ },
+        )) {
+            rule.letADoubleTapPass()
+            told.clear()
+            enter()
+            enterGoes(down = true)
+            rule.runOnUiThread(change)
+            frames(2)
+            enterGoes(down = false)
+            assertEquals("$name change", listOf("press"), told)
+        }
+    }
+
+    /** Held down, a key long-presses as a finger does. */
+    @Test
+    fun aQuickSecondEnterThatsHeldOpensAMenu() {
+        host { Box(Modifier.focusRequester(focus)) { WithAMenu() } }
+        focusByKeyboard()
+        enter()
+        rule.onNodeWithTag("thing").performKeyInput {
+            keyDown(Key.Enter)
+            advanceEventTime(2_000)
+            keyUp(Key.Enter)
+        }
+        frames(2)
+        assertEquals(listOf("press", "menu"), told)
+    }
+
+    /** Whoever types fast has the next key down before the last is up, and the page may change under them as they do. */
+    @Test
+    fun twoQuickEntersInAFieldAreTwoLines() {
+        var typed by mutableStateOf(TextFieldValue(""))
+        host { BasicTextField(typed, { typed = it }, Modifier.testTag("thing").focusRequester(focus).fillMaxWidth()) }
+        focusByKeyboard()
+        enter()
+        rule.onNodeWithTag("thing").performKeyInput {
+            keyDown(Key.Enter)
+            keyDown(Key.A)
+            keyUp(Key.Enter)
+            keyUp(Key.A)
+        }
+        frames(2)
+        assertEquals("\n\na", typed.text)
     }
 
     /** A page can change under someone at a keyboard with nothing pressed. The one Enter they press isn't a second. */

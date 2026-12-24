@@ -53,6 +53,7 @@ import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.TabPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +89,7 @@ class InkTabBarTest {
         fontScale: Float? = null,
         width: Int? = null,
         dark: Boolean = false,
+        page: @Composable () -> Unit = { Page() },
         under: @Composable () -> Unit = {},
     ) {
         val launched = ActivityScenario.launch(ComponentActivity::class.java).also { scenario = it }
@@ -111,7 +113,7 @@ class InkTabBarTest {
                 ) {
                     StadigTheme(accent = Ink.lift) {
                         Column(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
-                            InkTabBar(TABS, selected, { taps += it }, atRoot, Modifier.weight(1f)) { Page() }
+                            InkTabBar(TABS, selected, { taps += it }, atRoot, Modifier.weight(1f), page)
                             under()
                         }
                     }
@@ -250,6 +252,13 @@ class InkTabBarTest {
         assertFalse(shows("tab.today"))
         val foot = node("foot").boundsInWindow.bottom
         assertEquals("With no bar the page keeps clear by itself", windowHeight() - BAR, foot, 1f)
+    }
+
+    /** An app goes from one call to the other, and on its way a page can be in a [TabPage] already. */
+    @Test
+    fun aTabPageHereTakesTheBarsRoomOnce() {
+        host(page = { TabPage { Page() } })
+        assertEquals(node("tab.today").boundsInWindow.top, node("foot").boundsInWindow.bottom, 1f)
     }
 
     @Test
