@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import android.os.SystemClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,6 +22,8 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.shared.FinishRequest
+import dev.svindland.stadig.lift.shared.FinishResult
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
@@ -31,12 +34,12 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.swift.BridgeResult
-import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,9 +47,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The real Swift bridge, counting what the tabs ask it for, and keeping a Start waiting while a test says so. */
+/** The real Swift bridge, counting what the tabs ask it for, and keeping a session's start or its end waiting while a test says so. */
 private class Watched(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
@@ -56,16 +60,25 @@ private class Watched(
     @Volatile
     var startHeld: CompletableDeferred<Unit>? = null
 
+    @Volatile
+    var endHeld: CompletableDeferred<Unit>? = null
+
     override suspend fun today(
         minutes: Int?,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<TodayScreen> = real.today(minutes, nowMillis, zoneId).also { todays.incrementAndGet() }
+    ): BridgeResult<TodayScreen> {
+        todays.incrementAndGet()
+        return real.today(minutes, nowMillis, zoneId)
+    }
 
     override suspend fun plan(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<PlanScreen> = real.plan(nowMillis, zoneId).also { plans.incrementAndGet() }
+    ): BridgeResult<PlanScreen> {
+        plans.incrementAndGet()
+        return real.plan(nowMillis, zoneId)
+    }
 
     override suspend fun session(
         request: SessionRequest,
@@ -73,7 +86,17 @@ private class Watched(
         zoneId: String,
     ): BridgeResult<LiveSessionScreen> {
         if (request.action == SessionActions.START) startHeld?.await()
+        if (request.action == SessionActions.DISCARD) endHeld?.await()
         return real.session(request, nowMillis, zoneId)
+    }
+
+    override suspend fun finishSession(
+        request: FinishRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<FinishResult> {
+        endHeld?.await()
+        return real.finishSession(request, nowMillis, zoneId)
     }
 }
 
@@ -93,12 +116,16 @@ class MainTabsTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val bridge = Watched(RealLiftAppBridge("", inMemory = true))
+
+    /** Noon on Wednesday 16 December 2026 in Oslo as the test starts, and running on from there: a rest is counted down. */
+    private val started = SystemClock.elapsedRealtime()
+    private val clock = { NOON + SystemClock.elapsedRealtime() - started }
     private val model =
         LiftAppModel(
             bridge,
-            System::currentTimeMillis,
-            DeviceZone.zone,
-            { DeviceZone.check().join() },
+            clock,
+            MutableStateFlow("Europe/Oslo"),
+            {},
             scope,
             RestAlarm.None,
             { true },
@@ -129,7 +156,7 @@ class MainTabsTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 StadigTheme(accent = Ink.lift) {
-                    MainScreen(model, arguments)
+                    MainScreen(model, arguments, clock = clock)
                 }
             }
         }
@@ -160,7 +187,7 @@ class MainTabsTest {
                 .getOrNull(SemanticsProperties.VerticalScrollAxisRange),
         ).value()
 
-    /** Its scroll, what was picked on it, and its ViewModel, which would ask Swift again if it had been made anew. */
+    /** Its scroll, and what Swift last said of it: nothing has moved, so it isn't asked again. */
     @Test
     fun switchingTabsKeepsEachPlace() {
         host(fontScale = 2f)
@@ -170,16 +197,37 @@ class MainTabsTest {
         assertTrue("Today is long enough to scroll", place > 0)
         val asked = bridge.todays.get()
         tap("tab.plan")
-        waitFor("plan.screen")
-        assertFalse("Today has gone", exists("today.screen"))
-        rule.waitUntil("Plan is read", 10_000) { bridge.plans.get() == 1 && exists("plan.eyebrow") }
+        waitFor("plan.eyebrow")
+        assertEquals("Plan is read once", 1, bridge.plans.get())
         tap("tab.today")
         waitFor("today.screen")
         assertEquals("Today is where it was", place, scrolled("today.screen"))
-        assertEquals("Today's ViewModel is the one it was", asked, bridge.todays.get())
+        assertEquals("Today isn't asked again", asked, bridge.todays.get())
         tap("tab.plan")
         waitFor("plan.eyebrow")
-        assertEquals("Plan's ViewModel is the one it was", 1, bridge.plans.get())
+        assertEquals("Nor is Plan", 1, bridge.plans.get())
+    }
+
+    /** Neither tab is a page over the other, so neither fades into it. */
+    @Test
+    fun theTabsChangePlacesAtOnce() {
+        host()
+        waitFor("today.startSession")
+        for ((next, page, before) in listOf(
+            Triple("tab.plan", "plan.screen", "today.screen"),
+            Triple("tab.today", "today.screen", "plan.screen"),
+        )) {
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag(next).performClick()
+            rule.waitUntil("$page is there", 10_000) {
+                exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            assertFalse("$before has gone", exists(before))
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
     }
 
     /** Each set logged would have Swift read Today again, behind whatever is over it. It reads it as the person comes back. */
@@ -233,6 +281,40 @@ class MainTabsTest {
         rule.runOnIdle { stacks.select(MainTab.PLAN) }
         rule.runOnIdle { assertEquals("Plan's page is as it was", AssessmentKey, stacks.top) }
         assertEquals(2, made.size)
+    }
+
+    /** A lift, its substitute, and the lift again. Closed, it's the one showing that goes, and the one under it is as it was. */
+    @Test
+    fun aPageTwiceInOneTabIsTwoPages() {
+        val made = mutableListOf<Kept>()
+        val between = SummaryKey("between")
+        lateinit var stacks: MainStacks
+        rule.setContent {
+            stacks = rememberMainStacks(emptyList())
+            val entries =
+                stacks.entries(
+                    entryProvider {
+                        entry<TodayKey> {}
+                        entry<PlanKey> {}
+                        entry<SummaryKey> {}
+                        entry<AssessmentKey> { viewModel { Kept().also { made += it } } }
+                    },
+                )
+            NavDisplay(entries, onBack = stacks::back)
+        }
+        rule.runOnIdle { stacks.open(AssessmentKey, from = TodayKey) }
+        rule.runOnIdle { stacks.open(between, from = AssessmentKey) }
+        rule.runOnIdle { stacks.open(AssessmentKey, from = between) }
+        rule.waitForIdle()
+        assertEquals("Each its own ViewModel", 2, made.size)
+        rule.runOnIdle { stacks.close(AssessmentKey) }
+        rule.runOnIdle { assertEquals("The one that showed has gone", between, stacks.top) }
+        rule.waitUntil("Its ViewModel is let go", 10_000) { made[1].cleared }
+        assertFalse("The first one's isn't", made[0].cleared)
+        rule.runOnIdle { stacks.close(between) }
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(AssessmentKey, stacks.top) }
+        assertEquals("It's as it was", 2, made.size)
     }
 
     /** A sheet's Save is at its foot, over the tabs: they're under the finger once it has closed. */
@@ -351,6 +433,55 @@ class MainTabsTest {
         assertFalse("It opens once", exists("summary.done"))
     }
 
+    /** Opens the session from its bar and, from its menu, the way to end it: [item]. */
+    private fun openTheEnd(item: String) {
+        waitFor("session.accessory")
+        tap("session.accessory")
+        waitFor("session.options")
+        tap("session.options")
+        waitFor(item)
+        tap(item)
+    }
+
+    /** Back is quicker than Swift. The summary opens over whatever shows by then, and nothing goes on saying the session runs. */
+    @Test
+    fun aFinishLeftBeforeItsAnswerOpensItsSummary() {
+        host(sessionAt = "rest")
+        val held = CompletableDeferred<Unit>().also { bridge.endHeld = it }
+        openTheEnd("session.finishNow")
+        waitFor("feedback.save")
+        tap("feedback.save")
+        waitForNo("feedback.save")
+        Espresso.pressBack()
+        waitForNo("session.screen")
+        waitFor("today.resumeSession")
+        held.complete(Unit)
+        waitFor("summary.done")
+        tap("summary.done")
+        waitFor("today.hero")
+        rule.waitForIdle()
+        assertFalse("Today has no session to resume", exists("today.resumeSession"))
+        assertFalse("Nor has the bar", exists("session.accessory"))
+        assertFalse("It opens once", exists("summary.done"))
+    }
+
+    @Test
+    fun aDiscardLeftBeforeItsAnswerIsHeardOnToday() {
+        host(sessionAt = "rest")
+        val held = CompletableDeferred<Unit>().also { bridge.endHeld = it }
+        openTheEnd("session.discard")
+        waitFor("session.confirmDiscard")
+        tap("session.confirmDiscard")
+        waitForNo("session.confirmDiscard")
+        Espresso.pressBack()
+        waitForNo("session.screen")
+        waitFor("today.resumeSession")
+        held.complete(Unit)
+        waitFor("today.startSession")
+        waitForNo("session.accessory")
+        assertFalse("Today has no session to resume", exists("today.resumeSession"))
+    }
+
     @Test
     fun aRestCountsDownInTheBar() {
         host(sessionAt = "rest")
@@ -384,5 +515,10 @@ class MainTabsTest {
         waitFor("today.resumeSession")
         rule.waitForIdle()
         assertFalse("Nor on coming back to Today", exists("session.screen"))
+    }
+
+    private companion object {
+        /** 12:00 on Wednesday 16 December 2026 in Oslo. */
+        val NOON = Instant.parse("2026-12-16T11:00:00Z").toEpochMilli()
     }
 }

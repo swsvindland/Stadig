@@ -28,23 +28,29 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.AppStatus
+import dev.svindland.stadig.lift.shared.FinishRequest
+import dev.svindland.stadig.lift.shared.FinishResult
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
+import dev.svindland.stadig.lift.shared.LiveBarScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.TodayRequest
+import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +73,7 @@ private fun ComposeTestRule.tapOnTheMessage(tag: String) {
     onNodeWithTag(tag).performClick()
 }
 
-/** The real Swift bridge, except for a read that is told to fail once, and the next taps. */
+/** The real Swift bridge, except for the reads, the taps and the session's end that are told to fail. */
 private class FailsOnce(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
@@ -75,6 +81,41 @@ private class FailsOnce(
     val tapsToFail = AtomicInteger(0)
     val statuses = AtomicInteger(0)
     val taps = CopyOnWriteArrayList<TodayRequest>()
+    val barFails = AtomicBoolean(false)
+    val todayFails = AtomicBoolean(false)
+    val finishesToFail = AtomicInteger(0)
+    val finishes = CopyOnWriteArrayList<FinishRequest>()
+
+    @Volatile
+    var finishHeld: CompletableDeferred<Unit>? = null
+
+    override suspend fun liveBar(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveBarScreen> {
+        if (barFails.get()) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.liveBar(nowMillis, zoneId)
+    }
+
+    override suspend fun today(
+        minutes: Int?,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<TodayScreen> {
+        if (todayFails.get()) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.today(minutes, nowMillis, zoneId)
+    }
+
+    override suspend fun finishSession(
+        request: FinishRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<FinishResult> {
+        finishes += request
+        finishHeld?.await()
+        if (finishesToFail.getAndUpdate { maxOf(it - 1, 0) } > 0) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.finishSession(request, nowMillis, zoneId)
+    }
 
     override suspend fun status(
         nowMillis: Long,
@@ -322,6 +363,98 @@ class RootProblemTest {
 
     private fun shows(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    private fun waitForTag(tag: String) = rule.waitUntil("$tag is there", 10_000) { shows(tag) }
+
+    /** A tap that's meant, not the second of two. */
+    private fun tap(tag: String) {
+        waitForTag(tag)
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag(tag).performClick()
+        rule.waitForIdle()
+    }
+
+    /** The session's page, whose own words are for whoever is on it, has gone by the time Swift says no. */
+    @Test
+    fun aFinishThatFailedWithItsPageGoneIsSaidAndSentAgain() {
+        host(session = true)
+        val held = CompletableDeferred<Unit>().also { bridge.finishHeld = it }
+        bridge.finishesToFail.set(1)
+        tap("session.options")
+        tap("session.finishNow")
+        tap("feedback.save")
+        rule.waitUntil("It's on its way", 10_000) { bridge.finishes.size == 1 }
+        Espresso.pressBack()
+        waitForTag("today.resumeSession")
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
+        held.complete(Unit)
+        waitFor(NOT_SAVED)
+        assertTrue("The session goes on", shows("today.resumeSession"))
+        rule.tapOnTheMessage("root.tryAgain")
+        waitForTag("today.startSession")
+        waitFor(NOT_SAVED, shown = false)
+        assertEquals("The same finish", bridge.finishes[0], bridge.finishes[1])
+        assertEquals(2, bridge.finishes.size)
+    }
+
+    /** On its page the page says so. Going back to the session, the person has let go of ending it: what they do next is another thing. */
+    @Test
+    fun aFinishThatFailedIsLetGoAsTheSessionIsOpenedAgain() {
+        host(session = true)
+        val held = CompletableDeferred<Unit>().also { bridge.finishHeld = it }
+        bridge.finishesToFail.set(2)
+        tap("session.options")
+        tap("session.finishNow")
+        tap("feedback.save")
+        rule.waitUntil("It's on its way", 10_000) { bridge.finishes.size == 1 }
+        Espresso.pressBack()
+        waitForTag("session.accessory")
+        held.complete(Unit)
+        waitFor(NOT_SAVED)
+        tap("session.accessory")
+        waitForTag("session.dock")
+        waitFor(NOT_SAVED, shown = false)
+        tap("session.options")
+        tap("session.finishNow")
+        tap("feedback.save")
+        rule.waitUntil("It was sent", 10_000) { bridge.finishes.size == 2 }
+        rule.waitForIdle()
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
+        assertTrue("Its page is still there", shows("session.dock"))
+    }
+
+    /** The page under it was read, so nothing else says that there's a session to go back to. */
+    @Test
+    fun aBarThatCouldntBeReadIsSaidAndReadAgain() {
+        host(session = true)
+        bridge.barFails.set(true)
+        tap("session.minimize")
+        waitForTag("today.date")
+        waitFor(NOT_READ)
+        assertFalse("There's no bar", shows("session.accessory"))
+        bridge.barFails.set(false)
+        rule.tapOnTheMessage("root.tryAgain")
+        waitForTag("session.accessory")
+        waitFor(NOT_READ, shown = false)
+    }
+
+    /** Neither was read. The page says so once for both, and its one button reads both. */
+    @Test
+    fun tryAgainOnATabReadsTheBarToo() {
+        host(session = true)
+        bridge.barFails.set(true)
+        bridge.todayFails.set(true)
+        tap("session.minimize")
+        waitForTag("today.retry")
+        rule.waitForIdle()
+        rule.onAllNodesWithText(NOT_READ).assertCountEquals(0)
+        bridge.barFails.set(false)
+        bridge.todayFails.set(false)
+        tap("today.retry")
+        waitForTag("today.date")
+        waitForTag("session.accessory")
+        rule.onAllNodesWithText(NOT_READ).assertCountEquals(0)
+    }
+
     private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     /** Swift took the same answer another way: the words are no longer so, and go without being tapped. */
@@ -427,6 +560,7 @@ class RootInsetsTest {
     private fun launch(
         vararg more: String,
         waitingFor: String,
+        side: Int = 0,
     ) {
         val args = arrayOf("-inMemoryStore", "-uiTesting", "-skipOnboarding", *more)
         val intent = Intent(context, MainActivity::class.java).putExtra("args", args)
@@ -434,7 +568,7 @@ class RootInsetsTest {
         launched.onActivity { activity ->
             val content = activity.findViewById<View>(android.R.id.content)
             ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets ->
-                val bar = Insets.of(0, 0, 0, BAR)
+                val bar = Insets.of(0, 0, side, BAR)
                 WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.navigationBars(), bar).build()
             }
             ViewCompat.requestApplyInsets(content)
@@ -498,6 +632,24 @@ class RootInsetsTest {
     fun theSessionEndsAtTheBar() {
         launch("-startSession", "-sessionAt", "set", waitingFor = "logger.load.entry")
         assertEndsAtTheEdge("session.screen")
+    }
+
+    /** A phone on its side has its three buttons at one, over the end of the bar: Resume keeps clear of them, and its colour doesn't. */
+    @Test
+    fun theSessionsBarKeepsClearOfButtonsAtTheSide() {
+        launch("-startSession", "-sessionAt", "set", waitingFor = "session.minimize", side = BAR)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag("session.minimize").performClick()
+        rule.waitUntil(timeoutMillis = 10_000) { shows("session.accessory") }
+        rule.waitForIdle()
+        val width =
+            rule
+                .onRoot()
+                .fetchSemanticsNode()
+                .boundsInWindow.right
+        assertEquals("The bar goes to the edge", width, bounds("session.accessory").right, 1f)
+        val resume = rule.onNodeWithText("Resume", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        assertTrue("Resume ends at ${resume.right} of $width", resume.right <= width - BAR)
     }
 
     /** The load in the dock being typed: the keyboard is the inset then, and the bar behind it isn't added to it. */

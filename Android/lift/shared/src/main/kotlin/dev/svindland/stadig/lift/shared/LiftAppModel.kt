@@ -96,6 +96,11 @@ class LiftAppModel(
 
     private val planTaps = PlanTaps(scope, this)
 
+    private val newestEnd = MutableStateFlow<SessionEnd?>(null)
+
+    /** What came of ending the session, the newest, until the root says it [heard] it. */
+    val sessionEnd: StateFlow<SessionEnd?> = newestEnd.asStateFlow()
+
     /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
 
@@ -170,6 +175,37 @@ class LiftAppModel(
         gone.keys.forEach(unresolved::remove)
         gone.values.forEach { it.letGo() }
         saySo()
+    }
+
+    /** For the session's ViewModel, which goes on until it has an answer: see [outlastingThePage]. */
+    internal fun tell(end: SessionEnd) {
+        newestEnd.value = end
+    }
+
+    /**
+     * The root has heard [end]. The session's page says for itself that it couldn't be ended, while [itsPageShows]. Without it that's
+     * said here, until the session is over, the person lets go of it, or they go back to the session ([sessionOpened]).
+     */
+    fun heard(
+        end: SessionEnd,
+        itsPageShows: Boolean,
+    ) {
+        newestEnd.compareAndSet(end, null)
+        when (end) {
+            is SessionEnd.Over -> settle(SESSION_END)
+            is SessionEnd.Failed -> if (!itsPageShows) say(SESSION_END, end.problem)
+        }
+    }
+
+    /**
+     * The person is on the session's page again, and has let go of ending it: with sets logged since, a Try again that was still there
+     * would discard those too.
+     */
+    fun sessionOpened() = settle(SESSION_END)
+
+    /** Runs [work] whether or not the page it's for is still there: what the person did has to get to Swift, though they've left. */
+    internal fun outlastingThePage(work: suspend () -> Unit) {
+        scope.launch { work() }
     }
 
     private fun saySo() {

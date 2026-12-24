@@ -53,6 +53,11 @@ class TodayViewModel(
     private val mutableState = MutableStateFlow(TodayState(screen = null, problem = null))
     val state: StateFlow<TodayState> = mutableState.asStateFlow()
 
+    private val mutableRead = MutableStateFlow<Boolean?>(null)
+
+    /** Whether the newest read worked; null while it's out. For what stands beside the page: collecting it has nothing read. */
+    val read: StateFlow<Boolean?> = mutableRead.asStateFlow()
+
     private val channel = Channel<TodayEvent>(Channel.BUFFERED)
 
     /** What Today asks the screen to do: open the session. Each is delivered once. */
@@ -117,14 +122,17 @@ class TodayViewModel(
     }
 
     /**
-     * The session's page says it's over. Today comes back without what it said of it, which would otherwise be in progress, with a
-     * Resume, for as long as Swift takes to answer.
+     * The session is over. Today comes back without what it said of it, which would otherwise be in progress, with a Resume, for as long
+     * as Swift takes to answer. It can be showing already, or be asked for by an answer still to go. Then it's read now: nobody comes
+     * back to it.
      */
     fun sessionEnded() {
         newest += 1
         askedAt = null
         shown.value = null
+        mutableRead.value = null
         mutableState.value = TodayState(screen = null, problem = null)
+        if (mutableState.subscriptionCount.value > 0 || answering.value) pull()
     }
 
     /** Short on time: plans the session for [minutes], or for the block's own length with null. */
@@ -304,6 +312,7 @@ class TodayViewModel(
         val mine = ++newest
         val mark = model.mark
         askedAt = mark
+        mutableRead.value = null
         viewModelScope.launch {
             val answer = model.today(picked)
             if (mine != newest) return@launch
@@ -313,6 +322,7 @@ class TodayViewModel(
                     is BridgeResult.Ok -> TodayState(answer.value, null)
                     is BridgeResult.Failed -> TodayState(mutableState.value.screen, answer.problem)
                 }
+            mutableRead.value = answer is BridgeResult.Ok
             if (answer !is BridgeResult.Ok) return@launch
             shown.value = mark
             // A Start that seemed to fail got there: the page has the session, with its Resume.

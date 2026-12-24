@@ -14,11 +14,12 @@ import dev.svindland.stadig.lift.shared.PlanViewModel
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** Plan, for [model]: the block running now, by when it ends. */
+/** Plan, for [model]: the block running now, by when it ends. [onRetry] is Try again's, for a page that couldn't be read. */
 @Composable
 internal fun PlanPage(
     model: PlanViewModel,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = model::retry,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     PlanColumn("plan.screen", modifier) {
@@ -29,6 +30,6 @@ internal fun PlanPage(
                 eyebrowTag = "plan.eyebrow",
             )
         }
-        if (state.problem != null) PlanProblem(model::retry)
+        if (state.problem != null) PlanProblem(onRetry)
     }
 }

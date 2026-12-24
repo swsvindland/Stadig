@@ -130,6 +130,22 @@ class TodayTapsTest {
             assertEquals(asked, fake.todayCalls.size)
         }
 
+    /** It waits for a page that couldn't be read, and holds Today as asked for: another tab and back has nothing read. */
+    @Test
+    fun anAnswerThatWaitsIsSentOnceTheSessionEnds() =
+        runTest {
+            val today = TodayViewModel(model, SavedStateHandle())
+            val page = show(today)
+            repeat(2) { fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Storage) }
+            revision += 1
+            model.refresh()
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertEquals(emptyMap(), efforts)
+            page.cancel()
+            today.sessionEnded()
+            assertEquals(mapOf(UPPER to "easy"), efforts)
+        }
+
     @Test
     fun aTapIsSentAsATap() =
         runTest {

@@ -74,10 +74,13 @@ internal class MainStacks(
         if (page !in over) over.add(page)
     }
 
-    /** Takes [page] away, wherever it is; the one that shows, if it's in more than one. */
+    /** Takes [page] away, wherever it is; the one that shows, if it's open more than once. */
     fun close(page: NavKey) {
-        for (stack in listOf(over, ofTheTab, today, plan)) if (stack.remove(page)) return
+        val stack = listOf(over, ofTheTab, today, plan).firstOrNull { page in it } ?: return
+        stack.removeAt(stack.lastIndexOf(page))
     }
+
+    fun isOpen(page: NavKey): Boolean = page in over || page in today || page in plan
 
     fun back() {
         when {
@@ -92,7 +95,8 @@ internal class MainStacks(
      * its stack would lose its ViewModels and its place.
      *
      * What an entry keeps goes by its content key alone, for the whole activity. A page can be open in two stacks at once, an exercise's
-     * say, and the one closed first would take the other's ViewModel with it: so the stack is in the key.
+     * say, or twice in one: a lift, its substitute and the lift again. The one closed first would take the other's ViewModel with it, so
+     * the stack is in the key, and which of its likes in that stack it is.
      */
     @Composable
     fun entries(page: (NavKey) -> NavEntry<NavKey>): List<NavEntry<NavKey>> {
@@ -107,14 +111,18 @@ internal class MainStacks(
         name: String,
         stack: NavBackStack<NavKey>,
         page: (NavKey) -> NavEntry<NavKey>,
-    ): List<NavEntry<NavKey>> =
-        rememberDecoratedNavEntries(
-            stack,
+    ): List<NavEntry<NavKey>> {
+        val entries =
+            stack.mapIndexed { index, key ->
+                val entry = page(key)
+                val before = stack.subList(0, index).count { it == key }
+                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) { entry.Content() }
+            }
+        return rememberDecoratedNavEntries(
+            entries,
             listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
-        ) { key ->
-            val entry = page(key)
-            NavEntry(key, contentKey = "$name ${entry.contentKey}", entry.metadata) { entry.Content() }
-        }
+        )
+    }
 }
 
 /** The stacks a launch starts with: [initial]'s pages, each on its own. It opens on Plan when one of them is Plan's. */

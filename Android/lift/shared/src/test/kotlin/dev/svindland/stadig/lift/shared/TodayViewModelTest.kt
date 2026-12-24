@@ -146,6 +146,35 @@ class TodayViewModelTest {
             assertEquals(2, fake.todayCalls.size)
         }
 
+    /** It fades out under the session's page as that opens, or shows behind it in a swipe back: nobody comes back to it to have it read. */
+    @Test
+    fun aSessionThatEndsWithTodayShownHasItReadAgain() =
+        runTest {
+            fake.statusAnswers += status()
+            for (title in listOf("Upper A", "Lower A")) fake.todayAnswers += screen(title)
+            val today = shown(model())
+            today.sessionEnded()
+            assertEquals(
+                "Lower A",
+                today.state.value.screen
+                    ?.session
+                    ?.title,
+            )
+            assertEquals(2, fake.todayCalls.size)
+        }
+
+    /** The read after it can fail like any other. That's said, with its Try again, where nothing at all would leave the page empty. */
+    @Test
+    fun aSessionThatEndsWithTodayShownSaysWhatCouldntBeRead() =
+        runTest {
+            fake.statusAnswers += status()
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val today = shown(model())
+            today.sessionEnded()
+            assertEquals(TodayState(screen = null, problem = BridgeProblem.Storage), today.state.value)
+        }
+
     @Test
     fun aNewDayPullsTodayOnce() =
         runTest {
