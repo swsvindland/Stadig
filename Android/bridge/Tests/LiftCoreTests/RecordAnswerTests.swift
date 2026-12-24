@@ -115,39 +115,31 @@ extension LiftCoreSuites {
         /// Delete, its answer lost, delete again, Undo, that answer lost too, and Undo again: it's back, once.
         @Test func aDeleteWhoseAnswerWasLostIsDoneAgain() throws {
             let app = try Self.climbed()
-            _ = try app.statusJSON(nowMillis: Self.now, zoneID: Today.oslo)
-            var lost = true
-            app.beforeRead = { lost ? .storage("read failed") : nil }
             let revision = app.revision
-            #expect(throws: LiftCoreError.self) { try Self.ask(app, "delete", "activity", Self.climb.id) }
-            #expect(app.revision == revision + 1, "it landed")
-            lost = false
+            try Self.ask(app, "delete", "activity", Self.climb.id)
             let deleted = try Self.ask(app, "delete", "activity", Self.climb.id, at: Self.now + 1000)
             #expect(deleted.done && app.revision == revision + 1)
-
-            lost = true
-            #expect(throws: LiftCoreError.self) { try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 2000) }
-            #expect(app.revision == revision + 2)
-            lost = false
+            try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 2000)
             let back = try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 3000)
             #expect(back.done && back.status.revision == revision + 2)
             let stored = try Self.stored(app)
             #expect(stored.map(\.log) == [Self.climb.log] && stored.first?.updatedAt == Self.date(Self.now + 2000))
         }
 
-        /// Back, and another deleted before the Undo is asked again: the first is still back. Deleted once more, with another after it, it isn't.
-        @Test func anUndoAskedAgainAfterAnotherDelete() throws {
-            let (second, third) = (Self.another(), Self.another())
-            let app = try Self.climbed([second, third])
-            try Self.ask(app, "delete", "activity", Self.climb.id)
-            try Self.ask(app, "undo", "activity", Self.climb.id)
-            try Self.ask(app, "delete", "activity", second.id)
+        /// The store is written and then can't be read. What was done is still said, or nobody would be offered its Undo; and what can't be
+        /// read before anything is written is a failure, with nothing done.
+        @Test func aDeleteThatLandedIsSaidToHave() throws {
+            let app = try Self.climbed()
+            _ = try app.statusJSON(nowMillis: Self.now, zoneID: Today.oslo)
+            let revision = app.revision
+            app.beforeRead = { .storage("read failed") }
+            let deleted = try Self.ask(app, "delete", "activity", Self.climb.id)
+            #expect(deleted.done && deleted.status.revision == revision + 1 && deleted.status.onboarded)
+            #expect(throws: LiftCoreError.self) { try Self.ask(app, "undo", "activity", Self.climb.id) }
+            #expect(try app.revision == revision + 1 && Self.stored(app).isEmpty)
+            app.beforeRead = nil
             #expect(try Self.ask(app, "undo", "activity", Self.climb.id).done)
-            #expect(try Set(Self.stored(app).map(\.id)) == [Self.climb.id, third.id])
-            try Self.ask(app, "delete", "activity", Self.climb.id)
-            try Self.ask(app, "delete", "activity", third.id)
-            #expect(try !Self.ask(app, "undo", "activity", Self.climb.id).done)
-            #expect(try Self.stored(app).isEmpty)
+            #expect(try HistoryScreenTests.history(app).activities == 1)
         }
 
         // MARK: Whose Undo it is
@@ -160,19 +152,51 @@ extension LiftCoreSuites {
             #expect(try !Self.ask(app, "undo", "session", Self.climb.id).done, "nor the same id's of another kind")
             #expect(try app.revision == revision && Self.stored(app).isEmpty)
             #expect(try Self.ask(app, "undo", "activity", Self.climb.id).done, "and its own still stands")
-            // With nothing deleted there's nothing to undo.
-            #expect(try !Self.ask(try Self.climbed(), "undo", "activity", Self.climb.id).done)
+            // With nothing deleted it's there, and nothing is written.
+            let untouched = try Self.climbed()
+            let before = untouched.revision
+            #expect(try Self.ask(untouched, "undo", "activity", Self.climb.id).done && untouched.revision == before)
         }
 
-        @Test func onlyTheLastDeleteCanBeUndone() throws {
+        /// The Undo of one is offered until the answer to the next delete has come, so it can be pressed after that was written.
+        @Test(arguments: [true, false]) func twoDeletesCanBothBeUndone(firstFirst: Bool) throws {
             let other = Self.another()
             let app = try Self.climbed([other])
             try Self.ask(app, "delete", "activity", Self.climb.id)
             try Self.ask(app, "delete", "activity", other.id)
-            #expect(try !Self.ask(app, "undo", "activity", Self.climb.id).done)
-            #expect(try Self.stored(app).isEmpty)
+            let ids = firstFirst ? [Self.climb.id, other.id] : [other.id, Self.climb.id]
+            #expect(try Self.ask(app, "undo", "activity", ids[0]).done)
+            #expect(try Self.stored(app).map(\.id) == [ids[0]])
+            #expect(try Self.ask(app, "undo", "activity", ids[1]).done)
+            #expect(try Set(Self.stored(app).map(\.log)) == [Self.climb.log, other.log])
+        }
+
+        /// Its Undo fails and is said with Try again, and another is deleted before that's pressed.
+        @Test func aFailedUndoIsTriedAgainAfterAnotherDelete() throws {
+            let other = Self.another()
+            let app = try Self.climbed([other])
+            try Self.ask(app, "delete", "activity", Self.climb.id)
+            app.database.nextCommitFailure = Self.diskFull
+            #expect(throws: LiftCoreError.self) { try Self.ask(app, "undo", "activity", Self.climb.id) }
+            try Self.ask(app, "delete", "activity", other.id)
+            #expect(try Self.ask(app, "undo", "activity", Self.climb.id).done)
+            #expect(try Self.stored(app).map(\.log) == [Self.climb.log])
             #expect(try Self.ask(app, "undo", "activity", other.id).done)
-            #expect(try Self.stored(app).map(\.id) == [other.id])
+        }
+
+        /// The last eight are held, by when they were deleted: one deleted again is the newest again.
+        @Test func theLastEightCanBeUndone() throws {
+            let others = (0..<8).map { _ in Self.another() }
+            let app = try Self.climbed(others)
+            for one in [Self.climb] + others { #expect(try Self.ask(app, "delete", "activity", one.id).done) }
+            #expect(try !Self.ask(app, "undo", "activity", Self.climb.id).done, "the ninth back")
+            #expect(try Self.ask(app, "undo", "activity", others[0].id).done)
+            #expect(try Self.ask(app, "delete", "activity", others[0].id).done)
+            let last = Self.another()
+            try app.save([last])
+            #expect(try Self.ask(app, "delete", "activity", last.id).done)
+            #expect(try !Self.ask(app, "undo", "activity", others[1].id).done, "now the oldest, and let go")
+            for one in [last, others[0]] + others[2...] { #expect(try Self.ask(app, "undo", "activity", one.id).done) }
         }
 
         @Test func whatIsntThereIsntDeleted() throws {
@@ -201,9 +225,8 @@ extension LiftCoreSuites {
             let revision = app.revision
             app.database.nextCommitFailure = Self.diskFull
             #expect(throws: LiftCoreError.self) { try Self.ask(app, "delete", "activity", Self.climb.id) }
-            #expect(app.revision == revision && app.lastDeleted.held == nil)
+            #expect(app.revision == revision && app.lastDeleted.held.isEmpty)
             #expect(try Self.stored(app) == [Self.climb])
-            #expect(try !Self.ask(app, "undo", "activity", Self.climb.id).done)
             #expect(try Self.ask(app, "delete", "activity", Self.climb.id).done, "and it can be asked again")
         }
 
@@ -249,18 +272,120 @@ extension LiftCoreSuites {
             #expect(!RecordRules.importReplaces(deletion, over: live) && RecordRules.importReplaces(live, over: deletion))
         }
 
-        /// Deleted on another device as well, and later: that one stands, and there's nothing left to undo here.
-        @Test func aDeletionFromElsewhereStands() throws {
+        /// `record` as a backup brings it.
+        static func bring(_ record: BackupRecord, to app: LiftApp) throws {
+            let backup = BackupFile(app: .liftTrack, created: date(now), records: [record], shared: [:])
+            try app.database.importBackup(try SystemJSON.encoder().encode(backup), app: .liftTrack)
+        }
+
+        /// Deleted on another device as well, and later by its clock. Undo is pressed here and now, which is the newest there is: it's back,
+        /// and past that deletion too, so it stays when that comes again.
+        @Test func undoWinsOverADeletionFromElsewhere() throws {
             let app = try Self.climbed()
             try Self.ask(app, "delete", "activity", Self.climb.id)
             let later = BackupRecord(
                 kind: ActivityRecord.kind, uuid: Self.climb.id, updatedAt: Self.date(Self.now + 60_000), schemaVersion: ActivityRecord.schemaVersion,
                 payload: Data(), deleted: true)
-            let backup = BackupFile(app: .liftTrack, created: Self.date(Self.now), records: [later], shared: [:])
-            try app.database.importBackup(try SystemJSON.encoder().encode(backup), app: .liftTrack)
-            #expect(try !Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 5000).done)
-            #expect(try Self.stored(app).isEmpty)
-            #expect(try !Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 120_000).done)
+            try Self.bring(later, to: app)
+            #expect(try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 5000).done)
+            for _ in 1...2 {
+                let back = try Self.stored(app)
+                #expect(back.map(\.log) == [Self.climb.log] && back.first?.updatedAt == Self.date(Self.now + 60_001))
+                try Self.bring(later, to: app)
+            }
+        }
+
+        /// The climb as another device has changed it since it was deleted here.
+        static func changedElsewhere(_ app: LiftApp) throws -> ActivityRecord {
+            var newer = climb
+            newer.log.minutes = 75
+            newer.updatedAt = date(now + 60_000)
+            try bring(
+                BackupRecord(
+                    kind: ActivityRecord.kind, uuid: newer.id, updatedAt: newer.updatedAt, schemaVersion: ActivityRecord.schemaVersion,
+                    payload: try SystemJSON.encoder().encode(newer), deleted: false), to: app)
+            return newer
+        }
+
+        /// It's back already, by a change made elsewhere: that copy is newer than the one that was deleted here, and stays.
+        @Test func aCopyThatsBackAlreadyIsLeftAlone() throws {
+            let app = try Self.climbed()
+            try Self.ask(app, "delete", "activity", Self.climb.id)
+            let newer = try Self.changedElsewhere(app)
+            let revision = app.revision
+            #expect(try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 120_000).done)
+            #expect(try Self.stored(app) == [newer] && app.revision == revision)
+        }
+
+        /// Back by a change made elsewhere, and deleted here again: Undo gives back what was deleted last.
+        @Test func oneDeletedAgainComesBackAsItWasThen() throws {
+            let app = try Self.climbed()
+            try Self.ask(app, "delete", "activity", Self.climb.id)
+            let newer = try Self.changedElsewhere(app)
+            #expect(try Self.ask(app, "delete", "activity", Self.climb.id, at: Self.now + 120_000).done)
+            #expect(try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 125_000).done)
+            #expect(try Self.stored(app).map(\.log) == [newer.log])
+        }
+
+        /// It's on no list here, and what's in it can't be read: nobody can have meant to delete it.
+        @Test func oneFromANewerVersionIsntDeleted() throws {
+            let app = try Today.setUp()
+            let newer = BackupRecord(
+                kind: ActivityRecord.kind, uuid: Self.climb.id, updatedAt: Self.anHourAgo, schemaVersion: ActivityRecord.schemaVersion + 1,
+                payload: try SystemJSON.encoder().encode(Self.climb), deleted: false)
+            try Self.bring(newer, to: app)
+            #expect(try !Self.ask(app, "delete", "activity", Self.climb.id).done)
+            #expect(try app.database.row(kind: ActivityRecord.kind, id: Self.climb.id)?.deleted == false)
+        }
+
+        /// A field a newer build has given the record at the same version isn't read here. It's still there after a delete and its Undo.
+        @Test func undoKeepsWhatThisVersionDoesntRead() throws {
+            let app = try Self.climbed()
+            func payload() throws -> [String: AnyHashable] {
+                let backup = try BackupFile(data: try app.database.exportBackup(app: .liftTrack, created: Self.date(Self.now)))
+                let row = try #require(backup.records.first { $0.uuid == Self.climb.id })
+                return try #require(try JSONSerialization.jsonObject(with: row.payload) as? [String: AnyHashable])
+            }
+            var written = try payload()
+            written["route"] = ["name": "The long one", "grade": 6.5] as [String: AnyHashable]
+            written["updatedAt"] = Self.now - 1000
+            try Self.bring(
+                BackupRecord(
+                    kind: ActivityRecord.kind, uuid: Self.climb.id, updatedAt: Self.date(Self.now - 1000),
+                    schemaVersion: ActivityRecord.schemaVersion,
+                    payload: try JSONSerialization.data(withJSONObject: written), deleted: false), to: app)
+            #expect(try payload() == written)
+            #expect(try Self.ask(app, "delete", "activity", Self.climb.id).done)
+            #expect(try Self.ask(app, "undo", "activity", Self.climb.id, at: Self.now + 5000).done)
+            written["updatedAt"] = Self.now + 5000
+            #expect(try payload() == written)
+        }
+
+        /// What's worked out from the records is what it was, down to the day's scores as they're kept.
+        @Test func theAnalysisIsWhatItWasAfterAnUndo() throws {
+            struct Worked: Equatable {
+                var progress: [ProgressScreen]
+                var shape: ShapeScreen
+                var plan: PlanScreen
+                var kept: [Day: [StatKind: Double]]
+            }
+            func worked(_ app: LiftApp) throws -> Worked {
+                typealias Progress = LiftCoreSuites.ProgressScreenTests
+                let screens = try ["month", "year"].map { try Progress.progress(app, $0) }
+                let shape = try Progress.shape(app, "year")
+                let plan = try LiftCoreSuites.PlanScreenTests.plan(app)
+                let days = try app.database.all(ScoreDayRecord.self)
+                return Worked(progress: screens, shape: shape, plan: plan, kept: Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0.scores) }))
+            }
+            let app = try LiftCoreSuites.PlanScreenTests.seeded()
+            let rows = try HistoryScreenTests.history(app).months.flatMap(\.rows)
+            let session = try #require(rows.first { $0.kind == "session" }.flatMap { UUID(uuidString: $0.id) })
+            let before = try worked(app)
+            try Self.ask(app, "delete", "session", session)
+            let without = try worked(app)
+            #expect(without.progress != before.progress && without.plan != before.plan && without.kept != before.kept)
+            try Self.ask(app, "undo", "session", session)
+            #expect(try worked(app) == before)
         }
 
         // MARK: A session's summary

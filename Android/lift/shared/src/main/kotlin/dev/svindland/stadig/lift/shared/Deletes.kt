@@ -25,8 +25,9 @@ class Deleted(
  * taps are: a delete goes at once, Back is quicker than Swift, and the way to take it back is said wherever the
  * person is by then.
  *
- * They go to Swift one at a time and in the order they were made, since an Undo is of the last delete. One about the
- * same record waits for the one before it, and the same again before its answer is a double tap and goes once. What
+ * They go to Swift one at a time and in the order they were made. The last delete is the one that's offered back, until
+ * the answer to the next; Swift holds the ones before it too, for an Undo pressed in that moment or tried again. One about
+ * the same record waits for the one before it, and the same again before its answer is a double tap and goes once. What
  * fails is said about the record, whichever of the two it was, until one gets through or the person dismisses it: a
  * delete that comes after an Undo that failed is the one that counts.
  */
@@ -91,8 +92,8 @@ internal class Deletes(
             is BridgeResult.Ok -> {
                 model.settle(about)
                 when {
-                    // It isn't there to put back: deleted on another device too, or another delete came first. Asked
-                    // again it's the same.
+                    // It isn't there to put back: Swift has let go of it, with eight deleted since. Asked again it's the
+                    // same.
                     undone && !result.value.done -> {
                         model.say(about, AppProblem(BridgeProblem.InvalidInput, write = true, canTryAgain = false) {})
                     }

@@ -58,7 +58,7 @@ public final class LiftApp {
     var finished: [UUID: Finished] = [:]
     /// The summary Kotlin hasn't opened yet: of the session left past the window and closed when this handle read it, or found over.
     var pendingSummary: String?
-    /// What was deleted last and can be put back (`recordAnswerJSON`).
+    /// What was deleted lately and can be put back (`recordAnswerJSON`).
     var lastDeleted = LastDeleted()
     /// A closed session's file that couldn't be removed after its record was saved: tried again on the next call.
     var staleFileRemains = false
@@ -566,6 +566,17 @@ public final class LiftApp {
         revision += 1
         stale = true
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
+    }
+
+    /// Puts a deleted record back as it was stored, and counts the write. One that's there already isn't written.
+    func putBack(_ row: RecordVersion, now: Date) throws(LiftCoreError) {
+        do {
+            guard try database.putBack(row, now: now) else { return }
+        } catch {
+            throw LiftCoreError(error)
+        }
+        revision += 1
+        stale = true
     }
 
     /// The gym as changed, as iOS's `save(gym:)`: the later edit wins in the store, and the settings point at it.

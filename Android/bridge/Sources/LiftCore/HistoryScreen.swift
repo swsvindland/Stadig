@@ -134,7 +134,7 @@ struct DetailHeatView: Codable, Equatable {
     var rating: String?
 }
 
-/// Deletes a record, or puts back the one last deleted.
+/// Deletes a record, or puts one of the last eight deleted back.
 struct RecordRequest: Codable, Equatable {
     /// "delete" or "undo".
     var action: String
@@ -145,8 +145,8 @@ struct RecordRequest: Codable, Equatable {
 
 struct RecordAnswer: Codable, Equatable {
     var status: AppStatus
-    /// Whether it's so now: a record that's deleted and can be put back, or one that's back. False when there was nothing to delete, or no
-    /// Undo for that record any more; nothing was written then.
+    /// Whether it's so now: a record that's deleted and can be put back, or one that's there again. False when there was nothing to delete,
+    /// or it's deleted and no longer held for an Undo; nothing was written then.
     var done: Bool
 }
 
@@ -254,8 +254,11 @@ extension DetailSetView {
             case .fast: ("fast", nil)
             case .number(let number): ("number", number)
             }
+        // As its row draws it, as an exercise's best sets are.
+        let facts = SetLineFacts.value(
+            loadKg: set.loadKg, reps: set.reps, seconds: set.seconds, parts: set.parts, style: set.style, exercise: exercise, unit: unit)
         self.init(
-            badge: badge, number: number, line: try SetLineView(SetLineFacts.logged(set, exercise: exercise, unit: unit), plus: false, unit: unit),
+            badge: badge, number: number, line: try SetLineView(facts, plus: false, unit: unit),
             quiet: !set.kind.countsAsWork, rating: set.rating?.rawValue, ratingLabel: set.rating?.label,
             kindLabel: set.rating == nil && set.kind != .warmup ? set.kind.label : nil)
     }

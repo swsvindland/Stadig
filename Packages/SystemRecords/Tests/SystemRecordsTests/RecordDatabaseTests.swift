@@ -61,6 +61,39 @@ struct RecordDatabaseTests {
         #expect(try backup(database).records.first { $0.uuid == late.id }?.updatedAt == ms(t, 1001))
     }
 
+    /// Put back as it was stored: the record, its schema version and what this app doesn't read of it, past the deletion that stands.
+    @Test func aDeletedRecordIsPutBackAsItWasStored() throws {
+        let database = try RecordDatabase.inMemory()
+        let id = UUID()
+        // Written at version 1, by an app that also kept a tempo.
+        let payload = Data(#"{"id":"\#(id.uuidString)","reps":3,"tempo":{"down":2.5,"up":1},"title":"Row","updatedAt":\#(t.wholeMilliseconds)}"#.utf8)
+        let old = BackupRecord(kind: Lift.kind, uuid: id, updatedAt: t, schemaVersion: 1, payload: payload, deleted: false)
+        try database.importBackup(SystemJSON.encoder().encode(BackupFile(app: .liftTrack, created: t, records: [old], shared: [:])), app: .liftTrack)
+        let row = try #require(try database.row(kind: Lift.kind, id: id))
+        try database.delete(Lift.self, ids: [id], now: ms(t, 100))
+        #expect(try database.row(kind: Lift.kind, id: id)?.deleted == true)
+
+        // The clock says it's before the delete.
+        #expect(try database.putBack(row, now: ms(t, 50)))
+        #expect(try database.get(Lift.self, id: id) == Lift(id: id, name: "Row", reps: 3, updatedAt: ms(t, 101)))
+        let back = try #require(try backup(database).records.first)
+        #expect(back.schemaVersion == 1 && !back.deleted && back.updatedAt == ms(t, 101))
+        let stamped = String(decoding: payload, as: UTF8.self).replacing("\(t.wholeMilliseconds)", with: "\(ms(t, 101).wholeMilliseconds)")
+        #expect(String(decoding: back.payload, as: UTF8.self) == stamped)
+        // There already: whatever it is by now stays.
+        #expect(try !database.putBack(row, now: ms(t, 900)))
+        #expect(try backup(database).records.first?.updatedAt == ms(t, 101))
+    }
+
+    @Test func aRowThatIsntARecordIsntPutBack() throws {
+        let database = try RecordDatabase.inMemory()
+        for payload in ["", "[1]", "no"] {
+            let row = RecordVersion(kind: Lift.kind, uuid: UUID(), updatedAt: t, schemaVersion: 2, payload: Data(payload.utf8), deleted: false)
+            #expect(throws: SystemStoreError.self) { try database.putBack(row, now: t) }
+            #expect(try database.row(kind: row.kind, id: row.uuid) == nil)
+        }
+    }
+
     @Test func idsLeaveOutTheDeleted() throws {
         let database = try RecordDatabase.inMemory()
         #expect(try database.ids(Lift.self).isEmpty)

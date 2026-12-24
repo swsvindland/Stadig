@@ -149,7 +149,7 @@ data class DetailHeatView(
     val rating: String?,
 )
 
-/** Deletes a record, or puts back the one last deleted. */
+/** Deletes a record, or puts one of the last eight deleted back. */
 @Serializable
 data class RecordRequest(
     /** "delete" or "undo". */
@@ -163,8 +163,8 @@ data class RecordRequest(
 data class RecordAnswer(
     val status: AppStatus,
     /**
-     * Whether it's so now: a record that's deleted and can be put back, or one that's back. False when there was
-     * nothing to delete, or no Undo for that record any more; nothing was written then.
+     * Whether it's so now: a record that's deleted and can be put back, or one that's there again. False when there
+     * was nothing to delete, or it's deleted and no longer held for an Undo; nothing was written then.
      */
     val done: Boolean,
 )

@@ -55,7 +55,7 @@ extension LiftApp {
         measurementRefusals = DraftRefusals(id: id, refusals: refusals)
         // One sent before the delete was answered would put it back over its Undo: it's done with instead. So is one that changes nothing,
         // as one asked for again does.
-        let late = stored == nil && lastDeleted.held?.key == RecordKey(kind: .measurement, id: id)
+        let late = stored == nil && lastDeleted[RecordKey(kind: .measurement, id: id)] != nil
         if saves, !late, measurements != stored { try save([MeasurementRecord(measurements, updatedAt: moment.now)]) }
         return BridgeJSON.string(
             MeasurementScreen(

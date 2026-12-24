@@ -221,6 +221,24 @@ struct AnalysisTests {
         #expect(Analyst.strengthTrend(a) == .onPace)
     }
 
+    /// Two lifts whose trends cancel and one that climbs a little. Summed in any other order the little one is lost in the first's size,
+    /// and a dictionary's order is another each time.
+    @Test("the trend is summed over the lifts in one order")
+    func theTrendHasOneOrder() {
+        var a = Analyst.analyse(state([], today: Fixture.start))
+        func bests(_ e1rms: [Double]) -> [(day: Day, e1rm: Double)] {
+            e1rms.enumerated().map { (day: Fixture.start.adding(weeks: $0.offset), e1rm: $0.element) }
+        }
+        let huge = 0x1p60
+        for group in 0..<20 {
+            let lifts = [bests([1, 1, 1, huge]), bests([1, 3 * huge, 1, 1]), bests([1, 1, 1, 1.1])]
+            let ids = (1...3).map { "lift-\(group)-\($0)" }
+            a.bests = Dictionary(uniqueKeysWithValues: zip(ids, lifts))
+            a.history = Dictionary(uniqueKeysWithValues: ids.map { ($0, []) })
+            #expect(Analyst.strengthTrend(a) == .onPace, "\(ids)")
+        }
+    }
+
     @Test("a weight typed on today's tape beats an old one from Health, for strength and physique alike")
     func newestBodyweight() {
         let today = Fixture.start

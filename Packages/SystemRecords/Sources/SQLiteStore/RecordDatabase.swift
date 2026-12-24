@@ -259,6 +259,29 @@ public final class RecordDatabase {
         }
     }
 
+    /// A record's row as it's stored, whether it's deleted or not: what `putBack` takes.
+    public func row(kind: String, id: UUID) throws(SystemStoreError) -> RecordVersion? { try stored(kind: kind, id: id) }
+
+    /// Puts a deleted record back as `row` had it, which was read before the delete. It's stamped `now`, or a millisecond past the deletion
+    /// that stands if that's later, whoever made it. A live copy means it's back already, and is left alone. Whether it was written.
+    @discardableResult
+    public func putBack(_ row: RecordVersion, now: Date) throws(SystemStoreError) -> Bool {
+        var written = false
+        try transaction { () throws(SystemStoreError) in
+            let current = try stored(kind: row.kind, id: row.uuid)
+            if let current, !current.deleted { return }
+            let back: RecordVersion
+            do {
+                back = try row.restamped(RecordRules.changeStamp(now: now, after: max(current?.updatedAt ?? row.updatedAt, row.updatedAt)))
+            } catch {
+                throw SystemStoreError.database(code: 1, message: "Couldn't put a \(row.kind) back: \(String(describing: error))")
+            }
+            try write(back)
+            written = true
+        }
+        return written
+    }
+
     /// Removes every row of every kind.
     public func eraseAll() throws(SystemStoreError) {
         try transaction { () throws(SystemStoreError) in try connection.run("DELETE FROM record") }

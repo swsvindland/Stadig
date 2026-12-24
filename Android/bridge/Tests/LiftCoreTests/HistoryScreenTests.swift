@@ -161,6 +161,21 @@ extension LiftCoreSuites {
             #expect(line.kind == "load" && line.reps == 8 && line.parts.map(\.reps) == [6, 8] && line.parts.map(\.amount) == [80, 60])
         }
 
+        /// As its row draws it on iOS, and on the exercise's page: a set of a timed exercise has nothing after it.
+        @Test func aSetIsDrawnAsItsRowIs() throws {
+            let parts = [SetPart(loadKg: 0, reps: 6)]
+            var session = try Self.benched([])
+            session.exercises = [
+                ExerciseLog(
+                    slotID: UUID(), exerciseID: "plank",
+                    sets: [LoggedSet(exerciseID: "plank", date: session.start, loadKg: 0, reps: 10, rating: .orange, style: .restPause, parts: parts)]
+                )
+            ]
+            let app = try Today.setUp { try $0.save([session]) }
+            let line = try #require(try Self.detail(app, session.id).exercises.first?.sets.first).line
+            #expect(line.reps == 10 && line.parts.isEmpty)
+        }
+
         @Test func aWarmUpHasNoRatingOrLabel() throws {
             let set = try #require(try Self.sets(try Self.benched([try Self.set(.warmup, 60, 5)])).first)
             #expect(set.badge == "warmup" && set.rating == nil && set.ratingLabel == nil && set.kindLabel == nil)

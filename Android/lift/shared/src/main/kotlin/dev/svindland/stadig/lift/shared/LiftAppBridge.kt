@@ -200,8 +200,8 @@ interface LiftAppBridge {
     ): BridgeResult<SessionDetailScreen>
 
     /**
-     * Deletes a record, or puts back the one last deleted, which Swift keeps in memory until another is. Either can be asked again when
-     * its answer was lost: it's done once. See [RecordAnswer.done].
+     * Deletes a record, or puts one back: Swift keeps the last eight deleted, in memory. Either can be asked again when its answer was
+     * lost: it's done once. See [RecordAnswer.done].
      */
     suspend fun recordAnswer(
         request: RecordRequest,

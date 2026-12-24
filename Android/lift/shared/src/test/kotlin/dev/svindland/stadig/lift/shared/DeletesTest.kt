@@ -51,6 +51,81 @@ class DeletesTest {
 
     private val sent get() = fake.recordCalls.map { "${it.action} ${it.id}" }
 
+    /**
+     * Answers as Swift does: records that are there or deleted, and the last deletes held for their Undo. With one held,
+     * as Swift had it at first, the two tests that use this fail.
+     */
+    private fun answersAsSwift(vararg ids: String): MutableSet<String> {
+        val there = ids.toMutableSet()
+        val held = mutableListOf<String>()
+        fake.recordNow = { request ->
+            val id = request.id
+            when {
+                request.action == "delete" && there.remove(id) -> {
+                    held.remove(id)
+                    held += id
+                    if (held.size > HELD) held.removeAt(0)
+                    answer(done = true)
+                }
+
+                request.action == "undo" && held.remove(id) -> {
+                    there += id
+                    answer(done = true)
+                }
+
+                else -> {
+                    answer(done = false)
+                }
+            }
+        }
+        return there
+    }
+
+    /** The first's Undo is offered until the second delete's answer is in, and can be pressed when that has been made. */
+    @Test
+    fun undoPressedWhileTheNextDeleteIsOut() =
+        runTest {
+            open()
+            val there = answersAsSwift("a", "b")
+            val first = delete("a")
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.delete("session", "b")
+            advanceUntilIdle()
+            assertSame(first, model.deleted.value)
+            model.undo(first)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "delete b", "undo a"), sent)
+            assertEquals(setOf("a"), there)
+            assertNull(model.problem.value)
+            // And the second's is offered now.
+            model.undo(assertNotNull(model.deleted.value))
+            advanceUntilIdle()
+            assertEquals(setOf("a", "b"), there)
+            assertNull(model.problem.value)
+        }
+
+    /** What failed is said, another is deleted under it, and then the person presses Try again. */
+    @Test
+    fun anUndoIsTriedAgainAfterAnotherDelete() =
+        runTest {
+            open()
+            val there = answersAsSwift("a", "b")
+            val first = delete("a")
+            fake.recordAnswers += STORAGE
+            model.undo(first)
+            advanceUntilIdle()
+            delete("b")
+            assertNotNull(model.problem.value)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("delete a", "undo a", "delete b", "undo a"), sent)
+            assertEquals(setOf("a"), there)
+            assertNull(model.problem.value)
+            assertEquals("b", model.deleted.value?.id)
+        }
+
     @Test
     fun aDeleteIsSaidOnceItsIn() =
         runTest {
@@ -260,4 +335,9 @@ class DeletesTest {
             assertNull(model.problem.value)
             assertNull(model.deleted.value)
         }
+
+    private companion object {
+        /** `LiftApp.LastDeleted.most`. */
+        const val HELD = 8
+    }
 }

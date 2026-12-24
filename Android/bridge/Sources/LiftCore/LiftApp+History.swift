@@ -29,7 +29,7 @@ extension LiftApp {
         return BridgeJSON.string(try SessionDetailScreen(record, state, catalog: catalog, zone: moment.zone))
     }
 
-    /// Deletes a record, or puts back the one last deleted (a `RecordRequest`), as `BridgeJSON` of a `RecordAnswer`. Either can be asked
+    /// Deletes a record, or puts one of the last deleted back (a `RecordRequest`), as `BridgeJSON` of a `RecordAnswer`. Either can be asked
     /// again when its answer was lost: it's done once, and answered as done.
     public func recordAnswerJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
@@ -38,12 +38,19 @@ extension LiftApp {
         let kind: RecordKind = try Self.named(request.kind, "kind of record")
         let key = RecordKey(kind: kind, id: try Self.id(request.id, "record"))
         try restoreLive(moment)
+        _ = try current(moment)
         let done =
             switch action {
             case .delete: try delete(kind.type, key, moment)
             case .undo: try undo(key, moment)
             }
-        try refresh(moment)
+        do {
+            try refresh(moment)
+        } catch {
+            // It's written by now. A store that can't be read again is the next screen's to say: said here, the delete would look as if it
+            // hadn't been made, and nobody would be offered its Undo.
+            Self.log.error("Couldn't read again after a \(request.action, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
         return BridgeJSON.string(RecordAnswer(status: status(moment), done: done))
     }
 
@@ -70,36 +77,40 @@ extension LiftApp {
         var id: UUID
     }
 
-    /// The last delete and the last Undo, in memory. One value: whatever replaces the store's records whole (a backup restored, everything
-    /// erased) forgets it by making a new one, since an Undo after that would put a record back among others.
+    /// The last deletes, in memory, for their Undo. More than the last one: Kotlin offers the Undo of one until the answer to the next has
+    /// come, and one that failed can be tried again while it's said. One value: whatever replaces the store's records whole (a backup
+    /// restored, everything erased) forgets it by making a new one, since an Undo after that would put a record back among others.
     struct LastDeleted {
+        /// A photo is most of a megabyte, so not without end.
+        static let most = 8
+
         struct Held {
             var key: RecordKey
-            /// As it was stored, with what no screen reads of it.
-            var record: any StoredRecord
-            /// When the store has it deleted.
-            var deletedAt: Date
+            /// Its row before the delete, with what this version of the app doesn't read of it.
+            var row: RecordVersion
         }
 
-        /// Nil once it's back.
-        var held: Held?
-        /// The one last put back, until it's deleted again: an Undo of it has landed.
-        var putBack: RecordKey?
+        /// Oldest first.
+        private(set) var held: [Held] = []
+
+        subscript(key: RecordKey) -> RecordVersion? { held.first { $0.key == key }?.row }
+
+        mutating func hold(_ row: RecordVersion, _ key: RecordKey) {
+            forget(key)
+            held.append(Held(key: key, row: row))
+            if held.count > Self.most { held.removeFirst() }
+        }
+
+        mutating func forget(_ key: RecordKey) { held.removeAll { $0.key == key } }
     }
 
-    /// Whether the record is deleted and can be put back. The one held before it is let go only once this one's deletion is written.
+    /// Whether the record is deleted and can be put back. It's held only once its deletion is written.
     private func delete<Record: StoredRecord>(_ type: Record.Type, _ key: RecordKey, _ moment: Moment) throws(LiftCoreError) -> Bool {
-        let stored: Record?
-        do {
-            stored = try database.get(type, id: key.id)
-        } catch {
-            throw LiftCoreError(error)
-        }
-        guard let stored else { return lastDeleted.held?.key == key }
+        guard let row = try self.row(key), !row.deleted else { return lastDeleted[key] != nil }
+        // One a newer version of the app has saved isn't on any list here.
+        guard row.schemaVersion <= Record.schemaVersion else { return false }
         try delete(type, ids: [key.id], now: moment.now)
-        // The deletion's stamp is the store's sum (`RecordRules.deletionStamp`) over the same copy.
-        lastDeleted.held = .init(key: key, record: stored, deletedAt: RecordRules.changeStamp(now: moment.now, after: stored.updatedAt))
-        if lastDeleted.putBack == key { lastDeleted.putBack = nil }
+        lastDeleted.hold(row, key)
         if key.kind == .session {
             // Its summary would open on nothing, and a finish asked for again is answered from the store.
             if pendingSummary == key.id.uuidString { pendingSummary = nil }
@@ -108,21 +119,24 @@ extension LiftApp {
         return true
     }
 
-    /// Whether the record is back.
+    /// Whether the record is there. The person pressing Undo is the newest there is to go by, so it comes back whoever has deleted it, and
+    /// past that deletion: of two at one time a deletion is the one that stands, in a backup or on another device. A copy that's there
+    /// already, from an Undo before this one or from elsewhere, stays as it is.
     private func undo(_ key: RecordKey, _ moment: Moment) throws(LiftCoreError) -> Bool {
-        guard let held = lastDeleted.held, held.key == key else { return lastDeleted.putBack == key }
-        // Past the deletion, and not at it: of two at one time a deletion is the one that stands, in a backup or on another device.
-        let refusal = try putBack(held.record, RecordRules.changeStamp(now: moment.now, after: held.deletedAt))
-        lastDeleted.held = nil
-        // It was deleted again since, somewhere else, or the store has a copy from a newer version of the app: neither is this one's to undo.
-        guard refusal == nil else { return false }
-        lastDeleted.putBack = key
+        guard let deleted = lastDeleted[key] else {
+            let row = try self.row(key)
+            return row.map { !$0.deleted } ?? false
+        }
+        try putBack(deleted, now: moment.now)
+        lastDeleted.forget(key)
         return true
     }
 
-    private func putBack<Record: StoredRecord>(_ record: Record, _ time: Date) throws(LiftCoreError) -> LiftCoreError? {
-        var record = record
-        record.updatedAt = time
-        return try write([record])
+    private func row(_ key: RecordKey) throws(LiftCoreError) -> RecordVersion? {
+        do {
+            return try database.row(kind: key.kind.type.kind, id: key.id)
+        } catch {
+            throw LiftCoreError(error)
+        }
     }
 }
