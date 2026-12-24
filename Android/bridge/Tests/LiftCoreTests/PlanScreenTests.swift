@@ -129,7 +129,8 @@ extension LiftCoreSuites {
             #expect(try Self.plan(app).priorities == nil)
         }
 
-        /// A trip early in the block ends it there and counts as its deload. The block as stored isn't changed by it.
+        /// A trip early in the block ends it there and counts as its deload: twelve days with the ones to the Sunday, and one bar.
+        /// The block as stored isn't changed by it.
         @Test func aVacationMovesTheBlocksEnd() throws {
             let app = try Self.seeded()
             try Self.addTrainingBlock(app, from: Today.december(16))
@@ -138,8 +139,8 @@ extension LiftCoreSuites {
             try app.save([Today.lifeMode(.vacation, 23, 29)])
             let plan = try Self.plan(app)
             let after = try #require(plan.block)
-            #expect(after.end == "2027-01-03" && after.weeks == 3 && after.deloadReason?.hasPrefix("Your vacation comes early") == true)
-            #expect(after.bars.map(\.away) == [false, true, false] && after.bars.map(\.state) == ["now", "away", nil])
+            #expect(after.end == "2027-01-03" && after.weeks == 2 && after.deloadReason?.hasPrefix("Your vacation comes early") == true)
+            #expect(after.bars.map(\.away) == [false, true] && after.bars.map(\.state) == ["now", "away"])
             #expect(try Self.block(app).block.end.iso == before.end)
             let away = try #require(plan.life.first)
             #expect(plan.life.count == 1 && away.kind == "vacation" && away.start == "2026-12-23" && away.end == "2026-12-29")
