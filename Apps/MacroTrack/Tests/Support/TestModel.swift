@@ -2,6 +2,7 @@ import FoodDatabase
 import Foundation
 import HealthBridge
 import NutritionEngine
+import Observation
 import SystemCore
 import SystemStore
 
@@ -125,6 +126,15 @@ func eventually(timeout: Duration = .seconds(5), _ condition: () -> Bool) async 
         try? await Task.sleep(for: .milliseconds(20))
     }
     return true
+}
+
+/// The first value `read` has, woken by a change to what it reads rather than by the clock, however long
+/// that takes. Nil only once the test is cancelled, by a time limit of its own.
+func firstValue<Value: Sendable>(_ read: @escaping @MainActor @Sendable () -> Value?) async -> Value? {
+    for await value in Observations(read) {
+        if let value { return value }
+    }
+    return nil
 }
 
 extension TimeZone {

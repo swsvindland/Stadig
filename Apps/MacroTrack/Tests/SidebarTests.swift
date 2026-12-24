@@ -259,13 +259,15 @@ struct SidebarTests {
         #expect(model.entries(on: yesterday).count == 1)
     }
 
-    @Test func personalFoodsKnowWhenTheyWereLastLogged() async throws {
+    /// The personal foods are ranked in a task of utility priority, which a busy Mac may not start for
+    /// most of a minute, so the test waits for them to change, not for a time. The limit is only for a
+    /// model that never ranks them, which would hang it.
+    @Test(.timeLimit(.minutes(10))) func personalFoodsKnowWhenTheyWereLastLogged() async throws {
         let model = TestEnvironment().model()
         model.onboard()
         let banana = try model.entry(foodID: Foods.bananaID, grams: 120)
         model.log([banana])
-        for _ in 0..<200 where model.personalFood(Foods.bananaID) == nil { try await Task.sleep(for: .milliseconds(20)) }
-        let personal = try #require(model.personalFood(Foods.bananaID))
+        let personal = try #require(await firstValue { model.personalFood(Foods.bananaID) })
         // The store keeps whole milliseconds.
         let logged = try #require(personal.lastLogged)
         #expect(abs(logged.timeIntervalSince(banana.date)) < 0.001)
