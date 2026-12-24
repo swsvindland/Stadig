@@ -255,7 +255,7 @@ extension Bounds {
 extension LifeModeDraftView {
     init(_ period: LifeModePeriod, openEnded: Bool) {
         self.init(
-            id: period.id.uuidString, kind: LifeModeChoice.vacation.rawValue, start: period.start.iso, end: period.end?.iso, openEnded: openEnded,
+            id: period.id.uuidString, kind: LifeModeChoice(period.kind).rawValue, start: period.start.iso, end: period.end?.iso, openEnded: openEnded,
             crunch: nil, injury: nil, illness: nil)
         switch period.kind {
         case .vacation: break

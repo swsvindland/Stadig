@@ -135,8 +135,8 @@ struct ReplanPromptView: Codable, Equatable {
 /// What the header's menu has besides the life modes.
 struct PlanOptionsView: Codable, Equatable {
     var planNextBlock: Bool
-    /// What a replan is there: "waiting" rebuilds the next block, "startNext" starts it, "thisBlock" rebuilds this one. Nil when it isn't
-    /// offered.
+    /// What a replan is there (`ReplanTarget.Offer`): "waiting" rebuilds the next block, "startNext" starts it, "thisBlock" rebuilds this
+    /// one. Nil when it isn't offered.
     var replan: String?
     /// "Prioritise automatically".
     var autoPrioritise: Bool

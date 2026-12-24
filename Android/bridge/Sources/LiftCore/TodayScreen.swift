@@ -290,21 +290,19 @@ extension TodayScreen {
 extension LifeModeBannerView {
     init(_ period: LifeModePeriod) {
         self.init(
-            id: period.id.uuidString, kind: "vacation", until: period.end?.iso, parts: [], severity: nil, crunchMinutes: nil, equipment: nil,
+            id: period.id.uuidString, kind: LifeModeChoice(period.kind).rawValue, until: period.end?.iso, parts: [], severity: nil,
+            crunchMinutes: nil, equipment: nil,
             exempt: nil, illness: nil, illnessLabel: nil)
         switch period.kind {
         case .vacation: break
         case .crunch(let dials):
-            kind = "crunch"
             crunchMinutes = dials.minutesAvailable
             equipment = dials.equipment.label
             exempt = dials.exemptFromDiscipline
         case .injury(let injury):
-            kind = "injury"
             parts = injury.parts.map(\.label)
             severity = injury.severity.label
         case .illness(let illness):
-            kind = "illness"
             self.illness = illness.rawValue
             illnessLabel = illness.label
         }

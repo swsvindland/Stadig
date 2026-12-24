@@ -5,15 +5,16 @@ import LiftEngine
 import SystemCore
 
 extension LiftApp {
-    /// Plan, as `BridgeJSON` of a `PlanScreen`. Nothing is saved, except a session left open for hours that this call finds.
+    /// Plan, as `BridgeJSON` of a `PlanScreen`. Asking saves nothing, but the handle's first call, which this can be, puts things in
+    /// order once, as `todayJSON` says.
     public func planJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
         return BridgeJSON.string(PlanScreen(try current(moment), catalog: catalog, moment: moment, sessionRunning: live != nil))
     }
 
-    /// A day of a block in full, as `BridgeJSON` of a `PlanDayScreen`, whose day is nil when the block or the day has gone. Nothing is
-    /// saved, as above.
+    /// A day of a block in full, as `BridgeJSON` of a `PlanDayScreen`, whose day is nil when the block or the day has gone. Asking
+    /// saves nothing, as above.
     public func planDayJSON(mesocycleID: String, dayID: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let (blockID, dayID) = (try Self.id(mesocycleID, "block"), try Self.id(dayID, "day"))
@@ -23,7 +24,7 @@ extension LiftApp {
 
     /// What a lift in a block can be swapped for until the block ends (a `ProgramSwapRequest`), as `BridgeJSON` of a `ProgramSwapScreen`.
     /// It goes by the person's usual gym, which the block outlasts any other in; a running session's own list (`swapJSON`) goes by
-    /// today's. Nothing is saved, as above.
+    /// today's. Asking saves nothing, as above.
     public func programSwapJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: ProgramSwapRequest = try Self.decode(requestJSON)
@@ -72,7 +73,7 @@ extension PlanScreen {
             prompt: nil, replan: nil,
             options: PlanOptionsView(
                 planNextBlock: nextBlockOffered,
-                replan: PlanFacts.offersReplan(replan, nextBlockOffered: nextBlockOffered) ? replan.map(PlanOptionsView.token) : nil,
+                replan: PlanFacts.offersReplan(replan, nextBlockOffered: nextBlockOffered) ? replan?.offer.rawValue : nil,
                 autoPrioritise: state.settings.autoPrioritise),
             priorities: nil, week: nil,
             life: PlanFacts.lifeRows(state.lifeModes, today: today).map(PlanLifeRow.init))
@@ -83,8 +84,9 @@ extension PlanScreen {
             bars: PlanFacts.weekBars(block, today: today, vacations: PlanFacts.vacations(state.lifeModes, today: today)),
             week: PlanFacts.week(of: block, today: today), heat: state.heat(after: mesocycle), snapshot: snapshot, catalog: catalog)
         prompt = analysis.nextBlockPrompt(today: today).map(NextBlockPromptView.init)
-        if let replan, !replan.drift.isEmpty {
-            self.replan = ReplanPromptView(waiting: replan.waiting, fromToday: replan.start == today, reasons: replan.drift.map(\.text))
+        if let replan, replan.outOfStep {
+            self.replan = ReplanPromptView(
+                waiting: replan.waiting, fromToday: replan.startsToday(today), reasons: replan.drift.map(\.text))
         }
         if PlanFacts.showsPriorities(mesocycle) {
             priorities = PlanFacts.priorities(mesocycle, analysis: analysis)
@@ -151,13 +153,6 @@ extension NextBlockPromptView {
     }
 }
 
-extension PlanOptionsView {
-    fileprivate static func token(_ target: ReplanTarget) -> String {
-        if target.waiting { return "waiting" }
-        return target.plansNext ? "startNext" : "thisBlock"
-    }
-}
-
 extension PlanSessionRow {
     fileprivate init(_ row: WeekSession) {
         let state =
@@ -174,14 +169,8 @@ extension PlanSessionRow {
 
 extension PlanLifeRow {
     fileprivate init(_ period: LifeModePeriod) {
-        let kind: LifeModeChoice =
-            switch period.kind {
-            case .vacation: .vacation
-            case .crunch: .crunch
-            case .injury: .injury
-            case .illness: .illness
-            }
-        self.init(periodID: period.id.uuidString, kind: kind.rawValue, start: period.start.iso, end: period.end?.iso)
+        self.init(
+            periodID: period.id.uuidString, kind: LifeModeChoice(period.kind).rawValue, start: period.start.iso, end: period.end?.iso)
     }
 }
 

@@ -505,7 +505,8 @@ extension LiftCoreSuites {
             #expect(try !Self.plan(try Today.beforeTheQuestion(savingGym: true)).canStartAssessment)
         }
 
-        /// What was found for the person who was there goes with them.
+        /// What's kept beside the analysis, the replan and the sauna, is cleared with the profile. The block and the settings are still in
+        /// the store, so keeping either would go on offering it to nobody.
         @Test func aDeletedProfileLeavesNothingOffered() throws {
             let app = try Self.seeded { $0.gymSauna = true }
             try Self.addTrainingBlock(app, from: Today.december(16))

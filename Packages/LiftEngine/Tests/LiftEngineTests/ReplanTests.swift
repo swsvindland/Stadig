@@ -291,6 +291,30 @@ struct ReplanTests {
         #expect(effect(from: wednesday, deload: block) == .afterDeload)
     }
 
+    @Test("What a replan is offered as: the waiting block rebuilt, the next one started, or this one rebuilt")
+    func theOfferIsSaidOnce() {
+        let block = plan(Fixture.profile(), start: monday, phases: [], loadingWeeks: 4)
+        func offer(waiting: Bool = false, deload: Mesocycle? = nil) -> ReplanTarget.Offer {
+            ReplanTarget(mesocycle: block, start: monday, waiting: waiting, drift: [], deload: deload).offer
+        }
+        #expect(offer() == .thisBlock)
+        #expect(offer(waiting: true) == .waiting)
+        #expect(offer(deload: block) == .startNext)
+        #expect(offer(waiting: true, deload: block) == .waiting, "it's planned already, whichever day it comes forward to")
+    }
+
+    @Test("Out of step only when something moved, and from today only when it starts today")
+    func outOfStepAndFromToday() {
+        let block = plan(Fixture.profile(), start: monday, phases: [], loadingWeeks: 4)
+        let wednesday = monday.adding(days: 2)
+        var target = ReplanTarget(mesocycle: block, start: wednesday, waiting: false, drift: [])
+        #expect(!target.outOfStep, "still there for what Stadig Lift can't tell")
+        target.drift = [.days(planned: 4, now: 5)]
+        #expect(target.outOfStep)
+        #expect(target.startsToday(wednesday))
+        #expect(!target.startsToday(monday.adding(days: 1)), "tomorrow, after today's session")
+    }
+
     @Test("Stamped, the records are as they were but for the time they're saved")
     func stampedKeepsTheRecordsAndSetsTheirTime() {
         let profile = Fixture.profile()

@@ -82,13 +82,17 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<CheckInScreen>
 
-    /** Plan for the moment and zone: the block, this week, what's offered and the life modes. Saves nothing. */
+    /**
+     * Plan for the moment and zone: the block, this week, what's offered and the life modes. Asking saves nothing of its own. The
+     * first call after opening, whichever it is, can: it closes a session left open for hours and moves blocks to end on a Sunday,
+     * and each moves the revision.
+     */
     suspend fun plan(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<PlanScreen>
 
-    /** A day of the block [mesocycleId] in full, with no [PlanDayScreen.day] once either has gone. Saves nothing. */
+    /** A day of the block [mesocycleId] in full, with no [PlanDayScreen.day] once either has gone. Asking saves nothing, as for [plan]. */
     suspend fun planDay(
         mesocycleId: String,
         dayId: String,
@@ -96,7 +100,7 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<PlanDayScreen>
 
-    /** What a lift in the block can be swapped for until the block ends, in the person's usual gym. Saves nothing. */
+    /** What a lift in the block can be swapped for until the block ends, in the person's usual gym. Asking saves nothing, as for [plan]. */
     suspend fun programSwap(
         request: ProgramSwapRequest,
         nowMillis: Long,

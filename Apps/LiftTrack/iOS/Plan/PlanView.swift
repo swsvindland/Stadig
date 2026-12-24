@@ -320,7 +320,7 @@ struct PlanView: View {
     /// or Stadig Macro's plan moved. Each said, with the way to rebuild it.
     @ViewBuilder
     private var replanPrompt: some View {
-        if let target = model.replanTarget, !target.drift.isEmpty {
+        if let target = model.replanTarget, target.outOfStep {
             VStack(alignment: .leading, spacing: 10) {
                 Text(target.waiting ? "The next block is out of step" : "This block is out of step").font(.headline).foregroundStyle(Ink.text)
                 VStack(alignment: .leading, spacing: 6) {
@@ -343,13 +343,16 @@ struct PlanView: View {
     }
 
     private func replanMenuLabel(_ target: ReplanTarget) -> String {
-        if target.waiting { return "Replan the next block" }
-        return target.plansNext ? "Start the next block" : "Replan this block"
+        switch target.offer {
+        case .waiting: "Replan the next block"
+        case .startNext: "Start the next block"
+        case .thisBlock: "Replan this block"
+        }
     }
 
     private func replanLabel(_ target: ReplanTarget) -> String {
         if target.waiting { return "Replan the next block" }
-        return target.start == model.today ? "Replan from today" : "Replan from tomorrow"
+        return target.startsToday(model.today) ? "Replan from today" : "Replan from tomorrow"
     }
 
     @ViewBuilder
@@ -550,7 +553,7 @@ struct DayDetail: View {
                     // Mobility is optional and after the hour, so it reads as the sauna's card does.
                     ForEach(PlanFacts.cards(day)) { block in
                         RowCard(
-                            title: block.kind.label, detail: block.kind == .cooldown ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
+                            title: block.kind.label, detail: block.kind.isOptionalExtra ? "Optional · \(block.minutes) min" : "\(block.minutes) min",
                             minHeight: 48
                         ) {
                             ForEach(block.slots) { slot in row(slot, setLine: setLines[slot.id]) }

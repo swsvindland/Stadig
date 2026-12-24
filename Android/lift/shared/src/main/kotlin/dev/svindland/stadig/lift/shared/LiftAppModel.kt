@@ -314,7 +314,10 @@ class LiftAppModel(
         return result
     }
 
-    /** Plan, with the clock and zone of now. Nothing Plan asks here saves anything, so the state doesn't move. */
+    /**
+     * Plan, with the clock and zone of now. The state doesn't move: asking changes nothing the person has. What Swift puts in order on
+     * its first call it does for the status this model reads as it's made, and that answer sets the state.
+     */
     suspend fun plan(): BridgeResult<PlanScreen> {
         val zoneId = knownZone()
         return bridge.plan(clock(), zoneId)
