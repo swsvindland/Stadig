@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.shared.SetLineView
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
@@ -178,6 +180,7 @@ class SessionPageTest {
         failFirst: Boolean = false,
         fontScale: Float? = null,
         sessionAt: String? = null,
+        phone: State<Phone>? = null,
         showing: (LiveView) -> LiveView = { it },
     ) {
         val made = built(sessionAt)
@@ -185,17 +188,21 @@ class SessionPageTest {
         if (failFirst) checkNotNull(bridge).failing.set(true)
         rule.setContent {
             val base = LocalDensity.current
+            val on = phone?.value
             CompositionLocalProvider(
-                LocalDensity provides if (fontScale == null) base else Density(base.density, fontScale),
+                LocalDensity provides
+                    Density(on?.density ?: base.density, on?.fontScale ?: fontScale ?: base.fontScale),
             ) {
                 StadigTheme(accent = Ink.lift) {
                     val session =
                         viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) }
-                    SessionPage(
-                        session,
-                        onMinimize = {},
-                        onExercise = {},
-                    )
+                    Box(if (on == null) Modifier else Modifier.requiredWidth(on.width.dp)) {
+                        SessionPage(
+                            session,
+                            onMinimize = {},
+                            onExercise = {},
+                        )
+                    }
                 }
             }
         }
@@ -559,7 +566,16 @@ class SessionPageTest {
 
     @Test
     fun atTwiceTheFontAnExerciseLookedAtIsNotCutOff() {
-        hostPage(fontScale = 2f, sessionAt = "rest")
+        // A name with as long a word as any in front, which the bar has to have room for.
+        hostPage(
+            fontScale = 2f,
+            sessionAt = "rest",
+            showing = { live ->
+                live.copy(
+                    look = live.look?.let { it.copy(back = it.back.copy(name = "Conventional Deadlift")) },
+                )
+            },
+        )
         waitFor("rest.clock")
         rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
         waitFor("session.backToCurrent")
@@ -583,8 +599,18 @@ class SessionPageTest {
     @Test
     fun aSetWithDropsIsNotCutOff() = dropsAreNotCut(fontScale = 1f)
 
-    /** Drop sets in every place a row has: done with a rating beside them, up next, and to come, as a rep-out, with the longest chip. */
-    private fun withDrops(live: LiveView): LiveView {
+    @Test
+    fun atTwiceTheFontAnOrdinarySetIsOneLine() = ordinarySetsAreOneLine(2f)
+
+    /** A rep-out has the longest chip, and gives it the line under its own where there isn't room for both. */
+    @Test
+    fun anOrdinarySetIsOneLineAndNotMadeSmall() = ordinarySetsAreOneLine(1f, 1.3f)
+
+    /** [lines] in every place a row has: done with a rating beside them, up next, and to come, as a rep-out, with the longest chip. */
+    private fun withSets(
+        live: LiveView,
+        lines: List<SetLineView>,
+    ): LiveView {
         val focus = live.focus ?: return live
         val row =
             focus.sets.first().copy(
@@ -606,36 +632,65 @@ class SessionPageTest {
         val sets =
             rows
                 .flatMap { of ->
-                    DROP_SETS.map { of.copy(line = it.copy(plus = of.chip != null)) }
+                    lines.map { of.copy(line = it.copy(plus = of.chip != null)) }
                 }.mapIndexed { index, set ->
                     set.copy(setID = "$index", number = index + 1)
                 }
         return live.copy(focus = focus.copy(warmups = null, sets = sets))
     }
 
-    private fun dropsAreNotCut(fontScale: Float) {
-        hostPage(fontScale = fontScale, sessionAt = "rest", showing = ::withDrops)
+    /** The third exercise looked at: another one's sets have the page to themselves, without the dock. */
+    private fun lookAtTheThird() {
         waitFor("rest.clock")
-        // Another exercise's sets have the page to themselves, without the dock.
         rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
         waitFor("session.backToCurrent")
         rule.waitUntil("the dock is folded away", 10_000) { !exists("session.dock") }
+    }
+
+    private fun dropsAreNotCut(fontScale: Float) {
+        hostPage(fontScale = fontScale, sessionAt = "rest", showing = { withSets(it, DROP_SETS) })
+        lookAtTheThird()
         for ((tag, count) in listOf("session.loggedSet" to 4, "session.setRow" to 4)) {
             assertEquals(count, rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size)
             for (index in 0 until count) {
                 assertEquals("The drops are said", 2, rule.drawn(tag, index).count { it == '→' })
                 rule.assertTextsUncut(tag, index)
-                val broken = linesAfterTheFirst(tag, index).filter { it != '→' }
-                assertEquals("A line starts at a drop", emptyList<Char>(), broken)
+                val value = value(tag, index)
+                val starts = (1 until value.lineCount).map { value.layoutInput.text[value.getLineStart(it)] }
+                assertEquals("A line starts at a drop", emptyList<Char>(), starts.filter { it != '→' })
             }
         }
     }
 
-    /** What each line of the set's value but the first starts with. */
-    private fun linesAfterTheFirst(
+    /** Every one of [EVERYDAY_SETS] in every row, on each phone: whole, on one line, and no smaller than [leastFigure]. */
+    private fun ordinarySetsAreOneLine(vararg scales: Float) {
+        val phone = mutableStateOf(Phone(320, 1f, scales.first()))
+        hostPage(sessionAt = "rest", phone = phone, showing = { withSets(it, EVERYDAY_SETS) })
+        lookAtTheThird()
+        val wrong = mutableListOf<String>()
+        for (on in phones(*scales)) {
+            phone.value = on
+            rule.waitForIdle()
+            for (tag in listOf("session.loggedSet", "session.setRow")) {
+                val count = 2 * EVERYDAY_SETS.size
+                assertEquals(count, rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size)
+                for (index in 0 until count) {
+                    val value = value(tag, index)
+                    val said = value.layoutInput.text.text
+                    if (value.lineCount > 1) wrong += "$on, $tag $index: ${brokenWords(value).ifEmpty { listOf(said) }}"
+                    if (isCut(value)) wrong += "$on, $tag $index: '$said' is cut"
+                    if (!isAtLeast(value, leastFigure(on.fontScale))) wrong += "$on, $tag $index: '$said' is small"
+                }
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** How the set's value, the one text of the row with a "×", is laid out. */
+    private fun value(
         tag: String,
         index: Int,
-    ): List<Char> {
+    ): TextLayoutResult {
         val laidOut = mutableListOf<TextLayoutResult>()
 
         fun walk(node: SemanticsNode) {
@@ -644,8 +699,7 @@ class SessionPageTest {
             node.children.forEach(::walk)
         }
         walk(rule.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode())
-        val value = laidOut.single { '→' in it.layoutInput.text }
-        return (1 until value.lineCount).map { value.layoutInput.text[value.getLineStart(it)] }
+        return laidOut.single { '×' in it.layoutInput.text }
     }
 
     /** A session can hold the same exercise twice: the page has arrived when it shows the item tapped, not one with its name. */

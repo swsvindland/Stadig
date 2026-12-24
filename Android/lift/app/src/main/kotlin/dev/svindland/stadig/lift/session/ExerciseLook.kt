@@ -89,7 +89,7 @@ internal fun BackToCurrent(
         }
     val hint =
         stringResource(if (back.state == BackState.Done) R.string.dock_every_set_done else R.string.session_back_hint)
-    Row(
+    val bar =
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
@@ -100,57 +100,97 @@ internal fun BackToCurrent(
             .clickable(role = Role.Button, onClick = onBack)
             // The countdown is in the name, not a state: a state that changes by the second is said by the second.
             .spokenAs(nameAndHint(label, hint))
-            .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Eyebrow(
-                stringResource(
-                    when (back.state) {
-                        BackState.Now -> R.string.session_now
-                        BackState.UpNext -> R.string.session_up_next
-                        BackState.Done -> R.string.dock_every_set_done
-                    },
-                ),
-                color = LocalAccent.current.resolve(),
-            )
-            BasicText(
-                back.name,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style =
-                    TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink.text.resolve(),
-                    ),
-            )
-            if (clock != null) {
-                BasicText(
-                    clock,
-                    style =
-                        TextStyle(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum",
-                            color = Ink.text2.resolve(),
-                        ),
-                )
+            .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
+    if (largeText()) {
+        // The name has the bar's whole width: beside the way back, "Conventional" is broken in two on a narrow phone.
+        Column(bar, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StateOf(back.state, Modifier.weight(1f))
+                BackWords()
             }
+            BackName(back.name, clock)
         }
-        IconWords(
-            stringResource(R.string.session_back),
-            icon = DesignR.drawable.ic_turn_back,
-            modifier =
-                Modifier
-                    .heightIn(min = 36.dp)
-                    .clip(CircleShape)
-                    .background(Ink.raised.resolve())
-                    .padding(horizontal = 14.dp),
+    } else {
+        Row(
+            bar,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                StateOf(back.state)
+                BackName(back.name, clock)
+            }
+            BackWords()
+        }
+    }
+}
+
+/** Where the exercise in front of you stands: "Now", "Up next", or every set done. */
+@Composable
+private fun StateOf(
+    state: BackState,
+    modifier: Modifier = Modifier,
+) {
+    Eyebrow(
+        stringResource(
+            when (state) {
+                BackState.Now -> R.string.session_now
+                BackState.UpNext -> R.string.session_up_next
+                BackState.Done -> R.string.dock_every_set_done
+            },
+        ),
+        modifier,
+        color = LocalAccent.current.resolve(),
+    )
+}
+
+/** Its name, and the rest's countdown under it while the dock isn't there to show it. */
+@Composable
+private fun BackName(
+    name: String,
+    clock: String?,
+) {
+    BasicText(
+        name,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style =
+            TextStyle(
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink.text.resolve(),
+            ),
+    )
+    if (clock != null) {
+        BasicText(
+            clock,
+            style =
+                TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    color = Ink.text2.resolve(),
+                ),
         )
     }
+}
+
+@Composable
+private fun BackWords() {
+    IconWords(
+        stringResource(R.string.session_back),
+        icon = DesignR.drawable.ic_turn_back,
+        modifier =
+            Modifier
+                .heightIn(min = 36.dp)
+                .clip(CircleShape)
+                .background(Ink.raised.resolve())
+                .padding(horizontal = 14.dp),
+    )
 }
 
 /** The time left of [rest], as the dock's clock says it. */

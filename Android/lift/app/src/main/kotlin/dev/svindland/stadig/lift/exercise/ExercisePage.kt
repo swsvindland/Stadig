@@ -58,7 +58,7 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
-import dev.svindland.stadig.lift.session.Value
+import dev.svindland.stadig.lift.session.ValueLine
 import dev.svindland.stadig.lift.session.largeText
 import dev.svindland.stadig.lift.shared.BestSetView
 import dev.svindland.stadig.lift.shared.BestSetsView
@@ -112,7 +112,8 @@ internal fun ExercisePage(
             ) {
                 if (state.problem != null) Unread(model::retry)
                 if (screen != null) {
-                    Page(screen, ruleOut = { period, out -> if (onTop()) model.ruleOut(period, out) }, onExercise)
+                    val ruleOut = { period: String, out: Boolean -> if (onTop()) model.ruleOut(period, out) }
+                    Page(screen, onTop, ruleOut, onExercise)
                 }
             }
         }
@@ -171,6 +172,7 @@ private fun Unread(onRetry: () -> Unit) {
 @Composable
 private fun ColumnScope.Page(
     screen: ExerciseScreen,
+    onTop: () -> Boolean,
     ruleOut: (periodID: String, out: Boolean) -> Unit,
     onExercise: (String) -> Unit,
 ) {
@@ -178,7 +180,7 @@ private fun ColumnScope.Page(
     Header(screen, across)
     if (screen.steps.isNotEmpty()) {
         ExerciseSteps(screen.steps, across)
-        DrawingCredit(across.padding(horizontal = 4.dp))
+        DrawingCredit(onTop, across.padding(horizontal = 4.dp))
     }
     // Set aside, or an injury's say, matters before anything else; where it is in the block is a quiet line further down.
     val standing: @Composable () -> Unit = { screen.standing?.let { StandingCard(it, ruleOut, across) } }
@@ -374,29 +376,19 @@ private fun BestSets(
 private fun BestSet(best: BestSetView) {
     val runs = LiveText.setLineRuns(best.line, strings(), numberLocale())
     val day = DayText.dayAndMonth(best.day, dayPatterns(), textLocale())
-    val date: @Composable () -> Unit = {
-        BasicText(day, style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()))
-    }
-    val row =
+    ValueLine(
+        runs,
+        quiet = false,
+        gap = 8.dp,
         Modifier
             .fillMaxWidth()
             .heightIn(min = 36.dp)
             .testTag("library.bestSet")
             .semantics(mergeDescendants = true) {}
-    if (largeText()) {
-        Column(row.padding(vertical = 6.dp)) {
-            Value(runs, quiet = false, Modifier)
-            date()
-        }
-    } else {
-        Row(
-            row,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Value(runs, quiet = false, Modifier.weight(1f))
-            date()
-        }
+            // Inside the 36 dp: a line of the ordinary size is no taller for it, and a date under its set keeps clear of the next.
+            .padding(vertical = 6.dp),
+    ) {
+        BasicText(day, style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Ink.text3.resolve()))
     }
 }
 

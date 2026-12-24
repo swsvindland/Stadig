@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -422,6 +423,25 @@ class ExercisePageTest {
         assertEquals(emptyList<String>(), given())
     }
 
+    /** Nor does a link in its credit put the browser over the session. */
+    @Test
+    fun aPageOnItsWayOutOpensNoBrowser() {
+        val browser = Browser().also(instrumentation::addMonitor)
+        this.browser = browser
+        seed("-startSession")
+        rule.setContent { host.Pages(TodayKey, SessionKey, ExerciseKey("cat-cow")) }
+        waitFor("settings.drawingCredit")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("library.close").performClick()
+        rule.mainClock.advanceTimeBy(FADING)
+        val link = creditText().let { it.getLinkAnnotations(0, it.length).first().item as LinkAnnotation.Url }
+        rule.runOnUiThread { follow(link) }
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil("the page goes", 15_000) { !exists("library.detail") }
+        assertEquals(emptyList<String>(), browser.asked.map { it.dataString })
+    }
+
     /** Where the middle of [tag] is in the host, which fills the window. */
     private fun middle(tag: String): Offset {
         val corner =
@@ -582,6 +602,30 @@ class ExercisePageTest {
 
     @Test
     fun atTwiceTheFontADrillIsNotCutOnANarrowPhone() = nothingIsCut("worlds-greatest-stretch", width = 320.dp)
+
+    /** A date goes under its set wherever there's no room beside it, and keeps clear of the line below at any size of text. */
+    @Test
+    fun aBestSetsDateKeepsClearOfTheLineUnderIt() {
+        bridge.made = ::withDrops
+        seed()
+        val font = mutableStateOf(1f)
+        rule.setContent { host.Pages(TodayKey, ExerciseKey(SQUAT), width = 320.dp, fontScale = font.value) }
+        waitFor("library.bestSets")
+        var under = 0
+        for (scale in listOf(1f, 1.3f, 1.4f, 2f)) {
+            font.value = scale
+            rule.waitForIdle()
+            val rows = rule.onAllNodesWithTag("library.bestSet", useUnmergedTree = true)
+            for (index in rows.fetchSemanticsNodes().indices) {
+                val row = rows[index].performScrollTo().fetchSemanticsNode()
+                val (value, date) = row.children.map(::unclipped)
+                if (date.top >= value.bottom) under++
+                val clear = unclipped(row).bottom - maxOf(value.bottom, date.bottom)
+                assertTrue("At $scale, set $index is $clear dp from the line", clear >= 5f)
+            }
+        }
+        assertTrue("Some dates are under their sets", under > 0)
+    }
 
     /** The page with drop sets for the lift's best. */
     private fun withDrops(screen: ExerciseScreen): ExerciseScreen {
