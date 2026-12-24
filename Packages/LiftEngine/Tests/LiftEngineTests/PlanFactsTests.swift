@@ -91,7 +91,7 @@ struct PlanFactsTests {
     }
 
     @Test func aBlockFromAFridayHasEachWeekOnce() {
-        for (day, now) in [(4, 4), (5, 4), (10, 5), (11, 5), (13, 5), (14, 6), (17, 6), (20, 6)] {
+        for (day, now) in [(1, 4), (3, 4), (4, 5), (10, 5), (11, 5), (13, 5), (14, 6), (17, 6), (20, 6)] {
             let day = Day(year: 2026, month: 12, day: day)
             let bars = PlanFacts.weekBars(fromAFriday, today: day, vacations: [])
             #expect(bars.map(\.number) == [1, 2, 3, 4, 5, 6] && bars.map(\.deload) == [false, false, false, false, false, true], "\(day)")
