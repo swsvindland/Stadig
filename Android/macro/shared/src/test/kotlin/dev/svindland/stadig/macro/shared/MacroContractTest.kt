@@ -55,6 +55,21 @@ class MacroContractTest {
     }
 
     @Test
+    fun theComposersRequestsMatch() {
+        assertMatches("macro-composer-request.json", ComposerFixtures.TYPED_ON)
+        assertMatches("macro-composer-log.json", ComposerFixtures.LOG)
+    }
+
+    @Test
+    fun whatsTypedMatches() {
+        assertMatches("macro-composer.json", ComposerFixtures.TYPED)
+        assertMatches("macro-composer-logged.json", ComposerFixtures.LOGGED)
+    }
+
+    @Test
+    fun anEmptyFieldMatches() = assertMatches("macro-composer-empty.json", ComposerFixtures.EMPTY)
+
+    @Test
     fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
 
     @Test

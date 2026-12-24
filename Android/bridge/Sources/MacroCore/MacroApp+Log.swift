@@ -414,13 +414,19 @@ extension MacroApp {
     /// The now line of a visit to today, taken by the first call of it.
     func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowLine {
         if let held = nowChips.held(visit: visit, day: moment.today) { return held }
-        let made = analysed?.ranking
-        let ranking = made.flatMap { abs(moment.now.timeIntervalSince($0.at)) < Ranking.lasts ? $0 : nil } ?? Ranking(records, moment)
-        analysed?.ranking = ranking
+        let ranking = ranking(records, moment)
         let line = NowLine(
             at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: records.foodLog.eaten,
             logged: records.entries(on: moment.today), today: moment.today, calendar: moment.calendar)
         nowChips.take(NowChips.Line(visit: visit, day: moment.today, line: line))
         return line
+    }
+
+    /// What's worth logging again about now: the last ranking, or a new one once that's from another time of day.
+    func ranking(_ records: MacroRecords, _ moment: Moment) -> Ranking {
+        if let made = analysed?.ranking, abs(moment.now.timeIntervalSince(made.at)) < Ranking.lasts { return made }
+        let ranking = Ranking(records, moment)
+        analysed?.ranking = ranking
+        return ranking
     }
 }

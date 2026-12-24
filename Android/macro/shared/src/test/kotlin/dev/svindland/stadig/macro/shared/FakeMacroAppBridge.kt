@@ -22,6 +22,13 @@ class FakeMacroAppBridge : MacroAppBridge {
     val settleAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
     val dayAnswers = ArrayDeque<BridgeResult<MacroLogDay>>()
 
+    val composerAnswers = ArrayDeque<BridgeResult<MacroComposerScreen>>()
+
+    /** What a [composer] call answers when nothing is queued for it. */
+    var composerOf: ((MacroComposerRequest) -> MacroComposerScreen)? = null
+
+    val composerLogAnswers = ArrayDeque<BridgeResult<MacroComposerLogged>>()
+
     /** The answers of [logAgain], [deleteFoods] and [undo], in the order they're called. */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
@@ -35,6 +42,10 @@ class FakeMacroAppBridge : MacroAppBridge {
     val todayCalls = mutableListOf<CallMoment>()
     val settleCalls = mutableListOf<CallMoment>()
     val dayCalls = mutableListOf<Pair<MacroLogRequest, CallMoment>>()
+
+    val composerCalls = mutableListOf<Pair<MacroComposerRequest, CallMoment>>()
+    val composerLogCalls = mutableListOf<Pair<MacroComposerLog, CallMoment>>()
+    var released = 0
 
     /** What [logAgain], [deleteFoods] and [undo] were called with (a request, or a token), in order, and when. */
     val writes = mutableListOf<Pair<Any, CallMoment>>()
@@ -63,6 +74,12 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next call for a day of the log waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var dayHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for what's typed waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var composerHold: CompletableDeferred<Unit>? = null
+
+    /** The next log from a composer waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var composerLogHold: CompletableDeferred<Unit>? = null
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var writeHold: CompletableDeferred<Unit>? = null
@@ -160,6 +177,39 @@ class FakeMacroAppBridge : MacroAppBridge {
         val answer = checkNotNull(dayAnswers.removeFirstOrNull()) { "No day queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun composer(
+        request: MacroComposerRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroComposerScreen> {
+        composerCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = composerHold
+        composerHold = null
+        val answer =
+            composerAnswers.removeFirstOrNull()
+                ?: BridgeResult.Ok(checkNotNull(composerOf) { "No answer for the composer queued" }(request))
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun composerLog(
+        request: MacroComposerLog,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroComposerLogged> {
+        composerLogCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = composerLogHold
+        composerLogHold = null
+        val answer = checkNotNull(composerLogAnswers.removeFirstOrNull()) { "No log from the composer queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun releaseMemory(): BridgeResult<Unit> {
+        released += 1
+        return BridgeResult.Ok(Unit)
     }
 
     override suspend fun logAgain(

@@ -30,6 +30,17 @@ extension MacroAnswer {
     var said: MacroReceiptKind? { nil }
 }
 
+extension MacroComposerLogged: MacroAnswer {
+    var wrote: Bool { receipt?.wrote ?? false }
+    var said: MacroReceiptKind? { receipt?.said }
+
+    func again(with status: MacroAppStatus) -> MacroComposerLogged {
+        var logged = self
+        logged.receipt = receipt?.again(with: status)
+        return logged
+    }
+}
+
 extension MacroReceipt: MacroAnswer {
     var wrote: Bool { said?.wrote ?? false }
     var said: MacroReceiptKind? { MacroReceiptKind(rawValue: kind) }

@@ -1,0 +1,34 @@
+{
+  "earlier" : [
+
+  ],
+  "foods" : 0,
+  "header" : {
+    "now" : 0,
+    "protein" : 150,
+    "reading" : "logged"
+  },
+  "matches" : [
+
+  ],
+  "searching" : false,
+  "text" : "",
+  "tiles" : [
+    {
+      "amount" : "1 serving",
+      "id" : "00000000-0000-0000-0000-000000000002-1797084000000",
+      "kcal" : 320,
+      "marker" : "🥣",
+      "name" : "Oatmeal",
+      "spokenName" : "Oatmeal"
+    },
+    {
+      "amount" : "1 serving",
+      "id" : "00000000-0000-0000-0000-000000000007-1796738700000",
+      "kcal" : 95,
+      "marker" : "🍎",
+      "name" : "Apples",
+      "spokenName" : "Apples"
+    }
+  ]
+}

@@ -14,6 +14,19 @@ extension MacroRecords {
     }
 }
 
+extension MacroRecords {
+    /// The targets a day stands under, by the last analysis. Nil without one.
+    func targets(on day: Day, _ analysis: MacroAnalysis?, _ moment: MacroApp.Moment) -> DailyTargets? {
+        guard let analysis, let state = macroState(moment) else { return nil }
+        return MacroAnalyst.standing(on: day, state, analysis)
+    }
+
+    /// A day's food and what its supplements add to it, as far as the day has got.
+    func intake(on day: Day, _ moment: MacroApp.Moment) -> DayIntake {
+        DayIntake(entries(on: day), doses: supplementLogs.filter { $0.day == day }, now: moment.now)
+    }
+}
+
 extension MacroLogDay {
     /// `day` as the Log tab shows it, from the records in memory and the last analysis, which has to be for the moment's own day
     /// and zone. `chips` are today's, and `usual` what a past day has still to catch up.
@@ -28,10 +41,6 @@ extension MacroLogDay {
         let now = day == today ? moment.now : nil
         let items = DayCards.items(DayHours.groups(on: day, entries: entries, calendar: calendar), held: missing.map(\.time), now: now)
 
-        let intake = DayIntake(entries, doses: records.supplementLogs.filter { $0.day == day }, now: moment.now)
-        var targets: DailyTargets?
-        if let analysis, let state = records.macroState(moment) { targets = MacroAnalyst.standing(on: day, state, analysis) }
-
         let strip = DayRange(today.adding(days: -5), today.adding(days: 1)).days
         let logged = Set(records.entries(on: strip[0]...strip[strip.count - 1]).map(\.day))
         let window = LogHours.window(
@@ -39,7 +48,8 @@ extension MacroLogDay {
         self.init(
             day: day.iso, today: today.iso, past: day < today, revision: status.revision, analysis: status.analysis,
             week: strip.map { MacroStripDay(day: $0.iso, logged: logged.contains($0)) },
-            summary: MacroDaySummary(DaySummary(intake, targets: targets, day: day, today: today)),
+            summary: MacroDaySummary(
+                DaySummary(records.intake(on: day, moment), targets: records.targets(on: day, analysis, moment), day: day, today: today)),
             catchUpAll: CatchUp.offersAll(missing)
                 ? MacroCatchUpAll(
                     ids: usual.map(\.id), meals: usual.count, kcal: Int(whole: missing.map(\.latest.nutrients.kcal).reduce(0, +))) : nil,

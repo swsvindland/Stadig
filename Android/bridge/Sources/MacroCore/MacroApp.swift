@@ -44,13 +44,19 @@ public final class MacroApp {
     /// The usual meals offered on past days.
     var usualOffers = UsualOffers()
 
+    /// What the composer finds food with: `catalog` and the person's own foods.
+    var search: FoodSearch
+
+    /// The composer's one-tap foods, as they were offered.
+    var tileOffers = TileOffers()
+
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
-    /// `actions`, `nowChips` and `usualOffers` as well, which hold food as it was logged and offered: an Undo, a chip or a usual meal
-    /// from before would bring some of it back. What `MacroAppModel` holds to try again has to go with them: the offers are numbered
-    /// from 1 again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the activity keeps the
-    /// one that finished, and its `finished` ignores every tap.
+    /// `actions`, `nowChips`, `usualOffers` and `tileOffers` as well, which hold food as it was logged and offered: an Undo, a chip, a
+    /// usual meal or a tile from before would bring some of it back. What `MacroAppModel` holds to try again has to go with them: the
+    /// offers are numbered from 1 again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the
+    /// activity keeps the one that finished, and its `finished` ignores every tap.
     private var savedSettings = false
     private var finishedSetup = false
 
@@ -80,6 +86,7 @@ public final class MacroApp {
         }
         // The region only ranks packaged foods, and USDA's are none.
         catalog = FoodCatalog(usda: catalogPath.isEmpty ? nil : URL(fileURLWithPath: catalogPath), off: nil, region: "us")
+        search = FoodSearch(catalog: catalog)
     }
 
     /// Whether the person has set up, as `BridgeJSON` of a `MacroAppStatus`.
@@ -245,10 +252,14 @@ public final class MacroApp {
             held = try read(moment)
             stale = false
             due = .now
+            search.logChanged()
         }
         if held.foodLog.isStale(at: moment.now) {
             let split = held.foodLog.at(moment.now)
-            if due == .no, split.eaten.count != held.foodLog.eaten.count { due = .settle }
+            if split.eaten.count != held.foodLog.eaten.count {
+                if due == .no { due = .settle }
+                search.logChanged()
+            }
             held.foodLog = split
         }
         records = held
@@ -394,6 +405,7 @@ public final class MacroApp {
     private func follow<Record: StoredRecord>(_ type: Record.Type, saved: [Record], deleted: Set<UUID>, _ moment: Moment) {
         // With none held, or some already out of step, the next call reads them all.
         guard records != nil, !stale else { return }
+        if type is FoodEntry.Type { search.logChanged() }
         if let after = records?.take(type, saved: saved, deleted: deleted, now: moment.now) {
             if due != .now { due = after }
         } else {

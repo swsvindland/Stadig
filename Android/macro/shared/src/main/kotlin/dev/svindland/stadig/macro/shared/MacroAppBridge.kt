@@ -14,10 +14,12 @@ import org.swift.swiftkit.core.SwiftArena
  * zone id it is for, because Swift reads no clock and no zone of its own. Swift's handle isn't safe to share between threads,
  * so each call hops to SwiftThread inside the bridge; [close] is plain and runs on SwiftThread.
  *
- * What a screen's own work asks is an interface of its own that this one takes in ([MacroLogBridge]), with its real one over the
- * same handle.
+ * What a screen's own work asks is an interface of its own that this one takes in ([MacroLogBridge], [MacroFoodBridge]), with its
+ * real one over the same handle.
  */
-interface MacroAppBridge : MacroLogBridge {
+interface MacroAppBridge :
+    MacroLogBridge,
+    MacroFoodBridge {
     /**
      * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
@@ -74,7 +76,8 @@ interface MacroAppBridge : MacroLogBridge {
 class RealMacroAppBridge private constructor(
     private val app: SwiftHandle<MacroApp>,
 ) : MacroAppBridge,
-    MacroLogBridge by RealMacroLogBridge(app) {
+    MacroLogBridge by RealMacroLogBridge(app),
+    MacroFoodBridge by RealMacroFoodBridge(app) {
     constructor(
         path: String,
         catalogPath: () -> String?,

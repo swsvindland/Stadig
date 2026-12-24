@@ -40,8 +40,8 @@ enum HandLog {
     }
 
     /// A handle over a store with a person in it who has set up, and this food and these meals. It hasn't read the store yet.
-    static func app(_ entries: [FoodEntry] = [], meals: [SavedMeal] = [], path: String? = nil) throws -> MacroApp {
-        let app = try MacroApp(path: path ?? "", catalogPath: "", inMemory: path == nil)
+    static func app(_ entries: [FoodEntry] = [], meals: [SavedMeal] = [], path: String? = nil, catalog: String = "") throws -> MacroApp {
+        let app = try MacroApp(path: path ?? "", catalogPath: catalog, inMemory: path == nil)
         try MacroAppTests.finish(app, MacroAppTests.answers, at(9, daysAgo: 30))
         try app.database.save(entries)
         try app.database.save(meals)
