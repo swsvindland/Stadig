@@ -18,7 +18,7 @@ extension LiftApp {
     /// The size and the quality to make a picture of `width` by `height` into before `addPhotoJSON`, as `BridgeJSON` of a `PhotoSize`. Reads
     /// nothing.
     public func photoSizeJSON(width: Int32, height: Int32) throws(LiftCoreError) -> String {
-        guard width > 0, height > 0 else { throw .invalidRequest("A picture \(width) by \(height)") }
+        guard width > 0, height > 0 else { throw .invalidRequest("A picture without a width or a height") }
         let size = PhotoRule.storedSize(width: Int(width), height: Int(height))
         return BridgeJSON.string(PhotoSize(width: size.width, height: size.height, quality: Int((PhotoRule.quality * 100).rounded())))
     }
@@ -29,7 +29,8 @@ extension LiftApp {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: PhotoRequest = try Self.decode(requestJSON)
         let id = try Self.id(request.id, "photo")
-        let pose: ProgressPhoto.Pose = try Self.named(request.pose, "pose")
+        // An error's words are for the log, which has nothing of a photo but its id.
+        guard let pose = ProgressPhoto.Pose(rawValue: request.pose) else { throw .invalidRequest("No such pose, of photo \(id)") }
         guard !jpeg.isEmpty else { throw .invalidRequest("There's no picture") }
         try restoreLive(moment)
         // Read ahead of the save, for the status. Nothing is read again after it: a read that failed would report a photo that was kept as

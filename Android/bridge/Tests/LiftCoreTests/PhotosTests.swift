@@ -210,6 +210,31 @@ extension LiftCoreSuites {
             #expect(try Self.photos(app).map(\.id) == [id.uuidString])
         }
 
+        /// The log is read by others than the person: a photo is in it by its id alone, whatever is wrong with it.
+        @Test func nothingIsLoggedOfADamagedPhotoButItsID() throws {
+            let photo = ProgressPhoto(day: Day(year: 2026, month: 12, day: 13), pose: .side, jpeg: Data([1]), updatedAt: Self.date(Self.now))
+            let whole = try #require(String(data: SystemJSON.encoder().encode(photo), encoding: .utf8))
+            for (good, bad) in [("2026-12-13", "2026-13-03"), (#""side""#, #""sideways""#)] {
+                #expect(whole.contains(good))
+                let payload = Data(whole.replacingOccurrences(of: good, with: bad).utf8)
+                let error = #expect(throws: (any Error).self) {
+                    try RecordCoding.decode(ProgressPhoto.self, payload: payload, schemaVersion: 1, decoder: SystemJSON.decoder())
+                }
+                #expect(RecordDatabase.words(ProgressPhoto.self, photo.id, try #require(error)) == "photo \(photo.id)")
+            }
+        }
+
+        /// So is an error's words, which Kotlin logs.
+        @Test func aRefusedPhotoIsNamedByItsIDAlone() throws {
+            let app = try Today.setUp()
+            let id = UUID()
+            let refusals: [(LiftCoreError?, String)] = [
+                (#expect(throws: LiftCoreError.self) { try Self.add(app, id, "sideways") }, "No such pose, of photo \(id)"),
+                (#expect(throws: LiftCoreError.self) { try app.photoSizeJSON(width: 0, height: 4032) }, "A picture without a width or a height"),
+            ]
+            for (error, words) in refusals { #expect(error == .invalidRequest(words)) }
+        }
+
         @Test func anUnknownPoseIsRefused() throws {
             let app = try Today.setUp()
             try Self.expectInvalid(

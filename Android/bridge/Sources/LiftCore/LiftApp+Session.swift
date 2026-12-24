@@ -806,7 +806,8 @@ extension LiftApp {
         let found = LiveSessionFile.read(liveURL, now: moment.now)
         switch found {
         case .nothing:
-            break
+            // Unless a call before this one closed a session and then failed (`close`): this one answers for it.
+            closed = pendingSummary.flatMap(UUID.init)
         case .unreadable(let reason, let setAside):
             Self.log.error("Couldn't read the session left open: \(reason)")
             if !setAside { Self.log.error("Couldn't move the unreadable session aside") }
@@ -861,8 +862,9 @@ extension LiftApp {
         revision += 1
         finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
         guard ending.keeps else { return nil }
-        try keep(ending, moment)
+        // Before the store is read again, which can fail: the file has gone, so nothing else would tell the next call that there's a summary.
         pendingSummary = session.id.uuidString
+        try keep(ending, moment)
         return session.id
     }
 

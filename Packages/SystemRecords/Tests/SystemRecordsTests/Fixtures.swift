@@ -38,6 +38,16 @@ struct Weight: StoredRecord, Equatable {
     var updatedAt: Date
 }
 
+/// A weight whose kind keeps what's in it out of the log.
+struct SecretWeight: StoredRecord {
+    static let kind = "secretWeight"
+    static let schemaVersion = 1
+    static let isPrivate = true
+
+    var id = UUID()
+    var updatedAt: Date
+}
+
 /// A record that encodes and never decodes.
 struct WriteOnly: StoredRecord {
     static let kind = "writeOnly"

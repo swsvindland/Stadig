@@ -251,7 +251,12 @@ class LiftAppModel(
      * has seen that this one is lost.
      */
     private val AppProblem.message: Any
-        get() = if (inTheSession || problem != BridgeProblem.NewerData) Triple(write, inTheSession, write && canTryAgain) else problem
+        get() =
+            if (inTheSession || problem != BridgeProblem.NewerData) {
+                Triple(write, inTheSession, write && canTryAgain)
+            } else {
+                problem
+            }
 
     /** Returns once the app is on screen. */
     internal suspend fun comesToFront() {
