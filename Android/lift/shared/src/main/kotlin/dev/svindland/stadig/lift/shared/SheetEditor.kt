@@ -26,6 +26,8 @@ data class SheetState<out Screen>(
      * it's another again, and a screen that was slow to draw may not see it go between: the plan's own id tells the two apart.
      */
     val another: Boolean = false,
+    /** Which opening of its sheet it is, where that can be opened again while the one before is on its way down. */
+    val opening: Int = 0,
 )
 
 /** One of the sheets as [SheetEditor] needs it: how to ask Swift, and where the answer has its draft and its `done`. */
@@ -59,7 +61,7 @@ internal class SheetEditor<Request, Draft, Screen>(
     /** The last answer, or the screen a recreated process had. */
     private var answered: Screen?,
     /** What to show, each time it changes, while the sheet is open, and the [tap]s that [SheetState.screen] doesn't have yet. */
-    private val show: (SheetState<Screen>, taps: List<String>) -> Unit,
+    private val show: (SheetState<Screen>, taps: List<InjuryChangeView>) -> Unit,
     /** It was saved, ended or deleted while it was open. Nothing is shown or sent after it. */
     private val finished: () -> Unit,
 ) {
@@ -68,8 +70,8 @@ internal class SheetEditor<Request, Draft, Screen>(
         val finishes: Boolean,
         /** Sent again when it failed. */
         val keeps: Boolean,
-        /** Which [tap] it is, if it's one. */
-        val tap: String? = null,
+        /** The [tap] it is, if it's one. */
+        val tap: InjuryChangeView? = null,
         val request: (Draft) -> Request,
     )
 
@@ -115,14 +117,17 @@ internal class SheetEditor<Request, Draft, Screen>(
     ) = add(Step(change, finishes = false, keeps, request = request))
 
     /**
-     * A change that only Swift can make: the draft has it once [request] is answered, and until then what's shown doesn't. It turns what
-     * it finds, so it's in no request after that one. The same [tap] again before its answer is the second of a double one, or the
+     * A change that only Swift can make: the draft has it once [request] is answered, and until then what's shown doesn't. It says what
+     * should be true, so it's the same tap however late it goes. Said again before its answer, it's the second of a double one, or the
      * person trying again what failed: it goes once.
      */
     fun tap(
-        tap: String,
+        tap: InjuryChangeView,
         request: (Draft) -> Request,
-    ) = if (steps.any { it.tap == tap }) run() else add(Step({ it }, finishes = false, keeps = true, tap, request))
+    ) {
+        val last = steps.lastOrNull { it.tap?.exerciseID == tap.exerciseID }?.tap
+        if (last == tap) run() else add(Step({ it }, finishes = false, keeps = true, tap, request))
+    }
 
     /** A save, an end or a delete. A second while one is on its way is the same tap twice, and is ignored. */
     fun finish(request: (Draft) -> Request) = add(Step({ it }, finishes = true, keeps = true, request = request))
@@ -190,7 +195,8 @@ internal class SheetEditor<Request, Draft, Screen>(
                     steps.removeFirst()
                     took(answer.value)
                     // Swift had something to say before it saves, and the sheet that would show it has gone.
-                    if (step.finishes && closed && !over) return wasntSaved(step, BridgeProblem.InvalidInput)
+                    // It isn't a refusal: it can be saved without what that was about.
+                    if (step.finishes && closed && !over) return wasntSaved(step, BridgeProblem.Unexpected)
                 }
             }
         }
@@ -212,21 +218,22 @@ internal class SheetEditor<Request, Draft, Screen>(
 
     /**
      * What failed is still first in line and goes again. With a save behind it, it's the save the person is told of. A change
-     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it. So is any that would be wrong
-     * by the next time ([Step.keeps]), here or further back.
+     * Swift has no meaning for is let go: it would fail the next time too, with everything behind it, and the save can go without it. So
+     * is any that would be wrong by the next time ([Step.keeps]), here or further back.
      */
     private fun failed(what: BridgeProblem) {
         if (over) return
         val first = steps.firstOrNull()
         val finish = steps.firstOrNull { it.finishes }
-        if (first !== finish && what == BridgeProblem.InvalidInput) steps.removeFirst()
+        val refused = first !== finish && what == BridgeProblem.InvalidInput
+        if (refused) steps.removeFirst()
         steps.removeAll { !it.keeps }
         if (finish == null) return wasntRead(what)
-        wasntSaved(finish, what)
+        wasntSaved(finish, if (refused) BridgeProblem.Unexpected else what)
     }
 
     private fun wasntRead(what: BridgeProblem) {
-        val problem = AppProblem(what, write = false, again = ::askAgain)
+        val problem = AppProblem(what, write = false, letGo = ::letGoOfTheRead, again = ::askAgain)
         unread = problem
         publish()
         problems.say(this, problem)
@@ -278,6 +285,16 @@ internal class SheetEditor<Request, Draft, Screen>(
             over = true
             steps.clear()
         }
+        publish()
+    }
+
+    /**
+     * The person dismissed it. What it was for is let go already, or goes with the next change. A sheet that never opened still says so
+     * itself, with a way to try again or close it: with nothing on it, it would be open where nobody sees it.
+     */
+    private fun letGoOfTheRead() {
+        if (answered == null) return
+        unread = null
         publish()
     }
 

@@ -427,6 +427,107 @@ class LiftAppModelTest {
             assertEquals(2, gone.size)
         }
 
+    /** What Try again can do nothing for is said once the rest is over, and Try again leaves it alone. */
+    @Test
+    fun whatIsForTheSessionIsSaidAfterTheRest() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            model.say("set", AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) { sent += "set" })
+            assertEquals(false, model.problem.value?.inTheSession)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertEquals(true, model.problem.value?.inTheSession)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** An injury that has ended, a slot that has gone: Swift says no each time. Try again is for the rest, and then there's only Dismiss. */
+    @Test
+    fun whatSwiftRefusesIsLeftToBeDismissed() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            model.say("effort", unsaved(sent, "effort"))
+            val refused =
+                AppProblem(BridgeProblem.InvalidInput, write = true, letGo = { gone += "swap" }) {
+                    sent +=
+                        "swap"
+                }
+            model.say("swap", refused)
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertSame(refused, model.problem.value)
+            assertFalse(refused.canTryAgain)
+            model.dismiss()
+            assertNull(model.problem.value)
+            assertEquals(listOf("swap"), gone)
+        }
+
+    /** What's to be done in the session has the session's words, whatever it was that failed: letting go of it isn't letting go of a read. */
+    @Test
+    fun whatsLeftForTheSessionIsSaidByItself() =
+        runTest {
+            val model = readyModel()
+            val read = AppProblem(BridgeProblem.NewerData, write = false) {}
+            val inTheSession = AppProblem(BridgeProblem.NewerData, write = true, inTheSession = true) {}
+            model.say("set", inTheSession)
+            model.say("today", read)
+            assertSame(inTheSession, model.problem.value)
+            model.dismiss()
+            assertSame(read, model.problem.value)
+        }
+
+    /** "Update the app" is one message, for what was read and what was to be saved. */
+    @Test
+    fun aNewerAppsDataIsSaidOnce() =
+        runTest {
+            val model = readyModel()
+            model.say("effort", AppProblem(BridgeProblem.NewerData, write = true) {})
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.NewerData)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(false, model.problem.value?.canTryAgain)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
+    /** A sheet says one of them, and it's that one the person lets go of there. */
+    @Test
+    fun aSheetsDismissTakesOnlyItsOwn() =
+        runTest {
+            val model = readyModel()
+            val sent = mutableListOf<String>()
+            val gone = mutableListOf<String>()
+            val refused = AppProblem(BridgeProblem.InvalidInput, write = true, letGo = { gone += "swap" }) {}
+            model.say("swap", refused)
+            model.say("effort", unsaved(sent, "effort"))
+            model.dismiss(refused)
+            assertEquals(listOf("swap"), gone)
+            model.tryAgain()
+            assertEquals(listOf("effort"), sent)
+            model.settle("effort")
+            assertNull(model.problem.value)
+        }
+
+    /** What's still to do in the session has words of its own, which nobody has seen yet. */
+    @Test
+    fun dismissingWhatWasntSavedLeavesWhatIsForTheSession() =
+        runTest {
+            val model = readyModel()
+            model.say("set", AppProblem(BridgeProblem.Storage, write = true, inTheSession = true) {})
+            model.say("effort", unsaved(mutableListOf(), "effort"))
+            model.dismiss()
+            assertEquals(true, model.problem.value?.inTheSession)
+            model.dismiss()
+            assertNull(model.problem.value)
+        }
+
     /** They are two messages: the person has only seen the first, and the read is still to be made. */
     @Test
     fun dismissingWhatWasntSavedLeavesTheFailedRead() =
@@ -749,6 +850,38 @@ class LiftAppModelTest {
             val failed = BridgeResult.Failed(BridgeProblem.Storage)
             fake.planAnswers += failed
             assertEquals(failed, model.plan())
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
+    /** As Plan's: for the moment and the zone of the call, the range as it was picked, and a failure is the page's to say. */
+    @Test
+    fun progressAndItsPagesAskForNowAndMoveNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val progress = BridgeResult.Ok(golden<ProgressScreen>("progress-screen.json"))
+            val shape = BridgeResult.Ok(golden<ShapeScreen>("shape-screen.json"))
+            val score = BridgeResult.Ok(golden<ScoreScreen>("score-screen-agility.json"))
+            fake.progressAnswers += progress
+            fake.shapeAnswers += shape
+            fake.scoreAnswers += score
+            assertEquals(progress, model.progress("year"))
+            now = NOW + 1_000
+            assertEquals(shape, model.shape("month"))
+            now = NOW + 2_000
+            assertEquals(score, model.score("agility"))
+            assertEquals(List(3) { StatusCall(NOW + it * 1_000, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(listOf("year"), fake.progressCalls)
+            assertEquals(listOf("month"), fake.shapeCalls)
+            assertEquals(listOf("agility"), fake.scoreCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.progressAnswers += failed
+            assertEquals(failed, model.progress("year"))
             assertEquals(1, fake.statusCalls.size)
             assertEquals(state, model.state.value)
         }
@@ -1303,7 +1436,7 @@ class LiftAppModelTest {
                 choice = "vacation",
                 draft = null,
                 moved = null,
-                toggle = null,
+                change = null,
                 query = null,
             )
 

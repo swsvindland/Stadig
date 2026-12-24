@@ -48,7 +48,7 @@ class LiveSessionLookTest {
                 FakeRestAlarm(fake.log),
                 { true },
             )
-        return LiveSessionViewModel(model, handle, clock)
+        return LiveSessionViewModel(model, handle, clock, clock)
     }
 
     private fun asked() = fake.sessionCalls.map { it.action to it.look }

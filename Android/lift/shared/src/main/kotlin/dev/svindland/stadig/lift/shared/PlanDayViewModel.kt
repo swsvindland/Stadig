@@ -101,6 +101,13 @@ class PlanDayViewModel(
         }
     }
 
+    /** The person has seen what couldn't be done, and there's nothing to try again. With nothing else on the sheet, there's only to close it. */
+    fun dismissProblem() {
+        if (sheet.value?.screen == null) return
+        model.dismiss(sheet.value?.problem ?: return)
+        sheet.update { it?.copy(problem = null) }
+    }
+
     private fun open(slotID: String) {
         val scope = CoroutineScope(viewModelScope.coroutineContext + Job(viewModelScope.coroutineContext.job))
         val open = Opening(slotID, scope).also { opening = it }

@@ -9,7 +9,7 @@ import SystemCore
 
 extension LiftApp {
     /// An exercise's page, as `BridgeJSON` of an `ExerciseScreen`. Any id has one: a session or a block can name an exercise this version
-    /// doesn't know, and `ExerciseCatalog.resolve` stands in for it. Asking saves nothing.
+    /// doesn't know, and `ExerciseCatalog.resolve` stands in for it. Asking is as `planJSON` says.
     public func exerciseJSON(exerciseID: String, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)

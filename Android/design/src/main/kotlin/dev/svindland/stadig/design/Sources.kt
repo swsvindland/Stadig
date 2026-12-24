@@ -177,7 +177,7 @@ private const val ONE_TAP_MILLIS = 500L
 private fun besideText(size: TextUnit): Dp = with(LocalDensity.current) { size.toDp() }
 
 /** Shows the page at [url] in the app the person opens links with; false when they have none, or it lets no other app open it. */
-private fun Context.openPage(url: String): Boolean =
+fun Context.openPage(url: String): Boolean =
     try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         true

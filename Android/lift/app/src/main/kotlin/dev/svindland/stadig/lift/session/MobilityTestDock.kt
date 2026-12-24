@@ -97,6 +97,7 @@ internal fun MobilityTestDock(
                         TAG,
                         onStart = { tap(SessionActions.TEST_START) },
                         onStop = { tap(SessionActions.TEST_STOP) },
+                        stopsItself = false,
                     )
                 }
 

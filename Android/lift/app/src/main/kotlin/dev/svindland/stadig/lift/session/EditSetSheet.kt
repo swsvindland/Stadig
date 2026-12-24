@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +33,6 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.labelRes
-import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
@@ -48,7 +48,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 @Composable
 internal fun EditSetSheet(
     edit: EditView,
-    problem: BridgeProblem?,
+    @StringRes problem: Int?,
     onRetry: () -> Unit,
     send: (SessionRequest) -> Unit,
 ) {
@@ -98,7 +98,7 @@ internal fun EditSetSheet(
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
         if (problem != null) {
             BasicText(
-                stringResource(R.string.session_problem),
+                stringResource(problem),
                 modifier = Modifier.testTag("editSet.problem").semantics { liveRegion = LiveRegionMode.Polite },
                 style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.bad.resolve()),
             )

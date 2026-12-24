@@ -26,10 +26,10 @@ struct LifeModeRequest: Codable, Equatable {
     var draft: LifeModeDraftView?
     /// The date in the draft that was just moved, "start" or "end", for the other to give way.
     var moved: String?
-    /// An exercise tapped in the injury's list, by its id: allowed if it was set aside, and set aside if it was allowed. Only the draft
-    /// changes, and Save keeps it. A tap goes by itself, with show, and in its turn: two that are merged, or one that's sent again, aren't
-    /// the taps that were made.
-    var toggle: String?
+    /// A tap in the injury's list: the exercise, and what the tap asked for, which is what its row didn't say. It's what should be true and
+    /// not a turn of what is, so one that's sent again, or late, asks for the same whatever the store has by then. Only the draft changes,
+    /// and Save keeps it. A tap goes by itself, with show.
+    var change: InjuryChangeView?
     /// What's typed in the list's search, "" for nothing yet. The list is open while there is one: without it the answer has no
     /// `LifeModeScreen.exercises`.
     var query: String?
@@ -68,12 +68,12 @@ struct InjuryDraftView: Codable, Equatable {
     /// An `InjurySeverity` raw value.
     var severity: String
     var note: String
-    /// What was tapped in the list of exercises since the sheet opened: Swift's to change (`LifeModeRequest.toggle`). A save makes these
+    /// What was tapped in the list of exercises since the sheet opened: Swift's to change (`LifeModeRequest.change`). A save makes these
     /// changes to the lists the store has by then, and leaves the rest of them alone.
     var changes: [InjuryChangeView]
 }
 
-/// An exercise set aside or allowed by hand, in a draft.
+/// An exercise set aside or allowed by hand, in a draft or by a tap.
 struct InjuryChangeView: Codable, Equatable {
     var exerciseID: String
     /// Set aside; else allowed.
@@ -317,10 +317,10 @@ extension LifeModeDraftView {
         return period
     }
 
-    /// A tap on `exercise` in the injury's list, over the one that's `stored` when there is one.
-    mutating func tap(_ exercise: Exercise, over stored: LifeModePeriod?) throws(LiftCoreError) {
+    /// A tap in the injury's list.
+    mutating func tap(_ change: InjuryChangeView) throws(LiftCoreError) {
         guard kind == LifeModeChoice.injury.rawValue, let injury else { throw .invalidRequest("Only an injury has exercises") }
-        self.injury?.changes = try injury.unchanged(over: stored).tapping(exercise, after: injury.made).map(InjuryChangeView.init)
+        self.injury?.changes = change.made.after(injury.made).map(InjuryChangeView.init)
     }
 
     private func editedKind(over stored: LifeModePeriod?) throws(LiftCoreError) -> LifeModeKind {
@@ -352,11 +352,13 @@ extension InjuryDraftView {
         return injury
     }
 
-    fileprivate var made: [Injury.Change] { changes.map { Injury.Change(exerciseID: $0.exerciseID, out: $0.out) } }
+    fileprivate var made: [Injury.Change] { changes.map(\.made) }
 }
 
 extension InjuryChangeView {
     fileprivate init(_ change: Injury.Change) { self.init(exerciseID: change.exerciseID, out: change.out) }
+
+    fileprivate var made: Injury.Change { Injury.Change(exerciseID: exerciseID, out: out) }
 }
 
 extension LifeModeScreen {

@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.content.Intent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -154,6 +155,27 @@ class DockTest {
         waitFor("session.loggedSet")
         val row = words("session.loggedSet")
         assertTrue("The set logged shows $reps: $row", Regex("""(× $reps\b|\b$reps reps)""").containsMatchIn(row))
+    }
+
+    /** The question goes as the set is logged, and the rest's buttons come up where its rows were. */
+    @Test
+    fun theSecondTapOnHowManyIsntForTheRest() {
+        at("rest")
+        waitFor("rest.skip")
+        val skip = rule.onNodeWithTag("rest.skip").fetchSemanticsNode().boundsInWindow
+        scenario?.close()
+        at("set")
+        click("logger.ratingRed")
+        waitFor("logger.missedSheet")
+        rule.waitForIdle()
+        val rows = rule.onAllNodes(startsWith("logger.missed.")).fetchSemanticsNodes()
+        val row = rows.first { skip.center.y in it.boundsInWindow.top..it.boundsInWindow.bottom }
+        val across = (skip.center.x - row.boundsInWindow.left) / row.boundsInWindow.width
+        val tag = row.config[SemanticsProperties.TestTag]
+        rule.doubleTapInPlace(tag, within = "session.screen", at = Offset(across, 0.5f)) {
+            exists("rest.skip") && !exists("logger.missedSheet")
+        }
+        assertTrue("The rest goes on", exists("rest.clock"))
     }
 
     private fun startsWith(prefix: String) =

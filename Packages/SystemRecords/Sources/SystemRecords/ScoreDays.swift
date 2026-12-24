@@ -48,3 +48,17 @@ extension ScoreHistory {
         return (history, ScoreDayRecord(day: day, scores: scores, updatedAt: now))
     }
 }
+
+extension ScoreDayRecord {
+    /// Whether the scores kept of `day` are left alone when it's what the clock calls today: a day more than two past it is already in `days`,
+    /// so the clock has been set back, and today's scores would be written over that day's. Up to two is as far as time zones alone can put
+    /// a phone behind (26 hours, from the first zone to begin a day to the last). A day with nothing kept has nothing to lose.
+    /// (A clock that ran ahead and was put right looks the same: a day then keeps its first reading until the days are past what it left.)
+    ///
+    /// For an app that stamps a change past the copy it changes (`RecordRules.changeStamp`). The Apple apps don't: their store ignores a
+    /// save older than its copy.
+    public static func stands(_ day: Day, in days: [ScoreDayRecord]) -> Bool {
+        let farthest = day.adding(days: 2)
+        return days.contains { $0.day == day } && days.contains { $0.day > farthest }
+    }
+}

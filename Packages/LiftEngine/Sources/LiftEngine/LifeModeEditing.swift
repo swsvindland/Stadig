@@ -93,7 +93,8 @@ extension Injury {
     }
 
     /// What a tap in the list asks for: an exercise set aside, or allowed. A draft of an injury holds these and not the lists they end up
-    /// in: an exercise's own page can change those while the draft is open, or waiting to be saved again.
+    /// in: an exercise's own page can change those while the draft is open, or waiting to be saved again. It says what should be true, and
+    /// so asks for the same when it comes late, or twice.
     public struct Change: Hashable, Sendable {
         public var exerciseID: String
         /// Set aside; else allowed.
@@ -103,6 +104,9 @@ extension Injury {
             self.exerciseID = exerciseID
             self.out = out
         }
+
+        /// `changes` with this one made after them. An exercise has one change, the last that was asked for.
+        public func after(_ changes: [Change]) -> [Change] { changes.filter { $0.exerciseID != exerciseID } + [self] }
     }
 
     /// With each exercise in `changes` as they have it, and every other as it was.
@@ -110,12 +114,6 @@ extension Injury {
         var injury = self
         for change in changes { injury.toggleOverride(for: change.exerciseID, currentlyExcluded: !change.out) }
         return injury
-    }
-
-    /// `changes` with a tap on `exercise` in the list as they leave it. An exercise has one change, the last that was asked for.
-    public func tapping(_ exercise: Exercise, after changes: [Change]) -> [Change] {
-        let tapped = Change(exerciseID: exercise.id, out: !applying(changes).excludes(exercise))
-        return changes.filter { $0.exerciseID != exercise.id } + [tapped]
     }
 
     /// The strength exercises it touches or that were taken out by hand, by name search, in library order.

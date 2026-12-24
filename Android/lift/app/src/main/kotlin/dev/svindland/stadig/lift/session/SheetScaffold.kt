@@ -20,11 +20,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 
 /** A section's eyebrow, with a line at its end where there is one ("None", "2 picked"). */
@@ -51,6 +53,7 @@ internal fun DiscardSheet(
     onCancel: () -> Unit,
 ) {
     val closing = rememberSheetClosing()
+    CoversThePage()
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onCancel) },
         sheetState = closing.state,
@@ -60,6 +63,7 @@ internal fun DiscardSheet(
         Column(
             Modifier
                 .testTag("session.discardSheet")
+                .tellsOfEnter()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp),

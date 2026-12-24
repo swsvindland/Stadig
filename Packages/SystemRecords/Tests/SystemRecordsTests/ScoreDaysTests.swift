@@ -51,6 +51,22 @@ struct ScoreDaysTests {
         #expect(evening.record?.id == morning.id)
     }
 
+    /// A clock set back to a day that's past would have today's scores be that day's. Two days behind the latest one kept is as far as time
+    /// zones go: from the first to reach a day to the last is 26 hours.
+    @Test(arguments: [(0, false), (1, false), (2, false), (3, true), (30, true)])
+    func aDayLongPastStandsAsItWasKept(daysBack: Int, stands: Bool) {
+        let kept = (0...30).map { ScoreDayRecord(day: monday.adding(days: -$0), scores: [.strength: 60], updatedAt: now) }
+        let day = monday.adding(days: -daysBack)
+        #expect(ScoreDayRecord.stands(day, in: kept) == stands)
+        #expect(ScoreDayRecord.stands(day, in: kept.reversed()) == stands, "in whatever order they come")
+        // With nothing kept of the day, there's nothing to lose.
+        #expect(!ScoreDayRecord.stands(day, in: kept.filter { $0.day != day }))
+    }
+
+    @Test func noDayStandsAmongNone() {
+        #expect(!ScoreDayRecord.stands(monday, in: []))
+    }
+
     /// The bytes iOS stores: the day, an id from it and each stat's score, sorted, in whole milliseconds.
     @Test func theStoredShapeIsPinned() throws {
         let json =

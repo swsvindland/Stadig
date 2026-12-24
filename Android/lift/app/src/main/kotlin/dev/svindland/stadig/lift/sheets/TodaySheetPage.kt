@@ -6,6 +6,8 @@ import androidx.compose.ui.res.stringResource
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetProblem
+import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.wordsRes
 import dev.svindland.stadig.design.SheetSave as SharedSheetSave
@@ -22,13 +24,15 @@ internal val SheetState<*>.isEnding: Boolean
  * However it goes down, by a swipe, Back, Cancel or being done, [onClose] is told once it has: until then the page takes it to be open,
  * and asks about the sauna only after.
  *
- * [step] is what of the sheet, as it changes, puts other rows under the finger that changed it.
+ * [step] is what of the sheet, as it changes, puts other rows under the finger that changed it. [onDismissProblem] lets go of what can't
+ * be tried again.
  */
 @Composable
 internal fun <Screen> TodaySheetPage(
     state: SheetState<Screen>,
     name: String,
     onClose: () -> Unit,
+    onDismissProblem: () -> Unit,
     step: (Screen) -> Any = {},
     foot: @Composable (Screen) -> Unit,
     content: @Composable ColumnScope.(Screen) -> Unit,
@@ -47,17 +51,40 @@ internal fun <Screen> TodaySheetPage(
         foot = { if (screen != null) foot(screen) },
     ) {
         if (problem != null) {
-            SheetProblem(
-                problem,
-                stringResource(problem.wordsRes()),
-                "$name.problem",
-                trying = state.isEnding,
-                tryAgain = MessageButton(stringResource(SharedR.string.try_again), "$name.retry", problem.again),
-            )
+            ProblemOnSheet(problem, name, trying = state.isEnding, onDismissProblem.takeIf { screen != null })
         }
         if (screen != null) content(screen)
     }
 }
+
+/**
+ * What a sheet couldn't do, and the one thing there is to do about it: try again, or put it away where that can't work ([onDismiss], null
+ * for a sheet with nothing else on it, which there's only to close).
+ */
+@Composable
+internal fun ProblemOnSheet(
+    problem: AppProblem,
+    name: String,
+    trying: Boolean,
+    onDismiss: (() -> Unit)?,
+) = SheetProblem(
+    problem,
+    stringResource(problem.wordsRes()),
+    "$name.problem",
+    trying,
+    tryAgain =
+        if (problem.canTryAgain) {
+            MessageButton(stringResource(SharedR.string.try_again), "$name.retry", problem.again)
+        } else {
+            null
+        },
+    dismiss =
+        if (onDismiss != null && !problem.canTryAgain) {
+            MessageButton(stringResource(R.string.root_dismiss), "$name.dismiss", onDismiss)
+        } else {
+            null
+        },
+)
 
 /** Save, at the foot of one of these. */
 @Composable

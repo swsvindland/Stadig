@@ -59,6 +59,13 @@ struct ProgressFactsTests {
         #expect(ProgressFacts.blockWeek(analysis, today: today) == second)
         #expect(ProgressFacts.blockWeek(analysis, today: block.start.adding(days: -3))?.week == 1, "still to start")
         #expect(ProgressFacts.blockWeek(analysis, today: block.end.adding(days: 10))?.week == 5, "over")
+
+        // Begun on a Friday, its fifth week runs on to the Sunday and the deload is the sixth.
+        analysis.block = BlockScheduler.aligned(TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 6), loadingWeeks: 5))
+        for (day, week) in [(13, 5), (14, 6), (20, 6)] {
+            let shown = ProgressFacts.BlockWeek(split: "Upper / lower", week: week, weeks: 6)
+            #expect(ProgressFacts.blockWeek(analysis, today: Day(year: 2026, month: 12, day: day)) == shown, "December \(day)")
+        }
     }
 
     /// The scene keeps the range by these words.

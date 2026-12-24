@@ -42,7 +42,6 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.SetStyle
 import dev.svindland.stadig.lift.shared.WeightUnit
-import dev.svindland.stadig.swift.BridgeProblem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,7 +99,7 @@ class CorrectionRefusalTest {
     private var retriedAfter: Int? = null
 
     private fun host(
-        problem: BridgeProblem? = null,
+        problem: Int? = null,
         cardio: List<CardioFieldView>? = null,
     ) {
         val retry = { retriedAfter = sent.size }
@@ -229,7 +228,7 @@ class CorrectionRefusalTest {
 
     @Test
     fun tryAgainSendsANumberStillInItsFieldFirst() {
-        host(problem = BridgeProblem.Storage)
+        host(problem = R.string.session_problem)
         assertTryAgainSendsTheNumberFirst("editSet.reps.entry", "editSet.retry", SessionActions.TYPE_REPS)
     }
 
@@ -246,7 +245,7 @@ class CorrectionRefusalTest {
                 typedText = "120",
                 accepts = "Between 10 and 500 floors.",
             )
-        host(problem = BridgeProblem.Storage, cardio = listOf(floors))
+        host(problem = R.string.session_problem, cardio = listOf(floors))
         assertTryAgainSendsTheNumberFirst("editCardio.amount.entry", "editCardio.retry", SessionActions.CARDIO_TYPE)
     }
 

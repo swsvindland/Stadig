@@ -37,6 +37,7 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.shared.AppProblem
 import dev.svindland.stadig.lift.shared.AppState
@@ -77,12 +78,13 @@ private fun RootContent(
     val problem by model.problem.collectAsStateWithLifecycle()
     val said =
         problem?.let {
+            val again = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain)
             RootProblem(
                 it,
                 stringResource(it.wordsRes()),
                 testTag = "root.problem",
                 dismiss = MessageButton(stringResource(R.string.root_dismiss), "root.dismiss", model::dismiss),
-                tryAgain = MessageButton(stringResource(SharedR.string.try_again), "root.tryAgain", model::tryAgain),
+                tryAgain = if (it.canTryAgain) again else null,
             )
         }
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
@@ -138,20 +140,32 @@ private fun Page(
     }
 }
 
-/** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read. */
+/** What a problem says, here and in the sheet it happened in: whether something wasn't saved, or wasn't read, or that the app is too old. */
 @StringRes
-internal fun AppProblem.wordsRes(): Int = if (write) R.string.root_write_problem else R.string.root_read_problem
+internal fun AppProblem.wordsRes(): Int =
+    when {
+        inTheSession -> R.string.root_session_problem
+        problem == BridgeProblem.NewerData -> R.string.root_newer_data
+        write -> R.string.root_write_problem
+        else -> R.string.root_read_problem
+    }
 
 /**
  * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
- * Plan, and with `-startSession` the session's page over either. A debug launch that goes on to `-sessionAt summary` has finished its
+ * Plan (and `-planPage`'s page over it, or `-exercise`'s), and with `-startSession` the session's page over either. A debug launch that goes on to `-sessionAt summary` has finished its
  * session, so there is no page to open: the summary comes from the status (F16).
  */
-private fun LaunchArguments.firstPages(): List<NavKey> =
+internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
         add(TodayKey)
         if (todayPage == "assessment") add(AssessmentKey)
-        if (opensPlan) add(PlanKey)
+        if (opensPlan) {
+            add(PlanKey)
+            // A day opens from Plan itself, once that has been read and knows which.
+            if (planPage == "why") add(PlanWhyKey)
+            if (planPage == "days") add(PlanDaysKey)
+            exercise?.let { add(ExerciseKey(it)) }
+        }
         if (startSession && sessionAt != "summary") add(SessionKey)
     }
 

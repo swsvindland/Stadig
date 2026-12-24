@@ -92,13 +92,15 @@ private val SETS_LEAST = 64.dp
  *
  * Logging a set (or taking one back) is announced through a polite live region, as iOS announces it: the engine's message
  * for what the rating changed, or "Logged". So is each question a cardio piece comes to ([DockSpeech] says which and when), and
- * why a number was refused, which holds the tap that would have logged the set ([RefusalNews]).
+ * why a number was refused, which holds the tap that would have logged the set ([RefusalNews]). [onExercise] opens the page of the
+ * drill a rest can be used for.
  */
 @Composable
 fun Dock(
     live: LiveView,
     send: (SessionRequest) -> Unit,
     onFinish: () -> Unit,
+    onExercise: (String) -> Unit,
 ) {
     val dock = live.dock
     val strings = strings()
@@ -135,7 +137,12 @@ fun Dock(
 
             DockKind.Rest -> {
                 dock.rest?.let { rest ->
-                    RestPanel(rest, send, onUndo = { announcement = announcement.say(LiveText.undone(it, strings)) })
+                    RestPanel(
+                        rest,
+                        send,
+                        onUndo = { announcement = announcement.say(LiveText.undone(it, strings)) },
+                        onExercise = onExercise,
+                    )
                 }
             }
 

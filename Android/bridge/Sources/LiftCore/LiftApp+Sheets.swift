@@ -22,16 +22,16 @@ extension LiftApp {
         try restoreLive(moment)
         let state = try current(moment)
         guard var draft = request.draft else {
-            guard action == .show, request.toggle == nil else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
+            guard action == .show, request.change == nil else { throw .invalidRequest("There's no life mode to \(action.rawValue)") }
             let (period, stored) = try openedLifeMode(request, state, moment)
             return lifeModeScreen(period, openEnded: period.end == nil, changes: [], stored: stored, query: request.query, done: false, moment)
         }
         let id = try Self.id(draft.id, "life mode")
         let stored = state.lifeModes.first { $0.id == id }
-        if let toggle = request.toggle {
+        if let change = request.change {
             guard action == .show, request.moved == nil else { throw .invalidRequest("A tap in the injury's list goes by itself") }
-            guard let exercise = catalog[toggle] else { throw .invalidRequest("No exercise '\(toggle)'") }
-            try draft.tap(exercise, over: stored)
+            guard catalog[change.exerciseID] != nil else { throw .invalidRequest("No exercise '\(change.exerciseID)'") }
+            try draft.tap(change)
         }
         var period = try draft.period(over: stored, id: id, now: moment.now)
         if let moved = request.moved {

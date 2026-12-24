@@ -5,17 +5,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** How the phone writes a day beside its month, as patterns: only Android can say. */
+/** How the phone writes a day beside its month and in a form, as patterns: only Android can say. */
 data class DayPatterns(
     /** "d MMM" or "MMM d". */
     val dayAndMonth: String,
     /** With its weekday, which some regions set off with a comma and some don't: "EEE d MMM", "EEE, d MMM" or "EEE, MMM d". */
     val weekday: String,
+    /** With its year: "d MMM y" or "MMM d, y". */
+    val date: String,
 )
 
 /**
@@ -29,7 +30,6 @@ data class DayPatterns(
 object DayText {
     /** Made once for each shape and locale: a page of days asks for the same few on every draw. */
     private val formatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
-    private val dates = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
     /** "Thu 10 Dec" in the United Kingdom, "Thu, 10 Dec" in Norway and "Thu, Dec 10" in the United States. */
     fun day(
@@ -48,11 +48,9 @@ object DayText {
     /** A day in a form, with its year: "10 Dec 2026", and "Dec 10, 2026" where the month comes first. */
     fun date(
         day: String,
+        patterns: DayPatterns,
         locale: Locale,
-    ): String =
-        dates
-            .getOrPut(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-            .format(LocalDate.parse(day))
+    ): String = format(day, patterns.date, locale)
 
     /** A moment in a form, where the person is, in the shape [pattern] gives it: "16 Dec 2026, 12:00". */
     fun moment(
