@@ -57,6 +57,10 @@ public final class MacroApp {
     /// The logged foods whose amounts have been opened, each as it was then: a day's worth of sheets.
     var openedFoods = Offers<FoodEntry>(kept: 32)
 
+    /// The copies those sheets were opened on, each by what its sheet has saved over it, so that it can save again over its own save and
+    /// over nothing else's (`MacroApp.opened`).
+    var sheetSaves = Offers<String>(kept: 32)
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
@@ -70,11 +74,11 @@ public final class MacroApp {
     /// it is half done, with the person still in setup. Finishing again after it saves nothing. Erasing everything, when Android
     /// can, has to put both back to false and `setupsWeighIn` to nil, or the setup after it would save nothing. It has to empty
     /// `actions`, `nowChips`, `usualOffers`, `tileOffers`, `matchOffers` and `openedFoods` as well, which hold food as it was logged and
-    /// offered: an Undo, a chip, a usual meal, a tile or a match from before would bring some of it back. `unfinished` and `finishedUnsaid` too, or Try again, or the next
-    /// change, would save the rest of a change to a plan that's gone. The last start needs nothing: it's known by its plan
-    /// (`PlansOnOffer.started`), so its tap has changed once that is erased. What `MacroAppModel` holds to try again has to go with them:
-    /// the offers are numbered from 1 again, and an old number would log another meal. It needs a new `MacroOnboardingViewModel` too: the
-    /// activity keeps the one that finished, and its `finished` ignores every tap.
+    /// offered: an Undo, a chip, a usual meal, a tile or a match from before would bring some of it back. `unfinished` and
+    /// `finishedUnsaid` too, or Try again, or the next change, would save the rest of a change to a plan that's gone. The last start
+    /// needs nothing: it's known by its plan (`PlansOnOffer.started`), so its tap has changed once that is erased. What `MacroAppModel`
+    /// holds to try again has to go with them: the offers are numbered from 1 again, and an old number would log another meal. It needs a
+    /// new `MacroOnboardingViewModel` too: the activity keeps the one that finished, and its `finished` ignores every tap.
     private var savedSettings = false
     private var finishedSetup = false
 

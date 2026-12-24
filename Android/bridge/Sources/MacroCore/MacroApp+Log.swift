@@ -142,9 +142,10 @@ extension MacroApp {
 
     /// Saves edits of foods in the log, each stamped past its own copy (`EntryEdits.edited`), and says so as `kind`. A food that's
     /// gone meanwhile isn't brought back by an edit. With `silently` nothing is said, so there's no Undo of it, and the one still on
-    /// screen goes on taking back what it says.
+    /// screen goes on taking back what it says. An amount's sheet that saves gives the copy it was opened on (`sheet`), and can save again
+    /// over what this stores (`sheetSaves`).
     func update(
-        _ edits: [FoodEntry], as kind: MacroReceiptKind, silently: Bool = false, _ moment: Moment
+        _ edits: [FoodEntry], as kind: MacroReceiptKind, silently: Bool = false, sheet: String? = nil, _ moment: Moment
     ) throws(MacroCoreError) -> MacroReceipt {
         let before = try records(at: moment).entries(Set(edits.map(\.id)))
         let there = Set(before.map(\.id))
@@ -152,6 +153,7 @@ extension MacroApp {
         guard !edited.isEmpty else { return tooLate(moment) }
         let stored = try store(edited, moment)
         guard !stored.isEmpty else { return notSaved(edited.map(\.name), moment) }
+        if let sheet { for food in stored { _ = sheetSaves.offer(sheet, as: MacroTile.id(food)) } }
         let changed = Set(stored.map(\.id))
         let undo = silently ? nil : actions.undoable(.edited(before.filter { changed.contains($0.id) }))
         return receipt(

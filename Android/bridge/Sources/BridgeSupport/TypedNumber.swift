@@ -43,15 +43,16 @@ package enum TypedNumber {
     }
 
     /// A number typed in a field of its own, on a phone whose own decimal mark is `decimalMark`. That one is always the decimal mark, and
-    /// another groups thousands where it stands as they're written: before three digits each time, after one to three with no 0 first.
-    /// Else it's a decimal mark too, as in `decimal`. So "1,000" is a thousand on an English phone and one on a Norwegian one, and "1,5"
-    /// is one and a half on both. Spaces of any kind between groups go: "1 000". Else as `decimal`.
+    /// so is "٫", which nobody groups by. The other of "." and "," groups thousands where it stands as they're written: before three
+    /// digits each time, after one to three with no 0 first. Else it's a decimal mark too, as in `decimal`. So "1,000" is a thousand on an
+    /// English phone and one on a Norwegian one, and "1,5" is one and a half on both. Spaces of any kind between groups go: "1 000". The
+    /// full-width marks a Japanese keyboard has are read as "." and ",". Else as `decimal`.
     package static func amount(_ text: String, decimalMark: Character) -> Double? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let own = text.firstIndex(of: decimalMark) ?? text.endIndex
-        var whole = String(text[..<own])
-        for mark in marks where mark != decimalMark { whole = ungrouped(whole) { $0 == mark } ?? whole }
-        let plain = whole + text[own...]
+        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).map { fullWidth[$0] ?? $0 })
+        let point = text.firstIndex { $0 == decimalMark || $0 == arabicMark } ?? text.endIndex
+        var whole = String(text[..<point])
+        for mark in marks where mark != decimalMark && mark != arabicMark { whole = ungrouped(whole) { $0 == mark } ?? whole }
+        let plain = whole + text[point...]
         let end = plain.firstIndex(where: isMark) ?? plain.endIndex
         return decimal((ungrouped(String(plain[..<end]), by: \.isWhitespace) ?? String(plain[..<end])) + plain[end...])
     }
@@ -75,7 +76,9 @@ package enum TypedNumber {
         }.joined()
     }
 
-    private static let marks: [Character] = [".", ",", "\u{066B}"]
+    private static let arabicMark: Character = "\u{066B}"
+    private static let marks: [Character] = [".", ",", arabicMark]
+    private static let fullWidth: [Character: Character] = ["\u{FF0E}": ".", "\u{FF0C}": ","]
 
     private static func isMark(_ character: Character) -> Bool { marks.contains(character) }
 

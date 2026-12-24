@@ -72,7 +72,8 @@ struct MacroAmount: Codable, Equatable {
     var state: MacroAmountState
     /// As the catalog has it: "Yogurt, Greek, plain, nonfat".
     var name: String
-    /// Nil too when it only says the name again.
+    /// The catalog's, or for a logged food that isn't in one, the brand it was logged with. Nil when there's none, and when the catalog's
+    /// only says the name again.
     var brand: String?
     var marker: String
     /// Where its numbers are from, a `FoodSource` raw value: "usda". Nil for a food that isn't in a catalog, or not any more.

@@ -301,6 +301,48 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).isEmpty)
         }
 
+        /// Moved by something else, say: what was set was for the food as it had been, and it isn't put back there.
+        @Test func aFoodChangedMeanwhileIsntSavedOver() throws {
+            let yogurt = HandLog.yogurt(170, at: HandLog.at(8))
+            let app = try HandLog.app([yogurt], catalog: HandLog.usda)
+            var sheet = try AmountSheet(app, entry: yogurt)
+            try sheet.type("150")
+            try move(yogurt, to: HandLog.at(7), in: app)
+            #expect(try HandLog.amount(app, sheet.request)?.shown == "170", "it opens again, as the food is now")
+            let receipt = try sheet.save(to: HandLog.at(8))
+            #expect(receipt.kind == "tooLate" && receipt.canRetry == false)
+            let stored = try #require(try HandLog.stored(app).first)
+            #expect(stored.amountLabel == "170 g" && stored.date.wholeMilliseconds == HandLog.at(7))
+        }
+
+        /// The answers may have been lost, with the sheet still up. What it saved itself is no change of somebody else's, until there's one.
+        @Test func aSheetSavesAgainOverItsOwnSavesAlone() throws {
+            let yogurt = HandLog.yogurt(170, at: HandLog.at(8))
+            let app = try HandLog.app([yogurt], catalog: HandLog.usda)
+            var sheet = try AmountSheet(app, entry: yogurt)
+            for grams in [150.0, 160] {
+                try sheet.press(.choose, number: grams)
+                #expect(sheet.amount.shown == "\(Int(grams))")
+                #expect(try sheet.save().kind == "saved")
+            }
+            // One that failed is no save, and leaves the one before it the sheet's own.
+            HandLog.failNextSave(app)
+            #expect(throws: MacroCoreError.self) { try sheet.save(to: HandLog.at(6)) }
+            #expect(try sheet.save(to: HandLog.at(6)).kind == "saved")
+
+            let saved = try #require(try HandLog.stored(app).first)
+            #expect(saved.amountLabel == "160 g" && saved.date.wholeMilliseconds == HandLog.at(6))
+            try move(saved, to: HandLog.at(7), in: app)
+            #expect(try sheet.save().kind == "tooLate")
+            #expect(try HandLog.stored(app).map(\.date.wholeMilliseconds) == [HandLog.at(7)])
+        }
+
+        private func move(_ food: FoodEntry, to millis: Int64, in app: MacroApp) throws {
+            var moved = food
+            moved.date = MacroAppTests.date(millis)
+            try #require(try app.update([moved], as: .saved, try HandLog.moment()).foods == 1)
+        }
+
         @Test func aFoodWithNoCatalogRowScalesByTimes() throws {
             let pasta = HandLog.food("Restaurant pasta", 800, at: HandLog.at(8))
             let app = try HandLog.app([pasta], catalog: HandLog.usda)
@@ -518,6 +560,7 @@ extension MacroCoreSuites {
             #expect(try kcal(HandLog.typed(protein: "30")) == 120, "4, 4 and 9 a gram")
             #expect(try kcal(HandLog.typed("1,000")) == 1_000 && kcal(HandLog.typed("1.000")) == 1)
             #expect(try kcal(HandLog.typed("1.000", mark: ",")) == 1_000 && kcal(HandLog.typed("1,000", mark: ",")) == 1)
+            #expect(try kcal(HandLog.typed(protein: "1٫000")) == 4, "a gram, whatever the phone's mark is")
             #expect(try kcal(HandLog.typed("lots", fat: "10")) == 90 && kcal(HandLog.typed("2000000", fat: "10")) == 90)
             #expect(throws: MacroCoreError.self) { try kcal(HandLog.typed("300", mark: "")) }
         }

@@ -30,8 +30,8 @@ extension MacroApp {
     }
 
     /// Saves an amount, a time or both, or logs the food (a `MacroAmountSave`), and says so as `BridgeJSON` of a `MacroReceipt`: "saved",
-    /// which has nothing to say and no Undo, or "logged". It's "tooLate" when the food has gone, or is another than the amount was set
-    /// on, and "notSaved" without an amount.
+    /// which has nothing to say and no Undo, or "logged". It's "tooLate" when the food has gone, or when anything but this sheet has
+    /// changed it since the sheet opened, and "notSaved" without an amount.
     public func saveAmountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountSave = try Self.decode(requestJSON)
@@ -45,7 +45,7 @@ extension MacroApp {
                 guard let edited = draft.edited(at: picked ?? entry.date, now: moment.now, locale: Self.plain) else {
                     return notSaved([entry.name], moment)
                 }
-                return try update([edited], as: .saved, silently: true, moment)
+                return try update([edited], as: .saved, silently: true, sheet: request.request.state?.copy, moment)
             }
             guard let record = request.record, let source = request.source.flatMap(EntrySource.init(rawValue:)) else {
                 throw .invalidRequest("A food to log needs its record's id and a source")
@@ -113,11 +113,13 @@ extension MacroApp {
     }
 
     /// The logged food as it was when its sheet opened, which is what the amount was set on: twice what was logged is twice that, also when
-    /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when it's been changed since and this
-    /// process never had the one before.
+    /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything else has changed it since,
+    /// moved it, say, which a save would take back, and when this process never had the one before.
     private func opened(_ stored: FoodEntry, as copy: String?) -> FoodEntry? {
         guard let copy else { return nil }
-        return copy == MacroTile.id(stored) ? stored : openedFoods[copy]
+        let now = MacroTile.id(stored)
+        if now == copy { return stored }
+        return sheetSaves[now] == copy ? openedFoods[copy] : nil
     }
 
     // MARK: - Quick add

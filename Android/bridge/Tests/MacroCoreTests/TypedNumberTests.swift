@@ -23,6 +23,19 @@ extension MacroCoreSuites {
             #expect(read("1,000", "٫") == 1_000 && read("1.000", "٫") == 1_000)
         }
 
+        /// Nobody groups thousands by it, whichever mark the phone has: an Arabic phone set to these digits has a point for its own.
+        @Test func theArabicDecimalMarkIsOneOnEveryPhone() {
+            #expect(read("1٫000") == 1 && read("2٫125") == 2.125 && read("٢٫١٢٥", ",") == 2.125)
+            #expect(read("1,000٫5") == 1_000.5 && read("1.000٫5", ",") == 1_000.5 && read("1,000٫500", "٫") == 1_000.5)
+            #expect(read("1٫000,5") == nil && read("1٫000٫000") == nil && read("1,5٫5") == nil)
+        }
+
+        /// As a Japanese keyboard writes them, beside its digits.
+        @Test func fullWidthMarksAreTheMarksTheyLookLike() {
+            #expect(read("１，０００") == 1_000 && read("１．０００") == 1 && read("１，２３４．５") == 1_234.5)
+            #expect(read("１．０００", ",") == 1_000 && read("１，０００", ",") == 1 && read("１，５") == 1.5)
+        }
+
         @Test func bothTogether() {
             #expect(read("1,234.5") == 1_234.5 && read("1.234,5", ",") == 1_234.5 && read("1,000.") == 1_000)
             #expect(read("1.234,5") == nil && read("1,234,5") == nil && read("12,34,567") == nil && read("1.234.5") == nil)

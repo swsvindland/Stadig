@@ -484,7 +484,8 @@ extension MacroAmountScreen {
     /// `macro-amount-screen.json`, and Kotlin's fixture too.
     static let contractCups = MacroAmountScreen(
         amount: MacroAmount(
-            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda", shown: "1½", unitLabel: "cup",
+            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda", shown: "1½",
+            unitLabel: "cup",
             units: [MacroChoice(id: "cup", label: "cup"), MacroChoice(id: "g", label: "g")], unit: "cup",
             choices: [
                 MacroAmountChoice(value: 0.5, text: "½", unit: "cup", chosen: false),
