@@ -122,6 +122,29 @@ class CorrectionRefusalTest {
         assertTrue(exists("editSet.part.2.load.entry"))
     }
 
+    /** Swift reads a load's mark as a decimal's, so a field that began with "1,250" would turn it into 1.25 at the next digit. */
+    @Test
+    fun aLoadInTheThousandsIsTypedOverWithoutItsMark() {
+        val heavy = set(emptyList(), news = 0)
+        val drop = checkNotNull(heavy.parts).parts.first().copy(amount = 1100.0, load = load(1100.0))
+        edit = heavy.copy(load = load(1250.5), parts = heavy.parts?.copy(parts = listOf(drop)))
+        host()
+        // Before there's a keyboard to move it from under the tap.
+        rule.onNodeWithTag("editSet.part.1.weight").performScrollTo().performClick()
+        for ((tag, typed) in listOf("editSet.load.entry" to "1250.5", "editSet.part.1.load.entry" to "1100")) {
+            rule.onNodeWithTag(tag).performScrollTo().performClick()
+            assertEquals(
+                typed,
+                rule
+                    .onNodeWithTag(tag)
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.EditableText)
+                    ?.text,
+            )
+        }
+    }
+
     @Test
     fun aHeldSaveBringsTheReasonBackAndSaysItAgain() {
         host()

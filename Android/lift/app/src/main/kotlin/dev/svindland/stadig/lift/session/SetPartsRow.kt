@@ -56,8 +56,8 @@ import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetStyle
 import dev.svindland.stadig.lift.shared.figure
-import dev.svindland.stadig.lift.shared.formatLoadNumber
 import dev.svindland.stadig.lift.shared.line
+import dev.svindland.stadig.lift.shared.loadToTypeOver
 
 /**
  * The set whose parts a row changes, and which numbers: the dock's (`draft` "dock", tags `logger.*`) or the open correction's
@@ -343,7 +343,7 @@ private fun PartWeight(
         onEntry = { send(request(target, SessionActions.TYPE_PART_LOAD, part = index, text = it)) },
         tag = "${target.tagPrefix}.part.${index + 1}.load",
         modifier = modifier,
-        entry = formatLoadNumber(amount, locale),
+        entry = loadToTypeOver(amount, locale),
         error = if (error) stringResource(R.string.logger_refused) else null,
     )
 }

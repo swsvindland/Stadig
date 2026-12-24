@@ -297,13 +297,12 @@ private fun BenchmarkValue(
 ) {
     val draft = screen.draft
     val locale = textLocale()
-    var typing by remember { mutableStateOf(false) }
     // Until a pick is answered the value is still the one before's.
     val value = draft.benchmarkValue.takeIf { draft.enteredFor == draft.benchmark }
     // Typed before the page was made again: nobody is in the field any more.
     LaunchedEffect(Unit) { onLeave() }
     InkTextField(
-        value = typed ?: if (typing) CheckInText.typing(value, locale) else CheckInText.value(value, locale),
+        value = typed ?: CheckInText.typing(value, locale),
         onValueChange = onType,
         label = CheckInText.measure(screen.benchmarkMeasure, strings()),
         invalid = screen.benchmarkRefused,
@@ -311,9 +310,7 @@ private fun BenchmarkValue(
         testTag = "$TAG.benchmarkValue",
         modifier = modifier,
         message = if (screen.benchmarkRefused) stringResource(R.string.logger_refused) else null,
-        onFocusChange = { has ->
-            typing = has
-            if (!has) onLeave()
-        },
+        written = typed ?: CheckInText.value(value, locale),
+        onFocusChange = { has -> if (!has) onLeave() },
     )
 }

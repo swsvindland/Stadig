@@ -174,7 +174,7 @@ struct CheckInRequest: Codable, Equatable {
     var changed: String?
     /// holdStart and holdStop: which test. The hold runs from, or to, the call's now.
     var test: String?
-    /// value: the metres or floors as typed, read whole by `TypedNumber`; nothing typed clears them.
+    /// value: the metres or floors as typed, read whole by `TypedNumber.thousands`; nothing typed clears them.
     var text: String?
     /// value: the benchmark they were typed for, which isn't the draft's when another was picked before they got here. They're left alone
     /// then: 80 floors aren't 80 metres.

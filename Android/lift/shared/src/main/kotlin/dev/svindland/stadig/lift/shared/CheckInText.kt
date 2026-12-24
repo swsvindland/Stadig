@@ -33,7 +33,7 @@ object CheckInText {
         locale: Locale,
     ): String = value?.let { formatNumber(it, VALUE_DIGITS, locale) }.orEmpty()
 
-    /** The same in a field that's being typed in, "5400.5": Swift reads a mark between the thousands as a decimal's. */
+    /** The same in a field that's being typed in, "5400.5": a mark between the thousands would be in the way of the next digit. */
     fun typing(
         value: Double?,
         locale: Locale,

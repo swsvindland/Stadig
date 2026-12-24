@@ -77,6 +77,12 @@ fun formatLoadNumber(
     locale: Locale,
 ): String = formatNumber(amount, LOAD_DIGITS, locale)
 
+/** The same to begin a field with, "1250": Swift reads a load's one mark as its decimal's, so the thousands go without. */
+fun loadToTypeOver(
+    amount: Double,
+    locale: Locale,
+): String = numberFormat(locale, LOAD_DIGITS, grouped = false).format(amount)
+
 /** The decimals a load is written to: iOS's `Format.number(_, digits: 2)`. */
 internal const val LOAD_DIGITS = 2
 

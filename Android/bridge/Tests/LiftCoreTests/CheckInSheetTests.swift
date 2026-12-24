@@ -110,6 +110,18 @@ extension LiftCoreSuites {
             #expect(cleared.draft.benchmarkValue == nil && !cleared.draft.recordTime && !cleared.canSave && !cleared.benchmarkRefused)
         }
 
+        /// As the app writes them, and as a phone with a comma on its keypad has them typed: nobody gives a distance to the millimetre.
+        @Test(arguments: [("5,400", 5400), ("5.400", 5400), ("5400.125", 5400.125), ("5,4", 5.4)])
+        func theThousandsCanBeKeptApart(_ text: String, _ value: Double) throws {
+            let app = try Today.setUp()
+            for benchmark in [EnduranceBenchmark.bike12min, .stairs10min] {
+                let typed = try Self.typed(app, text, try Self.on(benchmark, app))
+                #expect(typed.draft.benchmarkValue == value && !typed.benchmarkRefused, "\(benchmark)")
+                #expect(try Self.saved(app, typed.draft).done != nil)
+                #expect(try Self.benchmarks(app).filter { $0.benchmark == benchmark }.map(\.value) == [value])
+            }
+        }
+
         @Test func aRefusedValueKeepsTheDraft() throws {
             let app = try Today.setUp()
             let nine = try Self.typed(app, "9", try Self.on(.bike12min, app))

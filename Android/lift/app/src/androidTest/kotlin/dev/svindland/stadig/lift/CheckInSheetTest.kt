@@ -1,8 +1,11 @@
 package dev.svindland.stadig.lift
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isHeading
@@ -10,6 +13,11 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.CheckInRequest
@@ -248,6 +256,41 @@ class CheckInSheetTest {
         assertEquals("5400.5" to "bike12min", typed.text to typed.benchmark)
         assertEquals(5400.5, saved().benchmarkValue)
         assertTrue(saved().recordTime)
+    }
+
+    /** The keypad has a comma, and the field itself writes 5400 as "5,400": typed like that, it's saved as that. */
+    @Test
+    fun theThousandsCanBeTypedApart() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5,400")
+        host.tap("checkIn.record")
+        host.waitUntil("It's recorded") { host.isOn("checkIn.record") }
+        assertEquals("5,400", host.typed("checkIn.benchmarkValue"))
+        host.tap("checkIn.save")
+        host.waitFor("checkIn.sheet", shown = false)
+        assertEquals(5400.0, saved().benchmarkValue)
+    }
+
+    /** "5,400" is "5400" once it's typed in, and a tap between two of its digits is still between them. */
+    @Test
+    fun aTapInANumberPutsTheCaretWhereItWas() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.tap("checkIn.record")
+        host.waitUntil("It's written") { host.typed("checkIn.benchmarkValue") == "5,400" }
+        rule.letADoubleTapPass()
+        val field = rule.onNodeWithTag("checkIn.benchmarkValue")
+        val written = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { check(it(written)) }
+        // It's at the end of its box, whose own edge is this far in.
+        val afterThe4 = written.single().let { it.size.width - it.getCursorRect("5,4".length).left }
+        field.performTouchInput { click(centerRight - Offset(12.dp.toPx() + afterThe4, 0f)) }
+        host.waitUntil("It can be typed in") { host.typed("checkIn.benchmarkValue") == "5400" }
+        field.performTextInput("9")
+        host.waitUntil("It's typed") { host.typed("checkIn.benchmarkValue") != "5400" }
+        assertEquals("54900", host.typed("checkIn.benchmarkValue"))
     }
 
     /** Try again is a Save too: what's in the field goes ahead of it. */
