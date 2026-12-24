@@ -7,8 +7,16 @@
     <string name="root_problem">Couldn\'t open your data.</string>
     <string name="root_newer_data">Your data is from a newer Stadig Macro. Update the app to open it.</string>
 
-    <!-- The root, when a read fails while the app is open: a snackbar over what is already there. -->
+    <!-- The root, when a read fails while the app is open: said over what is already there. -->
     <string name="root_read_problem">Couldn\'t read your data.</string>
+    <!-- Beside what was just logged or deleted: takes it back. -->
+    <string name="root_undo">Undo</string>
+    <!-- Beside what failed, or what was done while a screen reader is on: lets go of it. -->
+    <string name="root_dismiss">Dismiss</string>
+
+    <!-- The tabs (RootView.swift). -->
+    <string name="tab_today">Today</string>
+    <string name="tab_log">Log</string>
 
     <!-- Setup, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
@@ -59,6 +67,8 @@
     <!-- What a screen reader calls the calories' ruler, before how full it is. -->
     <string name="today_calories_logged">Calories logged</string>
     <string name="today_this_week">This week</string>
+    <!-- After a day of this week, for a screen reader: what a tap on it does. -->
+    <string name="today_week_day_hint">Opens the day on Log</string>
     <!-- These stand beside the week's average day. -->
     <string name="today_week_kcal">kcal</string>
     <string name="today_week_protein">g protein</string>

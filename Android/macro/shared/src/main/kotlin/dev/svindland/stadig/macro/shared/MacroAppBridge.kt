@@ -13,10 +13,13 @@ import org.swift.swiftkit.core.SwiftArena
  * wrote is [dev.svindland.stadig.swift.BridgeProblem.NewerData]), and never throws. Every call carries the moment and the
  * zone id it is for, because Swift reads no clock and no zone of its own. Swift's handle isn't safe to share between threads,
  * so each call hops to SwiftThread inside the bridge; [close] is plain and runs on SwiftThread.
+ *
+ * What a screen's own work asks is an interface of its own that this one takes in ([MacroLogBridge]), with its real one over the
+ * same handle.
  */
-interface MacroAppBridge {
+interface MacroAppBridge : MacroLogBridge {
     /**
-     * Whether the person has set up, the writes made so far, and today in [zoneId]. Reading may save the week's check-in or
+     * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
      */
     suspend fun status(
@@ -68,15 +71,19 @@ interface MacroAppBridge {
  * [catalogPath] gives the USDA catalog's file, or null when there is none to give: then no food is found, and all else works. It
  * is asked as the object is built, on SwiftThread, so it may take the time to copy the file there first.
  */
-class RealMacroAppBridge(
-    path: String,
-    catalogPath: () -> String?,
-    inMemory: Boolean,
-) : MacroAppBridge {
-    private val app =
+class RealMacroAppBridge private constructor(
+    private val app: SwiftHandle<MacroApp>,
+) : MacroAppBridge,
+    MacroLogBridge by RealMacroLogBridge(app) {
+    constructor(
+        path: String,
+        catalogPath: () -> String?,
+        inMemory: Boolean,
+    ) : this(
         SwiftHandle<MacroApp>(
             open = { arena: SwiftArena -> MacroApp.init(path, catalogPath().orEmpty(), inMemory, arena) },
-        )
+        ),
+    )
 
     override suspend fun status(
         nowMillis: Long,

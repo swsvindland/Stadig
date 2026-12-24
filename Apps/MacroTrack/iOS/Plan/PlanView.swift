@@ -95,7 +95,7 @@ extension PlanView {
     func cards(_ analysis: MacroAnalysis) -> some View {
         if let plan = model.plan {
             PlanChangeCard(analysis: analysis)
-            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
+            if let facts = model.phaseFacts { PhaseCard(facts: facts, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
             sources
             YearCard(plan: plan, today: model.today)
@@ -126,7 +126,7 @@ extension PlanView {
     func phase(_ analysis: MacroAnalysis) -> some View {
         if let plan = model.plan {
             PlanChangeCard(analysis: analysis)
-            if let phase = analysis.phase { PhaseCard(phase: phase, today: model.today, next: analysis.nextWeek) }
+            if let facts = model.phaseFacts { PhaseCard(facts: facts, next: analysis.nextWeek) }
             TargetsCard(plan: plan, analysis: analysis)
             sources
             YearCard(plan: plan, today: model.today)
@@ -167,48 +167,41 @@ extension PlanView {
 /// Sunday next week's check-in is made, the phase Monday starts, when it's another.
 struct PhaseCard: View {
     @Environment(AppModel.self) private var model
-    let phase: PlannedPhase
-    let today: Day
+    let facts: PhaseFacts
     /// Next week, from the Sunday its check-in is made (`MacroAnalysis.nextWeek`).
     var next: MacroAnalysis.NextWeek?
 
     var body: some View {
-        let week = phase.week(on: today)
-        // Today counts: the first day of a phase is a seventh of its first week.
-        let into = Double(max(0, phase.start.days(until: today) + 1)) / 7
         VStack(alignment: .leading, spacing: 12) {
             // The phase, its week and its rate on a line, or where they don't fit (the larger text
             // sizes), a line each.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    heading(week: week)
+                    heading
                     Spacer(minLength: 4)
                     rateLine
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    heading(week: week)
+                    heading
                     rateLine
                 }
             }
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
-                    ForEach(0..<phase.weeks, id: \.self) { index in
-                        Ruler(value: min(1, max(0, into - Double(index))), height: 14, divisions: 0)
+                    ForEach(0..<facts.weeks, id: \.self) { index in
+                        Ruler(value: facts.filled[index], height: 14, divisions: 0)
                     }
                 }
-                // Over 12 weeks only the first and the current week are labelled.
-                let sparse = phase.weeks > 12
                 HStack(spacing: 4) {
-                    ForEach(0..<phase.weeks, id: \.self) { index in
-                        let current = index + 1 == week
-                        weekLabel(index, current: current, sparse: sparse)
+                    ForEach(0..<facts.weeks, id: \.self) { index in
+                        weekLabel(index, current: index + 1 == facts.week, sparse: facts.sparse)
                             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                            .opacity(!sparse || current || (index == 0 && !(2...3).contains(week)) ? 1 : 0)
+                            .opacity(facts.labels.contains(index + 1) ? 1 : 0)
                     }
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Week \(week) of \(phase.weeks)")
+            .accessibilityLabel("Week \(facts.week) of \(facts.weeks)")
             if let next, let coming = next.phase {
                 Text(Self.nextPhase(coming, on: next.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -245,21 +238,18 @@ struct PhaseCard: View {
     }
 
     @ViewBuilder
-    func heading(week: Int) -> some View {
-        Text(phase.kind.label).numeral(48, weight: .heavy).foregroundStyle(Ink.text)
+    var heading: some View {
+        Text(facts.kind.label).numeral(48, weight: .heavy).foregroundStyle(Ink.text)
             .accessibilityIdentifier("plan.currentPhase")
-        Text("week \(week) of \(phase.weeks)").font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.text2)
+        Text("week \(facts.week) of \(facts.weeks)").font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.text2)
             .lineLimit(1).minimumScaleFactor(0.8)
             .accessibilityIdentifier("plan.week")
     }
 
-    /// The pace, as the calories in force deliver it in a cut (`AppModel.phasePace`). A cut's shows
-    /// at 0% too: resting burn at or over maintenance holds its calories there, and a cut with no
-    /// pace on its card would look like one going to plan.
+    /// The pace, as the calories in force deliver it in a cut (`PhaseFacts.pace`).
     @ViewBuilder
     var rateLine: some View {
-        let pace = model.phasePace ?? phase.ratePerWeek
-        if pace != 0 || phase.kind.energy == .deficit {
+        if let pace = facts.pace {
             Text(Self.rate(pace)).font(.caption.monospacedDigit()).foregroundStyle(Ink.text3).lineLimit(1)
                 .accessibilityIdentifier("plan.pace")
         }
@@ -312,8 +302,8 @@ struct TargetsCard: View {
                 nextWeekLine(words)
             }
             if let own = analysis.own { ownLine(own) }
-            if targets.mode != .phase, targets.mode != .own {
-                Text(targets.note).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
+            if let note = targets.noteOnPlan {
+                Text(note).font(.caption).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             }
             Rectangle().fill(Ink.hairline).frame(height: 1)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -403,19 +393,19 @@ struct TargetsCard: View {
 
     /// The words for next week's targets, from the Sunday its check-in is made: its weekday (so a
     /// check-in made late reads right), calories and protein, and carbs and fat where the macros above
-    /// show them. Nil without a number to show (a trip from Monday, say).
+    /// show them (`NextWeek.shown`). Nil without a number to show (a trip from Monday, say).
     static func nextWeek(_ next: MacroAnalysis.NextWeek, allMacros: Bool) -> NextWeekWords? {
-        let targets = next.targets
-        var macros: [(grams: Double?, letter: String, name: String)] = [(targets.protein, "P", "protein")]
-        if allMacros { macros += [(targets.carbs, "C", "carbs"), (targets.fat, "F", "fat")] }
-        var shown = targets.kcal.map { [Format.kcal($0)] } ?? []
+        guard let numbers = next.shown(allMacros: allMacros) else { return nil }
+        let macros: [(grams: Double?, letter: String, name: String)] = [
+            (numbers.protein, "P", "protein"), (numbers.carbs, "C", "carbs"), (numbers.fat, "F", "fat"),
+        ]
+        var shown = numbers.kcal.map { [Format.kcal($0)] } ?? []
         var spoken = shown
         for macro in macros {
             guard let grams = macro.grams else { continue }
             shown.append("\(Format.whole(grams)) \(macro.letter)")
             spoken.append("\(Format.grams(grams)) \(macro.name)")
         }
-        guard !shown.isEmpty else { return nil }
         let from = "From \(Format.day(next.day, style: .dateTime.weekday(.wide)))"
         return NextWeekWords(from: from, numbers: shown.joined(separator: " · "), spoken: "\(from): \(spoken.joined(separator: ", "))")
     }
@@ -444,7 +434,7 @@ struct TargetsCard: View {
     }
 
     func ownWords(_ own: OwnTargets.InForce) -> String {
-        let since = own.since == model.today ? "From today." : "Since \(Format.day(own.since, style: .dateTime.month(.abbreviated).day()))."
+        let since = own.saidSince(on: model.today).map { "Since \(Format.day($0, style: .dateTime.month(.abbreviated).day()))." } ?? "From today."
         let plan = analysis.planNumbers
         switch analysis.planSource {
         case .plan:
@@ -454,24 +444,37 @@ struct TargetsCard: View {
         }
     }
 
-    /// "Trend −1.09 kg a week. On pace." Under the person's own targets, against what they aim for.
+    /// "Trend −1.09 kg a week. On pace.", the verdict in its colour and what isn't one in grey.
     var trend: Text {
-        let unit = model.units.weight
-        guard let change = analysis.weeklyChange else {
-            return Text("Trend: weigh in each morning and it shows here.").foregroundStyle(Ink.text2)
+        let line = analysis.trendLine
+        let words = Self.trendWords(line, unit: model.units.weight)
+        guard let change = words.change else { return Text(words.rest ?? "").foregroundStyle(Ink.text2) }
+        let said = Text("\(Text("Trend").foregroundStyle(Ink.text2)) \(change).").foregroundStyle(Ink.text)
+        guard let rest = words.rest else { return said }
+        let color = if case .change(_, let verdict?, _) = line { Ink.words(verdict.color) } else { Ink.text2 }
+        return Text("\(said) \(Text(rest).foregroundStyle(color))")
+    }
+
+    /// The trend's line in words: "−1.09 kg a week", said after "Trend", and the sentence that follows it,
+    /// or is all there is before there's a trend.
+    struct TrendWords: Equatable {
+        var change: String?
+        var rest: String?
+    }
+
+    /// The words for the trend, against the phase or, under the person's own targets, against what they
+    /// aim for (`TrendLine`).
+    static func trendWords(_ line: TrendLine, unit: WeightUnit) -> TrendWords {
+        switch line {
+        case .none:
+            return TrendWords(rest: "Trend: weigh in each morning and it shows here.")
+        case .aims(let change, let aim):
+            // Maintenance is still the formula's guess: what the calories aim for from it, no verdict.
+            let aims = aim == 0 ? "Yours aim to hold steady." : "Yours aim for \(Format.weeklyChange(aim, unit: unit))."
+            return TrendWords(change: Format.weeklyChange(change, unit: unit), rest: aims)
+        case .change(let change, let verdict, let own):
+            return TrendWords(change: Format.weeklyChange(change, unit: unit), rest: verdict.map { own ? $0.ownLabel : $0.label })
         }
-        let words = Format.weeklyChange(change, unit: unit)
-        let said = Text("\(Text("Trend").foregroundStyle(Ink.text2)) \(words).").foregroundStyle(Ink.text)
-        if let aim = analysis.ownAim {
-            guard let verdict = analysis.pace else {
-                // Maintenance is still the formula's guess: what the calories aim for from it, no verdict.
-                let aims = aim == 0 ? "Yours aim to hold steady." : "Yours aim for \(Format.weeklyChange(aim, unit: unit))."
-                return Text("\(said) \(Text(aims).foregroundStyle(Ink.text2))")
-            }
-            return Text("\(said) \(Text(verdict.ownLabel).foregroundStyle(Ink.words(verdict.color)))")
-        }
-        guard let verdict = analysis.pace else { return said }
-        return Text("\(said) \(Text(verdict.label).foregroundStyle(Ink.words(verdict.color)))")
     }
 }
 
@@ -492,36 +495,34 @@ struct YearCard: View {
     let today: Day
 
     var body: some View {
-        let phases = plan.phases.filter { $0.end >= today }
+        let year = YearFacts(plan, today: today)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your year").eyebrow()
                 Spacer(minLength: 8)
-                if let last = phases.last, phases.count > 1 {
-                    Text("To \(Format.day(last.end, style: .dateTime.month(.wide)))").font(.caption).foregroundStyle(Ink.text3)
+                if let until = year.until {
+                    Text("To \(Format.day(until, style: .dateTime.month(.wide)))").font(.caption).foregroundStyle(Ink.text3)
                 }
             }
             WeightedRow(spacing: 4) {
-                ForEach(phases) { phase in
-                    let now = phase.range.contains(today)
+                ForEach(year.parts) { part in
                     VStack(alignment: .leading, spacing: 8) {
-                        Capsule().fill(now ? Color.accentColor : Ink.track).frame(height: 6)
+                        Capsule().fill(part.now ? Color.accentColor : Ink.track).frame(height: 6)
                         VStack(alignment: .leading, spacing: 1) {
                             // Two lines, so a short phase's "Lean bulk" isn't cut to "Lean…".
-                            Text(phase.kind.label).font(.subheadline.weight(.semibold)).foregroundStyle(now ? Ink.words(.accentColor) : Ink.text)
+                            Text(part.kind.label).font(.subheadline.weight(.semibold)).foregroundStyle(part.now ? Ink.words(.accentColor) : Ink.text)
                                 .lineLimit(2).minimumScaleFactor(0.7)
                             // A short phase in force says "Now" where "Now · 5 weeks" doesn't fit, not
                             // "Now · 5 w…": its weeks are on the phase card.
                             ViewThatFits(in: .horizontal) {
-                                Text(when(phase, now: now)).lineLimit(1).minimumScaleFactor(0.8)
-                                if now { Text("Now").lineLimit(1) }
+                                Text(when(part)).lineLimit(1).minimumScaleFactor(0.8)
+                                if part.now { Text("Now").lineLimit(1) }
                             }
                             .font(.caption).foregroundStyle(Ink.text3)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // As long as it runs, but a short phase keeps room for its name.
-                    .layoutWeight(Double(max(5, phase.weeks)))
+                    .layoutWeight(part.weight)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -532,10 +533,10 @@ struct YearCard: View {
     }
 
     /// "Now · 4 weeks", "Dec 7", or the month for one further off.
-    func when(_ phase: PlannedPhase, now: Bool) -> String {
-        if now { return "Now · \(phase.weeks) weeks" }
-        if today.days(until: phase.start) <= 45 { return Format.day(phase.start, style: .dateTime.month(.abbreviated).day()) }
-        return Format.day(phase.start, style: .dateTime.month(.wide))
+    func when(_ part: YearFacts.Part) -> String {
+        if part.now { return "Now · \(part.weeks) weeks" }
+        if part.near { return Format.day(part.start, style: .dateTime.month(.abbreviated).day()) }
+        return Format.day(part.start, style: .dateTime.month(.wide))
     }
 }
 
@@ -574,10 +575,10 @@ struct NextCheckInRow: View {
     /// "today" while one's due, else its weekday, "Sunday", the one a week on included (as it is once
     /// this Sunday's is made); the date when it's further, after a check-in made late.
     static func day(_ next: Day, today: Day) -> String {
-        switch today.days(until: next) {
-        case ...0: "today"
-        case 1...7: Format.day(next, style: .dateTime.weekday(.wide))
-        default: Format.day(next)
+        switch NextCheckInFacts.When(next, today: today) {
+        case .today: "today"
+        case .week: Format.day(next, style: .dateTime.weekday(.wide))
+        case .later: Format.day(next)
         }
     }
 }
@@ -662,7 +663,13 @@ struct MaintenanceCard: View {
     private var title: some View { Text("Maintenance").font(.callout.weight(.semibold)).foregroundStyle(Ink.text) }
 
     private var pill: some View {
-        Pill(text: estimate.label, color: estimate.spread >= 350 ? Ink.ok : estimate.spread >= 200 ? Ink.text2 : Ink.good)
+        let color =
+            switch estimate.sureness {
+            case .wide: Ink.ok
+            case .fair: Ink.text2
+            case .good: Ink.good
+            }
+        return Pill(text: estimate.label, color: color)
     }
 
     var body: some View {
@@ -680,7 +687,7 @@ struct MaintenanceCard: View {
                 }
             }
             Measure(value: Format.whole(estimate.kcal), unit: "kcal a day", size: 30).foregroundStyle(Ink.text)
-            RangeBar(low: estimate.low, high: estimate.high, value: estimate.kcal, formula: estimate.formula)
+            RangeBar(estimate: estimate)
             Text(basisText).font(.caption).foregroundStyle(Ink.text3).fixedSize(horizontal: false, vertical: true)
         }
         .card()
@@ -701,23 +708,18 @@ struct MaintenanceCard: View {
 /// The likely range on a ruler: the range filled on the ticked track, the estimate a mark across
 /// it, and the formula's guess a quieter one, with the range's ends under it.
 struct RangeBar: View {
-    let low: Double
-    let high: Double
-    let value: Double
-    let formula: Double
+    let estimate: MaintenanceEstimate
 
     var body: some View {
-        let lo = min(low, formula) - 150
-        let hi = max(high, formula) + 150
-        let x = { (v: Double) -> Double in min(1, max(0, (v - lo) / max(1, hi - lo))) }
+        let bar = estimate.bar
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { proxy in
                 let w = proxy.size.width
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Ink.track)
                     RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.accentColor)
-                        .frame(width: max(8, w * (x(high) - x(low))))
-                        .offset(x: w * x(low))
+                        .frame(width: max(8, w * (bar.high - bar.low)))
+                        .offset(x: w * bar.low)
                     // Ticked every tenth, as the ruler is.
                     Path { path in
                         for index in 1..<10 {
@@ -726,17 +728,17 @@ struct RangeBar: View {
                         }
                     }
                     .fill(Ink.tick)
-                    Rectangle().fill(Ink.text3).frame(width: 2, height: 14).offset(x: w * x(formula) - 1)
-                    Rectangle().fill(Ink.text).frame(width: 2, height: 20).offset(x: w * x(value) - 1)
+                    Rectangle().fill(Ink.text3).frame(width: 2, height: 14).offset(x: w * bar.formula - 1)
+                    Rectangle().fill(Ink.text).frame(width: 2, height: 20).offset(x: w * bar.value - 1)
                 }
             }
             .frame(height: 14)
             HStack {
-                ScaleLabel(Format.whole(low))
+                ScaleLabel(Format.whole(estimate.low))
                 Spacer()
                 ScaleLabel("Likely range")
                 Spacer()
-                ScaleLabel(Format.whole(high))
+                ScaleLabel(Format.whole(estimate.high))
             }
         }
         .accessibilityHidden(true)
@@ -1007,8 +1009,9 @@ struct CheckInHistory: View {
 
     var body: some View {
         let answerable = model.answerableCheckIn?.id
-        RowCard(title: "Weekly check-ins", detail: checkIns.count > 8 ? "The last 8" : nil) {
-            ForEach(checkIns.suffix(8).reversed()) { c in
+        let history = CheckInHistoryFacts(checkIns)
+        RowCard(title: "Weekly check-ins", detail: history.more ? "The last \(history.rows.count)" : nil) {
+            ForEach(history.rows) { c in
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {

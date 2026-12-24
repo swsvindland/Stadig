@@ -105,6 +105,9 @@ public enum LogHours {
         return picked.sorted { $0.start < $1.start }
     }
 
+    /// Whether a run has more hours than it `offered`, for More to show. Those outside the window count.
+    public static func hasMore(_ hours: [HourGroup], offered: [HourGroup]) -> Bool { offered.count < hours.count }
+
     /// Open hours by where they fall against the window.
     public static func split(_ hours: [HourGroup], window: ClosedRange<Int>) -> (earlier: [HourGroup], shown: [HourGroup], later: [HourGroup]) {
         (

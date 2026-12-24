@@ -79,6 +79,29 @@ struct RecordDatabaseTests {
         #expect(try database.ids(ScoreDayRecord.self).count == 1)
     }
 
+    @Test func theStampOfADeletedRecordIsTheDeletions() throws {
+        let database = try RecordDatabase.inMemory()
+        let record = lift("squat", at: t)
+        try database.save([record])
+        #expect(try database.stamp(of: Lift.self, id: record.id) == t)
+        try database.delete(Lift.self, ids: [record.id], now: ms(t, 7_200_000))
+        #expect(try database.get(Lift.self, id: record.id) == nil)
+        #expect(try database.stamp(of: Lift.self, id: record.id) == ms(t, 7_200_000))
+        // Which is what a save has to be later than to bring it back.
+        #expect(try database.save([lift("squat", at: ms(t, 1), id: record.id)]) == [record.id: .notNewer])
+        #expect(try database.stamp(of: Lift.self, id: record.id) == ms(t, 7_200_000))
+        try database.save([lift("squat", at: ms(t, 7_200_001), id: record.id)])
+        #expect(try database.stamp(of: Lift.self, id: record.id) == ms(t, 7_200_001))
+    }
+
+    @Test func aRecordNobodyWroteHasNone() throws {
+        let database = try RecordDatabase.inMemory()
+        let record = lift("squat", at: t)
+        try database.save([record])
+        #expect(try database.stamp(of: Lift.self, id: UUID()) == nil)
+        #expect(try database.stamp(of: WriteOnly.self, id: record.id) == nil, "nor has another kind's by its id")
+    }
+
     @Test func aSaveInADeletionsMillisecondWins() throws {
         let database = try RecordDatabase.inMemory()
         let record = lift("first", at: t)
@@ -139,6 +162,58 @@ struct RecordDatabaseTests {
         #expect(made.stored.isEmpty)
         #expect(made.skipped == [gone.id: .notNewer])
         #expect(try database.deletedIDs(Lift.self) == [gone.id])
+    }
+
+    /// One answer for each id, for the last copy given, as a save's is.
+    @Test func anInsertAnswersOnceForAnIDGivenTwice() throws {
+        let database = try RecordDatabase.inMemory()
+        let other = Weight(kilos: 70, updatedAt: t)
+        func copies(_ id: UUID) -> (older: Weight, newer: Weight) {
+            (Weight(id: id, kilos: 80, updatedAt: ms(t, 1)), Weight(id: id, kilos: 81, updatedAt: ms(t, 2)))
+        }
+
+        let rising = copies(UUID())
+        let last = try database.insert([rising.older, other, rising.newer])
+        #expect(last.stored == [other, rising.newer] && last.skipped.isEmpty)
+        #expect(try database.get(Weight.self, id: rising.newer.id) == rising.newer)
+
+        let falling = copies(UUID())
+        let first = try database.insert([falling.newer, falling.older])
+        #expect(first.stored.isEmpty && first.skipped == [falling.newer.id: .notNewer])
+        #expect(try database.get(Weight.self, id: falling.newer.id) == falling.newer, "the newer is kept all the same")
+        let saved = copies(UUID())
+        #expect(try database.save([saved.newer, saved.older]) == [saved.newer.id: .notNewer])
+
+        // One that can't be written, then one that can.
+        let mended = Weight(kilos: 82, updatedAt: ms(t, 3))
+        var broken = mended
+        broken.kilos = .nan
+        let third = try database.insert([broken, mended])
+        #expect(third.stored == [mended] && third.skipped.isEmpty)
+
+        // And one that can, then one that can't: the answer is the last one's, and the first is kept.
+        let sound = Weight(kilos: 83, updatedAt: ms(t, 4))
+        var spoiled = sound
+        spoiled.kilos = .nan
+        spoiled.updatedAt = ms(t, 5)
+        let fourth = try database.insert([sound, spoiled])
+        #expect(fourth.stored.isEmpty && fourth.skipped == [sound.id: .notEncoded])
+        #expect(try database.get(Weight.self, id: sound.id) == sound, "written, whatever the answer says")
+    }
+
+    /// An older record over a newer app's copy is refused for both reasons: the newer app's is the one given.
+    @Test func aSaveAndAnInsertGiveTheSameReason() throws {
+        let database = try RecordDatabase.inMemory()
+        let id = UUID()
+        try addNewer(Weight.kind, id: id, at: ms(t, 10), to: database)
+        let older = Weight(id: id, kilos: 80, updatedAt: t)
+        #expect(try database.save([older]) == [id: .newerSchemaStored])
+        #expect(try database.insert([older]).skipped == [id: .newerSchemaStored])
+
+        // Deleted since, that copy is only a later deletion.
+        try database.delete(Weight.self, ids: [id], now: ms(t, 20))
+        #expect(try database.save([older]) == [id: .notNewer])
+        #expect(try database.insert([older]).skipped == [id: .notNewer])
     }
 
     /// Its row was written, so it counts as stored whether or not it can be read back.

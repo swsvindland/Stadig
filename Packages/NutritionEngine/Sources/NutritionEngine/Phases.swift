@@ -113,11 +113,14 @@ public struct PlannerInput: Sendable {
     public var strengthTrend: Trajectory?
     /// Stadig Lift's read on whether fat loss or building would do more for proportions.
     public var physique: PhysiqueDirection?
+    /// Whether this app can have Stadig Lift's measurements at all (`MacroState.readsLift`). It changes
+    /// only what a plan says: without them, nobody is sent to Stadig Lift for a tape.
+    public var readsLift: Bool
 
     public init(
         profile: SharedProfile, history: DietHistory, today: Day, weightKg: Double, weeklyChange: Double?,
         maintenance: MaintenanceEstimate, waistCm: Double? = nil, bodyFatPercent: Double? = nil,
-        strengthScore: Double? = nil, strengthTrend: Trajectory? = nil, physique: PhysiqueDirection? = nil
+        strengthScore: Double? = nil, strengthTrend: Trajectory? = nil, physique: PhysiqueDirection? = nil, readsLift: Bool = true
     ) {
         self.profile = profile
         self.history = history
@@ -130,6 +133,7 @@ public struct PlannerInput: Sendable {
         self.strengthScore = strengthScore
         self.strengthTrend = strengthTrend
         self.physique = physique
+        self.readsLift = readsLift
     }
 
     public var waistToHeight: Double? {
@@ -289,7 +293,9 @@ public enum PhasePlanner {
                     wantsLean
                     ? "A gentle cut for 4 weeks while we learn more."
                     : (wantsSize ? "A slow gain for 4 weeks while we learn more." : "Maintenance for 4 weeks while we learn more.")
-                reasons.append("A waist measurement (in Stadig Lift or here) would make this recommendation much sharper.")
+                if input.readsLift {
+                    reasons.append("A waist measurement (in Stadig Lift or here) would make this recommendation much sharper.")
+                }
             }
         }
 

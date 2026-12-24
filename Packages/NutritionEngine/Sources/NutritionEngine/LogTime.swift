@@ -15,8 +15,10 @@ public enum LogTime {
         /// One of ``recent``.
         case ago(minutes: Int)
         case at(Date)
-        /// A time that needs its day said: on another day than today, or picked for today and last night's.
-        case onDay(Date)
+        /// A time that needs its day said, with the day to say: another day's page names itself, since food
+        /// logged in another time zone can put the next day's hours on it, and a time picked on today's
+        /// that was last night's names its own.
+        case onDay(Day, at: Date)
     }
 
     /// When something logged now was eaten: the time picked, else now; on another day being logged
@@ -39,11 +41,12 @@ public enum LogTime {
     /// ``recent`` is that one.
     public static func label(picked: Date?, day: Day, today: Day, now: Date, calendar: Calendar) -> Label {
         let date = date(picked: picked, day: day, today: today, now: now, calendar: calendar)
-        if day != today { return .onDay(date) }
+        if day != today { return .onDay(day, at: date) }
         guard let picked else { return .now }
         let minutes = Int((now.timeIntervalSince(picked) / 60).rounded())
         if let match = recent.first(where: { abs($0 - minutes) <= 2 }) { return .ago(minutes: match) }
-        return Day(date, calendar: calendar) == day ? .at(date) : .onDay(date)
+        let own = Day(date, calendar: calendar)
+        return own == day ? .at(date) : .onDay(own, at: date)
     }
 
     /// A time picked on the wheel for today means today, even if that's later on: 7 PM picked at

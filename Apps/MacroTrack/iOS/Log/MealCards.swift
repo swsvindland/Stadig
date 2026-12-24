@@ -295,7 +295,7 @@ struct HourSlots: View {
                 Text("Add at").eyebrow().fixedSize()
                     .accessibilityHidden(true)
                 ForEach(offered) { slot($0) }
-                if offered.count < hours.count {
+                if LogHours.hasMore(hours, offered: offered) {
                     Button {
                         withAnimation(.snappy) { unfolded = true }
                     } label: {

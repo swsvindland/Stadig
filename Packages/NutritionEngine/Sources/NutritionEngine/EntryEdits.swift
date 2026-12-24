@@ -20,9 +20,10 @@ public enum EntryEdits {
         }
     }
 
-    /// Deleted entries to save again, stamped now: the store keeps whichever is newer, and the delete
-    /// is newer than the entries as they were. Each is still as first logged, so a day caught up on
-    /// Monday and undone on Thursday stays a day logged live.
+    /// Deleted entries to save again, stamped now, or a millisecond past their own stamp on a clock
+    /// behind it. The store keeps whichever is newer, so that beats the delete unless the clock was set
+    /// back since: to be sure of it, pass a time past the deletion's. Each is still as first logged, so
+    /// a day caught up on Monday and undone on Thursday stays a day logged live.
     public static func broughtBack(_ deleted: [FoodEntry], at now: Date, calendar: Calendar) -> [FoodEntry] {
         deleted.map { $0.edited(at: now, calendar: calendar) }
     }

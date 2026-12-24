@@ -1,10 +1,11 @@
 import FoodDatabase
+import FoodLogging
 import NutritionEngine
 import Observation
 import SwiftUI
 import SystemCore
 
-/// The composer: what's typed, read into foods (`AddFoodText`), the best match for each, and
+/// The composer: what's typed, read into foods (`ComposerReading`), the best match for each, and
 /// Return logging all of them at once. The person's own foods answer at once; the catalogs answer a
 /// beat later, off the main actor, and each query's answer is kept while it's typed. Every tab has
 /// one at its foot (`TabComposer`), and the Mac's menu bar has one.
@@ -38,27 +39,9 @@ final class TodayComposer {
     @ObservationIgnored private var personal: [PersonalFood] = []
     @ObservationIgnored private weak var model: AppModel?
 
-    /// A food the composer could log, with the entry it would make.
-    struct Candidate: Identifiable, Equatable {
-        var entry: FoodEntry
-        var food: Food?
-        var id: String
-        /// Quick add, or words no food matched.
-        var kind: Kind
-
-        enum Kind: Equatable {
-            case food
-            case quickAdd
-            case unmatched(String)
-        }
-    }
-
-    /// A part as it would be logged: its best food's entry, or the words nothing matched.
-    struct Resolved: Identifiable, Equatable {
-        var id: Int
-        var entry: FoodEntry?
-        var unmatched: String?
-    }
+    /// A food the composer could log, and a part as it would be logged.
+    typealias Candidate = ComposerReading.Candidate
+    typealias Resolved = ComposerReading.Resolved
 
     /// What a search waits on: the words, and the person's own foods, whose change drops the answers
     /// kept so far (what's typed would show only their own foods until the next key).
@@ -78,18 +61,11 @@ final class TodayComposer {
     /// Reads what's typed again, from what's known now: own foods at once, catalog answers kept.
     private func reread() {
         guard let model else { return }
-        parts = AddFoodText.parse(text)
-        let resolved = parts.enumerated().map { index, part in resolve(part, index: index, model: model) }
-        let active = parts.last
-        earlier = active.map { _ in Array(resolved.dropLast()) } ?? []
-        if let active, active.kind != .typing {
-            matches = candidates(for: active, model: model)
-        } else {
-            matches = []
-        }
-        let best = matches.first.flatMap { $0.kind == .food || $0.kind == .quickAdd ? $0.entry : nil }
-        let entries = earlier.compactMap(\.entry) + (best.map { [$0] } ?? [])
-        adding = entries.isEmpty ? nil : Nutrients.sum(entries.map(\.nutrients))
+        let reading = ComposerReading(text, answers: answers, personal: personal, date: model.logDate())
+        parts = reading.parts
+        earlier = reading.earlier
+        matches = reading.matches
+        adding = reading.adding
     }
 
     /// Searches for the parts typed that haven't an answer yet, a beat after the last key.
@@ -98,7 +74,7 @@ final class TodayComposer {
         // the answers in the same update that starts this.
         try? await Task.sleep(for: .milliseconds(90))
         guard !Task.isCancelled, let model else { return }
-        let queries = Set(parts.filter(Self.searchable).map(\.query)).filter { answers[$0] == nil }
+        let queries = ComposerSubmission.unanswered(text, answers: answers)
         guard !queries.isEmpty else { return }
         for query in queries {
             let found = await Self.find(query, catalog: model.catalog, personal: personal)
@@ -109,51 +85,9 @@ final class TodayComposer {
         reread()
     }
 
-    /// The catalogs' answer for a query, with the person's own foods ahead for the same words.
+    /// The catalogs' answer for a query (`ComposerReading.search`), off the main actor.
     nonisolated static func find(_ query: String, catalog: FoodCatalog, personal: [PersonalFood]) async -> [FoodMatch] {
-        await Task.detached(priority: .userInitiated) {
-            let found = catalog.search(query, personal: personal, limit: 12)
-            let words = AddFoodText.parse(query).first?.words ?? []
-            let scores = Dictionary(personal.map { ($0.food.id, $0.score) }, uniquingKeysWith: max)
-            return AddFoodRanking.rank(found, words: words, name: \.food.name, own: { $0.personal ? scores[$0.food.id] ?? 0 : nil })
-        }.value
-    }
-
-    /// The best foods for a part: what's been found for its words, or meanwhile the person's own
-    /// foods that match them.
-    private func foods(for part: AddFoodPart) -> [FoodMatch] {
-        if let found = answers[part.query] { return found }
-        let own = personal.filter { AddFoodRanking.matches(part.words, name: $0.food.name) }.sorted { $0.score > $1.score }
-        return own.prefix(3).map { FoodMatch(food: $0.food, score: $0.score, personal: true) }
-    }
-
-    private func resolve(_ part: AddFoodPart, index: Int, model: AppModel) -> Resolved {
-        switch part.kind {
-        case .typing: return Resolved(id: index)
-        case .quickAdd(let kcal): return Resolved(id: index, entry: Self.quickAdd(part, kcal: kcal, model: model))
-        case .food:
-            guard !part.words.isEmpty else { return Resolved(id: index) }
-            if let best = foods(for: part).first { return Resolved(id: index, entry: Self.entry(part, food: best.food, model: model)) }
-            // Not found yet, or not at all: only once the catalogs have answered is it nothing.
-            return Resolved(id: index, unmatched: answers[part.query] == nil || !Self.searchable(part) ? nil : part.text)
-        }
-    }
-
-    private func candidates(for part: AddFoodPart, model: AppModel) -> [Candidate] {
-        switch part.kind {
-        case .typing: return []
-        case .quickAdd(let kcal):
-            let entry = Self.quickAdd(part, kcal: kcal, model: model)
-            return [Candidate(entry: entry, food: nil, id: "quickAdd", kind: .quickAdd)]
-        case .food:
-            guard !part.words.isEmpty else { return [] }
-            let found = foods(for: part).prefix(3)
-            if found.isEmpty, answers[part.query] != nil, Self.searchable(part) {
-                let entry = FoodEntry(date: Date(), name: part.text, amountLabel: "", nutrients: .zero, source: .description)
-                return [Candidate(entry: entry, food: nil, id: "unmatched", kind: .unmatched(part.text))]
-            }
-            return found.map { Candidate(entry: Self.entry(part, food: $0.food, model: model), food: $0.food, id: $0.food.id, kind: .food) }
-        }
+        await Task.detached(priority: .userInitiated) { ComposerReading.search(query, in: catalog, personal: personal) }.value
     }
 
     // MARK: Logging
@@ -164,42 +98,21 @@ final class TodayComposer {
     func submit() async {
         guard let model, !submitting else { return }
         let submitted = text
-        let typed = AddFoodText.loggable(AddFoodText.parse(submitted))
-        guard !typed.isEmpty else { return }
+        guard !AddFoodText.loggable(AddFoodText.parse(submitted)).isEmpty else { return }
         submitting = true
         defer { submitting = false }
-        var entries: [FoodEntry] = []
-        var unmatched: [String] = []
-        var unfinished: [String] = []
-        for part in typed {
-            switch part.kind {
-            case .typing: continue
-            case .quickAdd(let kcal): entries.append(Self.quickAdd(part, kcal: kcal, model: model))
-            case .food:
-                // "2 eggs, t": a letter on its own is a food still being typed, unless it's the end
-                // of one of the person's own ("special k"). Otherwise it stays in the field.
-                guard Self.searchable(part) else {
-                    if let own = foods(for: part).first {
-                        entries.append(Self.entry(part, food: own.food, model: model))
-                    } else {
-                        unfinished.append(part.text)
-                    }
-                    continue
-                }
-                var found = answers[part.query]
-                if found == nil {
-                    let answer = model.corrected(await Self.find(part.query, catalog: model.catalog, personal: personal))
-                    answers[part.query] = answer
-                    found = answer
-                }
-                if let best = found?.first {
-                    entries.append(Self.entry(part, food: best.food, model: model))
-                } else {
-                    unmatched.append(part.text)
-                }
+        // Return's own copy: the person's foods changing meanwhile (`attach`) drops the ones kept, and
+        // a query with no answer would be a food that isn't there.
+        var found = answers
+        for query in ComposerSubmission.unanswered(submitted, answers: found) {
+            // The search while typing may have answered it since.
+            if answers[query] == nil {
+                answers[query] = model.corrected(await Self.find(query, catalog: model.catalog, personal: personal))
             }
+            found[query] = answers[query]
         }
-        log(entries, unmatched: unmatched, model: model, from: submitted, keeping: unfinished.joined(separator: ", "))
+        let made = ComposerSubmission(submitted, answers: found, personal: personal, date: model.logDate())
+        log(made.entries, unmatched: made.unmatched, model: model, from: submitted, keeping: made.keeping)
     }
 
     /// A match tapped: the parts before it as they'd be logged, and this one. Not while Return is
@@ -235,20 +148,8 @@ final class TodayComposer {
         let now = Date()
         let day = logsToSelectedDay ? model.selectedDay : model.today
         let start = day == model.today ? now : day.at(sameTimeAs: now)
-        let timed = entries.enumerated().map { index, entry in
-            var entry = entry
-            entry.date = start.addingTimeInterval(Double(index))
-            entry.day = Day(entry.date)
-            return entry
-        }
-        if let submitted, text != submitted {
-            if text.hasPrefix(submitted) {
-                let after = String(text.dropFirst(submitted.count).drop { $0 == "," || $0.isWhitespace })
-                text = [keeping, after].filter { !$0.isEmpty }.joined(separator: ", ")
-            }
-        } else {
-            text = keeping
-        }
+        let timed = ComposerSubmission.timed(entries, from: start, calendar: .current)
+        text = submitted.map { ComposerSubmission.left(in: text, submitted: $0, keeping: keeping) } ?? keeping
         if !timed.isEmpty { model.log(timed) }
         guard !unmatched.isEmpty else { return }
         if day == model.today {
@@ -273,88 +174,21 @@ final class TodayComposer {
         return "Add food to \(Format.day(day, style: near ? .dateTime.weekday(.wide) : .dateTime.month(.abbreviated).day()))"
     }
 
-    /// Whether a part's words are enough to search: the catalogs wait for a last word's second
-    /// letter, so a single one isn't yet a food that wasn't found.
-    static func searchable(_ part: AddFoodPart) -> Bool {
-        part.kind == .food && (part.words.last?.count ?? 0) >= 2
-    }
-
-    // MARK: Entries
-
-    /// A part's food at the amount typed: grams, a measure, so many of its own portion, or a
-    /// multiple of the usual amount (the last one logged, else the food's own portion).
-    static func entry(_ part: AddFoodPart, food: Food, model: AppModel) -> FoodEntry {
-        let last = model.personalFood(food.id)
-        let usual = FoodUnits.suggested(for: food, lastUnitID: last?.lastUnitID, lastCount: last?.lastCount, lastAmount: last?.lastAmount)
-        let amount = part.amount.map { portion($0, food: food, usual: usual) } ?? usual
-        return model.entry(for: food, count: amount.count, unit: amount.unit, source: .search)
-    }
-
-    /// An amount as typed in one of a food's units. A unit the food can't be counted in falls back
-    /// to the usual amount, times the count.
+    /// An amount as typed in one of a food's units (`ComposerReading.portion`).
     static func portion(_ amount: AddFoodAmount, food: Food, usual: (unit: PortionUnit, count: Double)) -> (unit: PortionUnit, count: Double) {
-        let units = FoodUnits.units(for: food)
-        let counted = usual.unit.kind == .portion || usual.unit.kind == .serving
-        func unit(_ id: String) -> PortionUnit? { units.first { $0.id == id } }
-        let times = (usual.unit, usual.count * amount.count)
-        switch amount.portion(counted: counted) {
-        case .times(let factor):
-            return (usual.unit, usual.count * factor)
-        case .basis(let grams):
-            // Grams or millilitres, whichever the food is counted in. A food counted only in
-            // servings can't take a weight: it's the usual amount, never 300 servings.
-            let own = food.basis == .g || food.basis == .ml ? unit(food.basis.rawValue) : nil
-            if let basis = own ?? unit("g") ?? unit("ml") { return (basis, grams) }
-            return usual
-        case .measure(let id, let count):
-            // A drink's ounces are fluid ounces.
-            if let measure = (id == "oz" && food.basis == .ml ? unit("floz") : nil) ?? unit(id) { return (measure, count) }
-            // Ounces and pounds are grams by another name, and a spoon or a cup is millilitres.
-            let grams = ["oz": 28.3495, "lb": 453.592][id]
-            let millilitres = ["oz": 29.5735, "cup": 240.0, "tbsp": 15, "tsp": 5][id]
-            if let grams, food.basis != .ml, let g = unit("g") { return (g, count * grams) }
-            if let millilitres, let ml = unit("ml") ?? unit("g") { return (ml, count * millilitres) }
-            return count <= AddFoodAmount.mostPieces ? times : usual
-        case .pieces(let word, let count):
-            let portions = units.filter { $0.kind == .portion }
-            if let word, let named = portions.first(where: { $0.label.lowercased().contains(word) }) { return (named, count) }
-            if counted { return (usual.unit, count) }
-            if let piece = portions.first ?? unit("serving") { return (piece, count) }
-            return count <= AddFoodAmount.mostPieces ? times : usual
-        }
-    }
-
-    static func quickAdd(_ part: AddFoodPart, kcal: Double, model: AppModel) -> FoodEntry {
-        FoodEntry(
-            date: model.logDate(), name: part.words.isEmpty ? "Quick add" : part.words.joined(separator: " ").capitalized,
-            amountLabel: "1 serving", nutrients: Nutrients(kcal: kcal, protein: 0, carbs: 0, fat: 0), source: .quickAdd)
+        ComposerReading.portion(amount, food: food, usual: usual)
     }
 
     // MARK: Tiles
 
-    /// The one-tap foods: what goes with the meal being eaten (one that ended under 45 minutes
-    /// ago), else what's usually eaten around now. Neither offers what's in that meal already.
+    /// The one-tap foods as they are now (`ComposerTiles`), and what they're for.
     func refreshTiles(now: Date = Date()) {
         guard let model else { return }
-        let today = model.allEntries(on: model.today).filter { $0.date <= now }
-        let open = Timeline.moments(today).last.flatMap { now.timeIntervalSince($0.end) < Timeline.gap ? $0 : nil }
-        let inMeal = Set(open?.entries.map(Self.key) ?? [])
-        var offered: [LogAgainItem] = []
-        if let open {
-            offered = GoesWith.rank(with: open.entries, entries: model.entries, now: now).filter { !inMeal.contains(Self.key($0.template)) }
-        }
-        // Named for the meal's main food, the one with the most calories: "Goes with chicken", not
-        // with the coffee after it.
-        if !offered.isEmpty, let main = open?.entries.max(by: { $0.nutrients.kcal < $1.nutrients.kcal }) {
-            tilesTitle = "Goes with \(FoodLabel.title(main.name).lowercased())"
-        } else {
-            tilesTitle = "Usually around now"
-            offered = model.logAgain.filter { !inMeal.contains(Self.key($0.template)) }
-        }
-        tiles = Array(offered.prefix(4))
+        let offered = ComposerTiles(
+            today: model.allEntries(on: model.today), entries: model.entries, logAgain: model.logAgain, now: now, calendar: .current)
+        tilesTitle = offered.goesWith.map { "Goes with \($0)" } ?? "Usually around now"
+        tiles = offered.foods
     }
-
-    static func key(_ entry: FoodEntry) -> String { entry.foodID ?? entry.name.lowercased() }
 }
 
 extension TodayComposer.Candidate {

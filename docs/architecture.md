@@ -17,6 +17,8 @@ flowchart TB
 
   subgraph nutrition["Nutrition"]
     NutritionEngine
+    FoodLogging --> NutritionEngine
+    FoodLogging --> FoodDatabase
     MealPlanner --> NutritionEngine
     MealPlanner --> FoodDatabase
     FoodIntelligence --> FoodDatabase
@@ -47,6 +49,7 @@ flowchart TB
 | `LiftEngine` | Stadig Lift's engine: gyms, generator, assessment, session planner, live session, analysis, Stadig Lift's record kinds, schema versions and migrations (over `SystemRecords`, so Swift on Android reads the same records), and the app model's rules, so the iOS `AppModel` and Android's `LiftApp` decide the same way: reading the records (`LiftReading`), block generation and today's plan (`LiftSnapshot`), onboarding's steps and what finishing saves, and Today's hero, week and note (`TodayFacts`); and the live session's rules: its file and when a session left open is closed (`LiveSessionFile`, `SessionEnding`), the set in front and what a typed entry means (`SessionDraft`, `SessionEntry`, `HeatEntry`), the dock, set lines and session page (`DockFacts`, `SetLineFacts`, `SessionPageFacts`), the summary's facts (`SummaryFacts`) and the sample lifter debug builds and shots use (`SampleLifter`) |
 | `NutritionEngine` | Stadig Macro's engine: weight trend, maintenance, assessment, phase planner, check-ins, targets |
 | `FoodDatabase` | The offline food catalogs (USDA, Open Food Facts), search, portions, barcodes, label parsing, and the NIH supplement label catalog with its Supplement Facts parser |
+| `FoodLogging` | What Stadig Macro makes of the log and the catalog together: an entry from a food and an amount (`FoodEntries`), the foods a person eats and how much of each (`PersonalFoods`), the amount being set (`AmountDraft`), a quick add, what the composer reads in what's typed (`ComposerReading`), what Return logs of it (`ComposerSubmission`), the one-tap tiles (`ComposerTiles`), and the logger's words and list (`LoggerWords`, `LoggerList`). Not built for the Watch, which doesn't carry the catalog; what needs only the log is `NutritionEngine`'s |
 | `FoodIntelligence` | Meal photos, descriptions and label photos through Apple's models; nutrients from the catalog |
 | `MealPlanner` | A week of prep-friendly meals sized to the targets, the grocery list and a timed prep day |
 
@@ -87,11 +90,11 @@ Store/                The App Store listing and screenshots: a storeassets proje
 
 ## Android (in progress)
 
-Stadig Lift and Stadig Macro are coming to Android as Compose screens over the same packages, through a narrow bridge, so a rule is written once ([android.md](android.md) has the design's map and what's built). Kotlin holds screens, ViewModels and platform glue, never a rule: what an Android screen needs that the iOS app model works out moves into a package first. The packages build for Android unchanged but for a few `#if`s where Foundation differs there ([android.md](android.md#portability-notes)). So far SystemCore, SystemRecords, ExerciseLibrary, LiftEngine, NutritionEngine and FoodDatabase build and pass their tests on Android; the others come with Stadig Macro.
+Stadig Lift and Stadig Macro are coming to Android as Compose screens over the same packages, through a narrow bridge, so a rule is written once ([android.md](android.md) has the design's map and what's built). Kotlin holds screens, ViewModels and platform glue, never a rule: what an Android screen needs that the iOS app model works out moves into a package first. The packages build for Android unchanged but for a few `#if`s where Foundation differs there ([android.md](android.md#portability-notes)). So far SystemCore, SystemRecords, ExerciseLibrary, LiftEngine, NutritionEngine, FoodDatabase and FoodLogging build and pass their tests on Android; the others come with Stadig Macro.
 
 | Module | What it holds |
 |---|---|
-| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords: the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today and the live session with its file), with Java generated for them by swift-java. Not one of the ten packages: no Apple app uses it. |
+| `Android/bridge` | `LiftCore`, a Swift package over LiftEngine, ExerciseLibrary, SystemCore and SystemRecords: the coarse calls Stadig Lift's Kotlin makes (`LiftApp`: the store in `lift.sqlite`, onboarding, Today and the live session with its file), with Java generated for them by swift-java. Not one of the eleven packages: no Apple app uses it. |
 | `Android/swift` | Builds the bridge for each Android ABI and packs it with the Swift runtime, Foundation and ICU |
 | `Android/swiftkit-core` | The Java the generated classes call (arenas, errors), compiled from the pinned swift-java's source |
 | `Android/design` | Stadig's components in Compose: `Ink`, the numerals, the ruler, the card |

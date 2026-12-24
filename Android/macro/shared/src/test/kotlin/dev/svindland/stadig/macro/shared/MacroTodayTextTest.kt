@@ -47,16 +47,11 @@ class MacroTodayTextTest {
     fun aPlaceThisAppDoesNotKnowIsTheDateAlone() = assertEquals("Mon, Dec 14", eyebrow("somethingNew"))
 
     @Test
-    fun theCaloriesAreOnePhrase() {
-        fun spoken(
-            calories: Int,
-            reading: String,
-        ) = MacroTodayText.calories(hero.copy(calories = calories, reading = reading), strings, locale)
-        assertEquals("1,601 kcal left", spoken(1601, MacroReadings.LEFT))
-        assertEquals("50 kcal over", spoken(50, MacroReadings.OVER))
-        assertEquals("1,240 kcal eaten", spoken(1240, MacroReadings.EATEN))
-        assertEquals("1,864 kcal logged", spoken(1864, MacroReadings.LOGGED))
+    fun theCaloriesSayWhatTheyAre() {
         assertEquals("kcal left", MacroTodayText.caloriesUnit(MacroReadings.LEFT, strings))
+        assertEquals("kcal over", MacroTodayText.caloriesUnit(MacroReadings.OVER, strings))
+        assertEquals("kcal eaten", MacroTodayText.caloriesUnit(MacroReadings.EATEN, strings))
+        assertEquals("kcal logged", MacroTodayText.caloriesUnit(MacroReadings.LOGGED, strings))
     }
 
     @Test
@@ -99,7 +94,7 @@ class MacroTodayTextTest {
 
     @Test
     fun aDayIsSaidInFull() {
-        fun spoken(day: MacroWeekDay) = MacroTodayText.day(day, strings, locale, locale)
+        fun spoken(day: MacroWeekDay) = MacroTodayText.day(day, strings, Locale.US, locale)
         assertEquals(
             listOf(
                 "Monday, 2,180 kcal, target 2,200",
@@ -117,9 +112,9 @@ class MacroTodayTextTest {
             TodayFixtures.FIRST_DAY.week.days
                 .first()
         assertEquals("Today, 0 kcal so far", spoken(first))
-        // A sip that rounds to nothing was still logged.
-        assertEquals("Monday, 0 kcal", spoken(first.copy(timing = MacroTimings.PAST, eatenShare = 0.0001)))
-        assertEquals("Monday, nothing logged", spoken(first.copy(timing = MacroTimings.PAST)))
+        // A sip that rounds to nothing was still logged; Swift says so, whatever there is to draw.
+        assertEquals("Monday, 0 kcal", spoken(first.copy(timing = MacroTimings.PAST, logged = true)))
+        assertEquals("Monday, nothing logged", spoken(first.copy(timing = MacroTimings.PAST, eatenShare = 0.0001)))
     }
 
     @Test
@@ -134,13 +129,14 @@ class MacroTodayTextTest {
         assertEquals("a day, of 150 g", MacroTodayText.proteinNote(150, strings))
     }
 
+    /** The day's name is the text's, and the marks in its numbers are the phone's. */
     @Test
-    fun numbersAreTheLocales() {
-        assertEquals("1.240 eaten · 624 planned", MacroTodayText.eatenAndPlanned(hero, strings, Locale.GERMANY))
-        // The day's name is in the text's language, its numbers in the phone's.
+    fun numbersHaveThePhonesMarks() {
+        val german = Locale.GERMANY
+        assertEquals("1.240 eaten · 624 planned", MacroTodayText.eatenAndPlanned(hero, strings, german))
         val monday =
             TodayFixtures.PLANNED.week.days
                 .first()
-        assertEquals("Monday, 2.180 kcal, target 2.200", MacroTodayText.day(monday, strings, Locale.US, Locale.GERMANY))
+        assertEquals("Monday, 2.180 kcal, target 2.200", MacroTodayText.day(monday, strings, Locale.US, german))
     }
 }

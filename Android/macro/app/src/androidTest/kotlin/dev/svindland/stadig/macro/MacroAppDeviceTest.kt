@@ -5,17 +5,39 @@ import android.system.Os
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.core.MacroApp
+import dev.svindland.stadig.macro.shared.MacroAgain
+import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroDebugSeed
+import dev.svindland.stadig.macro.shared.MacroFoodRow
+import dev.svindland.stadig.macro.shared.MacroFoodsRequest
+import dev.svindland.stadig.macro.shared.MacroLogDay
+import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroNowChips
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
+import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
+import dev.svindland.stadig.macro.shared.logAgain
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -57,7 +79,7 @@ class MacroAppDeviceTest {
         runBlocking {
             val done =
                 bridge(inMemory = false) { bridge ->
-                    val fresh = MacroAppStatus(onboarded = false, revision = 0, today = TODAY)
+                    val fresh = MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = TODAY)
                     assertEquals(fresh, bridge.status(NOW, OSLO).ok())
                     val welcome = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok()
                     val answers = welcome.answers.copy(goals = listOf("leaner"), weightText = "82")
@@ -145,6 +167,81 @@ class MacroAppDeviceTest {
             }
         }
 
+    /** Food logged again, seen in its day, deleted, and brought back, through every one of the log's calls. */
+    @Test
+    fun theLogEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val today = MacroLogRequest(day = null, visit = 1)
+                val before = bridge.logDay(today, NOW, OSLO).ok()
+                assertEquals(TODAY, before.day)
+                val chip = before.items.flatMap { it.chips }.first { it.kind == MacroNowChips.FOOD }
+
+                val tap = MacroAgainRequest(newAction(), null, 1, MacroAgain.CHIP, listOf(chip.id), toMillis = null)
+                val logged = bridge.logAgain(tap, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.LOGGED, logged.kind)
+                assertEquals(before.revision + 1, logged.status.revision)
+                val again = bridge.logAgain(tap, NOW, OSLO).ok()
+                assertEquals("Sent again, it's done once", logged.copy(repeated = true), again)
+                val after = bridge.logDay(today, NOW, OSLO).ok()
+                val new = after.foods().single { food -> before.foods().none { it.id == food.id } }
+                assertEquals(NOW, new.timeMillis)
+
+                val settled = bridge.settle(NOW, OSLO).ok()
+                assertEquals(logged.status.copy(analysis = before.analysis + 1), settled)
+
+                val deleted = bridge.deleteFoods(MacroFoodsRequest(newAction(), listOf(new.id)), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.DELETED to new.fullName, deleted.kind to deleted.name)
+                assertEquals(before.foods(), bridge.logDay(today, NOW, OSLO).ok().foods())
+                val token = requireNotNull(deleted.undo)
+                assertEquals(MacroReceipts.UNDONE, bridge.undo(token, NOW, OSLO).ok().kind)
+                assertEquals(after.foods(), bridge.logDay(today, NOW, OSLO).ok().foods())
+                assertEquals(MacroReceipts.NOTHING, bridge.undo(token, NOW, OSLO).ok().kind)
+            }
+        }
+
+    /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
+    @Test
+    fun aWriteThroughTheModel() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+                try {
+                    val model =
+                        withContext(Dispatchers.Main) {
+                            MacroAppModel(bridge, { NOW }, MutableStateFlow(OSLO), checkZone = {}, scope)
+                        }
+
+                    suspend fun ready(until: (MacroAppStatus) -> Boolean) =
+                        withTimeout(READY_MILLIS) {
+                            model.state
+                                .filterIsInstance<MacroAppState.Ready>()
+                                .map { it.status }
+                                .first(until)
+                        }
+                    val before = ready { true }
+                    val day = bridge.logDay(MacroLogRequest(day = null, visit = model.logVisit), NOW, OSLO).ok()
+                    val chip = day.items.flatMap { it.chips }.first { it.kind == MacroNowChips.FOOD }
+                    val tap =
+                        MacroAgainRequest(newAction(), null, model.logVisit, MacroAgain.CHIP, listOf(chip.id), null)
+
+                    val receipt = model.logAgain(tap, chip.name).ok()
+                    assertEquals(before.revision + 1, receipt.status.revision)
+                    assertEquals(receipt, withTimeout(READY_MILLIS) { model.news.filterNotNull().first() }.receipt)
+                    val settled = ready { it.analysis > before.analysis }
+                    assertEquals(receipt.status.copy(analysis = before.analysis + 1), settled)
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+
+    private fun MacroLogDay.foods(): List<MacroFoodRow> = items.flatMap { it.meal?.foods.orEmpty() }
+
+    private fun newAction() = UUID.randomUUID().toString()
+
     @Test
     fun answersSetupWouldntTakeSaveNothing() =
         runBlocking {
@@ -202,5 +299,23 @@ class MacroAppDeviceTest {
         const val NOW = 1_797_066_000_000L
         const val OSLO = "Europe/Oslo"
         const val TODAY = "2026-12-12"
+
+        /** Long enough for an emulator on a busy Mac. */
+        const val READY_MILLIS = 30_000L
+
+        /** A person with a year of log, for whom no catalog is needed. */
+        val YEAR_OF_LOG =
+            MacroDebugSeed(
+                sample = false,
+                plan = false,
+                today = false,
+                ownTargets = false,
+                imperial = false,
+                processed = false,
+                emptyYesterday = false,
+                noMeals = false,
+                upcoming = false,
+                longHistoryYears = 1,
+            )
     }
 }

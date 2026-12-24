@@ -20,6 +20,15 @@ android {
     }
 }
 
+// The tests of what the app says read the words from the source (XmlStrings), which Gradle can't see: untold, it answers a changed
+// string with the result it kept from before the change.
+tasks.withType<Test>().configureEach {
+    inputs
+        .dir("src/main/res/values")
+        .withPropertyName("strings")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     // The bridge (RealMacroAppBridge) calls the Swift core's generated classes, and its signatures name :swiftcall's types,
     // which :macro:swift exposes as api.
@@ -33,6 +42,8 @@ dependencies {
         implementation(libs.androidx.lifecycle.runtime)
     }
     api(libs.androidx.lifecycle.viewmodel)
+    // SavedStateHandle, which the Log tab's ViewModel keeps the day chosen in and the screens build it from.
+    api(libs.androidx.lifecycle.viewmodel.savedstate)
     api(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

@@ -1,0 +1,27 @@
+{
+  "caffeine" : 63,
+  "canRetry" : false,
+  "foods" : 2,
+  "kcal" : 165,
+  "kind" : "copied",
+  "meals" : 1,
+  "name" : "Greek yogurt",
+  "of" : 3,
+  "repeated" : true,
+  "status" : {
+    "analysis" : 2,
+    "onboarded" : true,
+    "revision" : 3,
+    "today" : "2026-12-14"
+  },
+  "toDay" : "2026-12-15",
+  "toDays" : 2,
+  "toMillis" : 1797357600000,
+  "toNow" : false,
+  "undo" : 7,
+  "unsaved" : 1,
+  "weight" : {
+    "text" : "81.4",
+    "unit" : "kg"
+  }
+}
