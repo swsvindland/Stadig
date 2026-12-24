@@ -54,7 +54,7 @@ public final class LiftApp {
     /// The sessions this handle finished, each with the id of the summary it kept (nil when it kept nothing), so finishing again
     /// saves nothing more and answers the first's.
     var finished: [UUID: Finished] = [:]
-    /// The summary Kotlin hasn't opened yet: the session left past the window and closed when this handle read it.
+    /// The summary Kotlin hasn't opened yet: of the session left past the window and closed when this handle read it, or found over.
     var pendingSummary: String?
     /// A closed session's file that couldn't be removed after its record was saved: tried again on the next call.
     var staleFileRemains = false

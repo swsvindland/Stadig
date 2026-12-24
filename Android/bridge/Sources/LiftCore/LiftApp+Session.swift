@@ -799,9 +799,8 @@ extension LiftApp {
             if let over = try over(session.id, moment) {
                 // Only its file is left, however long ago that was written. Its summary is the one thing that may still be to come: the
                 // app was most likely closed before the finish was answered. What it's set against (`keep`) was in memory, so it's read
-                // from the record alone, as after any relaunch.
+                // from the record alone, as after any relaunch. A finish that asks for it again is answered from the store (`finish`).
                 removeStaleFile()
-                finished[session.id] = over
                 pendingSummary = over.summary?.uuidString
                 closed = over.summary
             } else if case .left = found {
