@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.macro.R
 
 /** The years over the one shown that the sheet opens with, so it's clear the list goes both ways. */
@@ -59,7 +60,7 @@ internal fun BirthYearSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Ink.ground.resolve(),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().tellsOfEnter()) {
             BasicText(
                 stringResource(R.string.onboarding_born),
                 modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 8.dp).semantics { heading() },

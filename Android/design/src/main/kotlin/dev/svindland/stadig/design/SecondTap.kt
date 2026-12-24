@@ -256,7 +256,9 @@ private class SecondTapNode(
 
     private fun enterComesDown(event: KeyEvent): Boolean {
         val at = event.nativeKeyEvent.eventTime
-        val second = listOf(enterAt, enterOverAPage).any { at - it in 0 until doubleTapTime() }
+        // From 1 for what was over a page: a sheet that tells of its Enters has just told of this very one, and what's in the sheet can have
+        // a hold of its own.
+        val second = at - enterAt in 0 until doubleTapTime() || at - enterOverAPage in 1 until doubleTapTime()
         secondEnter = second
         heldEnter = second && arrivedSinceEnter
         keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }

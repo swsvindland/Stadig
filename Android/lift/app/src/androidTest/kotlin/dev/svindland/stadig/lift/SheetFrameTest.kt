@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,18 +50,26 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.InkTextField
+import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.PageSheet
+import dev.svindland.stadig.design.RootPage
+import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.UndoMessage
+import dev.svindland.stadig.design.UndoPlace
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,6 +103,7 @@ class SheetFrameTest {
     private val pages = mutableStateListOf(FIRST)
     private var upper by mutableStateOf(false)
     private var step by mutableIntStateOf(0)
+    private var done by mutableStateOf(false)
     private val told = mutableListOf<String>()
     private var keyboard by mutableIntStateOf(0)
 
@@ -138,9 +148,16 @@ class SheetFrameTest {
                 told += "dismissed"
                 pages.clear()
             },
+            done = done,
             page = page,
             onBack = if (page == FIRST) null else ::goBack,
-            foot = { BasicText(page, Modifier.testTag("foot")) },
+            foot = { close ->
+                val save = {
+                    told += "saved"
+                    pages.clear()
+                }
+                BasicText(page, Modifier.testTag("foot").clickable { close(save) })
+            },
         ) {
             var pressed by rememberSaveable { mutableIntStateOf(0) }
             BasicText(
@@ -237,6 +254,106 @@ class SheetFrameTest {
         rule.waitForIdle()
         assertFalse(isThere("sheet"))
         assertEquals(listOf("dismissed"), told)
+    }
+
+    /** Save on a later page closes all of the sheet. As it goes down, neither way back changes the page that goes with it. */
+    @Test
+    fun onItsWayDownALaterPageStaysTheOneItIs() {
+        host { Pages() }
+        val ways =
+            mapOf<String, () -> Unit>(
+                "Back" to { Espresso.pressBack() },
+                "The bar's word" to { rule.onNodeWithTag("sheet.bar").performClick() },
+            )
+        for ((name, way) in ways) {
+            tap("row 2")
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag("foot").performClick()
+            repeat(4) { rule.mainClock.advanceTimeByFrame() }
+            way()
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            assertEquals(name, listOf(FIRST, "first/2"), pages.toList())
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertFalse("$name leaves it up", isThere("sheet"))
+            assertEquals(name, listOf("saved"), told)
+            told.clear()
+            rule.runOnIdle { pages += FIRST }
+            rule.waitForIdle()
+        }
+    }
+
+    /** What the sheet was for can be done from any page of it. It goes down as it is, and says so once. */
+    @Test
+    fun doneOnALaterPageItGoesDownWithIt() {
+        host { Pages() }
+        tap("row 2")
+        rule.mainClock.autoAdvance = false
+        done = true
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        assertUp("first/2", "Search")
+        assertEquals(emptyList<String>(), told)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertFalse(isThere("sheet"))
+        assertEquals(listOf("dismissed"), told)
+    }
+
+    /** The amount of a food: its field sends what was typed as it loses the focus. */
+    @Composable
+    private fun TypedPages() {
+        val page = pages.last()
+        PageSheet(
+            tag = "sheet",
+            barLabel = "Search",
+            barTag = "sheet.bar",
+            onBar = {},
+            onDismiss = {},
+            page = page,
+            onBack = if (page == FIRST) null else ::goBack,
+        ) {
+            if (page == FIRST) return@PageSheet
+            var typed by remember { mutableStateOf("") }
+            InkTextField(
+                typed,
+                { typed = it },
+                "Amount",
+                invalid = false,
+                KeyboardType.Decimal,
+                "amount",
+                onFocusChange = { if (!it && typed.isNotEmpty()) told += "$typed on $page" },
+            )
+        }
+    }
+
+    /** The keyboard takes the first Back for itself, and the field has the focus still. */
+    @Test
+    fun whatsTypedOnALaterPageIsSentAsThePageGoes() {
+        host { TypedPages() }
+        val ways =
+            mapOf<String, () -> Unit>(
+                "Back" to {
+                    Espresso.closeSoftKeyboard()
+                    rule.waitForIdle()
+                    rule.onNodeWithTag("amount").assertIsFocused()
+                    Espresso.pressBack()
+                },
+                "The bar's word" to { rule.onNodeWithTag("sheet.bar").performClick() },
+            )
+        for ((name, way) in ways) {
+            rule.runOnIdle { pages += "amount" }
+            rule.letADoubleTapPass()
+            rule.onNodeWithTag("amount").performClick()
+            rule.waitForTheKeyboard(scenario, "amount")
+            rule.onNodeWithTag("amount").performTextInput("250")
+            rule.letADoubleTapPass()
+            way()
+            rule.waitForIdle()
+            assertEquals(name, listOf(FIRST), pages.toList())
+            assertEquals(name, listOf("250 on amount"), told)
+            told.clear()
+        }
     }
 
     /** Where it was scrolled to and what was done on it, with the page over it at its own top. One that was gone back from is a new one. */
@@ -416,22 +533,85 @@ class SheetFrameTest {
         }
     }
 
+    private lateinit var modes: InputModeManager
+
+    private fun useTheKeys() = rule.runOnUiThread { modes.requestInputMode(InputMode.Keyboard) }
+
+    private fun enter(tag: String) {
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.onNodeWithTag(tag).performKeyInput { pressKey(Key.Enter) }
+    }
+
+    /** The logger: a food was just logged from it, and it stays open for the next. */
+    @Composable
+    private fun LoggerWithUndo() {
+        val logged =
+            UndoMessage("it", "Logged Greek yogurt", "Undo", "Dismiss", onUndo = { told += "undo" }, onGone = {
+                undone =
+                    true
+            })
+        RootPage(problem = null, undo = logged.takeUnless { undone }) {
+            modes = LocalInputModeManager.current
+            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = {}) {
+                UndoPlace { Box(Modifier.testTag("rows").fillMaxSize().clickable { told += "row" }) }
+            }
+        }
+    }
+
+    private var undone by mutableStateOf(false)
+
+    /** The sheet tells of each Enter before the place in it hears that one, which isn't the second of itself. */
+    @Test
+    fun enterPressesUndoInASheetAndThenWhatsUnderIt() {
+        host { LoggerWithUndo() }
+        rule.waitUntil("Undo is up", 10_000) { isThere("toast.undo") }
+        useTheKeys()
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        enter("toast.undo")
+        rule.mainClock.advanceTimeBy(80)
+        assertEquals(listOf("undo"), told)
+        enter("rows")
+        rule.mainClock.advanceTimeBy(80)
+        assertEquals("The second of the two", listOf("undo"), told)
+        rule.mainClock.autoAdvance = true
+        for (time in 1..2) {
+            rule.letADoubleTapPass()
+            enter("rows")
+            rule.waitForIdle()
+            assertEquals("One in good time", listOf("undo") + List(time) { "row" }, told)
+        }
+    }
+
+    @Test
+    fun enterPressesAMessagesButtonInASheet() {
+        val again = MessageButton("Try again", "problem.again") { told += "again" }
+        val dismiss = MessageButton("Dismiss", "problem.dismiss") { told += "dismiss" }
+        host {
+            modes = LocalInputModeManager.current
+            SheetFrame("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = {}) {
+                RootPage(RootProblem("it", "It wasn't saved.", "problem", dismiss, again), undo = null) {}
+            }
+        }
+        useTheKeys()
+        for (button in listOf("again", "dismiss")) {
+            rule.letADoubleTapPass()
+            enter("problem.$button")
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("again", "dismiss"), told)
+    }
+
     /** The lower one hears nothing of a key that's pressed in the upper: they're two windows. */
     @Test
     fun aDoubleEnterOnTheUpperSheetsWordLeavesTheLower() {
-        lateinit var modes: InputModeManager
         host {
             modes = LocalInputModeManager.current
             TwoSheets()
         }
         tap("lower 0")
         motion.scaleFactor = 0f
-        rule.runOnUiThread { modes.requestInputMode(InputMode.Keyboard) }
-
-        fun enter(tag: String) {
-            rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
-            rule.onNodeWithTag(tag).performKeyInput { pressKey(Key.Enter) }
-        }
+        useTheKeys()
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
         enter("upper.bar")

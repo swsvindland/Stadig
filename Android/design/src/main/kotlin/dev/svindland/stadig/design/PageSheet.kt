@@ -212,7 +212,14 @@ fun SheetFrame(
         ) {
             kept.SaveableStateProvider(page) {
                 CompositionLocalProvider(LocalCovers provides covers, LocalInASheet provides true) {
-                    BarWord(barLabel, barTag) { if (onBack == null) close(onBar) else onBack() }
+                    BarWord(barLabel, barTag) {
+                        when {
+                            onBack == null -> close(onBar)
+
+                            // Going down, it goes as it is: the page before isn't what was asked for.
+                            closing.takesGestures -> onBack()
+                        }
+                    }
                     Box(Modifier.weight(1f, fill = false).onSizeChanged { room = it.height }) {
                         CompositionLocalProvider(LocalSheetRoom provides room) { body(close) }
                     }
