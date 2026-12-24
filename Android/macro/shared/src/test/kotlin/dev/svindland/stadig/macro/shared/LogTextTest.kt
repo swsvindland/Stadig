@@ -178,6 +178,26 @@ class LogTextTest {
         assertEquals("Yogurt, Greek, plain, nonfat, 170 g, later", LogText.spokenFood(guess, strings))
         assertEquals("165 calories", LogText.spokenCalories(food, strings, Locale.US))
         assertEquals("about 1,165 calories", LogText.spokenCalories(guess, strings, Locale.US))
+        assertEquals("Yogurt, Greek, plain, nonfat, 170 g, 165 calories", LogText.spokenRow(food, strings, Locale.US))
+        assertEquals(
+            "Yogurt, Greek, plain, nonfat, 170 g, later, about 1,165 calories",
+            LogText.spokenRow(guess, strings, Locale.US),
+        )
+    }
+
+    /** By the first letter of the macro's name, as iOS has it. */
+    @Test
+    fun aCardsGrams() {
+        assertEquals("62 P", LogText.grams(MacroKinds.PROTEIN, 62, strings, Locale.US))
+        assertEquals("1,040 C", LogText.grams(MacroKinds.CARBS, 1040, strings, Locale.US))
+        assertEquals("0 F", LogText.grams(MacroKinds.FAT, 0, strings, Locale.US))
+    }
+
+    @Test
+    fun aDayOfTheStrip() {
+        val date = "Thursday, November 12"
+        assertEquals("Thursday, November 12, Logged", LogText.spokenDay(date, logged = true, strings))
+        assertEquals(date, LogText.spokenDay(date, logged = false, strings))
     }
 
     /** iOS's words for a card's menu, a row's swipes and what a day of the strip with food in it is. */

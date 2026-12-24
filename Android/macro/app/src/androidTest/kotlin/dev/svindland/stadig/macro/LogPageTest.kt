@@ -1,0 +1,743 @@
+package dev.svindland.stadig.macro
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
+import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.shared.MacroAppBridge
+import dev.svindland.stadig.macro.shared.MacroDayItem
+import dev.svindland.stadig.macro.shared.MacroDayItems
+import dev.svindland.stadig.macro.shared.MacroFoodRow
+import dev.svindland.stadig.macro.shared.MacroFoodsRequest
+import dev.svindland.stadig.macro.shared.MacroLogDay
+import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroLogViewModel
+import dev.svindland.stadig.macro.shared.MacroNowChips
+import dev.svindland.stadig.macro.shared.MacroReceipt
+import dev.svindland.stadig.macro.shared.logDay
+import dev.svindland.stadig.swift.BridgeProblem
+import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** The real Swift bridge, except for a day or a delete that is told to fail. */
+private class FailingLog(
+    private val real: MacroAppBridge,
+) : MacroAppBridge by real {
+    val failsADay = AtomicBoolean(false)
+
+    /** Every day, until it's told otherwise: one is read again by itself after each write, and after its analysis. */
+    val failsDays = AtomicBoolean(false)
+    val failsADelete = AtomicBoolean(false)
+
+    override suspend fun logDay(
+        request: MacroLogRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLogDay> {
+        if (failsADay.getAndSet(false) || failsDays.get()) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.logDay(request, nowMillis, zoneId)
+    }
+
+    override suspend fun deleteFoods(
+        request: MacroFoodsRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> {
+        if (failsADelete.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.deleteFoods(request, nowMillis, zoneId)
+    }
+}
+
+/** The Log tab's page on a device, over the real Swift core with the sample person's log, on Wednesday 16 December 2026. */
+class LogPageTest {
+    private lateinit var bridge: FailingLog
+
+    @get:Rule(order = 0)
+    val app = ModelRule { real -> FailingLog(real).also { bridge = it } }
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    /** The app on its Log tab. [arguments] are a debug launch's, for the log and for the page. */
+    private fun open(
+        vararg arguments: String,
+        fontScale: Float = 1f,
+        width: Int? = null,
+        height: Int? = null,
+    ) {
+        app.seed("-seedSampleData", "-seedPlan", *arguments)
+        val parsed = LaunchArguments.parse(listOf("-tab", "log") + arguments, debug = true)
+        show(fontScale, width, height) { RootScreen(app.model, parsed, clock = { app.now }) }
+        waitFor("log.left")
+    }
+
+    /** The page alone, as it will be once there's a logger for [onAdd] to open. */
+    private fun openWithALogger(
+        vararg arguments: String,
+        day: String? = null,
+        fontScale: Float = 1f,
+        onAdd: (Long) -> Unit,
+    ) {
+        app.seed("-seedSampleData", "-seedPlan", *arguments)
+        val log = MacroLogViewModel(app.model, SavedStateHandle())
+        if (day != null) rule.runOnUiThread { log.show(day) }
+        show(fontScale) { LogPage(log, onAdd = onAdd) }
+        waitFor("log.left")
+    }
+
+    private fun show(
+        fontScale: Float,
+        width: Int? = null,
+        height: Int? = null,
+        content: @Composable () -> Unit,
+    ) = rule.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            val wide = if (width == null) Modifier else Modifier.width(width.dp).fillMaxHeight()
+            MacroTheme { Box(if (height == null) wide else wide.height(height.dp)) { content() } }
+        }
+    }
+
+    // MARK: What's there
+
+    private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+
+    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+
+    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+
+    private fun SemanticsNode.said(): String =
+        config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+            ?: config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+
+    private fun said(tag: String) = nodes(tag).map { it.said() }
+
+    private fun waitForDay(day: String) = waitUntil { said("log.date") == listOf(day) }
+
+    /** The day as Swift has it now. */
+    private fun day(day: String? = null): MacroLogDay =
+        runBlocking {
+            (app.model.logDay(MacroLogRequest(day, app.model.logVisit)) as BridgeResult.Ok).value
+        }
+
+    private fun MacroLogDay.foods(): List<MacroFoodRow> = items.flatMap { it.meal?.foods.orEmpty() }
+
+    private fun MacroFoodRow.row() = hasTestTag("log.entry") and hasText("$fullName, $caption", substring = true)
+
+    private fun scrollTo(food: MacroFoodRow): SemanticsNodeInteraction {
+        rule.onNode(hasScrollToNodeAction() and hasTestTag("log.list")).performScrollToNode(food.row())
+        return rule.onAllNodes(food.row())[0]
+    }
+
+    private fun scrollTo(tag: String): SemanticsNodeInteraction {
+        rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(tag))
+        return rule.onAllNodesWithTag(tag)[0]
+    }
+
+    /** One of a row's actions, as TalkBack's menu of them has it. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun SemanticsNodeInteraction.act(label: String) = performCustomAccessibilityActionWithLabel(label)
+
+    private fun waitForWords(words: String) =
+        waitUntil { rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    /** A tap that's meant, on what may have just come: one straight after it could be a double tap's second. */
+    private fun press(tag: String) {
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag(tag).performClick()
+    }
+
+    // MARK: The day
+
+    @Test
+    fun theSampleDayShowsItsMeals() {
+        open("-daysAgo", "2")
+        waitForDay(MONDAY)
+        val monday = day(MONDAY_ISO)
+        val meals = monday.items.mapNotNull { it.meal }
+        assertTrue("A day with meals in it", meals.size >= 3)
+        for (meal in meals) {
+            val header = hasTestTag("log.meal") and hasText("${meal.title}, ", substring = true)
+            rule.onNodeWithTag("log.list").performScrollToNode(header)
+            val said = rule.onNode(header).fetchSemanticsNode().said()
+            assertFalse("Its time can break over two lines: $said", Regex("\\d [AP]M").containsMatchIn(said))
+            rule
+                .onNode(
+                    hasTestTag("log.meal") and
+                        hasText(", ${meal.kcal} kcal, ${meal.protein} g protein", substring = true),
+                ).assertIsDisplayed()
+            for (food in meal.foods) {
+                val row = scrollTo(food)
+                // One stop for a reader, with nothing to tap until there's an amount to open.
+                row.assertHasNoClickAction()
+                assertEquals(emptyList<SemanticsNode>(), row.fetchSemanticsNode().children)
+                assertTrue(
+                    row.fetchSemanticsNode().said(),
+                    row.fetchSemanticsNode().said().endsWith(" ${food.kcal} calories"),
+                )
+            }
+        }
+    }
+
+    /** Until there's a logger, nothing on the page looks as if it opened one. */
+    @Test
+    fun nothingOpensALoggerThatIsntThere() {
+        open("-sampleEmptyYesterday", "-daysAgo", "1")
+        waitFor("catchUp.time")
+        val usual = rule.onAllNodesWithTag("catchUp.time")[0].assertHasNoClickAction().fetchSemanticsNode()
+        // The + says all of it, and is the card's one stop.
+        assertEquals(emptyList<String>(), usual.all().map { it.said() }.filter { it.isNotEmpty() })
+        rule.onNodeWithTag("log.title").assertExists()
+        press("log.backToToday")
+        waitForDay(TODAY)
+        scrollTo("log.now").assertIsDisplayed()
+        val adds =
+            rule.onRoot().fetchSemanticsNode().all().filter {
+                it.tag().startsWith("log.add") ||
+                    it.tag() == "log.moreHours"
+            }
+        assertEquals(emptyList<String>(), adds.map { it.tag() })
+    }
+
+    /** The open hours between two meals aren't drawn without a logger, and leave no gap of their own. */
+    @Test
+    fun theMealsStandTogetherWithoutTheirHours() {
+        open("-daysAgo", "2")
+        val items = day(MONDAY_ISO).items
+        assertTrue("Hours between its first meals", items.count { it.kind == MacroDayItems.HOURS } > 0)
+        val last =
+            items
+                .first { it.meal != null }
+                .meal!!
+                .foods
+                .last()
+        val next = items.filter { it.meal != null }[1].meal!!
+        val header = hasTestTag("log.meal") and hasText("${next.title}, ", substring = true)
+        rule.onNodeWithTag("log.list").performScrollToNode(header)
+        val under =
+            rule
+                .onNode(last.row())
+                .fetchSemanticsNode()
+                .boundsInRoot.bottom
+        val top =
+            rule
+                .onNode(header)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val gap = with(rule.density) { (top - under).toDp() }
+        // 12 dp between the cards, and 12 dp in the next one over its title.
+        assertTrue("$gap between them", gap in 23.dp..25.dp)
+    }
+
+    private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+
+    private fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
+
+    /** Today opens at the hour it is, whatever is over it, and is left where it was scrolled to by what's logged since. */
+    @Test
+    fun aDayOpensWhereItSaysAndStaysWhereItsScrolledTo() {
+        open("-seedToday", "-seedUpcoming")
+        val today = day()
+        val opening = today.items.first { it.id == today.opening }
+        assertEquals("The sample's today opens at the hour it is", MacroDayItems.NOW, opening.kind)
+        rule.onNodeWithTag("log.now").assertIsDisplayed()
+
+        val first = scrollTo(today.foods().first())
+        val before = first.fetchSemanticsNode().boundsInRoot
+        first.act("Again")
+        waitForWords("Logged ")
+        waitUntil { day().foods().size == today.foods().size + 1 }
+        rule.waitForIdle()
+        assertEquals(before, first.fetchSemanticsNode().boundsInRoot)
+
+        // Asked for again, it's at the hour again.
+        rule.onAllNodesWithTag("log.day")[YESTERDAY].performClick()
+        waitForDay("Tue, Dec 15")
+        press("log.backToToday")
+        waitForDay(TODAY)
+        waitUntil { nodes("log.now").isNotEmpty() }
+        rule.onNodeWithTag("log.now").assertIsDisplayed()
+    }
+
+    @Test
+    fun theStripChoosesADayAndSaysWhichItIs() {
+        open("-sampleEmptyYesterday")
+        assertEquals(7, nodes("log.day").size)
+        val said = said("log.day")
+        assertEquals("Wednesday, December 16", said[THIS_DAY].removeSuffix(", Logged"))
+        assertEquals("Nothing was logged then", "Tuesday, December 15", said[YESTERDAY])
+        assertEquals("Monday, December 14, Logged", said[YESTERDAY - 1])
+        rule.onAllNodesWithTag("log.day")[THIS_DAY].assertIsSelected()
+        assertEquals("Today is there to go back to only from another day", 0, nodes("log.backToToday").size)
+
+        rule.onAllNodesWithTag("log.day")[YESTERDAY - 1].performClick()
+        waitForDay(MONDAY)
+        rule.onAllNodesWithTag("log.day")[YESTERDAY - 1].assertIsSelected()
+        assertEquals(1, nodes("log.day").count { it.config[SemanticsProperties.Selected] })
+        press("log.backToToday")
+        waitForDay(TODAY)
+        rule.onAllNodesWithTag("log.day")[THIS_DAY].assertIsSelected()
+    }
+
+    /** A day ahead can be planned, so the calendar has those too. While it's open the app can be left for longer than a visit lasts. */
+    @Test
+    fun anyDayCanBeChosenFromTheCalendar() {
+        open("-daysAgo", "2")
+        waitForDay(MONDAY)
+        press("log.title")
+        waitFor("log.datePicker")
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        app.now += 11 * 60_000L
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        press("dayChooser.cancel")
+        waitUntil { nodes("log.datePicker").isEmpty() }
+        waitForDay(MONDAY)
+
+        press("log.title")
+        waitFor("log.datePicker")
+        rule.letADoubleTapPass()
+        rule
+            .onNode(
+                hasText("December 24, 2026", substring = true) or
+                    hasContentDescription("December 24, 2026", substring = true),
+            ).performClick()
+        waitForDay("Thu, Dec 24")
+        waitUntil { nodes("log.datePicker").isEmpty() }
+    }
+
+    @Test
+    fun aDayThatCantBeReadIsSaidUntilItCan() {
+        open()
+        bridge.failsADay.set(true)
+        rule.onAllNodesWithTag("log.day")[YESTERDAY - 1].performClick()
+        waitForWords("Couldn't load this day.")
+        val problem = rule.onNode(hasText("Couldn't load this day.")).fetchSemanticsNode()
+        assertEquals(
+            "It's said as it comes",
+            LiveRegionMode.Polite,
+            problem.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        waitForDay(MONDAY)
+        assertEquals("The day before isn't there under another's name", 0, nodes("log.left").size)
+        press("log.retry")
+        waitFor("log.left")
+        rule.onAllNodes(hasText("Couldn't load this day.")).assertCountEquals(0)
+    }
+
+    // MARK: What a row does
+
+    @Test
+    fun aDeleteIsUndoneFromTheSnackbar() {
+        open("-daysAgo", "2")
+        val food = day(MONDAY_ISO).foods().first()
+        val row = scrollTo(food)
+        val before = row.fetchSemanticsNode().boundsInRoot
+        row.performTouchInput { swipeLeft() }
+        waitForWords("Deleted ${food.fullName}")
+        waitUntil { rule.onAllNodes(food.row()).fetchSemanticsNodes().isEmpty() }
+        press("toast.undo")
+        waitUntil { rule.onAllNodes(food.row()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        assertEquals(
+            "It's back where it was, and not still swiped away",
+            before,
+            scrollTo(food).fetchSemanticsNode().boundsInRoot,
+        )
+    }
+
+    @Test
+    fun aSecondDeleteReplacesTheFirst() {
+        open("-daysAgo", "2")
+        val (first, second) = day(MONDAY_ISO).foods().distinctBy { it.fullName }
+        scrollTo(first).performTouchInput { swipeLeft() }
+        waitForWords("Deleted ${first.fullName}")
+        rule.letADoubleTapPass()
+        scrollTo(second).performTouchInput { swipeLeft() }
+        waitForWords("Deleted ${second.fullName}")
+        rule.onAllNodes(hasText("Deleted ${first.fullName}")).assertCountEquals(0)
+        press("toast.undo")
+        waitUntil { day(MONDAY_ISO).foods().any { it.id == second.id } }
+        assertFalse("Only the newest is taken back", day(MONDAY_ISO).foods().any { it.id == first.id })
+    }
+
+    @Test
+    fun aRowIsBackWhenItsDeleteFails() {
+        open("-daysAgo", "2")
+        val food = day(MONDAY_ISO).foods().first()
+        val before = scrollTo(food).fetchSemanticsNode().boundsInRoot
+        bridge.failsADelete.set(true)
+        scrollTo(food).performTouchInput { swipeLeft() }
+        waitForWords("Couldn't delete ${food.fullName}")
+        waitUntil { scrollTo(food).fetchSemanticsNode().boundsInRoot.left == before.left }
+        press("root.tryAgain")
+        waitUntil { rule.onAllNodes(food.row()).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** The day couldn't be read without the food, so its row was never taken off the page, and then the food was back in it. */
+    @Test
+    fun aRowIsBackWhenItsDeleteIsUndoneUnread() {
+        open("-daysAgo", "2")
+        val food = day(MONDAY_ISO).foods().first()
+        val before = scrollTo(food).fetchSemanticsNode().boundsInRoot
+        bridge.failsDays.set(true)
+        scrollTo(food).performTouchInput { swipeLeft() }
+        waitForWords("Couldn't load this day.")
+        waitForWords("Deleted ${food.fullName}")
+        bridge.failsDays.set(false)
+        press("toast.undo")
+        waitUntil { nodes("log.retry").isEmpty() }
+        waitUntil { scrollTo(food).fetchSemanticsNode().boundsInRoot.left == before.left }
+    }
+
+    /** A thumb drifts sideways as it scrolls, or changes its mind. */
+    @Test
+    fun aSwipeLetGoHalfwayDoesNothing() {
+        open("-daysAgo", "2")
+        val food = day(MONDAY_ISO).foods().first()
+        val before = scrollTo(food).fetchSemanticsNode().boundsInRoot
+        scrollTo(food).performTouchInput {
+            swipe(center, center - Offset(width * 0.3f, 0f), durationMillis = 2_000)
+        }
+        rule.waitForIdle()
+        assertEquals(before, scrollTo(food).fetchSemanticsNode().boundsInRoot)
+        assertTrue(day(MONDAY_ISO).foods().any { it.id == food.id })
+    }
+
+    @Test
+    fun againAddsACopyToday() {
+        open("-seedToday")
+        val before = day().foods()
+        val food = before.first()
+        val row = scrollTo(food)
+        val place = row.fetchSemanticsNode().boundsInRoot.left
+        row.performTouchInput { swipeRight() }
+        waitForWords("Logged ")
+        val copies = day().foods() - before.toSet()
+        assertEquals(listOf(food.fullName), copies.map { it.fullName })
+        assertEquals("It's logged now", app.now, copies.single().timeMillis)
+        waitUntil { scrollTo(food).fetchSemanticsNode().boundsInRoot.left == place }
+    }
+
+    /** A row has no buttons for a reader, or for a switch: what a swipe does is in its actions, and a meal's is in its menu. */
+    @Test
+    fun talkBackCanDeleteAndRepeat() {
+        open("-daysAgo", "2")
+        val monday = day(MONDAY_ISO)
+        val food = monday.foods().first()
+        val actions = scrollTo(food).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Delete", "Again"), actions.map { it.label })
+        scrollTo(food).act("Again")
+        waitUntil { day(MONDAY_ISO).foods().size == monday.foods().size + 1 }
+        waitForWords("Logged ")
+        scrollTo(food).act("Delete")
+        waitForWords("Deleted ${food.fullName}")
+        waitUntil { day(MONDAY_ISO).foods().none { it.id == food.id } }
+
+        val meal = day(MONDAY_ISO).items.firstNotNullOf { it.meal }
+        rule.onNodeWithTag("log.list").performScrollToNode(hasContentDescription("${meal.title} options"))
+        rule.letADoubleTapPass()
+        rule.onAllNodes(hasContentDescription("${meal.title} options"))[0].performClick()
+        press("log.hourMenu.repeat")
+        waitUntil { day().foods().size >= meal.foods.size }
+        assertEquals(
+            "It's repeated now, and not on Monday",
+            meal.foods.map {
+                it.fullName
+            },
+            day().foods().takeLast(meal.foods.size).map { it.fullName },
+        )
+
+        rule.letADoubleTapPass()
+        rule.onAllNodes(hasContentDescription("${meal.title} options"))[0].performClick()
+        press("log.hourMenu.remove")
+        waitUntil { day(MONDAY_ISO).foods().none { row -> row.id in meal.foods.map { it.id } } }
+    }
+
+    // MARK: What's waiting
+
+    @Test
+    fun catchUpLogsAllAndUndoTakesThemBack() {
+        open("-sampleEmptyYesterday", "-daysAgo", "1")
+        waitForDay("Tue, Dec 15")
+        val all = requireNotNull(day(TUESDAY_ISO).catchUpAll) { "Nothing to catch up" }
+        rule.onNodeWithTag("catchUp.logAll").assertIsDisplayed()
+        press("catchUp.logAll")
+        waitForWords("Logged ${all.meals} meals")
+        waitUntil { nodes("catchUp.logAll").isEmpty() }
+        assertEquals(emptyList<MacroDayItem>(), day(TUESDAY_ISO).items.filter { it.usual.isNotEmpty() })
+        press("toast.undo")
+        waitFor("catchUp.logAll")
+        assertEquals(emptyList<MacroFoodRow>(), day(TUESDAY_ISO).foods())
+    }
+
+    /** The meal stands where its card was, with its menu under the finger, and a double tap's second tap isn't for that. */
+    @Test
+    fun aDoubleTapLogsOneUsualMeal() {
+        open("-sampleEmptyYesterday", "-daysAgo", "1")
+        val usual = day(TUESDAY_ISO).items.flatMap { it.usual }
+        val place = scrollTo("catchUp.log").fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { click(place) }
+        firstFrameWith("log.meal")
+        rule.onRoot().performTouchInput { click(place) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("Its menu isn't open", 0, nodes("log.hourMenu.remove").size)
+        assertEquals(usual.size - 1, day(TUESDAY_ISO).items.flatMap { it.usual }.size)
+
+        // Meant, it opens.
+        rule.letADoubleTapPass()
+        rule.onRoot().performTouchInput { click(place) }
+        waitFor("log.hourMenu.remove")
+    }
+
+    /** Runs the page a frame at a time until [tag] is there. */
+    private fun firstFrameWith(tag: String) =
+        waitUntil {
+            rule.mainClock.advanceTimeByFrame()
+            nodes(tag).isNotEmpty()
+        }
+
+    /** Has the Now row's first chip on screen, and gives its tag: a food's or a meal's. */
+    private fun scrollToChip(): String {
+        val chips = day().items.single { it.kind == MacroDayItems.NOW }.chips
+        val tag = if (chips.first().kind == MacroNowChips.FOOD) "log.again" else "log.againMeal"
+        scrollTo(tag)
+        return tag
+    }
+
+    @Test
+    fun aChipLogsWhatItSays() {
+        open("-seedToday")
+        val before = day()
+        val chip =
+            before.items
+                .single { it.kind == MacroDayItems.NOW }
+                .chips
+                .first()
+        val tag = if (chip.kind == "food") "log.again" else "log.againMeal"
+        val button = scrollTo(tag)
+        assertTrue(button.fetchSemanticsNode().said(), button.fetchSemanticsNode().said().startsWith("Log "))
+        rule.letADoubleTapPass()
+        button.performClick()
+        waitForWords("Logged ")
+        waitUntil { day().foods().size == before.foods().size + chip.foods }
+        assertEquals(
+            "The chips hold still",
+            before.items
+                .single { it.kind == MacroDayItems.NOW }
+                .chips
+                .map { it.id },
+            day()
+                .items
+                .single {
+                    it.kind ==
+                        MacroDayItems.NOW
+                }.chips
+                .map { it.id },
+        )
+    }
+
+    // MARK: Ways into the logger
+
+    @Test
+    fun theHoursAreFoldedAndEachSaysItsTime() {
+        val asked = mutableListOf<Long>()
+        openWithALogger("-sampleEmptyYesterday", day = MONDAY_ISO) { asked += it }
+        val hours = day(MONDAY_ISO).items.mapNotNull { it.hours }.first { it.more }
+        rule.onNodeWithTag("log.list").performScrollToNode(hasContentDescription("More hours"))
+        rule.onAllNodesWithTag("log.moreHours")[0].performClick()
+        waitUntil { nodes("log.earlier").isNotEmpty() || nodes("log.later").isNotEmpty() }
+        val shown = rule.onAllNodes(hasContentDescription("Log at ", substring = true)).fetchSemanticsNodes()
+        assertTrue("${shown.size} of ${hours.shown.size}", shown.size >= hours.shown.size)
+        rule.onAllNodes(hasContentDescription("Log at ", substring = true))[0].performClick()
+        assertEquals(1, asked.size)
+        assertTrue(
+            asked.single() in
+                day(MONDAY_ISO).items.flatMap { it.hours?.run { offered + earlier + shown + later }.orEmpty() },
+        )
+    }
+
+    @Test
+    fun aUsualMealsCardOpensTheLoggerAtItsTime() {
+        val asked = mutableListOf<Long>()
+        openWithALogger("-sampleEmptyYesterday", day = TUESDAY_ISO) { asked += it }
+        val usual = day(TUESDAY_ISO).items.flatMap { it.usual }.first()
+        val card = scrollTo("catchUp.time")
+        assertTrue(
+            card.fetchSemanticsNode().said(),
+            card.fetchSemanticsNode().said().startsWith("Log something else at "),
+        )
+        card.performClick()
+        assertEquals(listOf(usual.timeMillis), asked)
+        assertEquals("Nothing is logged by it", emptyList<MacroFoodRow>(), day(TUESDAY_ISO).foods())
+    }
+
+    @Test
+    fun theHourItIsLogsAtIt() {
+        val asked = mutableListOf<Long>()
+        openWithALogger("-seedToday") { asked += it }
+        val now = day().items.single { it.kind == MacroDayItems.NOW }
+        rule
+            .onNode(
+                hasContentDescription("Log at ", substring = true) and hasAnyAncestor(hasTestTag("log.list")) and
+                    nowsTag(),
+            ).performClick()
+        assertEquals(listOf(now.timeMillis), asked)
+    }
+
+    /** The Now row's + is named by its hour, as every hour's is. */
+    private fun nowsTag() = hasTestTag("log.add.${Instant.ofEpochMilli(app.now).atZone(ZoneId.systemDefault()).hour}")
+
+    // MARK: From Today
+
+    @Test
+    fun aDayOfThisWeekOpensInLog() {
+        app.seed("-seedSampleData", "-seedPlan")
+        show(1f) { RootScreen(app.model, LaunchArguments.NONE, clock = { app.now }) }
+        waitFor("today.thisWeek")
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        assertTrue(said("today.thisWeek.day.0").single().endsWith(". Opens the day on Log"))
+        rule.onNodeWithTag("today.thisWeek.day.0").performClick()
+        waitForDay(MONDAY)
+        rule.onNodeWithTag("tab.log").assertIsSelected()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("today.screen")
+        // Today itself is a day of it too, and the tab was left on today.
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("today.thisWeek.day.2").performClick()
+        waitForDay(TODAY)
+    }
+
+    /** The Log tab stands where the week was, at once: a double tap's second tap is on whatever it has there. */
+    @Test
+    fun aDoubleTapOnADayOfTheWeekLogsNothing() {
+        open("-seedToday")
+        val foods = day().foods().size
+        val chip = scrollToChip()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("today.thisWeek")
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeUp() }
+        rule.waitForIdle()
+
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("today.thisWeek.day.2").performClick()
+        // The tab has today from before, so the chips are there in its first frame.
+        firstFrameWith(chip)
+        rule.onAllNodesWithTag(chip)[0].performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("tab.log").assertIsSelected()
+        assertEquals(foods, day().foods().size)
+
+        // Meant, it's taken.
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag(chip)[0].performClick()
+        waitForWords("Logged ")
+    }
+
+    // MARK: Large text
+
+    /** Everything on it is laid out whole, and the week goes with the day rather than leave it no room. */
+    @Test
+    fun atTwiceTheFontNothingIsCut() {
+        open("-sampleEmptyYesterday", "-daysAgo", "1", fontScale = 2f, width = 320)
+        waitForDay("Tue, Dec 15")
+        rule.onNodeWithTag("log.date").assertIsDisplayed()
+        val overTheDay = hasTestTag("log.left") and hasAnyAncestor(hasTestTag("log.list"))
+        rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag("log.left"))
+        rule.onNode(overTheDay).assertIsDisplayed()
+        rule.assertNothingIsCut(atLeast = 3)
+
+        press("log.title")
+        waitFor("log.datePicker")
+        rule.onNodeWithTag("dayChooser.cancel").assertIsDisplayed()
+    }
+
+    /** The strip goes with the list here, and has just been tapped: hours before the first meal would open the day past it. */
+    @Test
+    fun atTwiceTheFontAPastDayOpensUnderItsWeek() {
+        openWithALogger(day = MONDAY_ISO, fontScale = 2f) { }
+        val monday = day(MONDAY_ISO)
+        assertTrue("There's something before where it opens", monday.items.first().id != monday.opening)
+        rule.onNodeWithTag("log.left").assertIsDisplayed()
+        rule.onAllNodesWithTag("log.day")[YESTERDAY - 1].assertIsDisplayed()
+    }
+
+    @Test
+    fun atTheUsualFontTheWeekStandsOverTheDay() {
+        open("-daysAgo", "2")
+        rule.onAllNodes(hasTestTag("log.left") and hasAnyAncestor(hasTestTag("log.list"))).assertCountEquals(0)
+        rule.onNodeWithTag("log.list").performTouchInput { swipeUp() }
+        rule.onNodeWithTag("log.left").assertIsDisplayed()
+        rule.onAllNodesWithTag("log.day")[0].assertIsDisplayed()
+    }
+
+    /** A phone on its side: over the day, the week would leave the day next to no room. */
+    @Test
+    fun onAShortScreenTheWeekGoesWithTheDay() {
+        open("-daysAgo", "2", height = 400)
+        rule.onNode(hasTestTag("log.left") and hasAnyAncestor(hasTestTag("log.list"))).assertIsDisplayed()
+        scrollTo(day(MONDAY_ISO).foods().last()).assertIsDisplayed()
+        assertEquals("It has gone up with the day", 0, nodes("log.left").size)
+    }
+
+    private companion object {
+        const val TODAY = "Wed, Dec 16"
+        const val MONDAY = "Mon, Dec 14"
+        const val MONDAY_ISO = "2026-12-14"
+        const val TUESDAY_ISO = "2026-12-15"
+
+        /** Where the strip has yesterday and today: five days back come first. */
+        const val YESTERDAY = 4
+        const val THIS_DAY = 5
+    }
+}

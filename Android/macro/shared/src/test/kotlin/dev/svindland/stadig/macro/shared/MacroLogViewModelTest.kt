@@ -763,6 +763,30 @@ class MacroLogViewModelTest {
             fake.settleAnswers += status()
         }
 
+    /** The page has the row out of the way by then, and brings it back when the food is still in the log. */
+    @Test
+    fun aDeleteSaysWhetherItsGone() =
+        runTest {
+            val viewModel = MacroLogViewModel(model(), SavedStateHandle())
+            fake.dayAnswers += day(TODAY)
+            fake.settleAnswers += status()
+            show(viewModel)
+            val deleted = LogFixtures.DELETED.copy(status = status().value)
+
+            suspend fun gone(answer: BridgeResult<MacroReceipt>): List<Boolean> {
+                fake.receipts += listOf(answer, answer)
+                return listOf(viewModel.delete(food).await(), viewModel.delete(meal).await())
+            }
+            assertEquals(listOf(true, true), gone(BridgeResult.Ok(deleted)))
+            assertEquals(listOf(false, false), gone(STORAGE))
+            assertEquals(listOf(false, false), gone(BridgeResult.Ok(deleted.copy(canRetry = true))))
+            // Deleted already, from here or elsewhere.
+            assertEquals(
+                listOf(true, true),
+                gone(BridgeResult.Ok(deleted.copy(kind = MacroReceipts.NOTHING, undo = null))),
+            )
+        }
+
     @Test
     fun eachTapIsAnActionOfItsOwn() =
         runTest {

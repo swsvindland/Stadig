@@ -25,6 +25,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.macro.log.LogPage
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
@@ -64,7 +65,7 @@ fun MainScreen(
 
     val pages =
         entryProvider<NavKey> {
-            entry<TodayKey> { TodayPage(viewModel { MacroTodayViewModel(model) }) }
+            entry<TodayKey> { TodayPage(viewModel { MacroTodayViewModel(model) }, onOpenDay = tabs::showInLog) }
             entry<LogKey>(metadata = AT_ONCE) { LogPage(log) }
         }
     val entries =
@@ -89,7 +90,8 @@ fun MainScreen(
     ) {
         // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
         val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
-        NavDisplay(shown, onBack = tabs::back)
+        // Another tab's page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
+        NavDisplay(shown, Modifier.ignoringSecondTap(tabs.shown, fromTheFirst = false), onBack = tabs::back)
     }
 }
 

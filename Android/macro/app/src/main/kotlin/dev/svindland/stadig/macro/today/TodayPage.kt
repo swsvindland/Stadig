@@ -46,10 +46,11 @@ import dev.svindland.stadig.macro.shortDate
 @Composable
 fun TodayPage(
     model: MacroTodayViewModel,
+    onOpenDay: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
-    TodayContent(state, onRetry = model::retry, modifier = modifier)
+    TodayContent(state, onRetry = model::retry, onOpenDay = onOpenDay, modifier = modifier)
 }
 
 /** [TodayPage]'s content for a [state]: nothing to look up, so a test or a preview can host it directly. */
@@ -57,6 +58,7 @@ fun TodayPage(
 fun TodayContent(
     state: MacroTodayState,
     onRetry: () -> Unit,
+    onOpenDay: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -93,7 +95,7 @@ fun TodayContent(
             state.screen?.let { screen ->
                 Header(screen.day, screen.place, inset)
                 Hero(screen.hero, inset)
-                WeekCard(screen.week)
+                WeekCard(screen.week, onOpenDay)
             }
         }
     }

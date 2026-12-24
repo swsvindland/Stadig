@@ -79,6 +79,13 @@ class MainTabs(
         }
     }
 
+    /** [day] on the Log tab, whatever page it was left on. */
+    fun showInLog(day: String) {
+        log.show(day)
+        toRoot(MacroTab.LOG)
+        if (shown != MacroTab.LOG) show(MacroTab.LOG)
+    }
+
     private fun toRoot(tab: MacroTab) {
         val pages = pages(tab)
         while (pages.size > 1) pages.removeAt(pages.lastIndex)

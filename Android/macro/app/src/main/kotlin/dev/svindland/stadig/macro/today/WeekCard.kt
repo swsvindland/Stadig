@@ -2,6 +2,7 @@ package dev.svindland.stadig.macro.today
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +29,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,8 +42,10 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.Measure
@@ -56,6 +58,11 @@ import dev.svindland.stadig.macro.shared.MacroWeekAverage
 import dev.svindland.stadig.macro.shared.MacroWeekDay
 import java.time.LocalDate
 import java.time.format.TextStyle as DayStyle
+
+private val CARD_INSET = 16.dp
+
+/** Half the gap between two days. */
+private val HALF_GAP = 4.dp
 
 // A day's ruler, as iOS's `WeekDayRuler` draws it.
 private val RULER_HEIGHT = 92.dp
@@ -77,11 +84,12 @@ private const val LARGEST_DAY_SCALE = 1.35f
 
 /**
  * This week: each day as a standing ruler, Monday to Sunday, its calories against its own target (the line across it), today
- * outlined and food still to come set back, then the week's average day.
+ * outlined and food still to come set back, then the week's average day. A tap on a day opens it on the Log tab.
  */
 @Composable
 internal fun WeekCard(
     week: MacroTodayWeek,
+    onOpenDay: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val locale = numberLocale()
@@ -92,11 +100,16 @@ internal fun WeekCard(
             .fillMaxWidth()
             .testTag("today.thisWeek")
             .inkCard()
-            .padding(16.dp),
+            .padding(vertical = CARD_INSET),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Title(stringResource(R.string.today_this_week), MacroTodayText.lineNote(week.line, strings, locale))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val inset = Modifier.fillMaxWidth().padding(horizontal = CARD_INSET)
+        Box(inset) {
+            Title(stringResource(R.string.today_this_week), MacroTodayText.lineNote(week.line, strings, locale))
+        }
+        val hint = stringResource(R.string.today_week_day_hint)
+        // Half the gap at each side of a day is its own to press too.
+        Row(Modifier.fillMaxWidth().padding(horizontal = CARD_INSET - HALF_GAP)) {
             week.days.forEachIndexed { index, day ->
                 val spoken =
                     remember(day, strings, words, locale) { MacroTodayText.day(day, strings, words, locale) }
@@ -105,13 +118,15 @@ internal fun WeekCard(
                     Modifier
                         .weight(1f)
                         .testTag("today.thisWeek.day.$index")
-                        .clearAndSetSemantics { text = AnnotatedString(spoken) },
+                        .clickable(role = Role.Button) { onOpenDay(day.day) }
+                        .spokenAs(nameAndHint(spoken, hint))
+                        .padding(horizontal = HALF_GAP),
                 )
             }
         }
         week.average?.let {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.hairline.resolve()))
-            Averages(it)
+            Box(inset.height(1.dp).background(Ink.hairline.resolve()))
+            Box(inset) { Averages(it) }
         }
     }
 }

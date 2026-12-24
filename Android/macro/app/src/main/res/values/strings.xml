@@ -67,6 +67,8 @@
     <!-- What a screen reader calls the calories' ruler, before how full it is. -->
     <string name="today_calories_logged">Calories logged</string>
     <string name="today_this_week">This week</string>
+    <!-- After a day of this week, for a screen reader: what a tap on it does. -->
+    <string name="today_week_day_hint">Opens the day on Log</string>
     <!-- These stand beside the week's average day. -->
     <string name="today_week_kcal">kcal</string>
     <string name="today_week_protein">g protein</string>

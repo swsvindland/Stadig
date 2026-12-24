@@ -16,6 +16,13 @@ data class LogMeasure(
  * it's "12:30" or "12:30 PM" is the phone's own setting: "Thu, Nov 12".
  */
 object LogText {
+    /** "Thursday, November 12, Logged": a day of the strip for a screen reader, with whether there's food in it. [date] is in full. */
+    fun spokenDay(
+        date: String,
+        logged: Boolean,
+        strings: Strings,
+    ): String = if (logged) strings.get(R.string.list_joined, date, strings.get(R.string.log_logged)) else date
+
     // The day's line
 
     /** What the calories are. What's left is said once, after the protein when there's some to say it for both. */
@@ -165,6 +172,17 @@ object LogText {
         return parts.reduce { said, part -> strings.get(R.string.list_joined, said, part) }
     }
 
+    /** "62 P": a macro's grams on a card, by the first letter of its name. */
+    fun grams(
+        kind: String,
+        grams: Int,
+        strings: Strings,
+        locale: Locale,
+    ): String {
+        val letter = MacroTodayText.macro(kind, strings).take(1)
+        return strings.get(R.string.number_with_unit, MacroNumbers.whole(grams, locale), letter)
+    }
+
     /** "165", or "≈165" for a guess: beside a food. */
     fun foodCalories(
         food: MacroFoodRow,
@@ -183,6 +201,13 @@ object LogText {
         val said = strings.get(R.string.list_joined, food.fullName, food.caption)
         return if (food.later) strings.get(R.string.list_joined, said, strings.get(R.string.log_later)) else said
     }
+
+    /** A food's row for a screen reader, in one: "Yogurt, Greek, plain, nonfat, 170 g, 165 calories". */
+    fun spokenRow(
+        food: MacroFoodRow,
+        strings: Strings,
+        locale: Locale,
+    ): String = strings.get(R.string.list_joined, spokenFood(food, strings), spokenCalories(food, strings, locale))
 
     /** "165 calories", or "about 165 calories" for a guess. */
     fun spokenCalories(

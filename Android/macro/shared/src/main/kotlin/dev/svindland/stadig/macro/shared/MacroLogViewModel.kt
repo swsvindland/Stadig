@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -235,9 +237,11 @@ class MacroLogViewModel(
     /** Everything a past day has still to catch up. */
     fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
 
-    fun delete(food: MacroFoodRow) = delete(food.fullName, listOf(food.id))
+    /** Whether it's gone from the log: a row that was swiped away for it comes back otherwise. */
+    fun delete(food: MacroFoodRow): Deferred<Boolean> = delete(food.fullName, listOf(food.id))
 
-    fun delete(meal: MacroMealCard) = delete(meal.title, meal.foods.map { it.id })
+    /** The same for a meal's foods. */
+    fun delete(meal: MacroMealCard): Deferred<Boolean> = delete(meal.title, meal.foods.map { it.id })
 
     /** It's for the day the tap was made on, which is the one shown and not yet another that has been chosen. */
     private fun log(
@@ -255,9 +259,12 @@ class MacroLogViewModel(
     private fun delete(
         name: String,
         ids: List<String>,
-    ) {
+    ): Deferred<Boolean> {
         val request = MacroFoodsRequest(newAction(), ids)
-        viewModelScope.launch { model.deleteFoods(request, name) }
+        return viewModelScope.async {
+            val answer = model.deleteFoods(request, name)
+            answer is BridgeResult.Ok && answer.value.canRetry == null
+        }
     }
 
     private fun newAction() = UUID.randomUUID().toString()
