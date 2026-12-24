@@ -246,11 +246,12 @@ class LiftAppModel(
     private fun AppProblem.isSaidWith(other: AppProblem) = message == other.message
 
     /**
-     * What there are words for: another's data says the same whatever was asked of it. What can't be saved however often it's tried has the
-     * words of what can, but not its Try again, so it's a message of its own: dismissing the other, nobody has seen that this one is lost.
+     * What there are words for: the session's own, and else a newer app's data says the same whatever was asked of it. What can't be saved
+     * however often it's tried has the words of what can, but not its Try again, so it's a message of its own: dismissing the other, nobody
+     * has seen that this one is lost.
      */
     private val AppProblem.message: Any
-        get() = if (problem == BridgeProblem.NewerData) problem else Triple(write, inTheSession, write && canTryAgain)
+        get() = if (inTheSession || problem != BridgeProblem.NewerData) Triple(write, inTheSession, write && canTryAgain) else problem
 
     /** Returns once the app is on screen. */
     internal suspend fun comesToFront() {

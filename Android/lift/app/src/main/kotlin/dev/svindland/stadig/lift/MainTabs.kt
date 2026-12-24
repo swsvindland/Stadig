@@ -193,8 +193,8 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
 /** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan. */
 private val NavKey.tab: MainTab?
     get() =
-        when (this) {
-            is TodayKey, is AssessmentKey -> MainTab.TODAY
-            is PlanKey, is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
+        MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
+            is AssessmentKey -> MainTab.TODAY
+            is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             else -> null
         }

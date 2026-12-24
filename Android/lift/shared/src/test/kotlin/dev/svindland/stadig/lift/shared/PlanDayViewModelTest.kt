@@ -167,6 +167,19 @@ class PlanDayViewModelTest {
             assertNotNull(day.swap.value?.screen)
         }
 
+    /** With nothing on the sheet there's only to try again or close it: put away, it would stay open with nothing to see. */
+    @Test
+    fun optionsThatCouldntBeReadArentPutAway() =
+        runTest {
+            val day = viewModel()
+            fake.programSwapAnswers += STORAGE
+            day.openSwap(BENCH)
+            day.dismissProblem()
+            assertNotNull(day.swap.value?.problem).again()
+            assertNotNull(day.swap.value?.screen)
+            assertNull(day.swap.value?.problem)
+        }
+
     @Test
     fun aFailedSwapKeepsTheSheet() =
         runTest {

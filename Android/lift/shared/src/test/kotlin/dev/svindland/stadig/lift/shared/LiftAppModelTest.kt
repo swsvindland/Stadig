@@ -469,6 +469,20 @@ class LiftAppModelTest {
             assertEquals(listOf("swap"), gone)
         }
 
+    /** What's to be done in the session has the session's words, whatever it was that failed: letting go of it isn't letting go of a read. */
+    @Test
+    fun whatsLeftForTheSessionIsSaidByItself() =
+        runTest {
+            val model = readyModel()
+            val read = AppProblem(BridgeProblem.NewerData, write = false) {}
+            val inTheSession = AppProblem(BridgeProblem.NewerData, write = true, inTheSession = true) {}
+            model.say("set", inTheSession)
+            model.say("today", read)
+            assertSame(inTheSession, model.problem.value)
+            model.dismiss()
+            assertSame(read, model.problem.value)
+        }
+
     /** "Update the app" is one message, for what was read and what was to be saved. */
     @Test
     fun aNewerAppsDataIsSaidOnce() =

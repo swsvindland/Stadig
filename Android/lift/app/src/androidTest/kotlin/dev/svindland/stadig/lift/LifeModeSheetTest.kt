@@ -288,6 +288,20 @@ class LifeModeSheetTest {
         assertEquals(1, requests("save").size)
     }
 
+    /** The injury was deleted on another phone meanwhile: trying again would do nothing, and there's nothing behind the words to go on with. */
+    @Test
+    fun aSheetThatCantOpenIsOnlyClosed() {
+        host.page()
+        rule.runOnUiThread { host.sheets.open(TodaySheet.LifeMode("00000000-0000-0000-0000-000000000000", null)) }
+        host.waitFor("lifeMode.problem")
+        assertFalse("Try again", host.exists("lifeMode.retry"))
+        assertFalse("Dismiss", host.exists("lifeMode.dismiss"))
+        host.tap("lifeMode.cancel")
+        host.waitFor("lifeMode.sheet", shown = false)
+        rule.runOnUiThread { host.sheets.open(new("crunch")) }
+        host.waitFor("lifeMode.save")
+    }
+
     @Test
     fun aSheetThatWontOpenSaysSo() {
         host.page()

@@ -138,7 +138,7 @@ private class Kept : ViewModel() {
     }
 }
 
-/** The two tabs and the stacks behind them, and the running session's bar over them, over the real Swift app model in memory. */
+/** The tabs and the stacks behind them, and the running session's bar over them, over the real Swift app model in memory. */
 class MainTabsTest {
     @get:Rule
     val rule = createComposeRule()
@@ -578,6 +578,21 @@ class MainTabsTest {
         waitFor("rest.length")
         waitForNo("library.detail")
         tap("session.minimize")
+        waitFor("plan.screen")
+    }
+
+    /** `-todayPage assessment -tab plan`: each page is on its own tab's stack, and the app opens on the last tab they name. */
+    @Test
+    fun aLaunchPutsEachPageOnItsOwnTab() {
+        val flags = listOf("-todayPage", "assessment", "-tab", "plan")
+        host(flags = flags, initial = LaunchArguments.parse(flags, debug = true).firstPages())
+        waitFor("plan.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        Espresso.pressBack()
+        waitFor("today.assessmentPage")
+        tap("today.assessmentBack")
+        waitFor("today.screen")
+        tap("tab.plan")
         waitFor("plan.screen")
     }
 
