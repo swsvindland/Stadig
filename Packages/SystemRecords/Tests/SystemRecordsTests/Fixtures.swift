@@ -77,6 +77,14 @@ func withTemporaryFile(_ body: (URL) throws -> Void) throws {
     try body(folder.appending(path: "records.sqlite"))
 }
 
+/// Gives `body` an empty folder of its own, and takes it away after.
+func withTemporaryFolder<Answer>(_ body: (URL) throws -> Answer) throws -> Answer {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    return try body(folder)
+}
+
 /// Copies a database's files as a killed app leaves them: with its connection still open, since closing one would empty
 /// the `-wal` into the file. Returns the copy's `-wal`.
 func copyAsKilled(_ url: URL, to copy: URL) throws -> URL {

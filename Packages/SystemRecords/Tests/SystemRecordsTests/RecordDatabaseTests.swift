@@ -343,6 +343,7 @@ struct RecordDatabaseTests {
             ("ids", { try $0.ids(Lift.self) == [kept.id] }),
             ("get", { try $0.get(Lift.self, id: kept.id) == kept }),
             ("exportBackup", { try backup($0).records.map(\.uuid) == [kept.id] }),
+            ("exportBackup to a file", { try backupFile($0).receipt.records == 1 }),
             ("save", { try $0.save([other]) == [other.id: .written] }),
             ("insert", { try $0.insert([other]).stored == [other] }),
             (
@@ -501,5 +502,246 @@ struct RecordDatabaseTests {
         #expect(try backup(copy).records.map(\.uuid) == backup(database).records.map(\.uuid))
         #expect(try copy.all(Lift.self) == [a])
         #expect(try copy.deletedIDs(Lift.self) == [b.id])
+    }
+
+    // MARK: A backup straight to a file
+
+    /// The file `exportBackup(app:created:to:)` writes, and its receipt.
+    private func backupFile(_ database: RecordDatabase, created: Date = t) throws -> (data: Data, receipt: BackupReceipt) {
+        try withTemporaryFolder { folder in
+            let url = folder.appending(path: "lift.liftbackup")
+            let receipt = try database.exportBackup(app: .liftTrack, created: created, to: url)
+            return (try Data(contentsOf: url), receipt)
+        }
+    }
+
+    /// A row put in as it is, whatever a save would have made of it.
+    private func addRow(_ kind: String, id: String, at date: Date, payload: String, deleted: Bool = false, to database: RecordDatabase) throws {
+        try database.connection.run(
+            "INSERT INTO record (kind, uuid, updatedAt, schemaVersion, payload, tombstone) VALUES (?1, ?2, ?3, 1, ?4, ?5)",
+            [.text(kind), .text(id), .integer(date.wholeMilliseconds), .blob(Data(payload.utf8)), .integer(deleted ? 1 : 0)])
+    }
+
+    /// Written a record at a time, it's still the very file `JSONEncoder` makes of the whole: this is what holds the layout to
+    /// the encoder's, on the Mac and on a phone.
+    @Test func aBackupFileIsTheEncodersBytes() throws {
+        let contents: [(name: String, fill: (RecordDatabase) throws -> Void)] = [
+            ("empty", { _ in }),
+            ("one record", { try $0.save([lift("a", at: t)]) }),
+            (
+                "many, of several kinds, some saved in the same millisecond",
+                { database in
+                    try database.save((0..<120).map { lift("lift \($0)", at: ms(t, Int64($0 * 7 % 40))) })
+                    try database.save((0..<30).map { Weight(kilos: Double($0) + 0.1, updatedAt: ms(t, Int64($0 % 5))) })
+                }
+            ),
+            (
+                "a deletion",
+                { database in
+                    let gone = lift("gone", at: t)
+                    try database.save([gone, lift("kept", at: t)])
+                    try database.delete(Lift.self, ids: [gone.id], now: ms(t, 9))
+                }
+            ),
+            (
+                "payloads that aren't an object or an array, which go in as base64",
+                { database in
+                    for (n, payload) in ["not json", "12", #""text""#, "", "\u{0}\u{1}"].enumerated() {
+                        try addRow("odd", id: UUID().uuidString, at: ms(t, Int64(n)), payload: payload, to: database)
+                    }
+                }
+            ),
+            (
+                "text that isn't plain, and text that looks like the file's own",
+                { database in
+                    try database.save([
+                        Lift(name: #"Bjørn sa "Ø" 💪 a/b \ c"#, notes: "line\nline\r\n\ttab \u{2028} \u{7f}", updatedAt: t),
+                        Lift(name: #""records" : ["#, notes: "],\n  \"shared\" : {", updatedAt: ms(t, 1)),
+                    ])
+                }
+            ),
+            (
+                "empty arrays and objects, which the encoder leaves a blank line in",
+                {
+                    try addRow(
+                        "nested", id: UUID().uuidString, at: t, payload: #"{"a":[],"b":{},"c":[[],{"d":[1,2.5,-0.1,1e30,null,true]}],"e":""}"#, to: $0
+                    )
+                }
+            ),
+            (
+                "ids as another writer might have stored them, and one that is none",
+                { database in
+                    try addRow("lift", id: "0a0b0c0d-0000-0000-0000-00000000000a", at: t, payload: #"{"n":1}"#, to: database)
+                    try addRow("lift", id: "no id", at: t, payload: "{}", to: database)
+                }
+            ),
+        ]
+        for (name, fill) in contents {
+            let database = try RecordDatabase.inMemory()
+            try fill(database)
+            for created in [t, Date(timeIntervalSince1970: 1_792_429_200.1239)] {
+                let whole = try database.exportBackup(app: .liftTrack, created: created)
+                let (data, receipt) = try backupFile(database, created: created)
+                #expect(data == whole, "\(name)")
+                #expect(receipt.bytes == whole.count, "\(name)")
+            }
+        }
+    }
+
+    @Test func theReceiptCountsLiveRecords() throws {
+        let database = try RecordDatabase.inMemory()
+        #expect(try backupFile(database).receipt.records == 0)
+        let gone = lift("gone", at: t)
+        try database.save([gone, lift("a", at: t), lift("b", at: t)])
+        try database.save([Weight(kilos: 80, updatedAt: t)])
+        try database.delete(Lift.self, ids: [gone.id], now: ms(t, 1))
+        // What this app can't read is in the backup all the same, so it counts.
+        try addNewer("plates", id: UUID(), at: t, schema: 9, to: database)
+        let (data, receipt) = try backupFile(database)
+        #expect(receipt == BackupReceipt(bytes: data.count, records: 4, kinds: ["lift": 2, "weight": 1, "plates": 1]))
+        let restored = try RecordDatabase.inMemory().importBackup(data, app: .liftTrack)
+        #expect(restored.kinds == receipt.kinds, "as many as a restore says it brought back")
+    }
+
+    /// Whatever stops it, the backup that was there is still there whole, with nothing beside it.
+    @Test func aFailedWriteLeavesTheOldFile() throws {
+        let full = SystemStoreError.database(code: 13, message: "full")
+        let database = try RecordDatabase.inMemory()
+        try database.save((0..<5).map { lift("lift \($0)", at: ms(t, Int64($0))) })
+        func names(in folder: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) }
+
+        try withTemporaryFolder { folder in
+            let url = folder.appending(path: "lift.liftbackup")
+            let old = Data("the last backup".utf8)
+            try old.write(to: url)
+
+            for stop in 0..<5 {
+                database.beforeBackupRecord = { written throws(SystemStoreError) in if written == stop { throw full } }
+                #expect(throws: full) { try database.exportBackup(app: .liftTrack, created: t, to: url) }
+                #expect(try Data(contentsOf: url) == old, "stopped before record \(stop)")
+                #expect(try names(in: folder) == ["lift.liftbackup"], "stopped before record \(stop)")
+            }
+
+            // Longer than what was written to it: something else wrote there too.
+            database.beforeBackupRecord = { written throws(SystemStoreError) in
+                guard written == 4 else { return }
+                do {
+                    let file = try FileHandle(forWritingTo: folder.appending(path: "lift.liftbackup.partial"))
+                    try file.truncate(atOffset: 1_000_000)
+                    try file.close()
+                } catch {
+                    Issue.record(error)
+                }
+            }
+            #expect(throws: SystemStoreError.self) { try database.exportBackup(app: .liftTrack, created: t, to: url) }
+            #expect(try Data(contentsOf: url) == old)
+            #expect(try names(in: folder) == ["lift.liftbackup"])
+            database.beforeBackupRecord = nil
+
+            // A folder in the file's place, which a file can't take.
+            let taken = folder.appending(path: "taken")
+            try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: false)
+            #expect(throws: SystemStoreError.self) { try database.exportBackup(app: .liftTrack, created: t, to: taken) }
+            #expect(try names(in: folder).sorted() == ["lift.liftbackup", "taken"])
+
+            // Folders it can't write in: one that isn't there, and one that's read-only.
+            #expect(throws: SystemStoreError.database(code: 14, message: "Couldn't write the backup: No such file or directory")) {
+                try database.exportBackup(app: .liftTrack, created: t, to: folder.appending(path: "none/lift.liftbackup"))
+            }
+            let path = folder.path(percentEncoded: false)
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path) }
+            #expect(throws: SystemStoreError.self) { try database.exportBackup(app: .liftTrack, created: t, to: url) }
+            #expect(try Data(contentsOf: url) == old)
+        }
+    }
+
+    /// A phone without room says so the way SQLite does, so whoever shows the error needn't know which of the two ran out.
+    @Test func aFullDiskHasSQLitesCode() {
+        // ENOSPC and EIO, by number: they're the same on a phone and a Mac, and a test here has no C library by name on Android.
+        let (full, broken): (Int32, Int32) = (28, 5)
+        #expect(ReplacementFile.failure(code: 10, full) == .database(code: 13, message: "Couldn't write the backup: No space left on device"))
+        #expect(ReplacementFile.failure(code: 10, broken) != ReplacementFile.failure(code: 13, broken))
+    }
+
+    /// A backup stopped by the app being killed leaves its unfinished file: the next one writes over it.
+    @Test func whatAKilledBackupLeftIsWrittenOver() throws {
+        let database = try RecordDatabase.inMemory()
+        try database.save([lift("a", at: t)])
+        try withTemporaryFolder { folder in
+            let url = folder.appending(path: "lift.liftbackup")
+            try Data(repeating: 0x20, count: 100_000).write(to: folder.appending(path: "lift.liftbackup.partial"))
+            try database.exportBackup(app: .liftTrack, created: t, to: url)
+            #expect(try Data(contentsOf: url) == database.exportBackup(app: .liftTrack, created: t))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) == ["lift.liftbackup"])
+        }
+    }
+
+    /// The records are listed first and read one by one after, so without one transaction around both, a save in between would
+    /// be half in the backup: just after the list, or once some are written.
+    @Test func aSaveInTheMiddleIsNotInTheBackup() throws {
+        for moment in [0, 1, 3] {
+            try withTemporaryFile { url in
+                let database = try RecordDatabase(url: url)
+                let lifts = (0..<4).map { lift("lift \($0)", at: ms(t, Int64($0))) }
+                try database.save(lifts)
+                let before = try database.exportBackup(app: .liftTrack, created: t)
+                let other = try RecordDatabase(url: url)
+                var edited = lifts[2]
+                edited.name = "edited"
+                edited.updatedAt = ms(t, 100)
+                let added = lift("added", at: ms(t, 101))
+                var saves = 0
+                database.beforeBackupRecord = { written throws(SystemStoreError) in
+                    guard written == moment else { return }
+                    saves += 1
+                    try other.save([edited, added])
+                    try other.delete(Lift.self, ids: [lifts[3].id], now: ms(t, 102))
+                }
+                #expect(try backupFile(database).data == before, "saved with \(moment) written")
+                #expect(saves == 1)
+                // The read is over with the call: the next one sees what was saved meanwhile.
+                #expect(try database.all(Lift.self) == [added, edited, lifts[1], lifts[0]])
+                database.beforeBackupRecord = nil
+                #expect(try backupFile(database).data == other.exportBackup(app: .liftTrack, created: t))
+            }
+        }
+    }
+
+    /// A read left open would hold every later save back, and show the records as they were when it began.
+    @Test func aBackupsReadEndsWithTheCall() throws {
+        let broken = SystemStoreError.database(code: 10, message: "disk I/O error")
+        try withTemporaryFile { url in
+            let database = try RecordDatabase(url: url)
+            let kept = lift("kept", at: t)
+            try database.save([kept])
+
+            _ = try backupFile(database)
+            #expect(!database.connection.isInTransaction, "after a backup")
+
+            database.beforeBackupRecord = { _ throws(SystemStoreError) in throw broken }
+            #expect(throws: broken) { try backupFile(database) }
+            #expect(!database.connection.isInTransaction, "after one that failed")
+            #expect(database.connection.isOpen)
+
+            #expect(throws: SystemStoreError.self) {
+                try database.exportBackup(app: .liftTrack, created: t, to: url.appending(path: "in/a/file"))
+            }
+            #expect(!database.connection.isInTransaction, "after one whose file couldn't be made")
+
+            // One that can't be ended closes the connection, as a rollback that fails does, and the next call opens the file again.
+            database.nextRollbackFailure = broken
+            #expect(throws: broken, "what stopped the backup") { try backupFile(database) }
+            #expect(!database.connection.isOpen)
+            #expect(try database.all(Lift.self) == [kept])
+
+            database.beforeBackupRecord = nil
+            database.nextRollbackFailure = broken
+            #expect(try backupFile(database).receipt.records == 1, "the backup itself is whole")
+            #expect(!database.connection.isOpen)
+            let next = lift("next", at: ms(t, 1))
+            #expect(try database.save([next]) == [next.id: .written])
+            #expect(try RecordDatabase(url: url).all(Lift.self) == [next, kept])
+        }
     }
 }

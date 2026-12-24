@@ -38,6 +38,8 @@ public final class RecordDatabase {
     var nextCommitFailure: SystemStoreError?
     /// Tests: the next `ROLLBACK` isn't run and fails with this, so its transaction stays open.
     var nextRollbackFailure: SystemStoreError?
+    /// Tests: called before each record a backup file gets is read, with how many are written. What it throws stops the backup.
+    var beforeBackupRecord: ((Int) throws(SystemStoreError) -> Void)?
 
     /// Creates the file and its table, or opens them. A file whose `user_version` is newer than
     /// `fileVersion` was written by a newer app: that throws `.newerDatabase` before anything is
@@ -326,6 +328,50 @@ public final class RecordDatabase {
         }
     }
 
+    /// `exportBackup(app:created:)`'s bytes, written to `url` with one record in memory at a time: with years of photos the
+    /// whole of it is more than a phone gives an app. `url` holds the whole backup or, when this throws, whatever it held
+    /// before. Its folder has to be there; while this writes, the file is beside `url` with `.partial` after its name.
+    ///
+    /// What's in it is the same too: a row whose id isn't a UUID is left out, a payload that isn't a JSON object or array goes
+    /// in as base64, and one that can't be read stops the backup.
+    @discardableResult
+    public func exportBackup(app: AppID, created: Date, to url: URL) throws(SystemStoreError) -> BackupReceipt {
+        try openAgainIfClosed()
+        let layout = try BackupLayout(app: app, created: created)
+        let file = try ReplacementFile(for: url)
+        defer { file.discard() }
+        // One transaction for every read, so what another connection saves meanwhile is in none of them. A read has nothing
+        // to keep, so it always ends as a failure does: a transaction left open here would outlive the call.
+        try connection.exec("BEGIN")
+        defer { rollBack() }
+
+        // Payloads stay behind: listed with them, every photo would be in memory at once. The id as it's stored finds the row
+        // again, whatever its case.
+        var listed: [(version: RecordVersion, storedID: String)] = []
+        try connection.query("SELECT kind, uuid, updatedAt, 0, x'', 0 FROM record") { row in
+            if let version = Self.version(row) { listed.append((version, row.text(1))) }
+        }
+        listed.sort { RecordRules.backupOrder($0.version, $1.version) }
+
+        var receipt = BackupReceipt()
+        try file.write(layout.head)
+        for (index, entry) in listed.enumerated() {
+            try beforeBackupRecord?(index)
+            guard let version = try stored(kind: entry.version.kind, storedID: entry.storedID) else {
+                throw .database(code: 11, message: "Couldn't write the backup: a record that was listed isn't there")
+            }
+            try file.write(layout.record(BackupRecord(version), isFirst: index == 0))
+            guard !version.deleted else { continue }
+            receipt.records += 1
+            receipt.kinds[version.kind, default: 0] += 1
+        }
+        try file.write(layout.tail)
+        try file.finish()
+        receipt.bytes = file.bytes
+        databaseLog.notice("Wrote a backup: \(receipt.records) records, \(receipt.bytes) bytes")
+        return receipt
+    }
+
     /// Merges a backup into the database: for each record the newest wins (a deletion in the backup
     /// that is newer than the stored copy deletes it). Payloads keep their schema version and migrate
     /// whenever they're read. Throws, changing nothing, if the data isn't a backup, comes from a newer
@@ -382,8 +428,8 @@ public final class RecordDatabase {
         throw failure
     }
 
-    /// Ends the transaction a failure left open, if it did: SQLite rolls some back itself, on a full disk for one, and a
-    /// `ROLLBACK` then could only fail.
+    /// Ends the transaction a failure left open, or a backup's read, if there is one: SQLite rolls some back itself, on a full
+    /// disk for one, and a `ROLLBACK` then could only fail.
     ///
     /// A transaction that can't be rolled back can't stay either: every read would show the batch that failed, and every
     /// write would be refused. So the connection is closed, which drops what wasn't committed, and the next call opens the
@@ -436,9 +482,13 @@ public final class RecordDatabase {
     }
 
     private func stored(kind: String, id: UUID) throws(SystemStoreError) -> RecordVersion? {
+        try stored(kind: kind, storedID: id.uuidString)
+    }
+
+    private func stored(kind: String, storedID: String) throws(SystemStoreError) -> RecordVersion? {
         var found: RecordVersion?
         try connection.query(
-            "SELECT \(Self.columns) FROM record WHERE kind = ?1 AND uuid = ?2", [.text(kind), .text(id.uuidString)]
+            "SELECT \(Self.columns) FROM record WHERE kind = ?1 AND uuid = ?2", [.text(kind), .text(storedID)]
         ) { row in
             found = Self.version(row)
         }

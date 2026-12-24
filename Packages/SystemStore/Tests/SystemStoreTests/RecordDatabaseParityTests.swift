@@ -17,6 +17,19 @@ struct RecordDatabaseParityTests {
 
     private func records(_ data: Data) throws -> [BackupRecord] { try BackupFile(data: data).records }
 
+    /// A backup holding a lift an older app stored (`old`), and one from an app newer than this (`newer`).
+    private func olderAndNewer(_ old: UUID, _ newer: UUID) throws -> Data {
+        let backup = BackupFile(
+            app: .liftTrack, created: base,
+            records: [
+                BackupRecord(
+                    kind: "lift", uuid: old, updatedAt: at(40), schemaVersion: 1,
+                    payload: try v1Payload(id: old, title: "old d", reps: 3, updatedAt: at(40)), deleted: false),
+                BackupRecord(kind: "lift", uuid: newer, updatedAt: at(50), schemaVersion: 3, payload: Data(#"{"x":1}"#.utf8), deleted: false),
+            ])
+        return try SystemJSON.encoder().encode(backup)
+    }
+
     @Test func sameWritesReadTheSame() throws {
         let store = memoryStore()
         let database = try RecordDatabase.inMemory()
@@ -50,15 +63,7 @@ struct RecordDatabaseParityTests {
         store.delete(Lift.self, ids: [c.id])
         try database.delete(Lift.self, ids: [c.id], now: Date())
 
-        let backup = BackupFile(
-            app: .liftTrack, created: base,
-            records: [
-                BackupRecord(
-                    kind: "lift", uuid: d, updatedAt: at(40), schemaVersion: 1,
-                    payload: try v1Payload(id: d, title: "old d", reps: 3, updatedAt: at(40)), deleted: false),
-                BackupRecord(kind: "lift", uuid: e, updatedAt: at(50), schemaVersion: 3, payload: Data(#"{"x":1}"#.utf8), deleted: false),
-            ])
-        let data = try SystemJSON.encoder().encode(backup)
+        let data = try olderAndNewer(d, e)
         let storeSummary = try store.importBackup(data, app: .liftTrack, shared: nil)
         let databaseSummary = try database.importBackup(data, app: .liftTrack)
 
@@ -116,6 +121,11 @@ struct RecordDatabaseParityTests {
         let b = Lift(name: "b", updatedAt: at(20))
         store.save([a, b])
         store.delete(Lift.self, ids: [b.id])
+        let c = Lift(name: "c", updatedAt: at(30))
+        #expect(store.insert([c]) == [c])
+        let d = UUID()
+        let e = UUID()
+        try store.importBackup(olderAndNewer(d, e), app: .liftTrack, shared: nil)
         let fromStore = try store.exportBackup(app: .liftTrack, shared: nil)
 
         let database = try RecordDatabase.inMemory()
@@ -135,12 +145,23 @@ struct RecordDatabaseParityTests {
                         && $0.payload == $1.payload && $0.deleted == $1.deleted
                 }
         }
-        #expect(try records(fromStore).count == 2)
+        #expect(try records(fromStore).count == 5)
         #expect(try same(fromStore, fromDatabase))
         #expect(try same(fromDatabase, fromAgain))
         #expect(intoDatabase == intoStore)
-        #expect(intoDatabase.records == 1)
-        #expect(try database.all(Lift.self) == [a])
-        #expect(again.all(Lift.self) == [a])
+        #expect(intoDatabase.records == 4)
+        // The old one migrated, and the newer app's carried across without being shown.
+        let migrated = Lift(id: d, name: "old d", reps: 3, notes: "", updatedAt: at(40))
+        #expect(try database.all(Lift.self) == [migrated, c, a])
+        #expect(again.all(Lift.self) == [migrated, c, a])
+        #expect(try database.get(Lift.self, id: e) == nil && again.get(Lift.self, id: e) == nil)
+
+        // One made on Android after the restore, going back to the iPhone.
+        let f = Lift(name: "f", updatedAt: at(60))
+        #expect(try database.insert([f]).stored == [f])
+        let summary = try again.importBackup(database.exportBackup(app: .liftTrack, created: base), app: .liftTrack, shared: nil)
+        #expect(summary.records == 1)
+        #expect(again.all(Lift.self) == [f, migrated, c, a])
+        #expect(try same(database.exportBackup(app: .liftTrack, created: base), again.exportBackup(app: .liftTrack, shared: nil)))
     }
 }
