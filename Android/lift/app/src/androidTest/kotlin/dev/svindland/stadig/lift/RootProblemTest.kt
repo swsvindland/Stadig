@@ -40,6 +40,8 @@ import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftStoreChoice
 import dev.svindland.stadig.lift.shared.LiveBarScreen
+import dev.svindland.stadig.lift.shared.LiveSessionScreen
+import dev.svindland.stadig.lift.shared.PlanScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -85,6 +87,12 @@ private class FailsOnce(
     val todayFails = AtomicBoolean(false)
     val finishesToFail = AtomicInteger(0)
     val finishes = CopyOnWriteArrayList<FinishRequest>()
+    val planFails = AtomicBoolean(false)
+    val logsToFail = AtomicInteger(0)
+    val logs = CopyOnWriteArrayList<SessionRequest>()
+
+    @Volatile
+    var logHeld: CompletableDeferred<Unit>? = null
 
     @Volatile
     var finishHeld: CompletableDeferred<Unit>? = null
@@ -104,6 +112,27 @@ private class FailsOnce(
     ): BridgeResult<TodayScreen> {
         if (todayFails.get()) return BridgeResult.Failed(BridgeProblem.Storage)
         return real.today(minutes, nowMillis, zoneId)
+    }
+
+    override suspend fun plan(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<PlanScreen> {
+        if (planFails.get()) return BridgeResult.Failed(BridgeProblem.Storage)
+        return real.plan(nowMillis, zoneId)
+    }
+
+    override suspend fun session(
+        request: SessionRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LiveSessionScreen> {
+        if (request.action == SessionActions.LOG) {
+            logs += request
+            logHeld?.await()
+            if (logsToFail.getAndUpdate { maxOf(it - 1, 0) } > 0) return BridgeResult.Failed(BridgeProblem.Storage)
+        }
+        return real.session(request, nowMillis, zoneId)
     }
 
     override suspend fun finishSession(
@@ -166,10 +195,16 @@ class RootProblemTest {
         fontScale: Float? = null,
         zoom: Float = 1f,
         session: Boolean = false,
+        atASet: Boolean = false,
     ) {
         runBlocking {
             model.skipOnboarding()
-            if (session) model.session(SessionRequest.of(SessionActions.START))
+            if (atASet) {
+                val arguments = LaunchArguments.parse(listOf("-startSession", "-sessionAt", "set"), debug = true)
+                model.debugSession(checkNotNull(arguments.debugSession))
+            } else if (session) {
+                model.session(SessionRequest.of(SessionActions.START))
+            }
         }
         val arguments = LaunchArguments.NONE.copy(uiTesting = true, startSession = session)
         rule.setContent {
@@ -422,6 +457,47 @@ class RootProblemTest {
         assertTrue("Its page is still there", shows("session.dock"))
     }
 
+    /** The page it was tapped on has gone, and the one that's open in its place knows nothing of it. */
+    @Test
+    fun aFinishThatFailsAfterTheSessionWasOpenedAgainIsSaid() {
+        host(session = true)
+        val held = CompletableDeferred<Unit>().also { bridge.finishHeld = it }
+        bridge.finishesToFail.set(1)
+        tap("session.options")
+        tap("session.finishNow")
+        tap("feedback.save")
+        rule.waitUntil("It's on its way", 10_000) { bridge.finishes.size == 1 }
+        Espresso.pressBack()
+        tap("session.accessory")
+        waitForTag("session.dock")
+        rule.waitForIdle()
+        held.complete(Unit)
+        waitFor(NOT_SAVED)
+        assertTrue("The session goes on", shows("session.dock"))
+        rule.tapOnTheMessage("root.dismiss")
+        waitFor(NOT_SAVED, shown = false)
+    }
+
+    /** It's the person's training, and they've gone back to Today believing it's in. */
+    @Test
+    fun aSetThatFailedWithItsPageGoneIsSaidAndSentAgain() {
+        host(session = true, atASet = true)
+        val held = CompletableDeferred<Unit>().also { bridge.logHeld = it }
+        bridge.logsToFail.set(1)
+        tap("logger.ratingGreen")
+        rule.waitUntil("It's on its way", 10_000) { bridge.logs.size == 1 }
+        Espresso.pressBack()
+        waitForTag("session.accessory")
+        rule.onAllNodesWithText(NOT_SAVED).assertCountEquals(0)
+        held.complete(Unit)
+        waitFor(NOT_SAVED)
+        rule.tapOnTheMessage("root.tryAgain")
+        waitFor(NOT_SAVED, shown = false)
+        assertEquals("The same set, once more", List(2) { bridge.logs[0] }, bridge.logs.toList())
+        tap("session.accessory")
+        waitForTag("rest.length")
+    }
+
     /** The page under it was read, so nothing else says that there's a session to go back to. */
     @Test
     fun aBarThatCouldntBeReadIsSaidAndReadAgain() {
@@ -451,6 +527,25 @@ class RootProblemTest {
         bridge.todayFails.set(false)
         tap("today.retry")
         waitForTag("today.date")
+        waitForTag("session.accessory")
+        rule.onAllNodesWithText(NOT_READ).assertCountEquals(0)
+    }
+
+    /** Today was read, so the root said it of the bar there. Plan wasn't, and its words and its button are for both. */
+    @Test
+    fun tryAgainOnPlanReadsTheBarToo() {
+        host(session = true)
+        bridge.barFails.set(true)
+        bridge.planFails.set(true)
+        tap("session.minimize")
+        waitFor(NOT_READ)
+        tap("tab.plan")
+        waitForTag("plan.retry")
+        waitFor(NOT_READ, shown = false)
+        bridge.barFails.set(false)
+        bridge.planFails.set(false)
+        tap("plan.retry")
+        waitForTag("plan.eyebrow")
         waitForTag("session.accessory")
         rule.onAllNodesWithText(NOT_READ).assertCountEquals(0)
     }

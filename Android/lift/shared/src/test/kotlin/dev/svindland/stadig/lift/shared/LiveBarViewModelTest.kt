@@ -164,6 +164,38 @@ class LiveBarViewModelTest {
             assertEquals(PageState(LiveBarScreen(live), null), bar.state.value)
         }
 
+    /** Each tab has its own read. A screen reader would have it all again, and its buttons would take no tap for a moment. */
+    @Test
+    fun aFailureIsSaidOnceThoughTheTabChanges() =
+        runTest {
+            val bar = viewModel()
+            bar.pageRead(true)
+            fake.liveBarAnswers += STORAGE
+            world.show(this, bar.state)
+            val said = assertNotNull(world.model.problem.value)
+            bar.pageRead(null)
+            bar.pageRead(true)
+            assertSame(said, world.model.problem.value)
+        }
+
+    /** It's said until there's an answer, whichever tab they go to meanwhile. */
+    @Test
+    fun aFailureThatsTriedAgainStaysSaidThoughTheTabChanges() =
+        runTest {
+            val bar = viewModel()
+            bar.pageRead(true)
+            fake.liveBarAnswers += STORAGE
+            world.show(this, bar.state)
+            val said = assertNotNull(world.model.problem.value)
+            val held = CompletableDeferred<Unit>().also { fake.planHold = it }
+            world.model.tryAgain()
+            bar.pageRead(null)
+            bar.pageRead(true)
+            assertSame(said, world.model.problem.value)
+            held.complete(Unit)
+            assertNull(world.model.problem.value)
+        }
+
     /** There's no bar any more to have been read. */
     @Test
     fun aFailureGoesWithTheSession() =
@@ -195,6 +227,23 @@ class LiveBarViewModelTest {
             shown.cancel()
             fake.liveBarAnswers += STORAGE
             world.show(this, bar.state)
+            assertNotNull(world.model.problem.value)
+        }
+
+    /** Both are read again for something saved, and the bar has its answer first. */
+    @Test
+    fun aFailureAfterOneThatWasDismissedIsSaidOnceThePageIsRead() =
+        runTest {
+            val bar = viewModel()
+            bar.pageRead(true)
+            fake.liveBarAnswers += STORAGE
+            world.show(this, bar.state)
+            world.model.dismiss()
+            bar.pageRead(null)
+            fake.liveBarAnswers += STORAGE
+            world.moveOn()
+            assertNull(world.model.problem.value)
+            bar.pageRead(true)
             assertNotNull(world.model.problem.value)
         }
 

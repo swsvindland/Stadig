@@ -27,7 +27,10 @@ class LiveBarViewModel(
     /** Whether the page under the bar was read; see [pageRead]. */
     private var pageWasRead: Boolean? = null
 
-    /** The person has let go of the failure there is. */
+    /** The root says the failure there is. */
+    private var said = false
+
+    /** The person has let go of it. */
     private var dismissed = false
 
     init {
@@ -46,29 +49,40 @@ class LiveBarViewModel(
      */
     fun sessionEnded() {
         page.forget()
-        saySo()
+        settle()
     }
 
     /**
      * How the newest read of the page under the bar went ([worked]; null while it's out). A store that won't read fails both, and the
      * page's words do for the two: its Try again is the bar's as well ([refresh]). What fails of the bar alone is the root's to say,
-     * since a bar that isn't there has nowhere to say it.
+     * since a bar that isn't there has nowhere to say it. Said, it stays as it is until the bar's next answer, whichever tab they go to
+     * meanwhile: said anew it would be read out again.
      */
     fun pageRead(worked: Boolean?) {
         pageWasRead = worked
-        saySo()
+        if (worked == false) {
+            settle()
+        } else if (!said) {
+            saySo()
+        }
     }
 
     private fun answered() {
+        said = false
         dismissed = false
-        saySo()
+        if (page.failure == null) settle() else saySo()
     }
 
+    private fun settle() {
+        said = false
+        problems.settle(READ)
+    }
+
+    /** Unless the page says it for both, or may be about to; and not while the bar is being read again. */
     private fun saySo() {
         val failure = page.failure
-        if (failure == null || pageWasRead == false) return problems.settle(READ)
-        // The page may be about to say it for both.
-        if (pageWasRead == null || dismissed) return
+        if (failure == null || pageWasRead != true || dismissed) return
+        said = true
         problems.say(READ, AppProblem(failure, write = false, letGo = { dismissed = true }, again = ::refresh))
     }
 

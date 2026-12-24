@@ -41,13 +41,12 @@ import dev.svindland.stadig.lift.shared.LiveBarViewModel
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.PlanDayViewModel
 import dev.svindland.stadig.lift.shared.PlanViewModel
-import dev.svindland.stadig.lift.shared.SessionEnd
+import dev.svindland.stadig.lift.shared.SessionNews
 import dev.svindland.stadig.lift.shared.SummaryViewModel
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
 import dev.svindland.stadig.lift.today.TodayPage
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -80,7 +79,7 @@ data class SummaryKey(
  * touch: the second tap on Resume would otherwise land on the session's dock. So too when a sheet closes, whose foot was over the bar
  * ([Covers]). It takes touches as soon as it's up: what was there before it is the root's to know.
  *
- * How the session ended is heard here and not by its page, which can have gone before Swift answered ([LiftAppModel.sessionEnd]).
+ * How the session ended is heard here and not by its page, which can have gone before Swift answered ([LiftAppModel.sessionNews]).
  *
  * A summary opens once for each id (P76), over whichever tab shows and however it comes: the session's end (`Ended.Summary`), or one
  * waiting in the app's status (a session left open for hours that Swift closed on this launch), however many times that says it. The
@@ -124,18 +123,26 @@ fun MainScreen(
     // `-planPage day` opens once too, when Plan knows which day is next.
     var dayLaunched by rememberSaveable { mutableStateOf(false) }
     val bar = viewModel { LiveBarViewModel(model, clock) }
-    val inSession = stacks.isOpen(SessionKey)
-    LaunchedEffect(model, inSession) { if (inSession) model.sessionOpened() }
+
+    fun openSession() {
+        model.sessionOpened()
+        stacks.openOver(SessionKey)
+    }
+    // The session's page there is, by its ViewModel: Resume makes another, which knows nothing of what failed on the one before.
+    var sessionPage by remember { mutableStateOf<LiveSessionViewModel?>(null) }
     LaunchedEffect(model, stacks) {
-        model.sessionEnd.filterNotNull().collect { end ->
-            if (end is SessionEnd.Over) {
-                // A finished session's summary takes the page's place; none left to show goes back to the tab.
-                stacks.close(SessionKey)
-                bar.sessionEnded()
-                today.sessionEnded()
-                (end.ended as? Ended.Summary)?.let { openSummary(it.id) }
+        model.sessionNews.collect { all ->
+            for (news in all) {
+                if (news is SessionNews.Over) {
+                    // A finished session's summary takes the page's place; none left to show goes back to the tab.
+                    stacks.close(SessionKey)
+                    bar.sessionEnded()
+                    today.sessionEnded()
+                    (news.ended as? Ended.Summary)?.let { openSummary(it.id) }
+                }
+                val by = (news as? SessionNews.NotSaved)?.on
+                model.heard(news, itsPageShows = stacks.isOpen(SessionKey) && by === sessionPage)
             }
-            model.heard(end, itsPageShows = stacks.isOpen(SessionKey))
         }
     }
     val covers = remember { Covers() }
@@ -151,7 +158,7 @@ fun MainScreen(
                     TodayPage(
                         today,
                         viewModel { TodaySheetsViewModel(model, createSavedStateHandle()) },
-                        onOpenSession = { if (stacks.top == TodayKey) stacks.openOver(SessionKey) },
+                        onOpenSession = { if (stacks.top == TodayKey) openSession() },
                         onOpenAssessment = { stacks.open(AssessmentKey, from = TodayKey) },
                         arguments = arguments,
                         launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
@@ -202,11 +209,13 @@ fun MainScreen(
                 entry<SessionKey> {
                     val session =
                         viewModel { LiveSessionViewModel(model, createSavedStateHandle(), clock) }
+                    DisposableEffect(session) {
+                        sessionPage = session
+                        onDispose { if (sessionPage === session) sessionPage = null }
+                    }
                     SessionPage(
                         session,
                         onMinimize = { stacks.close(SessionKey) },
-                        // Heard above, whether or not this page is still here to say it.
-                        onEnded = {},
                         launchSheet = sessionSheet.takeUnless { launched },
                         launchLook = sessionLook.takeUnless { launched },
                         onLaunched = { launched = true },
@@ -237,7 +246,7 @@ fun MainScreen(
                 if (stacks.atRoot) {
                     val read = if (stacks.tab == MainTab.PLAN) plan.read else today.read
                     LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
-                    SessionBar(bar, onResume = { stacks.openOver(SessionKey) }, clock)
+                    SessionBar(bar, onResume = ::openSession, clock)
                 }
             }
         }

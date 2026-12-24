@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import android.os.SystemClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,6 +59,9 @@ private class Watched(
     val todays = AtomicInteger()
     val plans = AtomicInteger()
 
+    /** What Today and the session have been asked and haven't answered. */
+    val out = AtomicInteger()
+
     @Volatile
     var startHeld: CompletableDeferred<Unit>? = null
 
@@ -69,7 +74,7 @@ private class Watched(
         zoneId: String,
     ): BridgeResult<TodayScreen> {
         todays.incrementAndGet()
-        return real.today(minutes, nowMillis, zoneId)
+        return waitedFor { real.today(minutes, nowMillis, zoneId) }
     }
 
     override suspend fun plan(
@@ -87,7 +92,12 @@ private class Watched(
     ): BridgeResult<LiveSessionScreen> {
         if (request.action == SessionActions.START) startHeld?.await()
         if (request.action == SessionActions.DISCARD) endHeld?.await()
-        return real.session(request, nowMillis, zoneId)
+        return waitedFor { real.session(request, nowMillis, zoneId) }
+    }
+
+    private suspend fun <Answer> waitedFor(ask: suspend () -> Answer): Answer {
+        out.incrementAndGet()
+        return ask().also { out.decrementAndGet() }
     }
 
     override suspend fun finishSession(
@@ -480,6 +490,37 @@ class MainTabsTest {
         waitFor("today.startSession")
         waitForNo("session.accessory")
         assertFalse("Today has no session to resume", exists("today.resumeSession"))
+    }
+
+    /** Lets the page draw itself, a frame at a time and never while Swift is answering, until [there]. */
+    private fun frames(
+        until: String,
+        there: () -> Boolean,
+    ) = rule.waitUntil(until, 15_000) {
+        there().also { if (!it && bridge.out.get() == 0) rule.mainClock.advanceTimeByFrame() }
+    }
+
+    /** The page is still fading as the next session opens, and is the same one. It's that session's now, and goes as it ends. */
+    @Test
+    fun aSessionStartedAsTheLastOneFadesEndsAsAnyDoes() {
+        host(sessionAt = "rest")
+        openTheEnd("session.discard")
+        waitFor("session.confirmDiscard")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("session.confirmDiscard").performClick()
+        frames("Another can be started") { exists("today.startSession") }
+        assertTrue("The last one's page is still there", exists("session.screen"))
+        rule.onNodeWithTag("today.startSession").performSemanticsAction(SemanticsActions.OnClick)
+        frames("It has opened") { !exists("tab.plan") }
+        rule.mainClock.autoAdvance = true
+        tap("session.options")
+        waitFor("session.finishNow")
+        tap("session.finishNow")
+        waitFor("feedback.save")
+        tap("feedback.save")
+        waitFor("today.startSession")
+        waitForNo("session.screen")
     }
 
     @Test

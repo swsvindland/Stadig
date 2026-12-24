@@ -39,7 +39,6 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
-import dev.svindland.stadig.lift.shared.Ended
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
 import dev.svindland.stadig.lift.shared.LiveView
@@ -60,8 +59,8 @@ private val MAX_CONTENT_WIDTH = 560.dp
  * above the dock, which sits inside the safe drawing insets (the keyboard's too), so the dock goes up with the keyboard.
  *
  * The chevron is [onMinimize]: the session keeps running and Today offers Resume. Back is not handled here: Navigation's own
- * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. [onEnded]
- * is told once when there's nothing left to show: the summary to open, or no session at all. [launchSheet] and [launchLook] are
+ * back pops the page (it is the top key), with its predictive animation showing Today behind, and that is minimizing. That the
+ * session is over is the root's to hear, which takes the page away. [launchSheet] and [launchLook] are
  * the debug launch's `-sessionSheet` and `-sessionLook`: the sheet, and the exercise by its place from 1, to open once the session
  * is there, and [onLaunched] says they have been.
  */
@@ -69,14 +68,12 @@ private val MAX_CONTENT_WIDTH = 560.dp
 fun SessionPage(
     viewModel: LiveSessionViewModel,
     onMinimize: () -> Unit,
-    onEnded: (Ended) -> Unit,
     modifier: Modifier = Modifier,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.ended) { state.ended?.let(onEnded) }
     SessionContent(
         state = state,
         send = viewModel::send,

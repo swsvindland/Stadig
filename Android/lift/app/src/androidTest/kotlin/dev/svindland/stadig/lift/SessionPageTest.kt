@@ -175,7 +175,6 @@ class SessionPageTest {
                     SessionPage(
                         session,
                         onMinimize = {},
-                        onEnded = {},
                     )
                 }
             }
@@ -630,7 +629,6 @@ class SessionPageTest {
                     SessionPage(
                         viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
                         onMinimize = {},
-                        onEnded = {},
                     )
                 }
             }

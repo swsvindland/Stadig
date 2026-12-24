@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * What the session page shows: Swift's [screen] as it last sent it (null before the first answer; without a correction that was
@@ -52,7 +54,7 @@ sealed interface Ended {
  * given it by the model with every request.
  *
  * What the person did gets to Swift though they've left the page, in the order they did it; what only reads isn't sent then. How ending
- * the session went is told to the model, for the root ([LiftAppModel.sessionEnd]).
+ * the session went is told to the model, for the root, and so is a set that wasn't saved ([LiftAppModel.sessionNews]).
  *
  * Another exercise can be looked at in place of the one in front of you ([look]). It is the page's alone and never saved with the
  * session: its id lives in [handle], so a recreate keeps it, every request names it, and each answer says whether it still shows
@@ -86,8 +88,11 @@ class LiveSessionViewModel(
     /** The page has gone, for good. */
     private var left = false
 
-    /** The end of the session that failed and that the person let go of: if it's out again already and fails, that isn't said. */
-    private var dismissed: Work? = null
+    /** What failed and the person let go of: if it's out again already and fails, that isn't said. */
+    private val dismissed = mutableListOf<Work>()
+
+    /** One [run] at a time, in the order asked: what's tried again once the page has gone comes after the queue is closed. */
+    private val turn = Mutex()
 
     private var wait: Job? = null
     private var waitTarget: Long? = null
@@ -144,13 +149,23 @@ class LiveSessionViewModel(
         queue.close()
     }
 
-    private suspend fun run(work: Work) {
-        if (left && !work.saves) return
-        if (work is Work.Moved && !asksAgain(work.status)) return
-        if (!cancelledBefore(work)) return
+    private suspend fun run(work: Work) =
+        turn.withLock {
+            val wanted = if (work is Work.Moved) !left && asksAgain(work.status) else !left || work.saves
+            if (wanted && cancelledBefore(work)) answer(work)
+        }
+
+    private suspend fun answer(work: Work) {
         when (work) {
             is Work.Request -> {
-                if (!ask(work.request) && work.request.action == SessionActions.DISCARD) notEnded(work)
+                val logs = work.request.action in SessionActions.LOGGING
+                if (ask(work.request)) {
+                    if (logs) model.sessionWentOn()
+                } else if (logs) {
+                    notSaved(work, SessionWork.Logged(work.request.setID))
+                } else if (work.request.action == SessionActions.DISCARD) {
+                    notSaved(work, SessionWork.End)
+                }
             }
 
             // Only an answer changes the exercise looked at: until then, and if this fails, the page shows the one it did.
@@ -164,7 +179,7 @@ class LiveSessionViewModel(
 
             is Work.Finish -> {
                 failedLook = null
-                if (!finished(model.finish(work.request))) notEnded(work)
+                if (!finished(model.finish(work.request))) notSaved(work, SessionWork.End)
             }
 
             is Work.Swap -> {
@@ -210,11 +225,12 @@ class LiveSessionViewModel(
                 ownStatus = screen.status.mark
                 lookedAt = screen.live?.look?.itemID
                 val before = mutableState.value
-                val ended = before.ended ?: endedBy(screen)
+                // Once there's a session it's another one, started before the page of the last had gone: its end is still to come.
+                val ended = if (screen.live == null) before.ended ?: endedBy(screen) else null
                 // Another request getting through doesn't put right a Cancel that hasn't: it stays said until it's in.
                 val problem = before.problem.takeIf { model.untoldCancel != null }
                 mutableState.value = before.copy(screen = screen, problem = problem, ended = ended)
-                if (before.ended == null && ended != null) model.tell(SessionEnd.Over(ended))
+                if (before.ended == null && ended != null) model.tell(SessionNews.Over(ended))
                 waitFor(screen)
             }
 
@@ -234,7 +250,7 @@ class LiveSessionViewModel(
                 ownStatus = answer.value.status.mark
                 val ended = before.ended ?: answer.value.summaryID?.let { Ended.Summary(it) } ?: Ended.Gone
                 mutableState.value = before.copy(problem = null, finishing = false, ended = ended)
-                if (before.ended == null) model.tell(SessionEnd.Over(ended))
+                if (before.ended == null) model.tell(SessionNews.Over(ended))
                 cancelWait()
             }
 
@@ -245,10 +261,13 @@ class LiveSessionViewModel(
         return answer is BridgeResult.Ok
     }
 
-    /** [work] was to end the session and failed. The page's own words are for whoever is still on it. */
-    private fun notEnded(work: Work) {
+    /** [work] failed, which was [what]. The page's own words are for whoever is still on it. */
+    private fun notSaved(
+        work: Work,
+        what: SessionWork,
+    ) {
         val problem = mutableState.value.problem ?: return
-        if (work === dismissed) return
+        if (dismissed.any { it === work }) return
         var sentAgain = false
         val again = {
             if (!sentAgain) {
@@ -256,7 +275,8 @@ class LiveSessionViewModel(
                 if (queue.trySend(work).isFailure) model.outlastingThePage { run(work) }
             }
         }
-        model.tell(SessionEnd.Failed(AppProblem(problem, write = true, letGo = { dismissed = work }, again = again)))
+        val said = AppProblem(problem, write = true, letGo = { dismissed += work }, again = again)
+        model.tell(SessionNews.NotSaved(what, on = this, said))
     }
 
     /** A screen with no session has nothing to show: its summary when Swift closed the session just now, else nothing. */
