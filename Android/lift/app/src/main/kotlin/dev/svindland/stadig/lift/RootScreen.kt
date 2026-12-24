@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -78,8 +79,8 @@ private fun RootContent(
     // A read or a write that fails while the app is open (P77): said over what is already there, with Try again. The model's
     // problems have no replay, so this collects from the first frame, whatever the state. One that is taken back goes away.
     val snackbar = remember { SnackbarHostState() }
-    val resources = LocalResources.current
-    LaunchedEffect(model, resources) {
+    val resources by rememberUpdatedState(LocalResources.current)
+    LaunchedEffect(model) {
         model.problems.collectLatest { problem ->
             if (problem == null) return@collectLatest
             val words = resources.getString(problem.wordsRes())

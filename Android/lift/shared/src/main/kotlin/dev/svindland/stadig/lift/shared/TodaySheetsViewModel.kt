@@ -92,16 +92,8 @@ class TodaySheetsViewModel(
     fun tickJoint(joint: String) =
         editInjury { injury ->
             val others = injury.parts.filter { it.joint != joint }
-            injury.copy(
-                parts =
-                    if (others.size <
-                        injury.parts.size
-                    ) {
-                        others
-                    } else {
-                        others + InjuredPartView(joint, "both")
-                    },
-            )
+            val hurts = others.size == injury.parts.size
+            injury.copy(parts = if (hurts) others + InjuredPartView(joint, "both") else others)
         }
 
     fun pickSide(
@@ -124,13 +116,11 @@ class TodaySheetsViewModel(
         moved: String?,
         change: (LifeModeDraftView) -> LifeModeDraftView,
     ) {
-        lifeModeEditor?.change(
-            change,
-        ) { LifeModeRequest("show", periodID = null, choice = null, draft = it, moved = moved) }
+        lifeModeEditor?.change(change) { lifeModeRequest("show", it, moved) }
     }
 
     private fun finishLifeMode(action: String) {
-        lifeModeEditor?.finish { LifeModeRequest(action, periodID = null, choice = null, draft = it, moved = null) }
+        lifeModeEditor?.finish { lifeModeRequest(action, it, moved = null) }
     }
 
     // An activity.
@@ -218,10 +208,7 @@ class TodaySheetsViewModel(
 
             is TodaySheet.LogActivity -> {
                 val opening =
-                    activityRequest(
-                        save = false,
-                        draft = null,
-                    ).copy(declaredID = sheet.declaredID, week = sheet.week)
+                    ActivityRequest(save = false, sheet.declaredID, startMillis = null, sheet.week, draft = null)
                 val calls =
                     SheetCalls(
                         model::activity,
@@ -301,9 +288,15 @@ class TodaySheetsViewModel(
                 draft = null,
             )
 
+        fun lifeModeRequest(
+            action: String,
+            draft: LifeModeDraftView,
+            moved: String?,
+        ) = LifeModeRequest(action, periodID = null, choice = null, draft = draft, moved = moved)
+
         fun activityRequest(
             save: Boolean,
-            draft: ActivityDraftView?,
+            draft: ActivityDraftView,
         ) = ActivityRequest(save, declaredID = null, startMillis = null, week = null, draft = draft)
     }
 }
