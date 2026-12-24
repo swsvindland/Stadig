@@ -1,0 +1,150 @@
+import Foundation
+import NutritionEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import MacroCore
+@testable import SQLiteStore
+
+extension MacroCoreSuites {
+    /// Taking the last action back: a token for each, good once, and only for the last.
+    @Suite("Macro's Undo")
+    struct MacroUndoTests {
+        static let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
+        static let eggs = HandLog.food("Yogurt, Greek, plain, nonfat", 210, at: HandLog.at(8, daysAgo: 1))
+
+        @Test func undoOfALogDeletesIt() throws {
+            let app = try HandLog.app([Self.soup])
+            let logged = try HandLog.again(app, "food", [Self.soup.id.uuidString])
+            let undone = try HandLog.undo(app, logged.undo)
+            #expect(undone.kind == "undone" && undone.foods == 1 && undone.undo == nil && undone.status.revision == logged.status.revision + 1)
+            #expect(try HandLog.stored(app) == [Self.soup])
+            #expect(try app.database.deletedIDs(FoodEntry.self).count == 1)
+        }
+
+        @Test func undoOfADeleteBringsBackAllOfIt() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString, Self.eggs.id.uuidString])
+            #expect(deleted.kind == "deleted" && deleted.name == nil && deleted.foods == 2 && deleted.kcal == 520)
+            #expect(try HandLog.stored(app).isEmpty && HandLog.day(app, HandLog.yesterday).summary.kcal == 0)
+            let undone = try HandLog.undo(app, deleted.undo, at: HandLog.now + 4_000)
+            #expect(undone.kind == "undone" && undone.foods == 2)
+            let back = try HandLog.stored(app)
+            #expect(back.map(\.id) == [Self.eggs.id, Self.soup.id] && back.map(\.date) == [Self.eggs.date, Self.soup.date])
+            // As first logged, so a day logged live stays one.
+            #expect(back.map(\.firstLogged) == [Self.eggs.updatedAt, Self.soup.updatedAt])
+
+            let one = try HandLog.delete(app, [Self.eggs.id.uuidString])
+            #expect(one.name == "Yogurt, Greek, plain, nonfat" && one.foods == 1 && one.kcal == 210)
+        }
+
+        /// The store stamps a deletion past the copy it replaces, whatever the clock says (`RecordRules.deletionStamp`), and keeps
+        /// it over any older save. A clock set back between the two, or behind the food's own stamp, mustn't lose the food.
+        @Test(arguments: [0, -1, -90_000, -3_600_000] as [Int64], [HandLog.at(13, daysAgo: 1), HandLog.now, HandLog.at(9, daysAgo: -2)])
+        func undoOfADeleteBeatsTheDeletion(step: Int64, stamped: Int64) throws {
+            var soup = Self.soup
+            soup.updatedAt = MacroAppTests.date(stamped)
+            let app = try HandLog.app([soup])
+            let deleted = try HandLog.delete(app, [soup.id.uuidString])
+            let current = RecordVersion(
+                kind: FoodEntry.kind, uuid: soup.id, updatedAt: soup.updatedAt, schemaVersion: FoodEntry.schemaVersion, payload: Data(),
+                deleted: false)
+            let deletion = RecordRules.deletionStamp(now: MacroAppTests.date(HandLog.now), after: current)
+            #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + step).kind == "undone")
+            let back = try #require(try HandLog.stored(app).first)
+            #expect(back.id == soup.id && back.updatedAt > deletion)
+            #expect(try HandLog.day(app, HandLog.yesterday, at: HandLog.now + step).summary.kcal == 310)
+        }
+
+        @Test func undoTwiceDoesNothing() throws {
+            let app = try HandLog.app([Self.soup])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            _ = try HandLog.undo(app, deleted.undo)
+            let revision = app.revision
+            let again = try HandLog.undo(app, deleted.undo)
+            #expect(again.kind == "nothing" && again.foods == 0 && app.revision == revision)
+            #expect(try HandLog.stored(app).count == 1)
+        }
+
+        @Test func onlyTheLastActionCanBeUndone() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let first = try HandLog.delete(app, [Self.soup.id.uuidString])
+            let second = try HandLog.delete(app, [Self.eggs.id.uuidString])
+            #expect(first.undo != second.undo)
+            #expect(try HandLog.undo(app, first.undo).kind == "nothing")
+            #expect(try HandLog.stored(app).isEmpty)
+            #expect(try HandLog.undo(app, second.undo).kind == "undone")
+            #expect(try HandLog.stored(app).map(\.id) == [Self.eggs.id])
+        }
+
+        /// A second tap on Delete finds nothing, and the first is still there to take back.
+        @Test func doingNothingLeavesTheLastUndo() throws {
+            let app = try HandLog.app([Self.soup])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            #expect(try HandLog.delete(app, [Self.soup.id.uuidString]).kind == "nothing")
+            #expect(try HandLog.undo(app, deleted.undo).kind == "undone")
+        }
+
+        @Test func anUndoThatFailedCanBeTriedAgain() throws {
+            let app = try HandLog.app([Self.soup])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            app.database.nextCommitFailure = .database(code: 13, message: "disk full")
+            #expect(throws: MacroCoreError.self) { try HandLog.undo(app, deleted.undo) }
+            #expect(try HandLog.undo(app, deleted.undo).kind == "undone")
+            #expect(try HandLog.stored(app).count == 1)
+        }
+
+        /// The store has a later copy than the one brought back. It's not saved, which isn't done with: later on it can be.
+        @Test func anUndoTheStorePassedOverCanBeTriedAgain() throws {
+            let app = try HandLog.app([Self.soup])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            var theirs = Self.soup
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
+            try app.database.save([theirs])
+            let early = try HandLog.undo(app, deleted.undo, at: HandLog.now + 1_000)
+            #expect(early.kind == "notSaved" && early.name == "Soup" && early.undo == nil)
+            #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 120_000).kind == "undone")
+        }
+
+        /// Past midnight and back again: the food is on the day it was on, though its time is another zone's.
+        @Test func undoOfAnEditPutsItBack() throws {
+            var soup = Self.soup
+            soup.day = MacroAppTests.monday.adding(days: -3)
+            let app = try HandLog.app([soup])
+            _ = try HandLog.day(app)
+            var moved = soup
+            moved.date = MacroAppTests.date(HandLog.at(1))
+            moved.nutrients.kcal = 400
+            let receipt = try app.update([moved], as: "saved", try HandLog.moment())
+            #expect(receipt.kind == "saved" && receipt.name == "Soup" && receipt.foods == 1 && receipt.kcal == 400)
+            let edited = try #require(try HandLog.stored(app).first)
+            #expect(edited.day.iso == HandLog.today && edited.nutrients.kcal == 400 && edited.loggedAt == soup.updatedAt)
+
+            #expect(try HandLog.undo(app, receipt.undo, at: HandLog.now - 60_000).kind == "undone")
+            let back = try #require(try HandLog.stored(app).first)
+            #expect(back.day == soup.day && back.date == soup.date && back.nutrients == soup.nutrients)
+            #expect(back.updatedAt > edited.updatedAt && back.loggedAt == soup.updatedAt)
+        }
+
+        @Test func aFoodGoneMeanwhileIsntEdited() throws {
+            let app = try HandLog.app([Self.soup])
+            #expect(try app.update([Self.eggs], as: "saved", try HandLog.moment()).kind == "nothing")
+            #expect(try HandLog.stored(app) == [Self.soup])
+        }
+
+        @Test func aMealComesBackWhole() throws {
+            let meal = SavedMeal(name: "The usual", from: [Self.soup, Self.eggs], updatedAt: Self.soup.date)
+            let app = try HandLog.app(meals: [meal])
+            let moment = try HandLog.moment()
+            try app.records(at: moment)
+            try app.delete(SavedMeal.self, ids: [meal.id], moment)
+            let token = app.actions.undoable(.meal(meal, past: MacroActions.past([meal.updatedAt], moment)))
+            #expect(try HandLog.undo(app, token, at: HandLog.now - 60_000).kind == "undone")
+            var back = try #require(try app.database.all(SavedMeal.self).first)
+            #expect(app.records?.savedMeals == [back] && back.updatedAt > meal.updatedAt)
+            back.updatedAt = meal.updatedAt
+            #expect(back == meal)
+        }
+    }
+}

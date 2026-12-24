@@ -64,6 +64,8 @@ class CatalogDeviceTest {
                 processed = false,
                 emptyYesterday = false,
                 noMeals = false,
+                upcoming = false,
+                longHistoryYears = null,
             )
         runBlocking {
             val answer = bridge.debugSeed(seed, NOW, "Europe/Oslo")

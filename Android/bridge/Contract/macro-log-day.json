@@ -1,0 +1,315 @@
+{
+  "analysis" : 3,
+  "day" : "2026-12-14",
+  "items" : [
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+          1797224400000,
+          1797228000000,
+          1797231600000,
+          1797235200000,
+          1797238800000,
+          1797242400000,
+          1797246000000
+        ],
+        "later" : [
+
+        ],
+        "offered" : [
+
+        ],
+        "shown" : [
+
+        ]
+      },
+      "id" : "hours-1797224400.0",
+      "kind" : "hours",
+      "timeMillis" : 1797224400000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "id" : "meal-00000000-0000-0000-0000-000000000001",
+      "kind" : "meal",
+      "meal" : {
+        "carbs" : 18,
+        "fat" : 7,
+        "foods" : [
+          {
+            "caption" : "170 g",
+            "estimate" : false,
+            "fullName" : "Yogurt, Greek, plain, nonfat",
+            "id" : "00000000-0000-0000-0000-000000000001",
+            "kcal" : 165,
+            "later" : false,
+            "leadGrams" : 13,
+            "leadMacro" : "carbs",
+            "marker" : "🥛",
+            "name" : "Greek yogurt, nonfat",
+            "timeMillis" : 1797249600000
+          },
+          {
+            "caption" : "100 g",
+            "estimate" : false,
+            "fullName" : "Blueberries, raw",
+            "id" : "00000000-0000-0000-0000-000000000002",
+            "kcal" : 60,
+            "later" : false,
+            "leadGrams" : 5,
+            "leadMacro" : "carbs",
+            "marker" : "🫐",
+            "name" : "Blueberries",
+            "timeMillis" : 1797249660000
+          }
+        ],
+        "kcal" : 225,
+        "later" : false,
+        "protein" : 9,
+        "startMillis" : 1797249600000,
+        "title" : "Breakfast"
+      },
+      "timeMillis" : 1797249720000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+
+        ],
+        "later" : [
+
+        ],
+        "offered" : [
+          1797253200000
+        ],
+        "shown" : [
+          1797253200000
+        ]
+      },
+      "id" : "hours-1797253200.0",
+      "kind" : "hours",
+      "timeMillis" : 1797253200000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+        {
+          "detail" : "Oatmeal, Milk, whole",
+          "id" : "same-1797083400.0",
+          "kcal" : 440,
+          "kind" : "sameAs",
+          "name" : "Oatmeal and milk",
+          "sameAs" : "2026-12-12"
+        },
+        {
+          "detail" : "Tortillas, ready-to-bake or -fry, flour, Egg, whole, cooked, scrambled",
+          "id" : "00000000-0000-0000-0000-000000000014",
+          "kcal" : 360,
+          "kind" : "meal",
+          "name" : "Breakfast wrap"
+        },
+        {
+          "detail" : "Milk, whole",
+          "id" : "test:Milk, whole",
+          "kcal" : 120,
+          "kind" : "food",
+          "name" : "Milk"
+        },
+        {
+          "detail" : "Oatmeal",
+          "id" : "test:Oatmeal",
+          "kcal" : 320,
+          "kind" : "food",
+          "name" : "Oatmeal"
+        },
+        {
+          "detail" : "Tortillas, ready-to-bake or -fry, flour",
+          "id" : "test:Tortillas, ready-to-bake or -fry, flour",
+          "kcal" : 220,
+          "kind" : "food",
+          "name" : "Tortillas"
+        },
+        {
+          "detail" : "Egg, whole, cooked, scrambled",
+          "id" : "test:Egg, whole, cooked, scrambled",
+          "kcal" : 140,
+          "kind" : "food",
+          "name" : "Egg"
+        },
+        {
+          "detail" : "Blueberries, raw",
+          "id" : "test:Blueberries, raw",
+          "kcal" : 60,
+          "kind" : "food",
+          "name" : "Blueberries"
+        },
+        {
+          "detail" : "Yogurt, Greek, plain, nonfat",
+          "id" : "test:Yogurt, Greek, plain, nonfat",
+          "kcal" : 165,
+          "kind" : "food",
+          "name" : "Yogurt"
+        }
+      ],
+      "id" : "now-1797256800.0",
+      "kind" : "now",
+      "timeMillis" : 1797256800000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+
+        ],
+        "later" : [
+
+        ],
+        "offered" : [
+          1797260400000,
+          1797264000000,
+          1797267600000
+        ],
+        "shown" : [
+          1797260400000,
+          1797264000000,
+          1797267600000,
+          1797271200000,
+          1797274800000,
+          1797278400000,
+          1797282000000,
+          1797285600000,
+          1797289200000
+        ]
+      },
+      "id" : "hours-1797260400.0",
+      "kind" : "hours",
+      "timeMillis" : 1797260400000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "id" : "meal-00000000-0000-0000-0000-000000000003",
+      "kind" : "meal",
+      "meal" : {
+        "carbs" : 52,
+        "fat" : 20,
+        "foods" : [
+          {
+            "caption" : "1 serving",
+            "estimate" : true,
+            "fullName" : "Salmon and rice",
+            "id" : "00000000-0000-0000-0000-000000000003",
+            "kcal" : 650,
+            "later" : true,
+            "leadGrams" : 52,
+            "leadMacro" : "carbs",
+            "marker" : "🐟",
+            "name" : "Salmon and rice",
+            "timeMillis" : 1797292800000
+          }
+        ],
+        "kcal" : 650,
+        "later" : true,
+        "protein" : 26,
+        "startMillis" : 1797292800000,
+        "title" : "Dinner"
+      },
+      "timeMillis" : 1797292860000,
+      "usual" : [
+
+      ]
+    },
+    {
+      "chips" : [
+
+      ],
+      "hours" : {
+        "earlier" : [
+
+        ],
+        "later" : [
+          1797300000000,
+          1797303600000,
+          1797307200000
+        ],
+        "offered" : [
+          1797296400000
+        ],
+        "shown" : [
+          1797296400000
+        ]
+      },
+      "id" : "hours-1797296400.0",
+      "kind" : "hours",
+      "timeMillis" : 1797296400000,
+      "usual" : [
+
+      ]
+    }
+  ],
+  "opening" : "now-1797256800.0",
+  "revision" : 4,
+  "summary" : {
+    "fraction" : 0.4166666666666667,
+    "kcal" : 1225,
+    "planned" : 650,
+    "protein" : 145,
+    "proteinOver" : false,
+    "reading" : "left"
+  },
+  "today" : "2026-12-14",
+  "week" : [
+    {
+      "day" : "2026-12-09",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-10",
+      "logged" : false
+    },
+    {
+      "day" : "2026-12-11",
+      "logged" : false
+    },
+    {
+      "day" : "2026-12-12",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-13",
+      "logged" : false
+    },
+    {
+      "day" : "2026-12-14",
+      "logged" : true
+    },
+    {
+      "day" : "2026-12-15",
+      "logged" : false
+    }
+  ]
+}

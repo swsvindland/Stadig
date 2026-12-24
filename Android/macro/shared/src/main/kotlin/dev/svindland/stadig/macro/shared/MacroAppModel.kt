@@ -35,8 +35,9 @@ sealed interface MacroAppState {
 
 /**
  * Stadig Macro's app model on Kotlin's side, owned by the `Application` so it outlives every screen: it holds the status
- * Swift reads as a [StateFlow], and a screen's ViewModel pulls its own JSON again when [MacroAppStatus.revision] or
- * [MacroAppStatus.today] moves. Every decision is Swift's; this carries the clock and the zone in, and keeps what came back.
+ * Swift reads as a [StateFlow], and a screen's ViewModel pulls its own JSON again when [MacroAppStatus.revision],
+ * [MacroAppStatus.analysis] or [MacroAppStatus.today] moves. Every decision is Swift's; this carries the clock and the zone
+ * in, and keeps what came back.
  *
  * No call goes before [zone] has an id, which is null until Swift has said which zone it uses. It reads the status then, and
  * again on every change of the zone. Every call first waits for [checkZone] (`DeviceZone.check`), so [zone] is the phone's by
@@ -69,6 +70,9 @@ class MacroAppModel(
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null
     private val watchingTheZone: Job
+
+    /** The analysis waiting for the writes to stop; null once it's under way. */
+    private var settling: Job? = null
 
     init {
         refresh()
@@ -110,7 +114,10 @@ class MacroAppModel(
         if (closed) return
         readIn = id
         val answer = bridge.status(clock(), id).asState()
-        if (closed) return
+        if (!closed) show(answer)
+    }
+
+    private fun show(answer: MacroAppState) {
         // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
         if (answer is MacroAppState.Failed && current.value is MacroAppState.Ready) {
             readProblems.tryEmit(answer.problem)
@@ -147,17 +154,59 @@ class MacroAppModel(
         }
     }
 
-    /** Today, with the clock and zone of now. */
-    suspend fun today(): BridgeResult<MacroTodayScreen> {
+    /** What [call] answers, with the clock and zone of now. */
+    internal suspend fun <T> ask(
+        call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
+    ): BridgeResult<T> {
         val id = knownZone()
-        return bridge.today(clock(), id)
+        return bridge.call(clock(), id)
     }
 
-    /** Setup's screen for [request], with the clock and zone of now. */
-    suspend fun onboarding(request: MacroOnboardingRequest): BridgeResult<MacroOnboardingScreen> {
-        val id = knownZone()
-        return bridge.onboarding(request, clock(), id)
+    /**
+     * Sends a [call] that writes: a tap that logs, deletes or undoes, or a sheet's Save. Its answer has the status after it
+     * ([status]), which is the state from then on. A failure leaves the state as it was, and is the caller's to say.
+     *
+     * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done
+     * and shown even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
+     * [SETTLE_MILLIS], one for all of them.
+     */
+    internal suspend fun <T> write(
+        status: (T) -> MacroAppStatus,
+        call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<T>,
+    ): BridgeResult<T> =
+        scope
+            .async {
+                // One that was waiting goes after this write instead, whatever comes of it.
+                val waiting = settling?.isActive == true
+                settling?.cancel()
+                val result = ask(call)
+                if (!closed) {
+                    if (result is BridgeResult.Ok) current.value = MacroAppState.Ready(status(result.value))
+                    if (result is BridgeResult.Ok || waiting) settleSoon()
+                }
+                result
+            }.await()
+
+    private fun settleSoon() {
+        settling?.cancel()
+        settling =
+            scope.launch {
+                delay(SETTLE_MILLIS)
+                // It goes through from here: a write made meanwhile has one of its own after it.
+                settling = null
+                val id = knownZone()
+                if (closed) return@launch
+                val answer = bridge.settle(clock(), id).asState()
+                if (!closed) show(answer)
+            }
     }
+
+    /** Today, with the clock and zone of now. */
+    suspend fun today(): BridgeResult<MacroTodayScreen> = ask { nowMillis, zoneId -> today(nowMillis, zoneId) }
+
+    /** Setup's screen for [request], with the clock and zone of now. */
+    suspend fun onboarding(request: MacroOnboardingRequest): BridgeResult<MacroOnboardingScreen> =
+        ask { nowMillis, zoneId -> onboarding(request, nowMillis, zoneId) }
 
     /**
      * Finishes setup; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
@@ -167,8 +216,7 @@ class MacroAppModel(
     suspend fun completeOnboarding(answers: MacroOnboardingAnswers): BridgeResult<MacroAppStatus> =
         scope
             .async {
-                val id = knownZone()
-                val result = bridge.completeOnboarding(answers, clock(), id)
+                val result = ask { nowMillis, zoneId -> completeOnboarding(answers, nowMillis, zoneId) }
                 if (result is BridgeResult.Ok && !closed) current.value = MacroAppState.Ready(result.value)
                 result
             }.await()
@@ -214,12 +262,16 @@ class MacroAppModel(
     fun close() {
         closed = true
         watchingTheZone.cancel()
+        settling?.cancel()
         SwiftThread.scope.launch { bridge.close() }
     }
 }
 
 private const val PROBLEMS_BUFFER = 8
 private const val MINUTE_MILLIS = 60_000L
+
+/** How long after the last write the analysis goes: longer than between two quick taps, and too short to be seen waiting. */
+private const val SETTLE_MILLIS = 150L
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class MacroStoreChoice { File, InMemory }

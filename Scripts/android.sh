@@ -28,8 +28,9 @@
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
 #                         with args, one run with them given to swift test
-#   android_bridge_build LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]  one app's core for Android,
-#                         and what an app packs with it (the :swift and :macro:swift Gradle modules call this)
+#   android_bridge_build LiftCore|MacroCore <abi> debug|release|optimized <jni-folder> [<java-folder>]  one app's core for
+#                         Android, and what an app packs with it (the :swift and :macro:swift Gradle modules call this;
+#                         with OPTIMIZED=1 a debug build asks for `optimized`, to measure with)
 #   android_swiftkit_sources <folder>  swiftkit-core's Java sources from the pinned swift-java (for :swiftkit-core)
 #   android_sqlite_update  download the pinned SQLite amalgamation (android-versions.env), check its size and SHA3-256,
 #                         and put its sqlite3.c and sqlite3.h into SystemRecords' CSQLite target
@@ -827,27 +828,30 @@ bridge_lock() {
   return 1
 }
 
-# Builds one app's core (a library of Android/bridge) for one ABI with the Swift SDK for Android, in debug or release, and
-# copies what an app packs into <jni-folder>/<abi>: lib<core>.so and the libraries it needs in turn, found from its
-# NEEDED entries as android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU,
-# libc++_shared). With a fifth argument, also copies the Java classes jextract generated into that folder.
+# Builds one app's core (a library of Android/bridge) for one ABI with the Swift SDK for Android, in debug or release or as a
+# release that keeps DEBUG (`optimized`: the speed of what ships, with the seeds a measurement starts from), and copies what
+# an app packs into <jni-folder>/<abi>: lib<core>.so and the libraries it needs in turn, found from its NEEDED entries as
+# android_test finds a test runner's (swift-java's, the Swift runtime, Foundation and ICU, libc++_shared). With a fifth argument, also copies the Java classes jextract generated into that folder.
 # The :swift (LiftCore) and :macro:swift (MacroCore) Gradle modules call it, once per ABI. Both cores, every ABI and
-# both configurations share one scratch folder, so swift-java's tools for this Mac are built once.
-# Arguments: LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]
+# debug and release share one scratch folder, so swift-java's tools for this Mac are built once; `optimized` has its own, or a
+# release would be packed from objects built with DEBUG.
+# Arguments: LiftCore|MacroCore <abi> debug|release|optimized <jni-folder> [<java-folder>]
 android_bridge_build() {
   local core=${1:-} abi=${2:-} config=${3:-} jni=${4:-} java=${5:-} swift_bin=$(android_swift) triple bin
   local scratch=/tmp/system-android-$(checkout_id)/bridge
-  [[ ($core == LiftCore || $core == MacroCore) && ($config == debug || $config == release) && -n $jni ]] \
-    || { print -u2 "Usage: android_bridge_build LiftCore|MacroCore <abi> debug|release <jni-folder> [<java-folder>]"; return 2 }
+  local -a defines=()
+  [[ ($core == LiftCore || $core == MacroCore) && $config == (debug|release|optimized) && -n $jni ]] \
+    || { print -u2 "Usage: android_bridge_build LiftCore|MacroCore <abi> debug|release|optimized <jni-folder> [<java-folder>]"; return 2 }
+  [[ $config == optimized ]] && config=release scratch+=-optimized defines=(-Xswiftc -DDEBUG)
   triple=$(android_triple $abi) || return 2
   [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
   local ndk=$(ndk_home)
   [[ -d $ndk ]] || { print -u2 "No Android NDK at $ndk: install NDK r$ANDROID_NDK_MAJOR first (Scripts/build.sh android-doctor says how)"; return 1 }
   local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
-    -c $config --product $core -Xswiftc -warnings-as-errors)
+    -c $config --product $core -Xswiftc -warnings-as-errors $defines)
   local jextract=$scratch/plugins/outputs/bridge/$core/destination/JExtractSwiftPlugin
   bridge_lock || return 1
-  print "== $core ($triple, $config)"
+  print "== $core ($triple, $config${defines:+ with DEBUG})"
   # jextract writes its Java into the plugin's folder and never clears it, so a class Swift no longer has (M1's
   # SetPrompt.java) would survive in it and be copied into the app. Cleared only when a Java folder is asked for:
   # the plugin's next run, in this build, writes it again.

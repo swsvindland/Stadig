@@ -57,13 +57,14 @@ class MacroAppModelTest {
         onboarded: Boolean,
         revision: Long = 0,
         today: String = "2026-12-13",
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded, revision, today))
+        analysis: Long = 1,
+    ) = BridgeResult.Ok(MacroAppStatus(onboarded, revision, analysis, today))
 
     /** The day of the clock in the zone it was given, as Swift answers. */
     private fun answerTheDay() {
         fake.statusOf = { call ->
             val day = Instant.ofEpochMilli(call.nowMillis).atZone(ZoneId.of(call.zoneId)).toLocalDate()
-            MacroAppStatus(onboarded = true, revision = 0, today = day.toString())
+            MacroAppStatus(onboarded = true, revision = 0, analysis = 1, today = day.toString())
         }
     }
 
@@ -163,7 +164,7 @@ class MacroAppModelTest {
     @Test
     fun setupsCallsWaitForTheZoneToBeChecked() =
         runTest {
-            fake.statusOf = { MacroAppStatus(onboarded = false, revision = 0, today = "2026-12-13") }
+            fake.statusOf = { MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = "2026-12-13") }
             fake.onboardingAnswers += BridgeResult.Ok(OnboardingFixtures.screen("welcome"))
             fake.completeAnswers += ok(onboarded = true)
             val model = model()
@@ -273,7 +274,7 @@ class MacroAppModelTest {
             val model = model()
             assertEquals(MacroAppState.Opening, model.state.value)
             advanceUntilIdle()
-            assertEquals(MacroAppState.Ready(MacroAppStatus(false, 0, "2026-12-13")), model.state.value)
+            assertEquals(MacroAppState.Ready(MacroAppStatus(false, 0, 1, "2026-12-13")), model.state.value)
         }
 
     @Test
@@ -405,6 +406,150 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Failed(BridgeProblem.Unexpected), model.state.value)
         }
 
+    // Writes, and the analysis after them
+
+    private val tap =
+        MacroAgainRequest("0B9A2C7E-5D1F-4E86-9C3A-7F20D4B1E6A5", null, 1, MacroAgain.CHIP, listOf("oats"), null)
+
+    /** A receipt whose status is [revision] writes in, before anything has been analysed for it. */
+    private fun receipt(revision: Long) =
+        BridgeResult.Ok(LogFixtures.DELETED.copy(status = ok(onboarded = true, revision = revision).value))
+
+    /** Lets a model read its first status, three writes in. */
+    private fun TestScope.readyModel(): MacroAppModel {
+        fake.statusAnswers += ok(onboarded = true, revision = 3)
+        return model().also { runCurrent() }
+    }
+
+    @Test
+    fun aWritesStatusIsTheStateAtOnceAndTheAnalysisFollows() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += receipt(revision = 4)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            assertEquals(receipt(revision = 4), model.logAgain(tap))
+            assertEquals(listOf<Pair<Any, CallMoment>>(tap to CallMoment(base, OSLO)), fake.writes)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
+            advanceTimeBy(150)
+            assertEquals(emptyList(), fake.settleCalls)
+            runCurrent()
+            assertEquals(listOf(CallMoment(base + 150, OSLO)), fake.settleCalls)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4, analysis = 2).value), model.state.value)
+        }
+
+    @Test
+    fun oneAnalysisFollowsARunOfWrites() =
+        runTest {
+            val model = readyModel()
+            fake.settleAnswers += ok(onboarded = true, revision = 6, analysis = 2)
+            fake.receipts += receipt(revision = 4)
+            model.logAgain(tap)
+            advanceTimeBy(100)
+            fake.receipts += receipt(revision = 5)
+            model.deleteFoods(LogFixtures.TWO_FOODS)
+            advanceTimeBy(100)
+            fake.receipts += receipt(revision = 6)
+            model.undo(8)
+            advanceUntilIdle()
+            assertEquals(listOf<Any>(tap, LogFixtures.TWO_FOODS, 8), fake.writes.map { it.first })
+            assertEquals(listOf(CallMoment(base + 350, OSLO)), fake.settleCalls)
+        }
+
+    /** The screen that was tapped has gone by the time Swift has saved: what it saved is the state, and is analysed, all the same. */
+    @Test
+    fun aWriteNobodyWaitsForIsStillTheState() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += receipt(revision = 4)
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            val asking = launch { model.logAgain(tap) }
+            runCurrent()
+            asking.cancelAndJoin()
+            hold.complete(Unit)
+            runCurrent()
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
+            advanceUntilIdle()
+            assertEquals(1, fake.settleCalls.size)
+        }
+
+    @Test
+    fun aFailedWriteLeavesTheStateAndWhatWasWaitingStillGoes() =
+        runTest {
+            val model = readyModel()
+            val before = model.state.value
+            fake.receipts += BridgeResult.Failed(BridgeProblem.Storage)
+            assertEquals(BridgeResult.Failed(BridgeProblem.Storage), model.logAgain(tap))
+            advanceUntilIdle()
+            assertEquals(before, model.state.value)
+            assertEquals(emptyList(), fake.settleCalls)
+
+            fake.receipts += listOf(receipt(revision = 4), BridgeResult.Failed(BridgeProblem.Storage))
+            fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
+            model.logAgain(tap)
+            model.logAgain(tap)
+            advanceUntilIdle()
+            assertEquals(1, fake.settleCalls.size)
+        }
+
+    /** One under way isn't taken back, and the write made meanwhile gets its own. */
+    @Test
+    fun aWriteDuringAnAnalysisHasOneOfItsOwn() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += listOf(receipt(revision = 4), receipt(revision = 5))
+            fake.settleAnswers +=
+                listOf(
+                    ok(onboarded = true, revision = 4, analysis = 2),
+                    ok(onboarded = true, revision = 5, analysis = 3),
+                )
+            val hold = CompletableDeferred<Unit>().also { fake.settleHold = it }
+            model.logAgain(tap)
+            advanceTimeBy(151)
+            assertEquals(1, fake.settleCalls.size)
+            hold.complete(Unit)
+            model.logAgain(tap)
+            advanceUntilIdle()
+            assertEquals(2, fake.settleCalls.size)
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 5, analysis = 3).value), model.state.value)
+        }
+
+    @Test
+    fun anAnalysisThatFailsKeepsReadyAndSaysSo() =
+        runTest {
+            val model = readyModel()
+            val said = mutableListOf<BridgeProblem>()
+            val listening = launch { model.problems.collect { said += it } }
+            fake.receipts += receipt(revision = 4)
+            fake.settleAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.logAgain(tap)
+            advanceUntilIdle()
+            assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
+            assertEquals(listOf(BridgeProblem.Storage), said)
+            listening.cancelAndJoin()
+        }
+
+    @Test
+    fun aModelLetGoAnalysesNothing() =
+        runTest {
+            val model = readyModel()
+            fake.receipts += receipt(revision = 4)
+            model.logAgain(tap)
+            model.close()
+            advanceUntilIdle()
+            assertEquals(emptyList(), fake.settleCalls)
+        }
+
+    @Test
+    fun aDayOfTheLogIsForTheMomentAndTheZone() =
+        runTest {
+            val model = readyModel()
+            fake.dayAnswers += BridgeResult.Ok(LogFixtures.YESTERDAY)
+            advanceTimeBy(2_000)
+            assertEquals(BridgeResult.Ok(LogFixtures.YESTERDAY), model.logDay(LogFixtures.YESTERDAYS_REQUEST))
+            assertEquals(listOf(LogFixtures.YESTERDAYS_REQUEST to CallMoment(base + 2_000, OSLO)), fake.dayCalls)
+        }
+
     // The sample person
 
     private val seed =
@@ -417,6 +562,8 @@ class MacroAppModelTest {
             processed = false,
             emptyYesterday = false,
             noMeals = false,
+            upcoming = false,
+            longHistoryYears = null,
         )
 
     @Test

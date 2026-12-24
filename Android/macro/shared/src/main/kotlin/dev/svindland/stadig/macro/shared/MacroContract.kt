@@ -13,6 +13,11 @@ data class MacroAppStatus(
     val onboarded: Boolean,
     /** The writes the Swift handle has made, from 0: screens read again when it moves. */
     val revision: Long,
+    /**
+     * The analyses it has finished, from 0: screens read again when it moves too, for what follows a write a moment later, and
+     * for food logged for later that has come due with nothing written.
+     */
+    val analysis: Long,
     /** Today in the zone the call named, as "2026-12-14". */
     val today: String,
 )
@@ -152,6 +157,9 @@ object MacroReadings {
 
     /** Some of it is for later. A macro without a target is always this. */
     const val LOGGED = "logged"
+
+    /** All of it is for later: the Log tab's days ahead. */
+    const val PLANNED = "planned"
 }
 
 /** What's left today: calories, then each macro. */
@@ -263,8 +271,8 @@ data class MacroWeekAverage(
 )
 
 /**
- * The debug entry: which of iOS's launch arguments fill an empty store. [sample] is the sample person, without whom the others do
- * nothing; what each does is Swift's `MacroDebugSeed`.
+ * The debug entry: which of iOS's launch arguments fill an empty store. [sample] is the sample person, or [longHistoryYears] one
+ * with years of log; without either the others do nothing. What each does is Swift's `MacroDebugSeed`.
  */
 @Serializable
 data class MacroDebugSeed(
@@ -276,4 +284,6 @@ data class MacroDebugSeed(
     val processed: Boolean,
     val emptyYesterday: Boolean,
     val noMeals: Boolean,
+    val upcoming: Boolean,
+    val longHistoryYears: Int?,
 )
