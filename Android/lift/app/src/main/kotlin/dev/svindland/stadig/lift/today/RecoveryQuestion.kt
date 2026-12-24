@@ -27,6 +27,7 @@ import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.InkSmallButton
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.shared.RecoveryQuestionView
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -85,6 +86,7 @@ internal fun RecoveryPrompt(
         Column(
             Modifier
                 .testTag("today.recoveryPrompt")
+                .tellsOfEnter()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)

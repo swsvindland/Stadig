@@ -60,20 +60,6 @@ object DayText {
         locale: Locale,
     ): String = formatter(pattern, locale).format(Instant.ofEpochMilli(millis).atZone(zone))
 
-    /** The moment a clock there showed that time on that [day]. One the clocks went past in spring is as much later. */
-    fun millis(
-        day: String,
-        hour: Int,
-        minute: Int,
-        zone: ZoneId,
-    ): Long =
-        LocalDate
-            .parse(day)
-            .atTime(hour, minute)
-            .atZone(zone)
-            .toInstant()
-            .toEpochMilli()
-
     /** A period's last day, "Sun 20". */
     fun until(
         day: String,

@@ -1,33 +1,27 @@
 package dev.svindland.stadig.lift.today
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.Mark
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -46,20 +40,6 @@ private fun markRes(kind: String): Int =
         "injury" -> DesignR.drawable.ic_bandage
         else -> DesignR.drawable.ic_thermometer
     }
-
-/** A mark beside its words, as large as they are: [size] grows with the text. The words say what it is, so a screen reader doesn't. */
-@Composable
-internal fun Mark(
-    icon: Int,
-    color: Color,
-    size: TextUnit,
-    modifier: Modifier = Modifier,
-) = Image(
-    painterResource(icon),
-    contentDescription = null,
-    colorFilter = ColorFilter.tint(color),
-    modifier = modifier.size(with(LocalDensity.current) { size.toDp() }),
-)
 
 /** A life mode in force: what it is and until when, and what it does to the plan. A tap opens its editor ([onOpen]). */
 @Composable

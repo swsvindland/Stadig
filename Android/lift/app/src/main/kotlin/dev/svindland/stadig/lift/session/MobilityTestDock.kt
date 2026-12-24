@@ -37,6 +37,8 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
@@ -45,8 +47,6 @@ import dev.svindland.stadig.lift.shared.LoggerView
 import dev.svindland.stadig.lift.shared.MobilityTestView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
-import dev.svindland.stadig.lift.sheets.MenuRow
-import dev.svindland.stadig.lift.sheets.SwitchRow
 import dev.svindland.stadig.lift.today.stacksForLargeText
 
 private const val TAG = "mobilityTest"

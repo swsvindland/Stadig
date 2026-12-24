@@ -24,12 +24,12 @@ import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.MenuRow
+import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.SwitchRow
+import dev.svindland.stadig.design.ValueRow
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.lift.sheets.MenuRow
-import dev.svindland.stadig.lift.sheets.SheetCard
-import dev.svindland.stadig.lift.sheets.SwitchRow
-import dev.svindland.stadig.lift.sheets.ValueRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +38,9 @@ import org.junit.Test
 
 /** The rows the sheets are made of, in a card of their own. */
 class SheetRowsTest {
+    @get:Rule
+    val keyboard = KeyboardRule()
+
     @get:Rule
     val rule = createComposeRule()
 
@@ -97,7 +100,12 @@ class SheetRowsTest {
         rule.onNodeWithTag("kind.Two").performSemanticsAction(SemanticsActions.RequestFocus)
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
-        enter("kind.Two")
+        // A menu picks as the key is let go of.
+        rule.onNodeWithTag("kind.Two").performKeyInput {
+            keyDown(Key.Enter)
+            advanceEventTime(200)
+            keyUp(Key.Enter)
+        }
         var frames = 0
         while (isOpen() && frames++ < 12) rule.mainClock.advanceTimeByFrame()
         assertFalse("The menu has gone, within a double tap's time", isOpen())

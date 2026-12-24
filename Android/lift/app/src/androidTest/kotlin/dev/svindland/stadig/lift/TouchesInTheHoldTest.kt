@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift
 
+import android.view.KeyEvent
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -41,6 +43,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -70,6 +73,9 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class TouchesInTheHoldTest {
     @get:Rule
+    val keyboard = KeyboardRule()
+
+    @get:Rule
     val rule = createComposeRule()
 
     private var step by mutableIntStateOf(0)
@@ -77,9 +83,12 @@ class TouchesInTheHoldTest {
     private lateinit var modes: InputModeManager
 
     /** [held] on a page that takes no second tap, from the first change on. */
+    private lateinit var view: View
+
     private fun host(held: @Composable () -> Unit) {
         rule.setContent {
             modes = LocalInputModeManager.current
+            view = LocalView.current
             Box(Modifier.testTag("page").fillMaxSize().ignoringSecondTap(step, fromTheFirst = false)) { held() }
         }
         rule.waitForIdle()
@@ -518,6 +527,22 @@ class TouchesInTheHoldTest {
         assertEquals("Two in good time", listOf("3", "4"), told)
     }
 
+    /** A press that's slow for a quick one: a button is pressed as the key is let go of, and the next has a double tap's time from there. */
+    @Test
+    fun aSecondEnterIsTimedFromTheFirstsRelease() {
+        hostWithTheKeyboard()
+        rule.onNodeWithTag("thing").performKeyInput {
+            keyDown(Key.Enter)
+            advanceEventTime(250)
+            keyUp(Key.Enter)
+        }
+        frames(2)
+        assertEquals("The first", listOf("0"), told)
+        rule.mainClock.advanceTimeBy(100)
+        enter()
+        assertEquals("The second", listOf("0"), told)
+    }
+
     private fun enterGoes(down: Boolean) {
         rule.onNodeWithTag("thing").performKeyInput { if (down) keyDown(Key.Enter) else keyUp(Key.Enter) }
         frames(2)
@@ -588,6 +613,23 @@ class TouchesInTheHoldTest {
         frames(2)
         rule.onNodeWithTag("next").assertIsFocused()
         assertEquals(listOf("thing"), told)
+    }
+
+    /** It's let go of in another window. Whatever key is next here, one that was still down would have repeated before it. */
+    @Test
+    fun aSecondEnterThatsNeverLetGoOfIsForgotten() {
+        hostWithTheKeyboard(onPress = {})
+        enter()
+        enterGoes(down = true)
+        val later = rule.mainClock.currentTime + 1_000
+        rule.runOnUiThread {
+            view.dispatchKeyEvent(
+                KeyEvent(later, later, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0),
+            )
+        }
+        frames(2)
+        assertFalse("The button has it", pressed)
+        assertEquals(listOf("0"), told)
     }
 
     /** Nothing says that it's a second: the one before it was long ago. */
