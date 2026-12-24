@@ -222,6 +222,38 @@ struct StrengthScoringTests {
         #expect(abs((profile.overall ?? 0) - 63.8) < 0.01)
     }
 
+    /// A sum of doubles turns on its order in the last bit, and the scores come out of a dictionary.
+    @Test func theOverallScoreIsTheSameInAnyOrder() {
+        let day = Day(year: 2026, month: 1, day: 1)
+        let scores = zip(StrengthCategory.allCases, [10.1, 20.2, 30.3, 40.7, 50.9, 61.3, 72.6]).map { category, score in
+            CategoryScore(category: category, oneRepMaxKg: 100, score: score, exerciseID: category.rawValue, day: day)
+        }
+        let overall = StrengthProfile(categories: scores, bodyweightKg: 80, sex: .male).overall
+        for turn in 1..<scores.count {
+            let turned = Array(scores[turn...] + scores[..<turn])
+            #expect(StrengthProfile(categories: turned, bodyweightKg: 80, sex: .male).overall == overall, "from the \(turn)th")
+            #expect(StrengthProfile(categories: turned.reversed(), bodyweightKg: 80, sex: .male).overall == overall, "back from the \(turn)th")
+        }
+    }
+
+    /// Two lifts that score the same for a category: the row opens the same one each time.
+    @Test func liftsThatScoreTheSameAreAlwaysPickedTheSame() throws {
+        let day = Day(year: 2026, month: 1, day: 1)
+        let noon = day.at(hour: 12, minute: 0, timeZone: .gmt)
+        var history: [String: [LoggedSet]] = [:]
+        var lifts: [String: any ExerciseTraits] = [:]
+        for letter in "hgfedcba" {
+            var lift = TestExercise.bench
+            lift.id = "bench-\(letter)"
+            lifts[lift.id] = lift
+            history[lift.id] = [LoggedSet(exerciseID: lift.id, date: noon, kind: .working, loadKg: 100, reps: 1)]
+        }
+        let profile = StrengthEstimator.profile(
+            history: history, exercises: lifts, trust: TrustState(experience: .intermediate), bodyweightKg: 80, sex: .male,
+            today: day.adding(days: 1))
+        #expect(try #require(profile.categories.first).exerciseID == "bench-a")
+    }
+
     @Test func eachPriorityAppearsOnce() {
         let day = Day(year: 2026, month: 1, day: 1)
         // Legs ahead of upper body and pressing ahead of pulling: both rules ask for more pulling.

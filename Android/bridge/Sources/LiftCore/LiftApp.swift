@@ -98,6 +98,9 @@ public final class LiftApp {
     private var unsavedScores: [Day: ScoreDayRecord] = [:]
     /// Whether the log has it that they couldn't be: once, not at every screen until they are.
     private var unsavedScoresLogged = false
+    /// The time of the scores kept of today where they stand for now, by a clock that is wrong or was when they were kept
+    /// (`ScoreDayRecord.saved(over:)`): from then on today's own are the later ones. Nothing else would have them worked out again that day.
+    private var scoresStandUntil: Date?
 
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
@@ -318,12 +321,13 @@ public final class LiftApp {
 
     let catalog = ExerciseCatalog()
 
-    /// The first read, and the analysis again once the zone or the day in it has moved on. A zone that keeps the day moves the
-    /// revision, as nothing else in the status would say that the screens are out of date. (Read again after a write, they
-    /// already know.) With nothing to analyse, scores that couldn't be saved are tried again, alone.
+    /// The first read, and the analysis again once the zone or the day in it has moved on, or the day's scores can be kept
+    /// (`scoresStandUntil`). A zone that keeps the day moves the revision, as nothing else in the status would say that the screens are out
+    /// of date. (Read again after a write, they already know.) With nothing to analyse, scores that couldn't be saved are tried again, alone.
     func refresh(_ moment: Moment) throws(LiftCoreError) {
         guard let read, !stale else { return try reload(moment) }
-        guard read.analysedOn != moment.today || read.analysedIn != moment.zone else {
+        let scoresAreDue = scoresStandUntil.map { moment.now >= $0 } ?? false
+        guard read.analysedOn != moment.today || read.analysedIn != moment.zone || scoresAreDue else {
             guard !unsavedScores.isEmpty else { return }
             var days = read.scoreDays
             keepScores(&days)
@@ -418,6 +422,7 @@ public final class LiftApp {
             state.standings = nil
             // Nobody's any more.
             unsavedScores = [:]
+            scoresStandUntil = nil
             unsavedScoresLogged = false
             return
         }
@@ -452,10 +457,13 @@ public final class LiftApp {
         // What waits to be saved is a day's last reading all the same: measured from, and not made anew while it still holds.
         let known = days.filter { unsavedScores[$0.day] == nil } + unsavedScores.values
         let (history, record) = ScoreHistory.recorded(readings, days: known, app: .liftTrack, on: moment.today, now: moment.now)
-        if let record, !ScoreDayRecord.stands(record.day, in: known) {
-            // Past the day's copy, which a clock set back since would have it lose to.
-            let copy = copies[ScoreDayRecord.kind]?[record.id]
-            unsavedScores[record.day] = Self.stamped(record, RecordRules.changeStamp(now: record.updatedAt, after: copy))
+        scoresStandUntil = nil
+        if let record {
+            if let later = record.saved(over: known) {
+                unsavedScores[later.day] = later
+            } else {
+                scoresStandUntil = known.first { $0.day == record.day }?.updatedAt
+            }
         }
         keepScores(&days)
         return history
