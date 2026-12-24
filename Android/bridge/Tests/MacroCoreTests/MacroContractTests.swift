@@ -80,6 +80,21 @@ extension MacroCoreSuites {
             #expect((screen["week"] as? [String: Any])?["average"] == nil, "left out, not null")
         }
 
+        /// Every place and every line there is, under the names Kotlin reads them by: its MacroContractTest holds the same two
+        /// files to `MacroTodayPlaces` and `MacroWeekLines`.
+        @Test func everyPlaceAndLineMatchesTheContract() throws {
+            let places: [TodayPlace] = [
+                .none, .ownTargets, .assessment(day: 3, of: 21), .assessing, .phase("Cut", week: 1, of: 4), .miniCutMaintenance, .dietBreak,
+                .deloadWeek, .crunch, .ill, .vacation,
+            ]
+            let written = places.map(MacroTodayPlace.init)
+            try check(written, against: "macro-today-places.json")
+            #expect(Set(written.map(\.kind)).count == places.count, "no two share a name")
+
+            let lines: [WeekCardFacts.Line] = [.none, .one(2_200), .eachDay]
+            try check(lines.map(MacroWeekLine.init), against: "macro-week-lines.json")
+        }
+
         @Test func theDebugSeedMatchesTheContract() throws {
             try check(MacroDebugSeed.contractPlanInPounds, against: "macro-debug-seed.json")
         }

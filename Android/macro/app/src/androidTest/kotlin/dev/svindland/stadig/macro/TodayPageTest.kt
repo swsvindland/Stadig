@@ -284,7 +284,7 @@ class TodayPageTest {
             planned: Int? = null,
             eatenShare: Double = 0.0,
             totalShare: Double = eatenShare,
-        ) = MacroWeekDay("2026-12-$day", timing, eaten, planned, 2200, eatenShare, totalShare, 0.8)
+        ) = MacroWeekDay("2026-12-$day", timing, eaten, planned, eaten > 0, 2200, eatenShare, totalShare, 0.8)
 
         /** Far over, on every number at once: the longest there are to fit. */
         val OVER =

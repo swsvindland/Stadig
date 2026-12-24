@@ -138,6 +138,7 @@ object TodayFixtures {
         timing = timing,
         eaten = eaten,
         planned = planned,
+        logged = eaten > 0,
         target = target,
         eatenShare = eatenShare,
         totalShare = totalShare,

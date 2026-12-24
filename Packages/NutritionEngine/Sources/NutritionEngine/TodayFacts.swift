@@ -160,8 +160,11 @@ public struct WeekCardFacts: Hashable, Sendable {
         public var eaten: Int
         /// Still to come, once it's enough to round to a calorie.
         public var planned: Int?
+        /// Whether anything with calories has been eaten, however little `eaten` rounds to: a day that's over and isn't had
+        /// nothing logged.
+        public var logged: Bool
         public var target: Int?
-        /// What's eaten, over 0 once anything is, however little it rounds to.
+        /// What's eaten, over 0 once anything is.
         public var eatenShare: Double
         /// What's eaten and still to come.
         public var totalShare: Double
@@ -173,6 +176,7 @@ public struct WeekCardFacts: Hashable, Sendable {
             timing = day.timing
             eaten = whole(day.eaten.kcal)
             planned = worthSaying(day.ahead.kcal)
+            logged = day.eaten.kcal > 0
             eatenShare = share(day.eaten.kcal, of: top)
             totalShare = share(day.total.kcal, of: top)
             if let kcal = day.target?.kcal, kcal > 0 {

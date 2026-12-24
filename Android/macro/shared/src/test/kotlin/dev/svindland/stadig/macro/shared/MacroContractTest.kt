@@ -92,6 +92,41 @@ class MacroContractTest {
     @Test
     fun todaysFirstDayMatches() = assertMatches("macro-today-first-day.json", TodayFixtures.FIRST_DAY)
 
+    /** Every place and line Swift can send, by the names [MacroTodayText] knows them by. */
+    @Test
+    fun everyPlaceAndLineMatches() {
+        fun place(
+            kind: String,
+            label: String? = null,
+            number: Int? = null,
+            of: Int? = null,
+        ) = MacroTodayPlace(kind, label, number, of)
+        assertMatches(
+            "macro-today-places.json",
+            listOf(
+                place(MacroTodayPlaces.NONE),
+                place(MacroTodayPlaces.OWN_TARGETS),
+                place(MacroTodayPlaces.ASSESSMENT, number = 3, of = 21),
+                place(MacroTodayPlaces.ASSESSING),
+                place(MacroTodayPlaces.PHASE, label = "Cut", number = 1, of = 4),
+                place(MacroTodayPlaces.MINI_CUT_MAINTENANCE),
+                place(MacroTodayPlaces.DIET_BREAK),
+                place(MacroTodayPlaces.DELOAD_WEEK),
+                place(MacroTodayPlaces.CRUNCH),
+                place(MacroTodayPlaces.ILL),
+                place(MacroTodayPlaces.VACATION),
+            ),
+        )
+        assertMatches(
+            "macro-week-lines.json",
+            listOf(
+                MacroWeekLine(MacroWeekLines.NONE, null),
+                MacroWeekLine(MacroWeekLines.ONE, 2200),
+                MacroWeekLine(MacroWeekLines.EACH_DAY, null),
+            ),
+        )
+    }
+
     @Test
     fun kotlinHasNoFieldTheFilesLack() {
         val seen = mutableMapOf<String, MutableSet<String>>()
@@ -175,6 +210,8 @@ class MacroContractTest {
                 "macro-debug-seed.json" to typeOf<MacroDebugSeed>(),
                 "macro-today-screen.json" to typeOf<MacroTodayScreen>(),
                 "macro-today-first-day.json" to typeOf<MacroTodayScreen>(),
+                "macro-today-places.json" to typeOf<List<MacroTodayPlace>>(),
+                "macro-week-lines.json" to typeOf<List<MacroWeekLine>>(),
             )
     }
 }

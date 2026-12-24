@@ -178,8 +178,10 @@ struct MacroWeekDay: Codable, Equatable {
     var eaten: Int
     /// Still to come; nil when there's none to say.
     var planned: Int?
+    /// Whether anything with calories has been eaten, however little `eaten` rounds to.
+    var logged: Bool
     var target: Int?
-    /// What's eaten, above 0 once anything is, however little `eaten` rounds to.
+    /// What's eaten, above 0 once anything is.
     var eatenShare: Double
     /// What's eaten and still to come.
     var totalShare: Double

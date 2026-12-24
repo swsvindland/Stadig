@@ -74,18 +74,6 @@ object MacroTodayText {
         }
     }
 
-    /** "1,601 kcal left": the hero as one phrase, for a screen reader. */
-    fun calories(
-        hero: MacroTodayHero,
-        strings: Strings,
-        locale: Locale,
-    ): String =
-        strings.get(
-            R.string.number_with_unit,
-            MacroNumbers.whole(hero.calories, locale),
-            caloriesUnit(hero.reading, strings),
-        )
-
     /** Beside the hero's number: "kcal left". */
     fun caloriesUnit(
         reading: String,
@@ -216,7 +204,7 @@ object MacroTodayText {
             when (day.timing) {
                 MacroTimings.PAST -> {
                     listOf(
-                        if (day.eatenShare > 0) {
+                        if (day.logged) {
                             strings.get(R.string.today_week_eaten, eaten)
                         } else {
                             strings.get(R.string.today_week_nothing_logged)

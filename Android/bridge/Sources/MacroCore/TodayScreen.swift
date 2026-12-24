@@ -20,10 +20,11 @@ extension MacroApp {
 }
 
 extension MacroTodayScreen {
-    /// Today at the moment, from two things that needn't be of one age: the `records` in memory say what's eaten and what's still
-    /// planned, and the last `analysis` made of them the targets, the place in the plan and the note. Nothing is read or analysed
-    /// here, so what a tap has just logged can show before the analysis that follows it. `records` holds an analysis of its own;
-    /// it isn't looked at.
+    /// Today at the moment, from two things handed over apart: the `records` in memory say what's eaten and what's still planned,
+    /// and an `analysis` of them the targets, the place in the plan and the note. The analysis must be for the moment's own day and
+    /// zone: yesterday's would put yesterday's place beside today's date, and give yesterday's targets as today's. Only the food may
+    /// be newer than it, so what a tap has just logged can show before the analysis that follows. Nothing is read or analysed here,
+    /// and the analysis `records` holds of its own isn't looked at.
     init(records: MacroApp.ReadState, analysis: MacroAnalysis?, moment: MacroApp.Moment) {
         let today = moment.today
         let intake = DayIntake(
@@ -102,7 +103,7 @@ extension MacroWeekLine {
 extension MacroWeekDay {
     init(_ day: WeekCardFacts.DayRuler) {
         self.init(
-            day: day.day.iso, timing: day.timing.rawValue, eaten: day.eaten, planned: day.planned, target: day.target,
+            day: day.day.iso, timing: day.timing.rawValue, eaten: day.eaten, planned: day.planned, logged: day.logged, target: day.target,
             eatenShare: day.eatenShare, totalShare: day.totalShare, targetShare: day.targetShare)
     }
 }

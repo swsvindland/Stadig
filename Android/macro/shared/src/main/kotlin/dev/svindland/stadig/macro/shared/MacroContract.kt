@@ -232,8 +232,10 @@ data class MacroWeekDay(
     val eaten: Int,
     /** Still to come; null when there's none to say. */
     val planned: Int?,
+    /** Whether anything with calories has been eaten, however little [eaten] rounds to. */
+    val logged: Boolean,
     val target: Int?,
-    /** What's eaten, above 0 once anything is, however little [eaten] rounds to. */
+    /** What's eaten, above 0 once anything is. */
     val eatenShare: Double,
     /** What's eaten and still to come. */
     val totalShare: Double,
