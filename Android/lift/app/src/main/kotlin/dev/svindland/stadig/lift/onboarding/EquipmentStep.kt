@@ -2,25 +2,20 @@ package dev.svindland.stadig.lift.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.ChoiceCard
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSegmented
-import dev.svindland.stadig.design.InkSwitch
 import dev.svindland.stadig.design.StepHeading
+import dev.svindland.stadig.design.SwitchRow
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.OnboardingScreen
@@ -85,28 +80,8 @@ fun EquipmentStep(
     Block(stringResource(R.string.onboarding_rooms_title), null) {
         for (room in screen.rooms) {
             val on = room.id in answers.rooms
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("onboarding.room${OnboardingText.identifierSuffix(room.id)}")
-                    .toggleable(
-                        value = on,
-                        role = Role.Switch,
-                        onValueChange = { checked ->
-                            viewModel.change {
-                                it.copy(
-                                    rooms = if (checked) it.rooms + room.id else it.rooms - room.id,
-                                )
-                            }
-                        },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                BasicText(room.label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
-                // The row is the control: the switch only shows its state.
-                InkSwitch(checked = on)
+            SwitchRow(room.label, on, "onboarding.room${OnboardingText.identifierSuffix(room.id)}") { checked ->
+                viewModel.change { it.copy(rooms = if (checked) it.rooms + room.id else it.rooms - room.id) }
             }
         }
         Caption(stringResource(R.string.onboarding_rooms_caption))

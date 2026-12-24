@@ -66,9 +66,9 @@ import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.shared.SetKind
 import dev.svindland.stadig.lift.shared.detailRes
 import dev.svindland.stadig.lift.shared.figure
-import dev.svindland.stadig.lift.shared.formatLoadNumber
 import dev.svindland.stadig.lift.shared.labelRes
 import dev.svindland.stadig.lift.shared.line
+import dev.svindland.stadig.lift.shared.loadToTypeOver
 import dev.svindland.stadig.lift.shared.shortDetailRes
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -243,7 +243,7 @@ internal fun LoadAndReps(
                     onEntry = { text -> send(request(SessionActions.TYPE_LOAD, null, text)) },
                     tag = "$tagPrefix.load",
                     modifier = modifier.refusedStepper(refused, EditNumber.Load),
-                    entry = it.amount?.let { amount -> formatLoadNumber(amount, locale) }.orEmpty(),
+                    entry = it.amount?.let { amount -> loadToTypeOver(amount, locale) }.orEmpty(),
                     error = if (refused.has(EditNumber.Load)) refusal else null,
                     buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
                 )

@@ -1,12 +1,14 @@
 package dev.svindland.stadig.lift
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.WindowInsets
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 
 /**
  * Waits for the keyboard a field has just asked for, and then for [tag] to have come to rest over it, as a person who has typed
@@ -26,9 +28,10 @@ internal fun ComposeTestRule.waitForTheKeyboard(
         return pixels
     }
     try {
-        waitUntil(timeoutMillis = 10_000) { height() > 0 }
-    } catch (_: ComposeTimeoutException) {
-        // An emulator that types with the Mac's keys shows none.
+        waitUntil("The keyboard comes", timeoutMillis = 10_000) { height() > 0 }
+    } catch (never: ComposeTimeoutException) {
+        // An emulator that types with the Mac's keys shows none. On any other the test would go on without what it's about.
+        if (!hasKeys()) throw never
     }
 
     fun place() = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -42,6 +45,12 @@ internal fun ComposeTestRule.waitForTheKeyboard(
         }
         SystemClock.uptimeMillis() - since >= STILL_MILLIS
     }
+}
+
+/** Whether the device has keys of its own to type with. */
+private fun hasKeys(): Boolean {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    return context.resources.configuration.keyboard != Configuration.KEYBOARD_NOKEYS
 }
 
 /** Longer than the keyboard's way up between two frames of a busy emulator. */

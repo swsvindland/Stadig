@@ -80,6 +80,15 @@ class FakeLiftAppBridge(
     var activityNow: ((ActivityRequest) -> BridgeResult<ActivityScreen>)? = null
     var checkInNow: ((CheckInRequest) -> BridgeResult<CheckInScreen>)? = null
 
+    /** What Plan's pages and its sheets answer once their queues are dry. */
+    var planNow: (() -> BridgeResult<PlanScreen>)? = null
+    var planDayNow: (() -> BridgeResult<PlanDayScreen>)? = null
+    var programSwapNow: ((ProgramSwapRequest) -> BridgeResult<ProgramSwapScreen>)? = null
+    var nextBlockNow: ((NextBlockRequest) -> BridgeResult<NextBlockScreen>)? = null
+    var planTapNow: ((PlanAnswer) -> BridgeResult<AppStatus>)? = null
+    var exerciseNow: (() -> BridgeResult<ExerciseScreen>)? = null
+    var liveBarNow: (() -> BridgeResult<LiveBarScreen>)? = null
+
     /** The moment every call but the status's carried, in order. */
     val moments = mutableListOf<StatusCall>()
 
@@ -109,6 +118,15 @@ class FakeLiftAppBridge(
 
     /** The next call for any of the sheets waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var sheetHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for Plan, one of its pages or a swap's options waits for it before it returns its answer (chosen when the call arrives). */
+    @Volatile var planHold: CompletableDeferred<Unit>? = null
+
+    /** The next tap on Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var planTapHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for the next block's sheet waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var nextBlockHold: CompletableDeferred<Unit>? = null
 
     /** The next session call waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var sessionHold: CompletableDeferred<Unit>? = null
@@ -249,7 +267,7 @@ class FakeLiftAppBridge(
     ): BridgeResult<PlanScreen> {
         log += "plan"
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(planAnswers.poll()) { "No plan answer queued" }
+        return planHeldBack(planAnswers.poll() ?: checkNotNull(planNow?.invoke()) { "No plan answer queued" })
     }
 
     override suspend fun planDay(
@@ -261,7 +279,9 @@ class FakeLiftAppBridge(
         log += "planDay"
         planDayCalls += mesocycleId to dayId
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(planDayAnswers.poll()) { "No plan day answer queued" }
+        return planHeldBack(
+            planDayAnswers.poll() ?: checkNotNull(planDayNow?.invoke()) { "No plan day answer queued" },
+        )
     }
 
     override suspend fun programSwap(
@@ -272,7 +292,10 @@ class FakeLiftAppBridge(
         log += "programSwap"
         programSwapCalls += request
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(programSwapAnswers.poll()) { "No program swap answer queued" }
+        return planHeldBack(
+            programSwapAnswers.poll()
+                ?: checkNotNull(programSwapNow?.invoke(request)) { "No program swap answer queued" },
+        )
     }
 
     override suspend fun nextBlock(
@@ -283,7 +306,12 @@ class FakeLiftAppBridge(
         log += "nextBlock:${request.action}"
         nextBlockCalls += request
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(nextBlockAnswers.poll()) { "No next block answer queued" }
+        val gate = nextBlockHold
+        nextBlockHold = null
+        val result =
+            nextBlockAnswers.poll() ?: checkNotNull(nextBlockNow?.invoke(request)) { "No next block answer queued" }
+        gate?.await()
+        return result
     }
 
     override suspend fun planAnswer(
@@ -294,7 +322,12 @@ class FakeLiftAppBridge(
         log += "planAnswer:${answer.action}"
         planTapCalls += answer
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(planTapAnswers.poll()) { "No answer to a tap on Plan queued" }
+        val gate = planTapHold
+        planTapHold = null
+        val result =
+            planTapAnswers.poll() ?: checkNotNull(planTapNow?.invoke(answer)) { "No answer to a tap on Plan queued" }
+        gate?.await()
+        return result
     }
 
     override suspend fun exercise(
@@ -305,7 +338,9 @@ class FakeLiftAppBridge(
         log += "exercise"
         exerciseCalls += exerciseId
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(exerciseAnswers.poll()) { "No exercise answer queued" }
+        return planHeldBack(
+            exerciseAnswers.poll() ?: checkNotNull(exerciseNow?.invoke()) { "No exercise answer queued" },
+        )
     }
 
     override suspend fun liveBar(
@@ -314,7 +349,15 @@ class FakeLiftAppBridge(
     ): BridgeResult<LiveBarScreen> {
         log += "liveBar"
         moments += StatusCall(nowMillis, zoneId)
-        return checkNotNull(liveBarAnswers.poll()) { "No live bar answer queued" }
+        return planHeldBack(liveBarAnswers.poll() ?: checkNotNull(liveBarNow?.invoke()) { "No live bar answer queued" })
+    }
+
+    /** [answer], once [planHold] lets it go. */
+    private suspend fun <Screen> planHeldBack(answer: BridgeResult<Screen>): BridgeResult<Screen> {
+        val gate = planHold
+        planHold = null
+        gate?.await()
+        return answer
     }
 
     /** The last answer repeats once the queue runs dry, so a test queues only what changes. */

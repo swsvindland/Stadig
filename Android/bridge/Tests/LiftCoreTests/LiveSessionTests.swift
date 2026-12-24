@@ -584,9 +584,22 @@ extension LiftCoreSuites {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
             let (app, _) = try Self.startedWithADrill(in: folder)
-            let rows = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
-            #expect(rows.map(\.exerciseID) == app.live?.items.map(\.exerciseID) && rows.last?.exerciseID == "wall-slides")
-            #expect(rows.map(\.name) == rows.map { app.catalog.resolve($0.exerciseID).name })
+            func rows() throws -> [OtherRow] {
+                let rows = try #require(try Self.send(app, Self.request("show"), at: Self.at(1)).live).others
+                #expect(rows.map(\.exerciseID) == app.live?.items.map(\.exerciseID))
+                #expect(rows.map(\.name) == rows.map { app.catalog.resolve($0.exerciseID).name })
+                return rows
+            }
+            #expect(try rows().last?.exerciseID == "wall-slides")
+            // Two that take turns are a row each.
+            app.live?.items[0].plan.supersetGroup = 7
+            app.live?.items[1].plan.supersetGroup = 7
+            #expect(try rows().count == app.live?.items.count)
+            // One swapped names what it's done as, not what was planned.
+            let item = try #require(app.live?.items[1])
+            let options = try #require(try LiftCoreSuites.LiveSessionToolsTests.swapOptions(app, item: item.id.uuidString).options.first)
+            _ = try Self.send(app, Self.request("swap", item: item.id.uuidString, exercise: options.exerciseID), at: Self.at(1))
+            #expect(try rows()[1].exerciseID == options.exerciseID && options.exerciseID != item.exerciseID)
         }
 
         // MARK: Mobility

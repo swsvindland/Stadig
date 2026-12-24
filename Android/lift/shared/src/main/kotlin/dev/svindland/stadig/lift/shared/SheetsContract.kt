@@ -75,9 +75,19 @@ data class InjuryDraftView(
     /** One of [LifeModeScreen.severities]' ids. */
     val severity: String,
     val note: String,
-    /** The exercises allowed and set aside by hand, by their ids: Swift's to change ([LifeModeRequest.toggle]), and sent back as they are. */
-    val allowed: List<String>,
-    val removed: List<String>,
+    /**
+     * What was tapped in the list of exercises since the sheet opened: Swift's to change ([LifeModeRequest.toggle]). A save makes these
+     * changes to the lists the store has by then, and leaves the rest of them alone.
+     */
+    val changes: List<InjuryChangeView>,
+)
+
+/** An exercise set aside or allowed by hand, in a draft. */
+@Serializable
+data class InjuryChangeView(
+    val exerciseID: String,
+    /** Set aside; else allowed. */
+    val out: Boolean,
 )
 
 @Serializable
@@ -276,6 +286,8 @@ data class CheckInScreen(
     val refusedNews: Int,
     val minutes: Bounds,
     val seconds: Bounds,
+    /** No hold is running, and no pain is without a result. While one is, [canSave] is off whatever is still being typed. */
+    val testsSettled: Boolean,
     val canSave: Boolean,
     /** The status after a save: the sheet closes. */
     val done: AppStatus?,

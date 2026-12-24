@@ -9,11 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +45,8 @@ import androidx.compose.ui.unit.sp
  * the unit, [suffix]. It holds nothing itself: [value] is what to show and [onValueChange] gets every edit as typed, so
  * the caller decides what a number is (here that is Swift's). [message], when there is one, is the problem, said under
  * the field in red. At large text the label goes over the field instead of beside it. [onFocusChange] says when the
- * field gains or loses focus, so a caller can show what was typed while it has it and its own formatting after.
+ * field gains or loses focus, so a caller can show what was typed while it has it and its own formatting after. [written] is how
+ * a number is written while nobody is in the field, where that's with marks [value] doesn't have ("5,400").
  * TalkBack reads the label with the value, and the problem as the field's error.
  */
 @Composable
@@ -52,11 +61,24 @@ fun InkTextField(
     suffix: String? = null,
     message: String? = null,
     placeholder: String = "—",
+    written: String = value,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     val problem = if (invalid) message else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Field(value, onValueChange, label, problem, invalid, keyboard, testTag, suffix, placeholder, onFocusChange)
+        Field(
+            value,
+            written,
+            onValueChange,
+            label,
+            problem,
+            invalid,
+            keyboard,
+            testTag,
+            suffix,
+            placeholder,
+            onFocusChange,
+        )
         if (message != null) {
             BasicText(
                 message,
@@ -72,10 +94,14 @@ fun InkTextField(
  * The field's one semantics node holds the label, the typed text (its editable text) and, when refused, its error, so
  * TalkBack reads "label, value" and the reason. The label and the unit are drawn in the decoration, which a text field
  * merges into its node; the label is the one a reader speaks, so the unit's text is left out of what it reads twice.
+ *
+ * Compose keeps a field in view as the keyboard takes the sheet around it. One with its label over it can be taller than what's left,
+ * and then it's the top that stays: here it's what is typed.
  */
 @Composable
 private fun Field(
     value: String,
+    written: String,
     onValueChange: (String) -> Unit,
     label: String,
     error: String?,
@@ -86,6 +112,10 @@ private fun Field(
     placeholder: String,
     onFocusChange: (Boolean) -> Unit,
 ) {
+    val typed = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val room = LocalSheetRoom.current
+    LaunchedEffect(room) { if (focused) typed.bringIntoView() }
     val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BasicTextField(
         value = value,
@@ -96,7 +126,10 @@ private fun Field(
                 .heightIn(min = 48.dp)
                 .testTag(testTag)
                 .semantics { if (error != null) error(error) }
-                .onFocusChanged { onFocusChange(it.isFocused) },
+                .onFocusChanged {
+                    focused = it.isFocused
+                    onFocusChange(it.isFocused)
+                },
         singleLine = true,
         textStyle =
             TextStyle(
@@ -106,6 +139,10 @@ private fun Field(
                 textAlign = TextAlign.End,
             ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        visualTransformation =
+            remember(value, written, focused) {
+                if (focused || written == value) VisualTransformation.None else WrittenNumber(written)
+            },
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
         decorationBox = { inner ->
             val labelText: @Composable () -> Unit = {
@@ -114,6 +151,7 @@ private fun Field(
             val input: @Composable (Modifier) -> Unit = { m ->
                 Box(
                     m
+                        .bringIntoViewRequester(typed)
                         .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Ink.raised.resolve())

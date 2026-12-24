@@ -55,16 +55,33 @@ extension LiftCoreSuites {
             let app = try Plan.seeded()
             let (day, slot, option) = try Self.firstSwap(app)
             let before = app.revision
-            func swap(block: String? = nil, day of: String? = nil, slot at: String? = nil) throws -> Int {
+            func swap() throws -> Int {
                 try Self.answer(app, "swap") {
-                    ($0.mesocycleID, $0.dayID) = (block ?? day.mesocycleID, of ?? day.dayID)
-                    ($0.slotID, $0.exerciseID) = (at ?? slot.slotID, option.exerciseID)
+                    ($0.mesocycleID, $0.dayID, $0.slotID, $0.exerciseID) = (day.mesocycleID, day.dayID, slot.slotID, option.exerciseID)
                 }.revision
             }
             #expect(try swap() == before + 1)
             #expect(try swap() == before + 1)
-            // A page open on what has gone.
-            #expect(try [swap(block: Self.nobody), swap(day: Self.nobody), swap(slot: Self.nobody)] == [before + 1, before + 1, before + 1])
+        }
+
+        /// A swap that failed and is tried again once its block has been rebuilt: there's nothing to put it in, and the person is told.
+        @Test func aSwapInWhatHasGoneIsNotSaved() throws {
+            let app = try Plan.seeded()
+            let (day, slot, option) = try Self.firstSwap(app)
+            let before = app.revision
+            let gone = [
+                (Self.nobody, day.dayID, slot.slotID), (day.mesocycleID, Self.nobody, slot.slotID), (day.mesocycleID, day.dayID, Self.nobody),
+            ]
+            for (block, of, at) in gone {
+                let error = #expect(throws: LiftCoreError.self) {
+                    try Self.answer(app, "swap") { ($0.mesocycleID, $0.dayID, $0.slotID, $0.exerciseID) = (block, of, at, option.exerciseID) }
+                }
+                guard case .invalidRequest = error else {
+                    Issue.record("Expected .invalidRequest, got \(String(describing: error))")
+                    continue
+                }
+            }
+            #expect(app.revision == before)
         }
 
         // MARK: An exercise

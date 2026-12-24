@@ -18,7 +18,6 @@ package enum TypedNumber {
     ///
     /// Read by hand rather than by `NumberFormatter`, which on Android reads "80.5" as 80 under nb-NO and stops there.
     package static func decimal(_ text: String) -> Double? {
-        let isMark = { (character: Character) in character == "." || character == "," || character == "\u{066B}" }
         guard text.filter(isMark).count <= 1 else { return nil }
         let parts = text.split(omittingEmptySubsequences: false, whereSeparator: isMark).map(String.init)
         guard let whole = digits(parts[0], allowEmpty: parts.count > 1) else { return nil }
@@ -30,6 +29,19 @@ package enum TypedNumber {
         return Double("\(whole.isEmpty ? "0" : ascii(whole)).\(fraction.isEmpty ? "0" : ascii(fraction))")
     }
 
+    /// A number that can run into the thousands and that nobody gives to a thousandth, as a distance in metres: read as `decimal` reads it,
+    /// but for one mark with one to three digits before it and exactly three after, which keeps the thousands apart. "5,400" and "5.400" are
+    /// both 5400, whichever way the phone writes it, and "5400.125" and "5,4" are what they say. A second mark is still no number.
+    ///
+    /// It's for the caller to know what it's reading: a weight's "1.250" is one and a quarter.
+    package static func thousands(_ text: String) -> Double? {
+        let parts = text.split(omittingEmptySubsequences: false, whereSeparator: isMark).map(String.init)
+        guard parts.count == 2, let whole = digits(parts[0]), let rest = digits(parts[1]), whole.count <= 3, rest.count == 3 else {
+            return decimal(text)
+        }
+        return Double((whole + rest).reduce(0) { $0 * 10 + $1 })
+    }
+
     /// The text with any script's decimal digits written 0 to 9 and U+066B as ".", for the numbers LiftEngine reads itself: a
     /// cardio piece's, whose pace is "5:30" (`CardioDraft.type`).
     package static func plain(_ text: String) -> String {
@@ -39,6 +51,8 @@ package enum TypedNumber {
             return String(Int(value))
         }.joined()
     }
+
+    private static func isMark(_ character: Character) -> Bool { character == "." || character == "," || character == "\u{066B}" }
 
     /// The value of each character when every one is a decimal digit, else nil. Empty only where `allowEmpty` (".5" and "80." are
     /// numbers; "." is not).

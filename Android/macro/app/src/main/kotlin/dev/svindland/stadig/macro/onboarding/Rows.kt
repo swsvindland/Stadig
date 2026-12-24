@@ -59,6 +59,7 @@ import dev.svindland.stadig.design.LARGE_FONT_SCALE
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroChoice
 
@@ -220,7 +221,12 @@ internal fun MenuRow(
 ) {
     var open by remember { mutableStateOf(false) }
     PickerRow(label, options.firstOrNull { it.id == picked }?.label.orEmpty(), testTag, onOpen = { open = true }) {
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.tellsOfEnter(),
+            containerColor = Ink.surface.resolve(),
+        ) {
             for (option in options) {
                 DropdownMenuItem(
                     text = { BasicText(option.label, style = rowText()) },

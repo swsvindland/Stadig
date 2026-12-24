@@ -114,12 +114,31 @@ class OnboardingFinishTest {
         }
     }
 
+    /** Save is where the step's Continue is: the second tap of a double tap went on to the next step. */
+    @Test
+    fun aSecondTapOnSaveStaysOnTheStep() {
+        host("outside")
+        waitFor("outside.add")
+        tap("outside.add")
+        waitFor("recurring.save")
+        waitUntilEnabled("recurring.save")
+        rule.doubleTap("recurring.save", under = "onboarding.next")
+        waitFor("outside.activity")
+        rule.waitForIdle()
+        tag("outside.add").assertExists()
+        assertTrue(rule.onAllNodesWithTag("recurring.save").fetchSemanticsNodes().isEmpty())
+        assertEquals("Added once", 1, rule.onAllNodesWithTag("outside.activity").fetchSemanticsNodes().size)
+    }
+
     @Test
     fun theSheetEditsMinutesAndEffortWithinTheirRange() {
         host("outside")
         waitFor("outside.add")
         tap("outside.add")
         waitFor("recurring.minutes.up")
+        val (row, card) =
+            listOf("recurring.activity", "recurring.save").map { tag(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals("The whole of its card is the row's to tap", card.left to card.right, row.left to row.right)
         tag("recurring.minutes.up").performClick()
         tag("recurring.effort.down").performClick()
         tag("recurring.save").performClick()

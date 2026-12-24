@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.PageSheet
+import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
@@ -73,7 +74,7 @@ internal fun EditSetSheet(
         tag = "editSet.sheet",
         barLabel = stringResource(R.string.edit_cancel),
         barTag = "editSet.cancel",
-        // The sheet swiped away or backed out of is Cancel.
+        // The sheet swiped away or backed out of is Cancel. The sheet is down by then, so one that fails is said on the page.
         onDismiss = { send(about(SessionActions.EDIT_CANCEL)) },
         onBar = { send(about(SessionActions.EDIT_CANCEL)) },
         foot = {

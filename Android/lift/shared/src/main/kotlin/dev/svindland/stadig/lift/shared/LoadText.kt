@@ -8,13 +8,20 @@ import java.util.Locale
 // A load in words, from the kind, amount and unit Swift sends: iOS's words around the number (Format.load on the
 // phone, WatchFormat.loadParts on the watch). Presentation only: the kind and the number are Swift's.
 
+/** What a thread keeps a format by. */
+private data class FormatKey(
+    val locale: Locale,
+    val digits: Int,
+    val grouped: Boolean = true,
+)
+
 /**
  * The number formats this thread has made, one for each locale and most decimals: a `NumberFormat` is costly to make and
  * isn't safe to share between threads, so each thread keeps its own (the main thread's, which composes, and the test's).
  */
-private val numberFormats: ThreadLocal<HashMap<Pair<Locale, Int>, NumberFormat>> = ThreadLocal.withInitial { HashMap() }
+private val numberFormats: ThreadLocal<HashMap<FormatKey, NumberFormat>> = ThreadLocal.withInitial { HashMap() }
 
-private fun formatsOfThisThread(): HashMap<Pair<Locale, Int>, NumberFormat> =
+private fun formatsOfThisThread(): HashMap<FormatKey, NumberFormat> =
     checkNotNull(numberFormats.get()) {
         "Made with an initial value"
     }
@@ -22,16 +29,19 @@ private fun formatsOfThisThread(): HashMap<Pair<Locale, Int>, NumberFormat> =
 /**
  * The format for numbers of up to [digits] decimals in [locale]: the locale's digits and separators, and a tie rounded to
  * the even digit, as iOS's formatter (ICU) rounds. Made once for each locale and digits on a thread, and found again after.
+ * [grouped] keeps the thousands apart.
  */
 internal fun numberFormat(
     locale: Locale,
     digits: Int,
+    grouped: Boolean = true,
 ): NumberFormat =
-    formatsOfThisThread().getOrPut(locale to digits) {
+    formatsOfThisThread().getOrPut(FormatKey(locale, digits, grouped)) {
         NumberFormat.getNumberInstance(locale).apply {
             minimumFractionDigits = 0
             maximumFractionDigits = digits
             roundingMode = RoundingMode.HALF_EVEN
+            isGroupingUsed = grouped
         }
     }
 
@@ -54,7 +64,7 @@ fun formatPercent(
     locale: Locale,
 ): String =
     formatsOfThisThread()
-        .getOrPut(locale to PERCENT_KEY) {
+        .getOrPut(FormatKey(locale, PERCENT_KEY)) {
             NumberFormat.getPercentInstance(locale).apply {
                 minimumFractionDigits = 0
                 maximumFractionDigits = 0
@@ -66,6 +76,12 @@ fun formatLoadNumber(
     amount: Double,
     locale: Locale,
 ): String = formatNumber(amount, LOAD_DIGITS, locale)
+
+/** The same to begin a field with, "1250": Swift reads a load's one mark as its decimal's, so the thousands go without. */
+fun loadToTypeOver(
+    amount: Double,
+    locale: Locale,
+): String = numberFormat(locale, LOAD_DIGITS, grouped = false).format(amount)
 
 /** The decimals a load is written to: iOS's `Format.number(_, digits: 2)`. */
 internal const val LOAD_DIGITS = 2

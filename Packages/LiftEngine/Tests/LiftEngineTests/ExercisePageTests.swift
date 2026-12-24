@@ -102,6 +102,19 @@ struct ExercisePageTests {
         #expect(oslo.record.lastDone == today)
     }
 
+    /// The last three days it was done: two sessions on one day in London leave room for the week's best before them, and on two days in
+    /// Oslo they don't.
+    @Test func theEstimatesDaysAreTheTimeZonesToo() throws {
+        let zones = try ["Europe/London", "Europe/Oslo"].map { try #require(TimeZone(identifier: $0)) }
+        let evening = Day(year: 2026, month: 12, day: 14).at(hour: 19, minute: 30, timeZone: zones[0])
+        let done: [(hours: Double, kg: Double)] = [(-7 * 24, 130), (-3 * 24, 100), (0, 100), (4, 100)]
+        let sets = done.map {
+            LoggedSet(exerciseID: "barbell-bench-press", date: evening.addingTimeInterval($0.hours * 3600), kind: .working, loadKg: $0.kg, reps: 1)
+        }
+        let estimates = try zones.map { try #require(try page("barbell-bench-press", sets, timeZone: $0).record.current) }
+        #expect(zip(estimates, [130, 100]).allSatisfy { abs($0 - $1) < 0.0001 }, "\(estimates)")
+    }
+
     @Test func aRatioNeedsABarOrTheBody() throws {
         func ratio(_ id: String, _ loadKg: Double, bodyweightKg: Double = 80) throws -> Double? {
             try page(id, singles(id, [(today, loadKg)], bodyweightKg: 80), bodyweightKg: bodyweightKg).bodyweightRatio
@@ -274,6 +287,17 @@ struct ExercisePageTests {
         let order = Fixture.catalog.all.map(\.id)
         let places = listed.compactMap { order.firstIndex(of: $0.exercise.id) }
         #expect(places == places.sorted(), "as the library has them")
+    }
+
+    /// Folded as the library's own search folds, so the phone's language has no say in what's found.
+    @Test func theInjurysSearchFoldsAsTheLibrarysDoes() {
+        let back = Injury(parts: [InjuredPart(.lowerBack)], severity: .moderate)
+        func found(_ query: String) -> [String] { back.exercises(in: Fixture.catalog, matching: query).map(\.exercise.name) }
+        for query in ["t-bar row", "t bar", "T\u{2011}BAR", " t-bar ", "t-bár"] {
+            #expect(found(query) == ["T-Bar Row", "Chest-Supported T-Bar Row"], "\(query)")
+        }
+        #expect(found(" ") == found("") && !found("").isEmpty, "nothing typed yet")
+        #expect(found("ж").isEmpty && found("bar t").isEmpty, "part of the name, as it's written")
     }
 
     @Test func theSearchIgnoresCase() {

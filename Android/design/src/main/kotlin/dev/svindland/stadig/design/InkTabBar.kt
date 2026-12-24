@@ -89,7 +89,7 @@ data class InkTab(
  *
  * [row] is whatever an app has to say on each of its tabs, a session that's running; it may be nothing, and come, go and change its height
  * as it likes. It's clear of the system's bars at the sides, on the tabs' ground. It's made only while a tab's page is in sight, and anew
- * each time, so it can ask for what it says while it's there and has to keep nothing.
+ * each time, so what it shows is held outside it and has to be there from the first: an answer it waited for would move the page's foot.
  *
  * Both are away while the keyboard is up, too, and that is their own doing. They stay for the keyboard to slide over, and are back as soon
  * as that starts down: taken away before the one, or brought back after the other, they would have the foot of the page move twice.
@@ -145,7 +145,12 @@ fun InkTabBar(
     atRoot: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
-) = InkTabBar(tabs, selected, onSelect, atRoot, modifier, row = {}) { ClearOfTheBars(whileAway = null, content) }
+) = InkTabBar(tabs, selected, onSelect, atRoot, modifier, row = {}) {
+    ClearOfTheBars(whileAway = null) {
+        // A page in a [TabPage] already has nothing more to keep clear of.
+        CompositionLocalProvider(LocalTabBars provides null, content = content)
+    }
+}
 
 /**
  * A tab's own first page in an [InkTabBar]'s pages: it ends where the bars begin. What's inside [content] is told so: a page that pads for
@@ -181,8 +186,10 @@ private fun ClearOfTheBars(
         modifier = Modifier.remeasuredWith(bars.room),
     ) { measurables, constraints ->
         val away = measurables.getOrNull(1)?.measure(constraints.copy(minHeight = 0))
-        taken = bars.room.taken(away?.height ?: bars.room.bars, this)
-        val foot = maxOf(0, constraints.maxHeight - taken)
+        val under = bars.room.taken(away?.height ?: bars.room.bars, this)
+        // Not read back here: what's laid out by a state is laid out again when it changes.
+        taken = under
+        val foot = maxOf(0, constraints.maxHeight - under)
         val page = measurables[0].measure(Constraints.fixed(constraints.maxWidth, foot))
         layout(constraints.maxWidth, constraints.maxHeight) { page.place(0, 0) }
     }

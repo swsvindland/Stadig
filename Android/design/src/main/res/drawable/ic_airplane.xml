@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A vacation: a plane seen from above, drawn in black for the screen to tint (P49: no icon library). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:autoMirrored="true"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#000000"
+        android:pathData="M21.5,12 C21.5,11 20.3,10.4 19,10.4 H14.6 L9.6,3 H7.4 L9.9,10.4 H5.6 L3.9,8.2 H2.4 L3.4,12 L2.4,15.8 H3.9 L5.6,13.6 H9.9 L7.4,21 H9.6 L14.6,13.6 H19 C20.3,13.6 21.5,13 21.5,12 Z" />
+</vector>

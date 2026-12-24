@@ -16,7 +16,8 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
-private val CARD_RADIUS = 22.dp
+/** How round a card's corners are, for one whose rows are pressed out to its edges to clip them by. */
+val CARD_RADIUS = 22.dp
 
 /** The card's fill for an appearance and contrast setting: Ink's card colour. */
 internal fun inkCardFill(

@@ -1,4 +1,4 @@
-package dev.svindland.stadig.macro
+package dev.svindland.stadig.lift
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -32,15 +32,17 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.SwipeAction
+import dev.svindland.stadig.design.SwipedRow
 import dev.svindland.stadig.design.resolve
-import dev.svindland.stadig.macro.log.SwipeAction
-import dev.svindland.stadig.macro.log.SwipedRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.sign
+import dev.svindland.stadig.design.R as DesignR
 
 /** A swiped row by itself: which swipes do something, and where the row is afterwards. */
 class SwipedRowTest {
@@ -62,16 +64,19 @@ class SwipedRowTest {
         end: Boolean = true,
     ) = rule.setContent {
         CompositionLocalProvider(LocalLayoutDirection provides direction) {
-            MacroTheme {
+            StadigTheme(accent = Ink.lift) {
                 LazyColumn(Modifier.testTag("list")) {
                     items(listOf(0)) {
                         val now = drawing
                         val toStart =
-                            SwipeAction("Delete", R.drawable.ic_delete, Ink.bad, "delete") {
+                            SwipeAction("Delete", DesignR.drawable.ic_delete, Ink.bad, "delete") {
                                 done += "start $now"
                                 if (goes) away = true
                             }
-                        val toEnd = SwipeAction("Again", R.drawable.ic_again, Ink.ok, "again") { done += "end $now" }
+                        val toEnd =
+                            SwipeAction("Again", DesignR.drawable.ic_turn_forward, Ink.ok, "again") {
+                                done += "end $now"
+                            }
                         SwipedRow(toStart.takeIf { start }, toEnd.takeIf { end }, away) {
                             Box(Modifier.fillMaxWidth().height(48.dp).testTag("row"))
                         }
@@ -332,10 +337,10 @@ class SwipedRowTest {
     fun itKeepsToItsOwnRoom() {
         var ground = Color.Unspecified
         rule.setContent {
-            MacroTheme {
+            StadigTheme(accent = Ink.lift) {
                 ground = Ink.ground.resolve()
                 Box(Modifier.testTag("page").background(ground).padding(horizontal = 40.dp)) {
-                    val delete = SwipeAction("Delete", R.drawable.ic_delete, Ink.bad, "delete") { }
+                    val delete = SwipeAction("Delete", DesignR.drawable.ic_delete, Ink.bad, "delete") { }
                     SwipedRow(delete, null, away = false, Modifier.testTag("list").width(200.dp)) {
                         Box(Modifier.size(48.dp).background(Color.Magenta).testTag("row"))
                     }

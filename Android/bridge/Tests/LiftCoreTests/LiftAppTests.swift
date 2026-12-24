@@ -149,6 +149,77 @@ extension LiftCoreSuites {
             #expect(try app.database.all(MeasurementRecord.self).count == 1)
         }
 
+        /// A finish that fails as `failing` is to be saved. The store works again after it.
+        static func fail(_ app: LiftApp, at failing: String, _ answers: OnboardingAnswers = answers) {
+            app.beforeSave = { type in
+                if type.kind == failing { app.database.nextCommitFailure = .database(code: 13, message: "disk full") }
+            }
+            #expect(throws: LiftCoreError.self) { try finish(app, answers) }
+            app.beforeSave = nil
+        }
+
+        /// Wherever a finish can fail once it has saved something.
+        static let halfway = [MeasurementRecord.kind, Gym.kind, LiftSettings.kind, Mesocycle.kind]
+
+        /// The person went back and put something right before trying again: what they finish with is what's kept, as after a relaunch.
+        @Test(arguments: halfway) func aCorrectionAfterAFinishThatFailedIsKept(failing: String) throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            Self.fail(app, at: failing)
+            var answers = Self.answers
+            (answers.bodyweightKg, answers.equipment, answers.heightCm, answers.daysPerWeek) = (82, "homeGym", 185, 4)
+            #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
+            #expect(try app.database.all(MeasurementRecord.self).map(\.measurements.weightKg) == [82])
+            let profiles = try app.database.all(ProfileRecord.self).map(\.profile)
+            #expect(profiles.map(\.equipment) == [.homeGym] && profiles.map(\.heightCm) == [185])
+            #expect(try app.database.all(Gym.self).map(\.apparatus) == [Gym.preset(.homeGym, unit: .kg).apparatus])
+            // The block is planned from what was put right.
+            #expect(try app.database.all(Mesocycle.self).map(\.days.count) == [4])
+        }
+
+        /// A waist that was given, and taken back before trying again, isn't one the person said: the day has what it had before setup.
+        @Test(arguments: halfway.dropFirst()) func aWaistClearedAfterAFinishThatFailedGoes(failing: String) throws {
+            let earlier = BodyMeasurements(day: Self.december12, waistCm: 91, hipsCm: 96)
+            for stored in [nil, earlier] {
+                let app = try LiftApp(path: "", inMemory: true)
+                if let stored { try app.database.save([MeasurementRecord(stored, updatedAt: Self.noonDate.addingTimeInterval(-3600))]) }
+                var answers = Self.answers
+                answers.waistCm = 84
+                Self.fail(app, at: failing, answers)
+                #expect(try app.database.all(MeasurementRecord.self).map(\.measurements.waistCm) == [84])
+
+                answers.waistCm = nil
+                #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
+                let kept = try app.database.all(MeasurementRecord.self).map(\.measurements)
+                #expect(kept.map(\.waistCm) == [stored?.waistCm] && kept.map(\.hipsCm) == [stored?.hipsCm] && kept.map(\.weightKg) == [80])
+            }
+        }
+
+        /// The same with nothing given at all: a measurement setup made goes, and one that was there is as it was.
+        @Test func aMeasurementClearedAfterAFinishThatFailedGoes() throws {
+            let earlier = BodyMeasurements(day: Self.december12, weightKg: 79, hipsCm: 96)
+            for stored in [nil, earlier] {
+                let app = try LiftApp(path: "", inMemory: true)
+                if let stored { try app.database.save([MeasurementRecord(stored, updatedAt: Self.noonDate.addingTimeInterval(-3600))]) }
+                Self.fail(app, at: Mesocycle.kind)
+                var answers = Self.answers
+                (answers.bodyweightKg, answers.waistCm, answers.shouldersCm) = (nil, nil, nil)
+                #expect(try Self.finish(app, answers, nowMillis: Self.noon + 60_000).onboarded)
+                #expect(try app.database.all(MeasurementRecord.self).map(\.measurements) == [stored].compactMap(\.self))
+            }
+        }
+
+        /// A weight and the rest of a day's tape, in the store before setup (from the family, or a finish that was cut off): setup sets what it
+        /// asked for and leaves the rest.
+        @Test func setupLeavesTheRestOfTheDaysMeasurementAlone() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let stored = BodyMeasurements(day: Self.december12, weightKg: 79, bodyFatPercent: 18, hipsCm: 96, note: "Before breakfast")
+            try app.database.save([MeasurementRecord(stored, updatedAt: Self.noonDate.addingTimeInterval(-3600))])
+            #expect(try Self.finish(app).onboarded)
+            var kept = stored
+            kept.weightKg = 80
+            #expect(try app.database.all(MeasurementRecord.self).map(\.measurements) == [kept])
+        }
+
         /// The app was closed on a finish that had saved the profile and the weight, or the gym too: sent again on a new handle, it goes over
         /// what the first try kept.
         @Test func aFinishSentAgainAfterARelaunchKeepsOneOfEach() throws {
@@ -170,6 +241,11 @@ extension LiftCoreSuites {
                     #expect(gyms.count == 1, "Cut off at the \(failing)")
                     #expect(gyms.first?.apparatus == Gym.preset(.homeGym, unit: .kg).apparatus)
                     #expect(reopened.read?.settings.gymID == gyms.first?.id)
+                    let counts = [
+                        try reopened.database.all(ProfileRecord.self).count, try reopened.database.all(LiftSettings.self).count,
+                        try reopened.database.all(Mesocycle.self).count,
+                    ]
+                    #expect(counts == [1, 1, 1], "Cut off at the \(failing)")
                 }
             }
         }
@@ -199,6 +275,43 @@ extension LiftCoreSuites {
             app.beforeSave = nil
             #expect(try Self.finish(app).onboarded)
             #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)).onboarded)
+        }
+
+        /// The block is the last thing a finish saves: a store that can't be read after it has all of it, so the finish is answered as
+        /// done, and isn't asked for again over what the person has changed since.
+        @Test func aFinishIsDoneOnceItsBlockIsSaved() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            var unreadable = false
+            app.beforeSave = { type in if type == Mesocycle.self { unreadable = true } }
+            app.beforeRead = { unreadable ? .storage("read failed") : nil }
+            let status = try Self.finish(app)
+            #expect(status.onboarded)
+            #expect(try app.database.all(Mesocycle.self).count == 1)
+            // The next screen is what says the store can't be read, and reads it when it can.
+            #expect(throws: LiftCoreError.storage("read failed")) { try app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo) }
+            unreadable = false
+            #expect(try Self.status(app.statusJSON(nowMillis: Self.noon, zoneID: Self.oslo)) == status)
+            #expect(app.read?.mesocycles.count == 1)
+        }
+
+        /// A block that's there before setup is finished, as from another device: none is made, and the finish is over all the same.
+        /// Arriving again, it leaves what the person has changed since.
+        @Test func aFinishWithABlockThereAlreadyIsOverToo() throws {
+            let other = try LiftApp(path: "", inMemory: true)
+            _ = try Self.finish(other)
+            let app = try LiftApp(path: "", inMemory: true)
+            try app.database.save(try other.database.all(Mesocycle.self))
+            let first = try Self.finish(app)
+            #expect(first.onboarded)
+
+            var profile = try #require(app.read?.profile)
+            profile.heightCm = 185
+            profile.updatedAt = Self.noonDate.addingTimeInterval(60)
+            try app.save([ProfileRecord(profile)])
+            let second = try Self.finish(app, nowMillis: Self.noon + 120_000)
+            #expect(second.onboarded && second.revision == first.revision + 1, "the change to the profile alone")
+            #expect(try app.database.all(ProfileRecord.self).map(\.profile.heightCm) == [185])
+            #expect(try app.database.all(Mesocycle.self).count == 1)
         }
 
         @Test func aRetryPlansFromTheRecordsThatWereSaved() throws {
@@ -396,7 +509,7 @@ extension LiftCoreSuites {
             func analysed(at millis: Int64) throws -> Seen {
                 let app = try LiftApp(path: "", inMemory: true)
                 _ = try Self.finish(app, nowMillis: millis)
-                let analysis = try #require(app.read?.analysis)
+                let analysis = try #require(try app.current(LiftApp.Moment(nowMillis: millis, zoneID: Self.oslo)).analysis)
                 return Seen(
                     dayName: analysis.next?.day.name, doneThisWeek: analysis.next?.doneThisWeek, phase: analysis.phase.kind,
                     loadingWeeks: analysis.block?.loadingWeeks, start: analysis.block?.start)

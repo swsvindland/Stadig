@@ -169,6 +169,13 @@ struct SearchTests {
         #expect(!ExerciseSearch.nearly("curl", "curs"))
     }
 
+    /// For a list that's narrowed as it's typed: the name as it's written, whatever its marks and capitals.
+    @Test func aNameHasTheQueryInIt() throws {
+        let row = try #require(ExerciseLibrary.byID["t-bar-row"])
+        for query in ["", "  ", "T-Bar", "t bar", "BAR ROW", "-bar "] { #expect(ExerciseSearch.names(query)(row), "\(query)") }
+        for query in ["row bar", "tbar", "rwo", "ж", "-"] { #expect(!ExerciseSearch.names(query)(row), "\(query)") }
+    }
+
     @Test func matchDropsWordsItCantPlace() {
         let fly = ExerciseSearch.match(library, "cable fly zigzag")
         #expect(fly.exercise.map { $0.name.lowercased().contains("fly") } == true)

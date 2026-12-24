@@ -4,9 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeJson
+import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import java.time.Instant
@@ -34,9 +38,32 @@ sealed interface TodaySheet {
     data object CheckIn : TodaySheet
 }
 
+/** The exercises an injury touches, while their list is open over its sheet. */
+data class InjuryList(
+    /** What's typed in its search; "" for nothing yet. */
+    val query: String,
+    /** The rows for [query]. Those of what was typed before it stay until Swift has answered; null until it has answered once. */
+    val exercises: List<InjuryExerciseView>?,
+) {
+    /**
+     * Which rows there are, in order. One that was set aside by hand, and loads nothing that hurts, goes once it's allowed, and those
+     * under it move up: the second tap of a double one would land on an exercise the person didn't mean. The list holds taps back as
+     * this changes (`ignoringSecondTap`).
+     */
+    val places: List<String>? = exercises?.map { it.exerciseID }
+}
+
+/** What was typed for a benchmark, and which. */
+@Serializable
+private data class TypedValue(
+    val text: String,
+    val benchmark: String,
+)
+
 /**
  * The sheets Today opens: a life mode, an activity and the check-in, one at a time. Each keeps the rules in [SheetEditor]: a change is
- * shown at once and sent in its turn, and the sheet closes when Swift says that it's saved.
+ * shown at once and sent in its turn, and once Swift says that it's saved the sheet is [SheetState.done]: the page takes it down, and
+ * [close]s it then.
  *
  * What a sheet shows, and which it is, live in [handle], so a sheet half filled in survives the process being recreated.
  */
@@ -57,19 +84,43 @@ class TodaySheetsViewModel(
     val activity: StateFlow<SheetState<ActivityScreen>?> = activityState.asStateFlow()
     val checkIn: StateFlow<SheetState<CheckInScreen>?> = checkInState.asStateFlow()
 
+    private val injuryListState = MutableStateFlow<InjuryList?>(null)
+
+    /**
+     * Null while the injury's list is closed. The rows are here alone, never in [lifeMode]'s screen. What couldn't be read or sent from
+     * the list is the sheet's, so it shows [lifeMode]'s problem, with its Try again.
+     */
+    val injuryList: StateFlow<InjuryList?> = injuryListState.asStateFlow()
+
+    /** Counts the life modes' sheets opened, and the lists: the answer to a request from an older one has none of the open one's rows. */
+    private var lifeModes = 0
+    private var listing = 0
+
     private var lifeModeEditor: SheetEditor<LifeModeRequest, LifeModeDraftView, LifeModeScreen>? = null
     private var activityEditor: SheetEditor<ActivityRequest, ActivityDraftView, ActivityScreen>? = null
     private var checkInEditor: SheetEditor<CheckInRequest, CheckInDraftView, CheckInScreen>? = null
 
     private val problems = OwnProblems(model)
+    private val place = MutableStateFlow(model.zone.value?.let(ZoneId::of) ?: ZoneId.systemDefault())
+
+    /** Where the person is: what a moment's day and hour are read in, as Swift reads them. */
+    val zone: StateFlow<ZoneId> = place.asStateFlow()
 
     init {
+        // On its way to Swift as the process went. The sheet, once it's back, has nothing on its way, and lets go of it.
+        val typed = saved<TypedValue>(TYPED_KEY)
         saved<TodaySheet>(SHEET_KEY)?.let(::start)
+        typed?.let { typeBenchmark(it.text, it.benchmark) }
+        viewModelScope.launch { model.marks.collect { dayIs(it.today) } }
+        viewModelScope.launch { model.zone.filterNotNull().collect { place.value = ZoneId.of(it) } }
     }
 
-    /** Opens [sheet], in place of another. The one that's open already stays as it is: two taps before it covers the page. */
+    /**
+     * Opens [sheet], in place of another. The one that's open already stays as it is: two taps before it covers the page. One that's
+     * done has left [handle], and is opened anew.
+     */
     fun open(sheet: TodaySheet) {
-        if (open.value == sheet) return
+        if (open.value == sheet && SHEET_KEY in handle) return
         close()
         handle[SHEET_KEY] = BridgeJson.encodeToString<TodaySheet>(sheet)
         start(sheet)
@@ -121,11 +172,75 @@ class TodaySheetsViewModel(
         moved: String?,
         change: (LifeModeDraftView) -> LifeModeDraftView,
     ) {
-        lifeModeEditor?.change(change) { lifeModeRequest("show", it, moved) }
+        lifeModeEditor?.change(change) { lifeModeRequest("show", it, moved = moved) }
     }
 
     private fun finishLifeMode(action: String) {
-        lifeModeEditor?.finish { lifeModeRequest(action, it, moved = null) }
+        lifeModeEditor?.finish { lifeModeRequest(action, it) }
+    }
+
+    // The injury's list of exercises.
+
+    /** Opens it over the injury's sheet, with nothing searched for. Open already, it stays as it is. */
+    fun openInjuryList() {
+        val injury =
+            lifeModeState.value
+                ?.screen
+                ?.draft
+                ?.injury
+        if (injury != null && injuryListState.value == null) list("")
+    }
+
+    /** What's in its search, as typed. */
+    fun searchInjuryList(query: String) {
+        val open = injuryListState.value ?: return
+        if (query != open.query) list(query)
+    }
+
+    /** Allows what's set aside, or sets aside what's allowed. Swift says which, and Save keeps it with the rest of the sheet. */
+    fun toggleInjury(exerciseID: String) {
+        if (injuryListState.value != null) turn(exerciseID)
+    }
+
+    /** Closes the list, and leaves the sheet under it. What was tapped is in the sheet's draft, or on its way there. */
+    fun closeInjuryList() {
+        handle.remove<String>(QUERY_KEY)
+        injuryListState.value = null
+    }
+
+    /** Asks for the rows for [query], in a list that's opened now or was open. */
+    private fun list(query: String) {
+        val editor = lifeModeEditor ?: return
+        val open = injuryListState.value
+        if (open == null) listing += 1
+        handle[QUERY_KEY] = query
+        injuryListState.value = InjuryList(query, open?.exercises)
+        editor.ask()
+    }
+
+    private fun turn(exerciseID: String) {
+        lifeModeEditor?.tap(exerciseID) { lifeModeRequest("show", it, toggle = exerciseID) }
+    }
+
+    /**
+     * Every request of the sheet numbered [opening] has the list's query for as long as that's open. One that has closed can still have
+     * a save to send, and the list that's open by then isn't its own.
+     *
+     * The rows stop here, at the list: there are a hundred of them, and what the editor has is what's kept in [handle].
+     */
+    private suspend fun askLifeMode(
+        request: LifeModeRequest,
+        opening: Int,
+    ): BridgeResult<LifeModeScreen> {
+        val from = listing
+        val query = injuryListState.value?.query.takeIf { opening == lifeModes }
+        val answer = model.lifeMode(request.copy(query = query))
+        if (answer !is BridgeResult.Ok) return answer
+        // A list that's opened anew has none of the last one's rows, and what's typed since is asked for next.
+        if (query != null && from == listing) {
+            injuryListState.update { if (it?.query == query) it.copy(exercises = answer.value.exercises) else it }
+        }
+        return BridgeResult.Ok(answer.value.copy(exercises = null))
     }
 
     // An activity.
@@ -160,8 +275,11 @@ class TodaySheetsViewModel(
     /** Swift sees that the value was entered for another, and drops it. */
     fun pickBenchmark(id: String) = editCheckIn { it.copy(benchmark = id) }
 
-    /** "Record it". */
-    fun recordIt(on: Boolean) = editCheckIn { it.copy(recordTime = on) }
+    /** "Record it". Off, a number that's still to be read is left out with the rest: read again, it would switch it on. */
+    fun recordIt(on: Boolean) {
+        if (!on) handle.remove<String>(TYPED_KEY)
+        editCheckIn { it.copy(recordTime = on) }
+    }
 
     fun setMinutes(minutes: Int) = editCheckIn { it.copy(minutes = minutes) }
 
@@ -170,11 +288,17 @@ class TodaySheetsViewModel(
     /**
      * What is in the metres' or floors' field, as typed; nothing clears it. [benchmark] is the one the field was for when it was
      * typed in. A field that's still being typed in sends it before [saveCheckIn].
+     *
+     * It's in no draft until Swift has read it, so it's kept beside the one there is for a process that's made again.
      */
     fun typeBenchmark(
         text: String,
         benchmark: String,
-    ) = changeCheckIn(CHECK_IN.copy(changed = "value", text = text, benchmark = benchmark))
+    ) {
+        if (checkInEditor == null) return
+        handle[TYPED_KEY] = BridgeJson.encodeToString(TypedValue(text, benchmark))
+        changeCheckIn(CHECK_IN.copy(changed = "value", text = text, benchmark = benchmark))
+    }
 
     fun saveCheckIn() {
         checkInEditor?.finish { CHECK_IN.copy(save = true, draft = it) }
@@ -201,6 +325,7 @@ class TodaySheetsViewModel(
         open.value = sheet
         when (sheet) {
             is TodaySheet.LifeMode -> {
+                val number = ++lifeModes
                 val opening =
                     LifeModeRequest(
                         "show",
@@ -213,16 +338,25 @@ class TodaySheetsViewModel(
                     )
                 val calls =
                     SheetCalls(
-                        model::lifeMode,
+                        { request: LifeModeRequest -> askLifeMode(request, number) },
                         { it.draft },
                         { screen, draft -> screen.copy(draft = draft) },
                         { it.done },
-                        show = { lifeModeRequest("show", it, moved = null) },
+                        show = { lifeModeRequest("show", it) },
                         // A new one of the kind that's made again is the same one: the first mustn't be saved beside it.
                         about = { sheet },
                     )
-                lifeModeEditor = editor(calls, opening, saved(SCREEN_KEY), lifeModeState)
+                val before = saved<LifeModeScreen>(SCREEN_KEY)
+                // Read now: what the editor shows first lets go of the taps.
+                val taps = saved<List<String>>(TAPS_KEY).orEmpty()
+                val query = handle.remove<String>(QUERY_KEY)
+                lifeModeEditor = editor(calls, opening, before, lifeModeState)
                 lifeModeEditor?.open()
+                // They were this draft's. One that couldn't be read is opened afresh, without them.
+                if (before != null) {
+                    query?.let(::list)
+                    taps.forEach(::turn)
+                }
             }
 
             is TodaySheet.LogActivity -> {
@@ -258,9 +392,19 @@ class TodaySheetsViewModel(
         }
     }
 
-    /** The day a moment falls on where the person is; the draft's own day, as Swift logs it. */
-    private fun day(millis: Long): LocalDate =
-        Instant.ofEpochMilli(millis).atZone(model.currentZone?.let(ZoneId::of) ?: ZoneId.systemDefault()).toLocalDate()
+    /** What Swift says of a draft goes by the day, so a sheet that's open on another than it was asked for on is asked for again. */
+    private fun dayIs(today: String) {
+        val before = handle.get<String>(DAY_KEY)
+        if (before == today) return
+        handle[DAY_KEY] = today
+        if (before == null) return
+        lifeModeEditor?.ask()
+        activityEditor?.ask()
+        checkInEditor?.ask()
+    }
+
+    /** The day a moment falls on; the draft's own day, as Swift logs it. */
+    private fun day(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone.value).toLocalDate()
 
     private inline fun <Request, Draft, reified Screen> editor(
         calls: SheetCalls<Request, Draft, Screen>,
@@ -273,24 +417,40 @@ class TodaySheetsViewModel(
         calls,
         opening,
         restored,
-        show = { shown ->
+        show = { shown, taps ->
             state.value = shown
             shown.screen?.let { handle[SCREEN_KEY] = BridgeJson.encodeToString(it) }
+            // The draft has those that were answered, and would lose them to a second one: only these go again in a new process.
+            if (taps.isEmpty()) handle.remove<String>(TAPS_KEY) else handle[TAPS_KEY] = BridgeJson.encodeToString(taps)
+            if (!shown.waiting) handle.remove<String>(TYPED_KEY)
         },
-        finished = ::gone,
+        finished = {
+            // If the process goes before the sheet is down, there's nothing to come back to.
+            forget()
+            state.value = state.value?.copy(done = true)
+        },
     )
 
     /** Nothing is open any more. */
     private fun gone() {
+        forget()
+        open.value = null
+        lifeModeState.value = null
+        injuryListState.value = null
+        activityState.value = null
+        checkInState.value = null
+    }
+
+    /** Nothing more is sent from the sheet, and it doesn't come back. */
+    private fun forget() {
         lifeModeEditor = null
         activityEditor = null
         checkInEditor = null
-        open.value = null
-        lifeModeState.value = null
-        activityState.value = null
-        checkInState.value = null
         handle.remove<String>(SHEET_KEY)
         handle.remove<String>(SCREEN_KEY)
+        handle.remove<String>(TYPED_KEY)
+        handle.remove<String>(QUERY_KEY)
+        handle.remove<String>(TAPS_KEY)
     }
 
     override fun onCleared() = problems.letGo()
@@ -306,6 +466,10 @@ class TodaySheetsViewModel(
     private companion object {
         const val SHEET_KEY = "sheet"
         const val SCREEN_KEY = "sheetScreen"
+        const val DAY_KEY = "sheetDay"
+        const val TYPED_KEY = "sheetTyped"
+        const val QUERY_KEY = "sheetQuery"
+        const val TAPS_KEY = "sheetTaps"
 
         /** A request with nothing named: it opens the check-in, and with a draft it takes a plain change. */
         val CHECK_IN =
@@ -318,17 +482,19 @@ class TodaySheetsViewModel(
                 draft = null,
             )
 
+        /** Without the list's query, which goes with it as it's sent (`askLifeMode`). */
         fun lifeModeRequest(
             action: String,
             draft: LifeModeDraftView,
-            moved: String?,
+            moved: String? = null,
+            toggle: String? = null,
         ) = LifeModeRequest(
             action,
             periodID = null,
             choice = null,
             draft = draft,
             moved = moved,
-            toggle = null,
+            toggle = toggle,
             query = null,
         )
 

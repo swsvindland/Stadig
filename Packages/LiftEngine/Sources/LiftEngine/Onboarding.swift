@@ -109,10 +109,16 @@ public enum OnboardingCompletion {
         return gym
     }
 
-    /// nil when nothing was given.
-    public static func measurements(weightKg: Double?, waistCm: Double?, shouldersCm: Double?, on day: Day) -> BodyMeasurements? {
+    /// nil when nothing was given. Over the day's `stored` one, when it has one already, only what was given changes.
+    public static func measurements(
+        weightKg: Double?, waistCm: Double?, shouldersCm: Double?, on day: Day, over stored: BodyMeasurements? = nil
+    ) -> BodyMeasurements? {
         guard weightKg != nil || waistCm != nil || shouldersCm != nil else { return nil }
-        return BodyMeasurements(day: day, weightKg: weightKg, shouldersCm: shouldersCm, waistCm: waistCm)
+        var measurements = stored ?? BodyMeasurements(day: day)
+        if let weightKg { measurements.weightKg = weightKg }
+        if let waistCm { measurements.waistCm = waistCm }
+        if let shouldersCm { measurements.shouldersCm = shouldersCm }
+        return measurements
     }
 
     /// The settings to save once onboarding is done, or nil when another device already finished it.

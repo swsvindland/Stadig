@@ -139,6 +139,9 @@
     <string name="today_no_block">No block yet</string>
     <string name="today_week">This week</string>
     <string name="today_problem">Couldn\'t load Today.</string>
+    <string name="plan_problem">Couldn\'t load Plan.</string>
+    <!-- The running session's bar over the tabs to a screen reader, a part at a time: "Rest, 1:02, Resume". -->
+    <string name="session_bar_spoken">%1$s, %2$s</string>
     <string name="today_start">Start session</string>
     <string name="today_resume">Resume session</string>
     <string name="today_short_question">Short on time?</string>
@@ -345,4 +348,11 @@
     <string name="sources_problem">Couldn\'t read the sources. Tap to try again.</string>
     <string name="sources_problem_again">Still couldn\'t read the sources. Tap to try again, or close Stadig Lift and open it again.</string>
     <string name="sources_none">There are no sources for this page.</string>
+
+    <!-- A calendar's or a clock's, beside sheet_cancel. -->
+    <string name="picker_ok">OK</string>
+
+    <!-- An activity's rounds: what the stepper's buttons say, as recurring_minutes_fewer does. -->
+    <string name="rounds_fewer">Fewer rounds</string>
+    <string name="rounds_more">More rounds</string>
 </resources>
