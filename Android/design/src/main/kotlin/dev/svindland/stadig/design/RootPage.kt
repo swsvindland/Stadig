@@ -43,13 +43,14 @@ fun RootPage(
 ) {
     val bars = WindowInsets.safeDrawing
     var problemHeight by remember { mutableIntStateOf(0) }
-    val said = rememberUpdatedState(undo)
-    val places = remember { UndoPlaces(said) }
+    val done = rememberUpdatedState(undo)
+    val places = remember { UndoPlaces(done) }
     Column(modifier.fillMaxSize()) {
         val taken = if (problem == null) WindowInsets() else bars.only(WindowInsetsSides.Bottom)
         val height = if (problem == null) 0 else problemHeight
-        // The problem's words are its height: another that says the same moves nothing.
-        val steady = Modifier.ignoringSecondTap(problem?.words ?: Unit, fromTheFirst = false)
+        // The problem's words and its buttons are its height: another that has the same moves nothing.
+        val said = problem?.let { it.words to it.tryAgain?.label }
+        val steady = Modifier.ignoringSecondTap(said ?: Unit, fromTheFirst = false)
         CompositionLocalProvider(LocalUndoPlaces provides places) {
             UndoPlace(Modifier.weight(1f).consumeWindowInsets(taken).then(steady)) { page(height) }
         }

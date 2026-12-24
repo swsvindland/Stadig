@@ -15,11 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -49,8 +46,9 @@ class RootProblem(
  * where both don't fit beside them. A screen reader says each failure as it comes, and a tap made as it comes, which was meant for what
  * was there before it, isn't taken.
  *
- * What can't be tried again leaves that button's place empty. Dismiss alone would stand where Try again does with both, under a finger on
- * its way there as one problem gives way to another.
+ * Dismiss is the last of the two and they stand on the message's foot, so it's in one place whether or not there's Try again before it,
+ * and however many lines the words take beside them. As a problem that can be tried again gives way to one that can't, nothing comes
+ * under a finger on its way there.
  */
 @Composable
 internal fun ProblemBar(
@@ -60,17 +58,17 @@ internal fun ProblemBar(
     key(problem.about) {
         Message(
             problem.words,
-            listOfNotNull(problem.dismiss, problem.tryAgain),
+            listOfNotNull(problem.tryAgain, problem.dismiss),
             modifier.ignoringSecondTap(problem.about).testTag(problem.testTag),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            emptyPlace = if (problem.tryAgain == null) stringResource(R.string.try_again) else null,
+            buttonsAt = Alignment.Bottom,
         )
     }
 }
 
 /**
- * What the app says at the foot of the window, in the ground's colour on ink, with [buttons] after the [words] or under them. After them
- * there's an [emptyPlace], as wide as a button that says it, where one is to be missed.
+ * What the app says at the foot of the window, in the ground's colour on ink, with [buttons] after the [words] or under them. Beside more
+ * lines than they're tall, they stand at [buttonsAt].
  */
 @Composable
 internal fun Message(
@@ -78,7 +76,7 @@ internal fun Message(
     buttons: List<MessageButton>,
     modifier: Modifier = Modifier,
     wordsModifier: Modifier = Modifier,
-    emptyPlace: String? = null,
+    buttonsAt: Alignment.Vertical = Alignment.CenterVertically,
 ) {
     val ground = Ink.ground.resolve()
     // Not material3's Snackbar: it sets the first line at one height whatever the text size, which at the largest is against its edge.
@@ -104,18 +102,10 @@ internal fun Message(
                     .then(wordsModifier),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            FlowRow(horizontalArrangement = Arrangement.End) {
+            FlowRow(Modifier.align(buttonsAt), horizontalArrangement = Arrangement.End) {
                 val colors = ButtonDefaults.textButtonColors(contentColor = ground)
                 for (button in buttons) {
                     TextButton(button.onClick, Modifier.testTag(button.testTag), colors = colors) { Text(button.label) }
-                }
-                if (emptyPlace != null) {
-                    // A button in all but what can be seen, said or pressed, so it takes just the room of one at any text size.
-                    TextButton(
-                        {},
-                        Modifier.drawWithContent {}.clearAndSetSemantics {},
-                        enabled = false,
-                    ) { Text(emptyPlace) }
                 }
             }
         }
