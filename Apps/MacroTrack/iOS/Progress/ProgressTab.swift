@@ -250,15 +250,15 @@ struct WeightCard: View {
 
     private static func words(_ sentence: PaceSentence, target: String, rate: String) -> String {
         switch sentence.kind {
-        case .ownHoldSoFar: "Your own targets aim to hold steady, from maintenance so far."
+        case .ownHoldingSoFar: "Your own targets aim to hold steady, from maintenance so far."
         case .ownHolding: "Holding steady, as your own targets aim to."
         case .ownDrifting: "Drifting: your own targets aim to hold steady."
-        case .ownRateSoFar: "Your own targets aim for \(rate), from maintenance so far."
+        case .ownSoFar: "Your own targets aim for \(rate), from maintenance so far."
         case .ownOnPace: "On pace for your own targets: \(rate)."
         case .ownFaster: "Faster than your own targets aim for, \(rate)."
         case .ownSlower: "Slower than your own targets aim for, \(rate)."
         case .ownOffCourse: "Going the other way from your own targets, which aim for \(rate)."
-        case .noPhase: "The line is the trend; the dots are the scale's day-to-day swings, mostly water."
+        case .swings: "The line is the trend; the dots are the scale's day-to-day swings, mostly water."
         case .holding: "Holding steady, as maintenance should."
         case .drifting: "Drifting: maintenance aims to hold steady."
         case .onPace: "On pace to reach \(target)."

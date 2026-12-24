@@ -9,7 +9,7 @@ public enum DayStateEdit {
     /// Whether `day` is asked how complete it is: with food in it or a mark on it, and always once it's gone by, when an empty one was
     /// a fast or wasn't logged. An empty today isn't asked yet.
     public static func asks(about day: Day, today: Day, hasEntries: Bool, state: DayState?) -> Bool {
-        hasEntries || state != nil || day < today
+        day <= today && (hasEntries || state != nil || day < today)
     }
 
     /// What marking `day` does to the `stored` records, or taking its mark back with a nil `state`. Nil for a day to come: it isn't

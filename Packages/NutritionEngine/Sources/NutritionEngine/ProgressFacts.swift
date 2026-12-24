@@ -34,18 +34,18 @@ public struct PaceSentence: Hashable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         /// The person's own targets aim to hold their weight, and it's too soon to say how that's going: maintenance is still the
         /// formula's guess.
-        case ownHoldSoFar
+        case ownHoldingSoFar
         case ownHolding
         /// Own targets that aim to hold, and the weight moves, either way.
         case ownDrifting
         /// Own targets with a rate, and too soon to say.
-        case ownRateSoFar
+        case ownSoFar
         case ownOnPace
         case ownFaster
         case ownSlower
         case ownOffCourse
         /// No phase: what the line and the dots are.
-        case noPhase
+        case swings
         /// A phase with nothing to aim at, maintenance or one past its last day (`PhasePace.aim`).
         case holding
         case drifting
@@ -64,7 +64,7 @@ public struct PaceSentence: Hashable, Sendable {
     public var kind: Kind
     /// With `onPace`, `faster`, `slower` and `offCourse`.
     public var target: Target?
-    /// The phase in force, where the sentence is about one.
+    /// The phase in force, with `offCourse`: the only sentence that names it.
     public var phase: PhaseKind?
     /// The weekly change the person's own targets aim for, where they have one.
     public var rateKg: Double?
@@ -78,11 +78,11 @@ public struct PaceSentence: Hashable, Sendable {
             return
         }
         guard let phase = analysis.phase else {
-            self.init(kind: .noPhase)
+            self.init(kind: .swings)
             return
         }
         guard let aim = PhasePace.aim(trendKg: latest.trend, phase: phase, today: today) else {
-            self.init(kind: verdict == .onPace ? .holding : .drifting, phase: phase.kind)
+            self.init(kind: verdict == .onPace ? .holding : .drifting)
             return
         }
         let kind: Kind
@@ -93,7 +93,7 @@ public struct PaceSentence: Hashable, Sendable {
         case .offCourse: kind = .offCourse
         case nil: return nil
         }
-        self.init(kind: kind, target: Target(kg: aim.kg, day: aim.day), phase: phase.kind)
+        self.init(kind: kind, target: Target(kg: aim.kg, day: aim.day), phase: kind == .offCourse ? phase.kind : nil)
     }
 
     private init(kind: Kind, target: Target? = nil, phase: PhaseKind? = nil, rateKg: Double? = nil) {
@@ -107,7 +107,7 @@ public struct PaceSentence: Hashable, Sendable {
     /// once maintenance rests on data.
     static func own(aim: Double, verdict: PhasePace.Verdict?) -> PaceSentence {
         if aim == 0 {
-            guard let verdict else { return PaceSentence(kind: .ownHoldSoFar) }
+            guard let verdict else { return PaceSentence(kind: .ownHoldingSoFar) }
             return PaceSentence(kind: verdict == .onPace ? .ownHolding : .ownDrifting)
         }
         let kind: Kind =
@@ -116,7 +116,7 @@ public struct PaceSentence: Hashable, Sendable {
             case .faster: .ownFaster
             case .slower: .ownSlower
             case .offCourse: .ownOffCourse
-            case nil: .ownRateSoFar
+            case nil: .ownSoFar
             }
         return PaceSentence(kind: kind, rateKg: aim)
     }
@@ -167,7 +167,8 @@ public struct CalorieFacts: Hashable, Sendable {
         public var day: Day
         /// What was eaten; nil on a day with nothing logged, which has no bar.
         public var kcal: Double?
-        /// Logged in full, so the estimate learns from it.
+        /// Logged in full, so the estimate learns from it. A fast that was marked is too, often with nothing logged and `kcal`
+        /// nil, so the days logged in full are those that have both.
         public var full: Bool
     }
 

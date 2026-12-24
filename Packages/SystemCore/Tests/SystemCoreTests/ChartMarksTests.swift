@@ -57,6 +57,13 @@ struct ChartMarksTests {
         #expect(try inches(26, 24.5) == [24.5, 25, 25.5, 26])
     }
 
+    /// A line with no lowest or no highest has no scale, and asking for one comes back.
+    @Test(arguments: [Double.nan, .infinity, -.infinity]) func anEndThatIsNoNumberHasNoMarks(end: Double) {
+        #expect(ChartMarks.marks(from: end, to: 86).isEmpty)
+        #expect(ChartMarks.marks(from: 84, to: end).isEmpty)
+        #expect(ChartMarks.marks(from: end, to: end).isEmpty)
+    }
+
     @Test func onlyALowestUnderHalfTheHighestStartsTheScaleAtZero() throws {
         #expect(try marks(86, 1.8) == [0, 50, 100])
         #expect(try marks(101, 49) == [0, 50, 100, 150])

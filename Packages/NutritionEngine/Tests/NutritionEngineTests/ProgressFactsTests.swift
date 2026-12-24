@@ -13,9 +13,10 @@ struct ProgressFactsTests {
 
     func ago(_ days: Int) -> Day { today.adding(days: -days) }
 
-    /// A trend with a point on each of the days ago given.
+    /// A trend with a point on each of the days ago given. The scale says a kilogram more every day, so that one taken for the
+    /// other is seen.
     func trend(_ points: [(ago: Int, kg: Double)]) -> WeightTrend {
-        WeightTrend(points: points.map { .init(day: ago($0.ago), trend: $0.kg, scale: $0.kg, counted: true) }, noise: 0.6, outliers: [])
+        WeightTrend(points: points.map { .init(day: ago($0.ago), trend: $0.kg, scale: $0.kg + 1, counted: true) }, noise: 0.6, outliers: [])
     }
 
     /// An analysis with what Progress reads set by hand.
@@ -54,10 +55,12 @@ struct ProgressFactsTests {
     @Test func everySentenceUnderTheWeight() throws {
         let hold = PlannedPhase(kind: .maintenance, weeks: 4, start: cut.start)
         let rows: [(PlannedPhase?, aim: Double?, PhasePace.Verdict?, PaceSentence.Kind?)] = [
-            (cut, 0, nil, .ownHoldSoFar), (cut, 0, .onPace, .ownHolding), (cut, 0, .faster, .ownDrifting), (cut, 0, .slower, .ownDrifting),
-            (cut, 0, .offCourse, .ownDrifting), (cut, -0.4, nil, .ownRateSoFar), (cut, -0.4, .onPace, .ownOnPace),
+            (cut, 0, nil, .ownHoldingSoFar), (cut, 0, .onPace, .ownHolding), (cut, 0, .faster, .ownDrifting), (cut, 0, .slower, .ownDrifting),
+            (cut, 0, .offCourse, .ownDrifting), (cut, -0.4, nil, .ownSoFar), (cut, -0.4, .onPace, .ownOnPace),
             (cut, -0.4, .faster, .ownFaster), (cut, -0.4, .slower, .ownSlower), (nil, -0.4, .offCourse, .ownOffCourse),
-            (nil, nil, nil, .noPhase), (hold, nil, .onPace, .holding), (hold, nil, .offCourse, .drifting), (hold, nil, nil, .drifting),
+            // An aim to gain, and one too small to show, which is still an aim.
+            (cut, 0.3, .onPace, .ownOnPace), (nil, 0.3, nil, .ownSoFar), (nil, -0.001, .onPace, .ownOnPace), (nil, 0.001, nil, .ownSoFar),
+            (nil, nil, nil, .swings), (hold, nil, .onPace, .holding), (hold, nil, .offCourse, .drifting), (hold, nil, nil, .drifting),
             (cut, nil, .onPace, .onPace), (cut, nil, .faster, .faster), (cut, nil, .slower, .slower), (cut, nil, .offCourse, .offCourse),
             (cut, nil, nil, nil),
         ]
@@ -66,7 +69,7 @@ struct ProgressFactsTests {
             #expect(sentence?.kind == kind)
             #expect(sentence?.rateKg == (aim == 0 ? nil : aim), "\(String(describing: kind))")
             #expect((sentence?.target != nil) == [.onPace, .faster, .slower, .offCourse].contains(kind), "\(String(describing: kind))")
-            #expect(sentence?.phase == (aim == nil && kind != .noPhase && kind != nil ? phase?.kind : nil), "\(String(describing: kind))")
+            #expect(sentence?.phase == (kind == .offCourse ? .cut : nil), "\(String(describing: kind)): the only words that name it")
         }
         #expect(Set(rows.compactMap(\.3)) == Set(PaceSentence.Kind.allCases))
 
@@ -105,7 +108,7 @@ struct ProgressFactsTests {
             return WeightFacts(analysis, range: 60, today: day)
         }
         let guess = try facts(13, on: .formula)
-        #expect(guess.verdict == nil && guess.weeklyKg != nil && guess.sentence?.kind == .ownRateSoFar)
+        #expect(guess.verdict == nil && guess.weeklyKg != nil && guess.sentence?.kind == .ownSoFar)
         #expect(try #require(guess.sentence?.rateKg) < 0)
         #expect(try facts(3, on: .formula).sentence == nil, "nor a sentence before there's a week's change")
         let known = try facts(14, on: .blended)
@@ -125,10 +128,22 @@ struct ProgressFactsTests {
         #expect(weight(analysis, range: ProgressRange.twoMonths.days).points.map(\.trend) == [89, 86, 85, 84])
         #expect(weight(analysis, range: ProgressRange.month.days).points.map(\.trend) == [85, 84])
         #expect(ProgressRange.allCases.map(\.days) == [30, 60, 182, 365])
-        #expect(weight(analysis, range: 30).latestKg == 84)
     }
 
-    @Test func oneReadingIsNoChart() {
+    /// The big number: water moves the scale's by more than a week's change.
+    @Test func theWeightIsTheTrendsAndNotTheScales() {
+        let analysis = found(trend: trend([(1, 84.2), (0, 84)]))
+        #expect(analysis.trend.latest?.scale == 85)
+        #expect(weight(analysis).latestKg == 84)
+    }
+
+    /// Two days of the trend, which has one for every day from the first reading on.
+    @Test func oneDayIsNoChart() {
+        func read(_ days: Int) -> WeightFacts {
+            weight(found(trend: Weight.trend([WeighIn(date: ago(days).at(hour: 7, minute: 0), kg: 80)], through: today)))
+        }
+        #expect(!read(0).hasChart, "weighed for the first time today")
+        #expect(read(1).hasChart && read(1).points.count == 2, "and yesterday, not since")
         #expect(!weight(found(trend: trend([]))).hasChart && weight(found(trend: trend([]))).latestKg == nil)
         #expect(!weight(found(trend: trend([(0, 84)]))).hasChart)
         #expect(!weight(found(trend: trend([(70, 86), (0, 84)]))).hasChart, "one in the range")
@@ -148,6 +163,7 @@ struct ProgressFactsTests {
         let facts = weight(found(trend: read))
         #expect(facts.misreads == 1)
         #expect(facts.points.allSatisfy { abs($0.trend - 80) < 1 && $0.scale != 86 })
+        #expect(weight(found(trend: read), range: 7).misreads == 1, "one from before the chart is still said")
         #expect(weight(found()).misreads == 0)
     }
 
@@ -179,11 +195,12 @@ struct ProgressFactsTests {
 
     @Test func aDayNotLoggedHasNoBar() {
         var analysis = found()
-        // A fast that was marked: nothing logged, though it counts as a whole day.
+        // Fasts that were marked, one with only a coffee logged: whole days, both.
         (analysis.intakeByDay, analysis.usable) = ([ago(27): Nutrients(kcal: 0, protein: 0, carbs: 0, fat: 0)], [ago(27): 0, ago(3): 0])
         analysis.targets.kcal = nil
         let facts = CalorieFacts(analysis, days: 28, today: today)
         #expect(facts.bars.filter { $0.kcal != nil }.map(\.day) == [ago(27)])
+        #expect(facts.bars.filter(\.full).map(\.day) == [ago(27), ago(3)], "a fast is a full day, with a bar or without")
         #expect(facts.maintenance == analysis.maintenance.kcal && facts.target == nil)
         analysis.targets.kcal = 2_040
         #expect(CalorieFacts(analysis, days: 28, today: today).target == 2_040)

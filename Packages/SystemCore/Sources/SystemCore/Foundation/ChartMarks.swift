@@ -6,8 +6,9 @@ public enum ChartMarks {
     /// so on that take four marks or fewer. They start near the line, not at zero, where a waist's change
     /// couldn't be seen. Only a lowest value under one step starts them there, and that takes a highest over
     /// twice the lowest (1.8 beside 86, a slip of the tape), or a waist of half a unit: no real one does.
-    /// A line that's flat on a mark gets one either side.
+    /// A line that's flat on a mark gets one either side, and one with an end that isn't a number has none.
     public static func marks(from lowest: Double, to highest: Double) -> [Double] {
+        guard lowest.isFinite, highest.isFinite else { return [] }
         var step = 0.5
         var decade = 1.0
         var next = 0
