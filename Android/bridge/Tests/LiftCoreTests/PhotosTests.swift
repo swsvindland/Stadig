@@ -113,7 +113,7 @@ extension LiftCoreSuites {
             #expect(try Self.photos(app).map(\.id) == [id.uuidString])
         }
 
-        /// A day's by when they were saved, the newest first, as iOS sorts them.
+        /// A day's by when they were saved, so that the page's Latest is.
         @Test func theyComeOldestFirst() throws {
             let app = try Today.setUp()
             let days = [Today.december(12), Today.december(3), Today.december(12)]
@@ -121,7 +121,7 @@ extension LiftCoreSuites {
                 ProgressPhoto(day: day, pose: .front, jpeg: Data([1]), updatedAt: Self.date(Self.now - 10_000 + Int64(index) * 1000))
             }
             try app.save(records)
-            #expect(try Self.photos(app).map(\.id) == [records[1], records[2], records[0]].map(\.id.uuidString))
+            #expect(try Self.photos(app).map(\.id) == [records[1], records[0], records[2]].map(\.id.uuidString))
             #expect(try Self.photos(app).map(\.id) == LiftReading.photos(app.database.all(ProgressPhoto.self)).map(\.id.uuidString))
         }
 

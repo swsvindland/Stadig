@@ -37,8 +37,14 @@ enum MeasurementField: String, CaseIterable {
         }
     }
 
-    /// Whether it's a reading with no side, which nobody takes any more: it's there to correct while it has a value.
+    /// Whether it's a reading with no side, which nobody takes any more.
     var isUnsided: Bool { Limb.allCases.contains { BodyMeasurements.unsided($0) == path } }
+
+    /// Whether the sheet has a row for it. One with no side is there to put right, while the check-in that's `stored` has it: emptied, its
+    /// row stays until that's saved, for a slip to be typed again.
+    func isOffered(in measurements: BodyMeasurements, over stored: BodyMeasurements?) -> Bool {
+        !isUnsided || measurements[keyPath: path] != nil || stored?[keyPath: path] != nil
+    }
 
     /// The field as a number of the person's, and back.
     private func shown(_ stored: Double, _ units: UnitPreference) -> Double {

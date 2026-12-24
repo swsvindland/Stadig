@@ -36,7 +36,8 @@ extension LiftApp {
             let opened = try openedMeasurements(request.id, state, moment)
             measurementRefusals = nil
             return BridgeJSON.string(
-                MeasurementScreen(opened, isNew: request.id == nil, refusals: Refusals(), units: units, today: moment.today, done: nil))
+                MeasurementScreen(
+                    opened, stored: request.id == nil ? nil : opened, refusals: Refusals(), units: units, today: moment.today, done: nil))
         }
         let id = try Self.id(draft.id, "check-in")
         let stored = state.measurements.first { $0.id == id }
@@ -53,13 +54,20 @@ extension LiftApp {
         let saves = request.save && !refusals.hold(now: moment.now) && !measurements.isEmpty
         // Kept ahead of the save, which can fail: a number put right along with it stays so, and the next Save isn't held for the old one.
         measurementRefusals = DraftRefusals(id: id, refusals: refusals)
-        // One sent before the delete was answered would put it back over its Undo: it's done with instead. So is one that changes nothing,
-        // as one asked for again does.
-        let late = stored == nil && lastDeleted[RecordKey(kind: .measurement, id: id)] != nil
-        if saves, !late, measurements != stored { try save([MeasurementRecord(measurements, updatedAt: moment.now)]) }
+        // One that changes nothing is done with, as one asked for again does.
+        if saves, measurements != stored, try !isDeleted(id) { try save([MeasurementRecord(measurements, updatedAt: moment.now)]) }
         return BridgeJSON.string(
             MeasurementScreen(
-                measurements, isNew: stored == nil, refusals: refusals, units: units, today: moment.today, done: saves ? status(moment) : nil))
+                measurements, stored: stored, refusals: refusals, units: units, today: moment.today, done: saves ? status(moment) : nil))
+    }
+
+    /// Whether the check-in is deleted. A Save sent before that was answered would put it back, over its Undo.
+    private func isDeleted(_ id: UUID) throws(LiftCoreError) -> Bool {
+        do {
+            return try database.deletedIDs(MeasurementRecord.self).contains(id)
+        } catch {
+            throw LiftCoreError(error)
+        }
     }
 
     /// The check-in a sheet opens on: one by its id, or a new one of today.

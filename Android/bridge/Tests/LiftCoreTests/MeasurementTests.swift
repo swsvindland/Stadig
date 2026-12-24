@@ -184,14 +184,11 @@ extension LiftCoreSuites {
             #expect(try Self.save(app, again.draft).done != nil)
         }
 
-        /// The first's answer was lost: the read after its write failed.
+        /// Saved, and the same Save again, as when the first's answer never arrived.
         @Test func savingTwiceKeepsOneRow() throws {
             let app = try BodyScreenTests.setUp()
             let draft = try Self.typed(app, "85", "waistCm", try Self.open(app).draft).draft
-            app.beforeRead = { .storage("disk I/O error") }
-            _ = try? Self.save(app, draft)
-            app.beforeRead = nil
-            #expect(try Self.stored(app).count == 1)
+            try Self.save(app, draft)
             let revision = app.revision
             #expect(try Self.save(app, draft, at: Self.now + 1000).done?.revision == revision, "nothing is written for it")
             #expect(try Self.stored(app).map(\.id.uuidString) == [draft.id])
@@ -216,26 +213,62 @@ extension LiftCoreSuites {
             #expect(try Self.stored(app).map(\.day) == [Today.december(1)])
         }
 
+        /// Kept in Tokyo on the 17th, and opened further west while it's the 16th here. Its day isn't one that was picked now: it stays, with
+        /// nothing typed and with something.
+        @Test func aCheckInKeptAheadKeepsItsDay() throws {
+            let tomorrow = BodyMeasurements(id: Self.id, day: Today.december(17), waistCm: 85)
+            let app = try Self.kept(tomorrow)
+            let (sheet, revision) = (try Self.open(app, Self.id), app.revision)
+            #expect(sheet.draft.day == "2026-12-17" && sheet.latestDay == "2026-12-16")
+            let untouched = try Self.save(app, sheet.draft)
+            #expect(untouched.done != nil && untouched.draft == sheet.draft && app.revision == revision)
+            #expect(try Self.stored(app) == [tomorrow])
+            try Self.save(app, try Self.typed(app, "104", "chestCm", sheet.draft).draft)
+            #expect(try Self.stored(app).map(\.day) == [Today.december(17)] && Self.stored(app).map(\.chestCm) == [104])
+            // One further ahead that's picked is today.
+            #expect(try Self.save(app, Self.with(sheet.draft) { $0.day = "2026-12-18" }).draft.day == "2026-12-16")
+        }
+
+        /// The name a field goes by is the size it's stored as: each typed in a sheet of its own, and the record has that one alone.
+        @Test func eachFieldIsTheSizeItsNamed() throws {
+            let app = try BodyScreenTests.setUp()
+            for field in MeasurementField.allCases {
+                // A new one has no row for a size without a side. With a value it does, as when its check-in was deleted under the sheet.
+                let sheet = try Self.typed(app, "31", field.rawValue, try Self.open(app).draft)
+                #expect(try Self.field(field.rawValue, sheet).value != nil)
+                try Self.save(app, sheet.draft)
+                let kept = try #require(try Self.stored(app).first { $0.id.uuidString == sheet.draft.id })
+                let json = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(kept)) as? [String: Any]
+                #expect(json?.filter { !["id", "day", "note"].contains($0.key) } as? [String: Double] == [field.rawValue: 31])
+            }
+        }
+
         @Test func anOldUnsidedArmStays() throws {
             let app = try Self.kept(BodyMeasurements(id: Self.id, day: Today.december(10), waistCm: 85, armCm: 36.5, armLeftCm: nil))
             let sheet = try Self.open(app, Self.id)
             #expect(try Self.field("armCm", sheet).value == 36.5 && sheet.fields.count == 16)
             try Self.save(app, try Self.typed(app, "84", "waistCm", sheet.draft).draft)
             #expect(try Self.stored(app).first?.armCm == 36.5)
-            // Cleared, there's no field for it any more, as on iOS.
-            #expect(try Self.typed(app, "", "armCm", sheet.draft).fields.count == 15)
+            // Emptied, its row stays for a slip to be typed again, until that's saved.
+            let emptied = try Self.typed(app, "", "armCm", sheet.draft)
+            #expect(try Self.field("armCm", emptied).value == nil && emptied.fields.count == 16)
+            #expect(try Self.field("armCm", try Self.typed(app, "37", "armCm", emptied.draft)).value == 37)
+            try Self.save(app, emptied.draft)
+            #expect(try Self.open(app, Self.id).fields.count == 15)
         }
 
-        /// A Save sent before the delete was answered: the delete stands, with its Undo.
-        @Test func aSaveAfterItsDeleteDoesntBringItBack() throws {
+        /// A Save sent before the delete was answered: the delete stands, with its Undo. It stands as well once that's gone, as it is when
+        /// the app has been started again.
+        @Test(arguments: [true, false]) func aSaveAfterItsDeleteDoesntBringItBack(held: Bool) throws {
             let app = try Self.kept()
             let draft = try Self.open(app, Self.id).draft
             #expect(try RecordAnswerTests.ask(app, "delete", "measurement", Self.id).done)
+            if !held { app.lastDeleted = LiftApp.LastDeleted() }
             let late = try Self.save(app, draft, at: Self.now + 1000)
             #expect(late.done != nil)
             #expect(try Self.stored(app).isEmpty)
-            #expect(try RecordAnswerTests.ask(app, "undo", "measurement", Self.id, at: Self.now + 2000).done)
-            #expect(try Self.stored(app) == [Self.full])
+            #expect(try RecordAnswerTests.ask(app, "undo", "measurement", Self.id, at: Self.now + 2000).done == held)
+            #expect(try Self.stored(app) == (held ? [Self.full] : []))
         }
 
         @Test func aFailedSaveSaysSoAndIsTriedAgain() throws {

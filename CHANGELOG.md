@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 - In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
 - Searching an injury's exercises finds a hyphenated name typed with a space: "t bar" finds the T-Bar Row.
+- Measure twice in one day and Body goes by the later one. It went by the first, so a waist taken again in the evening could look as if it had grown.
 
 ### Stadig Macro
 

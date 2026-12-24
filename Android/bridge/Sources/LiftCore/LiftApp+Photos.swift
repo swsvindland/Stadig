@@ -12,9 +12,7 @@ extension LiftApp {
     public func photosJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)
-        // In the order the store gives them, the newest first, which is what iOS sorts by day.
-        let listed = try photos().values.sorted { ($0.updatedAt, $0.id.uuidString) > ($1.updatedAt, $1.id.uuidString) }
-        return BridgeJSON.string(PhotosScreen(photos: LiftReading.photos(listed).map(PhotoView.init)))
+        return BridgeJSON.string(PhotosScreen(photos: LiftReading.photos(Array(try photos().values)).map(PhotoView.init)))
     }
 
     /// The size and the quality to make a picture of `width` by `height` into before `addPhotoJSON`, as `BridgeJSON` of a `PhotoSize`. Reads

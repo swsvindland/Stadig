@@ -249,7 +249,8 @@ struct MobilityEntryView: Codable, Equatable {
 /// The check-in's sheet.
 struct CheckInScreen: Codable, Equatable {
     var draft: CheckInDraftView
-    /// The day the tape was last used, while that still counts for this week's check-in. Nil: it's still to do.
+    /// The day of the last check-in with the tape, while that still counts for this week's. One with only a weight in it counts too, as on
+    /// iOS. Nil: it's still to do.
     var measured: String?
     /// Each of the draft's tests as the page shows it, in the same order.
     var tests: [MobilityTestView]

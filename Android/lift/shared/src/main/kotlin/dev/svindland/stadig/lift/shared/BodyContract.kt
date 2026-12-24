@@ -170,7 +170,10 @@ data class MeasurementRequest(
     val save: Boolean,
     /** To open one that's kept. Null with no draft either: a new one. */
     val id: String?,
-    /** The field [text] was typed in, by its name in the draft. */
+    /**
+     * The field [text] was typed in, by its name in the draft. Sent once for what was typed, ahead of the Save: sent along
+     * with each Save, a refused one is refused anew, and holds every one of them.
+     */
     val changed: String?,
     /** As typed; nothing typed clears it. */
     val text: String?,
@@ -183,7 +186,7 @@ data class MeasurementRequest(
 data class MeasurementDraftView(
     /** What it's saved under, made when the sheet opened, so that saving twice writes one row. */
     val id: String,
-    /** The person's to pick, up to [MeasurementScreen.latestDay]. */
+    /** The person's to pick, up to [MeasurementScreen.latestDay]. One that was kept ahead of it, further east, stays. */
     val day: String,
     /**
      * Each size as it's stored, by its name. One that wasn't measured isn't there. Swift's to change, a typed one by
@@ -197,7 +200,10 @@ data class MeasurementScreen(
     val draft: MeasurementDraftView,
     /** Whether it has never been saved: there's nothing to delete then. */
     val isNew: Boolean,
-    /** In the sheet's order. One from before both sides were measured is there only while it has a value. */
+    /**
+     * In the sheet's order. One from before both sides were measured is there only for a check-in that has it, emptied
+     * since or not.
+     */
     val fields: List<MeasurementFieldView>,
     /** Moves each time there is something to say of a refused one: it was refused, or held a Save. */
     val refusedNews: Int,

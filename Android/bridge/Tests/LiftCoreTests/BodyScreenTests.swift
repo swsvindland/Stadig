@@ -1,3 +1,4 @@
+import BridgeSupport
 import Foundation
 import LiftEngine
 import SystemCore
@@ -77,6 +78,25 @@ extension LiftCoreSuites {
 
             let ratio = try #require(screen.waistToHeight)
             #expect(ratio.ratio == 85.0 / 180 && ratio.healthy && abs(ratio.fraction - (85.0 / 180 - 0.4) / 0.2) < 1e-9)
+        }
+
+        /// Setup's waist in the morning, and the tape that evening: the evening's is the latest, everywhere there's one.
+        @Test func ofTwoOnOneDayTheOneSavedLastIsTheLatest() throws {
+            typealias Sheet = LiftCoreSuites.MeasurementTests
+            let app = try Self.setUp({ $0.waistCm = 90 })
+            let new = try Sheet.typed(app, "88", "waistCm", try Sheet.open(app).draft, at: Self.now + 3_600_000)
+            try Sheet.save(app, new.draft, at: Self.now + 3_600_000)
+            let screen = try Self.body(app, at: Self.now + 3_600_000)
+            #expect(screen.checkIns.map(\.waist) == [88, 90])
+            #expect(screen.tape == [TapeReadingView(field: "waist", value: 88, change: -2, good: true)])
+            #expect(screen.waist?.points.map(\.value) == [90, 88] && screen.waist?.change == -2)
+            #expect(screen.proportions?.waist == 88 && screen.waistToHeight?.ratio == 88.0 / 180)
+
+            // The morning's put right is the one saved last.
+            let morning = try #require(try Sheet.stored(app).first { $0.waistCm == 90 })
+            let right = try Sheet.typed(app, "89", "waistCm", try Sheet.open(app, morning.id).draft, at: Self.now + 7_200_000)
+            try Sheet.save(app, right.draft, at: Self.now + 7_200_000)
+            #expect(try Self.body(app, at: Self.now + 7_200_000).checkIns.map(\.waist) == [89, 88])
         }
 
         /// "Up 3 since August" on Body, and this month's on Progress, for the one score.
@@ -169,6 +189,24 @@ extension LiftCoreSuites {
             tape.bodyFatPercent = 18.5
             let entered = try Self.proportions(try Self.setUp({ _ in }, [tape]))
             #expect(entered.bodyFat == BodyFatView(percent: 18.5, source: "entered") && entered.ffmi?.estimated == false)
+        }
+
+        /// Made even for height, which only shows on somebody who isn't 180 cm.
+        @Test func ffmiIsTheOneMadeEvenForHeight() throws {
+            let tape = BodyMeasurements(day: Today.december(10), weightKg: 80, bodyFatPercent: 18.5)
+            let app = try Self.setUp({ $0.heightCm = 165 }, [tape])
+            let ffmi = try #require(try Self.proportions(app).ffmi)
+            let lean = 80 * (1 - 0.185) / (1.65 * 1.65)
+            #expect(abs(ffmi.value - (lean + 6.3 * (1.8 - 1.65))) < 1e-9)
+        }
+
+        /// The page and the tape's sheet can each be the process's first call.
+        @Test func theFirstCallClosesAnOldSession() throws {
+            let open = BridgeJSON.string(MeasurementRequest(save: false, id: nil, changed: nil, text: nil, draft: nil))
+            try Self.expectClosesAnOldSession([
+                ("Body", { _ = try Self.body($0, at: $1) }),
+                ("the tape", { _ = try $0.measurementJSON(requestJSON: open, nowMillis: $1, zoneID: Today.oslo) }),
+            ])
         }
 
         /// One that isn't a photo at all is counted: nothing has read it.

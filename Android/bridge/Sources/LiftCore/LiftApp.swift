@@ -238,8 +238,8 @@ public final class LiftApp {
     private func save(measured records: OnboardingRecords, over earlier: [BodyMeasurements], _ before: ReadState, _ moment: Moment)
         throws(LiftCoreError)
     {
-        let first = earlier.first { $0.day == moment.today }
-        let last = before.measurements.first { $0.day == moment.today }
+        let first = earlier.last { $0.day == moment.today }
+        let last = before.measurements.last { $0.day == moment.today }
         let given = OnboardingCompletion.measurements(
             weightKg: records.bodyweightKg, waistCm: records.waistCm, shouldersCm: records.shouldersCm, on: moment.today, over: first)
         if var measurements = given ?? first {

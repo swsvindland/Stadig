@@ -154,7 +154,8 @@ struct MeasurementRequest: Codable, Equatable {
     var save: Bool
     /// To open one that's kept. Nil with no draft either: a new one.
     var id: String?
-    /// The field `text` was typed in, by its name in the draft.
+    /// The field `text` was typed in, by its name in the draft. Sent once for what was typed, ahead of the Save: sent along with each Save, a
+    /// refused one is refused anew, and holds every one of them.
     var changed: String?
     /// As typed, read whole by `TypedNumber`; nothing typed clears it.
     var text: String?
@@ -166,7 +167,7 @@ struct MeasurementRequest: Codable, Equatable {
 struct MeasurementDraftView: Codable, Equatable {
     /// What it's saved under, made when the sheet opened, so that saving twice writes one row.
     var id: String
-    /// The person's to pick. One ahead of today is held to it.
+    /// The person's to pick. One picked ahead of today is held to it; one that was kept ahead, further east, stays.
     var day: String
     /// Each size as it's stored, in centimetres, kilograms and percent, by its name (`MeasurementField`). One that wasn't measured isn't
     /// there. Swift's to change, a typed one by `changed`.
@@ -177,7 +178,7 @@ struct MeasurementScreen: Codable, Equatable {
     var draft: MeasurementDraftView
     /// Whether it has never been saved: there's nothing to delete then.
     var isNew: Bool
-    /// In the sheet's order. One from before both sides were measured is there only while it has a value.
+    /// In the sheet's order. One from before both sides were measured is there only for a check-in that has it, emptied since or not.
     var fields: [MeasurementFieldView]
     /// Moves each time there is something to say of a refused one: it was refused, or held a Save.
     var refusedNews: Int
@@ -313,7 +314,9 @@ extension MeasurementDraftView {
         for (name, value) in values where MeasurementField(rawValue: name) == nil || !value.isFinite {
             throw .invalidRequest("Not a size of the tape's: '\(name)' at \(value)")
         }
-        let day = min(try LiftApp.day(day, "check-in"), today)
+        let picked = try LiftApp.day(day, "check-in")
+        // One kept further east can have tomorrow's day here. It's only a day that's picked now that can't be ahead.
+        let day = picked == stored?.day ? picked : min(picked, today)
         var measurements = stored ?? BodyMeasurements(id: id, day: day)
         measurements.day = day
         for field in MeasurementField.allCases { measurements[keyPath: field.path] = values[field.rawValue] }
@@ -323,11 +326,12 @@ extension MeasurementDraftView {
 
 extension MeasurementScreen {
     init(
-        _ measurements: BodyMeasurements, isNew: Bool, refusals: LiftApp.Refusals, units: UnitPreference, today: Day, done: AppStatus?
+        _ measurements: BodyMeasurements, stored: BodyMeasurements?, refusals: LiftApp.Refusals, units: UnitPreference, today: Day,
+        done: AppStatus?
     ) {
         self.init(
-            draft: MeasurementDraftView(measurements), isNew: isNew,
-            fields: MeasurementField.allCases.filter { !$0.isUnsided || measurements[keyPath: $0.path] != nil }.map { field in
+            draft: MeasurementDraftView(measurements), isNew: stored == nil,
+            fields: MeasurementField.allCases.filter { $0.isOffered(in: measurements, over: stored) }.map { field in
                 MeasurementFieldView(
                     field: field.rawValue, value: field.shown(in: measurements, units), refused: refusals.numbers.contains(RefusedNumber(field)))
             },

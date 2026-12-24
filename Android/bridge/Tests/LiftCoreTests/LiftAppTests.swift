@@ -208,6 +208,21 @@ extension LiftCoreSuites {
             }
         }
 
+        /// Two of the day in the store before setup: it goes over the later one, which is the day's latest, and leaves the other.
+        @Test func setupGoesOverTheDaysLatestMeasurement() throws {
+            let app = try LiftApp(path: "", inMemory: true)
+            let morning = BodyMeasurements(day: Self.december12, waistCm: 91, hipsCm: 96)
+            let evening = BodyMeasurements(day: Self.december12, neckCm: 40, waistCm: 90)
+            for (measurements, hours) in [(morning, 3.0), (evening, 1)] {
+                try app.database.save([MeasurementRecord(measurements, updatedAt: Self.noonDate.addingTimeInterval(-3600 * hours))])
+            }
+            var answers = Self.answers
+            answers.waistCm = 84
+            #expect(try Self.finish(app, answers).onboarded)
+            let kept = try app.database.all(MeasurementRecord.self).map(\.measurements)
+            #expect(kept.map(\.id) == [evening.id, morning.id] && kept.map(\.waistCm) == [84, 91] && kept.map(\.neckCm) == [40, nil])
+        }
+
         /// A weight and the rest of a day's tape, in the store before setup (from the family, or a finish that was cut off): setup sets what it
         /// asked for and leaves the rest.
         @Test func setupLeavesTheRestOfTheDaysMeasurementAlone() throws {
