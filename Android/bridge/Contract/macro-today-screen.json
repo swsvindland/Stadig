@@ -1,0 +1,124 @@
+{
+  "day" : "2026-12-16",
+  "hero" : {
+    "calories" : 336,
+    "eaten" : 1240,
+    "fraction" : 0.8472727272727273,
+    "macros" : [
+      {
+        "fraction" : 0.7777777777777778,
+        "grams" : 40,
+        "kind" : "protein",
+        "leftToSay" : 40,
+        "reading" : "left",
+        "target" : 180
+      },
+      {
+        "fraction" : 0.8636363636363636,
+        "grams" : 30,
+        "kind" : "carbs",
+        "leftToSay" : 30,
+        "reading" : "left",
+        "target" : 220
+      },
+      {
+        "fraction" : 1,
+        "grams" : 5,
+        "kind" : "fat",
+        "leftToSay" : 0,
+        "reading" : "over",
+        "target" : 60
+      }
+    ],
+    "note" : "Your own targets. The weekly check-in keeps learning your maintenance and leaves them as they are.",
+    "planned" : 624,
+    "reading" : "left",
+    "target" : 2200
+  },
+  "place" : {
+    "kind" : "phase",
+    "label" : "Cut",
+    "number" : 1,
+    "of" : 4
+  },
+  "week" : {
+    "average" : {
+      "kcal" : 1981,
+      "logged" : 1,
+      "planned" : 2,
+      "protein" : 157,
+      "proteinTarget" : 180
+    },
+    "days" : [
+      {
+        "day" : "2026-12-14",
+        "eaten" : 2180,
+        "eatenShare" : 0.8074074074074075,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "past",
+        "totalShare" : 0.8074074074074075
+      },
+      {
+        "day" : "2026-12-15",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "past",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-16",
+        "eaten" : 1240,
+        "eatenShare" : 0.45925925925925926,
+        "planned" : 624,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "today",
+        "totalShare" : 0.6903703703703704
+      },
+      {
+        "day" : "2026-12-17",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "planned" : 1900,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "ahead",
+        "totalShare" : 0.7037037037037037
+      },
+      {
+        "day" : "2026-12-18",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-19",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "ahead",
+        "totalShare" : 0
+      },
+      {
+        "day" : "2026-12-20",
+        "eaten" : 0,
+        "eatenShare" : 0,
+        "target" : 2200,
+        "targetShare" : 0.8148148148148148,
+        "timing" : "ahead",
+        "totalShare" : 0
+      }
+    ],
+    "line" : {
+      "kcal" : 2200,
+      "kind" : "one"
+    }
+  }
+}

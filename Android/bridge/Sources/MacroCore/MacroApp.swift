@@ -185,6 +185,16 @@ public final class MacroApp {
         var zone: TimeZone
 
         var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
+
+        /// The records as NutritionEngine takes them for `moment`, without what Stadig Lift publishes on iOS: no training calendar
+        /// and no strength or measurements until the Android apps share them. Nil without a profile.
+        func macroState(_ moment: Moment) -> MacroState? {
+            guard let profile else { return nil }
+            return MacroState(
+                profile: profile, settings: settings, entries: foodLog.all, weighIns: weighIns, dayStatus: dayStatus, plan: plan,
+                lifeModes: lifeModes, calendar: nil, lift: nil, checkIns: checkIns, supplements: supplements,
+                supplementLogs: supplementLogs, water: water, fasts: fasts, today: moment.today, now: moment.now)
+        }
     }
 
     /// The first read, and the analysis again once the day in the zone has moved, the zone has, or food logged for later has
@@ -262,17 +272,9 @@ public final class MacroApp {
         return saved
     }
 
-    /// The analysis iOS makes of the same records, without what Stadig Lift publishes there: no training calendar and no
-    /// strength or measurements until the Android apps share them. Nil without a profile.
+    /// The analysis iOS makes of the same records. Nil without a profile.
     private func analysis(of state: ReadState, _ moment: Moment) -> MacroAnalysis? {
-        guard let profile = state.profile else { return nil }
-        return MacroAnalyst.analyse(
-            MacroState(
-                profile: profile, settings: state.settings, entries: state.foodLog.all, weighIns: state.weighIns, dayStatus: state.dayStatus,
-                plan: state.plan, lifeModes: state.lifeModes, calendar: nil, lift: nil, checkIns: state.checkIns,
-                supplements: state.supplements, supplementLogs: state.supplementLogs, water: state.water, fasts: state.fasts,
-                today: moment.today, now: moment.now),
-            calendar: moment.calendar)
+        state.macroState(moment).map { MacroAnalyst.analyse($0, calendar: moment.calendar) }
     }
 
     func all<Record: StoredRecord>(_ type: Record.Type) throws(MacroCoreError) -> [Record] {

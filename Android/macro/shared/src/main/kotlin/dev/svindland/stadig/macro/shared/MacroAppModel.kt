@@ -147,6 +147,12 @@ class MacroAppModel(
         }
     }
 
+    /** Today, with the clock and zone of now. */
+    suspend fun today(): BridgeResult<MacroTodayScreen> {
+        val id = knownZone()
+        return bridge.today(clock(), id)
+    }
+
     /** Setup's screen for [request], with the clock and zone of now. */
     suspend fun onboarding(request: MacroOnboardingRequest): BridgeResult<MacroOnboardingScreen> {
         val id = knownZone()

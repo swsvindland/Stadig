@@ -4,14 +4,11 @@ import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -41,10 +38,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.toSize
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -389,31 +384,31 @@ class OnboardingStepsTest {
     fun atTwiceTheFontTheWelcomeIsNotCutOff() {
         host("welcome", fontScale = 2f)
         waitFor("onboarding.getStarted")
-        assertNothingIsCut(atLeast = 8)
+        rule.assertNothingIsCut(atLeast = 8)
     }
 
     @Test
     fun atTwiceTheFontAboutYouIsNotCutOff() {
         host("about", fontScale = 2f)
         waitFor("onboarding.goal.leaner")
-        assertNothingIsCut(atLeast = 20)
+        rule.assertNothingIsCut(atLeast = 20)
     }
 
     @Test
     fun atTwiceTheFontTheWeightAndItsRefusalAreNotCutOff() {
         host("weight", fontScale = 2f)
         waitFor("onboarding.weight")
-        assertNothingIsCut(atLeast = 4)
+        rule.assertNothingIsCut(atLeast = 4)
         tag("onboarding.weight").performTextInput("8")
         waitUntil { tag("onboarding.continue").assertIsNotEnabled() }
-        assertNothingIsCut(atLeast = 4)
+        rule.assertNothingIsCut(atLeast = 4)
     }
 
     @Test
     fun atTwiceTheFontTheStartIsNotCutOff() {
         host("weight", fontScale = 2f)
         reachTheStart()
-        assertNothingIsCut(atLeast = 8)
+        rule.assertNothingIsCut(atLeast = 8)
     }
 
     /**
@@ -451,64 +446,8 @@ class OnboardingStepsTest {
             ?.joinToString { it.text }
             .orEmpty()
 
-    /**
-     * Every text on the page, brought into view where it scrolls, is laid out whole and none of it is hidden by what holds it.
-     * [atLeast] is how many there are to find, so a page that drew nothing doesn't pass.
-     */
-    private fun assertNothingIsCut(atLeast: Int) {
-        rule.waitForIdle()
-        val texts = rule.onAllNodes(hasLayout, useUnmergedTree = true)
-        val count = texts.fetchSemanticsNodes().size
-        assertTrue("Only $count texts on the page", count >= atLeast)
-        val page = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        repeat(count) { index ->
-            val text = texts[index]
-            if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
-            val node = text.fetchSemanticsNode()
-            val results = mutableListOf<TextLayoutResult>()
-            val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-            assertTrue("A text's layout can't be read", read != null && read(results))
-            for (layout in results) {
-                val said = layout.layoutInput.text.text
-                assertFalse("'$said' is cut off", isCut(layout))
-                val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
-                val shown = node.boundsInRoot
-                assertFalse(
-                    "'$said' is hidden in part: $shown of $whole",
-                    shown.width < whole.width - 1f || shown.height < whole.height - 1f,
-                )
-                assertTrue(
-                    "'$said' runs off the page: $whole in $page",
-                    whole.left >= page.left && whole.right <= page.right,
-                )
-            }
-        }
-    }
-
-    /**
-     * Whether a laid-out text lost any of itself: it ran past its lines' limit or its height, a line is wider than the paragraph
-     * it is in (SessionPageTest in Stadig Lift says why not `hasVisualOverflow`), or the paragraph is wider than the room it was
-     * given, which is how a styled text that doesn't wrap is laid out.
-     */
-    private fun isCut(layout: TextLayoutResult): Boolean {
-        val paragraph = layout.multiParagraph
-        val room = layout.layoutInput.constraints.maxWidth
-        return layout.didOverflowHeight ||
-            paragraph.didExceedMaxLines ||
-            paragraph.width > room + 0.5f ||
-            (0 until layout.lineCount).any { layout.getLineRight(it) > paragraph.width + 0.5f }
-    }
-
-    /** Whether the node is inside something that scrolls vertically. */
-    private fun isScrolled(node: SemanticsNode): Boolean =
-        generateSequence(node.parent) { it.parent }.any {
-            it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
-        }
-
     private companion object {
         const val FOOTER = "Every morning from here"
         const val REFUSAL = "That doesn't look like a weight in kg."
-
-        val hasLayout = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
     }
 }

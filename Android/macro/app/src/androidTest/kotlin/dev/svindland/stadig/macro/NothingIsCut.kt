@@ -1,0 +1,72 @@
+package dev.svindland.stadig.macro
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.toSize
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+
+/**
+ * Every text on the page, brought into view where it scrolls, is laid out whole and none of it is hidden by what holds it.
+ * [atLeast] is how many there are to find, so a page that drew nothing doesn't pass.
+ */
+fun ComposeTestRule.assertNothingIsCut(atLeast: Int) {
+    waitForIdle()
+    val texts = onAllNodes(hasLayout, useUnmergedTree = true)
+    val count = texts.fetchSemanticsNodes().size
+    assertTrue("Only $count texts on the page", count >= atLeast)
+    val page = onRoot().fetchSemanticsNode().boundsInRoot
+    repeat(count) { index ->
+        val text = texts[index]
+        if (isScrolled(text.fetchSemanticsNode())) text.performScrollTo()
+        val node = text.fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("A text's layout can't be read", read != null && read(results))
+        for (layout in results) {
+            val said = layout.layoutInput.text.text
+            assertFalse("'$said' is cut off", isCut(layout))
+            val whole = Rect(node.layoutInfo.coordinates.positionInRoot(), node.size.toSize())
+            val shown = node.boundsInRoot
+            assertFalse(
+                "'$said' is hidden in part: $shown of $whole",
+                shown.width < whole.width - 1f || shown.height < whole.height - 1f,
+            )
+            assertTrue(
+                "'$said' runs off the page: $whole in $page",
+                whole.left >= page.left && whole.right <= page.right,
+            )
+        }
+    }
+}
+
+private val hasLayout = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+
+/**
+ * Whether a laid-out text lost any of itself: it ran past its lines' limit or its height, a line is wider than the paragraph it
+ * is in (SessionPageTest in Stadig Lift says why not `hasVisualOverflow`), or the paragraph is wider than the room it was given,
+ * which is how a styled text that doesn't wrap is laid out.
+ */
+private fun isCut(layout: TextLayoutResult): Boolean {
+    val paragraph = layout.multiParagraph
+    val room = layout.layoutInput.constraints.maxWidth
+    return layout.didOverflowHeight ||
+        paragraph.didExceedMaxLines ||
+        paragraph.width > room + 0.5f ||
+        (0 until layout.lineCount).any { layout.getLineRight(it) > paragraph.width + 0.5f }
+}
+
+/** Whether the node is inside something that scrolls vertically. */
+private fun isScrolled(node: SemanticsNode): Boolean =
+    generateSequence(node.parent) { it.parent }.any {
+        it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+    }

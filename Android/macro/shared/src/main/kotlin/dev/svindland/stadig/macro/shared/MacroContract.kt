@@ -103,6 +103,164 @@ data class MacroShare(
 )
 
 /**
+ * Today for a moment: the day (as "2026-12-14"), where it is in the plan, what's left of it, and its week. Every number is
+ * rounded, and every choice made, by Swift (`TodayFacts.swift`); [MacroTodayText] words them.
+ */
+@Serializable
+data class MacroTodayScreen(
+    val day: String,
+    val place: MacroTodayPlace,
+    val hero: MacroTodayHero,
+    val week: MacroTodayWeek,
+)
+
+/** Where the day is in the plan, or whose targets it has: what's said after the date. */
+@Serializable
+data class MacroTodayPlace(
+    /** One of [MacroTodayPlaces]. */
+    val kind: String,
+    /** The phase's name, "Cut"; only a phase has one. */
+    val label: String?,
+    /** The assessment's day or the phase's week, and how many there are; null for the rest. */
+    val number: Int?,
+    val of: Int?,
+)
+
+/** The kinds of [MacroTodayPlace]. */
+object MacroTodayPlaces {
+    /** Nothing to say but the date. */
+    const val NONE = "none"
+    const val OWN_TARGETS = "ownTargets"
+    const val ASSESSMENT = "assessment"
+
+    /** The assessment with no count of its days. */
+    const val ASSESSING = "assessing"
+    const val PHASE = "phase"
+    const val MINI_CUT_MAINTENANCE = "miniCutMaintenance"
+    const val DIET_BREAK = "dietBreak"
+    const val DELOAD_WEEK = "deloadWeek"
+    const val CRUNCH = "crunch"
+    const val ILL = "ill"
+    const val VACATION = "vacation"
+}
+
+/** What a number of today's is: left of a target, over it, or without one the day's own. */
+object MacroReadings {
+    const val LEFT = "left"
+    const val OVER = "over"
+    const val EATEN = "eaten"
+
+    /** Some of it is for later. A macro without a target is always this. */
+    const val LOGGED = "logged"
+}
+
+/** What's left today: calories, then each macro. */
+@Serializable
+data class MacroTodayHero(
+    /** Left of the target or over it; the day's own without a target. */
+    val calories: Int,
+    /** One of [MacroReadings]. */
+    val reading: String,
+    val eaten: Int,
+    /** Food logged for later; null when there's none to say. */
+    val planned: Int?,
+    /** Null without a target to draw a ruler to, and [fraction] with it: how much of it is counted, 0 to 1. */
+    val target: Int?,
+    val fraction: Double?,
+    /** The targets' own note, while they aren't the phase's. */
+    val note: String?,
+    /** Protein, carbs and fat; protein alone while the other two are off. */
+    val macros: List<MacroTodayGrams>,
+)
+
+/** One macro in whole grams. */
+@Serializable
+data class MacroTodayGrams(
+    /** One of [MacroKinds]. */
+    val kind: String,
+    /** Left of the target or over it; the day's own without a target. */
+    val grams: Int,
+    /** One of [MacroReadings]. */
+    val reading: String,
+    /** What's left as a screen reader says it, never below 0; null without a target. */
+    val leftToSay: Int?,
+    val target: Int?,
+    /** How much of the target is counted, 0 to 1; 0 without one. */
+    val fraction: Double,
+)
+
+/** The kinds of [MacroTodayGrams]. */
+object MacroKinds {
+    const val PROTEIN = "protein"
+    const val CARBS = "carbs"
+    const val FAT = "fat"
+}
+
+/** The week under way: a ruler for each day, Monday to Sunday, and the week's average day. */
+@Serializable
+data class MacroTodayWeek(
+    val line: MacroWeekLine,
+    val days: List<MacroWeekDay>,
+    /** Null until a day says something. */
+    val average: MacroWeekAverage?,
+)
+
+/** What the line across the week's rulers is. */
+@Serializable
+data class MacroWeekLine(
+    /** One of [MacroWeekLines]. */
+    val kind: String,
+    /** The one target. */
+    val kcal: Int?,
+)
+
+/** The kinds of [MacroWeekLine]. */
+object MacroWeekLines {
+    const val NONE = "none"
+
+    /** One target all week. */
+    const val ONE = "one"
+    const val EACH_DAY = "eachDay"
+}
+
+/** One day of the week. Its shares are of its ruler's height, 0 to 1, on one scale all week. */
+@Serializable
+data class MacroWeekDay(
+    val day: String,
+    /** One of [MacroTimings]. */
+    val timing: String,
+    val eaten: Int,
+    /** Still to come; null when there's none to say. */
+    val planned: Int?,
+    val target: Int?,
+    /** What's eaten, above 0 once anything is, however little [eaten] rounds to. */
+    val eatenShare: Double,
+    /** What's eaten and still to come. */
+    val totalShare: Double,
+    /** Where the target's line goes. */
+    val targetShare: Double?,
+)
+
+/** When a [MacroWeekDay] is. */
+object MacroTimings {
+    const val PAST = "past"
+    const val TODAY = "today"
+    const val AHEAD = "ahead"
+}
+
+/** The week's average day, over the days that say something. */
+@Serializable
+data class MacroWeekAverage(
+    val kcal: Int,
+    /** How many of its days are over and logged, and how many still planned. */
+    val logged: Int,
+    val planned: Int,
+    val protein: Int,
+    /** Null when those days had no protein target. */
+    val proteinTarget: Int?,
+)
+
+/**
  * The debug entry: which of iOS's launch arguments fill an empty store. [sample] is the sample person, without whom the others do
  * nothing; what each does is Swift's `MacroDebugSeed`.
  */

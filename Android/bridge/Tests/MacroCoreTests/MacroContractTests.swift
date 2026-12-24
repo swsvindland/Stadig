@@ -62,6 +62,24 @@ extension MacroCoreSuites {
             #expect(try keys("macro-onboarding-start.json")["start"] != nil)
         }
 
+        @Test func todayMatchesTheContract() throws {
+            try check(MacroTodayScreen.contractPlanned, against: "macro-today-screen.json")
+            // Every optional is present in the file, so Kotlin's mirror has to name each of them.
+            let screen = try keys("macro-today-screen.json")
+            let hero = try #require(screen["hero"] as? [String: Any])
+            #expect(["planned", "target", "fraction", "note"].allSatisfy { hero[$0] != nil })
+            let place = try #require(screen["place"] as? [String: Any])
+            #expect(["label", "number", "of"].allSatisfy { place[$0] != nil })
+            let week = try #require(screen["week"] as? [String: Any])
+            #expect((week["line"] as? [String: Any])?["kcal"] != nil && (week["average"] as? [String: Any])?["proteinTarget"] != nil)
+        }
+
+        @Test func todaysFirstDayMatchesTheContract() throws {
+            try check(MacroTodayScreen.contractFirstDay, against: "macro-today-first-day.json")
+            let screen = try keys("macro-today-first-day.json")
+            #expect((screen["week"] as? [String: Any])?["average"] == nil, "left out, not null")
+        }
+
         @Test func theDebugSeedMatchesTheContract() throws {
             try check(MacroDebugSeed.contractPlanInPounds, against: "macro-debug-seed.json")
         }
@@ -99,4 +117,46 @@ extension MacroOnboardingScreen {
         let records = try OnboardingRecords(.contractPerson, now: MacroCoreSuites.MacroAppTests.date(MacroCoreSuites.MacroAppTests.now))
         return MacroOnboardingScreen(step: step, records: records, today: MacroCoreSuites.MacroAppTests.monday)
     }
+}
+
+extension MacroTodayScreen {
+    /// Wednesday, December 16, 2026 in a cut's first week, with dinner logged for later and Thursday's lunch ahead:
+    /// `macro-today-screen.json`, and Kotlin's fixture too. A phase's targets have no note; this one has, so that the file names
+    /// every field.
+    static let contractPlanned: MacroTodayScreen = {
+        let zone = Calendar.current
+        let days = WeekDesk.days(of: MacroCoreSuites.MacroAppTests.monday)
+        func food(_ kcal: Double, _ protein: Double, _ carbs: Double, _ fat: Double, on day: Day, at hour: Int) -> FoodEntry {
+            FoodEntry(
+                date: day.at(hour: hour, minute: 0, calendar: zone), day: day, name: "Food", amountLabel: "1",
+                nutrients: Nutrients(kcal: kcal, protein: protein, carbs: carbs, fat: fat), source: .quickAdd, updatedAt: day.date())
+        }
+        let entries = [
+            food(2_180, 160, 230, 62, on: days[0], at: 12), food(1_240, 95, 130, 38, on: days[2], at: 9),
+            food(624, 45, 60, 27, on: days[2], at: 19), food(1_900, 170, 190, 50, on: days[3], at: 12),
+        ]
+        let targets = DailyTargets(mode: .own, kcal: 2_200, protein: 180, carbs: 220, fat: 60, note: Targets.ownNote)
+        let now = days[2].at(hour: 15, minute: 0, calendar: zone)
+        let week = WeekLog(entries: entries, targets: Dictionary(uniqueKeysWithValues: days.map { ($0, targets) }), maintenance: 2_600)
+        return MacroTodayScreen(
+            day: days[2].iso, place: MacroTodayPlace(.phase("Cut", week: 1, of: 4)),
+            hero: MacroTodayHero(
+                TodayHeroFacts(
+                    targets: targets, intake: DayIntake(entries.filter { $0.day == days[2] }, doses: [], now: now), showAllMacros: true)),
+            week: MacroTodayWeek(WeekCardFacts(WeekDesk.board(week, week: days[0], now: now, calendar: zone))))
+    }()
+
+    /// The first day of the assessment, on a Monday with nothing logged: `macro-today-first-day.json`, and Kotlin's fixture too.
+    static let contractFirstDay: MacroTodayScreen = {
+        let monday = MacroCoreSuites.MacroAppTests.monday
+        let targets = DailyTargets(
+            mode: .assessment, kcal: nil, protein: 150, carbs: nil, fat: nil,
+            note: "Eat as you normally do and log everything. No deficit or surplus yet.")
+        let week = WeekLog(
+            entries: [], targets: Dictionary(uniqueKeysWithValues: WeekDesk.days(of: monday).map { ($0, targets) }), maintenance: 2_670)
+        return MacroTodayScreen(
+            day: monday.iso, place: MacroTodayPlace(.assessment(day: 1, of: 21)),
+            hero: MacroTodayHero(TodayHeroFacts(targets: targets, intake: DayIntake(eaten: .zero, later: .zero), showAllMacros: true)),
+            week: MacroTodayWeek(WeekCardFacts(WeekDesk.board(week, week: monday, now: monday.at(hour: 9, minute: 0)))))
+    }()
 }

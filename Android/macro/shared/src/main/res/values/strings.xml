@@ -16,4 +16,68 @@
         <item quantity="one">It sharpens as you log and weigh in over %1$d day.</item>
         <item quantity="other">It sharpens as you log and weigh in over %1$d days.</item>
     </plurals>
+
+    <!-- The macros, wherever one is named. -->
+    <string name="macro_protein">Protein</string>
+    <string name="macro_carbs">Carbs</string>
+    <string name="macro_fat">Fat</string>
+    <!-- A number and its unit as a screen reader says them, one phrase: "2,670 kcal a day", "150 g". -->
+    <string name="number_with_unit">%1$s %2$s</string>
+    <!-- Two parts of a sentence put together from what there is to say; a third joins the two. -->
+    <string name="list_joined">%1$s, %2$s</string>
+
+    <!-- Today's eyebrow (TodayModel.swift): the date, then where the plan is, "Wed, Nov 11 · Cut, week 1 of 4". -->
+    <string name="today_eyebrow">%1$s · %2$s</string>
+    <string name="today_own_targets">Your targets</string>
+    <string name="today_assessment">Assessment</string>
+    <string name="today_assessment_day">Assessment, day %1$d of %2$d</string>
+    <!-- %1$s is the phase's name, "Cut". -->
+    <string name="today_phase">%1$s, week %2$d of %3$d</string>
+    <string name="today_mini_cut_maintenance">Mini-cut, maintenance week</string>
+    <string name="today_diet_break">Diet break</string>
+    <string name="today_deload_week">Deload week</string>
+    <string name="today_crunch">Crunch</string>
+    <string name="today_ill">Ill</string>
+    <string name="today_vacation">Vacation</string>
+
+    <!-- Today's hero (TodayHero.swift). These stand beside the day's calories. -->
+    <string name="today_kcal_left">kcal left</string>
+    <string name="today_kcal_over">kcal over</string>
+    <string name="today_kcal_eaten">kcal eaten</string>
+    <string name="today_kcal_logged">kcal logged</string>
+    <!-- Under the ruler, in calories; planned is food logged for later. -->
+    <string name="today_eaten">%1$s eaten</string>
+    <string name="today_eaten_planned">%1$s eaten · %2$s planned</string>
+    <string name="today_target">%1$s target</string>
+    <!-- These stand beside a macro's grams. -->
+    <string name="today_grams">g</string>
+    <string name="today_grams_left">g left</string>
+    <string name="today_grams_over">g over</string>
+    <!-- A macro as a screen reader says it, after its name. -->
+    <string name="today_grams_left_of">%1$d g left of %2$d g</string>
+    <string name="today_grams_logged">%1$d g logged</string>
+
+    <!-- Today's week (ThisWeekCard.swift). The first two say what the line across the days is, in calories. -->
+    <string name="today_week_line">Line is %1$s target</string>
+    <string name="today_week_lines">Lines are each day\'s target</string>
+    <!-- A day as a screen reader says it, in parts: "Monday, 2,180 kcal, target 2,200", "Today, 599 kcal so far, 640 planned". -->
+    <string name="today_week_today">Today</string>
+    <string name="today_week_eaten">%1$s kcal</string>
+    <string name="today_week_nothing_logged">nothing logged</string>
+    <string name="today_week_so_far">%1$s kcal so far</string>
+    <string name="today_week_and_planned">%1$s planned</string>
+    <string name="today_week_planned">%1$s kcal planned</string>
+    <string name="today_week_nothing_yet">nothing yet</string>
+    <string name="today_week_target">target %1$s</string>
+    <!-- Under the week's average day: %1$s is the days it's over, "2 logged, 5 planned". -->
+    <string name="today_week_a_day">a day · %1$s</string>
+    <plurals name="today_week_days_logged">
+        <item quantity="one">%1$d logged</item>
+        <item quantity="other">%1$d logged</item>
+    </plurals>
+    <plurals name="today_week_days_planned">
+        <item quantity="one">%1$d planned</item>
+        <item quantity="other">%1$d planned</item>
+    </plurals>
+    <string name="today_week_a_day_of">a day, of %1$d g</string>
 </resources>

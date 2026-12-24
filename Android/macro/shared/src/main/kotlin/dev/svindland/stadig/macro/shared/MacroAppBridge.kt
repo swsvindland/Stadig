@@ -24,6 +24,14 @@ interface MacroAppBridge {
         zoneId: String,
     ): BridgeResult<MacroAppStatus>
 
+    /**
+     * Today: what's left of its calories and macros, where the plan is, and the week. Reading may save what [status] may.
+     */
+    suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTodayScreen>
+
     /** Setup's screen for [request]. Saves nothing. */
     suspend fun onboarding(
         request: MacroOnboardingRequest,
@@ -75,6 +83,12 @@ class RealMacroAppBridge(
         zoneId: String,
     ): BridgeResult<MacroAppStatus> =
         swiftCall(TAG) { bridgeJson<MacroAppStatus>(app.use { it.statusJSON(nowMillis, zoneId) }) }
+
+    override suspend fun today(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTodayScreen> =
+        swiftCall(TAG) { bridgeJson<MacroTodayScreen>(app.use { it.todayJSON(nowMillis, zoneId) }) }
 
     override suspend fun onboarding(
         request: MacroOnboardingRequest,

@@ -50,14 +50,16 @@
     <string name="onboarding_kcal_a_day">kcal a day</string>
     <!-- Beside a macro's grams. -->
     <string name="onboarding_grams">g</string>
-    <string name="macro_protein">Protein</string>
-    <string name="macro_carbs">Carbs</string>
-    <string name="macro_fat">Fat</string>
     <!-- After a macro's name, its part of the calories: "Protein · 22%". -->
     <string name="onboarding_macro_share">%1$s · %2$s</string>
-    <!-- A number and its unit as a screen reader says them, one phrase: "2,670 kcal a day", "150 g". -->
-    <string name="number_with_unit">%1$s %2$s</string>
 
-    <!-- Today (TodayView.swift). -->
+    <!-- Today (TodayView.swift, TodayHero.swift, ThisWeekCard.swift); the sentences with numbers in them are :macro:shared's. -->
     <string name="today_title">Today</string>
+    <string name="today_problem">Couldn\'t load Today.</string>
+    <!-- What a screen reader calls the calories' ruler, before how full it is. -->
+    <string name="today_calories_logged">Calories logged</string>
+    <string name="today_this_week">This week</string>
+    <!-- These stand beside the week's average day. -->
+    <string name="today_week_kcal">kcal</string>
+    <string name="today_week_protein">g protein</string>
 </resources>
