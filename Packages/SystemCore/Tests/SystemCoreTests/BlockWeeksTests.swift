@@ -127,6 +127,24 @@ struct BlockWeeksTests {
         }
     }
 
+    @Test("A damaged block's weeks are worked out as quickly as any: one ending in the year 999,999, one with no loading weeks")
+    func damaged() {
+        let end = Day(year: 999_999, month: 12, day: 31)
+        let start = day(11, 2)
+        let block = TrainingBlock(kind: .standard, start: start, loadingWeeks: 5, endOverride: end)
+        #expect(block.weeks.map(\.week) == loading(5) + [.deload] && block.weeks.last?.range == DayRange(day(12, 7), end))
+        #expect(block.weeksTotal == 6 && block.weekNumber(on: start) == 1 && block.weekNumber(on: end) == 6)
+        let assessment = TrainingBlock(kind: .assessment, start: start, loadingWeeks: 4, deloadWeeks: 0, endOverride: end)
+        #expect(assessment.weeksTotal == 4 && assessment.weeks.last?.range == DayRange(day(11, 23), end))
+        // Read from a record, a block's numbers aren't the initialiser's: its days are one week still.
+        for loadingWeeks in [0, -3] {
+            var none = TrainingBlock(kind: .standard, start: start, loadingWeeks: 1)
+            none.loadingWeeks = loadingWeeks
+            none.deloadStart = day(11, 9)
+            #expect(none.weeksTotal == 2 && none.weeks.map(\.range.count) == [7, 7], "\(loadingWeeks) loading weeks")
+        }
+    }
+
     @Test("A block a replan cut short ends in the week it had got to, and one with no days left has no weeks")
     func cutShort() {
         var block = TrainingBlock(kind: .standard, start: day(11, 2), loadingWeeks: 5)

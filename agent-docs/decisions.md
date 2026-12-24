@@ -2,6 +2,10 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **A block's weeks on Plan, each once** (2026-12-24, `claude/plan-weeks`). You said to fix the doubled week; these are the calls inside that. How it works is in `docs/lift.md` (Blocks run Monday to Sunday).
+  - **The last loading week holds the days a block gained**, so five weeks and a deload from a Friday read "of 6", not 7, and one bar can stand for ten days, or for a whole trip. Why: those days are trained as that week.
+  - **The program desk's calendar keeps seven days to a row**, each row named for the first week in it that no row above has named. So a deload that sits inside one row goes unnamed.
+  - **Open, known to be wrong:** after an early deload the desk still has a column for each loading week the block never got to. Plan leaves them out.
 - **No index on `RecordRow`; the store remembers rows instead** (2026-12-23, `claude/record-row-ids`). You chose this over the index once it was tested. Don't add one, or change the model's hash for speed, without reading this.
   - **`#Index` alone never reaches a store people already have.** Indexes aren't part of a model's version hash (Apple's `NSEntityDescription.indexes`), so Core Data sees no change and builds one only in a new file.
   - **Forcing it makes CloudKit start again.** A hash change with a lightweight stage migrates well on the device: 13,183 records read back the same, and 60 migrations killed partway all reopened whole. But Core Data's mirroring keeps the model's hashes too, and on a synced store it then dropped the zone's change token and marked the zone for import, so every device, Watches included, would fetch years of records again. The same store opened with today's model kept its token.

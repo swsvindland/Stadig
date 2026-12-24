@@ -29,7 +29,8 @@ struct PlanningTests {
         let block = BlockScheduler.aligned(TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 6), loadingWeeks: 5))
         func said(on day: Int, away: [DayRange] = []) -> [String] {
             let strip = WeekStrip(block: block, today: Day(year: 2026, month: 12, day: day), vacations: away)
-            return block.weeks.map { "\(strip.label($0.week)) \(strip.state($0))" }
+            #expect(strip.bars.filter(\.current).count == 1)
+            return strip.bars.map { "\(strip.label($0)) \($0.state)" }
         }
         #expect(said(on: 1) == ["Week 1 Done", "Week 2 Done", "Week 3 Done", "Week 4 Now", "Week 5 Heaviest", "Deload  "])
         for day in 11...13 {
@@ -41,6 +42,19 @@ struct PlanningTests {
         // Two days away in week 5's last three are week 5's, not the deload's.
         let away = DayRange(Day(year: 2026, month: 12, day: 11), Day(year: 2026, month: 12, day: 12))
         #expect(said(on: 1, away: [away]).suffix(2) == ["Week 5 Away", "Deload  "])
+        // The count over the bars, and over Progress.
+        #expect([13, 14].map { Format.week(of: block, on: Day(year: 2026, month: 12, day: $0)) } == ["week 5 of 6", "week 6 of 6"])
+    }
+
+    @Test("Plan's strip draws a block from a Monday by sevens, as it always has: rising to the last week, short for the deload")
+    func theStripOfABlockFromAMonday() {
+        let block = TrainingBlock(kind: .standard, start: Day(year: 2026, month: 11, day: 2), loadingWeeks: 4)
+        let strip = WeekStrip(block: block, today: Day(year: 2026, month: 11, day: 15), vacations: [])
+        #expect(strip.bars.map(strip.label) == ["Week 1", "Week 2", "Week 3", "Week 4", "Deload"])
+        #expect(strip.bars.map(\.state) == ["Done", "Now", " ", "Heaviest", " "])
+        #expect(strip.bars.map(\.done) == [true, false, false, false, false] && strip.bars.map(\.current) == [false, true, false, false, false])
+        for (bar, height) in zip(strip.bars, [0.6625, 0.775, 0.8875, 1, 0.46]) { #expect(abs(bar.height - height) < 0.0001) }
+        #expect(Format.week(of: block, on: Day(year: 2026, month: 11, day: 15)) == "week 2 of 5")
     }
 
     @Test("Short on time refits today's session to the minutes chosen")

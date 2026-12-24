@@ -105,6 +105,9 @@ enum Format {
         "\(day(range.start, style: .dateTime.month(.abbreviated).day())) – \(day(range.end, style: .dateTime.month(.abbreviated).day()))"
     }
 
+    /// "week 5 of 6": where a day falls in a block.
+    static func week(of block: TrainingBlock, on day: Day) -> String { "week \(block.weekNumber(on: day)) of \(block.weeksTotal)" }
+
     static func percent(_ value: Double) -> String { value.formatted(.percent.precision(.fractionLength(0))) }
 
     static func rir(_ value: Double) -> String {

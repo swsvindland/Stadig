@@ -87,20 +87,22 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
 
     /// The block's weeks in order, each once: the loading weeks, the last with the days the block gained
     /// (`BlockScheduler.aligned`) or cut short by an early deload or a trip, then the deload, one week
-    /// however long. Read off `week(of:)` a day at a time, not counted by sevens, so what's shown is what's
-    /// trained. A loading week the block never got to isn't one of them, and a block that ends before it
-    /// starts has none.
+    /// however long: what `week(of:)` says of each day, so what's shown is what's trained. A loading week
+    /// the block never got to isn't one of them, and a block that ends before it starts has none. Worked
+    /// out from the block's dates, never a day at a time: a damaged one could be thousands of years off.
     public var weeks: [Week] {
         guard start <= end else { return [] }
+        let deload = deloadRange.map { DayRange(max($0.start, start), $0.end) }
+        let lastLoading = deload.map { $0.start.adding(days: -1) } ?? end
         var weeks: [Week] = []
-        for day in range.days {
-            let week = week(of: day)
-            if weeks.last?.week == week {
-                weeks[weeks.count - 1].range.end = day
-            } else {
-                weeks.append(Week(week: week, range: DayRange(day, day)))
+        if start <= lastLoading {
+            let count = min(max(1, loadingWeeks), start.days(until: lastLoading) / 7 + 1)
+            weeks = (0..<count).map { index in
+                let first = start.adding(weeks: index)
+                return Week(week: .loading(index), range: DayRange(first, index == count - 1 ? lastLoading : first.adding(days: 6)))
             }
         }
+        if let deload { weeks.append(Week(week: .deload, range: deload)) }
         return weeks
     }
 
