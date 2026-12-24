@@ -175,6 +175,9 @@ extension LoggedSet {
 
     // Older and newer builds read each other's synced sessions, so a style this build doesn't know
     // reads as none (the set still reads as its first set and parts) instead of failing the session.
+    //
+    // Its numbers are within what a set could be: they're multiplied and added up over years, and what a damaged backup holds past
+    // that stopped the app at every launch. A body weight or a heart rate nobody has is as though it was never read.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -182,16 +185,16 @@ extension LoggedSet {
         date = try c.decode(Date.self, forKey: .date)
         storedKind = try c.decode(SetKind.self, forKey: .storedKind)
         fast = try c.decodeIfPresent(Bool.self, forKey: .fast)
-        loadKg = try c.decode(Double.self, forKey: .loadKg)
-        reps = try c.decode(Int.self, forKey: .reps)
-        targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)
+        loadKg = SetPart.heldLoad(try c.decode(Double.self, forKey: .loadKg))
+        reps = SetPart.heldReps(try c.decode(Int.self, forKey: .reps))
+        targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps).map(SetPart.heldReps)
         rating = try c.decodeIfPresent(SetRating.self, forKey: .rating)
-        bodyweightKg = try c.decodeIfPresent(Double.self, forKey: .bodyweightKg)
+        bodyweightKg = BodyMeasurements.plausibleWeight(try c.decodeIfPresent(Double.self, forKey: .bodyweightKg))
         stoppedAtFormBreakdown = try c.decode(Bool.self, forKey: .stoppedAtFormBreakdown)
-        restBeforeSeconds = try c.decodeIfPresent(Int.self, forKey: .restBeforeSeconds)
-        heartRatePeak = try c.decodeIfPresent(Double.self, forKey: .heartRatePeak)
-        heartRateDrop60 = try c.decodeIfPresent(Double.self, forKey: .heartRateDrop60)
-        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        restBeforeSeconds = try c.decodeIfPresent(Int.self, forKey: .restBeforeSeconds).map { clamp($0, 0, 100_000_000) }
+        heartRatePeak = try c.decodeIfPresent(Double.self, forKey: .heartRatePeak).flatMap { (0...1_000).contains($0) ? $0 : nil }
+        heartRateDrop60 = try c.decodeIfPresent(Double.self, forKey: .heartRateDrop60).flatMap { (-1_000...1_000).contains($0) ? $0 : nil }
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds).map { clamp($0, 0, 100_000_000) }
         style = try c.decodeIfPresent(String.self, forKey: .style).flatMap(SetStyle.init(rawValue:))
         parts = try c.decodeIfPresent([SetPart].self, forKey: .parts)
     }

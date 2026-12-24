@@ -58,6 +58,20 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
         self.deloadReason = deloadReason
     }
 
+    /// As it was written, within a thousand weeks of each: what counts them, or the sets over them, would stop the app on more, which
+    /// is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(BlockKind.self, forKey: .kind)
+        start = try c.decode(Day.self, forKey: .start)
+        loadingWeeks = clamp(try c.decode(Int.self, forKey: .loadingWeeks), 1, 1_000)
+        deloadWeeks = clamp(try c.decode(Int.self, forKey: .deloadWeeks), 0, 1_000)
+        deloadStart = try c.decodeIfPresent(Day.self, forKey: .deloadStart)
+        endOverride = try c.decodeIfPresent(Day.self, forKey: .endOverride)
+        deloadReason = try c.decodeIfPresent(String.self, forKey: .deloadReason)
+    }
+
     public var plannedDeloadStart: Day { start.adding(weeks: loadingWeeks) }
     public var effectiveDeloadStart: Day { deloadStart ?? plannedDeloadStart }
     public var end: Day { endOverride ?? effectiveDeloadStart.adding(weeks: deloadWeeks).adding(days: -1) }

@@ -182,12 +182,16 @@ class OnboardingStepsTest {
         tag("onboarding.continue").assertIsNotEnabled()
         tag("onboarding.height").assertTextContains("1,8")
 
+        // It's optional. Cleared while it's refused, since Continue is there already after a height that's taken.
+        tag("onboarding.height").performTextReplacement("")
+        waitUntil { tag("onboarding.continue").assertIsEnabled() }
+        rule.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
+
+        tag("onboarding.height").performTextReplacement("1,8")
+        waitUntil { tag("onboarding.continue").assertIsNotEnabled() }
         tag("onboarding.height").performTextReplacement("180")
         waitUntil { tag("onboarding.continue").assertIsEnabled() }
         rule.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
-        // It's optional.
-        tag("onboarding.height").performTextReplacement("")
-        waitUntil { tag("onboarding.continue").assertIsEnabled() }
     }
 
     @Test

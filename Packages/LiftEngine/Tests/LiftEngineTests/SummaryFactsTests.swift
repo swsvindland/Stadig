@@ -33,6 +33,7 @@ struct SummaryFactsTests {
         #expect(SummaryFacts.liftedChangePercent(0.124) == 12)
         #expect(SummaryFacts.liftedChangePercent(0.125) == 13)
         #expect(SummaryFacts.liftedChangePercent(0.004) == 0)
+        #expect(SummaryFacts.liftedChangePercent(1e300) == 2_147_483_647, "against a load too small to be one")
         #expect(SummaryFacts.liftedChangePercent(-0.126) == -13)
     }
 

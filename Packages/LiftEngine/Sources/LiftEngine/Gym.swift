@@ -280,8 +280,11 @@ public struct GymIncrements: LoadIncrements, Hashable {
         }
     }
 
-    /// The gym's standard bar, in its unit. A damaged backup can hold one under nothing or past anything lifted: read as the usual one.
-    var gymBar: Double { (0...ceiling).contains(gym.barWeight) ? gym.barWeight : Gym.usualBar(gym.unit) }
+    /// The gym's standard bar, in its unit. A damaged backup can hold one under nothing, too light to see or past anything lifted: read
+    /// as the usual one. None at all is a bar nobody counts.
+    var gymBar: Double {
+        gym.barWeight == 0 || (Self.leastStep...ceiling).contains(gym.barWeight) ? gym.barWeight : Gym.usualBar(gym.unit)
+    }
 
     /// The empty bar, in kg; nothing for equipment loaded without one (a Smith machine's bar isn't counted).
     public var barKg: Double { gym.unit.toKilograms(base) }
@@ -296,8 +299,8 @@ public struct GymIncrements: LoadIncrements, Hashable {
     private var ceiling: Double { gym.unit.fromKilograms(Self.maximumLoadKg) * 2 }
 
     /// The gym's plates that can be one: a damaged backup can hold any number, and the sums are in whole hundredths, which a
-    /// number too large can't be turned into without stopping the app.
-    var plates: [Double] { gym.plates.filter { $0 > 0 && $0 <= ceiling } }
+    /// number too large can't be turned into without stopping the app, nor can one too small ever climb to a load.
+    var plates: [Double] { gym.plates.filter { $0 >= Self.leastStep && $0 <= ceiling } }
 
     /// Every load makeable up to a limit, ascending, in the gym's unit. The limit goes no higher than
     /// `ceiling`, whatever's asked: the tables behind it grow with the limit, and a slipped load in the

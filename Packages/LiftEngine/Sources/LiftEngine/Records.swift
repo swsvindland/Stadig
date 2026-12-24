@@ -290,6 +290,16 @@ public struct SessionBlockPlan: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension SessionBlockPlan {
+    /// As it was written, within a day: a day's blocks are added up, and more is from a damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(SessionBlockKind.self, forKey: .kind)
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
+        slots = try c.decode([SlotPlan].self, forKey: .slots)
+    }
+}
+
 public enum DayFocus: String, Codable, Sendable {
     case full, upper, lower, push, pull, legs
 

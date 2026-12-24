@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - In How was the week?, Didn't sits beside Went again. It could drop onto the next class's name, where it was hard to read and to tap.
+- A backup with a damaged number in it, like a set of a billion reps, no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 
 ### Stadig Macro
 
@@ -35,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Fixed
 
 - Food that Apple Health wouldn't take the first time is tried again, and no longer keeps the foods saved with it out. Settings says when something wasn't taken.
+- A backup with a damaged number in it, like a food of a billion calories, no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
 

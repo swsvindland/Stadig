@@ -96,13 +96,13 @@ public enum StatsBoard {
                     stat: stat, score: nil, label: "Nothing from \(owner.displayName) yet", trend: .notEnoughData, sources: [], app: owner)
             }
             let scores = readings.compactMap(\.reading.score)
-            let score = scores.isEmpty ? nil : Int((scores.reduce(0, +) / Double(scores.count)).rounded())
+            let score = scores.isEmpty ? nil : Int(whole: scores.reduce(0, +) / Double(scores.count))
             var line = StatLine(
                 stat: stat, score: score.map { min(100, max(0, $0)) }, label: joined(readings.map(\.reading.label)),
                 trend: worst(readings.map(\.reading.trend)),
                 sources: readings.map { source in
                     StatLine.Source(
-                        app: source.app, label: source.reading.label, score: source.reading.score.map { Int($0.rounded()) },
+                        app: source.app, label: source.reading.label, score: source.reading.score.map { Int(whole: $0) },
                         exact: source.reading.score, history: histories.first { $0.app == source.app }?.points(stat) ?? [])
                 },
                 app: first.app)
@@ -123,7 +123,7 @@ public enum StatsBoard {
         let period = window.period(from: from, today: today)
         guard period != .thisMonth else { return nil }
         var scores: [StatKind: Int] = [:]
-        for (stat, change) in changes where change.period == period { scores[stat] = min(100, max(0, Int(change.then.rounded()))) }
+        for (stat, change) in changes where change.period == period { scores[stat] = min(100, max(0, Int(whole: change.then))) }
         return EarlierShape(scores: scores, period: period)
     }
 

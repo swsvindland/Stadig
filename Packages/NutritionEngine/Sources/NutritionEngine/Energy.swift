@@ -361,6 +361,31 @@ public struct CheckIn: Hashable, Codable, Sendable, Identifiable {
     public static func id(for day: Day) -> UUID { UUID(checkInNamespace, salt: day.ordinal) }
 }
 
+extension CheckIn {
+    /// As it was written, with targets no lower than none and within a million, and a thousand weeks of waiting at most: more is from a
+    /// damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func amount(_ key: CodingKeys) throws -> Double { clamp(try c.decode(Double.self, forKey: key), 0, 1_000_000) }
+        id = try c.decode(UUID.self, forKey: .id)
+        day = try c.decode(Day.self, forKey: .day)
+        expenditure = try amount(.expenditure)
+        kcal = try amount(.kcal)
+        protein = try amount(.protein)
+        carbs = try amount(.carbs)
+        fat = try amount(.fat)
+        status = try c.decode(Status.self, forKey: .status)
+        reason = try c.decode(String.self, forKey: .reason)
+        plan = try c.decodeIfPresent(MacroTargets.self, forKey: .plan)
+        planCheck = try c.decodeIfPresent(String.self, forKey: .planCheck)
+        answers = try c.decodeIfPresent(WeekAnswers.self, forKey: .answers)
+        waist = try c.decodeIfPresent(TapeReading.self, forKey: .waist)
+        madeFor = try c.decodeIfPresent(PhaseStamp.self, forKey: .madeFor)
+        graceWeeks = try c.decodeIfPresent(Int.self, forKey: .graceWeeks).map { clamp($0, 0, 1_000) }
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
 /// Which phase a check-in was made for: its kind and the day it starts, which is what tells one phase
 /// from another when a plan is rebuilt (its length and rate change; the id may not survive a sync).
 public struct PhaseStamp: Hashable, Codable, Sendable {

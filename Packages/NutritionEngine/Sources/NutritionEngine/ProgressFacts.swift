@@ -167,8 +167,8 @@ public struct CalorieFacts: Hashable, Sendable {
         public var day: Day
         /// What was eaten; nil on a day with nothing logged, which has no bar.
         public var kcal: Double?
-        /// Logged in full, so the estimate learns from it. A fast that was marked is too, often with nothing logged and `kcal`
-        /// nil, so the days logged in full are those that have both.
+        /// Logged in full, so the estimate learns from it. A fasted day is too, marked or inside a recorded fast, often with
+        /// nothing logged and `kcal` nil, so the days logged in full are those that have both.
         public var full: Bool
     }
 

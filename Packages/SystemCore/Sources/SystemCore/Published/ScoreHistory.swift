@@ -12,6 +12,15 @@ public struct ScorePoint: Hashable, Codable, Sendable {
     }
 }
 
+extension ScorePoint {
+    /// As it was written, within a thousand, as a published score is (`StatReading`).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        day = try c.decode(Day.self, forKey: .day)
+        score = clamp(try c.decode(Double.self, forKey: .score), 0, 1_000)
+    }
+}
+
 /// The scores one app has published, day by day, so both apps can say how each has moved: "+2 this
 /// month", "+3 since August". Each app adds the day's readings whenever it publishes its stats, keeps
 /// them in its own store a record a day (SystemRecords' `ScoreDayRecord`, which syncs to the person's
@@ -200,7 +209,7 @@ public struct ScoreChange: Hashable, Codable, Sendable {
     public var direction: Direction { isSteady ? .steady : (points > 0 ? .up : .down) }
 
     /// Whole points, signed, rounded half away from zero; 0 when steady.
-    public var whole: Int { isSteady ? 0 : Int(points.rounded()) }
+    public var whole: Int { isSteady ? 0 : Int(whole: points) }
 
     /// "+2", "−1" or "steady": a score's change beside it, as the boards have it.
     public var short: String {

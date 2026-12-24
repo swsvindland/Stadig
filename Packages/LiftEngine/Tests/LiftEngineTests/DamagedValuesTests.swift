@@ -149,6 +149,26 @@ struct DamagedValuesTests {
     }
 
     /// The load the logger starts a lift never done at, for someone it knows nothing of: from the gym's bar.
+    /// Under a hundredth it's the usual one, too: a warm-up starts from the empty bar, and what's lifted is divided by.
+    @Test(arguments: [1e-300, 0.0099]) func aBarOfNextToNothingIsTheUsualOne(bar: Double) {
+        var gym = Gym.preset(.fullGym, unit: .kg)
+        gym.barWeight = bar
+        #expect(gym.increments(for: .barbell).barKg == 20)
+    }
+
+    /// The warm-up puts on a pair more each set until it's at the work, which no number of these is.
+    @Test(arguments: [1e-300, 0.0099]) func aPlateOfNextToNothingIsLeftOut(plate: Double) throws {
+        let squat = Fixture.catalog.resolve("hack-squat")
+        var gym = Gym.preset(.fullGym, unit: .kg)
+        let usual = Warmup.plateRamp(to: 120, reps: 8, increments: gym.increments(for: squat))
+        #expect(usual?.isEmpty == false)
+        gym.plates.append(plate)
+        #expect(Warmup.plateRamp(to: 120, reps: 8, increments: gym.increments(for: squat)) == usual)
+        gym.plates = [plate]
+        try #require(gym.increments(for: squat).plates.isEmpty)
+        #expect(Warmup.plateRamp(to: 120, reps: 8, increments: gym.increments(for: squat)) == nil)
+    }
+
     private func firstLoad(_ id: String, in gym: Gym) -> Double {
         let exercise = Fixture.catalog.resolve(id)
         let item = LiveItem(plan: DockSupport.item(id, [DockSupport.set(.working, nil, 8)], block: .main))
@@ -278,6 +298,17 @@ struct DamagedValuesTests {
         #expect(try read(done, "minutes", damaged).minutes == [0, 1_000_000][end])
     }
 
+    /// A day's blocks are added up.
+    @Test func aDaysBlocksAreHeldToADay() throws {
+        for minutes in 0...1_440 { #expect(try read(part, "minutes", minutes).minutes == minutes) }
+        for (damaged, held) in [(-1, 0), (-2_000_000_000, 0), (1_441, 1_440), (2_000_000_000, 1_440)] {
+            let block = try read(part, "minutes", damaged)
+            #expect(block.minutes == held)
+            #expect(PlannedDay(name: "Upper", focus: .upper, blocks: [block, block]).minutes == held * 2)
+        }
+        try readsBack(part, optionals: [:])
+    }
+
     /// The generator plans up to six sets a week, rests of five minutes and holds of two.
     @Test func aRealSlotIsKept() throws {
         for sets in 0...100 {
@@ -302,6 +333,7 @@ struct DamagedValuesTests {
             exerciseID: "dead-bug", role: .accessory, sets: [3, 4], repRange: RepRange(8, 12), restSeconds: 60, seconds: 40, supersetGroup: 1,
             restFiller: "wall-slides", conditioning: piece, reason: "Your trunk is behind", fastSets: 3)
     }
+    private var part: SessionBlockPlan { SessionBlockPlan(kind: .main, minutes: 32, slots: [fullSlot]) }
     private let piece = ConditioningPlan(minutes: 14, zones: 2...3, style: .steady, workSeconds: 60, restSeconds: 30)
     private let done = ConditioningLog(exerciseID: "bike-zone-2", minutes: 14, zone: 2)
 
@@ -365,6 +397,9 @@ struct DamagedValuesTests {
         (#""minutesPerSession" : 60"#, #""minutesPerSession" : 5000000000000000000"#), (#""minutes" : 14"#, #""minutes" : 5000000000000000000"#),
         (#""minutes" : 75"#, #""minutes" : 5000000000000000000"#), (#""restSeconds" : 180"#, #""restSeconds" : 5000000000000000000"#),
         (#""lower" : 6"#, #""lower" : -5000000000000000000"#), (#""upper" : 10"#, #""upper" : 5000000000000000000"#),
+        (#""reps" : 8"#, #""reps" : 5000000000000000000"#), (#""reps" : 8"#, #""reps" : -5000000000000000000"#),
+        (#""loadKg" : 70"#, #""loadKg" : 1e+300"#), (#""weightKg" : 68.4"#, #""weightKg" : 1e-300"#),
+        (#""armLeftCm" : 30.5"#, #""armLeftCm" : -1e+300"#),
     ]) func theAppRunsOnItAndKeepsItAsItCame(value: String, damaged: String) throws {
         let text = try #require(String(data: SavedJSON.fixture("Backups/ios.liftbackup"), encoding: .utf8))
             .replacingOccurrences(of: #""rack"\#n"#, with: #""rack", "sauna"\#n"#)
@@ -381,13 +416,27 @@ struct DamagedValuesTests {
         let sessions = LiftReading.sessions(try database.all(SessionRecord.self))
         #expect(sessions.count == 2)
         let mesocycle = try #require(mesocycles.first)
+        // Taped twice, since a side is only said to be smaller after two check-ins.
+        var tapes = LiftReading.measurements(try database.all(MeasurementRecord.self))
+        tapes += tapes.map { tape in
+            var older = tape
+            (older.id, older.day) = (UUID(), tape.day.adding(days: -14))
+            return older
+        }
         let state = LiftState(
             profile: profile, settings: settings, gym: gym, catalog: Fixture.catalog, sessions: sessions,
             activities: LiftReading.activities(try database.all(ActivityRecord.self)),
-            measurements: LiftReading.measurements(try database.all(MeasurementRecord.self)), mesocycles: mesocycles, today: today,
+            measurements: tapes, mesocycles: mesocycles, today: today,
             now: today.at(hour: 18, minute: 0))
         let analysis = Analyst.analyse(state)
-        _ = try SystemJSON.encoder().encode(Analyst.summary(state, analysis))
+        // The first weeks say each score as a whole number.
+        var beginning = state
+        beginning.mesocycles[0].block.kind = .assessment
+        #expect(Analyst.analyse(beginning).assessment != nil)
+        // What iOS does with it next at launch: both apps' scores together, as whole numbers.
+        let summary = Analyst.summary(state, analysis)
+        _ = try SystemJSON.encoder().encode(summary)
+        for line in StatsBoard.lines(lift: summary, macro: nil, histories: [], today: today) { #expect((0...1_000).contains(line.score ?? 0)) }
         #expect(Export.files(state).count == 6)
         #expect(HistoryRow.rows(sessions: sessions, activities: [], catalog: Fixture.catalog, trust: analysis.trust).count == 2)
         let snapshot = LiftSnapshot(
