@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
-import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditView
@@ -65,15 +64,14 @@ private val MAX_CONTENT_WIDTH = 560.dp
  * the debug launch's `-sessionSheet` and `-sessionLook`: the sheet, and the exercise by its place from 1, to open once the session
  * is there, and [onLaunched] says they have been.
  *
- * [onExercise] opens an exercise's page over this one, with the session and its rest going on under it. Without it nothing here
- * offers to.
+ * [onExercise] opens an exercise's page over this one, with the session and its rest going on under it.
  */
 @Composable
 fun SessionPage(
     viewModel: LiveSessionViewModel,
     onMinimize: () -> Unit,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onExercise: ((String) -> Unit)? = null,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
@@ -109,8 +107,8 @@ fun SessionContent(
     finish: (energy: Int, soreness: Int, joints: List<String>) -> Unit,
     swapOptions: suspend (itemId: String, query: String) -> BridgeResult<SwapScreen>,
     look: (itemId: String?) -> Unit,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onExercise: ((String) -> Unit)? = null,
     launchSheet: String? = null,
     launchLook: Int? = null,
     onLaunched: () -> Unit = {},
@@ -120,13 +118,10 @@ fun SessionContent(
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
     // A number half typed in the dock is entered first, as leaving its field does: the page goes out of sight under the exercise's.
-    val openExercise: ((String) -> Unit)? =
-        onExercise?.let { open ->
-            { id ->
-                focusManager.clearFocus()
-                open(id)
-            }
-        }
+    val openExercise: (String) -> Unit = { id ->
+        focusManager.clearFocus()
+        onExercise(id)
+    }
     LaunchedEffect(live != null, launchSheet, launchLook) {
         if (live != null && (launchSheet != null || launchLook != null)) {
             onLaunched()
@@ -141,7 +136,7 @@ fun SessionContent(
                 }
 
                 "about" -> {
-                    live.focus?.let { openExercise?.invoke(it.exerciseID) }
+                    live.focus?.let { openExercise(it.exerciseID) }
                 }
 
                 // Android's own, for a shot of Discard's question: iOS has no sheet to open for it.
@@ -172,9 +167,7 @@ fun SessionContent(
     Box(
         modifier
             .fillMaxSize()
-            .background(Ink.ground.resolve())
-            // Minimize is where an exercise's page has Close: the second tap of a double one on it would leave the session too.
-            .ignoringSecondTap(Unit),
+            .background(Ink.ground.resolve()),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

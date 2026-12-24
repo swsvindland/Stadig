@@ -15,6 +15,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.exercise.closes
 import kotlinx.serialization.Serializable
 
 /** The bar's tabs, in its order. iOS's other two, Progress and Body, come with their pages: a tab with nothing behind it does nothing. */
@@ -59,9 +61,12 @@ internal class MainStacks(
     private val ofTheTab: NavBackStack<NavKey>
         get() = if (tab == MainTab.PLAN) plan else today
 
-    /** The page on top of all of them. */
+    /** The stack with the page on top of all of them. */
+    private val showing: NavBackStack<NavKey>
+        get() = if (over.isEmpty()) ofTheTab else over
+
     val top: NavKey
-        get() = over.lastOrNull() ?: ofTheTab.last()
+        get() = showing.last()
 
     /** Whether that's a tab's own first page, where the bars are. */
     val atRoot: Boolean
@@ -76,12 +81,12 @@ internal class MainStacks(
         }
     }
 
-    /** Opens [page] on [from], in the same tab, if that's the page on top. */
+    /** Opens [page] on [from], in the same stack, if that's the page on top. */
     fun open(
         page: NavKey,
         from: NavKey,
     ) {
-        if (top == from) ofTheTab.add(page)
+        if (top == from) showing.add(page)
     }
 
     /** Opens [page] over both tabs, once. */
@@ -95,7 +100,18 @@ internal class MainStacks(
         stack.removeAt(stack.lastIndexOf(page))
     }
 
-    fun isOpen(page: NavKey): Boolean = page in over || page in today || page in plan
+    /**
+     * The session is over, and its page goes. Those opened from it go with it, or Back from an exercise's would be the session that has
+     * ended. A summary that's already open stays.
+     */
+    fun closeSession() {
+        val place = over.indexOf(SessionKey)
+        if (place < 0) return
+        do over.removeAt(place) while (over.getOrNull(place) is ExerciseKey)
+    }
+
+    /** Whether the page of [key] is the first over the session, and so closes; any other goes back. */
+    fun closes(key: ExerciseKey): Boolean = over.closes(key)
 
     fun back() {
         when {
@@ -151,6 +167,7 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
     return remember(today, plan, over, tab) { MainStacks(today, plan, over, tab) }
 }
 
-private fun NavKey.isPlans() = this is PlanKey || this is PlanWhyKey || this is PlanDaysKey || this is PlanDayKey
+private fun NavKey.isPlans() =
+    this is PlanKey || this is PlanWhyKey || this is PlanDaysKey || this is PlanDayKey || this is ExerciseKey
 
 private fun NavKey.isOverBoth() = this is SessionKey || this is SummaryKey

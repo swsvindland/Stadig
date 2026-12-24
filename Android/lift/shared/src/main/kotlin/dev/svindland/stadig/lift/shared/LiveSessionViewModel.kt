@@ -49,7 +49,8 @@ sealed interface Ended {
  *
  * Two clocks are Kotlin's, because only time passing makes Swift's answer change: the rest ends (it asks again just after
  * `endsAtMillis`), and the mobility question's words change by the minute from the session's start (P68). Each wait is
- * cancelled when an answer shows neither, and a new one is made for the new screen. [clock] is the moment now; Swift is
+ * cancelled when an answer shows neither, and a new one is made for the new screen. A hold's clock is the page's own, but it's watched
+ * from here too, for when an exercise's page is over that one ([watchTheHold]). [clock] is the moment now; Swift is
  * given it by the model with every request.
  *
  * What the person did gets to Swift though they've left the page, in the order they did it; what only reads isn't sent then. How ending
@@ -90,6 +91,10 @@ class LiveSessionViewModel(
 
     private var wait: Job? = null
     private var waitTarget: Long? = null
+
+    /** The wait for a hold to run out, and when that is. */
+    private var hold: Job? = null
+    private var holdEnds: Long? = null
 
     init {
         model.outlastingThePage { for (work in queue) run(work) }
@@ -161,7 +166,16 @@ class LiveSessionViewModel(
         when (work) {
             is Work.Request -> {
                 val answer = ask(work.request)
-                if (work.request.action in SessionActions.LOGGING) {
+                if (work.ranOut) {
+                    val test =
+                        (answer as? BridgeResult.Ok)
+                            ?.value
+                            ?.live
+                            ?.dock
+                            ?.logger
+                            ?.test
+                    test?.heldSeconds?.let { model.tell(SessionNews.HoldRanOut(it)) }
+                } else if (work.request.action in SessionActions.LOGGING) {
                     logged(work, answer)
                 } else if (work.request.action == SessionActions.DISCARD && answer is BridgeResult.Failed) {
                     notSaved(work, SessionWork.End, answer.problem)
@@ -240,6 +254,7 @@ class LiveSessionViewModel(
                 mutableState.value = before.copy(screen = screen, problem = problem, ended = ended)
                 if (before.ended == null && ended != null) model.tell(SessionNews.Over(ended))
                 waitFor(screen)
+                watchTheHold(screen)
             }
 
             is BridgeResult.Failed -> {
@@ -352,6 +367,26 @@ class LiveSessionViewModel(
             }
     }
 
+    /**
+     * Stops a hold that runs out while nobody sees its clock, and has the root say so. The page's own clock does both while the page shows.
+     * With the app away there's nobody to tell, and the page does it once it's back.
+     */
+    private fun watchTheHold(screen: LiveSessionScreen) {
+        val logger = screen.live?.dock?.logger
+        val ends = logger?.test?.holdEndsAtMillis.takeIf { logger?.test?.heldSeconds == null }
+        if (ends == holdEnds) return
+        hold?.cancel()
+        holdEnds = ends
+        if (logger == null || ends == null) return
+        val stop = SessionRequest.of(SessionActions.TEST_STOP, itemID = logger.itemID, setID = logger.setID)
+        hold =
+            viewModelScope.launch {
+                delay(ends - clock())
+                val seen = mutableState.subscriptionCount.value > 0
+                if (!seen && model.inFront()) queue.trySend(Work.Request(stop, model.nextMade(), ranOut = true))
+            }
+    }
+
     private fun cancelWait() {
         wait?.cancel()
         wait = null
@@ -374,9 +409,11 @@ class LiveSessionViewModel(
             var letGo = false
         }
 
+        /** [ranOut] is for the stop of a hold that ran out with nobody to see it. */
         class Request(
             val request: SessionRequest,
             made: Long,
+            val ranOut: Boolean = false,
         ) : Done(made)
 
         data class Look(

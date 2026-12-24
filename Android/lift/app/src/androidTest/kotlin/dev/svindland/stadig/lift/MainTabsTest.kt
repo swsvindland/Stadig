@@ -166,7 +166,7 @@ class MainTabsTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                 StadigTheme(accent = Ink.lift) {
-                    MainScreen(model, arguments, clock = clock)
+                    MainScreen(model, arguments, sessionSheet = arguments.sessionSheet, clock = clock)
                 }
             }
         }
@@ -536,6 +536,49 @@ class MainTabsTest {
         }
         val first = left()
         rule.waitUntil("It counts", 10_000) { left() < first }
+    }
+
+    /** From Plan, over the session: Back is the set again, and Plan is as it was. */
+    @Test
+    fun anExerciseOpensOverTheSession() {
+        host(sessionAt = "rest")
+        tap("tab.plan")
+        waitFor("session.accessory")
+        tap("session.accessory")
+        openAbout()
+        assertFalse("The bars are away", exists("tab.plan"))
+        tap("library.close")
+        waitFor("rest.length")
+        waitForNo("library.detail")
+        tap("session.minimize")
+        waitFor("plan.screen")
+    }
+
+    /** `-sessionSheet about` opens the page of the exercise in front over the session, once: closing it leaves the session. */
+    @Test
+    fun aLaunchOpensAboutOnce() {
+        host(sessionAt = "rest", flags = listOf("-sessionSheet", "about"))
+        tap("session.accessory")
+        waitFor("library.name")
+        tap("library.close")
+        waitFor("session.screen")
+        waitForNo("library.detail")
+        tap("session.minimize")
+        waitFor("today.screen")
+        tap("session.accessory")
+        waitFor("session.screen")
+        rule.waitForIdle()
+        assertFalse("Nor when the session is resumed", exists("library.detail"))
+    }
+
+    /** The page of the exercise in front of you, over the session. */
+    private fun openAbout() {
+        waitFor("session.options")
+        tap("session.options")
+        waitFor("session.aboutExercise")
+        tap("session.aboutExercise")
+        waitFor("library.name")
+        waitForNo("session.screen")
     }
 
     /** Leaving Today drops a session that hasn't opened yet: a page that opens by itself minutes later is worse than Resume. */

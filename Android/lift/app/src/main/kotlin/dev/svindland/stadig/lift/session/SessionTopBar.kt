@@ -44,6 +44,7 @@ import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.rulerFraction
 import dev.svindland.stadig.design.rulerPercentValue
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.FocusView
 import dev.svindland.stadig.lift.shared.ItemOptionsView
@@ -59,7 +60,7 @@ private const val MILLIS_A_SECOND = 1000L
 /**
  * Minimize, the session's name with its clock and place, and its menu, over a slim ruler for each exercise. [onSwap] opens the
  * swap for an exercise's item, [onFinishNow] the feedback sheet, [onDiscard] Discard's question and [onExercise] the page of an
- * exercise, if there's one to open.
+ * exercise.
  */
 @Composable
 fun SessionTopBar(
@@ -69,7 +70,7 @@ fun SessionTopBar(
     onSwap: (String) -> Unit,
     onFinishNow: () -> Unit,
     onDiscard: () -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,7 +196,7 @@ private fun ItemsMenuButton(
     onSwap: (String) -> Unit,
     onFinishNow: () -> Unit,
     onDiscard: () -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -205,13 +206,11 @@ private fun ItemsMenuButton(
             tag = "session.options",
             onClick = { open = true },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
             if (options != null && focus != null) {
-                if (onExercise != null) {
-                    AboutItem {
-                        open = false
-                        onExercise(focus.exerciseID)
-                    }
+                AboutItem {
+                    open = false
+                    onExercise(focus.exerciseID)
                 }
                 ItemMenuItems(
                     options,
@@ -222,7 +221,7 @@ private fun ItemsMenuButton(
                 ) {
                     open = false
                 }
-                if (onExercise != null || options.offersAnything()) HorizontalDivider(color = Ink.hairline.resolve())
+                HorizontalDivider(color = Ink.hairline.resolve())
             }
             MenuItem(R.string.session_finish_now, "session.finishNow") {
                 open = false
@@ -241,11 +240,8 @@ private fun ItemsMenuButton(
 internal fun AboutItem(onClick: () -> Unit) =
     MenuItem(R.string.session_about, "session.aboutExercise", onClick = onClick)
 
-/** Whether [ItemMenuItems] shows anything by these. Weight steps aren't on Android. */
-internal fun ItemOptionsView.offersAnything(): Boolean = doNow || swap || addSet || split || straighten || skip
-
 /**
- * The items an exercise's menu offers by [options]: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
+ * The items an exercise's menu offers by [options], without iOS's weight steps: Do this now (a row's: the page has its own button for the one it shows), Swap exercise
  * (which opens the swap for [itemId] through [onSwap]), Add a set, Do separately, Straight sets instead and Skip. Each other
  * sends its action for [itemId]; all of them close the menu with [dismiss].
  */

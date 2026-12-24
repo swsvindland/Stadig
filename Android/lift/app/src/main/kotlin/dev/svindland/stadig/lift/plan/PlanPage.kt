@@ -39,6 +39,7 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.dayPatterns
@@ -201,7 +202,7 @@ private fun OptionsMenu(
             onClick = { open = true },
         )
         if (open) CoversThePage()
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, Modifier.tellsOfEnter()) {
             Eyebrow(
                 stringResource(SharedR.string.plan_options_next_block),
                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() },

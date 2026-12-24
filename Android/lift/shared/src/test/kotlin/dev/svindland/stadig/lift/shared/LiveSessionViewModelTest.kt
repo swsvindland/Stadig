@@ -143,6 +143,150 @@ class LiveSessionViewModelTest {
             )
         }
 
+    /** A hold in front, begun at [START]: running until [ends], or [held]. */
+    private fun holdScreen(
+        ends: Long? = null,
+        held: Int? = null,
+        revision: Long = 1,
+    ): BridgeResult<LiveSessionScreen> {
+        val test =
+            LiveFixtures.ratedTest().copy(
+                timed = true,
+                holdStartedMillis = START,
+                holdEndsAtMillis = ends,
+                heldSeconds = held,
+            )
+        val logger = LiveFixtures.testLogger("hold", "item", test)
+        return LiveFixtures.ok(
+            LiveFixtures.screen(
+                LiveFixtures.live(LiveFixtures.dock(DockKind.Logger, logger = logger)),
+                LiveFixtures.status(revision),
+            ),
+        )
+    }
+
+    private fun stops() = fake.sessionCalls.filter { it.action == SessionActions.TEST_STOP }
+
+    /** The page with its clock is under an exercise's, and somebody is still holding on. */
+    @Test
+    fun aHoldThatRunsOutUnseenIsStoppedAndTold() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 60, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            // Asked again meanwhile, it's the same hold.
+            advanceTimeBy(30_000)
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            advanceTimeBy(29_999)
+            runCurrent()
+            assertEquals(0, stops().size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(listOf("item" to "hold"), stops().map { it.itemID to it.setID })
+            assertEquals(listOf<SessionNews>(SessionNews.HoldRanOut(60)), model.sessionNews.value)
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            assertEquals(emptyList(), model.sessionNews.value)
+            assertNull(model.problem.value)
+        }
+
+    /** Its clock stops it there, and says so. */
+    @Test
+    fun aHoldOnThePageThatShowsIsItsOwn() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            val viewModel = viewModel()
+            val shown = launch { viewModel.state.collect {} }
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(0, stops().size)
+            shown.cancel()
+        }
+
+    /** The page does it when they're back: nobody would hear of it now. */
+    @Test
+    fun aHoldThatRunsOutWithTheAppAwayWaits() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            val away =
+                LiftAppModel(fake, {
+                    START + testScheduler.currentTime
+                }, MutableStateFlow("Europe/Oslo"), {}, CoroutineScope(dispatcher), alarm, { false })
+            viewModel(away)
+            advanceTimeBy(120_000)
+            runCurrent()
+            assertEquals(0, stops().size)
+        }
+
+    /** Stopped by hand before that, or a minute that never got to Swift: there's nothing to tell. */
+    @Test
+    fun aHoldThatWasStoppedIsntStoppedAgain() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += holdScreen(ends = START + 60_000)
+            fake.sessionAnswers += holdScreen(held = 20, revision = 2)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            advanceTimeBy(20_000)
+            viewModel.send(SessionRequest.of(SessionActions.TEST_STOP, itemID = "item", setID = "hold"))
+            advanceTimeBy(100_000)
+            runCurrent()
+            assertEquals(1, stops().size)
+            assertEquals(emptyList(), model.sessionNews.value)
+        }
+
+    /** Said by the root while another page was over it, and by the page itself from when that shows again. */
+    @Test
+    fun whatThePageSaysItselfIsNoLongerSaidHere() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.finish(energy = 3, soreness = 2, joints = emptyList())
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            assertNotNull(model.problem.value)
+            // Another session's page isn't it.
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val other = viewModel(model)
+            runCurrent()
+            model.sessionShows(other)
+            assertNotNull(model.problem.value)
+            model.sessionShows(viewModel)
+            assertNull(model.problem.value)
+        }
+
+    /** The page asked again since, for the rest's end say, and got through: it has nothing to say, and the set still isn't in. */
+    @Test
+    fun whatThePageDoesntSayGoesOnBeingSaidHere() =
+        runTest {
+            fake.statusAnswers += readyStatus()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            val model = model()
+            val viewModel = viewModel(model)
+            runCurrent()
+            viewModel.send(SessionRequest.of(SessionActions.LOG, setID = "set"))
+            runCurrent()
+            model.heard(model.sessionNews.value.single(), itsPageShows = false)
+            viewModel.send(SessionRequest.of(SessionActions.SHOW))
+            runCurrent()
+            assertNull(viewModel.state.value.problem)
+            model.sessionShows(viewModel)
+            assertNotNull(model.problem.value)
+        }
+
     @Test
     fun theMobilityQuestionAsksEachMinute() =
         runTest {

@@ -51,7 +51,6 @@ class DockRefusalTest {
             ActivityScenario.launch(
                 Intent(instrumentation.targetContext, MainActivity::class.java).putExtra("args", args),
             )
-        rule.waitForTheSession()
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()

@@ -1,13 +1,18 @@
 package dev.svindland.stadig.lift.shared
 
 /**
- * What came of ending the session, or of a set, on [LiftAppModel.sessionNews]. Back is quicker than Swift, so the page it was tapped on
+ * What came of ending the session, of a set or of a hold, on [LiftAppModel.sessionNews]. Back is quicker than Swift, so the page it was tapped on
  * can have gone, and the root hears it whoever is showing.
  */
 sealed interface SessionNews {
     /** There's no session any more. */
     data class Over(
         val ended: Ended,
+    ) : SessionNews
+
+    /** A hold ran out while another page was over the session's, whose clock would have said so: all [seconds] of it that count. */
+    data class HoldRanOut(
+        val seconds: Int,
     ) : SessionNews
 
     /**

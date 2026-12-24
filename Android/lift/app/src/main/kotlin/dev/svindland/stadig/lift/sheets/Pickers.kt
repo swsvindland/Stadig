@@ -1,6 +1,5 @@
 package dev.svindland.stadig.lift.sheets
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +57,8 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.bestPattern
+import dev.svindland.stadig.lift.dayPatterns
 import dev.svindland.stadig.lift.shared.DayText
 import java.time.Instant
 import java.time.LocalDate
@@ -88,7 +89,7 @@ internal fun DayRow(
     onPick: (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ValueRow(label, DayText.date(day, textLocale()), tag) { open = true }
+    ValueRow(label, DayText.date(day, dayPatterns(), textLocale()), tag) { open = true }
     if (open) {
         DayPicker(label, day, tag, first, last, onClose = { open = false }) {
             open = false
@@ -119,8 +120,7 @@ internal fun MomentRow(
     var day by rememberSaveable { mutableStateOf("") }
     val locale = textLocale()
     val hours24 = clockHas24Hours()
-    val pattern =
-        remember(locale, hours24) { DateFormat.getBestDateTimePattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
+    val pattern = remember(locale, hours24) { bestPattern(locale, if (hours24) "yMMMdHm" else "yMMMdhm") }
     val now = remember(millis, zone) { Instant.ofEpochMilli(millis).atZone(zone) }
     ValueRow(label, DayText.moment(millis, zone, pattern, locale), tag) { step = MomentStep.Calendar }
     when (step) {

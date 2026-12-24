@@ -57,7 +57,7 @@ internal fun RestPanel(
     rest: RestView,
     send: (SessionRequest) -> Unit,
     onUndo: (JustLoggedView) -> Unit,
-    onExercise: ((String) -> Unit)?,
+    onExercise: (String) -> Unit,
 ) {
     val strings = strings()
     val now by tickingNow(alignedTo = rest.endsAtMillis, until = rest.endsAtMillis)
@@ -120,8 +120,7 @@ internal fun RestPanel(
                 // A hairline over each row, as iOS's dock draws them.
                 rest.filler?.let {
                     DockHairline()
-                    val id = rest.fillerID
-                    Filler(it, onOpen = if (onExercise != null && id != null) ({ onExercise(id) }) else null)
+                    Filler(it, onOpen = rest.fillerID?.let { id -> { onExercise(id) } })
                 }
                 next?.let {
                     DockHairline()

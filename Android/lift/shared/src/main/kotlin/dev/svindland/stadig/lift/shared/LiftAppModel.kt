@@ -68,7 +68,7 @@ class LiftAppModel(
     private val scope: CoroutineScope,
     private val restAlarm: RestAlarm,
     /** Whether the app is on screen now: a rest that runs out while it is was seen to end, so its alarm has nothing to say. */
-    private val inFront: () -> Boolean,
+    internal val inFront: () -> Boolean,
 ) {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
@@ -244,7 +244,21 @@ class LiftAppModel(
                 saidOfTheSession[news.work] = news
                 say(news.work, news.problem)
             }
+
+            is SessionNews.HoldRanOut -> {
+                // Said as it was heard. There's nothing to put right.
+            }
         }
+    }
+
+    /**
+     * The session's page shows again, and says itself that something of its own didn't go through ([on] is its ViewModel). So what was said
+     * here of that while another page was over it is over. Where the page has asked again since and got through, it says nothing, and this
+     * stays.
+     */
+    fun sessionShows(on: LiveSessionViewModel) {
+        if (on.state.value.problem == null) return
+        letGoOf(saidOfTheSession.values.filter { it.on === on })
     }
 
     /** The person goes back to the session, and has let go of ending it. An end that's still out can fail after this, and is said then. */
@@ -257,8 +271,12 @@ class LiftAppModel(
     internal fun sessionWentOn(made: Long) {
         settledTo = maxOf(settledTo, made)
         unheard.value = unheard.value.filterNot { it is SessionNews.NotSaved && isSettled(it.made) }
-        val over = saidOfTheSession.values.filter { isSettled(it.made) }
-        for (news in over) {
+        letGoOf(saidOfTheSession.values.filter { isSettled(it.made) })
+    }
+
+    /** None of [all] is said here any longer, unless something newer of the same is. */
+    private fun letGoOf(all: List<SessionNews.NotSaved>) {
+        for (news in all) {
             saidOfTheSession -= news.work
             settle(news.work, only = news.problem)
         }

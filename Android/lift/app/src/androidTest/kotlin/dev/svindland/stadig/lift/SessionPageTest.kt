@@ -170,7 +170,6 @@ class SessionPageTest {
                 Box(frame) { MainScreen(made, LaunchArguments.NONE, initial = listOf(TodayKey, SessionKey)) }
             }
         }
-        rule.waitForTheSession()
         waitFor("session.exerciseName")
     }
 
@@ -195,11 +194,12 @@ class SessionPageTest {
                     SessionPage(
                         session,
                         onMinimize = {},
+                        onExercise = {},
                     )
                 }
             }
         }
-        rule.waitForTheSession()
+        waitFor("session.screen")
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -673,6 +673,7 @@ class SessionPageTest {
                     send = {},
                     onRetry = {},
                     onMinimize = {},
+                    onExercise = {},
                     finish = { _, _, _ -> },
                     swapOptions = { _, _ -> BridgeResult.Failed(BridgeProblem.Unexpected) },
                     look = {},
@@ -722,6 +723,7 @@ class SessionPageTest {
                     SessionPage(
                         viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
                         onMinimize = {},
+                        onExercise = {},
                     )
                 }
             }
@@ -742,18 +744,17 @@ class SessionPageTest {
 
     // The ways to an exercise's page.
 
-    /** The session on a stack that has the exercises' pages: the main screen's own comes with Plan. */
+    /** The session with nothing but the exercises' pages over it. */
     private fun hostWithExercises(
         sessionAt: String? = null,
-        sheet: String? = null,
         fontScale: Float? = null,
         prepare: (LiftAppModel) -> Unit = {},
     ): ExerciseHost {
         val made = built(sessionAt)
         prepare(made)
         val host = ExerciseHost(made, ::clock)
-        rule.setContent { host.Pages(TodayKey, SessionKey, fontScale = fontScale, launchSheet = sheet) }
-        waitFor(if (sheet == null) "session.exerciseName" else "library.name")
+        rule.setContent { host.Pages(TodayKey, SessionKey, fontScale = fontScale) }
+        waitFor("session.exerciseName")
         rule.letADoubleTapPass()
         return host
     }
@@ -927,37 +928,6 @@ class SessionPageTest {
         rule.onNodeWithTag("session.options").performClick()
         waitFor("session.finishNow")
         assertTrue("An exercise shows", exists("session.exerciseName"))
-        assertFalse(exists("session.aboutExercise"))
-    }
-
-    /** `-sessionSheet about` opens the exercise in front, once. */
-    @Test
-    fun aLaunchOpensAbout() {
-        val host = hostWithExercises(sheet = "about")
-        close(host)
-        rule.waitForIdle()
-        assertFalse(exists("library.detail"))
-    }
-
-    /** Without a page to open there's no way to one, and the line for the rest is only words. */
-    @Test
-    fun nothingIsOfferedWithoutAPageToOpen() {
-        val made = built("rest")
-        checkNotNull(bridge).made = ::withAFiller
-        rule.setContent {
-            StadigTheme(accent = Ink.lift) {
-                SessionPage(
-                    viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
-                    onMinimize = {},
-                )
-            }
-        }
-        waitFor("rest.filler")
-        rule.letADoubleTapPass()
-        val words = RowWords(listOf("Use the rest", "Wall Slides"), role = null, pressed = false)
-        assertEquals(words, rule.rowWords("rest.filler"))
-        rule.onNodeWithTag("session.options").performClick()
-        waitFor("session.finishNow")
         assertFalse(exists("session.aboutExercise"))
     }
 

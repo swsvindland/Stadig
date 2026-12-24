@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.plan
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,11 +29,15 @@ import dev.svindland.stadig.lift.shared.PlanText
 import dev.svindland.stadig.lift.today.stacksForLargeText
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** A day in full: a card for each part of the session, with every exercise in it, what's asked of it and why it's there. */
+/**
+ * A day in full: a card for each part of the session, with every exercise in it, what's asked of it and why it's there. A tap on one opens
+ * its page ([onExercise]), as the sauna's or the steam room's does.
+ */
 @Composable
 internal fun PlanDayPage(
     model: PlanDayViewModel,
     onBack: () -> Unit,
+    onExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -49,16 +54,19 @@ internal fun PlanDayPage(
         onBack = onBack,
         onRetry = model::retry,
         modifier = modifier,
-    ) { if (day != null) Day(day) }
+    ) { if (day != null) Day(day, onExercise) }
 }
 
 @Composable
-private fun Day(day: PlanDayView) {
+private fun Day(
+    day: PlanDayView,
+    onExercise: (String) -> Unit,
+) {
     val strings = strings()
     for (block in day.blocks) {
         RowCard(
             block.label,
-            block.slots.map { slot -> { SlotRow(slot) } },
+            block.slots.map { slot -> { SlotRow(slot, onOpen = { onExercise(slot.exerciseID) }) } },
             Modifier.testTag("day.block"),
             PlanText.blockMinutes(block, strings),
         )
@@ -66,7 +74,7 @@ private fun Day(day: PlanDayView) {
     day.heat?.let { heat ->
         RowCard(
             day.recoveryLabel,
-            listOf({ HeatRow(heat) }),
+            listOf({ HeatRow(heat, onOpen = { onExercise(heat.exerciseID) }) }),
             Modifier.testTag("day.recovery"),
             stringResource(SharedR.string.plan_optional),
         )
@@ -82,11 +90,14 @@ private fun Day(day: PlanDayView) {
     )
 }
 
-/** An exercise, and what's asked of it at its end, or under it at large text. Its page isn't here yet, so it's words and no button. */
+/** An exercise, and what's asked of it at its end, or under it at large text. */
 @Composable
-private fun SlotRow(slot: PlanSlotView) {
+private fun SlotRow(
+    slot: PlanSlotView,
+    onOpen: () -> Unit,
+) {
     val strings = strings()
-    AmountRow("day.slot", slot.name, slot.amount?.let { PlanText.amount(it, strings) }) {
+    AmountRow("day.slot", slot.name, slot.amount?.let { PlanText.amount(it, strings) }, onOpen) {
         PlanText.strengthLine(slot, strings)?.let { Caption(it) }
         slot.line?.let { Caption(it, Modifier.testTag("plan.styleLine"), Ink.text2.resolve()) }
         slot.reason?.let { Caption(it, ink = Ink.text2.resolve()) }
@@ -96,8 +107,11 @@ private fun SlotRow(slot: PlanSlotView) {
 
 /** The sauna or steam room after the session, as an exercise's row is. */
 @Composable
-private fun HeatRow(heat: PlanHeatView) {
-    AmountRow("day.heat", heat.name, PlanText.minutes(heat.minutes, strings())) {
+private fun HeatRow(
+    heat: PlanHeatView,
+    onOpen: () -> Unit,
+) {
+    AmountRow("day.heat", heat.name, PlanText.minutes(heat.minutes, strings()), onOpen) {
         Caption(stringResource(SharedR.string.plan_heat_detail), ink = Ink.text2.resolve())
     }
 }
@@ -107,6 +121,7 @@ private fun AmountRow(
     tag: String,
     name: String,
     amount: String?,
+    onOpen: () -> Unit,
     lines: @Composable () -> Unit,
 ) {
     val value: @Composable (Modifier) -> Unit = { modifier ->
@@ -126,7 +141,7 @@ private fun AmountRow(
         }
     }
     val stacked = stacksForLargeText()
-    PlanRow(Modifier.testTag(tag).semantics(mergeDescendants = true) {}, minHeight = 48.dp) {
+    PlanRow(Modifier.testTag(tag).clickable(role = Role.Button, onClick = onOpen), minHeight = 48.dp) {
         // In a row of their own: lined up with each other, they'd otherwise sit at the top of one that's taller than they are.
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f).alignByBaseline(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

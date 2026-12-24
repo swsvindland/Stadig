@@ -201,11 +201,51 @@ class PlanPageTest {
         tap("plan.day")
         waitFor("day.slot")
         assertTrue("$row", rule.drawn("plan.dayPage").contains(row.words[1]))
-        // Its lifts' pages aren't here yet, so nothing in it can be pressed.
-        assertEquals(
-            RowWords(emptyList(), role = null, pressed = false),
-            rule.rowWords("day.slot").copy(words = emptyList()),
-        )
+    }
+
+    @Test
+    fun aSlotOpensItsExercise() {
+        host()
+        tap("plan.day")
+        waitFor("day.slot")
+        val row = rule.rowWords("day.slot")
+        assertEquals("It's a button", Role.Button to true, row.role to row.pressed)
+        tap("day.slot")
+        waitFor("library.name")
+        assertEquals(row.words.first(), rule.drawn("library.name"))
+        assertFalse("It goes back to the day, and doesn't close", exists("library.close"))
+        tap("library.back", scrolls = false)
+        waitFor("day.slot")
+        rule.waitUntil("The exercise's page went", 10_000) { !exists("library.detail") }
+    }
+
+    /** The room after the session, which has a page as an exercise does. */
+    @Test
+    fun theSaunaOpensItsRoom() {
+        host(flags = listOf("-gymSauna"))
+        tap("plan.day")
+        waitFor("day.heat")
+        val room = rule.rowWords("day.heat").words.first()
+        tap("day.heat")
+        waitFor("library.name")
+        assertEquals(room, rule.drawn("library.name"))
+    }
+
+    /** `-exercise`: over Plan, which Back shows. */
+    @Test
+    fun aLaunchOpensAnExerciseOverPlan() {
+        val arguments =
+            LaunchArguments.parse(
+                listOf("-seedSampleData", "-exercise", "barbell-bench-press"),
+                debug = true,
+            )
+        runBlocking { model.debugSession(checkNotNull(arguments.debugSession)) }
+        rule.setContent { StadigTheme(accent = Ink.lift) { RootScreen(model, arguments) } }
+        waitFor("library.name")
+        assertEquals("Barbell Bench Press", rule.drawn("library.name"))
+        rule.letADoubleTapPass()
+        Espresso.pressBack()
+        waitFor("plan.block")
     }
 
     @Test
