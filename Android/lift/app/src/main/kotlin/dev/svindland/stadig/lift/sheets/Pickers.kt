@@ -277,9 +277,9 @@ internal fun PickerDialog(
                     Modifier
                         .width(PICKER_WIDTH)
                         .testTag(dialogTag)
-                        .tellsOfEnter()
                         // A moment's clock comes up where its calendar was, one OK over the other.
                         .ignoringSecondTap(dialogTag)
+                        .tellsOfEnter()
                         .clip(RoundedCornerShape(28.dp))
                         .background(Ink.surface.resolve())
                         .padding(vertical = 8.dp),

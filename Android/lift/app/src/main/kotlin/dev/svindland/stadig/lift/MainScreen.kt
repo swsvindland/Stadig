@@ -73,8 +73,8 @@ data class SummaryKey(
  *
  * The bars, the tabs' and over it the running session's, are there on the tabs' own first pages alone. A page that opens or closes
  * takes them away or brings them back at once, with something else under the finger, so for the time of a double tap nothing is pressed
- * by one: the second tap on Resume would otherwise land on the session's dock. A drag is taken all the while. So too when a sheet closes, whose foot was over the bar
- * ([Covers]). It takes touches as soon as it's up: what was there before it is the root's to know.
+ * by one: the second tap on Resume would otherwise land on the session's dock. A drag is taken all the while. So too when a sheet closes,
+ * whose foot was over the bar ([Covers]). It takes touches as soon as it's up: what was there before it is the root's to know.
  *
  * How the session ended is heard here and not by its page, which can have gone before Swift answered ([LiftAppModel.sessionEnd]).
  *

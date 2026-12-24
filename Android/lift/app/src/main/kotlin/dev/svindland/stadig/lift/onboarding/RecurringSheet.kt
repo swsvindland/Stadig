@@ -43,6 +43,7 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.activities.activityMark
 import dev.svindland.stadig.lift.shared.OnboardingScreen
@@ -88,7 +89,7 @@ fun RecurringSheet(
         containerColor = Ink.ground.resolve(),
     ) {
         Column(
-            Modifier.fillMaxWidth().ignoringSecondTap(covers.gone, fromTheFirst = false),
+            Modifier.fillMaxWidth().ignoringSecondTap(covers.gone, fromTheFirst = false).tellsOfEnter(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 620.dp).fillMaxWidth()) {

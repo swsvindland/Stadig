@@ -1,6 +1,8 @@
 package dev.svindland.stadig.design
 
 import android.os.SystemClock
+import android.view.ViewConfiguration
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -98,16 +100,24 @@ fun CoversThePage() {
 
 /**
  * On what's in a menu, a picker or a sheet over a page. It's a window of its own, and the page hears nothing of an Enter that's pressed in
- * it. If that closes it, the next lands on the page, which holds it back as the second of the two.
+ * it. If that closes it, the next lands on the page, which holds it back as the second of the two. Where there's a hold on it too, this
+ * goes after that, or an Enter that's held back there is told of.
  */
 fun Modifier.tellsOfEnter(): Modifier =
     onPreviewKeyEvent { event ->
-        if (event.key in ENTERS && event.type == KeyEventType.KeyDown) enterOverAPage = event.nativeKeyEvent.eventTime
+        // The release is the last of it, and is what picks.
+        if (event.key in ENTERS) enterOverAPage = event.nativeKeyEvent.eventTime
         false
     }
 
-/** When Enter was last pressed over a page. There's one keyboard, and so one of these. */
+/** When Enter was last pressed over a page, or let go of. There's one keyboard, and so one of these. */
 private var enterOverAPage = LONG_AGO
+
+/** For a test: its clock starts anew, and this is from the one before. */
+@VisibleForTesting
+fun forgetEnters() {
+    enterOverAPage = LONG_AGO
+}
 
 /** Before any touch, and far enough from the least there is that the time since then can be told. */
 private const val LONG_AGO = Long.MIN_VALUE / 2
@@ -129,7 +139,7 @@ private class SecondTapNode(
     /** Those of them that began too early, or on the step before. Their release is taken, and so they're no taps. */
     private val early = mutableSetOf<PointerId>()
 
-    /** When Enter was last pressed, whether something here was pressed by it, and whether the step has arrived since. */
+    /** When Enter was last pressed or let go of, whether something here was pressed by it, and whether the step has arrived since. */
     private var enterAt = LONG_AGO
     private var enterPressed = false
     private var arrivedSinceEnter = false
@@ -223,14 +233,18 @@ private class SecondTapNode(
         val enter = event.key in ENTERS
         val comesDown = event.type == KeyEventType.KeyDown
         if (enter && comesDown && event.nativeKeyEvent.repeatCount == 0) return enterComesDown(event)
-        if (enter || comesDown) sendKept()
-        if (!enter) return false
+        if (!enter) {
+            if (comesDown) sendKept(before = event.nativeKeyEvent.eventTime)
+            return false
+        }
+        sendKept()
         val held = heldEnter || (secondEnter && arrivedSinceEnter)
         if (!comesDown) {
             heldEnter = false
             secondEnter = false
             // Unless it comes back unused.
             enterPressed = !held
+            if (!held) enterAt = event.nativeKeyEvent.eventTime
         }
         return held
     }
@@ -242,8 +256,7 @@ private class SecondTapNode(
 
     private fun enterComesDown(event: KeyEvent): Boolean {
         val at = event.nativeKeyEvent.eventTime
-        // From 1: what this is on may have just told of this very one.
-        val second = listOf(enterAt, enterOverAPage).any { at - it in 1 until doubleTapTime() }
+        val second = listOf(enterAt, enterOverAPage).any { at - it in 0 until doubleTapTime() }
         secondEnter = second
         heldEnter = second && arrivedSinceEnter
         keptEnter = event.takeIf { second && !heldEnter && enterPressed && it.nativeKeyEvent !== sentOn }
@@ -253,9 +266,11 @@ private class SecondTapNode(
         return false
     }
 
-    private fun sendKept() {
+    /** [before] is when another key came down. A kept one that was still down would have repeated by then: it was let go of elsewhere. */
+    private fun sendKept(before: Long? = null) {
         val down = keptEnter?.nativeKeyEvent ?: return
         keptEnter = null
+        if (before != null && before - down.eventTime > ViewConfiguration.getKeyRepeatTimeout()) return
         heldEnter = arrivedSinceEnter
         if (heldEnter) return
         sentOn = down

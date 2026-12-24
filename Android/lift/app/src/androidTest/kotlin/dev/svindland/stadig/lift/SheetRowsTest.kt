@@ -39,6 +39,9 @@ import org.junit.Test
 /** The rows the sheets are made of, in a card of their own. */
 class SheetRowsTest {
     @get:Rule
+    val keyboard = KeyboardRule()
+
+    @get:Rule
     val rule = createComposeRule()
 
     private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -97,7 +100,12 @@ class SheetRowsTest {
         rule.onNodeWithTag("kind.Two").performSemanticsAction(SemanticsActions.RequestFocus)
         rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = false
-        enter("kind.Two")
+        // A menu picks as the key is let go of.
+        rule.onNodeWithTag("kind.Two").performKeyInput {
+            keyDown(Key.Enter)
+            advanceEventTime(200)
+            keyUp(Key.Enter)
+        }
         var frames = 0
         while (isOpen() && frames++ < 12) rule.mainClock.advanceTimeByFrame()
         assertFalse("The menu has gone, within a double tap's time", isOpen())
