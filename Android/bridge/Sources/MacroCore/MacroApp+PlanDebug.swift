@@ -7,6 +7,15 @@ import SystemRecords
 // of them with Stadig Lift's tape, strength and deload in the shared container. Android has none yet, so these are made of check-ins
 // and dates alone (`MacroRecords.macroState`), and each says what that changes. `-seedDeload` isn't read: it's Stadig Lift's calendar.
 
+extension MacroDebugSeed {
+    /// `-seedPhase`'s phase. A name that isn't one is refused.
+    func phaseKind() throws(MacroCoreError) -> PhaseKind? {
+        guard let phase else { return nil }
+        guard let kind = PhaseKind(rawValue: phase) else { throw .invalidRequest("There's no phase '\(phase)' to seed") }
+        return kind
+    }
+}
+
 extension MacroApp {
     /// Puts the sample person on the plan asked for, in iOS's order, where a later one takes an earlier one's place.
     func seedPlans(_ seed: MacroDebugSeed, _ moment: Moment) throws(MacroCoreError) {
@@ -17,7 +26,7 @@ extension MacroApp {
             if seed.plan { try startRecommended(tenDaysAgo: seed.checkIn, moment) }
             // On iOS `-seedCheckIn` comes after these, and deletes them with the plan's own check-in.
             if seed.ownTargets, !(seed.plan && seed.checkIn) { try setCoachsTargets(moment) }
-            if let phase = seed.phase { try startPhase(phase, moment) }
+            if let phase = try seed.phaseKind() { try startPhase(phase, moment) }
         }
         if seed.trip {
             let start = moment.today.adding(days: 21)
@@ -40,8 +49,7 @@ extension MacroApp {
     }
 
     /// `-seedPhase`: a phase of the person's own from today, whatever is recommended.
-    private func startPhase(_ phase: String, _ moment: Moment) throws(MacroCoreError) {
-        guard let kind = PhaseKind(rawValue: phase) else { throw .invalidRequest("There's no phase '\(phase)' to seed") }
+    private func startPhase(_ kind: PhaseKind, _ moment: Moment) throws(MacroCoreError) {
         let (records, analysed) = try analysed(at: moment)
         guard let analysis = analysed.analysis else { return }
         let over = records.plan == nil ? analysis.recommendedPlan() : nil
@@ -63,7 +71,7 @@ extension MacroApp {
         struct Week {
             var daysIn: Int
             var waist: Double?
-            /// Its maintenance is this far over resting burn, in place of the estimate.
+            /// Its maintenance is this far over resting burn, in place of the estimate, and its targets are from that.
             var overResting: Double?
         }
 
@@ -92,7 +100,7 @@ extension MacroApp {
                 self.init(begun: fifthWeek, weeks: [Week(daysIn: 0, waist: 89)] + weeks)
             } else if seed.managedCut {
                 // `-seedManagedCut`: 89 cm, 6 over the finish line. On iOS the tape is Stadig Lift's from two days ago, so there the page
-                // says how far is left, and here only that there's a line.
+                // says how far is left. Here it shows nothing of a finish line.
                 self.init(begun: threeWeeksAgo, weeks: [Week(daysIn: 0, waist: 89)])
             } else {
                 return nil
@@ -117,9 +125,9 @@ extension MacroApp {
         try begin(&plan, on: begun, moment)
         let checkIns = seeded.weeks.map { week in
             let day = begun.adding(days: week.daysIn)
-            var checkIn = firstTargets(of: plan, on: day, analysis, moment)
+            let maintenance = week.overResting.map { analysis.restingKcal + $0 }
+            var checkIn = firstTargets(of: plan, on: day, maintenance: maintenance, analysis, moment)
             if let waist = week.waist { checkIn.waist = TapeReading(cm: waist, day: day) }
-            if let over = week.overResting { checkIn.expenditure = analysis.restingKcal + over }
             return checkIn
         }
         try fill(Array(checkIns.prefix(1)), moment)
@@ -149,10 +157,12 @@ extension MacroApp {
         try fill([plan], moment)
     }
 
-    /// The check-in starting `plan` on `day` would have saved, from the maintenance found since.
-    private func firstTargets(of plan: PhasePlan, on day: Day, _ analysis: MacroAnalysis, _ moment: Moment) -> CheckIn {
+    /// The check-in starting `plan` on `day` would have saved, from `maintenance`, or the one found since when that's nil.
+    private func firstTargets(
+        of plan: PhasePlan, on day: Day, maintenance: Double? = nil, _ analysis: MacroAnalysis, _ moment: Moment
+    ) -> CheckIn {
         var first = CheckIns.start(
-            plan, today: day, maintenance: analysis.maintenance.kcal, weightKg: analysis.trend.latest?.trend ?? 84,
+            plan, today: day, maintenance: maintenance ?? analysis.maintenance.kcal, weightKg: analysis.trend.latest?.trend ?? 84,
             referenceKg: analysis.referenceKg, restingKcal: analysis.restingKcal)
         first.updatedAt = day.at(hour: 9, minute: 0, calendar: moment.calendar)
         return first

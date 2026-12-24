@@ -107,6 +107,9 @@ suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserS
 /**
  * What a change to the plan that failed is about ([MacroProblem.about]), for a sheet that says its own. There's one of it, for every
  * change: Swift lets go of what one had left to save once another is in.
+ *
+ * A second start that fails at its first write takes the first one's place here too, though Swift still holds what the first had
+ * left: trying again is for the second, and once that's in, the first's rest is let go.
  */
 data object MacroPlanChange
 

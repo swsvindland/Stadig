@@ -36,19 +36,29 @@ extension MacroCoreSuites {
         }
 
         @Test func aPhaseOfTheirOwnStartsToday() throws {
-            let (app, stored) = try sample(at: MacroSampleTests.evening) { $0.phase = "leanBulk" }
-            let plan = try #require(stored.plans.first)
-            #expect(stored.plans.count == 1 && !plan.isManaged && plan.phases.map(\.kind) == [.leanBulk])
-            #expect(plan.phases.first?.start == HandPlan.day(0) && stored.checkIns.map(\.day) == [HandPlan.day(0)])
-            #expect(plan.reasons.first?.hasPrefix("You picked this over the recommendation: ") == true)
-            #expect(try HandPlan.plan(app, at: MacroSampleTests.evening).phase?.label == "Lean bulk")
-            // Over the plan recommended, in its place.
-            let over = try sample(at: MacroSampleTests.evening) {
-                $0.plan = true
-                $0.phase = "maintenance"
+            for at in Self.evenings {
+                let (app, stored) = try sample(at: at) { $0.phase = "leanBulk" }
+                let today = today(at)
+                let plan = try #require(stored.plans.first)
+                #expect(stored.plans.count == 1 && !plan.isManaged && plan.phases.map(\.kind) == [.leanBulk], "\(today)")
+                #expect(plan.phases.first?.start == today && stored.checkIns.last?.reason.hasPrefix("Starting ") == true, "\(today)")
+                #expect(plan.reasons.first?.hasPrefix("You picked this over the recommendation: ") == true, "\(today)")
+                let page = try HandPlan.plan(app, at: at)
+                #expect(page.phase?.label == "Lean bulk" && page.phase?.week == 1, "\(today)")
+                // Over the plan recommended, in its place.
+                let over = try sample(at: at) {
+                    $0.plan = true
+                    $0.phase = "maintenance"
+                }
+                #expect(over.stored.plans.map { $0.phases.map(\.kind) } == [[.maintenance]], "\(today)")
             }
-            #expect(over.stored.plans.map { $0.phases.map(\.kind) } == [[.maintenance]] && over.stored.checkIns.count == 1)
-            #expect(throws: MacroCoreError.self) { try sample(at: MacroSampleTests.evening) { $0.phase = "bulk" } }
+        }
+
+        /// A slip in the argument leaves the store empty, for the next launch to fill.
+        @Test func aPhaseThatIsntOneIsRefusedBeforeAnythingIsSaved() throws {
+            let app = try MacroSampleTests.app()
+            #expect(throws: MacroCoreError.self) { try MacroSampleTests.run(MacroSampleTests.seed { $0.phase = "bulk" }, on: app) }
+            #expect(try app.database.all(ProfileRecord.self).isEmpty && app.database.all(FoodEntry.self).isEmpty)
         }
 
         /// Three weeks in, with the week's check-in just made and its questions to answer.
@@ -58,7 +68,7 @@ extension MacroCoreSuites {
                 let today = today(at)
                 let page = try HandPlan.plan(app, at: at)
                 #expect(stored.plans.count == 1 && page.phase?.label == "Cut" && page.decision == nil && page.goals == nil, "\(today)")
-                #expect((3...4).contains(page.phase?.week ?? 0) && (page.year?.parts.count ?? 0) > 1, "\(today): the months after it")
+                #expect(page.phase?.week == 4 && (page.year?.parts.count ?? 0) > 1, "\(today): the months after it")
                 #expect(stored.checkIns.first?.waist?.cm == 89 && stored.checkIns.count == 2, "\(today)")
                 #expect(stored.settings?.checkInPutAway == nil && app.analysed?.analysis?.weekCheckIn != nil, "\(today)")
             }
@@ -69,6 +79,7 @@ extension MacroCoreSuites {
                 let (app, stored) = try sample(at: at) { $0.cutDecision = true }
                 let decision = try #require(stored.plans.first?.decision, "\(today(at))")
                 #expect(decision.outcome == .slowGain && decision.offersKeepCutting, "\(today(at))")
+                #expect(stored.checkIns.count > 2 && stored.checkIns.allSatisfy { $0.kcal <= $0.expenditure }, "\(today(at)): it's a cut")
                 #expect(try HandPlan.plan(app, at: at).decision?.keepCutting == true, "\(today(at))")
             }
         }
@@ -90,9 +101,11 @@ extension MacroCoreSuites {
         }
 
         @Test func aTripIsOfferedToAMiniCut() throws {
-            let (app, _) = try sample(at: MacroSampleTests.evening) { $0.trip = true }
-            let offer = try #require(try HandPlan.plan(app, at: MacroSampleTests.evening).recommendation)
-            #expect(try HandPlan.chooser(app, over: offer.id, at: MacroSampleTests.evening).lengths.first?.id == "trip")
+            for at in Self.evenings {
+                let (app, _) = try sample(at: at) { $0.trip = true }
+                let offer = try #require(try HandPlan.plan(app, at: at).recommendation, "\(today(at))")
+                #expect(try HandPlan.chooser(app, over: offer.id, at: at).lengths.first?.id == "trip", "\(today(at))")
+            }
         }
 
         /// The person's own numbers from today, over the plan, but not under a cut or a check-in that iOS seeds after them.

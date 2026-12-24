@@ -19,10 +19,12 @@ extension MacroApp {
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
     ///
     /// A store with a profile or any food in it is somebody's, and is left as it is. The days of scores iOS's launch adds aren't
-    /// saved: they come with the screen that shows them.
+    /// saved: they come with the screen that shows them. A phase that isn't one is refused before anything is saved, or the launch
+    /// after, with the slip put right, would find somebody's store.
     public func debugSeed(argumentsJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: MacroDebugSeed = try Self.decode(argumentsJSON)
+        _ = try arguments.phaseKind()
         if arguments.sample || arguments.longHistoryYears != nil, try all(ProfileRecord.self).isEmpty, try all(FoodEntry.self).isEmpty {
             if arguments.sample {
                 try saveSample(arguments, moment)

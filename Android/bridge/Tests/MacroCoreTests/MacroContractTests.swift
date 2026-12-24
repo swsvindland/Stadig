@@ -305,8 +305,9 @@ extension MacroAppStatus {
 }
 
 extension MacroDebugSeed {
-    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedPhase leanBulk -seedLongHistory 5`: `macro-debug-seed.json`, and Kotlin's
-    /// fixture too. No launch asks for both people; this one does so that the file names every field.
+    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedPhase leanBulk -seedLongHistory 5`:
+    /// `macro-debug-seed.json`, and Kotlin's fixture too. No launch asks for both people; this one does so that the file names every
+    /// field.
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
         upcoming: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false, trip: false,

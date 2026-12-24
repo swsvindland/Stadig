@@ -1307,6 +1307,43 @@ class MacroAppModelTest {
             assertEquals(MacroAppState.Failed(BridgeProblem.Unexpected), model.state.value)
         }
 
+    /** The activity reads the status as it comes to the front, and the store opens: that isn't what the launch asked for. */
+    @Test
+    fun seedingThatFailsStaysOnScreen() =
+        runTest {
+            fake.statusAnswers += listOf(ok(onboarded = false), ok(onboarded = false), ok(onboarded = false))
+            fake.seedAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            val model = model()
+            advanceUntilIdle()
+            // One read is under way as the seed fails, and one comes after it.
+            val hold = CompletableDeferred<Unit>().also { fake.statusHold = it }
+            model.refresh()
+            runCurrent()
+            model.debugSeed(seed)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(MacroAppState.Failed(BridgeProblem.InvalidInput), model.state.value)
+            model.refresh()
+            advanceUntilIdle()
+            assertEquals(MacroAppState.Failed(BridgeProblem.InvalidInput), model.state.value)
+        }
+
+    /** `-skipOnboarding` beside it would leave a profile in the store, and the next launch's seed leaves somebody's store alone. */
+    @Test
+    fun skippingAfterASeedThatFailedSavesNothing() =
+        runTest {
+            fake.statusAnswers += ok(onboarded = false)
+            fake.seedAnswers += BridgeResult.Failed(BridgeProblem.InvalidInput)
+            fake.onboardingAnswers += BridgeResult.Ok(OnboardingFixtures.screen("welcome", OnboardingFixtures.FRESH))
+            fake.completeAnswers += ok(onboarded = true, revision = 2)
+            val model = model()
+            advanceUntilIdle()
+            model.debugSeed(seed)
+            model.skipOnboarding()
+            assertEquals(emptyList(), fake.completeCalls)
+            assertEquals(MacroAppState.Failed(BridgeProblem.InvalidInput), model.state.value)
+        }
+
     @Test
     fun aModelLetGoWhileSeedingPublishesNothing() =
         runTest {

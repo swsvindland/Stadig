@@ -52,8 +52,12 @@ public enum PlanEdits {
     /// The same once the change it found has been used: the week's check has been answered, and the next
     /// check-in looks again. Left on, the change comes straight back, since using it can make its rule hold
     /// more strongly: weight rising too fast lowers the plan's rate, which the same three weeks are then
-    /// further over (`PhasePlanner.check`). Called with the check-ins as they are once the plan's are saved:
-    /// nil when its first targets have taken the week's check-in's place, and the check with it.
+    /// further over (`PhasePlanner.check`). Nil when there's none on it: it's been used, or the plan's first
+    /// targets have taken the check-in's place.
+    ///
+    /// Save it before the changed plan, not after. Stopped between the two, the plan is as it was, and the
+    /// next check-in finds the change again. The other way round, the lower pace would be in with the change
+    /// still offered, to lower it once more.
     ///
     /// Stadig Macro on Android saves it as part of using the change. The iPhone's app doesn't, so there the
     /// change does come back.

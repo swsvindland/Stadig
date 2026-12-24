@@ -363,25 +363,60 @@ extension MacroCoreSuites {
             #expect(try rate(app) == before)
         }
 
-        /// Used on Saturday and finished on Sunday, once next week's check-in is made: that one has looked for itself, at the pace as it
-        /// still was.
-        @Test func aCheckFinishedOnSundayComesOffTheWeekItWasFoundIn() throws {
+        /// Used on Saturday, its plan not saved, and tried again on Sunday, whose check-in has looked for itself at the pace as it still
+        /// was. Finishing Saturday's would lower the pace and leave Sunday's card up, to lower it again.
+        @Test(arguments: [false, true]) func aCheckTriedAgainAfterTheNextCheckInHasChanged(readSince: Bool) throws {
             let app = try HandPlan.gainingFast(own: false, through: 6)
             _ = try HandPlan.plan(app)
             let saturday = HandLog.at(23, 59, daysAgo: -5)
+            let sunday = HandLog.at(9, daysAgo: -6)
             let check = try #require(try HandPlan.plan(app, at: saturday).check)
             let before = try rate(app)
             let action = UUID().uuidString
             app.breakWrites(of: PhasePlan.self)
             #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action, at: saturday) }
             app.mend()
+            if readSince { _ = try HandPlan.plan(app, at: sunday) }
+            #expect(try HandPlan.start(app, check.id, action: action, at: sunday).result == "changed")
+            #expect(try rate(app) == before && app.unfinished.isEmpty)
+            let next = try #require(try HandPlan.plan(app, at: sunday).check)
+            #expect(try HandPlan.start(app, check.id, action: action, at: sunday).result == "changed")
+            #expect(try HandPlan.start(app, next.id, at: sunday).result == "saved")
+            #expect(try rate(app) == before * 0.7 && HandPlan.plan(app, at: sunday).check == nil, "lowered once")
+        }
+
+        /// The plan was in on Saturday, so only what goes with it is left on Sunday, and it's for Saturday's check-in.
+        @Test func aCheckWhoseSettingsAreLeftIsFinishedOnSunday() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            _ = try HandPlan.plan(app)
+            let saturday = HandLog.at(23, 59, daysAgo: -5)
+            let check = try #require(try HandPlan.plan(app, at: saturday).check)
+            let before = try rate(app)
+            let action = UUID().uuidString
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action, at: saturday) }
+            app.mend()
             let sunday = HandLog.at(9, daysAgo: -6)
             _ = try HandPlan.plan(app, at: sunday)
             #expect(try HandPlan.start(app, check.id, action: action, at: sunday).result == "saved")
-            let found = try PlanStored(app).checkIns.filter { $0.planCheck != nil }.map(\.day)
-            #expect(found == [HandPlan.day(7)])
             #expect(try rate(app) == before * 0.7)
             #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(0), "and next week's is still to be seen")
+        }
+
+        /// The check came off, the plan's write failed and the app was ended, which loses the rest. The change isn't lost for good.
+        @Test func theNextCheckInFindsAgainWhatWasLeftUndone() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            let check = try #require(try HandPlan.plan(app).check)
+            let before = try rate(app)
+            app.breakWrites(of: PhasePlan.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id) }
+            app.mend()
+            app.records = nil
+            app.offers = PlansOnOffer()
+            app.unfinished = [:]
+            #expect(try HandPlan.plan(app, at: HandLog.at(9, daysAgo: -5)).check == nil && rate(app) == before)
+            let next = try #require(try HandPlan.plan(app, at: HandLog.at(9, daysAgo: -6)).check)
+            #expect(next.headline == check.headline)
         }
     }
 }

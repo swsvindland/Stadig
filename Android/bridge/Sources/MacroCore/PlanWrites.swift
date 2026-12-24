@@ -11,7 +11,8 @@ import SystemRecords
 /// way. What's left is then held by its action (`MacroApp.unfinished`), and trying again goes on from there: worked out again, it
 /// would find the first half done and the offer gone, and the rest would never be saved.
 ///
-/// It's in memory only. The app ended half way loses the rest, as on iOS, and the next week's check-in puts the targets right.
+/// It's in memory only. The app ended half way loses the rest, as on iOS. The next week's check-in then puts the targets right, unless
+/// they're the person's own, which carry on until they're turned off.
 struct PlanSteps {
     enum Step {
         /// The change the week's check-in found has been used (`PlanEdits.usedPlanCheck`). Before the plan it changes: with the plan
@@ -94,7 +95,8 @@ extension MacroApp {
     /// - The first step fails: it throws, and nothing of the change is saved. Trying again works it out again, by the day it is then.
     /// - The store won't take the plan (a newer version of the app has saved over it), or the first step whatever it is: `notSaved`,
     ///   and nothing after it is done.
-    /// - A later step fails: it throws with the change begun, and the same action goes on from that step.
+    /// - A later step fails: it throws with the change begun, and the same action goes on from that step, unless the next check-in has
+    ///   looked at the plan since (`isOvertaken`), which is `changed`.
     /// - The store won't take a later record, or the reading after the last step fails: `saved` all the same, and logged. The change
     ///   the person asked for is in force, and to be told that it isn't would have them make it again.
     ///
@@ -110,6 +112,10 @@ extension MacroApp {
         var steps: PlanSteps
         if let held = unfinished[id] {
             guard held.asked == asked else { throw .invalidRequest("The action \(action) was for \(held.asked), and now for \(asked)") }
+            if try isOvertaken(held.steps, moment) {
+                letGoOfWhatWasLeft(moment)
+                return MacroPlanResult(.changed, status(moment))
+            }
             steps = held.steps
         } else {
             switch try work() {
@@ -147,6 +153,15 @@ extension MacroApp {
         let result = MacroPlanResult(.saved, status(moment))
         actions.keep(result, to: id, sentTo: asked)
         return result
+    }
+
+    /// Whether a used plan check, off its check-in with the plan still as it was, has had a newer check-in made since its tap. That one
+    /// has looked for itself, at the pace as it still was. This change saved under it would leave its card up, to lower the pace again.
+    private func isOvertaken(_ steps: PlanSteps, _ moment: Moment) throws(MacroCoreError) -> Bool {
+        guard steps.left.contains(where: \.isThePlan) else { return false }
+        // Makes the check-in when it's due and nothing has read since.
+        let checkIns = try analysed(at: moment).records.checkIns
+        return CheckIns.newest(checkIns, today: moment.today)?.day != CheckIns.newest(checkIns, today: steps.day)?.day
     }
 
     /// Lets go of what earlier changes had left to save, which was for the plan and the targets as they were. Tried again, each is
@@ -189,7 +204,7 @@ extension MacroApp {
     }
 
     /// What starting `plan` saves (`PlanStart`), in Android's order: the plan, and what it replaces after, so that one is in force
-    /// wherever it stops. iOS deletes first, and saves the lot in one go.
+    /// wherever it stops. iOS deletes first, and each of its saves is one of its own too: stopped after the first, it has no plan.
     ///
     /// The plan is stamped past every other in the store, since the newest is the one in force: over one stamped ahead of the clock
     /// it would be passed over by the reading, though the store had taken it.

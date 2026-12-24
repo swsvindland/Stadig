@@ -141,6 +141,12 @@ class MacroAppModel(
     private var lastReadWorked = true
     private var closed = false
 
+    /**
+     * Whether a debug launch's [debugSeed] failed. The state stays that failure until the app is launched again: a read would cover it
+     * with a store that isn't what the launch asked for, and the activity reads as it comes to the front.
+     */
+    private var seedFailed = false
+
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null
     private val watchingTheZone: Job
@@ -186,6 +192,7 @@ class MacroAppModel(
     }
 
     private suspend fun readOnce() {
+        if (seedFailed) return
         if (current.value is MacroAppState.Failed) current.value = MacroAppState.Opening
         val id = knownZone()
         // A model let go while it waited, or while the read was under way, asks for and publishes nothing: a screen still
@@ -225,7 +232,7 @@ class MacroAppModel(
 
     /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */
     private fun ready(status: MacroAppStatus) {
-        if (closed) return
+        if (closed || seedFailed) return
         current.value = MacroAppState.Ready(status)
         lastReadWorked = true
         settle(STATUS)
@@ -352,9 +359,11 @@ class MacroAppModel(
 
     /**
      * For debug builds (`-skipOnboarding`): finishes setup with the welcome's fresh answers and one goal, so a screen can be
-     * reached without the walk. A failure is the state, as at launch.
+     * reached without the walk. A failure is the state, as at launch. After a seed that failed it does nothing: it would save a
+     * profile, and the next launch's seed leaves somebody's store alone.
      */
     suspend fun skipOnboarding() {
+        if (seedFailed) return
         val request =
             MacroOnboardingRequest(
                 step = "welcome",
@@ -375,11 +384,13 @@ class MacroAppModel(
 
     /**
      * For debug builds (`-seedSampleData` and what goes with it): fills an empty store with the sample person, so a screen can be
-     * looked at without weeks of logging. The status after it is the state, and so is a failure, as at launch.
+     * looked at without weeks of logging. The status after it is the state, and so is a failure, which stays ([seedFailed]).
      */
     suspend fun debugSeed(seed: MacroDebugSeed) {
         val id = knownZone()
-        when (val seeded = bridge.debugSeed(seed, clock(), id)) {
+        val seeded = bridge.debugSeed(seed, clock(), id)
+        seedFailed = seeded is BridgeResult.Failed
+        when (seeded) {
             is BridgeResult.Ok -> ready(seeded.value)
             is BridgeResult.Failed -> failed(seeded.problem)
         }
