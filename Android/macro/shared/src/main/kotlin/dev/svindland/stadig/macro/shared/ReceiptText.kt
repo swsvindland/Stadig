@@ -25,17 +25,32 @@ object ReceiptText {
         if (refusal is MacroReceipt && refusal.kind == MacroReceipts.NOT_SAVED) {
             return named(refusal, R.string.receipt_not_saved, R.plurals.receipt_not_saved_foods, strings)
         }
-        if (refusal is MacroPlanResult) return refused(refusal, strings)
+        if (refusal is MacroPlanResult) return refused(refusal, problem.tap?.doing, strings)
         return problem.tap?.let { failed(it, strings) }
     }
 
-    /** What a plan's refusal says, on the root or on the sheet that asked: [MacroPlanResults.CHANGED], or that it wasn't saved. */
+    /** What a start's refusal says, on the sheet that asked: [MacroPlanResults.CHANGED], or that it wasn't saved. */
     fun refused(
         answer: MacroPlanResult,
         strings: Strings,
+    ): String = refused(answer, MacroDoing.START, strings)
+
+    private fun refused(
+        answer: MacroPlanResult,
+        doing: MacroDoing?,
+        strings: Strings,
     ): String {
+        val onAPage = doing == MacroDoing.CHANGE || doing == MacroDoing.ANSWER
         val notSaved = answer.result == MacroPlanResults.NOT_SAVED
-        return strings.get(if (notSaved) R.string.receipt_plan_not_saved else R.string.receipt_plan_changed)
+        return strings.get(
+            when {
+                notSaved && onAPage -> R.string.receipt_change_not_saved
+                notSaved -> R.string.receipt_plan_not_saved
+                doing == MacroDoing.CHANGE -> R.string.receipt_change_changed
+                doing == MacroDoing.ANSWER -> R.string.receipt_answer_changed
+                else -> R.string.receipt_plan_changed
+            },
+        )
     }
 
     private fun failed(
@@ -53,6 +68,10 @@ object ReceiptText {
 
             // It may be running already, with something left to save.
             MacroDoing.START -> strings.get(R.string.receipt_plan_not_started)
+
+            MacroDoing.CHANGE -> strings.get(R.string.receipt_change_not_finished)
+
+            MacroDoing.ANSWER -> strings.get(R.string.receipt_answer_not_finished)
         }
     }
 

@@ -26,6 +26,10 @@ class FakeMacroAppBridge : MacroAppBridge {
     val chooserAnswers = ArrayDeque<BridgeResult<MacroChooserScreen>>()
 
     val startAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
+    val checkInsAnswers = ArrayDeque<BridgeResult<MacroCheckInsScreen>>()
+
+    /** The answers of [changePlan] and [answerWeek], in the order they're called. */
+    val changeAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
 
     /** The answers of [logAgain], [deleteFoods] and [undo], in the order they're called. */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
@@ -45,6 +49,10 @@ class FakeMacroAppBridge : MacroAppBridge {
     val chooserCalls = mutableListOf<Pair<MacroChooserRequest, CallMoment>>()
 
     val startCalls = mutableListOf<Pair<MacroPlanStart, CallMoment>>()
+    val checkInsCalls = mutableListOf<CallMoment>()
+
+    /** What [changePlan] and [answerWeek] were called with, in order, and when. */
+    val changeCalls = mutableListOf<Pair<Any, CallMoment>>()
 
     /** What [logAgain], [deleteFoods] and [undo] were called with (a request, or a token), in order, and when. */
     val writes = mutableListOf<Pair<Any, CallMoment>>()
@@ -79,6 +87,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The same for the next start. */
     var startHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [changePlan] or [answerWeek]. */
+    var changeHold: CompletableDeferred<Unit>? = null
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var writeHold: CompletableDeferred<Unit>? = null
@@ -249,6 +260,38 @@ class FakeMacroAppBridge : MacroAppBridge {
         val answer = checkNotNull(startAnswers.removeFirstOrNull()) { "No answer to a start queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun changePlan(
+        request: MacroPlanChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun answerWeek(
+        request: MacroWeekAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(request, CallMoment(nowMillis, zoneId))
+
+    private suspend fun change(
+        what: Any,
+        moment: CallMoment,
+    ): BridgeResult<MacroPlanResult> {
+        changeCalls += what to moment
+        val gate = changeHold
+        changeHold = null
+        val answer = checkNotNull(changeAnswers.removeFirstOrNull()) { "No answer to a change queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun checkIns(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroCheckInsScreen> {
+        checkInsCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(checkInsAnswers.removeFirstOrNull()) { "No answer for the check-ins queued" }
     }
 
     override fun close() {

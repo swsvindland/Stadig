@@ -124,8 +124,15 @@ extension MacroApp {
     func answer<Answer: MacroAnswer>(to action: UUID, sentTo call: String, _ moment: Moment) throws(MacroCoreError) -> Answer? {
         guard let given = actions.answered(action) else { return nil }
         guard given.call == call, let answer = given.answer as? Answer else {
-            throw .invalidRequest("The action \(action.uuidString) was sent to \(given.call), and now to \(call)")
+            throw Self.anothers(action.uuidString, sentTo: given.call, now: call)
         }
         return answer.again(with: status(moment))
+    }
+
+    /// `action` was sent for something else before. Only the calls are named, and nothing of what was asked of them: this ends in the log,
+    /// where nobody's answers belong.
+    static func anothers(_ action: String, sentTo call: String, now other: String) -> MacroCoreError {
+        func name(_ call: String) -> Substring { call.prefix { $0 != " " } }
+        return .invalidRequest("The action \(action) was sent to \(name(call)), and now to \(name(other)), or for something else")
     }
 }

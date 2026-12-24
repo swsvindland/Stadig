@@ -1,9 +1,9 @@
 import Foundation
 
-// The Plan tab, Replan and "Choose a different phase" as Kotlin receives them: the mirror of `:macro:shared`'s `PlanContract.kt`,
-// held to it as `MacroContract.swift` is, by the same rules. Every sentence in them is NutritionEngine's, as on iOS; what is only
-// a number, a day or a name of a case is worded by Kotlin. A day is `Day.iso`, and a pace is a percent of body weight a week with
-// its sign, to two decimals.
+// The Plan tab, Replan, "Choose a different phase" and the weekly check-ins as Kotlin receives them: the mirror of
+// `:macro:shared`'s `PlanContract.kt`, held to it as `MacroContract.swift` is, by the same rules. Every sentence in them is
+// NutritionEngine's, as on iOS; what is only a number, a day or a name of a case is worded by Kotlin. A day is `Day.iso`, and a
+// pace is a percent of body weight a week with its sign, to two decimals.
 
 /// The Plan tab. With a plan it has `phase`, `targets`, `year` and `nextCheckIn`; without one, the `assessment` and the
 /// `recommendation`, with the `targets` only when they're the person's own. Before setup there's none of it.
@@ -60,6 +60,8 @@ struct MacroOffer: Codable, Equatable {
     /// "recommended", "early" (the assessment isn't over, so there's nothing to start yet), "finished" (what follows a plan
     /// that's over), "check" (the change the week's check-in found) or "replan".
     var kind: String
+    /// The id of the week's check-in that found a check, which Keep my plan is for (`MacroPlanChange.of`). Nil for any other.
+    var checkIn: String?
     var headline: String
     /// The goals it's for, which Replan alone says.
     var goals: String?
@@ -292,16 +294,16 @@ struct MacroPlanStart: Codable, Equatable {
     var choice: String?
 }
 
-/// What a tap that changes the plan came to.
+/// What a tap that changes the plan, or the week's check-in under it, came to.
 enum MacroPlanResultKind: String, CaseIterable {
-    /// The change is in force.
+    /// The change is in.
     case saved
-    /// There was nothing to do: it's what last started, and it's in force.
+    /// There was nothing to do: the very same has been done already, and it stands.
     case nothing
-    /// What was tapped isn't what's on offer any more, after a new day, another zone, other numbers or another plan, or since the app
-    /// was ended. Nothing was saved, and the page has what is.
+    /// What was tapped isn't there any more, after a new day, another zone, other numbers, another plan or another check-in, or since
+    /// the app was ended. Nothing was saved, and the page has what there is.
     case changed
-    /// The store has a copy of the plan from a newer version of the app, and kept it. Trying again would come to the same.
+    /// The store has a copy from a newer version of the app, and kept it. Trying again would come to the same.
     case notSaved
 }
 
@@ -310,4 +312,90 @@ struct MacroPlanResult: Codable, Equatable {
     var result: String
     /// As it is after it.
     var status: MacroAppStatus
+}
+
+// MARK: - Changing a plan
+
+/// What a button on a card of Plan's or Today's asks for.
+enum MacroPlanChangeKind: String, CaseIterable {
+    /// Keep my plan, over the change the week's check-in found.
+    case keepPlan
+    /// Got it: the week's check-in put away on Today.
+    case gotIt
+    /// Keep cutting, over a decision the data made.
+    case keepCutting
+    /// Not now, to changing the goal at the finish line.
+    case notNow
+    /// Change goal, at the finish line.
+    case changeGoal
+}
+
+/// A tap on one of those buttons.
+struct MacroPlanChange: Codable, Equatable {
+    /// The tap's own, as `MacroPlanStart`'s is.
+    var action: String
+    /// A `MacroPlanChangeKind` raw value.
+    var kind: String
+    /// What it was tapped on: the check-in's id for `keepPlan` and `gotIt`, the plan's for the rest.
+    var of: String
+}
+
+// MARK: - The weekly check-ins
+
+/// The weekly check-ins as Plan lists them, under what a day burns.
+struct MacroCheckInsScreen: Codable, Equatable {
+    /// What the store's writes and the finished analyses had come to (`MacroAppStatus`) when this was made.
+    var revision: Int
+    var analysis: Int
+    /// Nil before setup.
+    var maintenance: MacroMaintenance?
+    /// The last eight, newest first.
+    var rows: [MacroCheckInRow]
+    /// There were others before them.
+    var more: Bool
+}
+
+/// One week's.
+struct MacroCheckInRow: Codable, Equatable {
+    var id: String
+    var day: String
+    /// Whether its numbers are the person's own.
+    var own: Bool
+    var kcal: Int
+    var reason: String
+    /// How the week felt, as it was answered: "Hunger: A lot · Keep going: Yes". Nil without an answer, and on the one with `questions`.
+    var said: String?
+    /// On the one that can still be answered, while a cut asks.
+    var questions: MacroWeekQuestions?
+}
+
+/// How the week felt, to be answered on a check-in.
+struct MacroWeekQuestions: Codable, Equatable {
+    /// The check-in's id.
+    var checkIn: String
+    var questions: [MacroWeekQuestion]
+}
+
+struct MacroWeekQuestion: Codable, Equatable {
+    /// "hunger", "tiredness" or "keepGoing".
+    var id: String
+    /// "How hungry were you?"
+    var text: String
+    /// Said before each answer by a screen reader: "How hungry".
+    var spoken: String
+    var choices: [MacroChoice]
+    /// The answer given, one of the `choices`' ids.
+    var chosen: String?
+}
+
+/// One answer to one question.
+struct MacroWeekAnswer: Codable, Equatable {
+    /// The tap's own, as `MacroPlanStart`'s is.
+    var action: String
+    /// The id of the check-in it was given on.
+    var checkIn: String
+    /// A `MacroWeekQuestion`'s id.
+    var question: String
+    /// The answer wanted, not the chip that was tapped, so that a second tap can't take it back. Nil takes it back.
+    var choice: String?
 }

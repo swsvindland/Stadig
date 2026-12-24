@@ -12,7 +12,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -1371,12 +1373,14 @@ class MacroAppModelTest {
             fake.planAnswers += BridgeResult.Ok(PlanFixtures.RUNNING)
             fake.replanAnswers += List(2) { BridgeResult.Ok(PlanFixtures.REPLAN) }
             fake.chooserAnswers += BridgeResult.Ok(PlanFixtures.CHOOSER)
+            fake.checkInsAnswers += BridgeResult.Ok(PlanFixtures.CHECK_INS)
             advanceTimeBy(2_000)
             assertEquals(BridgeResult.Ok(PlanFixtures.RUNNING), model.plan())
             val offer = checkNotNull(PlanFixtures.REPLAN.offer).id
             assertEquals(BridgeResult.Ok(PlanFixtures.REPLAN), model.replan(held = null))
             assertEquals(BridgeResult.Ok(PlanFixtures.REPLAN), model.replan(held = offer))
             assertEquals(BridgeResult.Ok(PlanFixtures.CHOOSER), model.phaseChooser(over = offer))
+            assertEquals(BridgeResult.Ok(PlanFixtures.CHECK_INS), model.checkIns())
 
             val moment = CallMoment(base + 2_000, OSLO)
             assertEquals(listOf(moment), fake.planCalls)
@@ -1385,6 +1389,7 @@ class MacroAppModelTest {
                 fake.replanCalls,
             )
             assertEquals(listOf(MacroChooserRequest(offer) to moment), fake.chooserCalls)
+            assertEquals(listOf(moment), fake.checkInsCalls)
         }
 
     // The sample person
@@ -1449,7 +1454,7 @@ class MacroAppModelTest {
             assertEquals(reads + 1, fake.statusCalls.size)
             assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 5).value), model.state.value)
             val said = assertNotNull(model.problem.value)
-            assertEquals(MacroPlanChange, said.about)
+            assertEquals(MacroStartingPlan, said.about)
             assertEquals(MacroTap(MacroDoing.START, null), said.tap)
             model.tryAgain()
             runCurrent()
@@ -1486,7 +1491,7 @@ class MacroAppModelTest {
     ) {
         assertNotNull(problem, answer)
         assertEquals(started(answer).value, problem.refusal)
-        assertEquals(MacroPlanChange, problem.about)
+        assertEquals(MacroStartingPlan, problem.about)
         assertEquals(MacroTap(MacroDoing.START, null), problem.tap)
         assertNull(problem.problem)
         assertNull(problem.again, "it would come to the same")
@@ -1673,6 +1678,169 @@ class MacroAppModelTest {
                 assertNull(model.problem.value, answer)
                 model.close()
             }
+        }
+
+    // Plan's cards, and the week's questions
+
+    private val keeping = PlanFixtures.KEEP_PLAN
+    private val hungry = PlanFixtures.HUNGRY
+
+    /** A tap that changes something: how it's sent, what it asks for, and what it's said by when it fails. */
+    private inner class Tapped(
+        val request: Any,
+        val about: Any,
+        val doing: MacroDoing,
+        private val call: suspend (MacroAppModel) -> BridgeResult<MacroPlanResult>,
+    ) {
+        suspend fun send(model: MacroAppModel): BridgeResult<MacroPlanResult> = call(model)
+    }
+
+    private fun tapped(request: MacroPlanChange) =
+        Tapped(request, MacroChangingPlan(request.kind, request.of), MacroDoing.CHANGE) { it.changePlan(request) }
+
+    private fun tapped(request: MacroWeekAnswer) =
+        Tapped(request, MacroAnsweringWeek(request.checkIn, request.question), MacroDoing.ANSWER) {
+            it.answerWeek(request)
+        }
+
+    @Test
+    fun aCardsButtonIsForTheMomentAndTheZoneAndIsTheStateAfter() =
+        runTest {
+            for (tap in listOf(tapped(keeping), tapped(hungry))) {
+                val model = readyModel()
+                fake.changeCalls.clear()
+                fake.changeAnswers += started(MacroPlanResults.SAVED)
+                fake.settleAnswers += ok(onboarded = true, revision = 4)
+                assertEquals(started(MacroPlanResults.SAVED), tap.send(model))
+                assertEquals(listOf(tap.request to CallMoment(base + currentTime, OSLO)), fake.changeCalls)
+                assertEquals(MacroAppState.Ready(ok(onboarded = true, revision = 4).value), model.state.value)
+                assertNull(model.problem.value)
+                val settled = fake.settleCalls.size
+                advanceUntilIdle()
+                assertEquals(settled + 1, fake.settleCalls.size, "a No is in the plan then")
+                model.close()
+            }
+        }
+
+    /** Half of it may be in, so the page reads itself again; and only the request that failed saves the rest. */
+    @Test
+    fun aCardsButtonThatFailedIsTriedAgainAsItWas() =
+        runTest {
+            for (tap in listOf(tapped(keeping), tapped(hungry))) {
+                val model = readyModel()
+                fake.changeCalls.clear()
+                val reads = fake.statusCalls.size
+                fake.changeAnswers += listOf(STORAGE, started(MacroPlanResults.SAVED, revision = 6))
+                fake.statusAnswers += ok(onboarded = true, revision = 5)
+                fake.settleAnswers += ok(onboarded = true, revision = 6)
+                assertEquals(STORAGE, tap.send(model))
+                runCurrent()
+                assertEquals(reads + 1, fake.statusCalls.size)
+                val said = assertNotNull(model.problem.value)
+                assertEquals(tap.about, said.about)
+                assertEquals(MacroTap(tap.doing, null), said.tap)
+                model.tryAgain()
+                advanceUntilIdle()
+                assertEquals(listOf(tap.request, tap.request), fake.changeCalls.map { it.first })
+                assertNull(model.problem.value)
+                model.close()
+            }
+        }
+
+    /** Swift can hold the rest of each of these at once, so each is said until it's put right itself. */
+    @Test
+    fun whatFailedIsOnlyPutRightByTheSame() =
+        runTest {
+            val model = readyModel()
+            fake.startAnswers += STORAGE
+            fake.changeAnswers += listOf(STORAGE, STORAGE)
+            model.startPlan(starting)
+            tapped(keeping).send(model)
+            tapped(hungry).send(model)
+            runCurrent()
+            val others =
+                listOf(
+                    tapped(keeping.copy(action = "b", kind = MacroPlanChanges.GOT_IT)),
+                    tapped(keeping.copy(action = "c", of = "next week's")),
+                    tapped(hungry.copy(action = "d", question = "tiredness", choice = "fine")),
+                    tapped(hungry.copy(action = "e", checkIn = "next week's")),
+                )
+            fake.changeAnswers += others.map { started(MacroPlanResults.SAVED) }
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            for (other in others) other.send(model)
+            advanceUntilIdle()
+            // An answer that's there already leaves a check-in that isn't put away yet. Another answer to the same is in its place.
+            fake.changeAnswers += listOf(MacroPlanResults.NOTHING, MacroPlanResults.SAVED).map { started(it) }
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            tapped(hungry.copy(action = "f")).send(model)
+            assertEquals(MacroAnsweringWeek(hungry.checkIn, "hunger"), model.problem.value?.about)
+            tapped(hungry.copy(action = "g", choice = "some")).send(model)
+            assertEquals(MacroChangingPlan(keeping.kind, keeping.of), model.problem.value?.about)
+            model.dismiss()
+            assertEquals(MacroStartingPlan, model.problem.value?.about)
+            advanceUntilIdle()
+        }
+
+    /** What's tapped is on a page, with no words of its own: whoever waits, the model says it, once. */
+    @Test
+    fun aRefusedButtonIsSaidByTheModel() =
+        runTest {
+            for (tap in listOf(tapped(keeping), tapped(hungry))) {
+                for (answer in listOf(MacroPlanResults.CHANGED, MacroPlanResults.NOT_SAVED)) {
+                    val model = readyModel()
+                    fake.changeAnswers += List(2) { started(answer) }
+                    fake.settleAnswers += List(2) { ok(onboarded = true, revision = 4) }
+                    assertEquals(started(answer), tap.send(model))
+                    val said = assertNotNull(model.problem.value, answer)
+                    assertEquals(started(answer).value, said.refusal)
+                    assertEquals(tap.about, said.about)
+                    assertEquals(MacroTap(tap.doing, null), said.tap)
+                    assertNull(said.again, "it would come to the same")
+                    model.dismiss()
+                    assertNull(model.problem.value)
+                    advanceUntilIdle()
+
+                    // The page has gone before its answer: said as it comes, and not once more after.
+                    val hold = CompletableDeferred<Unit>().also { fake.changeHold = it }
+                    val page = launch { tap.send(model) }
+                    runCurrent()
+                    page.cancelAndJoin()
+                    val heard = mutableListOf<MacroProblem>()
+                    val watching =
+                        launch(UnconfinedTestDispatcher(testScheduler)) {
+                            model.problem.filterNotNull().toList(heard)
+                        }
+                    hold.complete(Unit)
+                    advanceUntilIdle()
+                    watching.cancelAndJoin()
+                    assertEquals(1, heard.size, answer)
+                    model.close()
+                }
+            }
+        }
+
+    /** Another tap's refusal doesn't take the button with it that saves what the first left half done. */
+    @Test
+    fun aRefusedButtonIsSaidBeforeWhatCanBeTriedAgain() =
+        runTest {
+            val model = readyModel()
+            fake.changeAnswers += listOf(STORAGE, started(MacroPlanResults.CHANGED))
+            fake.settleAnswers += ok(onboarded = true, revision = 4)
+            tapped(keeping).send(model)
+            runCurrent()
+            val failed = assertNotNull(model.problem.value)
+            tapped(keeping.copy(action = "another")).send(model)
+            val refused = assertNotNull(model.problem.value)
+            assertEquals(started(MacroPlanResults.CHANGED).value, refused.refusal)
+            model.dismiss(refused)
+            assertSame(failed, model.problem.value)
+            // Trying that again is refused too: the end of it, said in its place.
+            fake.changeAnswers += started(MacroPlanResults.CHANGED)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertNull(assertNotNull(model.problem.value).again)
+            model.dismiss()
+            assertNull(model.problem.value)
         }
 
     @Test

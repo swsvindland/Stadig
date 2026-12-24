@@ -18,12 +18,14 @@ extension HandPlan {
         return try HandLog.decode(app.startPlanJSON(requestJSON: request, nowMillis: millis, zoneID: zone))
     }
 
-    /// Two weeks into a cut Stadig Macro runs, with a check-in at its start and a week ago. The Monday's is due.
-    static func cutting(own: Bool = false, stamped: Int64? = nil) throws -> MacroApp {
-        var cut = made([(.cut, 12)], from: -14, managed: true, goals: [.leaner])
+    /// Two weeks into a cut Stadig Macro runs, or `begun` days from the Monday, with a check-in each week up to the last. The Monday's
+    /// is due.
+    static func cutting(own: Bool = false, stamped: Int64? = nil, begun: Int = -14, path: String? = nil) throws -> MacroApp {
+        var cut = made([(.cut, 12)], from: begun, managed: true, goals: [.leaner])
         if let stamped { cut.updatedAt = MacroAppTests.date(stamped) }
         let numbers = MacroTargets(kcal: 2_200, protein: 165, carbs: 230, fat: 68)
-        return try app(cut, [-14, -7].map { checkIn($0, for: cut.phases[0]) } + (own ? [Self.own(-6, plan: numbers)] : []))
+        let checkIns = stride(from: begun, to: 0, by: 7).map { checkIn($0, for: cut.phases[0]) }
+        return try app(cut, checkIns + (own ? [Self.own(-6, plan: numbers)] : []), path: path)
     }
 }
 

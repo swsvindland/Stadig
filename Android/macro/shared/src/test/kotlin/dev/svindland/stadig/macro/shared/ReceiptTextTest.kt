@@ -131,6 +131,8 @@ class ReceiptTextTest {
         assertEquals("Couldn't delete that", failed(MacroDoing.DELETE, null))
         assertEquals("Couldn't undo that", failed(MacroDoing.UNDO, null))
         assertEquals("Couldn't finish starting the plan", failed(MacroDoing.START, null))
+        assertEquals("Couldn't finish saving your choice", failed(MacroDoing.CHANGE, null))
+        assertEquals("Couldn't finish saving your answer", failed(MacroDoing.ANSWER, null))
     }
 
     /** Swift can't say what it was of food that has gone, so it's what was tapped again. */
@@ -153,6 +155,29 @@ class ReceiptTextTest {
             "Couldn't start this plan. A newer version of Stadig Macro has changed it.",
             line(MacroPlanResults.NOT_SAVED),
         )
+    }
+
+    /** A button on a card, and an answer to the week. Neither opens a plan to be shown "as it stands today". */
+    @Test
+    fun aCardOrAnAnswerThatWasRefusedSaysWhy() {
+        fun line(
+            doing: MacroDoing,
+            result: String,
+        ) = failed(doing, null, PlanFixtures.STARTED.copy(result = result))
+        assertEquals(
+            "That has changed since you opened it, so nothing was saved.",
+            line(MacroDoing.CHANGE, MacroPlanResults.CHANGED),
+        )
+        assertEquals(
+            "That check-in can't be answered any more, so your answer wasn't saved.",
+            line(MacroDoing.ANSWER, MacroPlanResults.CHANGED),
+        )
+        for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER)) {
+            assertEquals(
+                "Couldn't save that. A newer version of Stadig Macro has changed it.",
+                line(doing, MacroPlanResults.NOT_SAVED),
+            )
+        }
     }
 
     /** What was to come back has gone from the page, so its name would say little: the Undo is what failed. */

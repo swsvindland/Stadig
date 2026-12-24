@@ -19,10 +19,13 @@ import dev.svindland.stadig.macro.shared.MacroNowChips
 import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
+import dev.svindland.stadig.macro.shared.MacroPlanChange
+import dev.svindland.stadig.macro.shared.MacroPlanChanges
 import dev.svindland.stadig.macro.shared.MacroPlanResults
 import dev.svindland.stadig.macro.shared.MacroPlanStart
 import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroReplanRequest
+import dev.svindland.stadig.macro.shared.MacroWeekAnswer
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
 import dev.svindland.stadig.swift.BridgeProblem
@@ -270,6 +273,31 @@ class MacroAppDeviceTest {
                 val another = bridge.startPlan(tap.copy(action = newAction()), NOW, OSLO).ok()
                 assertEquals(MacroPlanResults.NOTHING, another.result)
                 assertEquals(after, bridge.plan(NOW, OSLO).ok())
+            }
+        }
+
+    /** The week's check-in in a cut: one question answered, and then it's put away, each of them once. */
+    @Test
+    fun theWeeksCheckInEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(NO_SEED.copy(sample = true, managedCut = true), NOW, OSLO).ok().onboarded)
+                val before = bridge.checkIns(NOW, OSLO).ok()
+                val asked = requireNotNull(before.rows.first().questions)
+                val question = asked.questions.first { it.chosen == null }
+                val answer = MacroWeekAnswer(newAction(), asked.checkIn, question.id, question.choices.last().id)
+                val answered = bridge.answerWeek(answer, NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.SAVED, answered.result)
+                assertTrue("Swift wrote nothing", answered.status.revision > before.revision)
+                assertEquals("Sent again, it's done once", answered, bridge.answerWeek(answer, NOW, OSLO).ok())
+                val after = bridge.checkIns(NOW, OSLO).ok().rows[0]
+                val questions = requireNotNull(after.questions).questions
+                assertEquals(answer.choice, questions.first { it.id == question.id }.chosen)
+
+                val gotIt = MacroPlanChange(newAction(), MacroPlanChanges.GOT_IT, asked.checkIn)
+                assertEquals(MacroPlanResults.SAVED, bridge.changePlan(gotIt, NOW, OSLO).ok().result)
+                val another = bridge.changePlan(gotIt.copy(action = newAction()), NOW, OSLO).ok()
+                assertEquals(MacroPlanResults.NOTHING, another.result)
             }
         }
 

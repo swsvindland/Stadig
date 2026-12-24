@@ -44,7 +44,7 @@ public final class MacroApp {
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
-    /// Changes to the plan that stopped half way, by their action, with what each has left to save (`change`).
+    /// Changes to the plan and the week's check-in that stopped half way, by their action, with what each has left to save (`change`).
     var unfinished: [UUID: UnfinishedChange] = [:]
 
     /// Whether this handle has saved the settings that mark the person onboarded, and whether a finish has returned: between them

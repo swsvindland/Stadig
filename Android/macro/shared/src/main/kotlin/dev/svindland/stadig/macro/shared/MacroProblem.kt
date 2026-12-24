@@ -57,5 +57,8 @@ data class MacroTap(
     val name: String?,
 )
 
-/** [START] is a plan's: it has no name, and may have stopped half way. */
-enum class MacroDoing { SAVE, DELETE, UNDO, START }
+/**
+ * [START] is a plan's, [CHANGE] what a card's button does to the plan or the week's check-in ([MacroPlanChanges]), and [ANSWER] an
+ * answer to the week. They have no name, and may have stopped half way.
+ */
+enum class MacroDoing { SAVE, DELETE, UNDO, START, CHANGE, ANSWER }

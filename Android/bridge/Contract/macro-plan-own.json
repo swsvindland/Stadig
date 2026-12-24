@@ -2,6 +2,7 @@
   "analysis" : 2,
   "canReplan" : true,
   "check" : {
+    "checkIn" : "3B9F6E2C-8A41-4D7E-F491-1E6A9D4F2C87",
     "confidence" : "Based on four weeks of logs.",
     "givesWay" : false,
     "headline" : "Weight is rising faster than planned, so the surplus comes down a little.",

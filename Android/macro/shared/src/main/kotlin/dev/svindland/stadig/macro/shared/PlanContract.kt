@@ -3,9 +3,9 @@ package dev.svindland.stadig.macro.shared
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// The Plan tab, Replan and "Choose a different phase": the mirror of MacroCore's PlanContract.swift, held to it as MacroContract.kt
-// is to MacroContract.swift. Every sentence is Swift's; what is only a number, a day or the name of a case is worded here. Days are
-// "2026-12-14", and a pace is a percent of body weight a week with its sign, to two decimals.
+// The Plan tab, Replan, "Choose a different phase" and the weekly check-ins: the mirror of MacroCore's PlanContract.swift, held to it
+// as MacroContract.kt is to MacroContract.swift. Every sentence is Swift's; what is only a number, a day or the name of a case is
+// worded here. Days are "2026-12-14", and a pace is a percent of body weight a week with its sign, to two decimals.
 
 /**
  * The Plan tab. With a plan it has [phase], [targets], [year] and [nextCheckIn]; without one, the [assessment] and the
@@ -80,6 +80,11 @@ data class MacroOffer(
     val id: String,
     /** One of [MacroOffers]. */
     val kind: String,
+    /**
+     * The id of the week's check-in that found a [check][MacroOffers.CHECK], which [MacroPlanChanges.KEEP_PLAN] is for. Null for any
+     * other.
+     */
+    val checkIn: String?,
     val headline: String,
     /** The goals it's for, which Replan alone says. */
     val goals: String?,
@@ -414,7 +419,102 @@ data class MacroPlanStart(
     val choice: String?,
 )
 
-/** What a tap that changes the plan came to, and the status as it is after it. */
+/** A tap on a button of one of the cards about the plan or the week's check-in. */
+@Serializable
+data class MacroPlanChange(
+    /** The tap's own, as [MacroPlanStart.action] is. */
+    val action: String,
+    /** One of [MacroPlanChanges]. */
+    val kind: String,
+    /**
+     * What it was tapped on: the check-in's id for [KEEP_PLAN][MacroPlanChanges.KEEP_PLAN] ([MacroOffer.checkIn]) and
+     * [GOT_IT][MacroPlanChanges.GOT_IT], the plan's ([MacroPlanDecision.plan]) for the rest.
+     */
+    val of: String,
+)
+
+/** The buttons on those cards that change something. */
+object MacroPlanChanges {
+    /** Keep my plan, over the change the week's check-in found. */
+    const val KEEP_PLAN = "keepPlan"
+
+    /** Got it: the week's check-in put away on Today. */
+    const val GOT_IT = "gotIt"
+
+    /** Keep cutting, over a decision the data made. */
+    const val KEEP_CUTTING = "keepCutting"
+
+    /** Not now, to changing the goal at the finish line. */
+    const val NOT_NOW = "notNow"
+
+    /** Change goal, at the finish line. Only [MacroPlanResults.SAVED] opens Replan, which has the new goals by then. */
+    const val CHANGE_GOAL = "changeGoal"
+}
+
+/** The weekly check-ins as Plan lists them, under what a day burns. */
+@Serializable
+data class MacroCheckInsScreen(
+    /** What the store's writes and the finished analyses had come to ([MacroAppStatus]) when this was made. */
+    val revision: Long,
+    val analysis: Long,
+    /** Null before setup. */
+    val maintenance: MacroMaintenance?,
+    /** The last eight, newest first. */
+    val rows: List<MacroCheckInRow>,
+    /** There were others before them. */
+    val more: Boolean,
+)
+
+/** One week's. */
+@Serializable
+data class MacroCheckInRow(
+    val id: String,
+    val day: String,
+    /** Whether its numbers are the person's own. */
+    val own: Boolean,
+    val kcal: Int,
+    val reason: String,
+    /** How the week felt, as it was answered: "Hunger: A lot · Keep going: Yes". Null without an answer, and beside [questions]. */
+    val said: String?,
+    /** On the one that can still be answered, while a cut asks. */
+    val questions: MacroWeekQuestions?,
+)
+
+/** How the week felt, to be answered on a check-in. */
+@Serializable
+data class MacroWeekQuestions(
+    /** The check-in's id. */
+    val checkIn: String,
+    val questions: List<MacroWeekQuestion>,
+)
+
+@Serializable
+data class MacroWeekQuestion(
+    /** "hunger", "tiredness" or "keepGoing". */
+    val id: String,
+    /** "How hungry were you?" */
+    val text: String,
+    /** Said before each answer by a screen reader: "How hungry". */
+    val spoken: String,
+    val choices: List<MacroChoice>,
+    /** The answer given, one of the [choices]' ids. */
+    val chosen: String?,
+)
+
+/** One answer to one question. */
+@Serializable
+data class MacroWeekAnswer(
+    /** The tap's own, as [MacroPlanStart.action] is. */
+    val action: String,
+    /** The id of the check-in it was given on ([MacroWeekQuestions.checkIn]). */
+    val checkIn: String,
+    /** A [MacroWeekQuestion]'s id. */
+    val question: String,
+    /** The answer wanted, not the chip that was tapped, so that a second tap can't take it back. Null takes it back. */
+    val choice: String?,
+)
+
+/** What a tap that changes the plan or the week's check-in came to, and the status as it is after it. */
 @Serializable
 data class MacroPlanResult(
     /** One of [MacroPlanResults]. */
@@ -427,12 +527,12 @@ object MacroPlanResults {
     /** The change is in force. */
     const val SAVED = "saved"
 
-    /** There was nothing to do: it's what last started, and it's in force. A sheet closes on it as on [SAVED]. */
+    /** There was nothing to do: the very same has been done already, and it stands. A sheet closes on it as on [SAVED]. */
     const val NOTHING = "nothing"
 
-    /** What was tapped isn't what's on offer any more, or is from before the app was ended. Nothing was saved, and Plan has what is. */
+    /** What was tapped isn't there any more, or is from before the app was ended. Nothing was saved, and the page has what is. */
     const val CHANGED = "changed"
 
-    /** The store has a copy of the plan from a newer version of the app, and kept it. Trying again would come to the same. */
+    /** The store has a copy from a newer version of the app, and kept it. Trying again would come to the same. */
     const val NOT_SAVED = "notSaved"
 }

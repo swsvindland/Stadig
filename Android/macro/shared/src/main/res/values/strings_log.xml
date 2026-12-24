@@ -38,6 +38,12 @@
     <!-- Android's own too: what was tapped isn't on offer any more, and nothing was saved. -->
     <string name="receipt_plan_changed">This plan has changed since you opened it. Here it is as it stands today.</string>
     <string name="receipt_plan_not_saved">Couldn\'t start this plan. A newer version of Stadig Macro has changed it.</string>
+    <!-- The same for a button on one of Plan's cards, and for an answer to "How hungry were you?". They may have stopped half way. -->
+    <string name="receipt_change_not_finished">Couldn\'t finish saving your choice</string>
+    <string name="receipt_answer_not_finished">Couldn\'t finish saving your answer</string>
+    <string name="receipt_change_changed">That has changed since you opened it, so nothing was saved.</string>
+    <string name="receipt_answer_changed">That check-in can\'t be answered any more, so your answer wasn\'t saved.</string>
+    <string name="receipt_change_not_saved">Couldn\'t save that. A newer version of Stadig Macro has changed it.</string>
     <!-- An Undo that brought back only some. %1$d didn't come back, and the quantity is all of them, %2$d. -->
     <plurals name="receipt_not_undone_foods">
         <item quantity="one">Couldn\'t bring back %1$d of %2$d food</item>

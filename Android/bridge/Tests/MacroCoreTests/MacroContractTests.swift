@@ -193,6 +193,21 @@ extension MacroCoreSuites {
             try check(MacroPlanResult.contractSaved, against: "macro-plan-result.json")
         }
 
+        /// A button on one of Plan's cards, and an answer to the week. One taken back has no `choice` at all.
+        @Test func changesAndAnswersMatchTheContract() throws {
+            try check(MacroPlanChange.contractKeepPlan, against: "macro-plan-change.json")
+            try check(MacroWeekAnswer.contractHunger, against: "macro-week-answer.json")
+            let back = MacroWeekAnswer(action: "a", checkIn: "b", question: "hunger")
+            #expect(BridgeJSON.string(back) == #"{"action":"a","checkIn":"b","question":"hunger"}"#)
+        }
+
+        @Test func checkInsMatchTheContract() throws {
+            let page = try MacroCheckInsScreen.contractAsking()
+            #expect(page.maintenance != nil && page.rows.contains { $0.own } && page.rows.contains { $0.said != nil })
+            #expect(page.rows.first?.questions?.questions.contains { $0.chosen != nil } == true)
+            try check(page, against: "macro-check-ins.json")
+        }
+
         /// The names each case goes by, which Kotlin picks words and colours by: its constants are held to the same file.
         ///
         /// `OwnTargets.Source` has a third case that isn't here. `startingPoint` is where setup's own sheet of targets starts, and
@@ -212,7 +227,7 @@ extension MacroCoreSuites {
                 "sureness": cases(from: MaintenanceEstimate.Sureness.good, Self.following, \.rawValue),
                 "bases": cases(from: MaintenanceEstimate.Basis.formula, Self.following, \.rawValue),
                 "nextCheckIns": cases(from: NextCheckInFacts.When.today, Self.following, \.rawValue), "ownSources": own,
-                "results": MacroPlanResultKind.allCases.map(\.rawValue),
+                "results": MacroPlanResultKind.allCases.map(\.rawValue), "changes": MacroPlanChangeKind.allCases.map(\.rawValue),
             ]
             try check(names, against: "macro-plan-names.json")
             #expect(names.values.allSatisfy { Set($0).count == $0.count }, "no two share a name")
@@ -488,6 +503,33 @@ extension MacroPlanStart {
 extension MacroPlanResult {
     /// `macro-plan-result.json`, and Kotlin's fixture too.
     static let contractSaved = MacroPlanResult(.saved, .contractOnboarded)
+}
+
+extension MacroPlanChange {
+    /// Keep my plan: `macro-plan-change.json`, and Kotlin's fixture too.
+    static let contractKeepPlan = MacroPlanChange(
+        action: contractID(4).uuidString, kind: MacroPlanChangeKind.keepPlan.rawValue, of: HandPlan.checkInID())
+}
+
+extension MacroWeekAnswer {
+    /// `macro-week-answer.json`, and Kotlin's fixture too.
+    static let contractHunger = MacroWeekAnswer(
+        action: contractID(4).uuidString, checkIn: HandPlan.checkInID(), question: "hunger", choice: "aLot")
+}
+
+extension MacroCheckInsScreen {
+    /// The third week of a cut, on a coach's numbers since the Tuesday, with last week answered and one question of this one's:
+    /// `macro-check-ins.json`, and Kotlin's fixture too.
+    static func contractAsking() throws -> MacroCheckInsScreen {
+        let app = try HandPlan.cutting(own: true)
+        var last = try #require(try PlanStored(app).checkIns(on: HandPlan.day(-7)).last)
+        last.answers = WeekAnswers(hunger: .aLot, keepGoing: .yes)
+        last.updatedAt = HandPlan.MacroAppTests.date(HandLog.now - 1)
+        try app.database.save([last])
+        _ = try HandPlan.checkIns(app)
+        _ = try HandPlan.answer(app, "tiredness", "fine")
+        return try HandPlan.checkIns(app)
+    }
 }
 
 extension MacroOffer {

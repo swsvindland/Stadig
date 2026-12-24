@@ -39,12 +39,12 @@ enum HandPlan {
 
     /// A handle over a store with the person of setup's tests (82 kg, 180 cm, leaner), set up on `answers` 40 days before the
     /// Monday, who has weighed in each morning since the 28th, the weight moving `weekly` kg a week, up to `through` days after it.
-    /// `plan` is theirs, with `checkIns` made under it. It hasn't read the store yet.
+    /// `plan` is theirs, with `checkIns` made under it. It hasn't read the store yet, which is on disk with a `path`.
     static func app(
         _ plan: PhasePlan? = nil, _ checkIns: [CheckIn] = [], weekly: Double = -0.4, through: Int = 0,
-        answers: MacroOnboardingAnswers = MacroAppTests.answers
+        answers: MacroOnboardingAnswers = MacroAppTests.answers, path: String? = nil
     ) throws -> MacroApp {
-        let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+        let app = try MacroApp(path: path ?? "", catalogPath: "", inMemory: path == nil)
         try MacroAppTests.finish(app, answers, HandLog.at(9, daysAgo: 40))
         try app.database.save(
             (-28...through).map { day in

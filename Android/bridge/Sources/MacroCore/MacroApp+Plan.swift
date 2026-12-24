@@ -143,6 +143,10 @@ struct PlansOnOffer {
     /// offer that's gone, another phase over the same one included, is for something that isn't in force.
     private(set) var started: (tap: Tap, plan: UUID)?
 
+    /// The check-in whose change was last turned down here, while the plan is as it was then. Its card's button has nothing more to do.
+    /// Off a check-in otherwise, the change was used, or is one there never was.
+    private(set) var kept: UUID?
+
     /// The analysis they're from (`MacroApp.analyses`), and the plan then in force.
     private var analysis: Int?
     private var running: UUID?
@@ -170,7 +174,11 @@ struct PlansOnOffer {
         check = nil
         replan = nil
         started = tap.map { ($0, plan.id) }
+        kept = nil
     }
+
+    /// The change `checkIn` found has been turned down. The plan is as it was, and so is what last started.
+    mutating func planKept(on checkIn: UUID) { kept = checkIn }
 
     /// Has the offers be those of the last analysis, the `number`th, which is for the moment's own day and zone.
     mutating func follow(_ found: MacroAnalysis?, number: Int, _ records: MacroRecords, _ moment: MacroApp.Moment) {

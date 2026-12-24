@@ -72,6 +72,7 @@ object PlanFixtures {
                 MacroOffer(
                     id = id(1),
                     kind = MacroOffers.EARLY,
+                    checkIn = null,
                     headline = "A cut at about 0.5% a week.",
                     goals = null,
                     phases = CUTS,
@@ -131,6 +132,7 @@ object PlanFixtures {
                 MacroOffer(
                     id = id(1),
                     kind = MacroOffers.RECOMMENDED,
+                    checkIn = null,
                     headline = "A cut at about 0.5% a week.",
                     goals = null,
                     phases = CUTS,
@@ -283,6 +285,7 @@ object PlanFixtures {
                 MacroOffer(
                     id = id(1),
                     kind = MacroOffers.CHECK,
+                    checkIn = WEEK,
                     headline = "Weight is rising faster than planned, so the surplus comes down a little.",
                     goals = null,
                     phases =
@@ -414,6 +417,7 @@ object PlanFixtures {
                 MacroOffer(
                     id = id(1),
                     kind = MacroOffers.FINISHED,
+                    checkIn = null,
                     headline = "A cut at about 0.5% a week.",
                     goals = null,
                     phases = CUTS,
@@ -482,6 +486,7 @@ object PlanFixtures {
                 MacroOffer(
                     id = id(1),
                     kind = MacroOffers.REPLAN,
+                    checkIn = null,
                     headline = "Your cut carries on at about 0.5% a week.",
                     goals = "For Leaner, from today.",
                     phases = CUTS,
@@ -650,6 +655,120 @@ object PlanFixtures {
     /** Four weeks of mini-cut, chosen over an offer. */
     val START_MINI_CUT =
         MacroPlanStart(action = id(4), offer = id(1), choice = "weeks.4")
+
+    private const val WEEK = "3B9F6E2C-8A41-4D7E-F491-1E6A9D4F2C87"
+
+    /** Keep my plan, on the Monday's check-in. */
+    val KEEP_PLAN = MacroPlanChange(action = id(4), kind = MacroPlanChanges.KEEP_PLAN, of = WEEK)
+
+    /** "A lot" to "How hungry were you?", on the same. */
+    val HUNGRY = MacroWeekAnswer(action = id(4), checkIn = WEEK, question = "hunger", choice = "aLot")
+
+    /** The third week of a cut, on a coach's numbers since the Tuesday, with last week answered and one question of this one's. */
+    val CHECK_INS =
+        MacroCheckInsScreen(
+            revision = 5,
+            analysis = 3,
+            maintenance =
+                MacroMaintenance(
+                    kcal = 2650,
+                    low = 2050,
+                    high = 3250,
+                    label = "Early estimate, still learning",
+                    sureness = MacroSureness.WIDE,
+                    basis = MacroBases.FORMULA,
+                    days = 0,
+                    bar = MacroRangeBar(low = 0.1, high = 0.9, value = 0.5, formula = 0.5),
+                ),
+            rows =
+                listOf(
+                    MacroCheckInRow(
+                        id = WEEK,
+                        day = "2026-12-14",
+                        own = true,
+                        kcal = 2100,
+                        reason =
+                            "Your own targets hold. With maintenance at about 2,600 kcal, the plan would set " +
+                                "2,160.",
+                        said = null,
+                        questions =
+                            MacroWeekQuestions(
+                                checkIn = WEEK,
+                                questions =
+                                    listOf(
+                                        MacroWeekQuestion(
+                                            id = "hunger",
+                                            text = "How hungry were you?",
+                                            spoken = "How hungry",
+                                            choices =
+                                                listOf(
+                                                    MacroChoice("notReally", "Not really"),
+                                                    MacroChoice("some", "Some"),
+                                                    MacroChoice("aLot", "A lot"),
+                                                    MacroChoice("allTheTime", "All the time"),
+                                                ),
+                                            chosen = null,
+                                        ),
+                                        MacroWeekQuestion(
+                                            id = "tiredness",
+                                            text = "How tired?",
+                                            spoken = "How tired",
+                                            choices =
+                                                listOf(
+                                                    MacroChoice("fresh", "Fresh"),
+                                                    MacroChoice("fine", "Fine"),
+                                                    MacroChoice("tired", "Tired"),
+                                                    MacroChoice("wipedOut", "Wiped out"),
+                                                ),
+                                            chosen = "fine",
+                                        ),
+                                        MacroWeekQuestion(
+                                            id = "keepGoing",
+                                            text = "Can you keep going?",
+                                            spoken = "Can you keep going",
+                                            choices =
+                                                listOf(
+                                                    MacroChoice("yes", "Yes"),
+                                                    MacroChoice("notSure", "Not sure"),
+                                                    MacroChoice("no", "No"),
+                                                ),
+                                            chosen = null,
+                                        ),
+                                    ),
+                            ),
+                    ),
+                    MacroCheckInRow(
+                        id = "3B9F6E2C-8A41-4D7E-8E91-1E6A9D4F2C87",
+                        day = "2026-12-08",
+                        own = true,
+                        kcal = 2100,
+                        reason =
+                            "Set by you. Each weekly check-in keeps learning your maintenance and leaves these as " +
+                                "they are.",
+                        said = null,
+                        questions = null,
+                    ),
+                    MacroCheckInRow(
+                        id = "3B9F6E2C-8A41-4D7E-8F91-1E6A9D4F2C87",
+                        day = "2026-12-07",
+                        own = false,
+                        kcal = 2200,
+                        reason = "",
+                        said = "Hunger: A lot · Keep going: Yes",
+                        questions = null,
+                    ),
+                    MacroCheckInRow(
+                        id = "3B9F6E2C-8A41-4D7E-8691-1E6A9D4F2C87",
+                        day = "2026-11-30",
+                        own = false,
+                        kcal = 2200,
+                        reason = "",
+                        said = null,
+                        questions = null,
+                    ),
+                ),
+            more = false,
+        )
 
     /** What came of it. */
     val STARTED =

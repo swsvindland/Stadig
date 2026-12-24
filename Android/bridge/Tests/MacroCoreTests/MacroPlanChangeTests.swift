@@ -1,0 +1,513 @@
+import BridgeSupport
+import Foundation
+import NutritionEngine
+import SystemCore
+import SystemRecords
+import Testing
+
+@testable import MacroCore
+@testable import SQLiteStore
+
+extension HandPlan {
+    /// A tap on a card's button, as Kotlin sends it.
+    static func change(
+        _ app: MacroApp, _ kind: String, of id: String, action: String = UUID().uuidString, at millis: Int64 = HandLog.now,
+        zone: String = HandLog.newYork
+    ) throws -> MacroPlanResult {
+        let request = BridgeJSON.string(MacroPlanChange(action: action, kind: kind, of: id))
+        return try HandLog.decode(app.changePlanJSON(requestJSON: request, nowMillis: millis, zoneID: zone))
+    }
+
+    /// The id of the check-in dated `days` after the Monday.
+    static func checkInID(_ days: Int = 0) -> String { CheckIn.id(for: day(days)).uuidString }
+
+    /// A managed cut of five weeks in the week it's decided in, with a waist of 82 cm at the last two check-ins: under the 83 a man of
+    /// 180 cm finishes at, so it ends there.
+    static func finishing() throws -> MacroApp {
+        let cut = made([(.cut, 10)], from: -28, managed: true, goals: [.leaner])
+        let checkIns = zip([-28, -21, -14, -7], [88.0, 86, 82, 82]).map { start, cm in
+            checkIn(start, for: cut.phases[0], waist: TapeReading(cm: cm, day: day(start)))
+        }
+        return try app(cut, checkIns)
+    }
+}
+
+extension MacroCoreSuites {
+    /// The buttons on the cards of Plan and Up next that change the plan, or see to the week's check-in: what each saves, once, and
+    /// what a tap on a card that has gone comes to. What each edit is is NutritionEngine's (`PlanEditsTests`).
+    @Suite("Changing a plan on Android")
+    struct MacroPlanChangeTests {
+        static let now = HandLog.now
+        static let tap = HandLog.at(9, 30)
+        static let retry = HandLog.at(9, 31)
+        static let sunday = HandLog.at(9, daysAgo: -6)
+        static let kinds = ["keepPlan", "gotIt", "keepCutting", "notNow", "changeGoal"]
+
+        private func date(_ millis: Int64) -> Date { MacroAppTests.date(millis) }
+
+        /// Someone with the card `kind` is a button on, whose page has just been read, and what it's tapped on.
+        private func card(_ kind: String) throws -> (app: MacroApp, id: String) {
+            switch kind {
+            case "keepPlan":
+                let app = try HandPlan.gainingFast(own: false)
+                return (app, try #require(try HandPlan.plan(app).check?.checkIn))
+            case "gotIt":
+                let app = try HandPlan.cutting()
+                _ = try HandPlan.plan(app)
+                #expect(try isShown(kind, app))
+                return (app, HandPlan.checkInID())
+            case "keepCutting":
+                let app = try HandPlan.deciding()
+                return (app, try #require(try HandPlan.plan(app).decision).plan)
+            default:
+                let app = try HandPlan.finishing()
+                return (app, try #require(try HandPlan.plan(app).decision).plan)
+            }
+        }
+
+        /// Whether the card is there, by the analysis Today and Plan are drawn from.
+        private func isShown(_ kind: String, _ app: MacroApp) throws -> Bool {
+            let analysis = try #require(app.analysed?.analysis)
+            switch kind {
+            case "keepPlan": return analysis.planCheck != nil
+            case "gotIt": return if case .targets = analysis.weekCheckIn { true } else { false }
+            case "keepCutting": return analysis.decision.map(DecisionOffer.init) == .keepCutting
+            default: return analysis.decision.map(DecisionOffer.init) == .changeGoal
+            }
+        }
+
+        /// What the store has of everything a change can touch.
+        private struct Everything: Equatable {
+            var plan: PlanStored
+            var profile: SharedProfile?
+
+            init(_ app: MacroApp) throws {
+                plan = try PlanStored(app)
+                profile = MacroReading.profile(try app.database.all(ProfileRecord.self))
+            }
+        }
+
+        // MARK: What each saves
+
+        @Test func keepingThePlanPutsTheChangeAwayUntilNextWeek() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            #expect(try HandPlan.plan(app).check != nil)
+            let before = try PlanStored(app)
+            let result = try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(), at: Self.tap)
+            #expect(result == MacroPlanResult(result: "saved", status: app.status(try HandLog.moment(Self.tap))))
+
+            var expected = before
+            let newest = try #require(expected.checkIns.indices.last)
+            expected.checkIns[newest].planCheck = nil
+            expected.checkIns[newest].updatedAt = date(Self.tap)
+            expected.settings?.checkInPutAway = HandPlan.day(0)
+            expected.settings?.updatedAt = date(Self.tap)
+            #expect(try PlanStored(app) == expected, "the change off the check-in, its day put away, and the plan as it was")
+            #expect(try HandPlan.plan(app, at: Self.tap).check == nil && app.analysed?.analysis?.weekCheckIn == nil)
+            #expect(try HandPlan.plan(app, at: HandLog.at(9, daysAgo: -5)).check == nil, "nor on Saturday")
+            #expect(try HandPlan.plan(app, at: Self.sunday).check != nil, "Sunday's check-in looks again")
+        }
+
+        /// On Sunday the week's check-in is the one made for Monday, and the change it found is the one kept from.
+        @Test func onSundayItsNextWeeksThatIsKeptFrom() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            _ = try HandPlan.plan(app)
+            #expect(try HandPlan.plan(app, at: Self.sunday).check?.checkIn == HandPlan.checkInID(7), "the card says whose it is")
+            #expect(try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(), at: Self.sunday).result == "changed")
+            #expect(try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(7), at: Self.sunday).result == "saved")
+            let stored = try PlanStored(app)
+            #expect(stored.settings?.checkInPutAway == HandPlan.day(7) && stored.checkIns.last?.planCheck == nil)
+            #expect(try HandPlan.plan(app, at: Self.sunday).check == nil)
+        }
+
+        /// Tapped as Sunday's check-in lands: that one hasn't been seen.
+        @Test func gotItIsForTheCheckInOnScreen() throws {
+            let app = try HandPlan.cutting()
+            _ = try HandPlan.plan(app)
+            let before = try PlanStored(app)
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: Self.tap).result == "saved")
+            var expected = before
+            expected.settings?.checkInPutAway = HandPlan.day(0)
+            expected.settings?.updatedAt = date(Self.tap)
+            #expect(try PlanStored(app) == expected && app.analysed?.analysis?.weekCheckIn == nil)
+
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: Self.sunday).result == "changed")
+            #expect(try PlanStored(app).settings == expected.settings)
+            _ = try HandPlan.plan(app, at: Self.sunday)
+            #expect(try isShown("gotIt", app), "next week's is still to be seen")
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(7), at: Self.sunday).result == "saved")
+        }
+
+        /// It's Sunday on Kiritimati while it's still Saturday in New York, whose zone the process has.
+        @Test func theWeeksCheckInIsTheZones() throws {
+            let app = try HandPlan.cutting()
+            _ = try HandPlan.plan(app)
+            let saturday = HandLog.at(12, daysAgo: -5)
+            let there = "Pacific/Kiritimati"
+            #expect(try HandLog.moment(saturday, zone: there).today == HandPlan.day(6))
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: saturday, zone: there).result == "changed")
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(7), at: saturday, zone: there).result == "saved")
+            #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(7))
+        }
+
+        @Test func keepCuttingRunsOneMoreBlock() throws {
+            let (app, id) = try card("keepCutting")
+            let before = try PlanStored(app)
+            let running = try #require(before.plans.first)
+            let input = try #require(app.analysed?.analysis?.managedInput)
+            #expect(try HandPlan.change(app, "keepCutting", of: id, at: Self.tap).result == "saved")
+            let after = try PlanStored(app)
+            var expected = before
+            expected.plans = [try #require(PlanEdits.keptCutting(running, input: input, now: date(Self.tap)))]
+            #expect(after == expected, "the plan under its id, and nothing else")
+            #expect(after.plans.first?.phases.first?.end == running.phases.first?.end.adding(days: 35))
+            let decision = try #require(try HandPlan.plan(app, at: Self.tap).decision)
+            #expect(!decision.keepCutting && decision.plan == id, "explained while the week runs")
+        }
+
+        @Test func keepCuttingAfterItsWeekHasChanged() throws {
+            let (app, id) = try card("keepCutting")
+            let monday = HandLog.at(9, daysAgo: -7)
+            _ = try HandPlan.plan(app, at: monday)
+            let before = try PlanStored(app)
+            #expect(try HandPlan.change(app, "keepCutting", of: id, at: monday).result == "changed")
+            #expect(try PlanStored(app) == before)
+        }
+
+        @Test func notNowKeepsTheExplanationOnPlan() throws {
+            let (app, id) = try card("notNow")
+            let before = try PlanStored(app)
+            #expect(try HandPlan.change(app, "notNow", of: id, at: Self.tap).result == "saved")
+            var expected = before
+            expected.plans[0].decision?.offerDeclined = true
+            expected.plans[0].updatedAt = date(Self.tap)
+            #expect(try PlanStored(app) == expected)
+            #expect(try HandPlan.plan(app, at: Self.tap).decision != nil && !isShown("notNow", app))
+        }
+
+        /// The offer is there for as long as it isn't answered, past its week too.
+        @Test(arguments: ["notNow", "changeGoal"]) func theFinishLinesOfferOutlastsItsWeek(kind: String) throws {
+            let (app, id) = try card(kind)
+            let later = HandLog.at(9, daysAgo: -9)
+            #expect(try HandPlan.plan(app, at: later).decision == nil && isShown(kind, app))
+            #expect(try HandPlan.change(app, kind, of: id, at: later).result == "saved")
+            #expect(try !isShown(kind, app))
+        }
+
+        @Test func changingTheGoalOffersAPlanForTheNewOne() throws {
+            let (app, id) = try card("changeGoal")
+            let before = try Everything(app)
+            let analysis = app.analyses
+            let result = try HandPlan.change(app, "changeGoal", of: id, at: Self.tap)
+            #expect(result.result == "saved" && result.status.analysis == analysis + 1, "analysed in the call, so Replan has the new goals")
+            var expected = before
+            expected.profile?.goals = [.biggerAndStronger]
+            expected.profile?.updatedAt = date(Self.tap)
+            #expect(try Everything(app) == expected && !isShown("changeGoal", app))
+            let offer = try #require(try HandPlan.replan(app, at: Self.tap))
+            #expect(app.offers.offer(offer.id)?.plan.goals == [.biggerAndStronger])
+            #expect(try HandPlan.plan(app, at: Self.tap).goals != nil, "and Plan says the plan is for the old ones")
+        }
+
+        // MARK: Copies ahead of the clock, and other pages'
+
+        @Test func aProfileStampedAheadStillTakesTheNewGoal() throws {
+            let (app, id) = try card("changeGoal")
+            var profile = try #require(app.records?.profile)
+            profile.updatedAt = date(Self.tap + 2 * HandLog.hour)
+            try app.database.save([ProfileRecord(profile)])
+            app.records = nil
+            #expect(try HandPlan.change(app, "changeGoal", of: id, at: Self.tap).result == "saved")
+            let after = try #require(try Everything(app).profile)
+            #expect(after.goals == [.biggerAndStronger])
+            #expect(after.updatedAt.wholeMilliseconds == profile.updatedAt.wholeMilliseconds + 1)
+        }
+
+        /// Each saved from a clock two hours ahead.
+        @Test(arguments: ["keepPlan", "gotIt", "keepCutting", "notNow"]) func whatsStampedAheadStillChanges(kind: String) throws {
+            let (app, id) = try card(kind)
+            let ahead = date(Self.tap + 2 * HandLog.hour)
+            var stored = try PlanStored(app)
+            stored.plans[0].updatedAt = ahead
+            stored.checkIns[stored.checkIns.count - 1].updatedAt = ahead
+            stored.settings?.updatedAt = ahead
+            try app.database.save(stored.plans)
+            try app.database.save(stored.checkIns)
+            try app.database.save([try #require(stored.settings)])
+            app.records = nil
+            #expect(try HandPlan.change(app, kind, of: id, at: Self.tap).result == "saved")
+            #expect(try !isShown(kind, app))
+            let after = try PlanStored(app)
+            let stamps = [after.plans[0].updatedAt, try #require(after.checkIns.last).updatedAt, try #require(after.settings).updatedAt]
+            let past = stamps.map { $0.wholeMilliseconds - ahead.wholeMilliseconds }
+            switch kind {
+            case "keepPlan": #expect(past == [0, 1, 1])
+            case "gotIt": #expect(past == [0, 0, 1])
+            default: #expect(past == [1, 0, 0])
+            }
+        }
+
+        /// What's edited is the store's copy: something else on it, saved since the records were read, stays.
+        @Test func itsTheStoresCheckInThatIsKept() throws {
+            let (app, id) = try card("keepPlan")
+            var theirs = try #require(try PlanStored(app).checkIns.last)
+            theirs.reason = "As another device has it."
+            theirs.updatedAt = date(Self.tap)
+            try app.database.save([theirs])
+            #expect(try HandPlan.change(app, "keepPlan", of: id, at: Self.tap).result == "saved")
+            let kept = try #require(try PlanStored(app).checkIns.last)
+            #expect(kept.reason == theirs.reason && kept.planCheck == nil)
+        }
+
+        // MARK: Twice
+
+        /// The same action gets its answer again, and saves nothing more. Another tap finds the same thing done, but for Change goal:
+        /// the card it was on went with the old goal, and only what's saved opens Replan.
+        @Test(arguments: kinds) func eachTwiceIsOnce(kind: String) throws {
+            let (app, id) = try card(kind)
+            let action = UUID().uuidString
+            #expect(try HandPlan.change(app, kind, of: id, action: action, at: Self.tap).result == "saved")
+            let stored = try Everything(app)
+            let revision = app.revision
+            #expect(try HandPlan.change(app, kind, of: id, action: action, at: Self.retry).result == "saved")
+            #expect(try HandPlan.change(app, kind, of: id, at: Self.retry).result == (kind == "changeGoal" ? "changed" : "nothing"))
+            #expect(try Everything(app) == stored && app.revision == revision)
+            #expect(throws: MacroCoreError.self) { try HandPlan.change(app, kind, of: UUID().uuidString, action: action, at: Self.retry) }
+        }
+
+        // MARK: What's gone
+
+        /// Whatever else is on the page, only what was tapped is changed.
+        @Test(arguments: kinds) func aCardThatsGoneHasChanged(kind: String) throws {
+            let (app, _) = try card(kind)
+            let stored = try Everything(app)
+            for id in [UUID().uuidString, "", HandPlan.checkInID(-7)] {
+                #expect(try HandPlan.change(app, kind, of: id, at: Self.tap).result == "changed")
+            }
+            #expect(try Everything(app) == stored)
+            // Nobody has set up, or nothing has been planned.
+            let nobody = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            #expect(try HandPlan.change(nobody, kind, of: HandPlan.checkInID()).result == "changed")
+            #expect(try Everything(nobody).profile == nil && PlanStored(nobody).settings == nil)
+        }
+
+        /// The other card's button on the same plan, and a plan that has neither.
+        @Test func aButtonThatIsntOnTheCardHasChanged() throws {
+            let (deciding, cut) = try card("keepCutting")
+            for kind in ["notNow", "changeGoal"] { #expect(try HandPlan.change(deciding, kind, of: cut).result == "changed") }
+            let (finishing, line) = try card("notNow")
+            #expect(try HandPlan.change(finishing, "keepCutting", of: line).result == "changed")
+            // Change goal first, and there's no offer left to turn down.
+            #expect(try HandPlan.change(finishing, "changeGoal", of: line).result == "saved")
+            #expect(try HandPlan.change(finishing, "notNow", of: line).result == "changed")
+            #expect(try PlanStored(finishing).plans.first?.decision?.offerDeclined == nil)
+            let running = try HandPlan.cutting()
+            _ = try HandPlan.plan(running)
+            let plan = try #require(running.records?.plan?.id.uuidString)
+            for kind in ["keepCutting", "notNow", "changeGoal"] { #expect(try HandPlan.change(running, kind, of: plan).result == "changed") }
+            #expect(try HandPlan.change(running, "keepPlan", of: HandPlan.checkInID()).result == "changed", "it found no change")
+        }
+
+        /// The two buttons on one card: whichever comes second finds that the card has gone, not that it's done.
+        @Test func usingAChangeAndKeepingFromItRuleEachOtherOut() throws {
+            let (used, week) = try card("keepPlan")
+            let check = try #require(try HandPlan.plan(used).check)
+            #expect(try HandPlan.start(used, check.id, at: Self.tap).result == "saved")
+            let after = try PlanStored(used)
+            #expect(try HandPlan.change(used, "keepPlan", of: week, at: Self.retry).result == "changed")
+            #expect(try PlanStored(used) == after)
+
+            let (kept, id) = try card("keepPlan")
+            let other = try #require(try HandPlan.plan(kept).check)
+            #expect(try HandPlan.change(kept, "keepPlan", of: id, at: Self.tap).result == "saved")
+            let left = try PlanStored(kept)
+            #expect(try HandPlan.start(kept, other.id, at: Self.retry).result == "changed")
+            #expect(try PlanStored(kept) == left)
+        }
+
+        /// It's done for the check-in it was tapped on, while the plan is the one that was kept: not for the next one, whose change went
+        /// some other way, and not under a plan that has taken its place.
+        @Test func aPlanIsKeptOnce() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            _ = try HandPlan.plan(app)
+            #expect(try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(), at: Self.tap).result == "saved")
+            _ = try HandPlan.plan(app, at: Self.sunday)
+            var next = try #require(try PlanStored(app).checkIns(on: HandPlan.day(7)).last)
+            next.planCheck = nil
+            next.updatedAt = date(Self.sunday)
+            try app.database.save([next])
+            app.records = nil
+            #expect(try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(7), at: Self.sunday + 1_000).result == "changed")
+
+            let (replanned, week) = try card("keepPlan")
+            #expect(try HandPlan.change(replanned, "keepPlan", of: week, at: Self.tap).result == "saved")
+            let offer = try #require(try HandPlan.replan(replanned, at: Self.tap))
+            #expect(try HandPlan.start(replanned, offer.id, "maintenance", at: Self.tap + 1_000).result == "saved")
+            #expect(try PlanStored(replanned).checkIns.last?.id.uuidString == week, "its own first targets took the day's place")
+            #expect(try HandPlan.change(replanned, "keepPlan", of: week, at: Self.retry).result == "changed")
+        }
+
+        @Test func aButtonThereIsntIsRefused() throws {
+            let (app, id) = try card("gotIt")
+            let stored = try PlanStored(app)
+            for kind in ["", "keep", "GotIt"] {
+                #expect(throws: MacroCoreError.self) { try HandPlan.change(app, kind, of: id) }
+            }
+            #expect(throws: MacroCoreError.self) { try HandPlan.change(app, "gotIt", of: id, action: "again") }
+            #expect(try PlanStored(app) == stored)
+        }
+
+        /// A second tap on the last Start finds it done only while the plan is as it left it.
+        @Test func theLastStartHasChangedOnceItsPlanHas() throws {
+            for kind in ["keepCutting", "notNow"] {
+                let (app, id) = try card(kind)
+                let started = PlansOnOffer.Tap(offer: UUID().uuidString, choice: nil)
+                app.offers.planChanged(to: try #require(app.records?.plan), by: started, today: HandPlan.day(0))
+                #expect(try HandPlan.start(app, started.offer, at: Self.tap).result == "nothing")
+                #expect(try HandPlan.change(app, kind, of: id, at: Self.tap).result == "saved")
+                #expect(try HandPlan.start(app, started.offer, at: Self.retry).result == "changed", "\(kind)")
+            }
+            // Seeing to the check-in under it leaves the plan as it was.
+            let app = try HandPlan.app()
+            let offer = try #require(try HandPlan.plan(app).recommendation)
+            #expect(try HandPlan.start(app, offer.id, at: Self.tap).result == "saved")
+            _ = try HandPlan.plan(app, at: Self.sunday)
+            #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(7), at: Self.sunday).result == "saved")
+            #expect(try HandPlan.start(app, offer.id, at: Self.sunday + 1_000).result == "nothing")
+        }
+
+        // MARK: Failures
+
+        @Test(arguments: kinds) func aFailedSaveLeavesTheOffer(kind: String) throws {
+            let (app, id) = try card(kind)
+            let before = try Everything(app)
+            let action = UUID().uuidString
+            for type in [CheckIn.self, PhasePlan.self, MacroSettings.self, ProfileRecord.self] as [any StoredRecord.Type] {
+                let first: any StoredRecord.Type =
+                    switch kind {
+                    case "keepPlan": CheckIn.self
+                    case "gotIt": MacroSettings.self
+                    case "changeGoal": ProfileRecord.self
+                    default: PhasePlan.self
+                    }
+                guard type == first else { continue }
+                app.breakWrites(of: type)
+            }
+            #expect(throws: MacroCoreError.self) { try HandPlan.change(app, kind, of: id, action: action, at: Self.tap) }
+            #expect(try Everything(app) == before && app.unfinished.isEmpty)
+            app.mend()
+            _ = try HandPlan.plan(app, at: Self.tap)
+            #expect(try isShown(kind, app))
+            #expect(try HandPlan.change(app, kind, of: id, action: action, at: Self.retry).result == "saved")
+            #expect(try !isShown(kind, app))
+        }
+
+        /// The change is off the check-in, and the day isn't put away: the page shows the check-in, and trying again finishes it.
+        @Test(arguments: [false, true]) func keepingAPlanThatFailedHalfWayIsPutAway(readSince: Bool) throws {
+            let (app, id) = try card("keepPlan")
+            let action = UUID().uuidString
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.change(app, "keepPlan", of: id, action: action, at: Self.tap) }
+            #expect(try PlanStored(app).checkIns.last?.planCheck == nil && PlanStored(app).settings?.checkInPutAway == nil)
+            app.mend()
+            if readSince {
+                #expect(try HandPlan.plan(app, at: Self.tap).check == nil && isShown("gotIt", app))
+                #expect(try HandPlan.change(app, "keepPlan", of: id, at: Self.tap).result == "nothing", "another tap has nothing to keep from")
+            }
+            #expect(try HandPlan.change(app, "keepPlan", of: id, action: action, at: Self.retry).result == "saved")
+            #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(0) && !isShown("gotIt", app))
+            #expect(app.unfinished.isEmpty)
+        }
+
+        /// Tried again once Sunday's check-in has been seen to: the week before's is over, and putting it away would bring this one back.
+        @Test func aCheckInPutAwayLateLeavesTheNextOne() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            _ = try HandPlan.plan(app)
+            let action = UUID().uuidString
+            app.breakWrites(of: MacroSettings.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(), action: action, at: Self.tap) }
+            app.mend()
+            _ = try HandPlan.plan(app, at: Self.sunday)
+            #expect(try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(7), at: Self.sunday).result == "saved")
+            let stored = try PlanStored(app)
+            #expect(try HandPlan.change(app, "keepPlan", of: HandPlan.checkInID(), action: action, at: Self.sunday).result == "saved")
+            #expect(try PlanStored(app) == stored && stored.settings?.checkInPutAway == HandPlan.day(7))
+        }
+
+        /// What a half-saved start has left to save is for the plan that's in force, and seeing to the week's check-in puts no other there.
+        /// An answer to it can be half saved beside it, and each is finished by its own action.
+        @Test(arguments: [false, true]) func aHalfSavedStartIsStillFinishedAfterTheWeeksCheckIn(answering: Bool) throws {
+            let app = try HandPlan.cutting()
+            try app.database.save([HandPlan.own(-6, plan: MacroTargets(kcal: 1_800, protein: 165, carbs: 150, fat: 60))])
+            let offer = try #require(try HandPlan.replan(app))
+            let action = UUID().uuidString
+            app.breakWrites(of: CheckIn.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, offer.id, action: action, at: Self.tap) }
+            app.mend()
+            let page = try HandPlan.plan(app, at: Self.tap)
+            #expect(page.targets?.own != nil, "their own numbers, which the plan's first targets are to take the place of")
+            let third = UUID().uuidString
+            if answering {
+                for (question, choice) in [("hunger", "some"), ("tiredness", "fine")] {
+                    #expect(try HandPlan.answer(app, question, choice, at: Self.tap + 10_000).result == "saved")
+                }
+                app.breakWrites(of: MacroSettings.self)
+                #expect(throws: MacroCoreError.self) { try HandPlan.answer(app, "keepGoing", "yes", action: third, at: Self.tap + 20_000) }
+                app.mend()
+                #expect(app.unfinished.count == 2)
+            } else {
+                #expect(try HandPlan.change(app, "gotIt", of: HandPlan.checkInID(), at: Self.tap + 10_000).result == "saved")
+                #expect(app.unfinished.count == 1)
+            }
+            #expect(try HandPlan.start(app, offer.id, action: action, at: Self.retry).result == "saved")
+            #expect(try HandPlan.plan(app, at: Self.retry).targets?.own == nil)
+            if answering { #expect(try HandPlan.answer(app, "keepGoing", "yes", action: third, at: Self.retry).result == "saved") }
+            #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(0) && app.unfinished.isEmpty)
+        }
+
+        /// A change to the plan makes an earlier copy of it that's still to be saved wrong, and another plan in its place makes all of the
+        /// rest wrong. What sees to a check-in does neither, and nothing does it to that.
+        @Test func whatALaterChangeRulesOut() {
+            let plan = HandPlan.made([(.cut, 8)], from: 0)
+            let other = HandPlan.made([(.leanBulk, 8)], from: 0)
+            let first = HandPlan.checkIn(0, for: plan.phases[0])
+            func steps(_ steps: [PlanSteps.Step], done: Int = 0) -> PlanSteps {
+                var made = PlanSteps(steps, by: nil, on: HandPlan.day(0))
+                for _ in 0..<done { made.done() }
+                return made
+            }
+            let started = steps([.plan(plan), .replaced([other.id]), .firstTargets(first), .settings], done: 1)
+            let check = steps([.planCheckUsed, .plan(plan), .settings], done: 1)
+            let kept = steps([.planKept, .putAway(HandPlan.day(0))], done: 1)
+            let edited = steps([.plan(plan)])
+            let replacing = steps([.plan(other), .replaced([plan.id]), .settings])
+            #expect(!started.isRuledOut(by: edited) && started.isRuledOut(by: replacing))
+            #expect(check.isRuledOut(by: edited) && check.isRuledOut(by: replacing))
+            #expect(!started.isRuledOut(by: kept) && !check.isRuledOut(by: kept))
+            #expect(!kept.isRuledOut(by: edited) && !kept.isRuledOut(by: replacing) && !kept.isRuledOut(by: kept))
+        }
+
+        // MARK: A newer version's copies
+
+        /// The settings are one a newer version of the app has saved. Keep my plan is in all the same: only putting it away is lost.
+        @Test func aNewerAppsSettingsSayNotSaved() throws {
+            for (kind, result) in [("gotIt", "notSaved"), ("keepPlan", "saved")] {
+                let (app, id) = try card(kind)
+                try app.putNewer(try #require(try PlanStored(app).settings), MacroSettings.kind)
+                #expect(try HandPlan.change(app, kind, of: id, at: Self.tap).result == result)
+                #expect(app.unfinished.isEmpty)
+                if kind == "keepPlan" { #expect(try PlanStored(app).checkIns.last?.planCheck == nil) }
+            }
+        }
+
+        /// A record this version can't read isn't there to change.
+        @Test func aNewerAppsPlanOrCheckInHasChanged() throws {
+            let (cutting, plan) = try card("keepCutting")
+            try cutting.putNewer(try #require(try PlanStored(cutting).plans.first), PhasePlan.kind)
+            #expect(try HandPlan.change(cutting, "keepCutting", of: plan, at: Self.tap).result == "changed")
+            let (gaining, week) = try card("keepPlan")
+            try gaining.putNewer(try #require(try PlanStored(gaining).checkIns.last), CheckIn.kind)
+            #expect(try HandPlan.change(gaining, "keepPlan", of: week, at: Self.tap).result == "changed")
+        }
+    }
+}

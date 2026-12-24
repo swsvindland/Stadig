@@ -308,7 +308,8 @@ class MacroAppModel(
      *
      * An answer without a receipt can be a [refusal] too. The caller gets it and says it, as a sheet that's still open does. The model
      * says it, with nothing to try again, where nobody else will: when it's what trying again came to, and when the caller has gone.
-     * A failure that can be tried again isn't lost to it: that's said next.
+     * With [saysRefusals] it says it to any tap, and the caller has nothing to say: a button on a page has nowhere to say it. A
+     * failure that can be tried again isn't lost to either: that's said next.
      *
      * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
      * [putsRight] is whether an answer to a new tap is the end of what failed before. One to trying again is, unless it's a refusal.
@@ -326,6 +327,7 @@ class MacroAppModel(
         refusal: (T) -> MacroRefusal? = { null },
         putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
+        saysRefusals: Boolean = false,
         again: Boolean = false,
     ): BridgeResult<T> {
         val sent =
@@ -349,7 +351,7 @@ class MacroAppModel(
                             if (canRetry != null) {
                                 say(MacroProblem(about, problem = null, tap, answer, tryAgain.takeIf { canRetry }))
                             } else if (refused != null) {
-                                if (again) say(MacroProblem(about, problem = null, tap, refused, again = null))
+                                if (again || saysRefusals) refuse(about, tap, refused, inItsPlace = again)
                             } else {
                                 val saidItFailed =
                                     when {
@@ -378,14 +380,29 @@ class MacroAppModel(
         try {
             return sent.await()
         } catch (gone: CancellationException) {
-            scope.launch {
-                val refused = (sent.await() as? BridgeResult.Ok)?.let { refusal(it.value) } ?: return@launch
-                // Not in the place of what failed before: nothing but that one's Try again saves what it left half done.
-                hold(MacroProblem(about, problem = null, tap, refused, again = null), key = Refused(about))
+            if (!saysRefusals) {
+                scope.launch {
+                    val refused = (sent.await() as? BridgeResult.Ok)?.let { refusal(it.value) } ?: return@launch
+                    refuse(about, tap, refused, inItsPlace = false)
+                }
             }
             throw gone
         }
     }
+
+    /**
+     * Says that a tap was [refused]. What trying again came to goes [in the place][inItsPlace] of the failure. Another tap's doesn't:
+     * nothing but the failure's own Try again saves what that one left half done.
+     */
+    private fun refuse(
+        about: Any,
+        tap: MacroTap,
+        refused: MacroRefusal,
+        inItsPlace: Boolean,
+    ) = hold(
+        MacroProblem(about, problem = null, tap, refused, again = null),
+        key = if (inItsPlace) about else Refused(about),
+    )
 
     private fun analyseSoon() {
         analysing?.cancel()

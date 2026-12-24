@@ -16,6 +16,7 @@ extension MacroPlanScreen {
             canReplan: plan != nil, goals: PlanEdits.goalsChange(analysis, plan: plan, nextPlan: offers.plans.nextPlan)?.text,
             decision: plan.flatMap { plan in PlanEdits.decision(of: plan, today: today).map { MacroPlanDecision($0, of: plan) } },
             check: card(offers.check), next: card(offers.next), recommendation: card(offers.recommendation))
+        check?.checkIn = CheckIns.newest(records.checkIns, today: today)?.id.uuidString
         guard let analysis, let units = records.profile?.units else { return }
         maintenance = MacroMaintenance(analysis.maintenance)
         if let plan {
@@ -161,6 +162,36 @@ extension MacroNextCheckIn {
 extension MacroAssessment {
     init(_ assessment: AssessmentProgress, own: Bool) {
         self.init(day: assessment.day, of: assessment.totalDays, fraction: assessment.progress, learned: assessment.learned, own: own)
+    }
+}
+
+extension MacroCheckInsScreen {
+    init(records: MacroRecords, analysis: MacroAnalysis?, status: MacroAppStatus, today: Day) {
+        let history = CheckInHistoryFacts(records.checkIns)
+        let answerable = CheckIns.answerable(records.checkIns, asksHowItFelt: analysis?.asksHowItFelt == true, today: today)?.id
+        self.init(
+            revision: status.revision, analysis: status.analysis, maintenance: (analysis?.maintenance).map(MacroMaintenance.init),
+            rows: history.rows.map { MacroCheckInRow($0, isAnswerable: $0.id == answerable) }, more: history.more)
+    }
+}
+
+extension MacroCheckInRow {
+    init(_ checkIn: CheckIn, isAnswerable: Bool) {
+        self.init(
+            id: checkIn.id.uuidString, day: checkIn.day.iso, own: checkIn.isOwn, kcal: whole(checkIn.kcal), reason: checkIn.reason,
+            said: isAnswerable ? nil : WeekQuestion.said(checkIn.answers), questions: isAnswerable ? MacroWeekQuestions(on: checkIn) : nil)
+    }
+}
+
+extension MacroWeekQuestions {
+    init(on checkIn: CheckIn) {
+        self.init(
+            checkIn: checkIn.id.uuidString,
+            questions: WeekQuestion.all(checkIn.answers ?? WeekAnswers()).map { question in
+                MacroWeekQuestion(
+                    id: question.id, text: question.text, spoken: question.spoken,
+                    choices: question.choices.map { MacroChoice(id: $0.id, label: $0.label) }, chosen: question.choices.first(where: \.isOn)?.id)
+            })
     }
 }
 

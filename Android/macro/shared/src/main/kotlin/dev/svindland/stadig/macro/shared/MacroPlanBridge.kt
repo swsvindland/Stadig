@@ -46,6 +46,29 @@ interface MacroPlanBridge {
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroPlanResult>
+
+    /** Does what a card's button asks for, once however often the action is sent. Like a start, it may stop half way. */
+    suspend fun changePlan(
+        request: MacroPlanChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult>
+
+    /** The weekly check-ins, with the week's questions on the one that can be answered. */
+    suspend fun checkIns(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroCheckInsScreen>
+
+    /**
+     * Sets one answer to the week's questions, or takes it back; the third puts the check-in away. What it comes to for the plan isn't
+     * worked out in the call, but by the next page to read, or [MacroAppBridge.settle].
+     */
+    suspend fun answerWeek(
+        request: MacroWeekAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult>
 }
 
 /** Plan's calls over the [app] that [RealMacroAppBridge] opens. */
@@ -88,6 +111,32 @@ internal class RealMacroPlanBridge(
             bridgeJson<MacroPlanResult>(app.use { it.startPlanJSON(sent, nowMillis, zoneId) })
         }
 
+    override suspend fun changePlan(
+        request: MacroPlanChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MacroPlanResult>(app.use { it.changePlanJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun checkIns(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroCheckInsScreen> =
+        swiftCall(TAG) { bridgeJson<MacroCheckInsScreen>(app.use { it.checkInsJSON(nowMillis, zoneId) }) }
+
+    override suspend fun answerWeek(
+        request: MacroWeekAnswer,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPlanResult> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<MacroPlanResult>(app.use { it.answerWeekJSON(sent, nowMillis, zoneId) })
+        }
+
     private companion object {
         const val TAG = "RealMacroPlanBridge"
     }
@@ -95,6 +144,10 @@ internal class RealMacroPlanBridge(
 
 /** The Plan tab, with the clock and zone of now. */
 suspend fun MacroAppModel.plan(): BridgeResult<MacroPlanScreen> = ask { nowMillis, zoneId -> plan(nowMillis, zoneId) }
+
+/** The weekly check-ins, with the clock and zone of now. */
+suspend fun MacroAppModel.checkIns(): BridgeResult<MacroCheckInsScreen> =
+    ask { nowMillis, zoneId -> checkIns(nowMillis, zoneId) }
 
 /** Replan. [held] is the id of the offer the sheet has, null as it opens. */
 suspend fun MacroAppModel.replan(held: String?): BridgeResult<MacroReplanScreen> =
@@ -105,13 +158,28 @@ suspend fun MacroAppModel.phaseChooser(over: String): BridgeResult<MacroChooserS
     ask { nowMillis, zoneId -> phaseChooser(MacroChooserRequest(over), nowMillis, zoneId) }
 
 /**
- * What a change to the plan that failed is about ([MacroProblem.about]), for a sheet that says its own. There's one of it, for every
- * change: Swift lets go of what one had left to save once another is in.
+ * What a start that failed is about ([MacroProblem.about]), for a sheet that says its own. There's one of it, for every start: Swift
+ * lets go of what one had left to save once another plan is in.
  *
  * A second start that fails at its first write takes the first one's place here too, though Swift still holds what the first had
  * left: trying again is for the second, and once that's in, the first's rest is let go.
  */
-data object MacroPlanChange
+data object MacroStartingPlan
+
+/**
+ * What a card's button that failed is about: that button on that card. Another card's leaves it as it is, and so does a start, which
+ * Swift may hold something of beside it.
+ */
+data class MacroChangingPlan(
+    val kind: String,
+    val of: String,
+)
+
+/** What an answer to the week that failed is about: its question, on that check-in. Another answer to the same takes its place. */
+data class MacroAnsweringWeek(
+    val checkIn: String,
+    val question: String,
+)
 
 /**
  * Starts what's on offer, or a phase chosen over it. The answer is for whoever asked, who says a refusal
@@ -125,14 +193,48 @@ data object MacroPlanChange
  */
 suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
     write(
-        about = MacroPlanChange,
+        about = MacroStartingPlan,
         tap = MacroTap(MacroDoing.START, null),
         status = MacroPlanResult::status,
         receipt = { null },
         call = { nowMillis, zoneId -> startPlan(request, nowMillis, zoneId) },
-        refusal = { answer ->
-            answer.takeIf { it.result == MacroPlanResults.CHANGED || it.result == MacroPlanResults.NOT_SAVED }
-        },
+        refusal = { it.refusal() },
         putsRight = { it.result == MacroPlanResults.SAVED },
         halfWay = true,
     )
+
+/**
+ * Does what a card's button asks for. Whatever there is to say of it the model says, a refusal too: the page has only to read itself
+ * again by the status, and to open Replan when [MacroPlanChanges.CHANGE_GOAL] is [MacroPlanResults.SAVED]. It takes one tap at a time,
+ * since a second Change goal finds no such goal left.
+ */
+suspend fun MacroAppModel.changePlan(request: MacroPlanChange): BridgeResult<MacroPlanResult> =
+    changing(MacroChangingPlan(request.kind, request.of), MacroDoing.CHANGE) { nowMillis, zoneId ->
+        changePlan(request, nowMillis, zoneId)
+    }
+
+/** Sets one answer to the week's questions, or takes it back. The model says what there is to say of it, as of [changePlan]. */
+suspend fun MacroAppModel.answerWeek(request: MacroWeekAnswer): BridgeResult<MacroPlanResult> =
+    changing(MacroAnsweringWeek(request.checkIn, request.question), MacroDoing.ANSWER) { nowMillis, zoneId ->
+        answerWeek(request, nowMillis, zoneId)
+    }
+
+private suspend fun MacroAppModel.changing(
+    about: Any,
+    doing: MacroDoing,
+    call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroPlanResult>,
+): BridgeResult<MacroPlanResult> =
+    write(
+        about = about,
+        tap = MacroTap(doing, null),
+        status = MacroPlanResult::status,
+        receipt = { null },
+        call = call,
+        refusal = { it.refusal() },
+        putsRight = { it.result == MacroPlanResults.SAVED },
+        halfWay = true,
+        saysRefusals = true,
+    )
+
+private fun MacroPlanResult.refusal(): MacroPlanResult? =
+    takeIf { result == MacroPlanResults.CHANGED || result == MacroPlanResults.NOT_SAVED }

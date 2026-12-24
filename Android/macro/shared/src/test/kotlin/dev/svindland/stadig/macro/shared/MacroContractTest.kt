@@ -111,6 +111,17 @@ class MacroContractTest {
         assertEquals("""{"action":"a","offer":"b"}""", BridgeJson.encodeToString(MacroPlanStart("a", "b", null)))
     }
 
+    @Test
+    fun changesAndAnswersMatch() {
+        assertMatches("macro-plan-change.json", PlanFixtures.KEEP_PLAN)
+        assertMatches("macro-week-answer.json", PlanFixtures.HUNGRY)
+        val back = BridgeJson.encodeToString(MacroWeekAnswer("a", "b", "hunger", null))
+        assertEquals("""{"action":"a","checkIn":"b","question":"hunger"}""", back)
+    }
+
+    @Test
+    fun theCheckInsMatch() = assertMatches("macro-check-ins.json", PlanFixtures.CHECK_INS)
+
     /** Every name Swift can send in Plan's answers, by the constants words and colours are picked by. */
     @Test
     fun plansNamesMatch() =
@@ -118,6 +129,14 @@ class MacroContractTest {
             "macro-plan-names.json",
             mapOf(
                 "bases" to listOf(MacroBases.FORMULA, MacroBases.BLENDED, MacroBases.DATA),
+                "changes" to
+                    listOf(
+                        MacroPlanChanges.KEEP_PLAN,
+                        MacroPlanChanges.GOT_IT,
+                        MacroPlanChanges.KEEP_CUTTING,
+                        MacroPlanChanges.NOT_NOW,
+                        MacroPlanChanges.CHANGE_GOAL,
+                    ),
                 "energies" to listOf(MacroEnergies.DEFICIT, MacroEnergies.MAINTENANCE, MacroEnergies.SURPLUS),
                 "nextCheckIns" to listOf(MacroNextCheckIns.TODAY, MacroNextCheckIns.WEEK, MacroNextCheckIns.LATER),
                 "offers" to
@@ -335,6 +354,9 @@ class MacroContractTest {
                 "macro-plan-finished.json" to typeOf<MacroPlanScreen>(),
                 "macro-plan-start.json" to typeOf<MacroPlanStart>(),
                 "macro-plan-result.json" to typeOf<MacroPlanResult>(),
+                "macro-plan-change.json" to typeOf<MacroPlanChange>(),
+                "macro-week-answer.json" to typeOf<MacroWeekAnswer>(),
+                "macro-check-ins.json" to typeOf<MacroCheckInsScreen>(),
                 "macro-replan-request.json" to typeOf<MacroReplanRequest>(),
                 "macro-replan.json" to typeOf<MacroReplanScreen>(),
                 "macro-chooser-request.json" to typeOf<MacroChooserRequest>(),

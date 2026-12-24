@@ -4,6 +4,13 @@
     "blended",
     "data"
   ],
+  "changes" : [
+    "keepPlan",
+    "gotIt",
+    "keepCutting",
+    "notNow",
+    "changeGoal"
+  ],
   "energies" : [
     "deficit",
     "maintenance",
