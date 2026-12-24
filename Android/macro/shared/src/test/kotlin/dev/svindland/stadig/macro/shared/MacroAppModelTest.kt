@@ -30,6 +30,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
@@ -2222,6 +2223,28 @@ class MacroAppModelTest {
             )
             swiftThreadIdle()
             assertEquals(listOf(1, 1, 0), built.map { it.bridge.closed })
+        }
+
+    /** The app is out of sight. A store nobody has read isn't opened to have it let go of nothing, and one that's closed isn't asked. */
+    @Test
+    fun outOfSightTheModelLetsGoOfWhatItCanFindAgain() =
+        runTest {
+            val built = mutableListOf<Built>()
+            val models = models(built)
+            models.releaseMemory()
+            val model = models.model(MacroStoreChoice.File, freshLaunch = true)
+            models.releaseMemory()
+            runCurrent()
+            assertEquals(0, built.single().bridge.released)
+            assertIs<MacroAppState.Ready>(model.state.value)
+            models.releaseMemory()
+            runCurrent()
+            assertEquals(1, built.single().bridge.released)
+
+            val _ = models.model(MacroStoreChoice.InMemory, freshLaunch = true)
+            model.releaseMemory()
+            runCurrent()
+            assertEquals(listOf(1, 0), built.map { it.bridge.released })
         }
 
     private companion object {

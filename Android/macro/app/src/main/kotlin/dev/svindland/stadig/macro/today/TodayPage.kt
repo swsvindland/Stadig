@@ -33,6 +33,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.shared.MacroTodayPlace
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.MacroTodayText
@@ -74,6 +75,7 @@ fun TodayContent(
                 .fillMaxSize()
                 .testTag("today.screen")
                 .verticalScroll(rememberScrollState())
+                .padding(LocalFootRoom.current)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

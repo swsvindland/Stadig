@@ -32,6 +32,7 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.composer.LocalFootRoom
 import dev.svindland.stadig.macro.dayPatterns
 import dev.svindland.stadig.macro.shared.MacroPlanPlace
 import dev.svindland.stadig.macro.shared.MacroPlanScreen
@@ -69,6 +70,7 @@ fun PlanContent(
                 .fillMaxSize()
                 .testTag("plan.screen")
                 .verticalScroll(rememberScrollState())
+                .padding(LocalFootRoom.current)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

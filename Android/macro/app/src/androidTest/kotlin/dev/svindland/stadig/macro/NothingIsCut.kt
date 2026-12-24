@@ -98,7 +98,13 @@ private fun ComposeTestRule.assertWhole(
     }
 }
 
-private val hasLayout = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+/**
+ * A text that's laid out where it's to be seen. A page that the composer covers is there still, and so is a row for a moment after it has
+ * gone past the end of its list: neither is placed, and where they say they are is where they were.
+ */
+private val hasLayout =
+    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+        SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
 
 /**
  * Whether a laid-out text lost any of itself: it ran past its lines' limit or its height, a line is wider than the paragraph it
