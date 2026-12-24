@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R

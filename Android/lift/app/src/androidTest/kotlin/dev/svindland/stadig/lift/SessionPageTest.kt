@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -519,6 +520,41 @@ class SessionPageTest {
         rule.onNodeWithTag("session.backToCurrent").performClick()
         waitFor("session.dock")
         assertTrue("The drop's weight is still open", exists("logger.part.1.load.entry"))
+    }
+
+    /** The root's message can come while a number is being typed, and leave no room for the dock: the number is entered first. */
+    @Test
+    fun aNumberHalfTypedIsKeptWhenAMessageFoldsTheDock() {
+        val message = mutableIntStateOf(0)
+        val made = built("set")
+        rule.setContent {
+            val base = LocalDensity.current
+            // The phone's 640 points as 853, where the dock and another exercise's sets have room, until a message takes some.
+            CompositionLocalProvider(
+                LocalDensity provides Density(base.density * 0.75f, base.fontScale),
+                LocalMessageHeight provides message.intValue,
+            ) {
+                StadigTheme(accent = Ink.lift) {
+                    SessionPage(
+                        viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
+                        onMinimize = {},
+                        onEnded = {},
+                    )
+                }
+            }
+        }
+        waitFor("logger.load.entry")
+        rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
+        waitFor("session.backToCurrent")
+        rule.onNodeWithTag("logger.load.entry").performClick()
+        rule.onNodeWithTag("logger.load.entry").performTextReplacement("77.5")
+        message.intValue = 200
+        rule.waitUntil(timeoutMillis = 10_000) { !exists("session.dock") }
+        message.intValue = 0
+        waitFor("logger.load.entry")
+        rule.waitUntil("The load is what was typed", 10_000) {
+            rule.drawn("logger.load.entry").startsWith("77.5")
+        }
     }
 
     private fun assertUncut(

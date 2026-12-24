@@ -8,6 +8,7 @@ import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.MobilityEntryView
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.SheetState
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
@@ -85,6 +86,13 @@ class TodayAnswersDeviceTest {
         what: String,
         met: (TodayScreen) -> Boolean,
     ): TodayScreen = state.until(what) { state -> state.screen?.let(met) == true }.screen!!
+
+    /** Waits for [state]'s sheet to be done with, and closes it, as the page does once it's down. */
+    private suspend fun TodaySheetsViewModel.closeOnceDone(state: Flow<SheetState<*>?>) {
+        state.until("The sheet being done") { it.done }
+        close()
+        assertNull(sheet.value)
+    }
 
     @Test
     fun whatIsTappedOnTodayIsAnswered() =
@@ -184,7 +192,7 @@ class TodayAnswersDeviceTest {
             sheets.saveLifeMode()
             val banner = today.page("The banner") { it.banners.isNotEmpty() }.banners.single()
             assertEquals("vacation" to "2026-12-20", banner.kind to banner.until)
-            assertNull(sheets.sheet.value)
+            sheets.closeOnceDone(sheets.lifeMode)
 
             sheets.open(TodaySheet.LifeMode(periodID = banner.id, choice = null))
             val opened = sheets.lifeMode.until("The banner's sheet") { it.screen != null }.screen!!
@@ -207,12 +215,12 @@ class TodayAnswersDeviceTest {
             sheets.endLifeMode()
             // Ended yesterday, so this is the first week back, until it was never a vacation at all.
             today.page("The end") { it.banners.isEmpty() && it.reentry }
-            assertNull(sheets.sheet.value)
+            sheets.closeOnceDone(sheets.lifeMode)
             sheets.open(TodaySheet.LifeMode(periodID = banner.id, choice = null))
             sheets.lifeMode.until("The ended one's sheet") { it.screen != null }
             sheets.deleteLifeMode()
             today.page("The vacation gone") { it.banners.isEmpty() && !it.reentry }
-            assertNull(sheets.sheet.value)
+            sheets.closeOnceDone(sheets.lifeMode)
             assertEquals(emptyList<AppProblem>(), said)
         }
 
@@ -231,7 +239,7 @@ class TodayAnswersDeviceTest {
             assertEquals("Gikk på – 膝", screen.draft.note)
             sheets.saveActivity()
             model.marks.until("The save") { it.revision > before }
-            sheets.sheet.first { it == null }
+            sheets.closeOnceDone(sheets.activity)
             assertEquals(emptyList<AppProblem>(), said)
         }
 
@@ -271,7 +279,7 @@ class TodayAnswersDeviceTest {
             sheets.recordIt(true)
             sheets.saveCheckIn()
             model.marks.until("The save") { it.revision > before }
-            sheets.sheet.first { it == null }
+            sheets.closeOnceDone(sheets.checkIn)
 
             // It opens on the benchmark that was recorded last.
             sheets.open(TodaySheet.CheckIn)

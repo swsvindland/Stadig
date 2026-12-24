@@ -3,6 +3,9 @@ package dev.svindland.stadig.lift.today
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.lift.activities.ActivityLogSheet
+import dev.svindland.stadig.lift.checkin.CheckInSheet
+import dev.svindland.stadig.lift.lifemodes.LifeModeSheet
 import dev.svindland.stadig.lift.shared.TodaySheet
 import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 
@@ -11,9 +14,9 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 internal fun TodaySheets(sheets: TodaySheetsViewModel) {
     val open by sheets.sheet.collectAsStateWithLifecycle()
     when (open) {
-        is TodaySheet.LifeMode -> Unit
-        is TodaySheet.LogActivity -> Unit
-        TodaySheet.CheckIn -> Unit
+        is TodaySheet.LifeMode -> LifeModeSheet(sheets)
+        is TodaySheet.LogActivity -> ActivityLogSheet(sheets)
+        TodaySheet.CheckIn -> CheckInSheet(sheets)
         null -> Unit
     }
 }

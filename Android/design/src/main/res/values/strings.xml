@@ -16,6 +16,8 @@
 
     <!-- A control's name with what iOS gives as its hint, which a screen reader says after it. -->
     <string name="name_and_hint">%1$s. %2$s</string>
+    <!-- The same where the name is a sentence, with its own full stop. -->
+    <string name="sentence_and_hint">%1$s %2$s</string>
 
     <!-- InkStepper: what a screen reader says for its three controls, in iOS's words (Stepperish in SetLogger.swift). The
          buttons take the stepper's label in lower case: "Less weight". -->

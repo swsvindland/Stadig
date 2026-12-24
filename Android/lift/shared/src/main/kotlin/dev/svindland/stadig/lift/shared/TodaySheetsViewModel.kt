@@ -36,7 +36,8 @@ sealed interface TodaySheet {
 
 /**
  * The sheets Today opens: a life mode, an activity and the check-in, one at a time. Each keeps the rules in [SheetEditor]: a change is
- * shown at once and sent in its turn, and the sheet closes when Swift says that it's saved.
+ * shown at once and sent in its turn, and once Swift says that it's saved the sheet is [SheetState.done]: the page takes it down, and
+ * [close]s it then.
  *
  * What a sheet shows, and which it is, live in [handle], so a sheet half filled in survives the process being recreated.
  */
@@ -67,9 +68,12 @@ class TodaySheetsViewModel(
         saved<TodaySheet>(SHEET_KEY)?.let(::start)
     }
 
-    /** Opens [sheet], in place of another. The one that's open already stays as it is: two taps before it covers the page. */
+    /**
+     * Opens [sheet], in place of another. The one that's open already stays as it is: two taps before it covers the page. One that's
+     * done has left [handle], and is opened anew.
+     */
     fun open(sheet: TodaySheet) {
-        if (open.value == sheet) return
+        if (open.value == sheet && SHEET_KEY in handle) return
         close()
         handle[SHEET_KEY] = BridgeJson.encodeToString<TodaySheet>(sheet)
         start(sheet)
@@ -258,9 +262,12 @@ class TodaySheetsViewModel(
         }
     }
 
-    /** The day a moment falls on where the person is; the draft's own day, as Swift logs it. */
-    private fun day(millis: Long): LocalDate =
-        Instant.ofEpochMilli(millis).atZone(model.currentZone?.let(ZoneId::of) ?: ZoneId.systemDefault()).toLocalDate()
+    /** Where the person is: what a moment's day and hour are read in, as Swift reads them. */
+    val zone: ZoneId
+        get() = model.currentZone?.let(ZoneId::of) ?: ZoneId.systemDefault()
+
+    /** The day a moment falls on; the draft's own day, as Swift logs it. */
+    private fun day(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
 
     private inline fun <Request, Draft, reified Screen> editor(
         calls: SheetCalls<Request, Draft, Screen>,
@@ -277,18 +284,27 @@ class TodaySheetsViewModel(
             state.value = shown
             shown.screen?.let { handle[SCREEN_KEY] = BridgeJson.encodeToString(it) }
         },
-        finished = ::gone,
+        finished = {
+            // If the process goes before the sheet is down, there's nothing to come back to.
+            forget()
+            state.value = state.value?.copy(done = true)
+        },
     )
 
     /** Nothing is open any more. */
     private fun gone() {
-        lifeModeEditor = null
-        activityEditor = null
-        checkInEditor = null
+        forget()
         open.value = null
         lifeModeState.value = null
         activityState.value = null
         checkInState.value = null
+    }
+
+    /** Nothing more is sent from the sheet, and it doesn't come back. */
+    private fun forget() {
+        lifeModeEditor = null
+        activityEditor = null
+        checkInEditor = null
         handle.remove<String>(SHEET_KEY)
         handle.remove<String>(SCREEN_KEY)
     }

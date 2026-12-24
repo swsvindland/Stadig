@@ -22,12 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SourceRow
 import dev.svindland.stadig.design.SourceTopicCard
 import dev.svindland.stadig.design.SourcesButton
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
-import dev.svindland.stadig.lift.session.PageSheet
 import dev.svindland.stadig.lift.session.SheetHeading
 import dev.svindland.stadig.lift.shared.SourcesView
 import dev.svindland.stadig.lift.shared.liftSources

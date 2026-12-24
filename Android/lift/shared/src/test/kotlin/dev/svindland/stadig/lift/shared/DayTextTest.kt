@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +17,29 @@ class DayTextTest {
         assertEquals("Thu 10 Dec", DayText.day("2026-12-10", uk))
         assertEquals("Thu, Dec 10", DayText.day("2026-12-10", us))
         assertEquals("Thu 10 Dec", DayText.day("2026-12-10", Locale.forLanguageTag("en-NO")))
+    }
+
+    @Test
+    fun aDayWithItsYear() {
+        assertEquals("10 Dec 2026", DayText.date("2026-12-10", uk))
+        assertEquals("Dec 10, 2026", DayText.date("2026-12-10", us))
+    }
+
+    /** The phone's own shape for it, which has its clock's 24 hours or its AM and PM, where the person is. */
+    @Test
+    fun aMomentWhereThePersonIs() {
+        val noonInOslo = Instant.parse("2026-12-16T11:00:00Z").toEpochMilli()
+        val oslo = ZoneId.of("Europe/Oslo")
+        assertEquals("16 Dec 2026, 12:00", DayText.moment(noonInOslo, oslo, "d MMM y, HH:mm", uk))
+        assertEquals("Dec 16, 2026, 12:00 PM", DayText.moment(noonInOslo, oslo, "MMM d, y, h:mm a", us))
+    }
+
+    /** A picked day and time are a moment there; one the clocks skip is the hour after it. */
+    @Test
+    fun aPickedTimeIsAMoment() {
+        val oslo = ZoneId.of("Europe/Oslo")
+        assertEquals(Instant.parse("2026-12-15T17:30:00Z").toEpochMilli(), DayText.millis("2026-12-15", 18, 30, oslo))
+        assertEquals(Instant.parse("2026-03-29T01:30:00Z").toEpochMilli(), DayText.millis("2026-03-29", 2, 30, oslo))
     }
 
     @Test

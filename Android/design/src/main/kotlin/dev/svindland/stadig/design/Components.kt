@@ -94,6 +94,9 @@ private val SMALL_CONTROL = 34.dp
  */
 const val LARGE_FONT_SCALE = 1.3f
 
+/** From this font scale two pieces of a line go one over the other, as iOS stacks them at accessibility sizes. */
+const val STACKED_FONT_SCALE = 1.5f
+
 private fun Boolean.fade() = if (this) 1f else 0.5f
 
 /**

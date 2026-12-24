@@ -154,6 +154,16 @@ class TodaySheetsViewModelTest {
     private val TodaySheetsViewModel.taken: CheckInDraftView
         get() = checkNotNull(checkIn.value?.screen).draft
 
+    /** What it was for is done: it stays, saying so, until the page has taken it down, and the page closes it then. */
+    private fun TodaySheetsViewModel.goesDown() {
+        val state = listOfNotNull(lifeMode.value, activity.value, checkIn.value).single()
+        assertTrue(state.done)
+        assertNotNull(sheet.value)
+        close()
+        assertNull(sheet.value)
+        assertEquals(emptyList(), listOfNotNull(lifeMode.value, activity.value, checkIn.value))
+    }
+
     private fun CheckInDraftView.entry(test: String) = tests.single { it.test == test }
 
     private fun note(text: String): (LifeModeDraftView) -> LifeModeDraftView =
@@ -308,6 +318,29 @@ class TodaySheetsViewModelTest {
             assertEquals(42, sheets.taken.entry("deepSquatHold").held)
         }
 
+    /** The sheet can tell a number Swift has read from one that's still on its way: until then it shows what was typed. */
+    @Test
+    fun itSaysWhileSomethingIsOnItsWay() =
+        runTest {
+            val sheets = opened(TodaySheet.CheckIn)
+
+            fun waiting() = checkNotNull(sheets.checkIn.value).waiting
+            assertFalse(waiting())
+            val reading = hold()
+            sheets.typeBenchmark("80", benchmark = "stairs10min")
+            assertTrue(waiting())
+            reading.complete(Unit)
+            assertFalse(waiting())
+            assertEquals(80.0, sheets.taken.benchmarkValue)
+            // One that failed is still to go.
+            fake.checkInAnswers += failed
+            sheets.typeBenchmark("90", benchmark = "stairs10min")
+            assertTrue(waiting())
+            checkNotNull(sheets.checkIn.value?.problem).again()
+            assertFalse(waiting())
+            assertEquals(90.0, sheets.taken.benchmarkValue)
+        }
+
     /** Swift drops the switch with the old benchmark's value, so the pick is answered before the switch goes, and both before the Save. */
     @Test
     fun recordItBehindAPickIsSavedWithTheTests() =
@@ -326,7 +359,7 @@ class TodaySheetsViewModelTest {
             val draft = kept.single() as CheckInDraftView
             assertEquals(Triple(TIMED, true, 7), Triple(draft.benchmark, draft.recordTime, draft.minutes))
             assertEquals(3, draft.entry("toeTouch").rating)
-            assertNull(sheets.sheet.value)
+            sheets.goesDown()
         }
 
     /** The start is past the end until Swift has moved the end, which it does only when it's told what moved. */
@@ -397,7 +430,7 @@ class TodaySheetsViewModelTest {
             sheets.saveActivity()
             saving.complete(Unit)
             assertEquals(1, kept.size)
-            assertNull(sheets.sheet.value)
+            sheets.goesDown()
             assertNull(sheets.activity.value)
             assertEquals(revision, model.mark?.revision)
         }
@@ -416,7 +449,7 @@ class TodaySheetsViewModelTest {
             assertNull(state.problem)
             assertEquals(3, state.screen?.refusedNews)
             sheets.saveCheckIn()
-            assertNull(sheets.sheet.value)
+            sheets.goesDown()
         }
 
     /** A Save behind an End would write the older draft's open end over it, and there is nothing left to change. */
@@ -432,10 +465,10 @@ class TodaySheetsViewModelTest {
             ending.complete(Unit)
             assertEquals(listOf("show", "end"), fake.lifeModeCalls.map { it.action })
             assertEquals(1, kept.size)
-            assertNull(sheets.sheet.value)
             sheets.editLifeMode(note("Later still"))
             sheets.saveLifeMode()
             assertEquals(2, fake.lifeModeCalls.size)
+            sheets.goesDown()
         }
 
     @Test
@@ -444,7 +477,7 @@ class TodaySheetsViewModelTest {
             val sheets = opened(BANNER)
             sheets.deleteLifeMode()
             assertEquals(listOf("show", "delete"), fake.lifeModeCalls.map { it.action })
-            assertNull(sheets.sheet.value)
+            sheets.goesDown()
         }
 
     // Failures.
@@ -474,7 +507,7 @@ class TodaySheetsViewModelTest {
             val (first, again) = fake.lifeModeCalls.takeLast(2)
             assertEquals(first, again)
             assertEquals(1, kept.size)
-            assertNull(sheets.sheet.value)
+            sheets.goesDown()
             // It's saved, so nothing says any more that it wasn't.
             assertNull(said.last())
         }
@@ -865,7 +898,7 @@ class TodaySheetsViewModelTest {
             checkNotNull(shown.problem).again()
             assertEquals("Later", ((kept.single() as Pair<*, *>).second as LifeModeDraftView).injury?.note)
             assertNull(model.problem.value)
-            assertNull(sheets.sheet.value)
+            sheets.goesDown()
         }
 
     /** An older save left behind, the same period saved again, and that failed too: whatever is done with the sheet, one of them is said. */
@@ -961,6 +994,27 @@ class TodaySheetsViewModelTest {
             after.saveCheckIn()
             assertEquals(3, (kept.single() as CheckInDraftView).entry("toeTouch").rating)
             assertNull(sheets().sheet.value)
+        }
+
+    /** The process went while a saved sheet was going down: there's nothing to come back to. */
+    @Test
+    fun aSheetThatsDoneDoesntComeBack() =
+        runTest {
+            val sheets = opened(NEW_VACATION)
+            sheets.saveLifeMode()
+            assertNotNull(sheets.sheet.value)
+            assertNull(sheets().sheet.value)
+        }
+
+    /** Another vacation, on the heels of one: the first is saved, and what's opened is new. */
+    @Test
+    fun aSheetThatsDoneIsOpenedAnew() =
+        runTest {
+            val sheets = opened(NEW_VACATION)
+            sheets.saveLifeMode()
+            sheets.open(NEW_VACATION)
+            assertEquals(false, sheets.lifeMode.value?.done)
+            assertEquals(listOf("show", "save", "show"), fake.lifeModeCalls.map { it.action })
         }
 
     /** The process went before Swift had answered: there's no draft to go on with, so the sheet opens as it did. */

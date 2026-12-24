@@ -16,15 +16,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.ChoiceCard
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.StepHeading
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.ChoiceOption
 import dev.svindland.stadig.lift.shared.OnboardingScreen
 import dev.svindland.stadig.lift.shared.OnboardingText
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
-
-/** From this font scale the goals stack in one column with their full details, as iOS does at accessibility sizes. */
-private const val STACKED_FONT_SCALE = 1.5f
 
 /** The goal in a few words, for its card in the grid (iOS's `OutcomeGoal.shortDetail`). Swift's own detail stands in for a goal this list lacks. */
 @StringRes
