@@ -38,7 +38,10 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val composerLogAnswers = ArrayDeque<BridgeResult<MacroComposerLogged>>()
 
-    /** The answers of [logAgain], [deleteFoods] and [undo], in the order they're called. */
+    val amountAnswers = ArrayDeque<BridgeResult<MacroAmountScreen>>()
+    val quickAddAnswers = ArrayDeque<BridgeResult<MacroQuickAddScreen>>()
+
+    /** The answers of [logAgain], [deleteFoods], [undo], [saveAmount] and [saveQuickAdd], in the order they're called. */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
     /** The status for the moment a call carries, for a test whose day moves. */
@@ -63,9 +66,11 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val composerCalls = mutableListOf<Pair<MacroComposerRequest, CallMoment>>()
     val composerLogCalls = mutableListOf<Pair<MacroComposerLog, CallMoment>>()
+    val amountCalls = mutableListOf<Pair<MacroAmountRequest, CallMoment>>()
+    val quickAddCalls = mutableListOf<Pair<MacroQuickAdd, CallMoment>>()
     var released = 0
 
-    /** What [logAgain], [deleteFoods] and [undo] were called with (a request, or a token), in order, and when. */
+    /** What the calls that [receipts] answer were called with (a request, or an Undo's token), in order, and when. */
     val writes = mutableListOf<Pair<Any, CallMoment>>()
 
     /** The moments of the onboarding and completing calls, in order. */
@@ -98,6 +103,12 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The next log from a composer waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var composerLogHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for an amount waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    var amountHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [quickAdd]. */
+    var quickAddHold: CompletableDeferred<Unit>? = null
 
     /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var planHold: CompletableDeferred<Unit>? = null
@@ -233,6 +244,44 @@ class FakeMacroAppBridge : MacroAppBridge {
         gate?.await()
         return answer
     }
+
+    override suspend fun amount(
+        request: MacroAmountRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAmountScreen> {
+        amountCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = amountHold
+        amountHold = null
+        val answer = checkNotNull(amountAnswers.removeFirstOrNull()) { "No amount queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun saveAmount(
+        save: MacroAmountSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun quickAdd(
+        typed: MacroQuickAdd,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroQuickAddScreen> {
+        quickAddCalls += typed to CallMoment(nowMillis, zoneId)
+        val gate = quickAddHold
+        quickAddHold = null
+        val answer = checkNotNull(quickAddAnswers.removeFirstOrNull()) { "No quick add queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun saveQuickAdd(
+        save: MacroQuickAddSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(save, CallMoment(nowMillis, zoneId))
 
     override suspend fun releaseMemory(): BridgeResult<Unit> {
         released += 1

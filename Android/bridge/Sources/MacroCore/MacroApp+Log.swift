@@ -112,10 +112,21 @@ extension MacroApp {
         try log(ready: Self.newEntries(made, moment), as: what, moment)
     }
 
+    /// Logs the one food of a sheet, as the record the sheet has had an id for since it opened. Another tap, when the answer to the one
+    /// before was lost, takes the place of what that one logged, and keeps when it was first logged.
+    func log(_ made: FoodEntry, record: String, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+        guard let id = UUID(uuidString: record) else { throw .invalidRequest("A record's id is a UUID, not '\(record)'") }
+        var entries = Self.newEntries([made], moment)
+        entries[0].id = id
+        entries[0].updatedAt = try later(than: FoodEntry.self, id: id, moment.now)
+        entries[0].loggedAt = records.entries([id]).first?.firstLogged
+        return try log(ready: entries, as: .foods, moment)
+    }
+
     private func log(ready entries: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard !entries.isEmpty else { return nothing(moment) }
         let stored = try store(entries, moment)
-        guard !stored.isEmpty else { return notSaved(entries, moment) }
+        guard !stored.isEmpty else { return notSaved(entries.map(\.name), moment) }
         let undo = actions.undoable(.added(stored.map(\.id)))
         let one = stored.count == 1 ? FoodLabel.short(stored[0].name) : nil
         let unsaved = entries.count - stored.count
@@ -130,16 +141,19 @@ extension MacroApp {
     }
 
     /// Saves edits of foods in the log, each stamped past its own copy (`EntryEdits.edited`), and says so as `kind`. A food that's
-    /// gone meanwhile isn't brought back by an edit.
-    func update(_ edits: [FoodEntry], as kind: MacroReceiptKind, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
+    /// gone meanwhile isn't brought back by an edit. With `silently` nothing is said, so there's no Undo of it, and the one still on
+    /// screen goes on taking back what it says.
+    func update(
+        _ edits: [FoodEntry], as kind: MacroReceiptKind, silently: Bool = false, _ moment: Moment
+    ) throws(MacroCoreError) -> MacroReceipt {
         let before = try records(at: moment).entries(Set(edits.map(\.id)))
         let there = Set(before.map(\.id))
         let edited = EntryEdits.edited(edits.filter { there.contains($0.id) }, over: before, at: moment.now, calendar: moment.calendar)
         guard !edited.isEmpty else { return tooLate(moment) }
         let stored = try store(edited, moment)
-        guard !stored.isEmpty else { return notSaved(edited, moment) }
+        guard !stored.isEmpty else { return notSaved(edited.map(\.name), moment) }
         let changed = Set(stored.map(\.id))
-        let undo = actions.undoable(.edited(before.filter { changed.contains($0.id) }))
+        let undo = silently ? nil : actions.undoable(.edited(before.filter { changed.contains($0.id) }))
         return receipt(
             kind, stored, unsaved: edited.count - stored.count, name: stored.count == 1 ? stored[0].name : nil, undo: undo, moment)
     }
@@ -180,14 +194,15 @@ extension MacroApp {
             return try bringBack(EntryEdits.broughtBack(foods, at: max(moment.now, past), calendar: moment.calendar), moment)
         case .meal(let meal, let past):
             let back = SavedMealEdits.stamped(meal, at: max(moment.now, past))
-            guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods, as: .notUndone, moment) }
+            guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods.map(\.name), as: .notUndone, moment) }
             return receipt(.undone, meal.foods, name: meal.name, moment)
         }
     }
 
     private func bringBack(_ foods: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         let stored = try store(foods, moment)
-        return stored.isEmpty ? notSaved(foods, as: .notUndone, moment) : receipt(.undone, stored, unsaved: foods.count - stored.count, moment)
+        guard !stored.isEmpty else { return notSaved(foods.map(\.name), as: .notUndone, moment) }
+        return receipt(.undone, stored, unsaved: foods.count - stored.count, moment)
     }
 
     // MARK: - Logging again
@@ -241,11 +256,11 @@ extension MacroApp {
     /// It can't be done any more, and the person has to be told: they'd take it for done.
     func tooLate(_ moment: Moment) -> MacroReceipt { receipt(.tooLate, [], moment) }
 
-    /// The store took none of them. They're named in full, as iOS names what it couldn't save, and have no calories: nothing was
-    /// logged, and what can't be stored may have none that can be said.
-    private func notSaved(_ foods: [FoodEntry], as kind: MacroReceiptKind = .notSaved, _ moment: Moment) -> MacroReceipt {
+    /// The store took none of them, or there was nothing in them to save. They're named in full, as iOS names what it couldn't save, and
+    /// have no calories: nothing was logged, and what can't be stored may have none that can be said.
+    func notSaved(_ foods: [String], as kind: MacroReceiptKind = .notSaved, _ moment: Moment) -> MacroReceipt {
         MacroReceipt(
-            kind: kind.rawValue, name: foods.count == 1 ? foods[0].name : nil, foods: foods.count, kcal: 0, toNow: false,
+            kind: kind.rawValue, name: foods.count == 1 ? foods[0] : nil, foods: foods.count, kcal: 0, toNow: false,
             canRetry: kind.canRetry, status: status(moment))
     }
 

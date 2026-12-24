@@ -90,6 +90,8 @@ class NumbersInTextTest {
             "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
             "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
+            "MacroNumbers.marked" to
+                listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
         ) + plansWords()
     }
 
@@ -149,6 +151,7 @@ class NumbersInTextTest {
             "MacroTodayText.caloriesUnit",
             "MacroTodayText.macro",
             "MacroTodayText.gramsUnit",
+            "MacroNumbers.mark",
             "MacroOnboardingText.weightRefused",
             "DayText.month",
             "DayText.weekday",
@@ -222,7 +225,7 @@ class NumbersInTextTest {
                 ChooserText,
             ).flatMap { sentences ->
                 sentences.javaClass.declaredMethods
-                    .filter { Modifier.isPublic(it.modifiers) && it.returnType in types }
+                    .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && it.returnType in types }
                     .map { "${sentences.javaClass.simpleName}.${it.name}" }
             }
         assertEquals((said.keys + withoutNumbers).sorted(), functions.distinct().sorted())

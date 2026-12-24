@@ -70,6 +70,23 @@ class MacroContractTest {
     fun anEmptyFieldMatches() = assertMatches("macro-composer-empty.json", ComposerFixtures.EMPTY)
 
     @Test
+    fun anAmountMatches() {
+        assertMatches("macro-amount-request.json", AmountFixtures.HALF)
+        assertMatches("macro-amount-screen.json", AmountFixtures.CUPS)
+        assertMatches("macro-amount-screen-times.json", AmountFixtures.TIMES)
+        assertMatches("macro-amount-save.json", AmountFixtures.ADD)
+        // A food that has gone.
+        assertEquals(MacroAmountScreen(null), BridgeJson.decodeFromString("{}"))
+    }
+
+    @Test
+    fun aQuickAddMatches() {
+        assertMatches("macro-quick-add.json", AmountFixtures.LUNCH)
+        assertMatches("macro-quick-add-screen.json", AmountFixtures.LUNCH_READ)
+        assertMatches("macro-quick-add-save.json", AmountFixtures.ADD_LUNCH)
+    }
+
+    @Test
     fun todaysLogMatches() = assertMatches("macro-log-day.json", LogFixtures.TODAY)
 
     @Test
@@ -82,8 +99,8 @@ class MacroContractTest {
     }
 
     /**
-     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays] and [MacroNamedDays] have for them, and
-     * no name Swift hasn't.
+     * Every kind Swift has, by the names [MacroReceipts], [MacroAgain], [MacroRelativeDays], [MacroNamedDays] and [MacroAmountKeys]
+     * have for them, and no name Swift hasn't.
      */
     @Test
     fun theKindsMatch() {
@@ -94,6 +111,8 @@ class MacroContractTest {
         assertEquals(days.toSet(), names(MacroRelativeDays::class.java))
         val named = BridgeJson.decodeFromString<List<String>>(resource("macro-named-days.json"))
         assertEquals(named.toSet(), names(MacroNamedDays::class.java))
+        val keys = BridgeJson.decodeFromString<List<String>>(resource("macro-amount-keys.json"))
+        assertEquals(keys.toSet(), names(MacroAmountKeys::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -391,6 +410,13 @@ class MacroContractTest {
                 "macro-composer-empty.json" to typeOf<MacroComposerScreen>(),
                 "macro-composer-log.json" to typeOf<MacroComposerLog>(),
                 "macro-composer-logged.json" to typeOf<MacroComposerLogged>(),
+                "macro-amount-request.json" to typeOf<MacroAmountRequest>(),
+                "macro-amount-screen.json" to typeOf<MacroAmountScreen>(),
+                "macro-amount-screen-times.json" to typeOf<MacroAmountScreen>(),
+                "macro-amount-save.json" to typeOf<MacroAmountSave>(),
+                "macro-quick-add.json" to typeOf<MacroQuickAdd>(),
+                "macro-quick-add-screen.json" to typeOf<MacroQuickAddScreen>(),
+                "macro-quick-add-save.json" to typeOf<MacroQuickAddSave>(),
             )
     }
 }

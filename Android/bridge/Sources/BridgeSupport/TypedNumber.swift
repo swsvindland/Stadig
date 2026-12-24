@@ -18,9 +18,8 @@ package enum TypedNumber {
     ///
     /// Read by hand rather than by `NumberFormatter`, which on Android reads "80.5" as 80 under nb-NO and stops there.
     package static func decimal(_ text: String) -> Double? {
-        let isMark = { (character: Character) in character == "." || character == "," || character == "\u{066B}" }
-        guard text.filter(isMark).count <= 1 else { return nil }
-        let parts = text.split(omittingEmptySubsequences: false, whereSeparator: isMark).map(String.init)
+        guard text.filter(marks.contains).count <= 1 else { return nil }
+        let parts = text.split(omittingEmptySubsequences: false, whereSeparator: marks.contains).map(String.init)
         guard let whole = digits(parts[0], allowEmpty: parts.count > 1) else { return nil }
         // "80," is 80, so a refusal doesn't flash while "80,5" is being typed; a mark alone ("," or ".") is still no number.
         guard let fraction = parts.count > 1 ? digits(parts[1], allowEmpty: !whole.isEmpty) : [], whole.count + fraction.count <= 15
@@ -28,6 +27,31 @@ package enum TypedNumber {
         // Back to plain digits, so Swift reads the nearest double to what was typed.
         let ascii = { (values: [Int]) in values.map(String.init).joined() }
         return Double("\(whole.isEmpty ? "0" : ascii(whole)).\(fraction.isEmpty ? "0" : ascii(fraction))")
+    }
+
+    /// A number typed in a field of its own, on a phone whose own decimal mark is `decimalMark`. That one is always the decimal mark, and
+    /// another groups thousands where it stands as they're written: before three digits each time, after one to three with no 0 first.
+    /// Else it's a decimal mark too, as in `decimal`. So "1,000" is a thousand on an English phone and one on a Norwegian one, and "1,5"
+    /// is one and a half on both. Spaces of any kind between groups go: "1 000". Else as `decimal`.
+    package static func amount(_ text: String, decimalMark: Character) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let own = text.firstIndex(of: decimalMark) ?? text.endIndex
+        var whole = String(text[..<own])
+        for mark in marks where mark != decimalMark { whole = ungrouped(whole) { $0 == mark } ?? whole }
+        let plain = whole + text[own...]
+        let end = plain.firstIndex(where: marks.contains) ?? plain.endIndex
+        return decimal((ungrouped(String(plain[..<end]), by: \.isWhitespace) ?? String(plain[..<end])) + plain[end...])
+    }
+
+    private static let marks: Set<Character> = [".", ",", "\u{066B}"]
+
+    /// The digits of a whole number whose thousands are apart, or nil when that isn't how it's written.
+    private static func ungrouped(_ text: String, by separates: (Character) -> Bool) -> String? {
+        let groups = text.split(omittingEmptySubsequences: false, whereSeparator: separates).map(String.init)
+        guard groups.count > 1, let first = digits(groups[0]), first.count <= 3, first[0] != 0,
+            groups.dropFirst().allSatisfy({ digits($0)?.count == 3 })
+        else { return nil }
+        return groups.joined()
     }
 
     /// The text with any script's decimal digits written 0 to 9 and U+066B as ".", for the numbers LiftEngine reads itself: a

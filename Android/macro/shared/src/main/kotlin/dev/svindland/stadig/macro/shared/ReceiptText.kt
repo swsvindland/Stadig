@@ -13,7 +13,7 @@ object ReceiptText {
      * aren't receipts to say but problems ([failed]). A kind that's in none of these still needs its words, and ReceiptTextTest
      * lists those.
      */
-    val SILENT = setOf(MacroReceipts.UNDONE, MacroReceipts.NOTHING)
+    val SILENT = setOf(MacroReceipts.SAVED, MacroReceipts.UNDONE, MacroReceipts.NOTHING)
 
     /** That it failed or was refused: "Couldn't save Oats". Null for a read, which has no tap to say it by. */
     fun failed(

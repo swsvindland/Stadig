@@ -7,6 +7,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAmountKey
+import dev.svindland.stadig.macro.shared.MacroAmountKeys
+import dev.svindland.stadig.macro.shared.MacroAmountRequest
+import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
@@ -23,7 +27,12 @@ import dev.svindland.stadig.macro.shared.MacroPlanChange
 import dev.svindland.stadig.macro.shared.MacroPlanChanges
 import dev.svindland.stadig.macro.shared.MacroPlanResults
 import dev.svindland.stadig.macro.shared.MacroPlanStart
+import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroQuickAddSave
+import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipts
+import dev.svindland.stadig.macro.shared.MacroRelativeDay
+import dev.svindland.stadig.macro.shared.MacroRelativeDays
 import dev.svindland.stadig.macro.shared.MacroReplanRequest
 import dev.svindland.stadig.macro.shared.MacroWeekAnswer
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
@@ -205,6 +214,43 @@ class MacroAppDeviceTest {
                 assertEquals(MacroReceipts.UNDONE, bridge.undo(token, NOW, OSLO).ok().kind)
                 assertEquals(after.foods(), bridge.logDay(today, NOW, OSLO).ok().foods())
                 assertEquals(MacroReceipts.NOTHING, bridge.undo(token, NOW, OSLO).ok().kind)
+            }
+        }
+
+    /** A logged food's amount set by keys and saved, then a quick add: "½" and a comma go over and come back as they are. */
+    @Test
+    fun anAmountEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val today = MacroLogRequest(day = null, visit = 1)
+
+                suspend fun row(id: String) =
+                    bridge.logDay(today, NOW, OSLO).ok().let { day ->
+                        day.foods().single { it.id.equals(id, ignoreCase = true) }
+                    }
+
+                val typed = MacroQuickAdd("800", "40,5", "", "", "Pasta", mark = ",", day = null, toMillis = null)
+                val read = bridge.quickAdd(typed, NOW, OSLO).ok()
+                assertEquals(MacroQuickAddScreen(800, true, MacroRelativeDay(TODAY, MacroRelativeDays.TODAY)), read)
+                val pasta = newAction()
+                val added = bridge.saveQuickAdd(MacroQuickAddSave(newAction(), pasta, typed), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.LOGGED to "Pasta", added.kind to added.name)
+                val row = row(pasta)
+
+                val opened = MacroAmountRequest(row.id, food = null, state = null, key = null)
+                val amount = bridge.amount(opened, NOW, OSLO).ok().amount!!
+                assertEquals(listOf("1", 800, 41), listOf(amount.shown, amount.kcal, amount.protein))
+                val key = MacroAmountKey(MacroAmountKeys.FRACTION, "½", number = null)
+                val half = bridge.amount(opened.copy(state = amount.state, key = key), NOW, OSLO).ok().amount!!
+                assertEquals(listOf("½", 400, true), listOf(half.shown, half.kcal, half.changed))
+
+                val save = MacroAmountSave(newAction(), opened.copy(state = half.state), null, null, null, null)
+                val saved = bridge.saveAmount(save, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.SAVED to null, saved.kind to saved.undo)
+                assertEquals(400, row(row.id).kcal)
+                bridge.deleteFoods(MacroFoodsRequest(newAction(), listOf(row.id)), NOW, OSLO).ok()
+                assertEquals(null, bridge.amount(opened, NOW, OSLO).ok().amount)
             }
         }
 

@@ -169,6 +169,32 @@ extension MacroCoreSuites {
             try check(screen, against: "macro-composer-empty.json")
         }
 
+        @Test func anAmountsRequestsMatchTheContract() throws {
+            try check(MacroAmountRequest.contractFraction, against: "macro-amount-request.json")
+            try check(MacroAmountSave.contractAdd, against: "macro-amount-save.json")
+            try check(MacroAmountKeyKind.allCases.map(\.rawValue), against: "macro-amount-keys.json")
+        }
+
+        @Test func anAmountMatchesTheContract() throws {
+            let cups = MacroAmountScreen.contractCups
+            try check(cups, against: "macro-amount-screen.json")
+            let times = try MacroAmountScreen.contractTimes()
+            try check(times, against: "macro-amount-screen-times.json")
+            // It's counted in a unit or in times what was logged, so the two files together name every field.
+            let amounts = try [#require(cups.amount), #require(times.amount)]
+            let named = try ["macro-amount-screen.json", "macro-amount-screen-times.json"].flatMap {
+                try #require(keys($0)["amount"] as? [String: Any]).keys
+            }
+            #expect(Set(named) == Set(Mirror(reflecting: amounts[0]).children.compactMap(\.label)))
+            #expect(amounts[1].times != nil && amounts[1].ruler == nil && amounts[1].units.isEmpty)
+        }
+
+        @Test func aQuickAddMatchesTheContract() throws {
+            try check(MacroQuickAdd.contractLunch, against: "macro-quick-add.json")
+            try check(MacroQuickAddSave.contractLunch, against: "macro-quick-add-save.json")
+            try check(MacroQuickAddScreen.contractYesterday(), against: "macro-quick-add-screen.json")
+        }
+
         /// Plan at the five times there are: in the assessment, ready to start, in a cut's decision week on its Sunday, in a slow gain
         /// under the person's own targets with a change to it found, and ill the day after the plan is over.
         @Test func planMatchesTheContract() throws {
@@ -322,7 +348,7 @@ extension MacroCoreSuites {
         }
 
         /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same files to
-        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays` and `MacroNamedDays`.
+        /// `MacroReceipts`, `MacroAgain`, `MacroRelativeDays`, `MacroNamedDays` and `MacroAmountKeys`.
         @Test func theKindsMatchTheContract() throws {
             try check(RelativeDay.allCases.map(\.rawValue), against: "macro-relative-days.json")
             try check(NearDay.allCases.map(\.rawValue), against: "macro-named-days.json")
@@ -438,6 +464,67 @@ extension MacroComposerScreen {
         usual.append(HandLog.food("Apples, raw", 95, at: HandLog.at(9, 5, daysAgo: 6), id: contractID(7)))
         return try HandLog.compose(try HandLog.app(usual), "")
     }
+}
+
+extension MacroAmountRequest {
+    /// ½ pressed on a cup of rice: `macro-amount-request.json`, and Kotlin's fixture too. No key has a value and a number, and no request
+    /// a food logged and one to log; this one has, so that the file names every field.
+    static let contractFraction = MacroAmountRequest(
+        entry: contractID(1).uuidString, food: "usda:168878", state: .contractCups, key: MacroAmountKey(kind: "fraction", value: "½", number: 1.5))
+}
+
+extension MacroAmountState {
+    /// A cup and a half of rice that was logged as one.
+    static let contractCups = MacroAmountState(
+        text: "1½", unit: "cup", selected: false, typed: true, base: 1, openedUnit: "cup", openedCount: 1,
+        copy: "00000000-0000-0000-0000-000000000001-1797260400000")
+}
+
+extension MacroAmountScreen {
+    /// `macro-amount-screen.json`, and Kotlin's fixture too.
+    static let contractCups = MacroAmountScreen(
+        amount: MacroAmount(
+            state: .contractCups, name: "Rice, white, cooked", brand: "Corner Kitchen", marker: "🍚", source: "usda", shown: "1½", unitLabel: "cup",
+            units: [MacroChoice(id: "cup", label: "cup"), MacroChoice(id: "g", label: "g")], unit: "cup",
+            choices: [
+                MacroAmountChoice(value: 0.5, text: "½", unit: "cup", chosen: false),
+                MacroAmountChoice(value: 1.5, text: "1½", unit: "cups", chosen: true),
+            ],
+            ruler: MacroAmountRuler(value: 1.5, most: 4, step: 0.5, text: "1½", unit: "cups"), kcal: 308, protein: 6, carbs: 67, fat: 1,
+            canSave: true,
+            fractions: true, changed: true, timeMillis: HandLog.at(8)))
+
+    /// A food that's in no catalog, opened: `macro-amount-screen-times.json`, and Kotlin's fixture too.
+    static func contractTimes() throws -> MacroAmountScreen {
+        let pasta = HandLog.food("Restaurant pasta", 800, at: HandLog.at(8), id: contractID(2))
+        let request = MacroAmountRequest(entry: pasta.id.uuidString)
+        return MacroAmountScreen(amount: try HandLog.amount(try HandLog.app([pasta]), request))
+    }
+}
+
+extension MacroAmountSave {
+    /// `macro-amount-save.json`, and Kotlin's fixture too.
+    static let contractAdd = MacroAmountSave(
+        action: "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93", request: .contractFraction, record: "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548",
+        toMillis: HandLog.at(12, 30), day: "2026-12-14", source: "search")
+}
+
+extension MacroQuickAdd {
+    /// `macro-quick-add.json`, and Kotlin's fixture too.
+    static let contractLunch = MacroQuickAdd(
+        kcal: "1,200", protein: "40.5", carbs: "1½", fat: "", name: "Airport lunch", mark: ".", day: "2026-12-13",
+        toMillis: HandLog.at(12, 30, daysAgo: 1))
+}
+
+extension MacroQuickAddSave {
+    /// `macro-quick-add-save.json`, and Kotlin's fixture too.
+    static let contractLunch = MacroQuickAddSave(
+        action: "3B9F6C52-0D7E-4A18-8C45-E2A1F7D06B93", record: "A4D81E07-5C2B-4F96-B3E0-7D19C6F2A548", typed: .contractLunch)
+}
+
+extension MacroQuickAddScreen {
+    /// What `MacroQuickAdd.contractLunch` comes to: `macro-quick-add-screen.json`, and Kotlin's fixture too.
+    static func contractYesterday() throws -> MacroQuickAddScreen { try HandLog.quick(try HandLog.app(), .contractLunch) }
 }
 
 /// An id that's the same in every run: "00000000-0000-0000-0000-000000000001".

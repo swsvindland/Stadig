@@ -104,6 +104,18 @@ struct AmountEntryTests {
         #expect(amount.text == "1.")
     }
 
+    /// Only what the keypad has: anything else would stay in the field and never be an amount.
+    @Test func onlyItsOwnFractionsAreKeys() {
+        var amount = AmountEntry(count: 1, unit: cups)
+        amount.press(.digit(2))
+        for glyph in ["⅛", "1", "½½", ""] { amount.press(.fraction(glyph)) }
+        #expect(amount.text == "2")
+        for glyph in ["¼", "⅓", "½", "⅔", "¾"] {
+            amount.press(.fraction(glyph))
+            #expect(amount.text == "2\(glyph)")
+        }
+    }
+
     @Test func aChangeOfUnitConvertsWhatWasOffered() {
         var amount = AmountEntry(count: 1, unit: cups)
         amount.change(to: grams)
