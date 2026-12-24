@@ -55,9 +55,12 @@ internal fun refusedReason(
     return cardio?.find { it.field.number() == number }?.accepts ?: stringResource(R.string.logger_refused)
 }
 
-/** The numbers Swift refused, in the dock or in a correction ([all], the last of them the news), and the one [stepper] to scroll to. */
+/**
+ * The numbers Swift refused, in the dock or in a correction ([all], the last of them the news), and the one [stepper] to scroll to.
+ * They're made anew each time the page is drawn: equal when the numbers are, so that what takes them can be skipped.
+ */
 @Stable
-internal class RefusedNumbers(
+internal data class RefusedNumbers(
     val all: List<RefusedNumber>,
     val stepper: BringIntoViewRequester,
 ) {
