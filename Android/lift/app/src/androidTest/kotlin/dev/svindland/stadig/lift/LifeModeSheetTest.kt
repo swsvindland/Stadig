@@ -55,7 +55,7 @@ class LifeModeSheetTest {
                     choice = kind,
                     draft = null,
                     moved = null,
-                    toggle = null,
+                    change = null,
                     query = null,
                 )
             val draft = change((lifeMode(show) as BridgeResult.Ok).value.draft)

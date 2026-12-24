@@ -89,6 +89,12 @@ public final class LiftApp {
     /// stamps a change past.
     private var copies: [String: [UUID: Date]] = [:]
 
+    /// The days' scores that couldn't be saved, tried again by each call until they are (`keepScores`). Kept here, in memory: one that never
+    /// gets there is a day the changes aren't measured from, and nothing a person is told of.
+    private var unsavedScores: [Day: ScoreDayRecord] = [:]
+    /// Whether the log has it that they couldn't be: once, not at every screen until they are.
+    private var unsavedScoresLogged = false
+
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
 
@@ -118,19 +124,18 @@ public final class LiftApp {
     /// Today for the moment and zone given, as `BridgeJSON` of a `TodayScreen`: today's date and week, the session the
     /// block plans for it (fitted to `minutes`, none being the block's own length: 0) or the one in progress, the note under
     /// it, and the rows below: the banners, the scores, the assessment, what to do next, later today and outside the gym, and
-    /// the week's questions. Before onboarding there's a week and nothing else. Asking saves nothing, but the handle's first call,
-    /// which this can be, does two things once, and each moves the revision: a session left open past its window is closed and
-    /// its record saved (`restoreLive`), and blocks planned before weeks began on Mondays are moved to a Sunday end
-    /// (`LiftReading.weekAligned`).
+    /// the week's questions. Before onboarding there's a week and nothing else.
+    ///
+    /// Asking changes nothing a person made, but it can save. The handle's first call, which this can be, does two things once, and
+    /// each moves the revision: a session left open past its window is closed and its record saved (`restoreLive`), and blocks planned
+    /// before weeks began on Mondays are moved to a Sunday end (`LiftReading.weekAligned`). And whenever the records are analysed, here or
+    /// in any other call, the day's scores are kept (`recordScores`), which moves nothing: no screen is behind for it.
     public func todayJSON(minutes: Int32, nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         guard (0...600).contains(minutes) else { throw .invalidRequest("\(minutes) minutes isn't a session") }
         try restoreLive(moment)
         let state = try current(moment)
-        return BridgeJSON.string(
-            TodayScreen(
-                state, lift: state.profile.map { liftState(state, profile: $0, moment) }, moment: moment,
-                minutes: minutes == 0 ? nil : Int(minutes), live: live))
+        return BridgeJSON.string(TodayScreen(state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
@@ -291,6 +296,8 @@ public final class LiftApp {
         var mesocycles: [Mesocycle]
         var weeks: [WeekAnswers]
         var lifeModes: [LifeModePeriod]
+        /// The scores of each day there are any for, as the store has them (`ScoreHistory`).
+        var scoreDays: [ScoreDayRecord]
         var analysis: LiftAnalysis?
         var snapshot: LiftSnapshot?
         /// The plan rebuilt for what changed since it was made. Ask `Replan.offered` for the one to show: this doesn't know of a
@@ -298,6 +305,8 @@ public final class LiftApp {
         var replanFound: ReplanTarget?
         /// What a session could end with in the gym of the day. Ask `HeatDose.offered` whether one is long enough.
         var heatOffer: HeatDose.Offer?
+        /// The six scores and how far each has moved: what Today, Progress and Body show of them, so they agree. Nil without a profile.
+        var standings: ScoreStandings?
         /// The day `analysis` is for, and the zone it was made in: an activity's day is the one where the person is.
         var analysedOn: Day
         var analysedIn: TimeZone
@@ -307,10 +316,16 @@ public final class LiftApp {
 
     /// The first read, and the analysis again once the zone or the day in it has moved on. A zone that keeps the day moves the
     /// revision, as nothing else in the status would say that the screens are out of date. (Read again after a write, they
-    /// already know.)
+    /// already know.) With nothing to analyse, scores that couldn't be saved are tried again, alone.
     func refresh(_ moment: Moment) throws(LiftCoreError) {
         guard let read, !stale else { return try reload(moment) }
-        guard read.analysedOn != moment.today || read.analysedIn != moment.zone else { return }
+        guard read.analysedOn != moment.today || read.analysedIn != moment.zone else {
+            guard !unsavedScores.isEmpty else { return }
+            var days = read.scoreDays
+            keepScores(&days)
+            self.read?.scoreDays = days
+            return
+        }
         try recompute(moment)
         if read.analysedIn != moment.zone { revision += 1 }
     }
@@ -356,6 +371,7 @@ public final class LiftApp {
             benchmarks: LiftReading.benchmarks(try noted(BenchmarkRecord.self)),
             mesocycles: LiftReading.mesocycles(try noted(Mesocycle.self)), weeks: LiftReading.weeks(try noted(WeekAnswers.self)),
             lifeModes: LiftReading.lifeModesInForce(LifeModePeriod.merge([try noted(LifeModeRecord.self).map(\.period)])),
+            scoreDays: try noted(ScoreDayRecord.self),
             analysedOn: moment.today, analysedIn: moment.zone)
         self.copies = copies
         stale = false
@@ -382,6 +398,10 @@ public final class LiftApp {
             state.snapshot = nil
             state.replanFound = nil
             state.heatOffer = nil
+            state.standings = nil
+            // Nobody's any more.
+            unsavedScores = [:]
+            unsavedScoresLogged = false
             return
         }
         let input = liftState(state, profile: profile, moment)
@@ -397,6 +417,59 @@ public final class LiftApp {
         state.heatOffer = HeatDose.offer(
             catalog: catalog.all, availability: snapshot.gymForToday.availability, history: analysis.heat,
             fahrenheit: LiveSessionBuilder.fahrenheit(snapshot))
+        var summary = Analyst.summary(input, analysis)
+        // It's made now, and the board leaves out one a month old by its own stamp, which would be the machine's clock.
+        summary.updated = moment.now
+        let history = recordScores(summary.stats, &state.scoreDays, moment)
+        // Nothing of Stadig Macro's until the apps share a container on Android (P131).
+        state.standings = ScoreStandings(
+            lines: StatsBoard.lines(lift: summary, macro: nil, histories: [history], today: moment.today, timeZone: moment.zone),
+            today: moment.today)
+    }
+
+    // MARK: The scores, day by day
+
+    /// The day's scores into the store and the history all the days make, as iOS's `RecordStore.recordScores`: saved only when they change
+    /// the day's record.
+    private func recordScores(_ readings: [StatReading], _ days: inout [ScoreDayRecord], _ moment: Moment) -> ScoreHistory {
+        // What waits to be saved is a day's last reading all the same: measured from, and not made anew while it still holds.
+        let known = days.filter { unsavedScores[$0.day] == nil } + unsavedScores.values
+        let (history, record) = ScoreHistory.recorded(readings, days: known, app: .liftTrack, on: moment.today, now: moment.now)
+        if let record { unsavedScores[record.day] = record }
+        keepScores(&days)
+        return history
+    }
+
+    /// Saves the scores that wait for it, into the store and `days`. It's part of reading a screen, so it neither counts as a write, which
+    /// would have every screen asked for again because it had been asked for, nor fails one: what isn't saved waits for the next call.
+    private func keepScores(_ days: inout [ScoreDayRecord]) {
+        guard !unsavedScores.isEmpty else { return }
+        let read = copies[ScoreDayRecord.kind] ?? [:]
+        let records = unsavedScores.values.map { record in
+            // Past the day's copy, which a clock set back since would have it lose to.
+            Self.stamped(record, RecordRules.changeStamp(now: record.updatedAt, after: read[record.id]))
+        }
+        var refusal: String?
+        do {
+            let outcomes = try database.save(records)
+            for record in records {
+                switch outcomes[record.id] {
+                case .written: copies[ScoreDayRecord.kind, default: [:]][record.id] = record.updatedAt
+                // A newer version of the app has kept this day, and its copy stands.
+                case .newerSchemaStored: break
+                case let outcome:
+                    refusal = String(describing: outcome)
+                    continue
+                }
+                unsavedScores[record.day] = nil
+                days.removeAll { $0.day == record.day }
+                days.append(record)
+            }
+        } catch {
+            refusal = String(describing: error)
+        }
+        if let refusal, !unsavedScoresLogged { Self.log.error("Couldn't save the day's scores, and will try again: \(refusal)") }
+        unsavedScoresLogged = refusal != nil
     }
 
     // MARK: Writing

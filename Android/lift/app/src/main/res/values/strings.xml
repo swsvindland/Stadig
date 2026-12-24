@@ -182,6 +182,21 @@
     <string name="session_edit_hint">Edit this set</string>
     <string name="session_item_options">%1$s options</string>
 
+    <!-- An exercise's page (LibraryView.swift). What it says of an exercise is in :lift:shared, in strings_plan.xml. Close is for the page
+         over a session, and the words for one that can't be read are Android's own. -->
+    <string name="session_about">About this exercise</string>
+    <string name="exercise_close">Close</string>
+    <string name="exercise_problem">Couldn\'t load this exercise.</string>
+    <!-- Under the score's ruler, which is as wide as a phone: iOS's short names for the levels. -->
+    <string name="exercise_level_beginner">Beginner</string>
+    <string name="exercise_level_novice">Novice</string>
+    <string name="exercise_level_intermediate">Intermed.</string>
+    <string name="exercise_level_advanced">Advanced</string>
+    <string name="exercise_level_elite">Elite</string>
+    <!-- The drawings' licence asks for all of it (Scripts/exercise-drawings/ATTRIBUTION.md): change none of the names or the links. iOS
+         has it in Settings (SettingsView.swift). -->
+    <string name="exercise_drawing_credit">The exercise drawings are adapted from <a href="https://github.com/bryllim/workout-guide">Workout Guide</a>, © 2026 <a href="https://bryllim.com">Bryl Lim</a>, which extends the original artwork by <a href="https://github.com/everkinetic/data">Everkinetic</a>. They\'re used under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, and so are <a href="https://github.com/swsvindland/Stadig/blob/main/Scripts/exercise-drawings/ATTRIBUTION.md">Stadig\'s changes to them</a>.</string>
+
     <!-- Another exercise looked at in place of the one in front of you (ExerciseLook.swift). What becomes of the one in front of you
          is the engine's sentence. The first two are what TalkBack says a row's double tap does. -->
     <string name="session_look_hint">Show its sets</string>

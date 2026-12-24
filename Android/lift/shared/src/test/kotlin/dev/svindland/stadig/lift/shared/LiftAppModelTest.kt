@@ -753,6 +753,38 @@ class LiftAppModelTest {
             assertEquals(state, model.state.value)
         }
 
+    /** As Plan's: for the moment and the zone of the call, the range as it was picked, and a failure is the page's to say. */
+    @Test
+    fun progressAndItsPagesAskForNowAndMoveNothing() =
+        runTest {
+            answerTheDay()
+            zone.value = "Pacific/Kiritimati"
+            val model = model()
+            advanceUntilIdle()
+            val state = model.state.value
+            val progress = BridgeResult.Ok(golden<ProgressScreen>("progress-screen.json"))
+            val shape = BridgeResult.Ok(golden<ShapeScreen>("shape-screen.json"))
+            val score = BridgeResult.Ok(golden<ScoreScreen>("score-screen-agility.json"))
+            fake.progressAnswers += progress
+            fake.shapeAnswers += shape
+            fake.scoreAnswers += score
+            assertEquals(progress, model.progress("year"))
+            now = NOW + 1_000
+            assertEquals(shape, model.shape("month"))
+            now = NOW + 2_000
+            assertEquals(score, model.score("agility"))
+            assertEquals(List(3) { StatusCall(NOW + it * 1_000, "Pacific/Kiritimati") }, fake.moments)
+            assertEquals(listOf("year"), fake.progressCalls)
+            assertEquals(listOf("month"), fake.shapeCalls)
+            assertEquals(listOf("agility"), fake.scoreCalls)
+
+            val failed = BridgeResult.Failed(BridgeProblem.Storage)
+            fake.progressAnswers += failed
+            assertEquals(failed, model.progress("year"))
+            assertEquals(1, fake.statusCalls.size)
+            assertEquals(state, model.state.value)
+        }
+
     /** The phase question's answer is a write with nothing done yet, so the screens hear of every answer (P218). */
     @Test
     fun everyNextBlockAnswerSaysWhereTheAppStands() =
@@ -1303,7 +1335,7 @@ class LiftAppModelTest {
                 choice = "vacation",
                 draft = null,
                 moved = null,
-                toggle = null,
+                change = null,
                 query = null,
             )
 

@@ -15,6 +15,14 @@ import androidx.compose.ui.test.performTouchInput
 internal fun ComposeTestRule.letADoubleTapPass() =
     mainClock.advanceTimeBy(ViewConfiguration.getDoubleTapTimeout() + 100L)
 
+/** Waits for the session's page, and for its first tap to count. The first call loads the Swift libraries, which takes a slow emulator a while. */
+internal fun ComposeTestRule.waitForTheSession() {
+    waitUntil("the session shows", timeoutMillis = 30_000) {
+        onAllNodesWithTag("session.screen").fetchSemanticsNodes().isNotEmpty()
+    }
+    letADoubleTapPass()
+}
+
 /**
  * A double tap on [tag] in a sheet, with [under] in the same place on the page behind it: the second tap lands on whichever of the two
  * is there a moment after the first is [answered].
@@ -44,12 +52,14 @@ internal fun ComposeTestRule.doubleTap(
 internal fun ComposeTestRule.doubleTapInPlace(
     tag: String,
     within: String,
+    index: Int = 0,
     answered: () -> Boolean,
 ) {
     letADoubleTapPass()
-    val place = onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.center
+    val first = onAllNodesWithTag(tag)[index]
+    val place = first.fetchSemanticsNode().boundsInWindow.center
     mainClock.autoAdvance = false
-    onNodeWithTag(tag).performClick()
+    first.performClick()
     waitUntil("$tag is answered", timeoutMillis = 15_000) {
         mainClock.advanceTimeByFrame()
         answered()

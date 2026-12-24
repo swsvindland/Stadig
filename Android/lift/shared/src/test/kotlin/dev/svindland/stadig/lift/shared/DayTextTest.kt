@@ -21,8 +21,8 @@ class DayTextTest {
 
     @Test
     fun aDayWithItsYear() {
-        assertEquals("10 Dec 2026", DayText.date("2026-12-10", uk))
-        assertEquals("Dec 10, 2026", DayText.date("2026-12-10", us))
+        assertEquals("10 Dec 2026", DayText.date("2026-12-10", DAY_FIRST, uk))
+        assertEquals("Dec 10, 2026", DayText.date("2026-12-10", MONTH_FIRST, us))
     }
 
     /** The phone's own shape for it, which has its clock's 24 hours or its AM and PM, where the person is. */
@@ -71,6 +71,6 @@ class DayTextTest {
 }
 
 /** What the phone's own shapes for a day and its month are: in the United Kingdom, in Norway, and in the United States. */
-internal val DAY_FIRST = DayPatterns(dayAndMonth = "d MMM", weekday = "EEE d MMM")
-internal val DAY_FIRST_WITH_COMMA = DayPatterns(dayAndMonth = "d MMM", weekday = "EEE, d MMM")
-internal val MONTH_FIRST = DayPatterns(dayAndMonth = "MMM d", weekday = "EEE, MMM d")
+internal val DAY_FIRST = DayPatterns(dayAndMonth = "d MMM", weekday = "EEE d MMM", date = "d MMM y")
+internal val DAY_FIRST_WITH_COMMA = DayPatterns(dayAndMonth = "d MMM", weekday = "EEE, d MMM", date = "d MMM y")
+internal val MONTH_FIRST = DayPatterns(dayAndMonth = "MMM d", weekday = "EEE, MMM d", date = "MMM d, y")

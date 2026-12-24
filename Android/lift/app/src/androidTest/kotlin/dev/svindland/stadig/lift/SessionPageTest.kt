@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.createSavedStateHandle
@@ -30,16 +32,20 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.session.SessionContent
 import dev.svindland.stadig.lift.session.SessionPage
+import dev.svindland.stadig.lift.shared.Chip
 import dev.svindland.stadig.lift.shared.DebugSession
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.LiveSessionState
 import dev.svindland.stadig.lift.shared.LiveSessionViewModel
+import dev.svindland.stadig.lift.shared.LiveView
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
+import dev.svindland.stadig.lift.shared.RowState
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.swift.BridgeProblem
@@ -70,6 +76,10 @@ private class FailsNextSession(
     /** While set, the next request of this kind fails, once. */
     val failOnce = AtomicReference<String?>(null)
 
+    /** What an answer is made into: how a page looks where the plan would have to be a certain one, or every set logged. */
+    @Volatile
+    var made: (LiveView) -> LiveView = { it }
+
     override suspend fun session(
         request: SessionRequest,
         nowMillis: Long,
@@ -78,7 +88,14 @@ private class FailsNextSession(
         if (failing.get() || failOnce.compareAndSet(request.action, null)) {
             BridgeResult.Failed(BridgeProblem.Storage)
         } else {
-            real.session(request, nowMillis, zoneId)
+            val answer = real.session(request, nowMillis, zoneId)
+            if (answer is BridgeResult.Ok) {
+                BridgeResult.Ok(
+                    answer.value.copy(live = answer.value.live?.let(made)),
+                )
+            } else {
+                answer
+            }
         }
 }
 
@@ -153,6 +170,7 @@ class SessionPageTest {
                 Box(frame) { MainScreen(made, LaunchArguments.NONE, initial = listOf(TodayKey, SessionKey)) }
             }
         }
+        rule.waitForTheSession()
         waitFor("session.exerciseName")
     }
 
@@ -161,8 +179,10 @@ class SessionPageTest {
         failFirst: Boolean = false,
         fontScale: Float? = null,
         sessionAt: String? = null,
+        showing: (LiveView) -> LiveView = { it },
     ) {
         val made = built(sessionAt)
+        checkNotNull(bridge).made = showing
         if (failFirst) checkNotNull(bridge).failing.set(true)
         rule.setContent {
             val base = LocalDensity.current
@@ -179,6 +199,7 @@ class SessionPageTest {
                 }
             }
         }
+        rule.waitForTheSession()
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -555,6 +576,78 @@ class SessionPageTest {
         assertTrue("The rest is as it was", exists("rest.clock"))
     }
 
+    @Test
+    fun atTwiceTheFontASetWithDropsIsNotCutOff() = dropsAreNotCut(fontScale = 2f)
+
+    /** The longest is too wide for a narrow phone at any text size, with a rating beside it. */
+    @Test
+    fun aSetWithDropsIsNotCutOff() = dropsAreNotCut(fontScale = 1f)
+
+    /** Drop sets in every place a row has: done with a rating beside them, up next, and to come, as a rep-out, with the longest chip. */
+    private fun withDrops(live: LiveView): LiveView {
+        val focus = live.focus ?: return live
+        val row =
+            focus.sets.first().copy(
+                warmup = false,
+                fast = false,
+                note = null,
+                chip = null,
+                rating = null,
+                ratingLabel = null,
+            )
+        val done = row.copy(state = RowState.Logged, editable = true)
+        val rows =
+            listOf(
+                done.copy(rating = "orange", ratingLabel = "Just right"),
+                done.copy(rating = "red", ratingLabel = "Missed"),
+                row.copy(state = RowState.UpNext, editable = false),
+                row.copy(state = RowState.Open, editable = false, chip = Chip.AsManyAsYouCan),
+            )
+        val sets =
+            rows
+                .flatMap { of ->
+                    DROP_SETS.map { of.copy(line = it.copy(plus = of.chip != null)) }
+                }.mapIndexed { index, set ->
+                    set.copy(setID = "$index", number = index + 1)
+                }
+        return live.copy(focus = focus.copy(warmups = null, sets = sets))
+    }
+
+    private fun dropsAreNotCut(fontScale: Float) {
+        hostPage(fontScale = fontScale, sessionAt = "rest", showing = ::withDrops)
+        waitFor("rest.clock")
+        // Another exercise's sets have the page to themselves, without the dock.
+        rule.onAllNodesWithTag("session.exercise")[2].performScrollTo().performClick()
+        waitFor("session.backToCurrent")
+        rule.waitUntil("the dock is folded away", 10_000) { !exists("session.dock") }
+        for ((tag, count) in listOf("session.loggedSet" to 4, "session.setRow" to 4)) {
+            assertEquals(count, rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size)
+            for (index in 0 until count) {
+                assertEquals("The drops are said", 2, rule.drawn(tag, index).count { it == '→' })
+                rule.assertTextsUncut(tag, index)
+                val broken = linesAfterTheFirst(tag, index).filter { it != '→' }
+                assertEquals("A line starts at a drop", emptyList<Char>(), broken)
+            }
+        }
+    }
+
+    /** What each line of the set's value but the first starts with. */
+    private fun linesAfterTheFirst(
+        tag: String,
+        index: Int,
+    ): List<Char> {
+        val laidOut = mutableListOf<TextLayoutResult>()
+
+        fun walk(node: SemanticsNode) {
+            val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            if (read != null) assertTrue("A text's layout can be read", read(laidOut))
+            node.children.forEach(::walk)
+        }
+        walk(rule.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode())
+        val value = laidOut.single { '→' in it.layoutInput.text }
+        return (1 until value.lineCount).map { value.layoutInput.text[value.getLineStart(it)] }
+    }
+
     /** A session can hold the same exercise twice: the page has arrived when it shows the item tapped, not one with its name. */
     @Test
     fun theExerciseAskedForIsKnownByItsItem() {
@@ -645,6 +738,227 @@ class SessionPageTest {
         rule.waitUntil("The load is what was typed", 10_000) {
             rule.drawn("logger.load.entry").startsWith("77.5")
         }
+    }
+
+    // The ways to an exercise's page.
+
+    /** The session on a stack that has the exercises' pages: the main screen's own comes with Plan. */
+    private fun hostWithExercises(
+        sessionAt: String? = null,
+        sheet: String? = null,
+        fontScale: Float? = null,
+        prepare: (LiftAppModel) -> Unit = {},
+    ): ExerciseHost {
+        val made = built(sessionAt)
+        prepare(made)
+        val host = ExerciseHost(made, ::clock)
+        rule.setContent { host.Pages(TodayKey, SessionKey, fontScale = fontScale, launchSheet = sheet) }
+        waitFor(if (sheet == null) "session.exerciseName" else "library.name")
+        rule.letADoubleTapPass()
+        return host
+    }
+
+    /** What the rest's clock says, as seconds. */
+    private fun restLeft(): Int {
+        val (minutes, seconds) = words("rest.clock").split(":").map(String::toInt)
+        return minutes * 60 + seconds
+    }
+
+    private fun assertOpened(
+        host: ExerciseHost,
+        id: String,
+    ) {
+        waitFor("library.name")
+        rule.waitUntil(10_000) { !exists("session.screen") }
+        assertEquals(listOf(TodayKey, SessionKey, ExerciseKey(id)), rule.runOnIdle { host.stack.toList() })
+    }
+
+    /** Closed as a finger closes it: Minimize is in the same place under it, and the second tap of a double one mustn't leave the session. */
+    private fun close(host: ExerciseHost) {
+        rule.doubleTapInPlace("library.close", within = "host") { exists("session.screen") }
+        rule.waitUntil(10_000) { !exists("library.detail") }
+        assertEquals("The session was minimized", 0, host.minimized)
+        assertEquals(listOf(TodayKey, SessionKey), host.stack.toList())
+    }
+
+    @Test
+    fun aboutOpensOverTheSessionAndCloses() {
+        val host = hostWithExercises(sessionAt = "rest")
+        waitFor("rest.clock")
+        val exercise = words("session.exerciseName")
+        val before = restLeft()
+        rule.onNodeWithTag("session.options").performClick()
+        waitFor("session.aboutExercise")
+        assertEquals("About this exercise", words("session.aboutExercise"))
+        val first =
+            rule
+                .onNodeWithTag("session.aboutExercise")
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertTrue(
+            "It's the menu's first",
+            first <
+                rule
+                    .onNodeWithTag("session.swap")
+                    .fetchSemanticsNode()
+                    .positionInRoot.y,
+        )
+        rule.onNodeWithTag("session.aboutExercise").performClick()
+        waitFor("library.name")
+        assertEquals(exercise, words("library.name"))
+        assertFalse("The first page closes", exists("library.back"))
+        // Time passes on the phone's own clock, and the rest goes on under the page.
+        Thread.sleep(1_500)
+        // A substitute goes back to the one it stands in for, and that one still closes.
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("library.substitutes").performScrollTo()
+        rule.onAllNodesWithTag("library.substitute")[0].performClick()
+        waitFor("library.back")
+        rule.waitUntil(10_000) { !exists("library.close") }
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("library.back").performClick()
+        waitFor("library.close")
+        close(host)
+        waitFor("rest.clock")
+        val after = restLeft()
+        assertTrue("The rest went from $before to $after seconds", after in 1..<before)
+        assertEquals("The same exercise is in front", exercise, words("session.exerciseName"))
+    }
+
+    /** Each row's menu has it last, for its own exercise. */
+    @Test
+    fun aRowsMenuTellsAboutItsExercise() {
+        val host = hostWithExercises(sessionAt = "rest")
+        val row = words("session.exercise", 2)
+        rule.onAllNodesWithTag("session.itemOptions")[2].performScrollTo().performClick()
+        waitFor("session.aboutExercise")
+        val about =
+            rule
+                .onNodeWithTag("session.aboutExercise")
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertTrue(
+            "It's the menu's last",
+            about >
+                rule
+                    .onNodeWithTag("session.skipExercise")
+                    .fetchSemanticsNode()
+                    .positionInRoot.y,
+        )
+        rule.onNodeWithTag("session.aboutExercise").performClick()
+        waitFor("library.name")
+        assertTrue("$row opened ${words("library.name")}", row.startsWith(words("library.name")))
+        rule.letADoubleTapPass()
+        close(host)
+    }
+
+    /** A drill in front of you: the exercise the session starts with, swapped for one that has steps. */
+    private fun LiftAppModel.swapInADrill() {
+        fun send(request: SessionRequest) = (runBlocking { session(request) } as BridgeResult.Ok).value
+        val front = checkNotNull(send(SessionRequest.of(SessionActions.SHOW)).live?.focus)
+        val swap = SessionRequest.of(SessionActions.SWAP, itemID = front.itemID, exerciseID = "wall-slides")
+        assertEquals("wall-slides-2", send(swap).live?.focus?.howTo)
+    }
+
+    @Test
+    fun theStillOpensTheDrill() {
+        val host = hostWithExercises { it.swapInADrill() }
+        val still = rule.onNodeWithTag("session.howTo")
+        assertEquals(RowWords(listOf("How to do Wall Slides")), rule.rowWords("session.howTo"))
+        val place = still.fetchSemanticsNode().boundsInRoot
+        val side = with(rule.density) { 72.dp.toPx() }
+        assertEquals("72 dp across", side, place.width, 1f)
+        assertEquals("72 dp down", side, place.height, 1f)
+        val name = rule.onNodeWithTag("session.exerciseName").fetchSemanticsNode().boundsInRoot
+        assertTrue("$place is beside the name at $name", place.left >= name.right && place.top < name.bottom)
+        still.performClick()
+        assertOpened(host, "wall-slides")
+        rule.letADoubleTapPass()
+        close(host)
+    }
+
+    @Test
+    fun atTwiceTheFontTheStillIsUnderTheName() {
+        hostWithExercises(fontScale = 2f) { it.swapInADrill() }
+        // The still may be past the page's edge, so by where it's laid out.
+        val place = unclipped(rule.onNodeWithTag("session.howTo").fetchSemanticsNode())
+        val name = unclipped(rule.onNodeWithTag("session.exerciseName").fetchSemanticsNode())
+        assertTrue("$place is under the name at $name", place.top >= name.bottom)
+        assertUncut("session.exerciseName")
+    }
+
+    /** The rest after a set of the drill itself, which is in front of you all the while. */
+    @Test
+    fun noStillWhileResting() {
+        hostWithExercises { it.swapInADrill() }
+        waitFor("session.howTo")
+        rule.onNodeWithTag("logger.ratingGreen").performScrollTo().performClick()
+        waitFor("rest.clock")
+        rule.waitUntil(10_000) { !exists("session.howTo") }
+        assertEquals("Wall Slides", words("session.exerciseName"))
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("rest.skip").performScrollTo().performClick()
+        waitFor("session.howTo")
+    }
+
+    /** Wall Slides to use the rest for, whatever the day has. */
+    private fun withAFiller(live: LiveView): LiveView {
+        val rest = live.dock.rest ?: return live
+        return live.copy(dock = live.dock.copy(rest = rest.copy(filler = "Wall Slides", fillerID = "wall-slides")))
+    }
+
+    @Test
+    fun useTheRestOpensTheDrill() {
+        val host = hostWithExercises(sessionAt = "rest") { checkNotNull(bridge).made = ::withAFiller }
+        waitFor("rest.filler")
+        assertEquals(RowWords(listOf("Use the rest", "Wall Slides")), rule.rowWords("rest.filler"))
+        rule.onNodeWithTag("rest.filler").performScrollTo().performClick()
+        assertOpened(host, "wall-slides")
+        assertTrue(exists("library.steps"))
+        rule.letADoubleTapPass()
+        close(host)
+        waitFor("rest.clock")
+    }
+
+    /** The last exercise stays on the page once every set is done, and the menu is the session's alone, as on iOS. */
+    @Test
+    fun theMenuHasNoExerciseOnceEverySetIsDone() {
+        hostWithExercises(sessionAt = "rest") { checkNotNull(bridge).made = { it.copy(options = null) } }
+        rule.onNodeWithTag("session.options").performClick()
+        waitFor("session.finishNow")
+        assertTrue("An exercise shows", exists("session.exerciseName"))
+        assertFalse(exists("session.aboutExercise"))
+    }
+
+    /** `-sessionSheet about` opens the exercise in front, once. */
+    @Test
+    fun aLaunchOpensAbout() {
+        val host = hostWithExercises(sheet = "about")
+        close(host)
+        rule.waitForIdle()
+        assertFalse(exists("library.detail"))
+    }
+
+    /** Without a page to open there's no way to one, and the line for the rest is only words. */
+    @Test
+    fun nothingIsOfferedWithoutAPageToOpen() {
+        val made = built("rest")
+        checkNotNull(bridge).made = ::withAFiller
+        rule.setContent {
+            StadigTheme(accent = Ink.lift) {
+                SessionPage(
+                    viewModel { LiveSessionViewModel(made, createSavedStateHandle(), ::clock) },
+                    onMinimize = {},
+                )
+            }
+        }
+        waitFor("rest.filler")
+        rule.letADoubleTapPass()
+        val words = RowWords(listOf("Use the rest", "Wall Slides"), role = null, pressed = false)
+        assertEquals(words, rule.rowWords("rest.filler"))
+        rule.onNodeWithTag("session.options").performClick()
+        waitFor("session.finishNow")
+        assertFalse(exists("session.aboutExercise"))
     }
 
     private fun assertUncut(

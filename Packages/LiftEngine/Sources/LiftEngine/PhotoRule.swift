@@ -8,7 +8,7 @@ public enum PhotoRule {
     /// A picture's size once it's stored, its shape kept. Never larger than it was, and never under a pixel.
     public static func storedSize(width: Int, height: Int) -> (width: Int, height: Int) {
         let longest = max(width, height)
-        guard longest > longestSide else { return (width, height) }
+        guard longest > longestSide else { return (max(1, width), max(1, height)) }
         let scale = Double(longestSide) / Double(longest)
         func scaled(_ side: Int) -> Int { max(1, Int((Double(side) * scale).rounded())) }
         return (scaled(width), scaled(height))

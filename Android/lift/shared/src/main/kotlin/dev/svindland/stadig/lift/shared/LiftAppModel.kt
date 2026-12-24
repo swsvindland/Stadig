@@ -157,8 +157,15 @@ class LiftAppModel(
         saySo()
     }
 
-    /** What was said about [about] is over: it has got through since, or nobody wants it any more. */
-    fun settle(about: Any) {
+    /**
+     * What was said about [about] is over: it has got through since, or nobody wants it any more. With [only], it's over if that's what
+     * is said, and not if a newer one has taken its place.
+     */
+    fun settle(
+        about: Any,
+        only: AppProblem? = null,
+    ) {
+        if (only != null && unresolved[about] !== only) return
         if (unresolved.remove(about) != null) saySo()
     }
 
@@ -427,6 +434,24 @@ class LiftAppModel(
     suspend fun liveBar(): BridgeResult<LiveBarScreen> {
         val zoneId = knownZone()
         return bridge.liveBar(clock(), zoneId)
+    }
+
+    /** Progress, with its changes over [range], "month" or "year", as [plan]. */
+    suspend fun progress(range: String): BridgeResult<ProgressScreen> {
+        val zoneId = knownZone()
+        return bridge.progress(range, clock(), zoneId)
+    }
+
+    /** Your shape, with its changes over [range] as [progress]'s, as [plan]. */
+    suspend fun shape(range: String): BridgeResult<ShapeScreen> {
+        val zoneId = knownZone()
+        return bridge.shape(range, clock(), zoneId)
+    }
+
+    /** The page of the score [stat], "endurance", "agility" or "discipline", as [plan]. */
+    suspend fun score(stat: String): BridgeResult<ScoreScreen> {
+        val zoneId = knownZone()
+        return bridge.score(stat, clock(), zoneId)
     }
 
     /**

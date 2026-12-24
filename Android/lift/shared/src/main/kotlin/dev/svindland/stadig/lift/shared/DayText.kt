@@ -10,12 +10,14 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** How the phone writes a day beside its month, as patterns: only Android can say. */
+/** How the phone writes a day beside its month and in a form, as patterns: only Android can say. */
 data class DayPatterns(
     /** "d MMM" or "MMM d". */
     val dayAndMonth: String,
     /** With its weekday, which some regions set off with a comma and some don't: "EEE d MMM", "EEE, d MMM" or "EEE, MMM d". */
     val weekday: String,
+    /** With its year: "d MMM y" or "MMM d, y". */
+    val date: String,
 )
 
 /**
@@ -46,6 +48,13 @@ object DayText {
     ): String = format(day, patterns.dayAndMonth, locale)
 
     /** A day in a form, with its year: "10 Dec 2026", and "Dec 10, 2026" where the month comes first. */
+    fun date(
+        day: String,
+        patterns: DayPatterns,
+        locale: Locale,
+    ): String = format(day, patterns.date, locale)
+
+    /** In Java's shape for it, which is "10/12/2026" in some regions on some phones. Only a form's `DayRow` still asks for this one. */
     fun date(
         day: String,
         locale: Locale,

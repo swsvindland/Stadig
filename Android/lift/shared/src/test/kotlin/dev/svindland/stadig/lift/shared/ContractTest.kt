@@ -153,6 +153,16 @@ class ContractTest {
     }
 
     @Test
+    fun progresssScreensDecodeAndEncodeBack() {
+        assertRoundTrips<ProgressScreen>("progress-screen.json")
+        assertRoundTrips<ProgressScreen>("progress-screen-new.json")
+        assertRoundTrips<ShapeScreen>("shape-screen.json")
+        assertRoundTrips<ScoreScreen>("score-screen-endurance.json")
+        assertRoundTrips<ScoreScreen>("score-screen-agility.json")
+        assertRoundTrips<ScoreScreen>("score-screen-discipline.json")
+    }
+
+    @Test
     fun whatPlanChangesDecodesAndEncodesBack() {
         assertRoundTrips<NextBlockRequest>("next-block-request.json")
         assertRoundTrips<NextBlockScreen>("next-block-question.json")
@@ -617,6 +627,12 @@ class ContractTest {
                 "exercise-screen.json" to typeOf<ExerciseScreen>(),
                 "exercise-screen-drill.json" to typeOf<ExerciseScreen>(),
                 "exercise-screen-injured.json" to typeOf<ExerciseScreen>(),
+                "progress-screen.json" to typeOf<ProgressScreen>(),
+                "progress-screen-new.json" to typeOf<ProgressScreen>(),
+                "shape-screen.json" to typeOf<ShapeScreen>(),
+                "score-screen-endurance.json" to typeOf<ScoreScreen>(),
+                "score-screen-agility.json" to typeOf<ScoreScreen>(),
+                "score-screen-discipline.json" to typeOf<ScoreScreen>(),
                 "next-block-request.json" to typeOf<NextBlockRequest>(),
                 "next-block-question.json" to typeOf<NextBlockScreen>(),
                 "next-block-plan.json" to typeOf<NextBlockScreen>(),
@@ -679,10 +695,16 @@ class ContractTest {
                 minutes = 45,
                 scores =
                     listOf(
-                        ScoreView("strength", "Strength", score = 41, trend = "onPace"),
-                        ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData"),
-                        ScoreView("agility", "Agility", score = 58, trend = "notEnoughData"),
-                        ScoreView("discipline", "Discipline", score = 90, trend = "notEnoughData"),
+                        ScoreView(
+                            "strength",
+                            "Strength",
+                            score = 41,
+                            trend = "onPace",
+                            change = ScoreChangeView(points = 2, period = "thisMonth", since = null, withYear = false),
+                        ),
+                        ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData", change = null),
+                        ScoreView("agility", "Agility", score = 58, trend = "notEnoughData", change = null),
+                        ScoreView("discipline", "Discipline", score = 90, trend = "notEnoughData", change = null),
                     ),
                 assessment =
                     AssessmentView(

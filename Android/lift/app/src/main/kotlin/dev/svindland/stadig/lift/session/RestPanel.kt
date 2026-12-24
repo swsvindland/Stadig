@@ -1,5 +1,7 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,13 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,17 +44,20 @@ import dev.svindland.stadig.lift.shared.NextSetView
 import dev.svindland.stadig.lift.shared.RestView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.design.R as DesignR
 
 /**
  * The rest, in the dock where the logger was: the countdown large, a ruler draining under it, ±15 s and skip, a drill to use
- * the time (named, as text) and the set that's next. The countdown runs from Swift's `endsAtMillis`, so a recreate or a fold
- * picks it up where it was; it only counts, and stops at 0:00 (Swift ends the rest and the logger takes its place).
+ * the time (which opens its page through [onExercise]) and the set that's next. The countdown runs from Swift's `endsAtMillis`, so
+ * a recreate or a fold picks it up where it was; it only counts, and stops at 0:00 (Swift ends the rest and the logger takes its
+ * place).
  */
 @Composable
 internal fun RestPanel(
     rest: RestView,
     send: (SessionRequest) -> Unit,
     onUndo: (JustLoggedView) -> Unit,
+    onExercise: ((String) -> Unit)?,
 ) {
     val strings = strings()
     val now by tickingNow(alignedTo = rest.endsAtMillis, until = rest.endsAtMillis)
@@ -111,7 +120,8 @@ internal fun RestPanel(
                 // A hairline over each row, as iOS's dock draws them.
                 rest.filler?.let {
                     DockHairline()
-                    Filler(it)
+                    val id = rest.fillerID
+                    Filler(it, onOpen = if (onExercise != null && id != null) ({ onExercise(id) }) else null)
                 }
                 next?.let {
                     DockHairline()
@@ -175,23 +185,41 @@ private fun RestButtons(send: (SessionRequest) -> Unit) {
     }
 }
 
-/** A drill to use the rest for, by name. Its page isn't opened from here (P57): it is words only. */
+/** A drill to use the rest for, by name: a tap shows how it's done, where there's a page to open ([onOpen]). */
 @Composable
-private fun Filler(name: String) {
-    Column(
+private fun Filler(
+    name: String,
+    onOpen: (() -> Unit)?,
+) {
+    Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .padding(vertical = 6.dp)
             .testTag("rest.filler")
-            .semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.Center,
+            .then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BasicText(stringResource(R.string.rest_use), style = TextStyle(fontSize = 12.sp, color = Ink.text3.resolve()))
-        BasicText(
-            name,
-            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
-        )
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                stringResource(R.string.rest_use),
+                style = TextStyle(fontSize = 12.sp, color = Ink.text3.resolve()),
+            )
+            BasicText(
+                name,
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink.text.resolve()),
+            )
+        }
+        if (onOpen != null) {
+            Image(
+                painterResource(DesignR.drawable.ic_chevron_right),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Ink.text3.resolve()),
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 

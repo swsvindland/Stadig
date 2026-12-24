@@ -17,6 +17,7 @@ import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.waitForTheSession
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
@@ -173,6 +174,7 @@ class RestAlarmDeviceTest {
                         .putExtra("args", arrayOf("-inMemoryStore", "-skipOnboarding")),
                 )
             click("today.startSession")
+            rule.waitForTheSession()
             waitFor("session.dock", 30_000)
             // Warm-ups end in short rests: log the first set as it stands, whichever it is.
             var steps = 0

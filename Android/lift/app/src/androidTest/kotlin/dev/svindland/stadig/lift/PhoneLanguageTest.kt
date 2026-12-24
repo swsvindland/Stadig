@@ -288,6 +288,7 @@ class PhoneLanguageTest {
         phoneIn("ar-EG")
         launch("-skipOnboarding", "-startSession", "-sessionAt", "set")
         waitFor("logger.ratingRed")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("logger.ratingRed").performClick()
         waitFor("logger.missedSheet")
         val said = saidInEveryWindow()
