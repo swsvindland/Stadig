@@ -158,6 +158,29 @@ struct DamagedValuesTests {
         #expect(Warmup.plateRamp(to: 100, reps: 5, increments: gym.increments(for: .barbell)) == nil)
     }
 
+    /// A hundredth is the least a step can be typed as, and loads are in whole ones.
+    @Test(arguments: [0.01, 0.5, 1.25, 2, 5, 20]) func anyStepThereCouldBeIsUsed(step: Double) {
+        let expected = (1...10).map { (Double($0) * step * 100).rounded() / 100 }
+        for increments in moving(by: step) { #expect(Array(increments.loads(upTo: step * 10).filter { $0 > 0 }.prefix(10)) == expected) }
+    }
+
+    /// The smaller it is the more loads there are: at 1e-9 the plan never came. These are small enough to tell and soon done.
+    @Test(arguments: [0.0099, 0.004, 1e-5]) func aStepTooSmallToSeeIsNone(step: Double) {
+        for (increments, none) in zip(moving(by: step), moving(by: 0)) {
+            #expect(increments.loads(upTo: 40) == none.loads(upTo: 40) && increments.round(21.4, down: false) == none.round(21.4, down: false))
+        }
+    }
+
+    /// The dumbbells', the stack's, and an exercise's own.
+    private func moving(by step: Double) -> [GymIncrements] {
+        var gym = Gym.preset(.fullGym, unit: .kg)
+        gym.dumbbellStep = step
+        gym.dumbbellMax = 200
+        gym.machineStep = step
+        return [gym.increments(for: .dumbbell), gym.increments(for: .cable)]
+            + [Equipment.dumbbell, .cable, .bodyweight].map { GymIncrements(gym: gym, equipment: $0, exerciseStep: step) }
+    }
+
     private func same(_ increments: GymIncrements, _ usual: GymIncrements) {
         #expect(increments.loads(upTo: 200) == usual.loads(upTo: 200) && increments.usualStep == usual.usualStep && increments.barKg == usual.barKg)
         #expect(increments.round(101, down: false) == usual.round(101, down: false) && increments.around(100) == usual.around(100))

@@ -241,7 +241,7 @@ public struct GymIncrements: LoadIncrements, Hashable {
     public init(gym: Gym, equipment: Equipment, exerciseStep: Double? = nil) {
         self.gym = gym
         self.equipment = equipment
-        self.exerciseStep = exerciseStep.flatMap { $0 > 0 ? $0 : nil }
+        self.exerciseStep = exerciseStep.flatMap { $0 >= Self.leastStep ? $0 : nil }
     }
 
     /// Whether an exercise on this equipment can have a step of its own. A bar's steps are its
@@ -327,8 +327,12 @@ public struct GymIncrements: LoadIncrements, Hashable {
         }
     }
 
+    /// Loads are in whole hundredths, so a smaller step makes none of its own. A damaged backup can hold one, and then the loads
+    /// up to the first kilogram have no end.
+    private static let leastStep = 0.01
+
     private func steps(_ step: Double, through end: Double) -> [Double] {
-        let step = step > 0 ? step : 1
+        let step = step >= Self.leastStep ? step : 1
         var loads: [Double] = []
         var w = step
         while w <= end + 1e-9 {

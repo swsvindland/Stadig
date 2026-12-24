@@ -271,7 +271,8 @@ public struct ActivityLog: Hashable, Codable, Sendable, Identifiable {
     /// Fatigue from the activity's default mapping, scaled by duration, intensity and class type.
     public var fatigue: FatigueLoad {
         let hours = Double(minutes) / 60
-        let intensityFactor = pow(Double(intensity) / Double(type.typicalIntensity), 1.5)
+        // One under nothing comes only from a damaged backup, and has no such power: every day after it would have no number.
+        let intensityFactor = pow(max(0, Double(intensity)) / Double(type.typicalIntensity), 1.5)
         let classFactor = martialArts?.classType.fatigueFactor ?? 1
         let sparring = Double(martialArts?.sparringRounds ?? 0) * 0.3
         let base = type.hourlyFatigue.scaled(hours * intensityFactor * classFactor)
