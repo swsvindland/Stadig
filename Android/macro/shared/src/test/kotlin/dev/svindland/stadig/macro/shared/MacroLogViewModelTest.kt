@@ -361,23 +361,26 @@ class MacroLogViewModelTest {
         }
 
     /**
-     * Try again can only be pressed on a page that's there, so it asks, whatever the tabs have said. A root that forgets to say
-     * that the tab was chosen again would otherwise leave a page that nothing could have ask.
+     * A root that forgets to say that the tab was chosen again leaves a page that asks nothing. Its failure went with the visit, so
+     * there's no Try again on it either. A day of the strip has it ask, and from there it follows the status again.
      */
     @Test
-    fun tryAgainAsksThoughTheTabWasNeverSaidToBeChosen() =
+    fun aPageLeftAndNeverSaidToBeChosenAsksForADayOfTheStrip() =
         runTest {
             val model = model(status(revision = 4).value, status(revision = 5).value)
             val viewModel = MacroLogViewModel(model, SavedStateHandle())
-            fake.dayAnswers += listOf(STORAGE, day(TODAY, 200), day(TODAY, 300))
+            fake.dayAnswers += listOf(STORAGE, day(YESTERDAY, 200), day(YESTERDAY, 300))
             show(viewModel)
+            assertEquals(BridgeProblem.Storage, viewModel.state.value.problem)
             viewModel.leave()
-            viewModel.retry()
-            assertEquals(listOf<Pair<String?, Int>>(null to 1, null to 2), asked)
-            assertEquals(TODAY to 200, viewModel.onPage)
-            // And it follows the status again.
+            assertNull(viewModel.state.value.problem)
             model.refresh()
-            assertEquals(TODAY to 300, viewModel.onPage)
+            assertEquals(1, asked.size)
+            viewModel.show(YESTERDAY)
+            assertEquals(listOf(null to 1, YESTERDAY to 2), asked)
+            assertEquals(YESTERDAY to 200, viewModel.onPage)
+            model.refresh()
+            assertEquals(YESTERDAY to 300, viewModel.onPage)
         }
 
     /** The tab chosen again before its page has gone: the same page stays, and nothing but the tab says that it's another visit. */
@@ -664,7 +667,8 @@ class MacroLogViewModelTest {
         kind: String,
         vararg ids: String,
         day: String? = null,
-    ) = MacroAgainRequest("", day, 1, kind, ids.toList(), toMillis = null)
+        toMillis: Long? = null,
+    ) = MacroAgainRequest("", day, 1, kind, ids.toList(), toMillis)
 
     @Test
     fun eachTapAsksForWhatItSays() =
@@ -691,7 +695,7 @@ class MacroLogViewModelTest {
                     MacroFoodsRequest("", listOf(food.id)),
                     MacroFoodsRequest("", ids.toList()),
                     again(MacroAgain.FOOD, food.id, day = YESTERDAY),
-                    again(MacroAgain.USUAL, "1", day = YESTERDAY),
+                    again(MacroAgain.USUAL, "1", day = YESTERDAY, toMillis = usual.timeMillis),
                     again(MacroAgain.ALL_USUAL, "1", "2", day = YESTERDAY),
                 ),
                 sent,
@@ -725,6 +729,40 @@ class MacroLogViewModelTest {
             assertEquals(MacroTap(MacroDoing.SAVE, usual.fullName), said { viewModel.log(usual) })
             assertEquals(MacroTap(MacroDoing.SAVE, null), said { viewModel.log(allUsual) })
             assertNull(viewModel.state.value.problem, "the day is there")
+        }
+
+    /**
+     * Logging lunch or the whole day fails, and another day is caught up meanwhile, from which the page offers the same row again
+     * under another id, or with another amount. Logged from there it's in, and nothing is left to say or to try again.
+     */
+    @Test
+    fun aRowLoggedFromANewerPageSettlesWhatFailedOnIt() =
+        runTest {
+            val model = model()
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+            fake.dayAnswers += listOf(day(TODAY), day(YESTERDAY))
+            show(viewModel)
+            viewModel.show(YESTERDAY)
+            val receipt = LogFixtures.DELETED.copy(kind = MacroReceipts.LOGGED_MEAL, status = status().value)
+
+            fun settles(
+                failed: () -> Unit,
+                newer: () -> Unit,
+            ) {
+                fake.receipts += listOf(STORAGE, BridgeResult.Ok(receipt))
+                failed()
+                val problem = assertNotNull(model.problem.value)
+                newer()
+                assertNull(model.problem.value)
+                val sent = fake.writes.size
+                model.tryAgain(problem)
+                assertEquals(sent, fake.writes.size)
+            }
+            settles({ viewModel.log(usual) }, { viewModel.log(usual.copy(id = "5")) })
+            settles({ viewModel.log(usual) }, { viewModel.log(usual.copy(id = "7", kcal = 185)) })
+            settles({ viewModel.log(allUsual) }, { viewModel.log(allUsual.copy(ids = listOf("5", "6"))) })
+            settles({ viewModel.log(allUsual) }, { viewModel.log(MacroCatchUpAll(listOf("7", "6"), 2, 585)) })
+            fake.settleAnswers += status()
         }
 
     @Test

@@ -239,7 +239,10 @@ object MacroAgain {
     /** `ids` is one of the visit's [MacroNowChip]s, logged now as that visit was offered it, though it may be over. */
     const val CHIP = "chip"
 
-    /** `ids` is the one [MacroUsualMeal], logged at its time as the page offered it, whatever its day has had since. */
+    /**
+     * `ids` is the one [MacroUsualMeal], logged at its time as the page offered it, whatever its day has had since. `toMillis` is
+     * that time, by which the model tells its row.
+     */
     const val USUAL = "usual"
 
     /** The same for the `ids` of a [MacroCatchUpAll], in one write. Those that are in already are left alone. */

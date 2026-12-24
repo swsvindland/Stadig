@@ -192,7 +192,8 @@ enum MacroAgainKind: String, CaseIterable {
     case meal
     /// `ids` is the one chip of the `visit`, logged now as that visit was offered it, though it may be over.
     case chip
-    /// `ids` is the one `MacroUsualMeal`, logged at its time as the page offered it, whatever its day has had since.
+    /// `ids` is the one `MacroUsualMeal`, logged at its time as the page offered it, whatever its day has had since. `toMillis` is that
+    /// time, for Kotlin to tell its row by.
     case usual
     /// The same for the `ids` of a `MacroCatchUpAll`, in one write. Those that are in already are left alone.
     case allUsual

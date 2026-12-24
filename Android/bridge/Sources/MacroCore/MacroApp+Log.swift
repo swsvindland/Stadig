@@ -30,7 +30,7 @@ extension MacroApp {
         let day = try Self.day(request.day, moment)
         let (records, analysed) = try analysed(at: moment)
         let chips = day == moment.today ? nowChips(visit: request.visit, records, moment) : nil
-        let usual = usualOffers.offer(records.catchUp(day, moment))
+        let usual = usualOffers.offer(records.catchUp(day, moment), records)
         return BridgeJSON.string(
             MacroLogDay(
                 day: day, records: records, analysis: analysed.analysis, chips: chips, usual: usual, status: status(moment), moment: moment))
@@ -317,13 +317,16 @@ struct NowChips {
 /// The usual meals this app has offered to log on past days, as they were offered, and what each was logged as. A page that's asked for
 /// again offers what is still missing by then, and a tap on the one before it, or one that couldn't be saved and is tried again, is for
 /// what that one offered.
+///
+/// The same meal at the same time is one meal, in whatever amounts it's been offered: logged from any of its offers, it's in for all of
+/// them, or what failed for one would go in beside it. Another meal at that time is another.
 struct UsualOffers {
     struct Offer {
         /// Its number, from 1.
         var id: String
         var meal: UsualMeal
-        /// The foods it was logged as since it was last offered. It's in for as long as any of them is there.
-        var logged: Set<UUID> = []
+        /// The foods the meal was logged as. It's in for as long as any of them is there: one that was deleted can be brought back.
+        var logged: Set<UUID>
     }
 
     /// How many are kept: weeks of days looked at.
@@ -332,14 +335,20 @@ struct UsualOffers {
     private var offers: [Offer] = []
     private var made = 0
 
-    /// Offers these. One that was offered before keeps its id, and being offered again it's missing, whatever it was logged as.
-    mutating func offer(_ meals: [UsualMeal]) -> [Offer] {
+    /// Offers these, which `records` have still to catch up. One keeps the id it was offered under for as long as a tap would log the
+    /// same. When it was logged and is offered all the same, its foods were moved away: then it's another helping, with an id of its
+    /// own, and the one that was moved is still in.
+    mutating func offer(_ meals: [UsualMeal], _ records: MacroRecords) -> [Offer] {
         let offered = meals.map { meal in
-            if let before = offers.first(where: { $0.meal.time == meal.time && $0.meal.latest == meal.latest }) {
-                return Offer(id: before.id, meal: meal)
+            let before = offers.filter { Self.areOneMeal($0.meal, meal) }
+            let logged = before.reduce(into: Set<UUID>()) { $0.formUnion($1.logged) }
+            let moved = Set(records.entries(logged).map(\.id))
+            let gone = logged.subtracting(moved)
+            if let same = before.last(where: { Self.logTheSame($0.meal, meal) }), same.logged.isDisjoint(with: moved) {
+                return Offer(id: same.id, meal: meal, logged: gone)
             }
             made += 1
-            return Offer(id: String(made), meal: meal)
+            return Offer(id: String(made), meal: meal, logged: gone)
         }
         let ids = Set(offered.map(\.id))
         offers = (offers.filter { !ids.contains($0.id) } + offered).suffix(Self.kept)
@@ -359,9 +368,30 @@ struct UsualOffers {
         var rest = entries[...]
         for offer in logged {
             let foods = offer.meal.latest.entries.count
-            if let place = offers.firstIndex(where: { $0.id == offer.id }) { offers[place].logged = Set(rest.prefix(foods)) }
+            for place in offers.indices where Self.areOneMeal(offers[place].meal, offer.meal) {
+                offers[place].logged.formUnion(rest.prefix(foods))
+            }
             rest = rest.dropFirst(foods)
         }
+    }
+
+    /// The same foods at the same time, in whatever amounts.
+    private static func areOneMeal(_ one: UsualMeal, _ other: UsualMeal) -> Bool {
+        one.time == other.time && one.latest.entries.map { [$0.name, $0.brand] } == other.latest.entries.map { [$0.name, $0.brand] }
+    }
+
+    /// Whether a tap logs the same for either, whichever days they were learned from: a day that's caught up has its foods as copies.
+    private static func logTheSame(_ one: UsualMeal, _ other: UsualMeal) -> Bool {
+        let foods = LogAgain.copy(one.latest, to: one.time)
+        let others = LogAgain.copy(other.latest, to: other.time)
+        return foods.count == others.count
+            && zip(foods, others).allSatisfy { food, other in
+                // Each copy is made with an id and a stamp of its own.
+                var other = other
+                other.id = food.id
+                other.updatedAt = food.updatedAt
+                return food == other
+            }
     }
 }
 
