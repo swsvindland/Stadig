@@ -36,7 +36,7 @@ public enum PlanFacts {
 
     /// The block's weeks: rising through the loading weeks, short for the deload.
     public static func weekBars(_ block: TrainingBlock, today: Day, vacations: [DayRange]) -> [WeekBar] {
-        (0..<max(1, block.weeksTotal)).map { index in
+        (0..<block.countedWeeks).map { index in
             let start = block.start.adding(weeks: index)
             let range = DayRange(start, start.adding(days: 6))
             let week = block.week(of: start)

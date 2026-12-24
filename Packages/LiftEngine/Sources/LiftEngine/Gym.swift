@@ -52,13 +52,16 @@ public struct Gym: Codable, Hashable, Sendable, Identifiable {
         self.updatedAt = updatedAt
     }
 
+    /// A standard bar, in `unit`.
+    static func usualBar(_ unit: WeightUnit) -> Double { unit == .kg ? 20 : 45 }
+
     /// A gym of a kind, with plates and steps typical for the unit.
     public static func preset(_ access: EquipmentAccess, unit: WeightUnit) -> Gym {
         let availability = Availability(access: access)
         let kg = unit == .kg
         let cap = availability.dumbbellMaxKg.map { unit.fromKilograms($0).rounded() } ?? (kg ? 50 : 120)
         return Gym(
-            name: access.label, access: access, unit: unit, barWeight: kg ? 20 : 45,
+            name: access.label, access: access, unit: unit, barWeight: usualBar(unit),
             plates: kg ? [25, 20, 15, 10, 5, 2.5, 1.25] : [45, 35, 25, 10, 5, 2.5],
             dumbbellStep: kg ? 2 : 5, dumbbellMax: max(kg ? 2 : 5, cap), machineStep: kg ? 5 : 10,
             equipment: availability.equipment, apparatus: availability.apparatus)
@@ -259,7 +262,7 @@ public struct GymIncrements: LoadIncrements, Hashable {
     /// The step the equipment moves by here before any exercise's own: the gym's stack or dumbbell
     /// step, or the smallest plate (a pair of them on a sled). Nil without plates to make one.
     public var usualStep: Double? {
-        let smallest = gym.plates.filter { $0 > 0 }.min()
+        let smallest = plates.min()
         switch equipment {
         case .dumbbell, .kettlebell: return gym.dumbbellStep
         case .machine, .cable: return gym.machineStep
@@ -270,7 +273,8 @@ public struct GymIncrements: LoadIncrements, Hashable {
     /// Bars other than the gym's standard one, in the gym's unit.
     var base: Double {
         switch equipment {
-        case .barbell: gym.barWeight
+        // A damaged backup can hold a bar under nothing or past anything lifted: read as the usual one.
+        case .barbell: (0...ceiling).contains(gym.barWeight) ? gym.barWeight : Gym.usualBar(gym.unit)
         case .ezBar: gym.unit == .kg ? 10 : 25
         case .trapBar: gym.unit == .kg ? 25 : 55
         default: 0
@@ -286,13 +290,19 @@ public struct GymIncrements: LoadIncrements, Hashable {
     /// taken: the set logger and the Watch check what's typed against it.
     public static let maximumLoadKg = 1_500.0
 
+    /// Twice the most anyone lifts, in the gym's unit: no load is worked out past it, and no bar or plate is heavier.
+    private var ceiling: Double { gym.unit.fromKilograms(Self.maximumLoadKg) * 2 }
+
+    /// The gym's plates that can be one: a damaged backup can hold any number, and the sums are in whole hundredths, which a
+    /// number too large can't be turned into without stopping the app.
+    var plates: [Double] { gym.plates.filter { $0 > 0 && $0 <= ceiling } }
+
     /// Every load makeable up to a limit, ascending, in the gym's unit. The limit goes no higher than
-    /// twice the most anyone lifts, whatever's asked: the tables behind it grow with the limit, and a
-    /// slipped load in the history would otherwise ask for billions of entries.
+    /// `ceiling`, whatever's asked: the tables behind it grow with the limit, and a slipped load in the
+    /// history would otherwise ask for billions of entries.
     public func loads(upTo limit: Double) -> [Double] {
         // Bounded below too: every limit under nothing makes the same table, and one far under it
         // (minus infinity, say) would trap in the conversion to cents.
-        let ceiling = gym.unit.fromKilograms(Self.maximumLoadKg) * 2
         let limit = limit.isNaN ? 0 : min(max(limit, -ceiling), ceiling)
         if let step = exerciseStep {
             switch equipment {
@@ -330,7 +340,7 @@ public struct GymIncrements: LoadIncrements, Hashable {
 
     private func plateSums(limit: Int) -> [Int] {
         guard limit >= 0 else { return [0] }
-        return PlateSums.shared.sums(gym.plates.map(Self.cents).filter { $0 > 0 }, limit: limit)
+        return PlateSums.shared.sums(plates.map(Self.cents).filter { $0 > 0 }, limit: limit)
     }
 
     public func round(_ kg: Double, down: Bool) -> Double {
@@ -381,7 +391,7 @@ public struct GymIncrements: LoadIncrements, Hashable {
         guard equipment.platePaired, (0...Self.maximumLoadKg).contains(kg) else { return nil }
         let perSide = Self.cents((gym.unit.fromKilograms(kg) - base) / 2)
         guard perSide > 0 else { return perSide == 0 ? [] : nil }
-        let sizes = gym.plates.map(Self.cents).filter { $0 > 0 }.sorted(by: >)
+        let sizes = self.plates.map(Self.cents).filter { $0 > 0 }.sorted(by: >)
         let unit = sizes.reduce(0, Self.gcd)
         guard unit > 0, perSide % unit == 0 else { return nil }
         let steps = perSide / unit
