@@ -172,6 +172,17 @@ public struct TrainingSchedule: Hashable, Codable, Sendable {
     }
 }
 
+extension TrainingSchedule {
+    /// As it was written, within a week and a day. Past them it's from a damaged backup, and what multiplies it would stop the
+    /// app. Stadig Macro's stepper goes down to no days, which `init` doesn't.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        daysPerWeek = clamp(try c.decode(Int.self, forKey: .daysPerWeek), 0, 7)
+        minutesPerSession = clamp(try c.decode(Int.self, forKey: .minutesPerSession), 0, 24 * 60)
+        preferredDays = try c.decode([Weekday].self, forKey: .preferredDays)
+    }
+}
+
 public enum TimeOfDay: String, CaseIterable, Codable, Sendable {
     case morning, midday, evening
 
@@ -208,6 +219,20 @@ public struct RecurringActivity: Hashable, Codable, Sendable, Identifiable {
 
     public var summary: String {
         "\(activity.label) · \(weekdays.map(\.short).joined(separator: "/")) \(timeOfDay.label.lowercased())s"
+    }
+}
+
+extension RecurringActivity {
+    /// As it was written, within a day and the ten efforts there are: a week of it is added up, and more than either is from a
+    /// damaged backup.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        activity = try c.decode(ActivityType.self, forKey: .activity)
+        weekdays = try c.decode([Weekday].self, forKey: .weekdays)
+        minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 24 * 60)
+        intensity = clamp(try c.decode(Int.self, forKey: .intensity), 1, 10)
+        timeOfDay = try c.decode(TimeOfDay.self, forKey: .timeOfDay)
     }
 }
 
@@ -277,6 +302,10 @@ extension SharedProfile {
     /// As it was written, but for a stamp that can't be one, which is the oldest there is from here on (`Date.asStamp`). Both apps
     /// pick the newer of two profiles by it and write it back, from a record or the shared file. A record's own is mended the
     /// same way (`RecordCoding`), but that one is beside this.
+    ///
+    /// A height past any there could be, a typing mistake's too, or under a centimetre is as though none was given: the energy a
+    /// body needs and its muscle for its height are worked out from it, and have to be numbers the app can say and a file can
+    /// hold. No height at all, 0, stays: what reads it already asks.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         goals = try c.decode([OutcomeGoal].self, forKey: .goals)
@@ -286,7 +315,7 @@ extension SharedProfile {
         recurring = try c.decode([RecurringActivity].self, forKey: .recurring)
         sex = try c.decode(BiologicalSex.self, forKey: .sex)
         birthYear = try c.decodeIfPresent(Int.self, forKey: .birthYear)
-        heightCm = try c.decodeIfPresent(Double.self, forKey: .heightCm)
+        heightCm = try c.decodeIfPresent(Double.self, forKey: .heightCm).flatMap { $0 == 0 || (1...10_000).contains($0) ? $0 : nil }
         units = try c.decode(UnitPreference.self, forKey: .units)
         createdBy = try c.decode(AppID.self, forKey: .createdBy)
         createdAt = try c.decode(Date.self, forKey: .createdAt)

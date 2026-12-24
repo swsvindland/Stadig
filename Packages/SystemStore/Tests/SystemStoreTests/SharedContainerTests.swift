@@ -109,8 +109,7 @@ struct SharedContainerTests {
     }
 
     /// A damaged file can say any version under the first. It's read as the first, and not by counting up from what it says.
-    @Test(.timeLimit(.minutes(1)), arguments: [0, -1, -2_000_000_000, .min]) func anEnvelopeUnderTheFirstSchemaIsTheFirst(schema: Int) throws
-    {
+    @Test(.timeLimit(.minutes(1)), arguments: [0, -1, -2_000_000_000, .min]) func anEnvelopeUnderTheFirstSchemaIsTheFirst(schema: Int) throws {
         let shared = temporarySharedContainer()
         try writeRaw(
             ["schemaVersion": schema, "writtenBy": "macroTrack", "writtenAt": t0.wholeMilliseconds, "payload": [["body": "Sleep"]]],

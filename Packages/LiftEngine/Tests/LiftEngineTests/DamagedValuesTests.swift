@@ -209,8 +209,8 @@ struct DamagedValuesTests {
         #expect(minutes(from: start, to: start.addingTimeInterval(366 * 86_400)) == 366 * 1_440)
     }
 
-    /// As milliseconds since 1970, the way records keep them. A thousand of them still add up to a whole number of 32 bits, which
-    /// is all some phones and watches have.
+    /// As milliseconds since 1970, the way records keep them. Their seconds are a whole number of 32 bits, which is all some
+    /// phones and watches have.
     @Test(arguments: [1e300, -1e300, 9e18, -9e18]) func aSessionPastAnyDateStillHasItsMinutes(milliseconds: Double) {
         let start = Fixture.start.at(hour: 17, minute: 0)
         let far = Date(timeIntervalSince1970: milliseconds / 1000)
@@ -219,18 +219,145 @@ struct DamagedValuesTests {
         #expect(minutes(from: far, to: far) == 1)
     }
 
+    // MARK: Heat
+
+    /// The timer can be left running over a night or a trip, and a thermometer can read anything there is.
+    @Test func aRealSessionOfHeatIsKept() throws {
+        for minutes in [0, 0.5, 5, 12.5, 25, 720, 20_160, 1_000_000] { #expect(try read(heat, "minutes", minutes).minutes == minutes) }
+        for celsius in [-40, 0, 45, 79.44, 80, 82, 110, 1_000] { #expect(try read(heat, "temperatureC", celsius).temperatureC == celsius) }
+    }
+
+    /// Two to the power of the temperature was no number, which stopped the app at every launch where the gym has a sauna.
+    @Test(arguments: [1e300, -1e300, 1_001, -1_001]) func aReadingNoThermometerGivesIsNone(celsius: Double) throws {
+        let log = try read(heat, "temperatureC", celsius)
+        var unread = heat
+        unread.temperatureC = nil
+        #expect(log == unread)
+        for fahrenheit in [false, true] {
+            #expect(HeatDose.plan([log], room: "sauna", fahrenheit: fahrenheit) == HeatDose.plan([unread], room: "sauna", fahrenheit: fahrenheit))
+        }
+    }
+
+    @Test(arguments: [(1e300, 1_000_000), (-1e300, 0), (-1, 0)]) func heatsMinutesAreHeld(damaged: Double, held: Double) throws {
+        let log = try read(heat, "minutes", damaged)
+        #expect(log.minutes == held)
+        let plan = HeatDose.plan([log], room: "sauna")
+        #expect((5...25).contains(plan.minutes(at: plan.temperatureC, room: "sauna")))
+        #expect(HeatEntry.explanation(plan, today: 82, room: "sauna") == .last(minutes: Int(held), celsius: 82, change: .same, today: nil))
+    }
+
+    private let heat = HeatLog(
+        exerciseID: "sauna", date: Fixture.start.at(hour: 18, minute: 0), minutes: 12.5, temperatureC: 82, rating: .orange,
+        averageHeartRate: 104, peakHeartRate: 128)
+
+    // MARK: What's planned
+
+    @Test func realMinutesAreKept() throws {
+        let day = try StyledDay()
+        for minutes in 0...1_440 {
+            #expect(try read(piece, "minutes", minutes).minutes == minutes)
+            #expect(try read(done, "minutes", minutes).minutes == minutes)
+        }
+        for minutes in [0, 20, 60, 150, 1_440] { #expect(try read(day.mesocycle, "minutesPerSession", minutes).minutesPerSession == minutes) }
+    }
+
+    @Test(arguments: [(-1, 0), (-2_000_000_000, 0), (2_000_000_000, 1)]) func minutesPastADayAreHeld(damaged: Int, end: Int) throws {
+        #expect(try read(piece, "minutes", damaged).minutes == [0, 1_440][end])
+        #expect(try read(StyledDay().mesocycle, "minutesPerSession", damaged).minutesPerSession == [0, 1_440][end])
+        #expect(try read(done, "minutes", damaged).minutes == [0, 1_000_000][end])
+    }
+
+    /// The generator plans up to six sets a week, rests of five minutes and holds of two.
+    @Test func aRealSlotIsKept() throws {
+        for sets in 0...100 {
+            #expect(try read(fullSlot, "sets", [sets, 3]).sets == [sets, 3])
+            #expect(try read(fullSlot, "fastSets", sets).fastSets == sets)
+        }
+        for seconds in [0, 30, 180, 600, 3_600, 86_400] {
+            #expect(try read(fullSlot, "restSeconds", seconds).restSeconds == seconds && read(fullSlot, "seconds", seconds).seconds == seconds)
+        }
+    }
+
+    /// A session has every set in it, so a billion of them took all the memory there is.
+    @Test(arguments: [(-1, 0), (-2_000_000_000, 0), (2_000_000_000, 1)]) func aSlotOfNoSuchSizeIsHeld(damaged: Int, end: Int) throws {
+        #expect(try read(fullSlot, "sets", [3, damaged]).sets == [3, [0, 100][end]])
+        #expect(try read(fullSlot, "fastSets", damaged).fastSets == [0, 100][end])
+        #expect(try read(fullSlot, "restSeconds", damaged).restSeconds == [0, 86_400][end])
+        #expect(try read(fullSlot, "seconds", damaged).seconds == [0, 86_400][end])
+    }
+
+    private var fullSlot: SlotPlan {
+        SlotPlan(
+            exerciseID: "dead-bug", role: .accessory, sets: [3, 4], repRange: RepRange(8, 12), restSeconds: 60, seconds: 40, supersetGroup: 1,
+            restFiller: "wall-slides", conditioning: piece, reason: "Your trunk is behind", fastSets: 3)
+    }
+    private let piece = ConditioningPlan(minutes: 14, zones: 2...3, style: .steady, workSeconds: 60, restSeconds: 30)
+    private let done = ConditioningLog(exerciseID: "bike-zone-2", minutes: 14, zone: 2)
+
+    /// A block, a slot and a session of heat are read by hand for this: every field comes back, and only those that can be missing
+    /// may be. A field added and left out would only be seen with a value: give it one.
+    @Test func everyFieldOfABlockASlotAndHeatIsRead() throws {
+        var mesocycle = try StyledDay().mesocycle
+        mesocycle.focus = .strength
+        mesocycle.strengthEffort = true
+        mesocycle.createdAt = Fixture.start.at(hour: 9, minute: 0)
+        mesocycle.updatedAt = Fixture.start.at(hour: 10, minute: 0)
+        try readsBack(mesocycle, optionals: ["focus": { $0.focus = nil }, "strengthEffort": { $0.strengthEffort = nil }])
+        try readsBack(
+            fullSlot,
+            optionals: [
+                "seconds": { $0.seconds = nil }, "supersetGroup": { $0.supersetGroup = nil }, "restFiller": { $0.restFiller = nil },
+                "conditioning": { $0.conditioning = nil }, "reason": { $0.reason = nil }, "fastSets": { $0.fastSets = nil },
+            ])
+        try readsBack(
+            heat,
+            optionals: [
+                "temperatureC": { $0.temperatureC = nil }, "rating": { $0.rating = nil }, "averageHeartRate": { $0.averageHeartRate = nil },
+                "peakHeartRate": { $0.peakHeartRate = nil },
+            ])
+    }
+
+    private func readsBack<T: Codable & Equatable>(_ value: T, optionals: [String: (inout T) -> Void]) throws {
+        let written = try #require(try SavedJSON.object(SavedJSON.encoder().encode(value)) as? [String: Any])
+        #expect(Mirror(reflecting: value).children.count == written.count, "A field has no value here")
+        #expect(try read(value, "addedLater", 1) == value)
+        for key in written.keys {
+            if let clear = optionals[key] {
+                var without = value
+                clear(&without)
+                #expect(try read(value, key, nil) == without && read(value, key, NSNull()) == without, "\(key)")
+            } else {
+                #expect(throws: DecodingError.self, "\(key)") { try read(value, key, nil) }
+                #expect(throws: DecodingError.self, "\(key)") { try read(value, key, NSNull()) }
+            }
+        }
+    }
+
+    /// `value` as it's written, with `damaged` at `key`, or without it for nil, and read again.
+    private func read<T: Codable>(_ value: T, _ key: String, _ damaged: Any?) throws -> T {
+        var written = try #require(try SavedJSON.object(SavedJSON.encoder().encode(value)) as? [String: Any])
+        written[key] = damaged
+        return try SavedJSON.decoder().decode(T.self, from: JSONSerialization.data(withJSONObject: written))
+    }
+
     // MARK: A whole backup
 
-    /// The made-up backup with the value in it, restored and read as the app does at launch and on Today, Plan, Program and
-    /// History. What goes back out is each record as it came, the value too.
+    /// The made-up backup with the value in it and a sauna in its gym, restored and read as the app does at launch and on Today,
+    /// Plan, Program, History and the heat page. What goes back out is each record as it came, the value too.
     @Test(arguments: [
         (#""daysPerWeek" : 4"#, #""daysPerWeek" : -1"#), (#""loadingWeeks" : 4"#, #""loadingWeeks" : -1"#),
         (#""loadingWeeks" : 4"#, #""loadingWeeks" : 1000000000"#), (#""barWeight" : 20"#, #""barWeight" : 1e+300"#),
         (#""barWeight" : 20"#, #""barWeight" : -9007199254740991"#), (#""end" : 1792432860000"#, #""end" : 1e+300"#),
-        (#""start" : 1792429200000"#, #""start" : -1e+300"#),
+        (#""start" : 1792429200000"#, #""start" : -1e+300"#), (#""temperatureC" : 82"#, #""temperatureC" : 1e+300"#),
+        (#""temperatureC" : 82"#, #""temperatureC" : -1e+300"#), (#""minutes" : 12.5"#, #""minutes" : 1e+300"#),
+        (#""minutes" : 12.5"#, #""minutes" : -1e+300"#), (#""heightCm" : 171.5"#, #""heightCm" : 1e+300"#),
+        (#""minutesPerSession" : 60"#, #""minutesPerSession" : 5000000000000000000"#), (#""minutes" : 14"#, #""minutes" : 5000000000000000000"#),
+        (#""minutes" : 75"#, #""minutes" : 5000000000000000000"#), (#""restSeconds" : 180"#, #""restSeconds" : 5000000000000000000"#),
+        (#""lower" : 6"#, #""lower" : -5000000000000000000"#), (#""upper" : 10"#, #""upper" : 5000000000000000000"#),
     ]) func theAppRunsOnItAndKeepsItAsItCame(value: String, damaged: String) throws {
         let text = try #require(String(data: SavedJSON.fixture("Backups/ios.liftbackup"), encoding: .utf8))
-        #expect(text.contains(value))
+            .replacingOccurrences(of: #""rack"\#n"#, with: #""rack", "sauna"\#n"#)
+        #expect(text.contains(value) && text.contains(#""rack", "sauna""#))
         let backup = Data(text.replacingOccurrences(of: value, with: damaged).utf8)
         let database = try RecordDatabase.inMemory()
         try database.importBackup(backup, app: .liftTrack)
@@ -244,7 +371,10 @@ struct DamagedValuesTests {
         #expect(sessions.count == 2)
         let mesocycle = try #require(mesocycles.first)
         let state = LiftState(
-            profile: profile, settings: settings, gym: gym, catalog: Fixture.catalog, sessions: sessions, mesocycles: mesocycles, today: today)
+            profile: profile, settings: settings, gym: gym, catalog: Fixture.catalog, sessions: sessions,
+            activities: LiftReading.activities(try database.all(ActivityRecord.self)),
+            measurements: LiftReading.measurements(try database.all(MeasurementRecord.self)), mesocycles: mesocycles, today: today,
+            now: today.at(hour: 18, minute: 0))
         let analysis = Analyst.analyse(state)
         _ = try SystemJSON.encoder().encode(Analyst.summary(state, analysis))
         #expect(Export.files(state).count == 6)
@@ -254,7 +384,15 @@ struct DamagedValuesTests {
             bodyweightKg: state.effectiveBodyweight, today: today)
         for day in mesocycle.days { _ = snapshot.setLines(for: day, of: mesocycle) }
         #expect(ProgramLayout.weekLoads(mesocycle).contains(1))
-        _ = snapshot.plan(minutes: 30)
+        for minutes in [nil, 30, 90] { #expect(snapshot.plan(minutes: minutes) != nil) }
+        #expect(snapshot.generate(kind: .standard, start: today).days.isEmpty == false)
+        #expect(analysis.heat.count == 1)
+        for fahrenheit in [false, true] {
+            let heat = HeatDose.plan(analysis.heat, room: "sauna", fahrenheit: fahrenheit)
+            #expect((5...25).contains(heat.minutes(at: heat.temperatureC, room: "sauna")))
+            #expect((-2_000...2_000).contains(HeatEntry.shown(heat.temperatureC, fahrenheit: fahrenheit)))
+            _ = HeatEntry.explanation(heat, today: heat.temperatureC, room: "sauna")
+        }
 
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

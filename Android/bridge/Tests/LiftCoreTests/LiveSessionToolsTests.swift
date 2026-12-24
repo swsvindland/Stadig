@@ -683,6 +683,20 @@ extension LiftCoreSuites {
             #expect(screen.status.revision == revision + 2)
         }
 
+        /// A heart rate is said without its part of a beat, and Kotlin's whole numbers are 32 bits.
+        @Test(arguments: [(139.9, 139), (-0.5, 0), (1e300, 2_147_483_647)]) func aDonePiecesHeartRateIsAWholeNumber(rate: Double, said: Int) throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, start) = try Self.atCardio(in: folder, last: CardioNumbers(intensity: 8, amount: 90))
+            let set = try Session.logger(start).setID
+            _ = try Session.send(app, Session.request("conditioningDone", set: set), at: Session.at(69))
+            _ = try Session.send(app, Session.request("cardioRate", set: set, rating: "green"), at: Session.at(80))
+            let done = try #require(try Self.session(app).items.firstIndex { $0.conditioning != nil })
+            app.live?.items[done].conditioning?.averageHeartRate = rate
+            let screen = try Session.send(app, Session.request("show"), at: Session.at(81))
+            #expect(screen.live?.focus?.conditioningDone?.averageHeartRate == said)
+        }
+
         @Test func cardioWithoutAClockIsThePlansMinutes() throws {
             for clocked in [false, true] {
                 let folder = try TodayScreenTests.makeFolder()

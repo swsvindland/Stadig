@@ -121,6 +121,13 @@ extension MacroCoreSuites {
             #expect(without.kcal != 2_670)
         }
 
+        /// A half of a gram rounds up and a half of a percent to the even one, as iOS says them; past 32 bits is the most there is.
+        @Test(arguments: [(149.5, 0.225, 150, 22), (150.4, 0.235, 150, 24), (1e300, 1e300, 2_147_483_647, 2_147_483_647)])
+        func aSharesNumbersAreWhole(grams: Double, share: Double, said: Int, percent: Int) {
+            let macro = MacroShare(grams: grams, share: share)
+            #expect(macro.grams == said && macro.percent == percent && macro.share == share)
+        }
+
         @Test func trainingDaysStayInAWeek() throws {
             for (sent, kept) in [(0, 0), (7, 7), (8, 7), (-1, 0)] {
                 #expect(try screen("about", answers: answers { $0.daysPerWeek = sent }).answers.daysPerWeek == kept)

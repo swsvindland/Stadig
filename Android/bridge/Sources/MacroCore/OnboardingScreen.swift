@@ -135,7 +135,7 @@ extension MacroStart {
     init(_ point: StartingPoint) {
         let shares = point.shares
         self.init(
-            kcal: Int(point.kcal.rounded()), protein: MacroShare(grams: point.protein, share: shares.protein),
+            kcal: Int(whole: point.kcal), protein: MacroShare(grams: point.protein, share: shares.protein),
             carbs: MacroShare(grams: point.carbs, share: shares.carbs), fat: MacroShare(grams: point.fat, share: shares.fat),
             assessmentDays: point.assessmentDays)
     }
@@ -144,6 +144,6 @@ extension MacroStart {
 extension MacroShare {
     /// A half rounds to the even percent, as iOS's percent format does.
     init(grams: Double, share: Double) {
-        self.init(grams: Int(grams.rounded()), percent: Int((share * 100).rounded(.toNearestOrEven)), share: share)
+        self.init(grams: Int(whole: grams), percent: Int(whole: (share * 100).rounded(.toNearestOrEven)), share: share)
     }
 }
