@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro.shared
 
 import dev.svindland.stadig.swift.BridgeProblem
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Something that failed while the app was open. [MacroAppModel.problem] holds it until it's put right or the person dismisses it, so
@@ -20,7 +21,20 @@ class MacroProblem(
      * wouldn't change anything, and all there is to do is let go of it.
      */
     val again: (() -> Unit)?,
-)
+) {
+    private val end = CompletableDeferred<Boolean>()
+
+    /**
+     * Waits for the end of it. True once it has been put right: what was tapped is in, or trying again found nothing left to do. A
+     * sheet that stayed open over it closes by that, since [MacroAppModel.problem] goes the same way however one ends. False when the
+     * person let go of it, and when something else is said in its place: trying again failed once more, or was refused.
+     */
+    suspend fun putRight(): Boolean = end.await()
+
+    internal fun ended(putRight: Boolean) {
+        end.complete(putRight)
+    }
+}
 
 /**
  * An answer that can be a refusal: a write to the log's with [MacroReceipt.canRetry], and a change to the plan's that's

@@ -385,6 +385,25 @@ extension MacroCoreSuites {
             #expect(try rate(app) == before * 0.7 && HandPlan.plan(app, at: sunday).check == nil, "lowered once")
         }
 
+        /// Used early on Sunday in New York, its plan not saved, and tried again on landing in Los Angeles, where it's still Saturday.
+        /// The newest check-in there is the week before's. None has been made since, so nothing has looked at the plan again.
+        @Test func aCheckTriedAgainWhereItsStillSaturdayIsFinished() throws {
+            let app = try HandPlan.gainingFast(own: false, through: 6)
+            _ = try HandPlan.plan(app)
+            let sunday = HandLog.at(0, 30, daysAgo: -6)
+            let check = try #require(try HandPlan.plan(app, at: sunday).check)
+            let before = try rate(app)
+            let action = UUID().uuidString
+            app.breakWrites(of: PhasePlan.self)
+            #expect(throws: MacroCoreError.self) { try HandPlan.start(app, check.id, action: action, at: sunday) }
+            app.mend()
+            let landed = sunday + 60_000
+            #expect(try HandLog.moment(landed, zone: "America/Los_Angeles").today == HandPlan.day(5))
+            #expect(try HandPlan.start(app, check.id, action: action, at: landed, zone: "America/Los_Angeles").result == "saved")
+            #expect(try rate(app) == before * 0.7 && app.unfinished.isEmpty)
+            #expect(try PlanStored(app).settings?.checkInPutAway == HandPlan.day(7), "the one it was found on")
+        }
+
         /// The plan was in on Saturday, so only what goes with it is left on Sunday, and it's for Saturday's check-in.
         @Test func aCheckWhoseSettingsAreLeftIsFinishedOnSunday() throws {
             let app = try HandPlan.gainingFast(own: false, through: 6)

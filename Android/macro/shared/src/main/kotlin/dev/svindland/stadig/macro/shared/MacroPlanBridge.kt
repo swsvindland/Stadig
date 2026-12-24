@@ -121,7 +121,7 @@ data object MacroPlanChange
  *
  * It may have failed with the plan in force, so the status is read again, and the page isn't left offering what's running. What it
  * had left is saved by trying again, and by nothing else: until then another tap finds nothing to do, which doesn't put it right.
- * Nor does an answer to another tap that what it was on is gone.
+ * Nor does a refusal of another tap. When the model has to say one, it's said first, and the failure with its Try again after it.
  */
 suspend fun MacroAppModel.startPlan(request: MacroPlanStart): BridgeResult<MacroPlanResult> =
     write(

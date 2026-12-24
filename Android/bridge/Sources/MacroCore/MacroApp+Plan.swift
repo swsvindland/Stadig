@@ -67,7 +67,7 @@ extension MacroApp {
         let (records, analysed) = try analysed(at: moment, settling: true)
         offers.follow(analysed.analysis, number: analyses, records, moment)
         let tap = PlansOnOffer.Tap(offer: request.offer, choice: request.choice)
-        if offers.started == tap { return .nothing }
+        if let started = offers.started, started.tap == tap, started.plan == records.plan?.id { return .nothing }
         let offer = offers.offer(request.offer)
         guard let analysis = analysed.analysis, analysis.recommendationIsReady else {
             // The page has no Start by an early look. One by a plan that was ready was tapped before the day or the numbers moved.
@@ -138,9 +138,10 @@ struct PlansOnOffer {
     /// Replan's, from the sheet being opened until a plan starts.
     private(set) var replan: Offer?
 
-    /// The tap that put the plan in force there, while it's the last change there was. The same one again has nothing to do. Any
-    /// other on an offer that's gone, another phase over the same one included, is for something that isn't in force.
-    private(set) var started: Tap?
+    /// The tap that put the plan in force there, while it's the last change there was, and that plan. The same one again has nothing
+    /// to do for as long as it's in force: it can also go without a change here, for a plan from another phone. Any other tap on an
+    /// offer that's gone, another phase over the same one included, is for something that isn't in force.
+    private(set) var started: (tap: Tap, plan: UUID)?
 
     /// The analysis they're from (`MacroApp.analyses`), and the plan then in force.
     private var analysis: Int?
@@ -168,7 +169,7 @@ struct PlansOnOffer {
         if plans.nextPlan == nil { next = nil }
         check = nil
         replan = nil
-        started = tap
+        started = tap.map { ($0, plan.id) }
     }
 
     /// Has the offers be those of the last analysis, the `number`th, which is for the moment's own day and zone.

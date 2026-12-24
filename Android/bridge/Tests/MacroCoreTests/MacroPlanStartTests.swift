@@ -368,6 +368,25 @@ extension MacroCoreSuites {
             #expect(try phase() == .maintenance)
         }
 
+        /// Whatever took the plan's place, a plan from another phone or an erase: what the tap started isn't in force any more.
+        @Test(arguments: [false, true]) func aStartedPlanThatsGoneHasChanged(replaced: Bool) throws {
+            let app = try HandPlan.app()
+            let offer = try #require(try HandPlan.plan(app).recommendation)
+            #expect(try HandPlan.start(app, offer.id, at: Self.tap).result == "saved")
+            #expect(try HandPlan.start(app, offer.id, at: Self.tap + 300).result == "nothing")
+            let started = try #require(try PlanStored(app).plans.first)
+            try app.database.delete(PhasePlan.self, ids: [started.id], now: date(Self.tap + 1_000))
+            if replaced {
+                var synced = HandPlan.made([(.maintenance, 4)], from: 0)
+                synced.updatedAt = date(Self.tap + 1_000)
+                try app.database.save([synced])
+            }
+            app.records = nil
+            let stored = try PlanStored(app)
+            #expect(try HandPlan.start(app, offer.id, at: Self.tap + 2_000).result == "changed")
+            #expect(try PlanStored(app).plans == stored.plans && stored.plans.count == (replaced ? 1 : 0))
+        }
+
         /// However many have come since.
         @Test func anOfferFromLongAgoHasChanged() throws {
             let app = try HandPlan.app()

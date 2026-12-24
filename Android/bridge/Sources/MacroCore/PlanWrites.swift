@@ -161,7 +161,10 @@ extension MacroApp {
         guard steps.left.contains(where: \.isThePlan) else { return false }
         // Makes the check-in when it's due and nothing has read since.
         let checkIns = try analysed(at: moment).records.checkIns
-        return CheckIns.newest(checkIns, today: moment.today)?.day != CheckIns.newest(checkIns, today: steps.day)?.day
+        guard let newest = CheckIns.newest(checkIns, today: moment.today)?.day else { return false }
+        // The day can go back too, on a flight west: the newest there is an older one, and nothing has looked since.
+        guard let found = CheckIns.newest(checkIns, today: steps.day)?.day else { return true }
+        return newest > found
     }
 
     /// Lets go of what earlier changes had left to save, which was for the plan and the targets as they were. Tried again, each is

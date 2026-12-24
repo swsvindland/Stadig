@@ -17,6 +17,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** What a refusal that nobody waited for is held by, so that something [about] the same that failed is held too. */
+private data class Refused(
+    val about: Any,
+)
+
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
 sealed interface MacroAppState {
     /** The first read, or a read again after a failure. Never onboarding: the app doesn't yet know. */
@@ -58,7 +63,10 @@ class MacroAppModel(
     private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
     val state: StateFlow<MacroAppState> = current.asStateFlow()
 
-    /** What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. */
+    /**
+     * What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. A refusal that nobody
+     * waited for is by a key of its own ([Refused]).
+     */
     private val unresolved = LinkedHashMap<Any, MacroProblem>()
     private val said = MutableStateFlow<MacroProblem?>(null)
 
@@ -94,28 +102,46 @@ class MacroAppModel(
      * Keeps [problem] as what there is to say, until [settle] is called with what it's about or the person dismisses it. The model
      * says its own failed reads and every [write] that failed or was refused.
      */
-    fun say(problem: MacroProblem) {
+    fun say(problem: MacroProblem) = hold(problem, key = problem.about)
+
+    private fun hold(
+        problem: MacroProblem,
+        key: Any,
+    ) {
         if (closed) return
-        unresolved.remove(problem.about)
-        unresolved[problem.about] = problem
+        unresolved.remove(key)?.takeIf { it !== problem }?.ended(putRight = false)
+        unresolved[key] = problem
         saySo()
     }
 
-    /** What was said about [about] is over: it has got through since, or nobody wants it any more. Whether there was anything. */
-    fun settle(about: Any): Boolean = (unresolved.remove(about) != null).also { if (it) saySo() }
+    /** What was said about [about] is over: it has got through since. Whether there was anything. */
+    fun settle(about: Any): Boolean = end(about, Refused(about), putRight = true)
+
+    private fun end(
+        vararg keys: Any,
+        putRight: Boolean,
+    ): Boolean {
+        val over = keys.mapNotNull(unresolved::remove)
+        over.forEach { it.ended(putRight) }
+        if (over.isNotEmpty()) saySo()
+        return over.isNotEmpty()
+    }
 
     /**
      * Does again what [problem] says failed, if it can be ([MacroProblem.again]). It's still said meanwhile, so a second failure isn't
      * taken for a success. A press that comes as the words change is for the ones it was made on: it does nothing once those are over.
      */
     fun tryAgain(problem: MacroProblem) {
-        if (!closed && unresolved[problem.about] === problem) problem.again?.invoke()
+        if (!closed && keyOf(problem) != null) problem.again?.invoke()
     }
 
     /** The person has let go of what [problem] says: it's never sent. What's out already can't be called back. */
     fun dismiss(problem: MacroProblem) {
-        if (unresolved[problem.about] === problem) settle(problem.about)
+        keyOf(problem)?.let { end(it, putRight = false) }
     }
+
+    /** What [problem] is held by, for as long as it is. */
+    private fun keyOf(problem: MacroProblem): Any? = unresolved.entries.find { it.value === problem }?.key
 
     private fun saySo() {
         said.value = unresolved.values.lastOrNull { it.tap != null } ?: unresolved.values.lastOrNull()
@@ -143,8 +169,8 @@ class MacroAppModel(
     private var closed = false
 
     /**
-     * Whether a debug launch's [debugSeed] failed. The state stays that failure until the app is launched again: a read would cover it
-     * with a store that isn't what the launch asked for, and the activity reads as it comes to the front.
+     * Whether a debug launch's [debugSeed] failed. The state stays that failure until the process ends, or another launch's seed works:
+     * a read would cover it with a store that isn't what the launch asked for, and the activity reads as it comes to the front.
      */
     private var seedFailed = false
 
@@ -282,6 +308,7 @@ class MacroAppModel(
      *
      * An answer without a receipt can be a [refusal] too. The caller gets it and says it, as a sheet that's still open does. The model
      * says it, with nothing to try again, where nobody else will: when it's what trying again came to, and when the caller has gone.
+     * A failure that can be tried again isn't lost to it: that's said next.
      *
      * For a call that's several writes, [halfWay] has the status read again when it fails, since some of them may be in, and
      * [putsRight] is whether an answer to a new tap is the end of what failed before. One to trying again is, unless it's a refusal.
@@ -324,7 +351,15 @@ class MacroAppModel(
                             } else if (refused != null) {
                                 if (again) say(MacroProblem(about, problem = null, tap, refused, again = null))
                             } else {
-                                val saidItFailed = (again || putsRight(result.value)) && settle(about)
+                                val saidItFailed =
+                                    when {
+                                        putsRight(result.value) -> settle(about)
+
+                                        // There was nothing left to do. That's no answer to a refusal of another tap.
+                                        again -> end(about, putRight = true)
+
+                                        else -> false
+                                    }
                                 if (answer != null && !answer.isSilent && (!answer.repeated || saidItFailed)) {
                                     newest.value = MacroNews(answer)
                                 }
@@ -344,11 +379,9 @@ class MacroAppModel(
             return sent.await()
         } catch (gone: CancellationException) {
             scope.launch {
-                val refused = (sent.await() as? BridgeResult.Ok)?.let { refusal(it.value) }
-                // What failed before and can still be tried again stays: nothing else saves what it left half done.
-                if (refused != null && unresolved[about]?.again == null) {
-                    say(MacroProblem(about, problem = null, tap, refused, again = null))
-                }
+                val refused = (sent.await() as? BridgeResult.Ok)?.let { refusal(it.value) } ?: return@launch
+                // Not in the place of what failed before: nothing but that one's Try again saves what it left half done.
+                hold(MacroProblem(about, problem = null, tap, refused, again = null), key = Refused(about))
             }
             throw gone
         }
