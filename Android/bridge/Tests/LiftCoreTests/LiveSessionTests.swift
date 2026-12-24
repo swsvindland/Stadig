@@ -121,6 +121,13 @@ extension LiftCoreSuites {
             return (app, screen)
         }
 
+        /// A session with its first set logged ten seconds in, and its file as it was then: put back, it's one that stayed.
+        static func logged(in folder: URL) throws -> (app: LiftApp, id: String, file: Data) {
+            let (app, start) = try started(in: folder)
+            _ = try send(app, request("log", set: try logger(start).setID), at: at(10))
+            return (app, try #require(start.live?.id), try Data(contentsOf: liveFile(folder)))
+        }
+
         static func finish(_ app: LiftApp, _ id: String, at millis: Int64, zone: String = oslo) throws -> FinishResult {
             let request = FinishRequest(sessionID: id, energy: 4, soreness: 1, joints: ["knee"])
             return try JSONDecoder().decode(
@@ -718,6 +725,75 @@ extension LiftCoreSuites {
             #expect(try Self.records(reopened).isEmpty && !FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
         }
 
+        /// Finished, and the app was closed before the file went. The session is over with what was answered, opened again at once or late.
+        @Test func aFinishedSessionWhoseFileStayedIsOver() throws {
+            for later in [Self.at(601), Self.at(10 + 7 * 3600)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, file) = try Self.logged(in: folder)
+                #expect(try Self.finish(app, id, at: Self.at(600)).summaryID == id)
+                let records = try Self.records(app)
+                #expect(records.count == 1 && records.first?.feedback == SessionFeedback(soreness: 1, jointPain: [.knee], energy: 4))
+                try file.write(to: Self.liveFile(folder))
+
+                let reopened = try Self.openApp(folder)
+                let screen = try Self.send(reopened, Self.request("show"), at: later)
+                #expect(screen.live == nil, "Running again at \(later)")
+                #expect(try Self.records(reopened) == records, "Saved again at \(later)")
+                #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+                // The app was closed before the finish was answered, so its summary hasn't been seen.
+                #expect(screen.ended == id && screen.status.summary == id)
+                // A finish from the page as it was: the summary, with nothing saved.
+                #expect(try Self.finish(reopened, id, at: later + 1000).summaryID == id)
+                #expect(try Self.records(reopened) == records)
+                let summary = try JSONDecoder().decode(
+                    SummaryScreen.self, from: Data(reopened.summaryJSON(sessionID: id, nowMillis: later + 2000, zoneID: Self.oslo).utf8))
+                #expect(summary.id == id && summary.minutes == 10 && summary.plannedSets == nil)
+                #expect(try Self.send(reopened, Self.request("show"), at: later + 3000).status.summary == nil)
+                let next = try Self.send(reopened, Self.request("start"), at: later + 4000)
+                #expect(next.live != nil && next.live?.id != id)
+            }
+        }
+
+        /// Closed late, and its file stayed then too: the record is left as it was saved, not saved again a moment newer.
+        @Test func aSessionClosedLateIsClosedOnce() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (_, id, file) = try Self.logged(in: folder)
+            let late = Self.at(10 + 7 * 3600)
+            let closing = try Self.openApp(folder)
+            #expect(try LiftAppTests.status(closing.statusJSON(nowMillis: late, zoneID: Self.oslo)).summary == id)
+            let records = try Self.records(closing)
+            try file.write(to: Self.liveFile(folder))
+
+            let reopened = try Self.openApp(folder)
+            #expect(try LiftAppTests.status(reopened.statusJSON(nowMillis: late + 60_000, zoneID: Self.oslo)).summary == id)
+            #expect(try Self.records(reopened) == records && records.count == 1)
+            #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+        }
+
+        /// Finished and then deleted, with its file still there: nothing of it comes back, not even when the clock was set back before
+        /// the finish, so that the file's last change is later than the deletion.
+        @Test func aDeletedSessionsFileBringsNothingBack() throws {
+            for (finished, later) in [(100, 101), (100, 10 + 7 * 3600), (5, 6), (5, 10 + 7 * 3600)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, file) = try Self.logged(in: folder)
+                #expect(try Self.finish(app, id, at: Self.at(finished)).summaryID == id)
+                let deleted = try #require(UUID(uuidString: id))
+                try app.delete(SessionRecord.self, ids: [deleted], now: Date(timeIntervalSince1970: Double(Self.at(finished)) / 1000))
+                try file.write(to: Self.liveFile(folder))
+
+                let reopened = try Self.openApp(folder)
+                let screen = try Self.send(reopened, Self.request("show"), at: Self.at(later))
+                #expect(screen.live == nil && screen.ended == nil && screen.status.summary == nil, "Finished at \(finished) s, opened at \(later) s")
+                #expect(try Self.records(reopened).isEmpty, "Finished at \(finished) s, opened at \(later) s")
+                #expect(!FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+                #expect(try Self.finish(reopened, id, at: Self.at(later + 1)).summaryID == nil)
+                #expect(try Self.records(reopened).isEmpty)
+            }
+        }
+
         @Test func theCallThatClosesASessionLeftOpenNamesItAsEnded() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer { try? FileManager.default.removeItem(at: folder) }
@@ -844,25 +920,30 @@ extension LiftCoreSuites {
             #expect(try Self.send(app, Self.request("log", set: set.setID), at: Self.at(5)).live?.dock.kind == "rest")
         }
 
-        @Test func aFailedRemovalKeepsTheSessionAndAFinishCanBeTriedAgain() throws {
+        /// The record is saved, so the session is over: were it still running, what was logged next would be in a file nobody reads again.
+        @Test func aFinishedSessionIsOverEvenWhenItsFileWontGo() throws {
             let folder = try TodayScreenTests.makeFolder()
             defer {
                 try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
                 try? FileManager.default.removeItem(at: folder)
             }
-            let (app, start) = try Self.started(in: folder)
-            let id = try #require(start.live?.id)
-            _ = try Self.send(app, Self.request("log", set: try Self.logger(start).setID), at: Self.at(1))
+            let (app, id, _) = try Self.logged(in: folder)
             try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
             try #require(!FileManager.default.isWritableFile(atPath: folder.path), "The folder is still writable (running as root?)")
-            #expect(Self.isStorageProblem { _ = try Self.finish(app, id, at: Self.at(100)) })
+            #expect(try Self.finish(app, id, at: Self.at(100)).summaryID == id)
+            #expect(app.live == nil && app.staleFileRemains)
+            let records = try Self.records(app)
+            #expect(records.count == 1)
+            #expect(FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
-            // The session is still running, and the retry finishes it once.
-            #expect(app.live?.id.uuidString == id)
-            let result = try Self.finish(app, id, at: Self.at(101))
-            #expect(result.summaryID == id)
-            #expect(try Self.records(app).count == 1)
-            #expect(app.live == nil)
+
+            // The app is closed here and opened again: over there too. And this handle's next call removes the file.
+            let file = try Data(contentsOf: Self.liveFile(folder))
+            #expect(try Self.send(try Self.openApp(folder), Self.request("show"), at: Self.at(101)).live == nil)
+            try file.write(to: Self.liveFile(folder))
+            #expect(try Self.finish(app, id, at: Self.at(102)).summaryID == id)
+            #expect(!app.staleFileRemains && !FileManager.default.fileExists(atPath: Self.liveFile(folder).path))
+            #expect(try Self.records(app) == records)
         }
 
         @Test func anInMemoryStoreHasNoLiveFile() throws {

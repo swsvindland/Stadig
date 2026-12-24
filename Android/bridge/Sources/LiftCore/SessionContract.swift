@@ -58,7 +58,7 @@ struct LiveSessionScreen: Codable, Equatable {
     var status: AppStatus
     /// Nil when no session is running.
     var live: LiveView?
-    /// The id of the kept session this call closed because it was left past the window: its summary is ready.
+    /// The id of the kept session this call closed because it was left past the window, or found finished already: its summary is ready.
     var ended: String?
     /// The correction that is open, with its numbers as they stand.
     var edit: EditView?

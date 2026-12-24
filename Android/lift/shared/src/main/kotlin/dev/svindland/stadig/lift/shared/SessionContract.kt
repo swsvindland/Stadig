@@ -158,7 +158,10 @@ data class LiveSessionScreen(
     val status: AppStatus,
     /** Null when no session is running. */
     val live: LiveView?,
-    /** The id of the kept session this call closed because it was left past the window: its summary is ready. */
+    /**
+     * The id of the kept session this call closed because it was left past the window, or found finished already: its summary
+     * is ready.
+     */
     val ended: String?,
     /** The correction that is open, with its numbers as they stand. */
     val edit: EditView?,
