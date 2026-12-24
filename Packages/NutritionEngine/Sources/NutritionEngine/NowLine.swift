@@ -10,11 +10,6 @@ public struct NowLine: Hashable, Sendable {
     /// As many foods as are worth looking through; the logger has the rest.
     public static let foodsAtMost = 10
 
-    /// How long a ranking stays right as the clock moves, where one is kept from an earlier analysis to make the line of. It's
-    /// the Android app's: it analyses after a write, not on every visit, and this is as long away as the iPhone counts as a new
-    /// visit. The iPhone ranks again whenever it recomputes, so it has no use for it.
-    public static let rankingLasts: TimeInterval = 10 * 60
-
     public init(meals: [NowLineMeal] = [], foods: [LogAgainItem] = []) {
         self.meals = meals
         self.foods = foods

@@ -164,6 +164,30 @@ extension MacroCoreSuites {
             #expect(try app.database.all(WeighIn.self).count == 1)
         }
 
+        /// The store has settings later than the clock says it is, which has been set back since: setup's go in over them all the same.
+        @Test func aFinishWithTheClockSetBackIsKept() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            var theirs = MacroSettings()
+            theirs.updatedAt = Self.date(Self.now + Self.day)
+            try app.database.save([theirs])
+            #expect(try Self.finish(app).onboarded)
+            let kept = try app.database.all(MacroSettings.self)
+            #expect(kept.map(\.onboardedAt) == [Self.date(Self.now)] && kept.map(\.updatedAt) == [Self.date(Self.now + Self.day + 1)])
+        }
+
+        /// The store keeps settings only a newer version of the app can read, whatever this one's stamp: without its own the person
+        /// hasn't set up, and has to be told so.
+        @Test func aFinishWhoseSettingsWerePassedOverFails() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            let row = BackupRecord(
+                kind: MacroSettings.kind, uuid: MacroSettings.singletonID, updatedAt: Self.date(Self.now - Self.day),
+                schemaVersion: MacroSettings.schemaVersion + 1, payload: Data(#"{"plates":1}"#.utf8), deleted: false)
+            let file = BackupFile(app: .macroTrack, created: row.updatedAt, records: [row])
+            try app.database.importBackup(SystemJSON.encoder().encode(file), app: .macroTrack)
+            #expect(throws: MacroCoreError.self) { try Self.finish(app) }
+            #expect(try !Self.status(app).onboarded)
+        }
+
         /// The settings say onboarded before the weigh-in is saved: a screen that left setup then would never save it.
         @Test func aWeighInThatFailedKeepsSetupOpen() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
@@ -312,6 +336,21 @@ extension MacroCoreSuites {
             #expect(try app.database.get(CheckIn.self, id: due.id) == made)
         }
 
+        /// The deletion is from a clock a day ahead, so the save from this one's is passed over too. The person goes on without that
+        /// day's check-in, and the day after has its own.
+        @Test func aCheckInDeletedByAClockAheadWaitsForIt() throws {
+            let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
+            try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1))
+            let due = SteadyEater.thisWeek
+            try app.database.save([due])
+            try app.database.delete(CheckIn.self, ids: [due.id], now: Self.date(Self.tuesday + Self.day))
+
+            #expect(try Self.status(app, Self.tuesday).onboarded)
+            #expect(try app.database.get(CheckIn.self, id: due.id) == nil && app.records?.checkIns.contains { $0.id == due.id } == false)
+            _ = try Self.status(app, Self.tuesday + Self.day)
+            #expect(app.records?.checkIns.last?.day == due.day.adding(days: 1))
+        }
+
         /// A managed cut in its fifth week, at the week's check-in: both change, in one step, and as iOS's `AppModel` has them.
         @Test func aManagedPlansChangeIsSavedWithTheCheckIn() throws {
             try withFolder { path in
@@ -409,7 +448,8 @@ extension MacroCoreSuites {
         @Test func eachDaysCheckInReplacesTheOthersOfItsDay() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let (_, new) = try replacing(app)
-            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let outcomes = try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            #expect(outcomes == Dictionary(uniqueKeysWithValues: new.saves.map { ($0.id, .written) }))
             let stored = try app.database.all(CheckIn.self)
             #expect(Set(stored.map(\.id)) == Set(new.saves.map(\.id)) && stored.allSatisfy(\.isOwn))
             #expect(try app.database.deletedIDs(CheckIn.self) == Set(new.deletes))
@@ -436,7 +476,8 @@ extension MacroCoreSuites {
             try app.database.save([theirs])
             try app.database.delete(CheckIn.self, ids: [theirs.id], now: Self.date(Self.now + Self.day))
 
-            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let outcomes = try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            #expect(outcomes == [new.saves[0].id: .notNewer, new.saves[1].id: .written], "whoever saved it can say so")
             let stored = try app.database.all(CheckIn.self)
             #expect(stored.filter { $0.day == Self.monday }.map(\.id) == [old[0].id])
             // Tomorrow's was taken, and has replaced both of its own.
@@ -453,7 +494,8 @@ extension MacroCoreSuites {
             theirs.updatedAt = Self.date(Self.now + Self.day)
             try app.database.save([theirs])
 
-            try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            let outcomes = try app.save(new, .init(nowMillis: Self.now, zoneID: Self.newYork))
+            #expect(outcomes == [new.saves[0].id: .notNewer, new.saves[1].id: .written], "whoever saved it can say so")
             let stored = try app.database.all(CheckIn.self)
             #expect(Set(stored.filter { $0.day == Self.monday }.map(\.id)) == [old[0].id, theirs.id])
             #expect(stored.first { $0.id == theirs.id } == theirs)

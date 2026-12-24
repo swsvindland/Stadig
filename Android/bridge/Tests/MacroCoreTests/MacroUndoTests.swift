@@ -103,8 +103,53 @@ extension MacroCoreSuites {
             theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
             try app.database.save([theirs])
             let early = try HandLog.undo(app, deleted.undo, at: HandLog.now + 1_000)
-            #expect(early.kind == "notSaved" && early.name == "Soup" && early.undo == nil)
+            #expect(early.kind == "notUndone" && early.foods == 1 && early.kcal == 0 && early.undo == nil)
             #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 120_000).kind == "undone")
+        }
+
+        /// The store has a later copy of one of the two.
+        @Test func anUndoOfSomeOfItSaysHowManyWerent() throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString, Self.eggs.id.uuidString])
+            var theirs = Self.soup
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
+            try app.database.save([theirs])
+            let undone = try HandLog.undo(app, deleted.undo, at: HandLog.now + 1_000)
+            #expect(undone.kind == "undone" && undone.foods == 1 && undone.unsaved == 1 && undone.of == nil)
+            #expect(try HandLog.day(app, HandLog.yesterday).summary.kcal == 520, "theirs is read, and is there")
+        }
+
+        /// Done at 23:59 and taken back at 00:01: it's of that action, and that action's day.
+        @Test func anUndoAfterMidnightIsOfTheDayBefore() throws {
+            let app = try HandLog.app([Self.soup])
+            let late = HandLog.at(23, 59)
+            let after = HandLog.at(0, 1, daysAgo: -1)
+            let logged = try HandLog.again(app, "food", [Self.soup.id.uuidString], at: late)
+            #expect(try HandLog.day(app, HandLog.today, at: after).summary.kcal == 310)
+            let undone = try HandLog.undo(app, logged.undo, at: after)
+            #expect(undone.kind == "undone" && undone.status.today == "2026-12-15")
+            #expect(try HandLog.stored(app) == [Self.soup])
+            #expect(try HandLog.day(app, HandLog.today, at: after).summary.kcal == 0)
+
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString], at: after)
+            #expect(try HandLog.undo(app, deleted.undo, at: after + 1_000).kind == "undone")
+            let back = try #require(try HandLog.stored(app).first)
+            #expect(back.day.iso == HandLog.yesterday && back.date == Self.soup.date)
+        }
+
+        /// Something else is saved before the Undo is tapped: a weigh-in, or a kind after which everything is read again.
+        @Test(arguments: [false, true]) func anUndoStandsThroughAnotherSave(readsAgain: Bool) throws {
+            let app = try HandLog.app([Self.soup, Self.eggs])
+            let deleted = try HandLog.delete(app, [Self.soup.id.uuidString])
+            let moment = try HandLog.moment(HandLog.now + 1_000)
+            if readsAgain {
+                try app.put([WaterLog(date: moment.now, day: moment.today, ml: 300, updatedAt: moment.now)], moment)
+            } else {
+                try app.put([WeighIn(date: moment.now, kg: 81.4, updatedAt: moment.now)], moment)
+            }
+            #expect(try HandLog.day(app, HandLog.yesterday, at: HandLog.now + 2_000).summary.kcal == 210)
+            #expect(try HandLog.undo(app, deleted.undo, at: HandLog.now + 3_000).kind == "undone")
+            #expect(try HandLog.day(app, HandLog.yesterday, at: HandLog.now + 4_000).summary.kcal == 520)
         }
 
         /// Past midnight and back again: the food is on the day it was on, though its time is another zone's.
@@ -116,7 +161,7 @@ extension MacroCoreSuites {
             var moved = soup
             moved.date = MacroAppTests.date(HandLog.at(1))
             moved.nutrients.kcal = 400
-            let receipt = try app.update([moved], as: "saved", try HandLog.moment())
+            let receipt = try app.update([moved], as: .saved, try HandLog.moment())
             #expect(receipt.kind == "saved" && receipt.name == "Soup" && receipt.foods == 1 && receipt.kcal == 400)
             let edited = try #require(try HandLog.stored(app).first)
             #expect(edited.day.iso == HandLog.today && edited.nutrients.kcal == 400 && edited.loggedAt == soup.updatedAt)
@@ -129,7 +174,7 @@ extension MacroCoreSuites {
 
         @Test func aFoodGoneMeanwhileIsntEdited() throws {
             let app = try HandLog.app([Self.soup])
-            #expect(try app.update([Self.eggs], as: "saved", try HandLog.moment()).kind == "nothing")
+            #expect(try app.update([Self.eggs], as: .saved, try HandLog.moment()).kind == "nothing")
             #expect(try HandLog.stored(app) == [Self.soup])
         }
 
@@ -145,6 +190,22 @@ extension MacroCoreSuites {
             #expect(app.records?.savedMeals == [back] && back.updatedAt > meal.updatedAt)
             back.updatedAt = meal.updatedAt
             #expect(back == meal)
+        }
+
+        /// A saved meal the store has a later copy of isn't brought back over it, and that's not a food that wasn't saved.
+        @Test func aMealTheStorePassedOverCanBeTriedAgain() throws {
+            let meal = SavedMeal(name: "The usual", from: [Self.soup, Self.eggs], updatedAt: Self.soup.date)
+            let app = try HandLog.app(meals: [meal])
+            let moment = try HandLog.moment()
+            try app.records(at: moment)
+            try app.delete(SavedMeal.self, ids: [meal.id], moment)
+            let token = app.actions.undoable(.meal(meal, past: MacroActions.past([meal.updatedAt], moment)))
+            var theirs = meal
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 60_000)
+            try app.database.save([theirs])
+            let early = try HandLog.undo(app, token, at: HandLog.now + 1_000)
+            #expect(early.kind == "notUndone" && early.foods == 2 && early.undo == nil)
+            #expect(try HandLog.undo(app, token, at: HandLog.now + 120_000).kind == "undone")
         }
     }
 }

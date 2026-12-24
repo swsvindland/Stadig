@@ -43,7 +43,7 @@ import java.util.UUID
  *   -Pandroid.testInstrumentationRunnerArguments.timings=1
  * ```
  *
- * The lines are the log's under [TAG], each with its p50, p95 and longest in milliseconds, then the same of Swift's own thread's
+ * The lines are the log's under [TAG], first whether the Swift was optimized, then each call's with its p50, p95 and longest in milliseconds, then the same of Swift's own thread's
  * processor time, which a busy Mac disturbs less. An emulator is quicker than a phone.
  */
 @RunWith(AndroidJUnit4::class)
@@ -86,6 +86,8 @@ class LogTimingTest {
             bridge(store) { measure(it) }
             measureTheOtherWrites(store)
         }
+        val optimized = runBlocking { optimized(store) }
+        Log.i(TAG, "$who · Swift is ${if (optimized) "optimized" else "NOT optimized: these times mean nothing"}")
         for ((call, times) in took) {
             Log.i(TAG, "$who · $call: ${line(times.map { it.wall })} · processor ${line(times.map { it.processor })}")
         }
@@ -153,6 +155,17 @@ class LogTimingTest {
             withContext(SwiftThread.dispatcher) { app.close() }
         }
     }
+
+    /** Whether OPTIMIZED=1 reached the library that was measured. */
+    private suspend fun optimized(store: String): Boolean =
+        withContext(SwiftThread.dispatcher) {
+            val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+            try {
+                app.use { it.debugIsOptimized() }
+            } finally {
+                app.close()
+            }
+        }
 
     /** A write by Swift's name for it, and the names of its three times. */
     private class Write(

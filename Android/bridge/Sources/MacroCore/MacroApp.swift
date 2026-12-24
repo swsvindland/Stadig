@@ -123,15 +123,20 @@ public final class MacroApp {
                 settings: try all(MacroSettings.self), weighIns: try all(WeighIn.self).filter { $0.id != setupsWeighIn },
                 today: moment.today, now: moment.now, timeZone: moment.zone)
             // Half done here, the store has a profile, and it's this setup's own: the person may have changed their answers since.
-            if let profile = setup.profile ?? (savedSettings ? answered : nil) { try save([ProfileRecord(profile)], moment) }
-            if let settings = setup.settings {
-                try save([settings], moment)
+            // A profile or a weight the store has later than this one, from a clock set back since, stands.
+            if let profile = setup.profile ?? (savedSettings ? answered : nil) { _ = try save([ProfileRecord(profile)], moment) }
+            if var settings = setup.settings {
+                // Past the store's copy, which these are made from: a clock set back since would have them passed over.
+                if let stored = try stamp(of: MacroSettings.self, id: settings.id) {
+                    settings.updatedAt = max(settings.updatedAt, stored.addingTimeInterval(0.001))
+                }
+                // Without these the person hasn't set up, and has to be told so.
+                guard try save([settings], moment)[settings.id] == .written else { throw .storage("Setup's settings weren't saved") }
                 savedSettings = true
             }
             if var weighIn = setup.weighIn {
                 weighIn.id = setupsWeighIn ?? weighIn.id
-                try save([weighIn], moment)
-                setupsWeighIn = weighIn.id
+                if try save([weighIn], moment)[weighIn.id] == .written { setupsWeighIn = weighIn.id }
             }
         }
         try analysed(at: moment, settling: true)
@@ -199,6 +204,10 @@ public final class MacroApp {
         var meals: [MealSuggestion]
         var at: Date
 
+        /// How long a ranking stays right as the clock moves: as long away as counts as a new visit to the Log tab, whose hour is
+        /// another. An analysis follows a write here, not every visit, so the Now row is mostly made of one from before.
+        static let lasts: TimeInterval = 10 * 60
+
         init(_ records: MacroRecords, _ moment: Moment) {
             let eaten = records.foodLog.eaten
             let around = records.entries(on: moment.today.adding(days: -1)...moment.today.adding(days: 1))
@@ -240,8 +249,8 @@ public final class MacroApp {
         return held
     }
 
-    /// The records and an analysis for the moment's own day and zone. Only the food may be newer than the analysis: with `settling`
-    /// it's made again for that too. Making it can save what it says is due.
+    /// The records and an analysis for the moment's own day and zone. Only food, a saved meal and a day's mark may be newer than the
+    /// analysis (`AnalysisDue.settle`): with `settling` it's made again for those too. Making it can save what it says is due.
     @discardableResult
     func analysed(at moment: Moment, settling: Bool = false) throws(MacroCoreError) -> (records: MacroRecords, analysed: Analysed) {
         let held = try records(at: moment)
@@ -279,7 +288,8 @@ public final class MacroApp {
                 plan, stored: try get(PhasePlan.self, id: plan.id), onboarded: state.onboarded, today: moment.today,
                 lifeModes: state.lifeModes)
         {
-            try save([moved], moment)
+            // Written or not, the store's is the one to go by.
+            _ = try save([moved], moment)
             state.plan = MacroReading.plan(try all(PhasePlan.self))
         }
 
@@ -294,25 +304,31 @@ public final class MacroApp {
         return (state, made)
     }
 
-    /// Saves the check-in and the managed plan's change `found` has due, and reads them back into `state`. Whether it saved any.
+    /// Saves the check-in and the managed plan's change `found` has due, and reads them back into `state`. Whether that changed
+    /// anything, which has to be analysed again.
     private func saveDue(_ found: MacroAnalysis, _ state: inout MacroRecords, _ moment: Moment) throws(MacroCoreError) -> Bool {
         var saved = false
         if var due = MacroUpkeep.dueCheckIn(found, plan: state.plan, onboarded: state.onboarded) {
-            // Stamped at the start of its day, it's older than a deletion made since: then it's saved from the clock.
-            if try save([due], moment)[due.id] != .written, try get(CheckIn.self, id: due.id) == nil {
+            var written = try save([due], moment)[due.id] == .written
+            // Stamped at the start of its day, it's older than a deletion made since: then it's saved from the clock. A deletion
+            // from a clock ahead of this one keeps it out until then, and it's due again the next time.
+            if !written, try get(CheckIn.self, id: due.id) == nil {
                 due.updatedAt = moment.now
-                try save([due], moment)
+                written = try save([due], moment)[due.id] == .written
             }
-            state.checkIns = MacroReading.checkIns(try all(CheckIn.self))
-            saved = true
+            // One passed over for a later copy brings that one in.
+            let stored = MacroReading.checkIns(try all(CheckIn.self))
+            saved = written || stored != state.checkIns
+            state.checkIns = stored
         }
         if found.managedUpdate != nil, let analysed = state.plan,
             let update = MacroUpkeep.managedUpdate(
                 found, analysed: analysed, stored: try get(PhasePlan.self, id: analysed.id), onboarded: state.onboarded)
         {
-            try save([update], moment)
-            state.plan = MacroReading.plan(try all(PhasePlan.self))
-            saved = true
+            let written = try save([update], moment)[update.id] == .written
+            let stored = MacroReading.plan(try all(PhasePlan.self))
+            saved = saved || written || stored != state.plan
+            state.plan = stored
         }
         return saved
     }
@@ -338,11 +354,20 @@ public final class MacroApp {
         }
     }
 
+    /// When the store's copy was written, a deletion's stamp included.
+    private func stamp<Record: StoredRecord>(of type: Record.Type, id: UUID) throws(MacroCoreError) -> Date? {
+        do {
+            return try database.stamp(of: type, id: id)
+        } catch {
+            throw MacroCoreError(error)
+        }
+    }
+
     // MARK: Writing
 
     /// Saves one batch, counts the write and has the held records follow it. A failed commit writes none of it, and isn't counted.
-    /// What the store did with each record, by id: one it passed over (`RecordOutcome`) isn't saved, and only this says so.
-    @discardableResult
+    /// What the store did with each record, by id: one it passed over (`RecordOutcome`) isn't saved, and only this says so, which
+    /// is why it can't be left unread.
     func save<Record: StoredRecord>(_ batch: [Record], _ moment: Moment) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         beforeSave?(Record.self)
         let outcomes: [UUID: RecordOutcome]
@@ -353,6 +378,8 @@ public final class MacroApp {
         }
         revision += 1
         follow(Record.self, saved: batch.filter { outcomes[$0.id] == .written }, deleted: [], moment)
+        // Passed over for a copy the held records may not have: they were read before it came.
+        if outcomes.values.contains(where: { $0 == .notNewer || $0 == .newerSchemaStored }) { stale = true }
         return outcomes
     }
 
@@ -371,14 +398,18 @@ public final class MacroApp {
     /// Saves check-ins a day at a time, each day's own first and the ones it replaces (`CheckInSaves`) deleted after, once the
     /// store says it wrote it. Stopped anywhere, no day is left without a check-in: a save that failed deletes nothing, and
     /// neither does one the store passed over, being older than its copy or its deletion of that id. Between the two writes a
-    /// day has both, and the new one, stamped later than what it replaces, is in force.
-    func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) {
+    /// day has both, and the new one, stamped later than what it replaces, is in force. What the store did with each day's, by id.
+    func save(_ checkIns: CheckInSaves, _ moment: Moment) throws(MacroCoreError) -> [UUID: RecordOutcome] {
         let stored = try all(CheckIn.self)
+        var outcomes: [UUID: RecordOutcome] = [:]
         for checkIn in checkIns.saves {
-            guard try save([checkIn], moment)[checkIn.id] == .written else { continue }
+            let outcome = try save([checkIn], moment)[checkIn.id]
+            outcomes[checkIn.id] = outcome
+            guard outcome == .written else { continue }
             let replaced = stored.filter { $0.day == checkIn.day && checkIns.deletes.contains($0.id) }.map(\.id)
             try delete(CheckIn.self, ids: replaced, moment)
         }
+        return outcomes
     }
 
     /// Deletes one batch and counts the write, as `save` does.

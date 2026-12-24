@@ -236,7 +236,7 @@ struct LeftOfTarget {
 }
 
 /// A number as a person reads it.
-private func whole(_ value: Double) -> Int { Int(value.rounded()) }
+private func whole(_ value: Double) -> Int { Int(whole: value) }
 
 /// Food still to come in whole calories, once there's half of one: less would be said as 0.
 private func worthSaying(_ kcal: Double) -> Int? { kcal >= 0.5 ? whole(kcal) : nil }

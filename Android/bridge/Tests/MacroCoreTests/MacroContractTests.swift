@@ -204,6 +204,13 @@ extension MacroCoreSuites {
                 ], against: "macro-plan-names.json")
         }
 
+        /// Every kind there is, under the names Kotlin reads and sends them by: its MacroContractTest holds the same two files to
+        /// `MacroReceipts` and `MacroAgain`.
+        @Test func theKindsMatchTheContract() throws {
+            try check(MacroReceiptKind.allCases.map(\.rawValue), against: "macro-receipt-kinds.json")
+            try check(MacroAgainKind.allCases.map(\.rawValue), against: "macro-again-kinds.json")
+        }
+
         @Test func theDebugSeedMatchesTheContract() throws {
             try check(MacroDebugSeed.contractPlanInPounds, against: "macro-debug-seed.json")
         }
@@ -247,7 +254,7 @@ extension MacroReceipt {
     /// `macro-receipt.json`, and Kotlin's fixture too. No action's receipt has every field; this one does, so that the file names
     /// them all.
     static let contractEveryField = MacroReceipt(
-        kind: "copied", name: "Greek yogurt", foods: 2, of: 3, meals: 1, kcal: 165, caffeine: 63, toDay: "2026-12-15",
+        kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63, toDay: "2026-12-15",
         toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2, weight: MacroWeight(text: "81.4", unit: "kg"), undo: 7, repeated: true,
         status: .contractOnboarded)
 
@@ -292,7 +299,7 @@ extension MacroLogDay {
         let analysis = try #require(app.analysed(at: moment).analysed.analysis)
         var own = OwnTargets.record(MacroTargets.grams(protein: 180, carbs: 210, fat: 60), analysis, today: moment.today)
         own.updatedAt = moment.now
-        try app.save([own], moment)
+        try app.put([own], moment)
         return try HandLog.day(app)
     }
 

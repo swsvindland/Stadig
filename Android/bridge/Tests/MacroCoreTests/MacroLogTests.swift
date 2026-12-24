@@ -85,6 +85,14 @@ enum HandLog {
     static func stored(_ app: MacroApp) throws -> [FoodEntry] { MacroReading.entries(try app.database.all(FoodEntry.self)) }
 }
 
+extension MacroApp {
+    /// Saves a test's records, all of which the store has to take.
+    func put<Record: StoredRecord>(_ records: [Record], _ moment: Moment) throws {
+        let outcomes = try save(records, moment)
+        #expect(outcomes.count == records.count && outcomes.values.allSatisfy { $0 == .written })
+    }
+}
+
 extension MacroDayItem {
     var foods: [String] { meal?.foods.map(\.name) ?? [] }
 }
@@ -190,12 +198,12 @@ extension MacroCoreSuites {
             try #require(day.items.map(\.kind) == ["hours", "held", "hours", "held", "hours"])
             #expect(day.items[1].timeMillis == HandLog.at(8, daysAgo: 1) && day.items[3].timeMillis == HandLog.at(12, daysAgo: 1))
             let oatmeal = MacroUsualMeal(
-                title: "Breakfast", timeMillis: HandLog.at(8, daysAgo: 1), sameAs: "2026-12-12", kcal: 320, name: "Oatmeal",
+                title: "Breakfast", timeMillis: HandLog.at(8, daysAgo: 1), sameAs: "2026-12-12", kcal: 320, name: "Oatmeal", fullName: "Oatmeal",
                 foods: [FoodMarker.of("Oatmeal")])
             #expect(day.items[1].usual == [oatmeal])
             let lunch = try #require(day.items[3].usual.first)
             #expect(lunch.title == "Lunch" && lunch.timeMillis == HandLog.at(12, 30, daysAgo: 1) && lunch.kcal == 550)
-            #expect(lunch.name == "Chicken and rice" && lunch.foods == ["🍗", "🍚"])
+            #expect(lunch.name == "Chicken and rice" && lunch.fullName == lunch.name && lunch.foods == ["🍗", "🍚"])
             #expect(day.catchUpAll == MacroCatchUpAll(meals: 2, kcal: 870))
             #expect(day.items.allSatisfy { $0.chips.isEmpty })
 
@@ -203,11 +211,12 @@ extension MacroCoreSuites {
             let alone = try HandLog.app((2...7).map { HandLog.food("Nuts, almonds", 400, at: HandLog.at(15, daysAgo: $0)) })
             let snack = try HandLog.day(alone, HandLog.yesterday)
             #expect(snack.items.flatMap(\.usual).map(\.name) == ["Almonds"] && snack.catchUpAll == nil)
+            #expect(snack.items.flatMap(\.usual).map(\.fullName) == ["Nuts, almonds"])
         }
 
         @Test func aDayMarkedDoneIsCaughtUp() throws {
             let app = try HandLog.app(Self.usualWeek())
-            try app.save([DayStatus(day: MacroAppTests.monday.adding(days: -1), state: .complete)], try HandLog.moment())
+            try app.put([DayStatus(day: MacroAppTests.monday.adding(days: -1), state: .complete)], try HandLog.moment())
             let day = try HandLog.day(app, HandLog.yesterday)
             #expect(day.items.map(\.kind) == ["hours"] && day.catchUpAll == nil)
         }
@@ -238,7 +247,7 @@ extension MacroCoreSuites {
             settings.logFirstHour = 11
             settings.logLastHour = 14
             settings.updatedAt = MacroAppTests.date(HandLog.now)
-            try app.save([settings], try HandLog.moment())
+            try app.put([settings], try HandLog.moment())
             let hours = try #require(try HandLog.day(app, HandLog.yesterday).items.first?.hours)
             #expect(hours.shown == (11...14).map { HandLog.at($0, daysAgo: 1) } && hours.earlier.count == 11 && hours.later.count == 9)
             #expect(hours.offered == [11, 12, 13].map { HandLog.at($0, daysAgo: 1) })
@@ -562,6 +571,20 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).map(\.name) == ["Yogurt"])
         }
 
+        /// The person is told that nothing was done, so nothing may have been: a call that wrote and then threw is a mistake in the
+        /// call, and stops a debug build.
+        @Test func workThatThrowsHasWrittenNothing() async {
+            await #expect(processExitsWith: .failure) {
+                let app = try HandLog.app()
+                let moment = try HandLog.moment()
+                // An error let out of here would be a failure of its own.
+                _ = try? app.once(UUID().uuidString, moment) { _ throws(MacroCoreError) -> MacroReceipt in
+                    _ = try app.log([HandLog.food("Eggs", 210, at: HandLog.now)], as: .foods, moment)
+                    throw .storage("after the write")
+                }
+            }
+        }
+
         @Test func anActionNeedsAnIdOfItsOwn() throws {
             let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
             let app = try HandLog.app([soup])
@@ -604,9 +627,69 @@ extension MacroCoreSuites {
 
             // Some of them: what was stored is counted, and out of how many.
             let some = try app.log([endless, HandLog.food("Eggs", 210, at: HandLog.now)], as: .foods, try HandLog.moment())
-            #expect(some.kind == "logged" && some.name == "Eggs" && some.foods == 1 && some.of == 2 && some.kcal == 210)
+            #expect(some.kind == "logged" && some.name == "Eggs" && some.foods == 1 && some.unsaved == 1 && some.kcal == 210)
             #expect(try HandLog.stored(app).map(\.name) == ["Eggs"])
             #expect(try HandLog.day(app).summary.kcal == 210)
+        }
+
+        /// Foods left out of a meal on purpose and those the store passed over are two things to say.
+        @Test func whatWasLeftOutIsntWhatWasntSaved() throws {
+            let app = try HandLog.app()
+            let moment = try HandLog.moment()
+            let eggs = HandLog.food("Eggs", 210, at: HandLog.now)
+            let toast = HandLog.food("Toast", 160, at: HandLog.now)
+            var endless = HandLog.food("Jam", 50, at: HandLog.now)
+            endless.nutrients.kcal = .infinity
+            func logged(_ foods: [FoodEntry], of: Int?) throws -> [Int?] {
+                let receipt = try app.log(foods, as: .meal("Breakfast", of: of), moment)
+                #expect(receipt.kind == "loggedMeal" && receipt.name == "Breakfast")
+                return [receipt.foods, receipt.of, receipt.unsaved]
+            }
+            #expect(try logged([eggs, toast], of: nil) == [2, nil, nil])
+            #expect(try logged([eggs, toast], of: 2) == [2, nil, nil], "all of it")
+            #expect(try logged([eggs, toast], of: 3) == [2, 3, nil])
+            #expect(try logged([eggs, endless], of: 2) == [1, nil, 1])
+            #expect(try logged([eggs, endless], of: 3) == [1, 3, 1])
+        }
+
+        /// A label read wrong. Kotlin's `Int` and a 32-bit phone's hold no more than this, and it has to be there to be deleted.
+        @Test func aNumberNoPhoneHoldsIsStillAFood() throws {
+            var label = HandLog.food("Label", 3e9, at: HandLog.at(12, 30, daysAgo: 1))
+            label.micros = ["caffeine": 5e9]
+            let app = try HandLog.app((2...7).map { HandLog.food("Feast", 3e9, at: HandLog.at(8, daysAgo: $0)) } + [label])
+            let most = 2_147_483_647
+            let logged = try HandLog.again(app, "food", [label.id.uuidString])
+            #expect(logged.kcal == most)
+            let today = try HandLog.day(app)
+            #expect(today.summary.kcal == most && today.items.compactMap(\.meal).map(\.kcal) == [most])
+            #expect(today.items.compactMap(\.meal).flatMap(\.foods).map(\.kcal) == [most])
+            #expect(today.items.flatMap(\.chips).allSatisfy { $0.kcal == most })
+            #expect(try HandLog.day(app, HandLog.yesterday).items.flatMap(\.usual).map(\.kcal) == [most])
+            #expect(try app.todayJSON(nowMillis: HandLog.now, zoneID: HandLog.newYork).contains("3000000000") == false)
+            #expect(try HandLog.delete(app, [today.items.compactMap(\.meal)[0].foods[0].id]).kcal == most)
+        }
+
+        /// The clock was an hour fast and has been put right. What was logged by it is for later until its time comes, what's logged
+        /// now is now's, and neither is lost.
+        @Test func foodLoggedAfterTheClockWasSetBackIsKept() throws {
+            let soup = HandLog.food("Soup", 310, at: HandLog.at(13, daysAgo: 1))
+            let app = try HandLog.app([soup])
+            let first = try HandLog.again(app, "food", [soup.id.uuidString])
+            #expect(try HandLog.day(app).summary.planned == nil)
+
+            // Set back, the clock has the food still to come, before anything else is written.
+            let right = HandLog.now - HandLog.hour
+            #expect(try HandLog.day(app, at: right).items.compactMap(\.meal).flatMap(\.foods).map(\.later) == [true])
+            let second = try HandLog.again(app, "food", [soup.id.uuidString], at: right)
+            #expect(second.kind == "logged" && second.status.revision == first.status.revision + 1)
+            #expect(try HandLog.stored(app).dropFirst().map { $0.date.wholeMilliseconds } == [right, HandLog.now])
+            let day = try HandLog.day(app, at: right)
+            #expect(day.summary.kcal == 620 && day.summary.planned == 310)
+            #expect(day.items.compactMap(\.meal).flatMap(\.foods).map(\.later) == [false, true])
+            #expect(try HandLog.settle(app, at: right).analysis > day.analysis - 1)
+            // Its Undo works by the clock as it is.
+            #expect(try HandLog.undo(app, second.undo, at: right).kind == "undone")
+            #expect(try HandLog.day(app, at: HandLog.now).summary.kcal == 310)
         }
 
         /// An edit made here loses to a later one that came from elsewhere, and says so.
@@ -620,7 +703,7 @@ extension MacroCoreSuites {
             try app.database.save([theirs])
             var mine = soup
             mine.nutrients.kcal = 400
-            let receipt = try app.update([mine], as: "saved", try HandLog.moment())
+            let receipt = try app.update([mine], as: .saved, try HandLog.moment())
             #expect(receipt.kind == "notSaved" && receipt.name == "Soup" && receipt.undo == nil)
             #expect(try HandLog.stored(app) == [theirs])
         }

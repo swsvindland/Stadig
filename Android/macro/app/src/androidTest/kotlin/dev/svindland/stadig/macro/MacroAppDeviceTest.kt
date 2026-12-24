@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.core.MacroApp
 import dev.svindland.stadig.macro.shared.MacroAgain
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
+import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -18,13 +20,24 @@ import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
 import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
+import dev.svindland.stadig.macro.shared.logAgain
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftHandle
 import dev.svindland.stadig.swift.SwiftThread
 import dev.svindland.stadig.swift.swiftCall
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -188,6 +201,43 @@ class MacroAppDeviceTest {
             }
         }
 
+    /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
+    @Test
+    fun aWriteThroughTheModel() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+                val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+                try {
+                    val model =
+                        withContext(Dispatchers.Main) {
+                            MacroAppModel(bridge, { NOW }, MutableStateFlow(OSLO), checkZone = {}, scope)
+                        }
+
+                    suspend fun ready(until: (MacroAppStatus) -> Boolean) =
+                        withTimeout(READY_MILLIS) {
+                            model.state
+                                .filterIsInstance<MacroAppState.Ready>()
+                                .map { it.status }
+                                .first(until)
+                        }
+                    val before = ready { true }
+                    val day = bridge.logDay(MacroLogRequest(day = null, visit = model.logVisit), NOW, OSLO).ok()
+                    val chip = day.items.flatMap { it.chips }.first { it.kind == MacroNowChips.FOOD }
+                    val tap =
+                        MacroAgainRequest(newAction(), null, model.logVisit, MacroAgain.CHIP, listOf(chip.id), null)
+
+                    val receipt = model.logAgain(tap, chip.name).ok()
+                    assertEquals(before.revision + 1, receipt.status.revision)
+                    assertEquals(receipt, withTimeout(READY_MILLIS) { model.news.filterNotNull().first() }.receipt)
+                    val settled = ready { it.analysis > before.analysis }
+                    assertEquals(receipt.status.copy(analysis = before.analysis + 1), settled)
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+
     private fun MacroLogDay.foods(): List<MacroFoodRow> = items.flatMap { it.meal?.foods.orEmpty() }
 
     private fun newAction() = UUID.randomUUID().toString()
@@ -249,6 +299,9 @@ class MacroAppDeviceTest {
         const val NOW = 1_797_066_000_000L
         const val OSLO = "Europe/Oslo"
         const val TODAY = "2026-12-12"
+
+        /** Long enough for an emulator on a busy Mac. */
+        const val READY_MILLIS = 30_000L
 
         /** A person with a year of log, for whom no catalog is needed. */
         val YEAR_OF_LOG =

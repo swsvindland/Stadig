@@ -6,19 +6,13 @@ import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -48,6 +42,10 @@ sealed interface MacroAppState {
  * the time it is read: a phone that slept through a flight still has the old one here, and reading the status can save a
  * check-in, which for a day read in the old zone would be the wrong day's. [scope] is the application's (the main thread's):
  * the model's own state is touched only from it, and Swift's calls hop to SwiftThread inside the bridge.
+ *
+ * A status is never replaced by an older one, and nothing here checks: Swift's one thread answers a call at a time in the order
+ * they were asked, the answers come back to [scope]'s one thread in that order, and each is published where it's received, with
+ * nothing to wait for in between. A bridge with two threads, or a wait put before a publication, would need the check.
  */
 class MacroAppModel(
     private val bridge: MacroAppBridge,
@@ -59,27 +57,88 @@ class MacroAppModel(
     private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
     val state: StateFlow<MacroAppState> = current.asStateFlow()
 
-    private val readProblems = MutableSharedFlow<BridgeProblem>(extraBufferCapacity = PROBLEMS_BUFFER)
+    /** What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. */
+    private val unresolved = LinkedHashMap<Any, MacroProblem>()
+    private val said = MutableStateFlow<MacroProblem?>(null)
 
     /**
-     * A read that failed while the app was [MacroAppState.Ready]: the state stays Ready, and the problem is sent here once for
-     * whichever screen is showing to say.
-     */
-    val problems: SharedFlow<BridgeProblem> = readProblems.asSharedFlow()
-
-    private val written = Channel<MacroOutcome>(OUTCOMES_BUFFER, BufferOverflow.DROP_OLDEST)
-
-    /**
-     * What every write came to, once each and in order, for the app's one line at the bottom to say: whichever page asked, and
-     * whether or not it's still there. A sheet that closes on Save would otherwise take a failure, or the Undo, with it. The page
-     * that asked gets its answer too, to close or to stay open by, and says nothing itself.
+     * What there is to say of what failed while the app was [MacroAppState.Ready]: the newest of what wasn't saved, else what wasn't
+     * read. The state stays Ready, and this stays until it's put right or dismissed: it's kept here, so it outlives the page that
+     * asked and a rotation. It's another [MacroProblem] each time something fails, and when the same fails again.
      *
-     * One collector: each outcome goes to whoever collects first, and waits while nobody does (a rotation).
+     * The words name one thing ("Couldn't save Oats"), so [tryAgain] and [dismiss] are for that one, and another that failed is said
+     * after it. The root says it; the page that asked has its answer too, to stay open by, and says nothing itself.
      */
-    val outcomes: Flow<MacroOutcome> = written.receiveAsFlow()
+    val problem: StateFlow<MacroProblem?> = said.asStateFlow()
+
+    private val newest = MutableStateFlow<MacroNews?>(null)
+
+    /**
+     * What the last write that has something to say did, with what takes it back. It stays until the root has [shown] it or its Undo
+     * is taken, so a rotation doesn't lose the Undo, and a newer one takes its place.
+     */
+    val news: StateFlow<MacroNews?> = newest.asStateFlow()
+
+    /** The root has said [news] for as long as it does. Newer ones that have come meanwhile stay. */
+    fun shown(news: MacroNews) {
+        newest.compareAndSet(news, null)
+    }
+
+    /** The Undo with [token] has been taken: the receipt that offered it is over, without waiting for the answer. */
+    internal fun undoTaken(token: Int) {
+        newest.update { if (it?.receipt?.undo == token) null else it }
+    }
+
+    /**
+     * Keeps [problem] as what there is to say, until [settle] is called with what it's about or the person dismisses it. The model
+     * says its own failed reads and every failed [write].
+     */
+    fun say(problem: MacroProblem) {
+        if (closed) return
+        unresolved.remove(problem.about)
+        unresolved[problem.about] = problem
+        saySo()
+    }
+
+    /** What was said about [about] is over: it has got through since, or nobody wants it any more. Whether there was anything. */
+    fun settle(about: Any): Boolean = (unresolved.remove(about) != null).also { if (it) saySo() }
+
+    /**
+     * Does again what [problem] says failed. It's still said meanwhile, so a second failure isn't taken for a success. A press that
+     * comes as the words change is for the ones it was made on: it does nothing once those are over.
+     */
+    fun tryAgain(problem: MacroProblem) {
+        if (!closed && unresolved[problem.about] === problem) problem.again()
+    }
+
+    /** The person has let go of what [problem] says: it's never sent. What's out already can't be called back. */
+    fun dismiss(problem: MacroProblem) {
+        if (unresolved[problem.about] === problem) settle(problem.about)
+    }
+
+    private fun saySo() {
+        said.value = unresolved.values.lastOrNull { it.tap != null } ?: unresolved.values.lastOrNull()
+    }
+
+    /**
+     * Which visit to the Log tab this is ([MacroLogRequest.visit]). It's counted here because Swift holds the Now row's chips by it
+     * for as long as this model lives: a page's own count would start again with the page, and find the morning's chips under the
+     * number they were taken for.
+     */
+    var logVisit: Int = 1
+        private set
+
+    /** The Log tab has been left, or the app has gone to the background: the Now row is taken again for the hour it is then. */
+    fun endLogVisit() {
+        logVisit += 1
+    }
 
     private var reading = false
     private var readAgain = false
+
+    /** Whether someone other than the clock asked for the next read: its problem is said, whatever the read before it did. */
+    private var asked = false
+    private var lastReadWorked = true
     private var closed = false
 
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
@@ -87,7 +146,7 @@ class MacroAppModel(
     private val watchingTheZone: Job
 
     /** The analysis waiting for the writes to stop; null once it's under way. */
-    private var settling: Job? = null
+    private var analysing: Job? = null
 
     init {
         refresh()
@@ -103,6 +162,11 @@ class MacroAppModel(
      * ends, so a zone that changed meanwhile is never missed.
      */
     fun refresh() {
+        asked = true
+        read()
+    }
+
+    private fun read() {
         if (closed) return
         if (reading) {
             readAgain = true
@@ -128,17 +192,43 @@ class MacroAppModel(
         // holding it keeps what it showed.
         if (closed) return
         readIn = id
-        val answer = bridge.status(clock(), id).asState()
-        if (!closed) show(answer)
+        val byTheClock = !asked
+        asked = false
+        show(bridge.status(clock(), id), byTheClock)
     }
 
-    private fun show(answer: MacroAppState) {
-        // A read that fails once the app is Ready keeps what it knows: the screens show it, and one of them says the problem.
-        if (answer is MacroAppState.Failed && current.value is MacroAppState.Ready) {
-            readProblems.tryEmit(answer.problem)
-        } else {
-            current.value = answer
+    /**
+     * What a read or an analysis answered. One that fails once the app is Ready leaves what it knows, which the screens show, and is
+     * a [problem]. A store that goes on failing is said once, and not each minute [byTheClock], until a read works again.
+     */
+    private fun show(
+        answer: BridgeResult<MacroAppStatus>,
+        byTheClock: Boolean,
+    ) {
+        if (closed) return
+        when (answer) {
+            is BridgeResult.Ok -> {
+                ready(answer.value)
+            }
+
+            is BridgeResult.Failed -> {
+                val alreadySaid = byTheClock && !lastReadWorked
+                lastReadWorked = false
+                if (current.value !is MacroAppState.Ready) {
+                    current.value = MacroAppState.Failed(answer.problem)
+                } else if (!alreadySaid) {
+                    say(MacroProblem(STATUS, answer.problem, tap = null, again = ::refresh))
+                }
+            }
         }
+    }
+
+    /** [status] is the newest there is, from a read or with what a call saved: a read that failed before it is over either way. */
+    private fun ready(status: MacroAppStatus) {
+        if (closed) return
+        current.value = MacroAppState.Ready(status)
+        lastReadWorked = true
+        settle(STATUS)
     }
 
     /**
@@ -150,12 +240,6 @@ class MacroAppModel(
         return zone.filterNotNull().first()
     }
 
-    private fun BridgeResult<MacroAppStatus>.asState(): MacroAppState =
-        when (this) {
-            is BridgeResult.Ok -> MacroAppState.Ready(value)
-            is BridgeResult.Failed -> MacroAppState.Failed(problem)
-        }
-
     /**
      * Reads the status on each whole minute of the clock until the caller's scope ends: Swift says what today is, so midnight or
      * a clock set by hand reaches the screens within a minute with the app open, and food logged for later counts once its time
@@ -165,7 +249,7 @@ class MacroAppModel(
     suspend fun followTheClock(): Nothing {
         while (true) {
             delay(MINUTE_MILLIS - Math.floorMod(clock(), MINUTE_MILLIS))
-            if (current.value !is MacroAppState.Failed) refresh()
+            if (current.value !is MacroAppState.Failed) read()
         }
     }
 
@@ -179,14 +263,18 @@ class MacroAppModel(
 
     /**
      * Sends a [call] that writes: a tap that logs, deletes or undoes, or a sheet's Save. Its answer has the status after it
-     * ([status]), which is the state from then on; a failure leaves the state as it was. Either goes to [outcomes]: the answer's
-     * [receipt], if it has one, unless the action was answered before and it's been said, or that [tap] failed.
+     * ([status]), which is the state from then on, and its [receipt], if it has one with something to say, is the [news]. A failure
+     * leaves the state as it was, and that [tap] is the [problem] until a write [about] the same gets through or the person lets go
+     * of it. Trying again makes the same [call], which has its action's id in it: only that sends an id twice.
+     *
+     * An action answered before has been said, unless its answer was lost on the way and all that was said is that it failed.
      *
      * It runs in the model's own scope, and the caller only waits for it, as [completeOnboarding] does: what was tapped is done,
      * shown and said even when the screen it was tapped on has gone. The analysis follows once the writes have stopped for
      * [SETTLE_MILLIS], one for all of them.
      */
     internal suspend fun <T> write(
+        about: Any,
         tap: MacroTap,
         status: (T) -> MacroAppStatus,
         receipt: (T) -> MacroReceipt?,
@@ -195,37 +283,39 @@ class MacroAppModel(
         scope
             .async {
                 // One that was waiting goes after this write instead, whatever comes of it.
-                val waiting = settling?.isActive == true
-                settling?.cancel()
+                val waiting = analysing?.isActive == true
+                analysing?.cancel()
                 val result = ask(call)
                 if (!closed) {
                     when (result) {
                         is BridgeResult.Ok -> {
-                            current.value = MacroAppState.Ready(status(result.value))
+                            ready(status(result.value))
+                            val saidItFailed = settle(about)
                             val receipt = receipt(result.value)
-                            if (receipt != null && !receipt.repeated) written.trySend(MacroOutcome.Done(receipt))
+                            if (receipt != null && !receipt.isSilent && (!receipt.repeated || saidItFailed)) {
+                                newest.value = MacroNews(receipt)
+                            }
                         }
 
                         is BridgeResult.Failed -> {
-                            written.trySend(MacroOutcome.Failed(tap, result.problem))
+                            val again: () -> Unit = { scope.launch { write(about, tap, status, receipt, call) } }
+                            say(MacroProblem(about, result.problem, tap, again))
                         }
                     }
-                    if (result is BridgeResult.Ok || waiting) settleSoon()
+                    if (result is BridgeResult.Ok || waiting) analyseSoon()
                 }
                 result
             }.await()
 
-    private fun settleSoon() {
-        settling?.cancel()
-        settling =
+    private fun analyseSoon() {
+        analysing?.cancel()
+        analysing =
             scope.launch {
                 delay(SETTLE_MILLIS)
                 // It goes through from here: a write made meanwhile has one of its own after it.
-                settling = null
+                analysing = null
                 val id = knownZone()
-                if (closed) return@launch
-                val answer = bridge.settle(clock(), id).asState()
-                if (!closed) show(answer)
+                if (!closed) show(bridge.settle(clock(), id), byTheClock = false)
             }
     }
 
@@ -245,7 +335,7 @@ class MacroAppModel(
         scope
             .async {
                 val result = ask { nowMillis, zoneId -> completeOnboarding(answers, nowMillis, zoneId) }
-                if (result is BridgeResult.Ok && !closed) current.value = MacroAppState.Ready(result.value)
+                if (result is BridgeResult.Ok) ready(result.value)
                 result
             }.await()
 
@@ -278,8 +368,10 @@ class MacroAppModel(
      */
     suspend fun debugSeed(seed: MacroDebugSeed) {
         val id = knownZone()
-        val answer = bridge.debugSeed(seed, clock(), id).asState()
-        if (!closed) current.value = answer
+        when (val seeded = bridge.debugSeed(seed, clock(), id)) {
+            is BridgeResult.Ok -> ready(seeded.value)
+            is BridgeResult.Failed -> failed(seeded.problem)
+        }
     }
 
     private fun failed(problem: BridgeProblem) {
@@ -290,15 +382,14 @@ class MacroAppModel(
     fun close() {
         closed = true
         watchingTheZone.cancel()
-        settling?.cancel()
+        analysing?.cancel()
         SwiftThread.scope.launch { bridge.close() }
     }
 }
 
-private const val PROBLEMS_BUFFER = 8
+/** What a failed read of the status is about. */
+private val STATUS = Any()
 
-/** More than are made while the app's line is being made again; past it the oldest goes, whose Undo has passed. */
-private const val OUTCOMES_BUFFER = 8
 private const val MINUTE_MILLIS = 60_000L
 
 /** How long after the last write the analysis goes: longer than between two quick taps, and too short to be seen waiting. */

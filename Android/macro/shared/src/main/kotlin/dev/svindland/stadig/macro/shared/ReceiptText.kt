@@ -8,18 +8,14 @@ import java.util.Locale
  * Swift's ([MacroReceipt]). `locale` is the phone's, for numbers.
  */
 object ReceiptText {
-    /** What a write came to: its receipt's line, or that it couldn't be done. */
-    fun line(
-        outcome: MacroOutcome,
-        strings: Strings,
-        locale: Locale,
-    ): String? =
-        when (outcome) {
-            is MacroOutcome.Done -> line(outcome.receipt, strings, locale)
-            is MacroOutcome.Failed -> failed(outcome.tap, strings)
-        }
+    /**
+     * The kinds with nothing to say, since the page shows it: an Undo that brought all of it back, and nothing done. A kind that's
+     * neither here nor in [line] still needs its words, and ReceiptTextTest lists those.
+     */
+    val SILENT = setOf(MacroReceipts.UNDONE, MacroReceipts.NOTHING)
 
-    private fun failed(
+    /** That what was tapped wasn't done: "Couldn't save Oats". */
+    fun failed(
         tap: MacroTap,
         strings: Strings,
     ): String {
@@ -40,8 +36,26 @@ object ReceiptText {
         any: Int,
     ): String = if (name == null) get(any) else get(one, name)
 
-    /** "Logged Greek yogurt · 165 kcal". Null when there's nothing to say: nothing was done, or it was an Undo. */
+    /**
+     * "Logged Greek yogurt · 165 kcal", and how many the store passed over when it took only some. Null when there's nothing to
+     * say.
+     */
     fun line(
+        receipt: MacroReceipt,
+        strings: Strings,
+        locale: Locale,
+    ): String? {
+        val unsaved = receipt.unsaved ?: return done(receipt, strings, locale)
+        if (receipt.kind == MacroReceipts.UNDONE) {
+            val all = receipt.foods + unsaved
+            return strings.plural(R.plurals.receipt_not_undone_foods, all, unsaved, all)
+        }
+        val done = done(receipt, strings, locale) ?: return null
+        val not = strings.plural(R.plurals.receipt_not_saved_foods, unsaved, unsaved)
+        return strings.get(R.string.receipt_some_not_saved, done, not)
+    }
+
+    private fun done(
         receipt: MacroReceipt,
         strings: Strings,
         locale: Locale,
@@ -57,6 +71,11 @@ object ReceiptText {
 
             MacroReceipts.DELETED -> {
                 named(receipt, R.string.receipt_deleted, R.plurals.receipt_deleted_foods, strings)
+            }
+
+            // As when Swift couldn't answer ([failed]).
+            MacroReceipts.NOT_UNDONE -> {
+                strings.get(R.string.receipt_not_undone)
             }
 
             MacroReceipts.NOT_SAVED -> {
@@ -79,17 +98,17 @@ object ReceiptText {
         val name = receipt.name
         val meals = receipt.meals
         return when {
-            // Some weren't saved: that's the news, whatever they were.
-            of != null -> {
-                strings.plural(R.plurals.receipt_logged_some, of, foods, of, amount)
-            }
-
             receipt.kind == MacroReceipts.LOGGED_AGAIN -> {
                 strings.plural(R.plurals.receipt_logged_again, foods, foods, amount)
             }
 
             meals != null -> {
                 strings.plural(R.plurals.receipt_logged_meals, meals, meals, amount)
+            }
+
+            // Some of the meal was left out on purpose. The store may have passed over more of it, which is said after.
+            name != null && of != null -> {
+                strings.get(R.string.receipt_logged_part, name, foods, of, amount)
             }
 
             name != null -> {
@@ -126,3 +145,7 @@ object ReceiptText {
         return strings.get(one, name)
     }
 }
+
+/** Whether it has nothing to say ([ReceiptText.SILENT]). An Undo that brought only some of it back does. */
+internal val MacroReceipt.isSilent: Boolean
+    get() = kind in ReceiptText.SILENT && unsaved == null

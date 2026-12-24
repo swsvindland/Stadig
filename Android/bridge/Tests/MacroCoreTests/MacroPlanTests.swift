@@ -247,7 +247,7 @@ extension MacroCoreSuites {
             var settings = try #require(try app.database.all(MacroSettings.self).first)
             settings.showAllMacros = false
             settings.updatedAt = MacroAppTests.date(Self.evening)
-            try app.save([settings], try HandLog.moment(Self.evening))
+            _ = try app.save([settings], try HandLog.moment(Self.evening))
             let targets = try #require(try HandPlan.plan(app, at: HandLog.at(20, daysAgo: -6)).targets)
             #expect(!targets.allMacros && targets.protein != nil && targets.carbs == nil && targets.fat == nil)
             let next = try #require(targets.nextWeek)
@@ -325,7 +325,7 @@ extension MacroCoreSuites {
             answers.weightText = ""
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try MacroAppTests.finish(app, answers, HandLog.at(9, daysAgo: 8))
-            try app.save([HandPlan.made([(.cut, 8)], from: 0)], try HandLog.moment())
+            _ = try app.save([HandPlan.made([(.cut, 8)], from: 0)], try HandLog.moment())
             #expect(try HandPlan.plan(app).targets?.trend == MacroTrend(kind: "none"))
         }
 
@@ -404,7 +404,7 @@ extension MacroCoreSuites {
             let app = try sample()
             let offer = try #require(try HandPlan.plan(app, at: Self.evening).recommendation)
             let analyses = app.analyses
-            try app.save([HandLog.food("Soup", 400, at: Self.evening)], try HandLog.moment(Self.evening))
+            _ = try app.save([HandLog.food("Soup", 400, at: Self.evening)], try HandLog.moment(Self.evening))
             _ = try HandLog.settle(app, at: Self.evening)
             #expect(app.analyses == analyses + 1)
             #expect(try HandPlan.plan(app, at: Self.evening).recommendation == offer)
@@ -416,7 +416,7 @@ extension MacroCoreSuites {
         @Test func foodThatMovesThePlanMakesAnother() throws {
             let app = try sample()
             let offer = try #require(try HandPlan.plan(app, at: Self.evening).recommendation)
-            try app.save([HandLog.food("Feast", 6_000, at: HandLog.at(18, daysAgo: 1))], try HandLog.moment(Self.evening))
+            _ = try app.save([HandLog.food("Feast", 6_000, at: HandLog.at(18, daysAgo: 1))], try HandLog.moment(Self.evening))
             _ = try HandLog.settle(app, at: Self.evening)
             let after = try #require(try HandPlan.plan(app, at: Self.evening).recommendation)
             #expect(after.id != offer.id && after.kind == offer.kind)
@@ -432,7 +432,7 @@ extension MacroCoreSuites {
             _ = try HandPlan.plan(app, at: Self.evening)
             _ = try HandPlan.plan(app, at: Self.evening + 60_000)
             #expect(app.offers.workedOut == 1, "once for an analysis")
-            try app.save([HandLog.food("Soup", 400, at: Self.evening)], try HandLog.moment(Self.evening))
+            _ = try app.save([HandLog.food("Soup", 400, at: Self.evening)], try HandLog.moment(Self.evening))
             _ = try HandLog.settle(app, at: Self.evening)
             #expect(app.offers.workedOut == 1)
             _ = try HandPlan.plan(app, at: Self.evening)
@@ -468,7 +468,7 @@ extension MacroCoreSuites {
             #expect(try HandPlan.replan(app, held: offer.id, at: Self.evening + 60_000) == offer)
             #expect(app.offers.workedOut == worked, "nothing was planned again")
             // Food logged from another page meanwhile, and the sheet turned once more.
-            try app.save([HandLog.food("Soup", 400, at: Self.evening)], try HandLog.moment(Self.evening))
+            _ = try app.save([HandLog.food("Soup", 400, at: Self.evening)], try HandLog.moment(Self.evening))
             _ = try HandLog.settle(app, at: Self.evening)
             #expect(try HandPlan.replan(app, held: offer.id, at: Self.evening) == offer)
         }
@@ -487,7 +487,7 @@ extension MacroCoreSuites {
             var profile = try #require(app.records?.profile)
             profile.goals = [.stronger]
             profile.updatedAt = MacroAppTests.date(Self.now)
-            try app.save([ProfileRecord(profile)], try HandLog.moment())
+            _ = try app.save([ProfileRecord(profile)], try HandLog.moment())
             let after = try #require(try HandPlan.replan(app, held: offer.id))
             #expect(after.id != offer.id && after.goals == "For Stronger, from today.")
         }
@@ -497,7 +497,7 @@ extension MacroCoreSuites {
             let offer = try #require(try HandPlan.replan(app))
             var other = HandPlan.made([(.maintenance, 4)], from: 0, goals: [.leaner])
             other.updatedAt = MacroAppTests.date(Self.now + 1)
-            try app.save([other], try HandLog.moment(Self.now + 2))
+            _ = try app.save([other], try HandLog.moment(Self.now + 2))
             _ = try HandPlan.plan(app, at: Self.now + 2)
             #expect(app.records?.plan?.id == other.id && app.offers.offer(offer.id) == nil)
         }

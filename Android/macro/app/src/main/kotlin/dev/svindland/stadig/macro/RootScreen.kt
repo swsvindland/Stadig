@@ -39,10 +39,13 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
+import dev.svindland.stadig.macro.shared.ReceiptText
+import dev.svindland.stadig.macro.shared.undo
 import dev.svindland.stadig.swift.BridgeProblem
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -73,17 +76,6 @@ private fun RootContent(
     arguments: LaunchArguments,
     state: MacroAppState,
 ) {
-    // A read that fails while the app is open is said over what is already there, with Try again. The model's problems have no
-    // replay, so this collects from the first frame, whatever the state.
-    val snackbar = remember { SnackbarHostState() }
-    val words = stringResource(R.string.root_read_problem)
-    val again = stringResource(R.string.try_again)
-    LaunchedEffect(model) {
-        model.problems.collectLatest {
-            val result = snackbar.showSnackbar(words, actionLabel = again, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) model.refresh()
-        }
-    }
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         when (state) {
             MacroAppState.Opening -> {
@@ -104,16 +96,67 @@ private fun RootContent(
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) { data ->
-            Snackbar(
-                data,
-                modifier = Modifier.testTag("root.snackbar"),
-                containerColor = Ink.text.resolve(),
-                contentColor = Ink.ground.resolve(),
-                actionColor = Ink.ground.resolve(),
-            )
+        Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) {
+            News(model)
+            Problems(model)
         }
     }
+}
+
+/**
+ * What the last write did, with its Undo, whichever page asked. The model holds it until it has been said here, so a screen made
+ * again says it again, and a newer one takes its place.
+ */
+@Composable
+private fun News(model: MacroAppModel) {
+    val snackbar = remember { SnackbarHostState() }
+    val strings = strings()
+    val locale = LocalConfiguration.current.locales[0]
+    val undo = stringResource(R.string.root_undo)
+    LaunchedEffect(model, strings, locale) {
+        model.news.collectLatest { news ->
+            if (news == null) return@collectLatest
+            val token = news.receipt.undo
+            val words = ReceiptText.line(news.receipt, strings, locale)
+            val action = undo.takeIf { token != null }
+            val result = words?.let { snackbar.showSnackbar(it, action, duration = SnackbarDuration.Long) }
+            if (result == SnackbarResult.ActionPerformed && token != null) model.undo(token) else model.shown(news)
+        }
+    }
+    MessageHost(snackbar, "root.news")
+}
+
+/** What failed while the app was open: over what is already there, until it's put right or let go of. */
+@Composable
+private fun Problems(model: MacroAppModel) {
+    val snackbar = remember { SnackbarHostState() }
+    val strings = strings()
+    val unread = stringResource(R.string.root_read_problem)
+    val again = stringResource(R.string.try_again)
+    LaunchedEffect(model, strings) {
+        model.problem.collectLatest { problem ->
+            if (problem == null) return@collectLatest
+            val words = problem.tap?.let { ReceiptText.failed(it, strings) } ?: unread
+            val result = snackbar.showSnackbar(words, again, withDismissAction = true, SnackbarDuration.Indefinite)
+            if (result == SnackbarResult.ActionPerformed) model.tryAgain(problem) else model.dismiss(problem)
+        }
+    }
+    MessageHost(snackbar, "root.problem")
+}
+
+@Composable
+private fun MessageHost(
+    snackbar: SnackbarHostState,
+    testTag: String,
+) = SnackbarHost(snackbar) { data ->
+    Snackbar(
+        data,
+        modifier = Modifier.testTag(testTag),
+        containerColor = Ink.text.resolve(),
+        contentColor = Ink.ground.resolve(),
+        actionColor = Ink.ground.resolve(),
+        dismissActionContentColor = Ink.ground.resolve(),
+    )
 }
 
 /**

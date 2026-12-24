@@ -24,7 +24,7 @@ protocol MacroAnswer {
 }
 
 extension MacroReceipt: MacroAnswer {
-    var wrote: Bool { kind != "nothing" && kind != "notSaved" }
+    var wrote: Bool { MacroReceiptKind(rawValue: kind)?.wrote ?? false }
 
     func again(with status: MacroAppStatus) -> MacroReceipt {
         var receipt = self
@@ -97,7 +97,15 @@ extension MacroApp {
             }
             return answer.again(with: status(moment))
         }
-        let answer = try work(held)
+        let before = revision
+        let answer: Answer
+        do throws(MacroCoreError) {
+            answer = try work(held)
+        } catch {
+            // The person is told that nothing was done, and may do it again.
+            assert(revision == before, "\(call) wrote and then threw")
+            throw error
+        }
         if answer.wrote { actions.keep(answer, to: id, sentTo: call) }
         return answer
     }

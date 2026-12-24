@@ -39,6 +39,18 @@ extension MacroApp {
         return BridgeJSON.string(status(moment))
     }
 
+    /// Whether this Swift was compiled as a release's is, which the timings say beside their numbers: they mean nothing otherwise, and
+    /// DEBUG doesn't tell, since a build to measure with has it too. An assertion's condition is only worked out in one that isn't.
+    public func debugIsOptimized() -> Bool {
+        var optimized = true
+        assert(
+            {
+                optimized = false
+                return true
+            }())
+        return optimized
+    }
+
     /// For the timings (`LogTimingTest`), until these have calls of their own: saves a weigh-in at the moment ("weighIn"), or marks
     /// yesterday finished and then partly logged by turns ("mark"), as those calls will. Returns the status, as a write does.
     public func debugSave(_ kind: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
@@ -46,12 +58,12 @@ extension MacroApp {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let held = try records(at: moment)
         switch kind {
-        case "weighIn": try save([WeighIn(date: moment.now, kg: 82, updatedAt: moment.now)], moment)
+        case "weighIn": _ = try save([WeighIn(date: moment.now, kg: 82, updatedAt: moment.now)], moment)
         case "mark":
             let day = moment.today.adding(days: -1)
             let state: DayState = held.dayStatus.first { $0.day == day }?.state == .complete ? .partial : .complete
             if let mark = DayStateEdit.change(to: state, on: day, today: moment.today, now: moment.now, stored: held.dayStatus)?.save {
-                try save([mark], moment)
+                _ = try save([mark], moment)
             }
         default: throw .invalidRequest("There's no saving a '\(kind)'")
         }
@@ -61,6 +73,9 @@ extension MacroApp {
         #endif
     }
 
+    /// Saves what a debug launch fills an empty store with: there's nothing in it for a record to be passed over for.
+    private func fill<Record: StoredRecord>(_ records: [Record], _ moment: Moment) throws(MacroCoreError) { _ = try save(records, moment) }
+
     private func saveSample(_ arguments: MacroDebugSeed, _ moment: Moment) throws(MacroCoreError) {
         let options = SampleEater.Options(
             units: arguments.imperial ? UnitPreference(weight: .lb, length: .inch) : UnitPreference(weight: .kg, length: .cm),
@@ -69,12 +84,12 @@ extension MacroApp {
         let sample = SampleEater.sample(profile: nil, today: moment.today, now: moment.now, calendar: moment.calendar, options: options) {
             foods.entry($0, grams: $1, at: $2)
         }
-        try save([ProfileRecord(sample.profile)], moment)
-        try save([sample.settings], moment)
-        try save(sample.entries, moment)
-        try save(sample.weighIns, moment)
-        try save(sample.statuses, moment)
-        try save(sample.savedMeals, moment)
+        try fill([ProfileRecord(sample.profile)], moment)
+        try fill([sample.settings], moment)
+        try fill(sample.entries, moment)
+        try fill(sample.weighIns, moment)
+        try fill(sample.statuses, moment)
+        try fill(sample.savedMeals, moment)
     }
 
     /// `-seedPlan`: starts the plan recommended, as choosing it on Plan does on iOS.
@@ -89,8 +104,8 @@ extension MacroApp {
             storedPlans: try all(PhasePlan.self), current: read.plan, checkIns: try all(CheckIn.self), settings: read.settings,
             today: moment.today, now: moment.now)
         try delete(PhasePlan.self, ids: start.replacedPlans, moment)
-        try save([start.plan], moment)
-        try save(start.checkIns, moment)
+        try fill([start.plan], moment)
+        _ = try save(start.checkIns, moment)
         try putAwayTheWeeksCheckIn(start.settings, moment)
     }
 
@@ -102,13 +117,13 @@ extension MacroApp {
         if read.plan != nil {
             var own = OwnTargets.record(coach, analysis, today: moment.today)
             own.updatedAt = moment.now
-            try save(CheckInSaves.own(own, stored: try all(CheckIn.self)), moment)
+            _ = try save(CheckInSaves.own(own, stored: try all(CheckIn.self)), moment)
             try putAwayTheWeeksCheckIn(read.settings, moment)
         } else if let start = read.settings.assessmentStart {
             // As if set at onboarding, so the assessment ran under them.
             var own = OwnTargets.record(coach, on: start, expenditure: analysis.maintenance.formula, plan: nil)
             own.updatedAt = moment.now
-            try save([own], moment)
+            try fill([own], moment)
         }
     }
 
@@ -119,18 +134,18 @@ extension MacroApp {
         let history = LongHistory(years: years, now: moment.now, calendar: moment.calendar)
         var settings = history.settings
         settings.id = MacroSettings.singletonID
-        try save([ProfileRecord(history.profile)], moment)
-        try save([settings], moment)
-        try save([history.plan], moment)
-        try save(history.entries, moment)
-        try save(history.weighIns, moment)
-        try save(history.statuses, moment)
-        try save(history.checkIns, moment)
-        try save(history.supplements, moment)
-        try save(history.supplementLogs, moment)
-        try save(history.water, moment)
-        try save(history.fasts, moment)
-        try save(history.savedMeals, moment)
+        try fill([ProfileRecord(history.profile)], moment)
+        try fill([settings], moment)
+        try fill([history.plan], moment)
+        try fill(history.entries, moment)
+        try fill(history.weighIns, moment)
+        try fill(history.statuses, moment)
+        try fill(history.checkIns, moment)
+        try fill(history.supplements, moment)
+        try fill(history.supplementLogs, moment)
+        try fill(history.water, moment)
+        try fill(history.fasts, moment)
+        try fill(history.savedMeals, moment)
         #else
         throw .invalidRequest("This build has no long history: it needs DEBUG")
         #endif
@@ -150,14 +165,14 @@ extension MacroApp {
             foods.append(food("Chicken salad", kcal: 480, on: day, at: 12, 30))
             foods.append(food("Pasta bake", kcal: 720, on: day, at: 19, 0))
         }
-        try save(foods, moment)
+        try fill(foods, moment)
     }
 
     /// `-seedToday`: breakfast, lunch and the afternoon's snacks as yesterday's were, so an evening has dinner left to fit.
     private func eatToday(_ moment: Moment) throws(MacroCoreError) {
         let yesterday = moment.today.adding(days: -1)
         let eaten = MacroReading.entries(try all(FoodEntry.self)).filter { $0.day == yesterday }
-        try save(SampleEater.today(like: eaten, today: moment.today, now: moment.now, calendar: moment.calendar), moment)
+        try fill(SampleEater.today(like: eaten, today: moment.today, now: moment.now, calendar: moment.calendar), moment)
     }
 
     /// Saves `settings` with the week's check-in put away: the one the store holds now, after whatever was just saved.
@@ -165,6 +180,6 @@ extension MacroApp {
         var settings = settings
         settings.checkInPutAway = CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: moment.today)
         settings.updatedAt = moment.now
-        try save([settings], moment)
+        try fill([settings], moment)
     }
 }
