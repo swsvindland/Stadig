@@ -50,6 +50,7 @@ import dev.svindland.stadig.lift.session.PainNeedsResult
 import dev.svindland.stadig.lift.session.RatingMenu
 import dev.svindland.stadig.lift.session.SectionEyebrow
 import dev.svindland.stadig.lift.session.SheetHeading
+import dev.svindland.stadig.lift.session.holdStep
 import dev.svindland.stadig.lift.shared.Bounds
 import dev.svindland.stadig.lift.shared.CheckInScreen
 import dev.svindland.stadig.lift.shared.CheckInText
@@ -93,6 +94,7 @@ internal fun CheckInSheet(sheets: TodaySheetsViewModel) {
         state,
         TAG,
         onClose = sheets::close,
+        step = { screen -> screen.tests.map { it.holdStep } },
         foot = { screen ->
             CorrectionSave(
                 screen = TAG,

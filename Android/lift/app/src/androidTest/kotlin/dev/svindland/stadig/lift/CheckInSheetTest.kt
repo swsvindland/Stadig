@@ -1,7 +1,15 @@
 package dev.svindland.stadig.lift
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.svindland.stadig.lift.shared.CheckInDraftView
 import dev.svindland.stadig.lift.shared.CheckInRequest
 import dev.svindland.stadig.lift.shared.TodaySheet
@@ -81,6 +89,88 @@ class CheckInSheetTest {
         host.waitFor("checkIn.problem", shown = false)
     }
 
+    /** What was held takes less room than the clock and its Stop did, and "It hurt" comes up under the finger. */
+    @Test
+    fun aDoubleTapOnStopIsntPain() {
+        host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
+        host.tap("checkIn.deepSquatHold.start")
+        host.waitFor("checkIn.deepSquatHold.clock")
+        rule.onNodeWithTag("checkIn.deepSquatHold.stop").performScrollTo()
+        rule.doubleTapInPlace("checkIn.deepSquatHold.stop", within = "checkIn.sheet") {
+            host.exists("checkIn.deepSquatHold.held")
+        }
+        assertFalse("The second tap said it hurt", host.isOn("checkIn.deepSquatHold.hurt"))
+        assertTrue("And started it again", host.exists("checkIn.deepSquatHold.held"))
+        // A moment later it's a tap as any other.
+        host.tap("checkIn.deepSquatHold.hurt")
+        host.waitUntil("It hurt") { host.isOn("checkIn.deepSquatHold.hurt") }
+    }
+
+    /** Stop comes up where Start was, or near it. */
+    @Test
+    fun aDoubleTapOnStartIsntAHoldOfNothing() {
+        host.page(open = TodaySheet.CheckIn, onThePhonesClock = true)
+        host.waitFor("checkIn.deepSquatHold.start")
+        rule.onNodeWithTag("checkIn.deepSquatHold.hurt").performScrollTo()
+        rule.doubleTap("checkIn.deepSquatHold.start", under = "checkIn.deepSquatHold.stop") {
+            host.exists("checkIn.deepSquatHold.stop")
+        }
+        assertTrue("It runs", host.exists("checkIn.deepSquatHold.clock"))
+    }
+
+    /** The menu has gone by the second tap, which lands on what it was over. */
+    @Test
+    fun aDoubleTapOnAnOptionTapsNothingUnderIt() {
+        host.page(open = TodaySheet.CheckIn)
+        host.waitFor("checkIn.toeTouch")
+        rule.onNodeWithTag("checkIn.toeTouch.hurt").performScrollTo()
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("checkIn.toeTouch").performClick()
+        host.waitFor("checkIn.toeTouch.2")
+        rule.doubleTap("checkIn.toeTouch.2", under = "checkIn.toeTouch.hurt") { !host.exists("checkIn.toeTouch.2") }
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+        assertFalse("The second tap said it hurt", host.isOn("checkIn.toeTouch.hurt"))
+    }
+
+    /** A menu on its way out is still there to be tapped, on another of its options. */
+    @Test
+    fun aMenuThatIsGoingPicksNothingMore() {
+        host.page(open = TodaySheet.CheckIn)
+        host.tap("checkIn.toeTouch")
+        host.waitFor("checkIn.toeTouch.2")
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("checkIn.toeTouch.2").performClick()
+        rule.mainClock.advanceTimeBy(32)
+        assertTrue("It's still on its way out", host.exists("checkIn.toeTouch.1"))
+        rule.onNodeWithTag("checkIn.toeTouch.1").performClick()
+        rule.mainClock.autoAdvance = true
+        host.waitFor("checkIn.toeTouch.1", shown = false)
+        assertEquals(listOf("Reach", "Ankles"), rule.rowWords("checkIn.toeTouch").words)
+    }
+
+    /** Each test and the benchmark is a part of its own to go to: their "It hurt" and "Result" sound alike. */
+    @Test
+    fun itsPartsAreHeadings() {
+        host.page(open = TodaySheet.CheckIn)
+        host.waitFor("checkIn.toeTouch")
+        val headings =
+            rule
+                .onAllNodes(isHeading() and hasAnyAncestor(hasTestTag("checkIn.sheet")))
+                .fetchSemanticsNodes()
+                .map { node ->
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        .orEmpty()
+                        .joinToString { it.text }
+                }
+        assertEquals("The page's own and seven parts: $headings", 8, headings.size)
+        assertTrue(
+            "They are $headings",
+            headings.containsAll(listOf("TOE TOUCH", "DEEP SQUAT HOLD", "CONDITIONING BENCHMARK")),
+        )
+    }
+
     @Test
     fun aRecreateKeepsTheClockRunning() {
         host.launch("-sheet", "checkIn")
@@ -155,6 +245,21 @@ class CheckInSheetTest {
         assertEquals("5400.5" to "bike12min", typed.text to typed.benchmark)
         assertEquals(5400.5, saved().benchmarkValue)
         assertTrue(saved().recordTime)
+    }
+
+    /** Try again is a Save too: what's in the field goes ahead of it. */
+    @Test
+    fun tryAgainTakesTheNumberStillBeingTyped() {
+        host.page(open = TodaySheet.CheckIn)
+        pickBenchmark("Bike12min")
+        type("5400")
+        host.bridge.failing = { it is CheckInRequest && it.save }
+        host.tap("checkIn.save")
+        host.waitFor("checkIn.problem")
+        type("5600")
+        host.tap("checkIn.retry")
+        host.waitFor("checkIn.sheet", shown = false)
+        assertEquals(5600.0, saved().benchmarkValue)
     }
 
     /** A Norwegian phone's number has a comma, and is written back with one. */

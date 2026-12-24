@@ -77,6 +77,7 @@ internal fun RecoveryPrompt(
     ModalBottomSheet(
         onDismissRequest = { closing.dismissed(onPutAway) },
         sheetState = closing.state,
+        sheetGesturesEnabled = closing.takesGestures,
         containerColor = Ink.surface.resolve(),
     ) {
         Column(

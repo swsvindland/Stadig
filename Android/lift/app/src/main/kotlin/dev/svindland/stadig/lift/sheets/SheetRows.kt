@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSwitch
 import dev.svindland.stadig.design.LocalAccent
@@ -210,6 +211,7 @@ internal fun <T> OptionsMenu(
     onPick: (T) -> Unit,
     onClose: () -> Unit,
 ) {
+    if (open) CoversThePage()
     DropdownMenu(expanded = open, onDismissRequest = onClose, containerColor = Ink.surface.resolve()) {
         for ((value, words) in options) {
             val on = value == selected
@@ -225,9 +227,12 @@ internal fun <T> OptionsMenu(
                             ),
                     )
                 },
+                // On its way out it's still there to be tapped, a little smaller, with another option where the picked one was.
                 onClick = {
-                    onPick(value)
-                    onClose()
+                    if (open) {
+                        onPick(value)
+                        onClose()
+                    }
                 },
                 modifier = Modifier.testTag(optionTag(value)).semantics { this.selected = on },
             )

@@ -406,6 +406,7 @@ class SessionPageTest {
         waitFor("mobilityTest.ratings")
         assertFalse("The buttons are the menu's instead", exists("mobilityTest.rating0"))
         assertUncut("session.instructions")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("mobilityTest.hurt").performScrollTo().performClick()
         waitFor("mobilityTest.needsResult")
         for (tag in listOf(
@@ -417,12 +418,14 @@ class SessionPageTest {
         )) {
             assertUncut(tag)
         }
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("mobilityTest.ratings").performScrollTo().performClick()
         waitFor("mobilityTest.ratings.2")
         rule.onNodeWithTag("mobilityTest.ratings.2").performClick()
         rule.waitUntil(timeoutMillis = 10_000) { words("mobilityTest.ratings") == "Result, Mostly clean" }
         assertUncut("mobilityTest.ratings")
         // The dash takes the pick back.
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("mobilityTest.ratings").performClick()
         waitFor("mobilityTest.ratings.none")
         rule.onNodeWithTag("mobilityTest.ratings.none").performClick()
@@ -434,10 +437,12 @@ class SessionPageTest {
         hostPage(fontScale = 2f, sessionAt = "mobility-hold")
         waitFor("mobilityTest.start")
         assertUncut("mobilityTest.start")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("mobilityTest.start").performScrollTo().performClick()
         waitFor("mobilityTest.clock")
         assertUncut("mobilityTest.clock")
         assertUncut("mobilityTest.stop")
+        rule.letADoubleTapPass()
         rule.onNodeWithTag("mobilityTest.stop").performScrollTo().performClick()
         waitFor("mobilityTest.held")
         for (tag in listOf("mobilityTest.held", "mobilityTest.again", "mobilityTest.save")) assertUncut(tag)

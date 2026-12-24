@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import dev.svindland.stadig.design.CoversThePage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.ignoringSecondTap
@@ -248,6 +249,7 @@ internal fun PickerDialog(
     enabled: Boolean = true,
     picker: @Composable () -> Unit,
 ) {
+    CoversThePage()
     BasicAlertDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
             val density = LocalDensity.current

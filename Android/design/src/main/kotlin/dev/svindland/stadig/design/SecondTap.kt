@@ -1,6 +1,13 @@
 package dev.svindland.stadig.design
 
 import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -50,6 +57,27 @@ private data class SecondTapElement(
         properties["step"] = step
         properties["fromTheFirst"] = fromTheFirst
     }
+}
+
+/**
+ * The menus and pickers that open over a page and close with the tap that picks. The second tap of that one lands on whatever row they
+ * were over, so the page holds what's in it by [gone] ([ignoringSecondTap]'s step), and gives them this through [LocalCovers].
+ */
+@Stable
+class Covers {
+    /** How many have gone since the page came up. */
+    var gone by mutableIntStateOf(0)
+        internal set
+}
+
+/** The page's own [Covers]; null where it doesn't hold taps back. */
+val LocalCovers = staticCompositionLocalOf<Covers?> { null }
+
+/** Goes in a menu or a picker, for as long as it's over the page. */
+@Composable
+fun CoversThePage() {
+    val covers = LocalCovers.current
+    DisposableEffect(covers) { onDispose { if (covers != null) covers.gone++ } }
 }
 
 /** Before any touch, and far enough from the least there is that the time since then can be told. */

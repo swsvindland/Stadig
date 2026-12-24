@@ -164,6 +164,21 @@ class ActivityLogSheetTest {
         host.waitFor("logActivity.when.clock", shown = false)
     }
 
+    /** The clock's OK is the last there is, and what it was over is under the finger. */
+    @Test
+    fun aDoubleTapOnTheHourTapsNothingUnderIt() {
+        host.page(open = now)
+        host.waitFor("logActivity.minutes.up")
+        val before = rule.drawn("logActivity.sheet")
+        host.tap("logActivity.when")
+        host.tap("logActivity.when.ok")
+        host.waitFor("logActivity.when.clock")
+        rule.doubleTap("logActivity.when.ok", under = "logActivity.minutes.up") {
+            !host.exists("logActivity.when.clock")
+        }
+        assertEquals("The second tap made it longer", before, rule.drawn("logActivity.sheet"))
+    }
+
     @Test
     fun aDoubleTapLogsOnce() {
         host.page(open = now)

@@ -15,7 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,10 +31,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.LocalCovers
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -73,43 +78,50 @@ internal fun MobilityTestDock(
             painful = painful,
         ),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Eyebrow(
-            logger.testBest?.let { stringResource(R.string.test_eyebrow_best, it) }
-                ?: stringResource(R.string.test_eyebrow),
-            modifier = Modifier.testTag("$TAG.heading"),
-        )
-        when {
-            test.timed -> {
-                HoldControls(
-                    test,
-                    TAG,
-                    onStart = { tap(SessionActions.TEST_START) },
-                    onStop = { tap(SessionActions.TEST_STOP) },
-                )
-            }
+    val covers = remember { Covers() }
+    CompositionLocalProvider(LocalCovers provides covers) {
+        Column(
+            // The second tap of a double tap on Stop would land on "It hurt", which comes up where Stop was.
+            Modifier.ignoringSecondTap(listOf(logger.setID, test.holdStep, covers.gone)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Eyebrow(
+                logger.testBest?.let { stringResource(R.string.test_eyebrow_best, it) }
+                    ?: stringResource(R.string.test_eyebrow),
+                modifier = Modifier.testTag("$TAG.heading"),
+            )
+            when {
+                test.timed -> {
+                    HoldControls(
+                        test,
+                        TAG,
+                        onStart = { tap(SessionActions.TEST_START) },
+                        onStop = { tap(SessionActions.TEST_STOP) },
+                    )
+                }
 
-            // One row at large text, where the buttons would push the page off the screen.
-            largeText() -> {
-                RatingMenu(stringResource(R.string.test_result), test, "$TAG.ratings", stacks = false) {
-                    tap(SessionActions.TEST_RATE, place = it)
+                // One row at large text, where the buttons would push the page off the screen.
+                largeText() -> {
+                    RatingMenu(stringResource(R.string.test_result), test, "$TAG.ratings", stacks = false) {
+                        tap(SessionActions.TEST_RATE, place = it)
+                    }
+                }
+
+                else -> {
+                    RatingButtons(test) { tap(SessionActions.TEST_RATE, place = it) }
                 }
             }
-
-            else -> {
-                RatingButtons(test) { tap(SessionActions.TEST_RATE, place = it) }
+            HurtRow(test, "$TAG.hurt") { tap(SessionActions.TEST_HURT, painful = it) }
+            PainNeedsResult(test, "$TAG.needsResult")
+            // A hold's one button is its clock's until there's something to save.
+            if (!test.timed || test.heldSeconds != null) {
+                InkButton(
+                    stringResource(R.string.test_save),
+                    enabled = test.hasResult,
+                    testTag = "$TAG.save",
+                    onClick = { tap(SessionActions.TEST_SAVE) },
+                )
             }
-        }
-        HurtRow(test, "$TAG.hurt") { tap(SessionActions.TEST_HURT, painful = it) }
-        PainNeedsResult(test, "$TAG.needsResult")
-        // A hold's one button is its clock's until there's something to save.
-        if (!test.timed || test.heldSeconds != null) {
-            InkButton(
-                stringResource(R.string.test_save),
-                enabled = test.hasResult,
-                testTag = "$TAG.save",
-                onClick = { tap(SessionActions.TEST_SAVE) },
-            )
         }
     }
 }
