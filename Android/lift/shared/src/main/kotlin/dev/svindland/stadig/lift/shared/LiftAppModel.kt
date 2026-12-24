@@ -382,6 +382,24 @@ class LiftAppModel(
         return bridge.liveBar(clock(), zoneId)
     }
 
+    /** Progress, with its changes over [range], "month" or "year", as [plan]. */
+    suspend fun progress(range: String): BridgeResult<ProgressScreen> {
+        val zoneId = knownZone()
+        return bridge.progress(range, clock(), zoneId)
+    }
+
+    /** Your shape, with its changes over [range] as [progress]'s, as [plan]. */
+    suspend fun shape(range: String): BridgeResult<ShapeScreen> {
+        val zoneId = knownZone()
+        return bridge.shape(range, clock(), zoneId)
+    }
+
+    /** The page of the score [stat], "endurance", "agility" or "discipline", as [plan]. */
+    suspend fun score(stat: String): BridgeResult<ScoreScreen> {
+        val zoneId = knownZone()
+        return bridge.score(stat, clock(), zoneId)
+    }
+
     /**
      * The live session's screen after [request], with the clock and zone of now. An answer sets [AppState.Ready] with its
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless

@@ -140,10 +140,10 @@ private val FULL_DAY =
         reentry = true,
         scores =
             listOf(
-                ScoreView("strength", "Strength", score = 57, trend = "ahead"),
-                ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData"),
-                ScoreView("agility", "Agility", score = 40, trend = "regressing"),
-                ScoreView("discipline", "Discipline", score = 91, trend = "stalled"),
+                ScoreView("strength", "Strength", score = 57, trend = "ahead", change = null),
+                ScoreView("endurance", "Endurance", score = null, trend = "notEnoughData", change = null),
+                ScoreView("agility", "Agility", score = 40, trend = "regressing", change = null),
+                ScoreView("discipline", "Discipline", score = 91, trend = "stalled", change = null),
             ),
         actions =
             listOf(

@@ -285,6 +285,41 @@ extension LiftCoreSuites {
                 ]))
         }
 
+        /// Between them the files have every optional, so Kotlin's mirror has to name each of them.
+        @Test func progresssScreensMatchTheContract() throws {
+            let files = [
+                "progress-screen.json", "progress-screen-new.json", "shape-screen.json", "score-screen-endurance.json", "score-screen-agility.json",
+                "score-screen-discipline.json",
+            ]
+            try check(try ProgressScreen.contractYear(), against: files[0])
+            try check(try ProgressScreen.contractNew(), against: files[1])
+            try check(try ShapeScreen.contractMonth(), against: files[2])
+            try check(try ScoreScreen.contractEndurance(), against: files[3])
+            try check(try ScoreScreen.contractAgility(), against: files[4])
+            try check(try ScoreScreen.contractDiscipline(), against: files[5])
+
+            /// Every key of an object anywhere in the files.
+            func keys(_ value: Any) -> Set<String> {
+                if let list = value as? [Any] { return list.reduce(into: []) { $0.formUnion(keys($1)) } }
+                guard let object = value as? [String: Any] else { return [] }
+                return object.values.reduce(into: Set(object.keys)) { $0.formUnion(keys($1)) }
+            }
+            var seen: Set<String> = []
+            for file in files {
+                seen.formUnion(keys(try JSONSerialization.jsonObject(with: try Data(contentsOf: Self.contract.appendingPathComponent(file)))))
+            }
+            #expect(
+                seen.isSuperset(of: [
+                    "block", "strength", "ratings", "level", "next", "reason", "weakest", "exerciseID", "score", "fraction", "estimate", "tendency",
+                    "change", "since", "opens", "text", "minutes", "earlier", "endurance", "agility", "discipline", "recoveryImproving", "benchmark",
+                    "advice", "changePercent", "limiter", "percent", "band",
+                ]))
+            // Two objects have a "weakest": the next level's is the one that can be missing.
+            let new = try JSONSerialization.jsonObject(with: try Data(contentsOf: Self.contract.appendingPathComponent(files[1])))
+            let next = ((new as? [String: Any])?["strength"] as? [String: Any])?["next"] as? [String: Any]
+            #expect(next?["weakest"] != nil)
+        }
+
         /// Between them the files have every optional, as Plan's own do.
         @Test func whatPlanChangesMatchesTheContract() throws {
             try check(NextBlockRequest.contractAll, against: "next-block-request.json")
@@ -608,10 +643,12 @@ extension TodayScreen {
         note: TodayNote(kind: "restDay", nextDay: "2026-10-22", text: "Keep it easy."), hasBlock: true,
         live: TodayLive(title: "Upper A", percentDone: 42), shortOnTime: [30, 45], minutes: 45,
         scores: [
-            ScoreView(stat: "strength", label: "Strength", score: 41, trend: "onPace"),
-            ScoreView(stat: "endurance", label: "Endurance", score: nil, trend: "notEnoughData"),
-            ScoreView(stat: "agility", label: "Agility", score: 58, trend: "notEnoughData"),
-            ScoreView(stat: "discipline", label: "Discipline", score: 90, trend: "notEnoughData"),
+            ScoreView(
+                stat: "strength", label: "Strength", score: 41, trend: "onPace",
+                change: ScoreChangeView(points: 2, period: "thisMonth", since: nil, withYear: false)),
+            ScoreView(stat: "endurance", label: "Endurance", score: nil, trend: "notEnoughData", change: nil),
+            ScoreView(stat: "agility", label: "Agility", score: 58, trend: "notEnoughData", change: nil),
+            ScoreView(stat: "discipline", label: "Discipline", score: 90, trend: "notEnoughData", change: nil),
         ],
         assessment: AssessmentView(
             week: 2, totalWeeks: 4, complete: false, canFinishEarly: true, progress: 0.5,
@@ -1328,6 +1365,48 @@ extension ExerciseScreen {
         _ = try LiftCoreSuites.PlanAnswersTests.answer(app, "setAside") { $0.exerciseID = "plank" }
         return try Pages.page(app, "plank")
     }
+}
+
+extension ProgressScreen {
+    private typealias Pages = LiftCoreSuites.ProgressScreenTests
+
+    // As an exercise's page's: each is one the app gives, of records like a person's.
+
+    /// The sample lifter's, three weeks in, over the year: `progress-screen.json`.
+    static func contractYear() throws -> ProgressScreen { try Pages.progress(try LiftCoreSuites.PlanScreenTests.seeded(), "year") }
+
+    /// Someone with one lift scored and nothing to measure a change from: `progress-screen-new.json`. The weakest lift named as what gets to
+    /// the next level fastest is put in: with one to name, the engine has a reason to give in its place.
+    static func contractNew() throws -> ProgressScreen {
+        var screen = try Pages.progress(try LiftCoreSuites.ExerciseScreenTests.benching())
+        screen.strength?.next?.weakest = "Overhead press"
+        return screen
+    }
+}
+
+extension ShapeScreen {
+    /// The sample lifter's: `shape-screen.json`.
+    static func contractMonth() throws -> ShapeScreen {
+        try LiftCoreSuites.ProgressScreenTests.shape(try LiftCoreSuites.PlanScreenTests.seeded())
+    }
+}
+
+extension ScoreScreen {
+    private typealias Pages = LiftCoreSuites.ProgressScreenTests
+
+    /// Little cardio and a second row faster than the first: `score-screen-endurance.json`. How the heart settles is put in: Android has no
+    /// heart rate to tell it by.
+    static func contractEndurance() throws -> ScoreScreen {
+        var screen = try Pages.score(try Pages.rowing(), "endurance")
+        screen.endurance?.recoveryImproving = true
+        return screen
+    }
+
+    /// The ankles behind, and a test that hurt: `score-screen-agility.json`.
+    static func contractAgility() throws -> ScoreScreen { try Pages.score(try Pages.tested(), "agility") }
+
+    /// The sample lifter's: `score-screen-discipline.json`.
+    static func contractDiscipline() throws -> ScoreScreen { try Pages.score(try LiftCoreSuites.PlanScreenTests.seeded(), "discipline") }
 }
 
 extension LifeModeDraftView {

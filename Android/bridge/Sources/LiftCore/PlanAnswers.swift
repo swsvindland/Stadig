@@ -92,7 +92,7 @@ extension LiftApp {
 
     // MARK: The session's bar
 
-    /// The session in progress for the bar over the tabs, as `BridgeJSON` of a `LiveBarScreen`. Asking saves nothing, as `planJSON` says.
+    /// The session in progress for the bar over the tabs, as `BridgeJSON` of a `LiveBarScreen`. Asking is as `planJSON` says.
     public func liveBarJSON(nowMillis: Int64, zoneID: String) throws(LiftCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         try restoreLive(moment)

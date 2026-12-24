@@ -202,8 +202,10 @@ data class ScoreView(
     val label: String,
     /** 0 to 100; null with nothing to go on. */
     val score: Int?,
-    /** "onPace", "notEnoughData" and the rest. */
+    /** "onPace", "notEnoughData" and the rest. Said only while there's a [score] and no [change]. */
     val trend: String,
+    /** How far it has moved this month; null with nothing to measure from yet. */
+    val change: ScoreChangeView?,
 )
 
 /** The session in progress as the hero says it. */

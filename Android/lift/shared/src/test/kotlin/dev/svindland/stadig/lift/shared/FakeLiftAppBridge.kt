@@ -43,6 +43,10 @@ class FakeLiftAppBridge(
     val exerciseAnswers = ConcurrentLinkedQueue<BridgeResult<ExerciseScreen>>()
     val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
 
+    val progressAnswers = ConcurrentLinkedQueue<BridgeResult<ProgressScreen>>()
+    val shapeAnswers = ConcurrentLinkedQueue<BridgeResult<ShapeScreen>>()
+    val scoreAnswers = ConcurrentLinkedQueue<BridgeResult<ScoreScreen>>()
+
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
@@ -60,6 +64,11 @@ class FakeLiftAppBridge(
     val nextBlockCalls = mutableListOf<NextBlockRequest>()
     val planTapCalls = mutableListOf<PlanAnswer>()
     val exerciseCalls = mutableListOf<String>()
+
+    /** The range of each progress call and each shape call. */
+    val progressCalls = mutableListOf<String>()
+    val shapeCalls = mutableListOf<String>()
+    val scoreCalls = mutableListOf<String>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -88,6 +97,11 @@ class FakeLiftAppBridge(
     var planTapNow: ((PlanAnswer) -> BridgeResult<AppStatus>)? = null
     var exerciseNow: (() -> BridgeResult<ExerciseScreen>)? = null
     var liveBarNow: (() -> BridgeResult<LiveBarScreen>)? = null
+
+    /** What Progress and its pages answer, for the range or the score asked for, once their queues are dry. */
+    var progressNow: ((String) -> BridgeResult<ProgressScreen>)? = null
+    var shapeNow: ((String) -> BridgeResult<ShapeScreen>)? = null
+    var scoreNow: ((String) -> BridgeResult<ScoreScreen>)? = null
 
     /** The moment every call but the status's carried, in order. */
     val moments = mutableListOf<StatusCall>()
@@ -121,6 +135,9 @@ class FakeLiftAppBridge(
 
     /** The next call for Plan, one of its pages or a swap's options waits for it before it returns its answer (chosen when the call arrives). */
     @Volatile var planHold: CompletableDeferred<Unit>? = null
+
+    /** The next call for Progress or one of its pages waits for it before it returns its answer (chosen when the call arrives); then it clears. */
+    @Volatile var progressHold: CompletableDeferred<Unit>? = null
 
     /** The next tap on Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     @Volatile var planTapHold: CompletableDeferred<Unit>? = null
@@ -350,6 +367,53 @@ class FakeLiftAppBridge(
         log += "liveBar"
         moments += StatusCall(nowMillis, zoneId)
         return planHeldBack(liveBarAnswers.poll() ?: checkNotNull(liveBarNow?.invoke()) { "No live bar answer queued" })
+    }
+
+    override suspend fun progress(
+        range: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProgressScreen> {
+        log += "progress"
+        progressCalls += range
+        moments += StatusCall(nowMillis, zoneId)
+        return progressHeldBack(
+            progressAnswers.poll() ?: checkNotNull(progressNow?.invoke(range)) { "No progress answer queued" },
+        )
+    }
+
+    override suspend fun shape(
+        range: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ShapeScreen> {
+        log += "shape"
+        shapeCalls += range
+        moments += StatusCall(nowMillis, zoneId)
+        return progressHeldBack(
+            shapeAnswers.poll() ?: checkNotNull(shapeNow?.invoke(range)) { "No shape answer queued" },
+        )
+    }
+
+    override suspend fun score(
+        stat: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ScoreScreen> {
+        log += "score"
+        scoreCalls += stat
+        moments += StatusCall(nowMillis, zoneId)
+        return progressHeldBack(
+            scoreAnswers.poll() ?: checkNotNull(scoreNow?.invoke(stat)) { "No score answer queued" },
+        )
+    }
+
+    /** [answer], once [progressHold] lets it go. */
+    private suspend fun <Screen> progressHeldBack(answer: BridgeResult<Screen>): BridgeResult<Screen> {
+        val gate = progressHold
+        progressHold = null
+        gate?.await()
+        return answer
     }
 
     /** [answer], once [planHold] lets it go. */
