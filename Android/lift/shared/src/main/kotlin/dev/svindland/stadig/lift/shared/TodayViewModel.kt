@@ -63,6 +63,12 @@ class TodayViewModel(
     private val taps = ArrayDeque<Tap>()
     private var answering = false
 
+    /**
+     * The last tap on each question, until the page has caught up with it. The page can't say that itself: the week's questions go
+     * with the last of them answered.
+     */
+    private val last = mutableMapOf<TodayRequest, Tap>()
+
     /** The last tap that wasn't saved, and what was said of it, until its question is answered. */
     private var failed: Pair<Tap, AppProblem>? = null
 
@@ -140,20 +146,32 @@ class TodayViewModel(
     /** The next step that takes the deload now, by its [ActionView.id]. */
     fun deloadNow(actionID: String) = answer(NOTHING.copy(action = "deloadNow", actionID = actionID))
 
-    private fun answer(request: TodayRequest) =
-        queue(Tap(request, takesBack = onPage(request)?.let { it.answer == request.toggled }))
-
-    private fun queue(tap: Tap) {
-        taps += tap
+    private fun answer(request: TodayRequest) {
         // A page that couldn't be read again shows no answer, and the taps would wait for the person to try it.
         if (mutableState.value.problem != null) pull()
+        val asked = onPage(request)
+        // The finger was on a question that has just gone from the page, and Swift would take the answer it has as taken back.
+        if (request.toggled != null && asked == null) return
+        val takesBack = asked != null && asked.answer == request.toggled
+        val before = last[request.question]
+        // A double tap: the page hasn't shown the first of them yet.
+        if (before != null && before.request == request && before.takesBack == takesBack) return
+        // Behind another answer, the one the page still shows is given again, not taken back.
+        queue(Tap(request, takesBack, wanted = request.toggled.takeUnless { takesBack && before == null }))
+    }
+
+    private fun queue(tap: Tap) {
+        last[tap.request.question] = tap
+        taps += tap
         if (answering) return
         answering = true
         viewModelScope.launch {
             try {
-                while (taps.isNotEmpty()) {
+                while (true) {
                     shown.first { it != null && it == model.mark }
-                    send(taps.removeFirst())
+                    // The page shows all that was sent: only what is still to go is a tap to tell the next from.
+                    last.values.retainAll { it in taps }
+                    send(taps.removeFirstOrNull() ?: break)
                 }
             } finally {
                 answering = false
@@ -164,6 +182,8 @@ class TodayViewModel(
     private suspend fun send(tap: Tap) {
         val answer = if (isIn(tap)) null else model.todayAnswer(tap.request)
         if (answer is BridgeResult.Failed) {
+            // It can be tapped again at once.
+            if (last[tap.request.question] === tap) last.remove(tap.request.question)
             val problem = AppProblem(answer.problem, write = true) { if (failed?.first === tap) queue(tap) }
             failed = tap to problem
             model.say(problem)
@@ -175,14 +195,10 @@ class TodayViewModel(
         }
     }
 
-    /** Whether the page shows by now what [tap] was for: the tap before it was the same, and this one would undo it. */
+    /** Whether the page shows by now what [tap] was for: Swift would take the same answer again as taking it back. */
     private fun isIn(tap: Tap): Boolean {
-        val now = onPage(tap.request) ?: return false
-        return when (tap.takesBack) {
-            null -> false
-            true -> now.answer == null
-            false -> now.answer == tap.request.toggled
-        }
+        val asked = onPage(tap.request) ?: return false
+        return asked.answer == tap.wanted
     }
 
     /** The answer the page shows to the question [request] is about; null for one that isn't a choice, or isn't asked any more. */
@@ -198,10 +214,12 @@ class TodayViewModel(
         val answer: String?,
     )
 
-    /** What was tapped, and whether the page showed it as the answer given then, which takes it back; null for what isn't a choice. */
     private class Tap(
         val request: TodayRequest,
-        val takesBack: Boolean?,
+        /** The page showed it as the answer given when it was tapped. */
+        val takesBack: Boolean,
+        /** What the question's answer is to be after it, null for none. Nothing for a request that isn't a choice. */
+        val wanted: String?,
     )
 
     /** The answer of the two requests that Swift takes back when it's the one given already. */

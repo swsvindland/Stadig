@@ -30,16 +30,18 @@ class TodayTapsTest {
     private val fake = FakeLiftAppBridge()
     private val dispatcher = UnconfinedTestDispatcher()
 
-    /** The efforts Swift has kept, by session, and the writes it has made. */
+    /** The efforts Swift has kept, by session, how recovering went, and the writes it has made. */
     private val efforts = mutableMapOf<String, String>()
+    private var recovered: String? = null
     private var revision = 1L
 
-    /** What the page says next: Swift's answers as they are when it asks. */
+    /** What the page says next: Swift's answers as they are when it asks. With every question answered there are none, as in Swift. */
     private fun page(): TodayScreen {
         val golden = golden<TodayScreen>("today-screen.json")
         val week = checkNotNull(golden.weekQuestions)
         val sessions = week.sessions.map { it.copy(effort = efforts[it.id]) }
-        return golden.copy(weekQuestions = week.copy(sessions = sessions))
+        val answered = recovered != null && sessions.all { it.effort != null }
+        return golden.copy(weekQuestions = week.copy(sessions = sessions, recovered = recovered).takeUnless { answered })
     }
 
     private fun status() = AppStatus(onboarded = true, revision = revision, summary = null, today = "2026-10-21")
@@ -55,6 +57,7 @@ class TodayTapsTest {
             if (session != null && effort != null) {
                 if (efforts[session] == effort) efforts.remove(session) else efforts[session] = effort
             }
+            request.recovered?.let { recovered = it.takeIf { tapped -> tapped != recovered } }
             revision += 1
             BridgeResult.Ok(status())
         }
@@ -200,6 +203,87 @@ class TodayTapsTest {
             today.tapEffort(WEEK, UPPER, "easy")
             assertNull(today.effort(UPPER))
             assertEquals(2, fake.tapCalls.size)
+        }
+
+    /** The questions go with the last answer, so the page can't say that it's in: the second tap still takes nothing back. */
+    @Test
+    fun aDoubleTapOnTheWeeksLastEffortKeepsIt() =
+        runTest {
+            efforts[LOWER] = "hard"
+            recovered = "yes"
+            val today = viewModel()
+            val first = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            today.tapEffort(WEEK, UPPER, "easy")
+            today.tapEffort(WEEK, UPPER, "easy")
+            first.complete(Unit)
+            assertEquals("easy", efforts[UPPER])
+            assertNull(
+                today.state.value.screen
+                    ?.weekQuestions,
+            )
+            assertEquals(1, fake.tapCalls.size)
+        }
+
+    @Test
+    fun aDoubleTapOnHowTheWeekWentKeepsItWhenItsTheLast() =
+        runTest {
+            efforts[UPPER] = "easy"
+            efforts[LOWER] = "hard"
+            val today = viewModel()
+            val pageHold = CompletableDeferred<Unit>().also { fake.todayHold = it }
+            today.tapRecovered(WEEK, "mostly")
+            today.tapRecovered(WEEK, "mostly")
+            pageHold.complete(Unit)
+            assertEquals("mostly", recovered)
+            assertNull(
+                today.state.value.screen
+                    ?.weekQuestions,
+            )
+            assertEquals(1, fake.tapCalls.size)
+        }
+
+    /** The page has read that nothing is asked any more, and the finger is on the button that was there a frame ago. */
+    @Test
+    fun aTapOnAQuestionThatHasJustGoneTakesNothingBack() =
+        runTest {
+            efforts[LOWER] = "hard"
+            recovered = "yes"
+            val today = viewModel()
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertNull(
+                today.state.value.screen
+                    ?.weekQuestions,
+            )
+            today.tapEffort(WEEK, UPPER, "easy")
+            assertEquals("easy", efforts[UPPER])
+        }
+
+    /** Another answer to the last question, tapped before the page has let it go, is a change of mind and not a double tap. */
+    @Test
+    fun aChangeOfMindOnTheLastQuestionWins() =
+        runTest {
+            efforts[LOWER] = "hard"
+            recovered = "yes"
+            val today = viewModel()
+            val first = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            today.tapEffort(WEEK, UPPER, "easy")
+            today.tapEffort(WEEK, UPPER, "aboutRight")
+            first.complete(Unit)
+            assertEquals("aboutRight", efforts[UPPER])
+        }
+
+    /** The page still shows Easy, because About right wasn't saved: back to Easy changes nothing, and Swift isn't asked to undo it. */
+    @Test
+    fun aChangeOfMindBackBehindOneThatFailedChangesNothing() =
+        runTest {
+            efforts[UPPER] = "easy"
+            val today = viewModel()
+            val first = CompletableDeferred<Unit>().also { fake.tapHold = it }
+            fake.tapAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            today.tapEffort(WEEK, UPPER, "aboutRight")
+            today.tapEffort(WEEK, UPPER, "easy")
+            first.complete(Unit)
+            assertEquals("easy", today.effort(UPPER))
         }
 
     /** Another answer to the same question, tapped before the first shows, is the one that stays. */
