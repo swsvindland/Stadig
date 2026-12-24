@@ -249,17 +249,25 @@ struct WeighInSheet: View {
         .accessibilityIdentifier(direction < 0 ? "weighIn.lighter" : "weighIn.heavier")
     }
 
-    /// The last weight to start from, and the morning of the day being looked at.
+    /// What the sheet has once it appears: the last weight to start from, and the morning of the day being looked at. It can appear
+    /// again, so a weight already there stays, and on today so does `date`: the moment it opened, or the time picked since.
+    static func opening(
+        _ value: String, _ date: Date, weighIns: [WeighIn], in unit: WeightUnit, day: Day, today: Day
+    ) -> (value: String, date: Date) {
+        let start = WeighInForm.start(weighIns, in: unit, day: day, today: today, now: date, calendar: .current)
+        guard value.isEmpty, let weight = start.value else { return (value, start.date) }
+        return (Format.editable(weight, digits: 1), start.date)
+    }
+
     func prefill() {
-        let start = WeighInForm.start(
-            model.weighIns, in: model.units.weight, day: model.selectedDay, today: model.today, now: Date(), calendar: .current)
-        if value.isEmpty, let weight = start.value { value = Format.editable(weight, digits: 1) }
-        // Today's is now already, or the time picked before this appeared again.
-        if model.selectedDay != model.today { date = start.date }
+        (value, date) = Self.opening(
+            value, date, weighIns: model.weighIns, in: model.units.weight, day: model.selectedDay, today: model.today)
         // With no weight to start from, type one.
-        if start.value == nil { focused = true }
+        if model.latestWeighIn == nil { focused = true }
     }
 
     /// The weight typed, while it's one a person could be.
-    var kg: Double? { WeighInForm.kg(Format.parse(value), in: model.units.weight) }
+    static func kg(_ value: String, in unit: WeightUnit) -> Double? { WeighInForm.kg(Format.parse(value), in: unit) }
+
+    var kg: Double? { Self.kg(value, in: model.units.weight) }
 }

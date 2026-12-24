@@ -1462,7 +1462,7 @@ final class AppModel {
     func state(of day: Day) -> DayState? { dayStatus.first { $0.day == day }?.state }
 
     func setState(_ state: DayState?, for day: Day) {
-        guard let change = DayStateEdit.change(to: state, on: day, today: today, stored: dayStatus) else { return }
+        guard let change = DayStateEdit.change(to: state, on: day, today: today, now: Date(), stored: dayStatus) else { return }
         for id in change.delete { store.delete(DayStatus.self, id: id) }
         if var status = change.save {
             // It takes the id just deleted, and a save older than the delete is ignored.

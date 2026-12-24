@@ -83,16 +83,38 @@ extension MacroCoreSuites {
         /// Every place and every line there is, under the names Kotlin reads them by: its MacroContractTest holds the same two
         /// files to `MacroTodayPlaces` and `MacroWeekLines`.
         @Test func everyPlaceAndLineMatchesTheContract() throws {
-            let places: [TodayPlace] = [
-                .none, .ownTargets, .assessment(day: 3, of: 21), .assessing, .phase("Cut", week: 1, of: 4), .miniCutMaintenance, .dietBreak,
-                .deloadWeek, .crunch, .ill, .vacation,
-            ]
+            let places = Array(sequence(first: TodayPlace.none, next: Self.following))
             let written = places.map(MacroTodayPlace.init)
             try check(written, against: "macro-today-places.json")
             #expect(Set(written.map(\.kind)).count == places.count, "no two share a name")
 
-            let lines: [WeekCardFacts.Line] = [.none, .one(2_200), .eachDay]
+            let lines = Array(sequence(first: WeekCardFacts.Line.none, next: Self.following))
             try check(lines.map(MacroWeekLine.init), against: "macro-week-lines.json")
+        }
+
+        /// Each place leads to the next, in the enum's order, so a new one stops this compiling until it has its turn.
+        static func following(_ place: TodayPlace) -> TodayPlace? {
+            switch place {
+            case .none: .ownTargets
+            case .ownTargets: .assessment(day: 3, of: 21)
+            case .assessment: .assessing
+            case .assessing: .phase("Cut", week: 1, of: 4)
+            case .phase: .miniCutMaintenance
+            case .miniCutMaintenance: .dietBreak
+            case .dietBreak: .deloadWeek
+            case .deloadWeek: .crunch
+            case .crunch: .ill
+            case .ill: .vacation
+            case .vacation: nil
+            }
+        }
+
+        static func following(_ line: WeekCardFacts.Line) -> WeekCardFacts.Line? {
+            switch line {
+            case .none: .one(2_200)
+            case .one: .eachDay
+            case .eachDay: nil
+            }
         }
 
         @Test func theDebugSeedMatchesTheContract() throws {

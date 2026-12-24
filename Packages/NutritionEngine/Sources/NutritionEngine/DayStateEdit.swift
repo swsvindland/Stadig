@@ -10,11 +10,17 @@ public enum DayStateEdit {
     /// done, fasted or anything else yet. `delete` are the day's records now, of which two devices can each have made one; `save` is
     /// the one to write, under the first's id.
     ///
-    /// Delete first, and stamp `save` (`updatedAt`) after that. It's under an id just deleted, and a store keeps a deletion over a
-    /// save that's older than it.
-    public static func change(to state: DayState?, on day: Day, today: Day, stored: [DayStatus]) -> (delete: [UUID], save: DayStatus?)? {
+    /// A store ignores a save that's older than what it holds, a deletion included, so `save` is stamped `now` or past the latest
+    /// of the day's records, whichever is later: one can be from a clock ahead of this one, or from this same moment. Its id is in
+    /// `delete` too, so save it first, then delete the others, never `save.id`. Or delete them all, then stamp it again and save
+    /// it, as the iPhone does; stamped by a clock behind one of the records, a mark is still lost that way.
+    public static func change(
+        to state: DayState?, on day: Day, today: Day, now: Date, stored: [DayStatus]
+    ) -> (delete: [UUID], save: DayStatus?)? {
         guard day <= today else { return nil }
         let existing = stored.filter { $0.day == day }
-        return (existing.map(\.id), state.map { DayStatus(id: existing.first?.id ?? UUID(), day: day, state: $0) })
+        let latest = existing.map(\.updatedAt).max()
+        let stamp = max(now, latest?.addingTimeInterval(0.001) ?? now)
+        return (existing.map(\.id), state.map { DayStatus(id: existing.first?.id ?? UUID(), day: day, state: $0, updatedAt: stamp) })
     }
 }

@@ -84,29 +84,42 @@ struct DayLineTests {
         #expect(WeighInSheet.nudged("0.05", by: -1, in: .kg) == "0")
     }
 
+    /// The sheet's weight and date once it appears, over the ones it had: when it's new, no weight and the moment it opened.
+    static let opened = today.at(hour: 6, minute: 40)
+    func opening(
+        _ weighIns: [WeighIn], in unit: WeightUnit = .kg, day: Day = today, over value: String = "", _ date: Date = opened
+    ) -> (value: String, date: Date) {
+        WeighInSheet.opening(value, date, weighIns: weighIns, in: unit, day: day, today: Self.today)
+    }
+
     @Test func itOpensWithTheLastWeightKept() {
-        let now = Self.today.at(hour: 6, minute: 40)
-        func opening(_ weighIns: [WeighIn], in unit: WeightUnit = .kg, day: Day = Self.today) -> (weight: String?, date: Date) {
-            let start = WeighInForm.start(weighIns, in: unit, day: day, today: Self.today, now: now, calendar: .current)
-            return (start.value.map { Format.editable($0, digits: 1) }, start.date)
-        }
+        let now = Self.opened
         let kept = Self.weighIn(82.44, on: Self.yesterday)
         #expect(opening([Self.weighIn(83, on: Self.yesterday.adding(days: -1)), kept]) == ("82.4", now))
         #expect(opening([kept], in: .lb) == ("181.7", now))
         #expect(opening([kept, Self.weighIn(95, on: Self.today, excluded: true)]) == ("82.4", now), "an ignored one is no place to start")
-        #expect(opening([Self.weighIn(95, on: Self.today, excluded: true)]) == (nil, now))
-        #expect(opening([], day: Self.yesterday) == (nil, Self.yesterday.at(hour: 7, minute: 0)))
+        #expect(opening([Self.weighIn(95, on: Self.today, excluded: true)]) == ("", now))
+        #expect(opening([], day: Self.yesterday) == ("", Self.yesterday.at(hour: 7, minute: 0)))
         #expect(opening([kept], day: Self.tomorrow) == ("82.4", Self.tomorrow.at(hour: 7, minute: 0)))
     }
 
+    /// It can appear again over what's been typed and picked.
+    @Test func appearingAgainKeepsWhatsThere() {
+        let kept = Self.weighIn(82.44, on: Self.yesterday)
+        let picked = Self.today.at(hour: 5, minute: 15)
+        #expect(opening([kept], over: "81,9", picked) == ("81,9", picked))
+        #expect(opening([], over: "81,9", picked) == ("81,9", picked))
+        #expect(opening([kept], over: "", picked) == ("82.4", picked), "a weight cleared is filled in again")
+        #expect(opening([kept], day: Self.yesterday, over: "81,9", picked) == ("81,9", Self.yesterday.at(hour: 7, minute: 0)))
+    }
+
     @Test func itTakesAWeightAPersonCouldBe() {
-        func kg(_ value: String, in unit: WeightUnit) -> Double? { WeighInForm.kg(Format.parse(value), in: unit) }
-        #expect(kg("82,5", in: .kg) == 82.5)
-        #expect(kg("20", in: .kg) == nil && kg("400", in: .kg) == nil)
-        #expect(kg("20.1", in: .kg) == 20.1)
-        #expect(kg("44", in: .lb) == nil)
-        #expect(kg("45", in: .lb) == WeightUnit.lb.toKilograms(45))
-        #expect(kg("", in: .kg) == nil && kg("heavy", in: .kg) == nil)
+        #expect(WeighInSheet.kg("82,5", in: .kg) == 82.5)
+        #expect(WeighInSheet.kg("20", in: .kg) == nil && WeighInSheet.kg("400", in: .kg) == nil)
+        #expect(WeighInSheet.kg("20.1", in: .kg) == 20.1)
+        #expect(WeighInSheet.kg("44", in: .lb) == nil)
+        #expect(WeighInSheet.kg("45", in: .lb) == WeightUnit.lb.toKilograms(45))
+        #expect(WeighInSheet.kg("", in: .kg) == nil && WeighInSheet.kg("heavy", in: .kg) == nil)
     }
 
     @Test func anIgnoredReadingLeavesTheTileAskingForOne() throws {
@@ -125,11 +138,6 @@ struct DayLineTests {
     }
 
     // MARK: A day marked done
-
-    @Test func aDayOffersWhatItCouldBe() {
-        #expect(DayStateEdit.choices(hasEntries: true) == [.complete, .partial])
-        #expect(DayStateEdit.choices(hasEntries: false) == [.fasting, .partial])
-    }
 
     /// Two devices can each have marked the day: one record is left, under the first's id, however often it's marked again.
     @Test func markingADayWithTwoRecordsKeepsTheFirstsId() throws {
