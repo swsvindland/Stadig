@@ -4,21 +4,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,12 +36,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroFoodRow
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.launch
 import dev.svindland.stadig.macro.shared.R as SharedR
-
-/** How much of its width a row is swiped before letting go does something: more than a thumb drifts as the page is scrolled. */
-private const val SWIPED = 0.4f
 
 /** A food for later is set back, less so for a person who has asked for more contrast. */
 private const val LATER_ALPHA = 0.55f
@@ -60,72 +46,38 @@ private const val LATER_ALPHA_INCREASED = 0.8f
  * A food in its card: the name it's said by and its amount, and its calories. Swiped towards the start it's deleted, and towards the
  * end it's logged again; a reader has both as the row's actions.
  *
- * [onDelete] says whether it's gone from the log. The day that comes without it has no row for it; a row that's still there when that
- * failed, or when another [revision] of the day comes, slides back.
+ * It's aside for as long as it's [going], and slides back when the delete failed or was taken back.
  */
 @Composable
 internal fun FoodRow(
     food: MacroFoodRow,
-    revision: Long,
+    going: Boolean,
     format: LogFormat,
     onAgain: () -> Unit,
-    onDelete: () -> Deferred<Boolean>,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Not saved: an Undo brings the same food back, which would find itself swiped away.
-    val swipe = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { it * SWIPED } }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(revision) {
-        if (swipe.settledValue == SwipeToDismissBoxValue.EndToStart) swipe.snapTo(SwipeToDismissBoxValue.Settled)
-    }
-    SwipeToDismissBox(
-        swipe,
-        backgroundContent = { UnderTheRow(swipe.dismissDirection) },
+    SwipedRow(
+        towardsStart =
+            SwipeAction(
+                stringResource(SharedR.string.log_delete),
+                R.drawable.ic_delete,
+                Ink.bad,
+                "log.entry.delete",
+                onDelete,
+            ),
+        towardsEnd =
+            SwipeAction(
+                stringResource(SharedR.string.log_again),
+                R.drawable.ic_again,
+                LocalAccent.current,
+                "log.entry.again",
+                onAgain,
+            ),
+        away = going,
         modifier = modifier,
-        onDismiss = { to ->
-            scope.launch {
-                if (to == SwipeToDismissBoxValue.StartToEnd) onAgain()
-                val gone = to == SwipeToDismissBoxValue.EndToStart && onDelete().await()
-                if (!gone) swipe.reset()
-            }
-        },
     ) {
-        // Deleted by a reader's action, the row hasn't gone aside and has nowhere to come back from.
-        Food(food, format, onAgain, onDelete = { val _ = onDelete() })
-    }
-}
-
-/** What a swipe does, seen as the row goes aside. */
-@Composable
-private fun RowScope.UnderTheRow(direction: SwipeToDismissBoxValue) {
-    val deletes =
-        when (direction) {
-            SwipeToDismissBoxValue.EndToStart -> true
-            SwipeToDismissBoxValue.StartToEnd -> false
-            SwipeToDismissBoxValue.Settled -> return
-        }
-    val on = MaterialTheme.colorScheme.onPrimary
-    Row(
-        Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            .background((if (deletes) Ink.bad else LocalAccent.current).resolve())
-            .testTag(if (deletes) "log.entry.delete" else "log.entry.again")
-            .clearAndSetSemantics {}
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (deletes) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            painterResource(if (deletes) R.drawable.ic_delete else R.drawable.ic_again),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(on),
-            modifier = Modifier.size(20.dp),
-        )
-        BasicText(
-            stringResource(if (deletes) SharedR.string.log_delete else SharedR.string.log_again),
-            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = on),
-        )
+        Food(food, format, onAgain, onDelete)
     }
 }
 

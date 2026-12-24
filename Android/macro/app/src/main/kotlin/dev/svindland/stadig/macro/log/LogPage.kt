@@ -43,6 +43,7 @@ import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
+import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
@@ -186,7 +187,7 @@ private fun DayList(
     ) {
         if (over != null) item("over") { over(Modifier) }
         items(items, key = { it.id }, contentType = { it.kind }) { item ->
-            Piece(item, screen?.revision ?: 0, model, format, onAdd)
+            Piece(item, state::isGoing, model, format, onAdd)
         }
     }
 }
@@ -195,12 +196,12 @@ private fun DayList(
 @Composable
 private fun Piece(
     item: MacroDayItem,
-    revision: Long,
+    isGoing: (MacroFoodRow) -> Boolean,
     model: MacroLogViewModel,
     format: LogFormat,
     onAdd: ((Long) -> Unit)?,
 ) {
-    item.meal?.let { MealCard(it, revision, model, format) }
+    item.meal?.let { MealCard(it, isGoing, model, format) }
     if (item.usual.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onAdd = onAdd)

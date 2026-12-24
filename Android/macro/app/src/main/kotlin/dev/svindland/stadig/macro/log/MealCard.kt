@@ -52,6 +52,7 @@ import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.shared.LogText
+import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroMealCard
@@ -63,13 +64,13 @@ import dev.svindland.stadig.macro.shared.R as SharedR
 private val CARD_SHAPE = RoundedCornerShape(22.dp)
 
 /**
- * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods. [revision] is the
- * day's as Swift sent it.
+ * A meal: what it's called and when, its protein, carbs and fat, what it adds up to and its menu, then its foods, of which those
+ * that are going ([isGoing]) are swiped away.
  */
 @Composable
 internal fun MealCard(
     meal: MacroMealCard,
-    revision: Long,
+    isGoing: (MacroFoodRow) -> Boolean,
     model: MacroLogViewModel,
     format: LogFormat,
     modifier: Modifier = Modifier,
@@ -90,7 +91,7 @@ internal fun MealCard(
                         .height(1.dp)
                         .background(Ink.hairline.resolve()),
                 )
-                FoodRow(food, revision, format, onAgain = { model.again(food) }, onDelete = { model.delete(food) })
+                FoodRow(food, isGoing(food), format, onAgain = { model.again(food) }, onDelete = { model.delete(food) })
             }
         }
     }
@@ -185,7 +186,7 @@ private fun Gram(
     }
 }
 
-/** What's done with a meal: logged again now, or taken out of the day. */
+/** What's done with a meal: logged again now, or taken out of the day. Its items stay live while it closes, so only the first press counts. */
 @Composable
 private fun MealMenu(
     meal: MacroMealCard,
@@ -194,6 +195,12 @@ private fun MealMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     val options = stringResource(SharedR.string.log_options, meal.title)
+    val choose = { act: () -> Unit ->
+        if (open) {
+            open = false
+            act()
+        }
+    }
     Box {
         Box(
             Modifier
@@ -211,14 +218,8 @@ private fun MealMenu(
             )
         }
         DropdownMenu(open, onDismissRequest = { open = false }, containerColor = Ink.surface.resolve()) {
-            MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") {
-                open = false
-                onRepeat()
-            }
-            MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) {
-                open = false
-                onRemove()
-            }
+            MenuItem(SharedR.string.log_repeat_now, "log.hourMenu.repeat") { choose(onRepeat) }
+            MenuItem(SharedR.string.log_remove, "log.hourMenu.remove", destructive = true) { choose(onRemove) }
         }
     }
 }

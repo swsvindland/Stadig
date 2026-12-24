@@ -61,7 +61,8 @@ internal fun DayChooser(
         onBar = onClose,
         onDismiss = onClose,
     ) { close ->
-        val first = day.toCalendar()
+        // Kept with what's picked in it: open past midnight, [day] is another one, and nothing has been picked.
+        val first = rememberSaveable { day.toCalendar() }
         val state =
             rememberSaveable(saver = calendarSaver(locale)) { DatePickerState(locale, first, first) }
         LaunchedEffect(state) {

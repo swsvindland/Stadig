@@ -56,7 +56,7 @@ internal fun DayLine(
 ) {
     val strings = format.strings
     val spoken = LogText.line(summary, strings, format.numbers)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         val number: @Composable (LogMeasure) -> Unit = { Measure(it.value, it.unit, base = NUMERAL) }
         val calories = LogText.calories(summary, strings, format.numbers)
         val protein = LogText.protein(summary, strings, format.numbers)
@@ -70,7 +70,6 @@ internal fun DayLine(
         Parts(
             parts,
             Modifier
-                .padding(horizontal = 4.dp)
                 .testTag("log.left")
                 .clearAndSetSemantics { text = AnnotatedString(spoken) },
         )

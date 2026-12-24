@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -39,12 +40,17 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAppBridge
+import dev.svindland.stadig.macro.shared.MacroAppState
+import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -57,17 +63,21 @@ import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
-/** The real Swift bridge, except for a day or a delete that is told to fail. */
+/** The real Swift bridge, except for a day or a delete that is told to fail or to wait. It counts what it's asked to write. */
 private class FailingLog(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
@@ -76,6 +86,32 @@ private class FailingLog(
     /** Every day, until it's told otherwise: one is read again by itself after each write, and after its analysis. */
     val failsDays = AtomicBoolean(false)
     val failsADelete = AtomicBoolean(false)
+
+    /** The next deletes each wait for one of these before they're made. */
+    val deleteHolds = ConcurrentLinkedQueue<CompletableDeferred<Unit>>()
+
+    val logs = AtomicInteger()
+    val deletes = AtomicInteger()
+
+    /** Whether something was written that hasn't been analysed yet: another day is still to come of it. */
+    @Volatile
+    var unsettled = false
+        private set
+
+    override suspend fun settle(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroAppStatus> = real.settle(nowMillis, zoneId).also { unsettled = false }
+
+    override suspend fun logAgain(
+        request: MacroAgainRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> {
+        logs.incrementAndGet()
+        unsettled = true
+        return real.logAgain(request, nowMillis, zoneId)
+    }
 
     override suspend fun logDay(
         request: MacroLogRequest,
@@ -91,7 +127,10 @@ private class FailingLog(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroReceipt> {
+        deletes.incrementAndGet()
+        deleteHolds.poll()?.await()
         if (failsADelete.getAndSet(false)) return BridgeResult.Failed(BridgeProblem.Storage)
+        unsettled = true
         return real.deleteFoods(request, nowMillis, zoneId)
     }
 }
@@ -126,11 +165,22 @@ class LogPageTest {
         fontScale: Float = 1f,
         onAdd: (Long) -> Unit,
     ) {
+        val _ = openAlone(*arguments, day = day, fontScale = fontScale, onAdd = onAdd)
+    }
+
+    /** The page alone, and what it's drawn from. */
+    private fun openAlone(
+        vararg arguments: String,
+        day: String? = null,
+        fontScale: Float = 1f,
+        onAdd: ((Long) -> Unit)? = null,
+    ): MacroLogViewModel {
         app.seed("-seedSampleData", "-seedPlan", *arguments)
         val log = MacroLogViewModel(app.model, SavedStateHandle())
         if (day != null) rule.runOnUiThread { log.show(day) }
         show(fontScale) { LogPage(log, onAdd = onAdd) }
         waitFor("log.left")
+        return log
     }
 
     private fun show(
@@ -465,6 +515,136 @@ class LogPageTest {
         waitUntil { scrollTo(food).fetchSemanticsNode().boundsInRoot.left == place }
     }
 
+    /** Every day that's to come of what was written has come, and [log]'s page only waits for a frame to draw it in. */
+    private fun waitForTheDays(log: MacroLogViewModel) {
+        val main = InstrumentationRegistry.getInstrumentation()
+        repeat(2) { main.waitForIdleSync() }
+        waitUntil {
+            val status = (app.model.state.value as MacroAppState.Ready).status
+            val screen = log.state.value.screen
+            !bridge.unsettled && screen?.revision == status.revision && screen.analysis == status.analysis
+        }
+    }
+
+    /** Where [food]'s row is, which comes before those of its copies. */
+    private fun placeOf(food: MacroFoodRow) =
+        rule
+            .onAllNodes(food.row())[0]
+            .fetchSemanticsNode()
+            .positionInRoot.x
+
+    /** Runs the page frame by frame, each with every day there is by then, until [food]'s row is back at [place]. */
+    private fun slideBack(
+        food: MacroFoodRow,
+        place: Float,
+        log: MacroLogViewModel,
+    ) {
+        var frames = 0
+        do {
+            rule.mainClock.advanceTimeByFrame()
+            waitForTheDays(log)
+            frames += 1
+        } while (placeOf(food) != place && frames < MOST_FRAMES)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    /** Two new days come while the row slides back: one of the write, and one of its analysis. */
+    @Test
+    fun oneSwipeLogsOneCopy() {
+        val log = openAlone("-seedToday")
+        val before = day().foods()
+        val food = before.first()
+        val row = scrollTo(food)
+        val place = placeOf(food)
+        rule.mainClock.autoAdvance = false
+        row.performTouchInput { swipeRight() }
+        slideBack(food, place, log)
+        assertEquals("Asked for once", 1, bridge.logs.get())
+        assertEquals(listOf(food.fullName), (day().foods() - before.toSet()).map { it.fullName })
+        assertEquals("Back in its place", place, placeOf(food))
+    }
+
+    /** The first row's new day has the second in it still, whose delete is on its way: it stays aside, and isn't deleted again. */
+    @Test
+    fun aRowBeingDeletedStaysAsideAsAnotherGoes() {
+        val log = openAlone(day = MONDAY_ISO)
+        val (first, second) = day(MONDAY_ISO).foods().distinctBy { it.fullName }
+        val place = scrollTo(second).fetchSemanticsNode().positionInRoot.x
+        val holds = List(2) { CompletableDeferred<Unit>() }
+        bridge.deleteHolds += holds
+        scrollTo(first).performTouchInput { swipeLeft() }
+        scrollTo(second).performTouchInput { swipeLeft() }
+        waitUntil { bridge.deletes.get() == 2 }
+        holds[0].complete(Unit)
+        waitUntil { rule.onAllNodes(first.row()).fetchSemanticsNodes().isEmpty() }
+        rule.waitForIdle()
+        assertTrue("${placeOf(second)} from $place", placeOf(second) < place - 100)
+        holds[1].complete(Unit)
+        waitUntil { rule.onAllNodes(second.row()).fetchSemanticsNodes().isEmpty() }
+        waitForTheDays(log)
+        assertEquals("Each asked for once", 2, bridge.deletes.get())
+    }
+
+    /** Another food is logged as the row slides back, and the day it makes is no reason to delete this one after all. */
+    @Test
+    fun aFailedDeleteIsntSentAgainByANewDay() {
+        val log = openAlone(day = MONDAY_ISO)
+        val (food, other) = day(MONDAY_ISO).foods().distinctBy { it.fullName }
+        val row = scrollTo(food)
+        val place = placeOf(food)
+        bridge.failsADelete.set(true)
+        rule.mainClock.autoAdvance = false
+        row.performTouchInput { swipeLeft() }
+        waitUntil {
+            rule.mainClock.advanceTimeByFrame()
+            app.model.problem.value != null
+        }
+        rule.runOnUiThread { log.again(other) }
+        waitUntil { bridge.logs.get() == 1 }
+        slideBack(food, place, log)
+        assertEquals(1, bridge.deletes.get())
+        assertEquals(place, placeOf(food))
+        assertTrue(day(MONDAY_ISO).foods().any { it.id == food.id })
+    }
+
+    /** A flick: a thumb that leaves the glass quickly, a seventh of the way over. */
+    @Test
+    fun aShortFlickDoesNothing() {
+        open("-daysAgo", "2")
+        val food = day(MONDAY_ISO).foods().first()
+        val place = scrollTo(food).fetchSemanticsNode().positionInRoot.x
+        for (way in listOf(-1, 1)) {
+            rule.letADoubleTapPass()
+            scrollTo(food).performTouchInput { swipe(center, center + Offset(way * width * 0.15f, 0f), 60) }
+            rule.waitForIdle()
+            assertEquals(0, bridge.deletes.get() + bridge.logs.get())
+            assertEquals(place, placeOf(food))
+        }
+    }
+
+    /** Left open on today, it's still a calendar of that day when its screen is made again past midnight, and nothing was picked. */
+    @Test
+    fun theCalendarStaysOpenPastMidnight() {
+        app.seed("-seedSampleData", "-seedPlan")
+        val log = MacroLogViewModel(app.model, SavedStateHandle())
+        val content: @Composable () -> Unit = { MacroTheme { LogPage(log) } }
+        rule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        waitForDay(TODAY)
+        press("log.title")
+        waitFor("log.datePicker")
+        app.now += 13 * 60 * 60_000L
+        rule.runOnUiThread { app.model.refresh() }
+        waitForDay("Thu, Dec 17")
+        // A sheet is a window of its own and saves for itself, which only a real recreate goes through.
+        rule.activityRule.scenario.recreate()
+        rule.activityRule.scenario.onActivity { it.setContent(content = content) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("log.datePicker").assertIsDisplayed()
+        waitForDay("Thu, Dec 17")
+        assertNull(log.state.value.day)
+    }
+
     /** A row has no buttons for a reader, or for a switch: what a swipe does is in its actions, and a meal's is in its menu. */
     @Test
     fun talkBackCanDeleteAndRepeat() {
@@ -498,6 +678,32 @@ class LogPageTest {
         rule.onAllNodes(hasContentDescription("${meal.title} options"))[0].performClick()
         press("log.hourMenu.remove")
         waitUntil { day(MONDAY_ISO).foods().none { row -> row.id in meal.foods.map { it.id } } }
+    }
+
+    /** The menu's items are live while it closes, and there's no page's hold in it to take a second tap. */
+    @Test
+    fun aDoubleTapInAMealsMenuIsOne() {
+        val _ = openAlone("-seedToday")
+        val meal = day().items.firstNotNullOf { it.meal }
+        val foods = day().foods().size
+        for ((item, asked) in listOf("log.hourMenu.repeat" to bridge.logs, "log.hourMenu.remove" to bridge.deletes)) {
+            val menu = hasContentDescription("${meal.title} options")
+            rule.onNodeWithTag("log.list").performScrollToNode(menu)
+            rule.letADoubleTapPass()
+            rule.onAllNodes(menu)[0].performClick()
+            waitFor(item)
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            val button = rule.onNodeWithTag(item)
+            button.performClick()
+            rule.mainClock.advanceTimeByFrame()
+            button.performClick()
+            rule.mainClock.autoAdvance = true
+            waitUntil { nodes(item).isEmpty() && asked.get() > 0 }
+            rule.waitForIdle()
+            assertEquals(item, 1, asked.get())
+        }
+        waitUntil { day().foods().size == foods }
     }
 
     // MARK: What's waiting
@@ -702,6 +908,52 @@ class LogPageTest {
         rule.onNodeWithTag("dayChooser.cancel").assertIsDisplayed()
     }
 
+    /** Meals and their foods on one day, and on today what the Now row offers too. */
+    @Test
+    fun atTwiceTheFontADayOfFoodIsWhole() {
+        open("-seedToday", "-daysAgo", "2", fontScale = 2f, width = 320)
+        waitForDay(MONDAY)
+        assertTheDayIsWhole(day(MONDAY_ISO))
+        press("log.backToToday")
+        waitForDay(TODAY)
+        val today = day()
+        assertTrue(
+            "Chips to look at",
+            today.items
+                .single { it.kind == MacroDayItems.NOW }
+                .chips
+                .isNotEmpty(),
+        )
+        assertTheDayIsWhole(today)
+    }
+
+    /** The list only has the pieces near the screen, so each is scrolled to: the week first, then what's drawn of [day]. */
+    private fun assertTheDayIsWhole(day: MacroLogDay) {
+        val drawn = day.items.count { it.kind != MacroDayItems.HOURS }
+        val texts = rule.assertNothingIsCutIn("log.list", pieces = 1 + drawn)
+        // The strip's letters and dates, a food's name and calories, and what a meal and a chip say.
+        val least =
+            14 + 2 * day.foods().size + 3 * day.items.count { it.meal != null } + day.items.sumOf { it.chips.size }
+        assertTrue("$texts texts of $least", texts >= least)
+    }
+
+    /** iOS's strip has no limit to its text. Here it's the week's width: seven dates of two figures on the narrowest phone. */
+    @Test
+    fun theWeekGrowsWithTheFont() {
+        open(fontScale = 2f, width = 320)
+        val date = hasText("16") and hasAnyAncestor(hasTestTag("log.day"))
+        val results = mutableListOf<TextLayoutResult>()
+        val _ =
+            rule
+                .onNode(date, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action!!(results)
+        val input = results.single().layoutInput
+        val size = with(input.density) { input.style.fontSize.toDp() }
+        assertTrue("$size", size >= 24.dp)
+    }
+
     /** The strip goes with the list here, and has just been tapped: hours before the first meal would open the day past it. */
     @Test
     fun atTwiceTheFontAPastDayOpensUnderItsWeek() {
@@ -738,6 +990,9 @@ class LogPageTest {
 
         /** Where the strip has yesterday and today: five days back come first. */
         const val YESTERDAY = 4
+
+        /** Two seconds of them: a row slides back in a third of one. */
+        const val MOST_FRAMES = 120
         const val THIS_DAY = 5
     }
 }

@@ -5,8 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +29,18 @@ data class MacroLogState(
     val problem: BridgeProblem?,
     /** Whether the list has yet to be opened at [MacroLogDay.opening]: once for each day, and when today is asked for again. */
     val opens: Boolean,
-)
+    /**
+     * The foods being deleted: from which revision of the log each is gone, which none is ([Long.MAX_VALUE]) until that's known. A
+     * delete that failed has its foods taken out again.
+     */
+    val deleted: Map<String, Long> = emptyMap(),
+) {
+    /**
+     * Whether [food] is on its way out of the log, though [screen] has it still: that's a day from before it was gone, asked for by
+     * something else. In a day from after that it's back in the log, by an Undo.
+     */
+    fun isGoing(food: MacroFoodRow): Boolean = screen != null && screen.revision < (deleted[food.id] ?: return false)
+}
 
 /** The days over the page, to choose from: a day's own ([MacroLogDay.week]), whichever day it was sent with. */
 data class MacroLogStrip(
@@ -196,7 +205,7 @@ class MacroLogViewModel(
                     mutableState.update {
                         val opens = it.opens || opensAgain || it.screen?.day != answer.value.day
                         val strip = MacroLogStrip(answer.value.today, answer.value.week)
-                        MacroLogState(request.day, answer.value, strip, problem = null, opens)
+                        MacroLogState(request.day, answer.value, strip, problem = null, opens, it.deleted)
                     }
                     opensAgain = false
                 }
@@ -237,11 +246,11 @@ class MacroLogViewModel(
     /** Everything a past day has still to catch up. */
     fun log(all: MacroCatchUpAll) = log(MacroAgain.ALL_USUAL, name = null, all.ids)
 
-    /** Whether it's gone from the log: a row that was swiped away for it comes back otherwise. */
-    fun delete(food: MacroFoodRow): Deferred<Boolean> = delete(food.fullName, listOf(food.id))
+    /** Takes a food out of the log. It [isGoing][MacroLogState.isGoing] from now until the page has a day without it. */
+    fun delete(food: MacroFoodRow) = delete(food.fullName, listOf(food.id))
 
     /** The same for a meal's foods. */
-    fun delete(meal: MacroMealCard): Deferred<Boolean> = delete(meal.title, meal.foods.map { it.id })
+    fun delete(meal: MacroMealCard) = delete(meal.title, meal.foods.map { it.id })
 
     /** It's for the day the tap was made on, which is the one shown and not yet another that has been chosen. */
     private fun log(
@@ -259,11 +268,26 @@ class MacroLogViewModel(
     private fun delete(
         name: String,
         ids: List<String>,
-    ): Deferred<Boolean> {
+    ) {
         val request = MacroFoodsRequest(newAction(), ids)
-        return viewModelScope.async {
-            val answer = model.deleteFoods(request, name)
-            answer is BridgeResult.Ok && answer.value.canRetry == null
+        mutableState.update { it.copy(deleted = it.deleted + ids.associateWith { Long.MAX_VALUE }) }
+        viewModelScope.launch {
+            val gone =
+                when (val answer = model.deleteFoods(request, name)) {
+                    is BridgeResult.Ok -> {
+                        answer.value
+                            .takeIf { it.canRetry == null }
+                            ?.status
+                            ?.revision
+                    }
+
+                    is BridgeResult.Failed -> {
+                        null
+                    }
+                }
+            mutableState.update {
+                it.copy(deleted = if (gone == null) it.deleted - ids else it.deleted + ids.associateWith { gone })
+            }
         }
     }
 

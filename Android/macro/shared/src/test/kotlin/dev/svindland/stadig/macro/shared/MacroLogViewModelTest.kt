@@ -763,28 +763,68 @@ class MacroLogViewModelTest {
             fake.settleAnswers += status()
         }
 
-    /** The page has the row out of the way by then, and brings it back when the food is still in the log. */
+    /** The page has the row out of the way for as long as that, and brings it back when no day will come without it. */
     @Test
-    fun aDeleteSaysWhetherItsGone() =
+    fun aFoodIsGoingUntilThereIsADayWithoutIt() =
+        runTest {
+            val model = model()
+            val viewModel = MacroLogViewModel(model, SavedStateHandle())
+
+            fun at(revision: Long) = BridgeResult.Ok((day(TODAY) as BridgeResult.Ok).value.copy(revision = revision))
+
+            fun going() = viewModel.state.value.let { state -> meal.foods.filter(state::isGoing).map { it.id } }
+            fake.dayAnswers += at(3)
+            show(viewModel)
+            assertEquals(emptyList(), going())
+
+            val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+            fake.receipts += BridgeResult.Ok(LogFixtures.DELETED.copy(status = status(revision = 5).value))
+            fake.settleAnswers += status(revision = 5)
+            viewModel.delete(food)
+            assertEquals(listOf(food.id), going())
+            // The day that comes of another write first has it still.
+            fake.statusAnswers += status(revision = 4)
+            fake.dayAnswers += at(4)
+            model.refresh()
+            assertEquals(
+                4,
+                viewModel.state.value.screen
+                    ?.revision,
+            )
+            assertEquals(listOf(food.id), going())
+
+            // It's gone, and until its day is there the one shown is from before.
+            val dayHold = CompletableDeferred<Unit>().also { fake.dayHold = it }
+            fake.dayAnswers += at(5)
+            hold.complete(Unit)
+            assertEquals(listOf(food.id), going())
+            dayHold.complete(Unit)
+            assertEquals(
+                5,
+                viewModel.state.value.screen
+                    ?.revision,
+            )
+            assertEquals(emptyList(), going(), "undone unread, it's in that day again")
+        }
+
+    /** That it failed is said at the root. The row is back at once, with the day there was. */
+    @Test
+    fun aFoodThatCouldntBeDeletedIsntGoing() =
         runTest {
             val viewModel = MacroLogViewModel(model(), SavedStateHandle())
             fake.dayAnswers += day(TODAY)
-            fake.settleAnswers += status()
+            fake.settleAnswers += status(revision = 40)
             show(viewModel)
-            val deleted = LogFixtures.DELETED.copy(status = status().value)
-
-            suspend fun gone(answer: BridgeResult<MacroReceipt>): List<Boolean> {
-                fake.receipts += listOf(answer, answer)
-                return listOf(viewModel.delete(food).await(), viewModel.delete(meal).await())
+            val refused = LogFixtures.DELETED.copy(status = status(revision = 40).value, canRetry = true)
+            for (answer in listOf(STORAGE, BridgeResult.Ok(refused))) {
+                val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+                fake.receipts += answer
+                fake.dayAnswers += day(TODAY)
+                viewModel.delete(meal)
+                assertTrue(meal.foods.all(viewModel.state.value::isGoing))
+                hold.complete(Unit)
+                assertEquals(emptyList(), meal.foods.filter(viewModel.state.value::isGoing))
             }
-            assertEquals(listOf(true, true), gone(BridgeResult.Ok(deleted)))
-            assertEquals(listOf(false, false), gone(STORAGE))
-            assertEquals(listOf(false, false), gone(BridgeResult.Ok(deleted.copy(canRetry = true))))
-            // Deleted already, from here or elsewhere.
-            assertEquals(
-                listOf(true, true),
-                gone(BridgeResult.Ok(deleted.copy(kind = MacroReceipts.NOTHING, undo = null))),
-            )
         }
 
     @Test
